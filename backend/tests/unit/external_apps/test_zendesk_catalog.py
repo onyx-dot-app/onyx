@@ -41,12 +41,10 @@ def _matching_actions(method: str, path: str) -> set[str]:
 @pytest.mark.parametrize(
     "method, path, expected",
     [
-        # Tickets: collection, one ticket, and its sub-resources.
         ("GET", "/api/v2/tickets", {ZendeskAction.TICKETS_READ}),
         ("GET", "/api/v2/tickets/12345", {ZendeskAction.TICKETS_READ}),
         ("GET", "/api/v2/tickets/12345/comments", {ZendeskAction.TICKETS_READ}),
         ("GET", "/api/v2/tickets/12345/audits", {ZendeskAction.TICKETS_READ}),
-        # Search and the incremental export a scheduled task polls.
         ("GET", "/api/v2/search", {ZendeskAction.SEARCH}),
         ("GET", "/api/v2/search/export", {ZendeskAction.SEARCH}),
         (
@@ -54,7 +52,6 @@ def _matching_actions(method: str, path: str) -> set[str]:
             "/api/v2/incremental/tickets/cursor",
             {ZendeskAction.INCREMENTAL_EXPORT},
         ),
-        # Metrics live under both the collection and one ticket.
         ("GET", "/api/v2/ticket_metrics", {ZendeskAction.TICKET_METRICS_READ}),
         (
             "GET",
@@ -66,7 +63,6 @@ def _matching_actions(method: str, path: str) -> set[str]:
             "/api/v2/satisfaction_ratings",
             {ZendeskAction.SATISFACTION_RATINGS_READ},
         ),
-        # /users/me and /users/{id} both resolve to USERS_READ.
         ("GET", "/api/v2/users", {ZendeskAction.USERS_READ}),
         ("GET", "/api/v2/users/me", {ZendeskAction.USERS_READ}),
         ("GET", "/api/v2/users/42", {ZendeskAction.USERS_READ}),
@@ -79,7 +75,6 @@ def _matching_actions(method: str, path: str) -> set[str]:
         ("GET", "/api/v2/views", {ZendeskAction.VIEWS_READ}),
         ("GET", "/api/v2/views/360001/tickets", {ZendeskAction.VIEWS_READ}),
         ("GET", "/api/v2/ticket_fields", {ZendeskAction.TICKET_FIELDS_READ}),
-        # Writes.
         ("POST", "/api/v2/tickets", {ZendeskAction.TICKETS_CREATE}),
         ("POST", "/api/v2/tickets/create_many", {ZendeskAction.TICKETS_CREATE}),
         ("PUT", "/api/v2/tickets/12345", {ZendeskAction.TICKETS_UPDATE}),

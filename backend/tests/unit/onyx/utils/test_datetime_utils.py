@@ -9,7 +9,6 @@ from onyx.utils.datetime import get_window_start
 
 class TestGetWindowStart:
     def test_weekly_aligns_to_monday(self) -> None:
-        # 2026-06-03 is a Wednesday.
         dt = datetime.datetime(2026, 6, 3, 14, 22, tzinfo=datetime.timezone.utc)
         window = get_window_start(dt, period_seconds=604_800)
         assert window.weekday() == 0  # Monday

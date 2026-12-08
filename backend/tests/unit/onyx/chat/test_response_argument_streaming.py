@@ -271,7 +271,6 @@ def test_search_arguments_do_not_need_partial_json_parsing() -> None:
 @pytest.mark.usefixtures("clock")
 def test_invalid_code_arguments_stop_display_but_retain_raw_input() -> None:
     live = Live()
-    # A raw newline is not valid inside a JSON string.
     fragments = ['{"code":"a', "\nb", 'c"}']
     for fragment in fragments:
         live.add(fragment)
@@ -309,8 +308,6 @@ def code_deltas(packets: list[Packet], name: str) -> list[str]:
     ]
 
 
-# Clients know code mode's run tool by its name (web and mobile
-# `CODE_MODE_TOOL_TYPE`).
 def test_code_reports_merge_the_text_between_them(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -348,7 +345,6 @@ def test_a_report_at_a_block_boundary_restarts_the_interval(
     live.add('{"code": "a')
     clock.now = ARGUMENT_REPORT_INTERVAL_SECONDS / 2
     live.add("b")
-    # The next call's start reports the held "b".
     clock.now = ARGUMENT_REPORT_INTERVAL_SECONDS
     live.add('{"code": "x', index=1)
     # "c" arrives within the interval of that report, so it waits.
@@ -411,7 +407,6 @@ def test_file_progress_survives_arbitrary_fragment_boundaries(
     for report in shown:
         # A path shows only once whole.
         assert report.paths == expected.paths[: len(report.paths)]
-    # Each report names a new set of files.
     assert all(before != after for before, after in zip(shown, shown[1:], strict=False))
 
 
@@ -453,7 +448,6 @@ def test_parallel_file_calls_report_their_own_progress() -> None:
 @pytest.mark.usefixtures("clock")
 def test_invalid_file_arguments_stop_progress() -> None:
     live = Live()
-    # A raw newline is not valid inside a JSON string.
     for fragment in ['{"file_path": "a.txt", "content": "a', "\nb", 'c"}']:
         live.add(fragment, name="write")
     live.end()
@@ -542,7 +536,6 @@ def test_a_stopped_file_call_shows_as_on_replay_apart_from_its_progress() -> Non
         # The last header may still be cut off until its line ends.
         ("*** Add File: a.md\n*** Delete File: b", False, ["a.md"]),
         ("*** Add File: a.md\n*** Delete File: b", True, ["a.md", "b"]),
-        # Two hunks of one file name it once.
         ("*** Update File: a.py\n@@\n*** Update File: a.py\n", False, ["a.py"]),
     ],
 )
@@ -635,14 +628,11 @@ def test_each_file_tool_names_its_arguments() -> None:
             {"session_id": 7, "chars": "y", "timeout": 500},
             [WriteStdinStart(session_id="7", chars="y")],
         ),
-        # An argument of another shape that the tool ignores does not hide
-        # the write.
         (
             "write_stdin",
             {"session_id": "7", "chars": "y", "yield_time_ms": "500ms"},
             [WriteStdinStart(session_id="7", chars="y")],
         ),
-        # Null characters are a poll, as the tool reads them.
         (
             "write_stdin",
             {"session_id": 7, "chars": None},

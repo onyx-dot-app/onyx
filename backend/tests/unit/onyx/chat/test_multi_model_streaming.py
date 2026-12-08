@@ -154,11 +154,6 @@ def _search_selection_model() -> Generator[MagicMock, None, None]:
         yield resolve
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _make_request(**kwargs: Any) -> SendMessageRequest:
     defaults: dict[str, Any] = {
         "message": "hello",
@@ -182,11 +177,6 @@ def _first_from_stream(req: SendMessageRequest, overrides: list[LLMOverride]) ->
 
     gen = handle_multi_model_stream(req, user, overrides)
     return next(gen)
-
-
-# ---------------------------------------------------------------------------
-# handle_multi_model_stream — validation
-# ---------------------------------------------------------------------------
 
 
 class TestRunMultiModelStreamValidation:
@@ -248,11 +238,6 @@ class TestRunMultiModelStreamValidation:
                 )
         except Exception:
             pass  # Any non-validation error means validation passed
-
-
-# ---------------------------------------------------------------------------
-# set_preferred_response — validation (mocked db)
-# ---------------------------------------------------------------------------
 
 
 class TestSetPreferredResponseValidation:
@@ -364,11 +349,6 @@ class TestSetPreferredResponseValidation:
         db.commit.assert_called_once_with()
 
 
-# ---------------------------------------------------------------------------
-# LLMOverride — display_name field
-# ---------------------------------------------------------------------------
-
-
 class TestLLMOverrideDisplayName:
     def test_display_name_defaults_none(self) -> None:
         override = LLMOverride(model_provider="openai", model_version="gpt-4")
@@ -390,11 +370,6 @@ class TestLLMOverrideDisplayName:
         )
         d = override.model_dump()
         assert d["display_name"] == "Claude Opus"
-
-
-# ---------------------------------------------------------------------------
-# Chat turn delivery
-# ---------------------------------------------------------------------------
 
 
 def _make_setup(n_models: int = 1) -> MagicMock:
@@ -702,7 +677,6 @@ class TestRunModels:
         assert dispatched.kwargs["retry_resume"] is (message is None)
         [published] = [p for p in packets if isinstance(p, StreamingError)]
         if message is not None:
-            # The stream shows the failure that the response is saved with.
             assert (
                 published.error,
                 published.error_code,
@@ -803,7 +777,6 @@ class TestRunModels:
         [root] = restored
         [feature] = built
         assert root.feature is feature
-        # The saved response records the calls of the tools the root offers.
         [response] = responses
         assert response.tool_ids == {
             tool.name: tool.id for tool in feature.application_tools
@@ -879,7 +852,6 @@ class TestRunModels:
         """Multi-model path: packets from model 0 get index=0, model 1 gets index=1."""
 
         def emit_one(**kwargs: Any) -> None:
-            # _model_idx is set by _run_model based on position in setup.responses
             emitter = kwargs["emitter"]
             emitter.emit(
                 Packet(
@@ -2874,7 +2846,6 @@ def test_stop_after_suspension_retains_root_cancellation_and_saves_once(
             "onyx.chat.execution.ChatRunStore",
             side_effect=lambda **kwargs: MagicMock(
                 has_owned_work=False,
-                # The run waits for a person's answer that is not an approval.
                 may_park=lambda _run: False,
                 bind=lambda *_args, **_kwargs: coordinator.view(
                     store=kwargs["root_response"],

@@ -29,6 +29,4 @@ def test_impersonate_registered_when_enabled() -> None:
 
 
 def test_disabled_by_default() -> None:
-    # The module-level router is built from the real env, which leaves the flag
-    # off by default — guards against the route being wired in unconditionally.
     assert IMPERSONATE_PATH not in _paths(api.router)

@@ -193,7 +193,6 @@ class TestSyncModelConfigurations:
 
     def test_inserts_new_models(self) -> None:
         """Test that new models are inserted."""
-        # Mock the provider with no existing models
         mock_provider = MagicMock()
         mock_provider.id = 1
         mock_provider.model_configurations = []
@@ -219,7 +218,6 @@ class TestSyncModelConfigurations:
                 ),
             ]
 
-            # The bulk model insert returns the inserted (id, name) rows.
             mock_session.execute.return_value.all.return_value = [
                 (1, "gpt-4"),
                 (2, "gpt-6-sol"),
@@ -232,13 +230,11 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 2  # Two new models
-            # One bulk insert for the models, one for their flows.
             assert mock_session.execute.call_count == 2
             mock_session.commit.assert_called_once()
 
     def test_skips_existing_models(self) -> None:
         """Existing models with up-to-date flows are left untouched."""
-        # Existing model already has the capabilities the source reports.
         mock_existing_model = _make_existing_model(
             "gpt-4", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
         )
@@ -277,7 +273,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1  # Only one new model
-            # One bulk insert for the new model, one for its flows.
             assert mock_session.execute.call_count == 2
 
     def test_no_commit_when_no_new_models(self) -> None:
@@ -357,8 +352,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1
-            # One bulk insert for the model, one for its CHAT, VISION and
-            # REASONING flows.
             assert mock_session.execute.call_count == 2
             inserted_flow_types = {
                 value
@@ -400,7 +393,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1
-            # Verify execute was called with correct defaults
             call_args = mock_session.execute.call_args
             assert call_args is not None
 

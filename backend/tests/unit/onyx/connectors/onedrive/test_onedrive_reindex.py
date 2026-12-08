@@ -194,7 +194,6 @@ def test_reindex_reports_content_the_crawl_skips() -> None:
 
 
 def test_reindex_all_users_rejects_owner_the_crawl_skips() -> None:
-    # get_user returns None for guest, disabled and nameless accounts.
     connector, gateway = _connector(_item(), owner=None)
 
     _assert_single_failure(_run(connector), "not an indexed user")

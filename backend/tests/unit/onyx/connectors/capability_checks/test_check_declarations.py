@@ -225,7 +225,6 @@ def test_dependencies_name_registered_checks_without_a_cycle(
         assert check.check_id not in check.dependency_ids, check.check_id
         if not check.discovery:
             assert not discovery_ids & set(check.dependency_ids), check.check_id
-    # Raises on a cycle.
     run_order(checks)
 
 

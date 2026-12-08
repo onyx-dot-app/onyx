@@ -44,7 +44,6 @@ def test_upload_zip_with_unzip_true_extracts_files(
 
     result = upload_files([upload], FileOrigin.CONNECTOR)
 
-    # Should have extracted the two individual files, not stored the zip itself
     assert len(result.file_paths) == 2
     assert "id-file1.txt" in result.file_paths
     assert "id-file2.txt" in result.file_paths
@@ -66,14 +65,11 @@ def test_upload_zip_with_unzip_false_stores_zip_as_is(
 
     result = upload_files([upload], FileOrigin.CONNECTOR, unzip=False)
 
-    # Should store exactly one file (the zip itself)
     assert len(result.file_paths) == 1
     assert result.file_paths[0] == "zip-file-id"
     assert result.file_names == ["site_export.zip"]
-    # No zip metadata should be created
     assert result.zip_metadata_file_id is None
 
-    # Verify the stored content is a valid zip
     saved_content: io.BytesIO = mock_store.save_file.call_args[1]["content"]
     saved_content.seek(0)
     with zipfile.ZipFile(saved_content, "r") as zf:

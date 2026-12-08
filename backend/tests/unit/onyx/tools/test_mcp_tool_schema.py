@@ -47,8 +47,6 @@ class TestNormalizeParametersSchema:
         }
 
     def test_object_without_properties_gets_seeded(self) -> None:
-        # This is the AWS Knowledge MCP case: aws___list_regions returns
-        # `{"type": "object"}` for a zero-arg tool.
         assert _normalize_parameters_schema({"type": "object"}) == {
             "type": "object",
             "properties": {},
@@ -72,8 +70,6 @@ class TestNormalizeParametersSchema:
         }
 
     def test_non_object_schema_is_left_alone(self) -> None:
-        # A non-object root schema (rare but valid JSON Schema) shouldn't
-        # have `properties` forced onto it.
         schema = {"type": "string"}
         assert _normalize_parameters_schema(schema) == schema
 

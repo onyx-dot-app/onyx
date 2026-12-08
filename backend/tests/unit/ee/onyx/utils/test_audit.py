@@ -102,7 +102,6 @@ def test_emits_stable_ocsf_shaped_schema(caplog: pytest.LogCaptureFixture) -> No
     assert len(events) == 1
     event = events[0]
 
-    # Stable top-level schema contract.
     assert set(event.keys()) == {
         "audit_schema_version",
         "ts",
@@ -219,7 +218,6 @@ def test_dedup_degrades_to_emit_when_redis_down(
 
 
 def test_no_dedup_key_always_emits(caplog: pytest.LogCaptureFixture) -> None:
-    # Low-volume events omit dedup_key and should always emit, even repeated.
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         emit_audit_event(AuditAction.USER_ROLE_CHANGE, AuditOutcome.SUCCESS)
         emit_audit_event(AuditAction.USER_ROLE_CHANGE, AuditOutcome.SUCCESS)

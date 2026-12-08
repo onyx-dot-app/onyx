@@ -77,7 +77,6 @@ def test_proceeds_when_no_reindex_in_progress(
     mock_wont: MagicMock,  # noqa: ARG001
     mock_create: MagicMock,  # noqa: ARG001
 ) -> None:
-    # No secondary -> the guards pass and the reindex proceeds to create the FUTURE.
     mock_current.return_value = _present()
 
     with pytest.raises(_GuardPassed):
@@ -116,7 +115,6 @@ def test_name_reuse_guard_noop_when_name_free(
     mock_mark: MagicMock,
     mock_enqueue: MagicMock,
 ) -> None:
-    # No occupant -> the guard is a no-op (nothing marked, nothing kicked, no raise).
     _guard_index_name_reuse(MagicMock(), "danswer_chunk_free")
     mock_mark.assert_not_called()
     mock_enqueue.assert_not_called()

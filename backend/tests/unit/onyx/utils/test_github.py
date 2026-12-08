@@ -562,7 +562,6 @@ class TestRetries:
         [
             requests.ConnectionError(),
             requests.Timeout(),
-            # A non-streamed answer cut off mid-body.
             requests.exceptions.ChunkedEncodingError(),
         ],
     )

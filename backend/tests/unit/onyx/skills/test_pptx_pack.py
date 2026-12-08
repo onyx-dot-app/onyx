@@ -237,7 +237,6 @@ def test_duplicate_that_reuses_a_deleted_slide_name_packs(tmp_path: Path) -> Non
         box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1))
         box.text_frame.text = "Quarterly results"
     prs.save(str(deck))
-    # Slide 1 carries a schema error that the original deck already has.
     seeded = tmp_path / "seeded"
     _unpack(deck, seeded)
     _edit(

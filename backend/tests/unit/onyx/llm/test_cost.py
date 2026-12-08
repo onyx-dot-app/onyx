@@ -95,7 +95,6 @@ def _clear_override_cache() -> Generator[None, None, None]:
 
 class TestComputeCostCents:
     def test_known_model_splits_input_and_output(self) -> None:
-        # gpt-6-sol: $2.00/Mtok in, $10.00/Mtok out → 1000 tok each.
         in_cents, out_cents = compute_cost_cents(
             model="gpt-6-sol",
             provider="openai",
@@ -184,8 +183,6 @@ class TestComputeCostCents:
         assert "Cache subsets exceed the reported prompt total" in caplog.text
 
     def test_cache_inclusive_prompt_total_prices_each_segment(self) -> None:
-        # 1000 fresh, 1000 read, 2000 written:
-        # 1000*3e-6 + 1000*0.30e-6 + 2000*3.75e-6 = $0.0108 = 1.08c
         input_cents, output_cents = compute_cost_cents(
             model="claude-sonnet-4-5",
             provider="anthropic",
@@ -207,7 +204,6 @@ class TestComputeCostCents:
             prompt_tokens=90_000,
             completion_tokens=1_000,
         )
-        # 90k * $0.1/Mtok + 1k * $0.5/Mtok
         assert base_in == pytest.approx(0.9)
         assert base_out == pytest.approx(0.05)
 
@@ -217,7 +213,6 @@ class TestComputeCostCents:
             prompt_tokens=150_000,
             completion_tokens=1_000,
         )
-        # 150k * $0.5/Mtok + 1k * $2.5/Mtok — fivefold tier rates.
         assert tiered_in == pytest.approx(7.5)
         assert tiered_out == pytest.approx(0.25)
 
@@ -467,7 +462,6 @@ class TestLocallyHostedProviders:
 
 class TestImageFlow:
     def test_image_flow_uses_image_pricing(self) -> None:
-        # dall-e-3 is priced per-image ($0.04 = 4 cents), not per-token.
         in_cents, out_cents = compute_cost_cents(
             model="dall-e-3",
             provider="openai",
@@ -521,7 +515,6 @@ class TestImageFlow:
 class TestOverride:
     def test_override_wins_over_litellm(self, db_session: Session) -> None:
         config_id = _seed_config(db_session, "gpt-6-sol")
-        # $1.00/Mtok in, $2.00/Mtok out.
         _add_override(db_session, config_id, 1.0, 2.0)
 
         in_cents, out_cents = compute_cost_cents(
@@ -532,7 +525,6 @@ class TestOverride:
             db_session=db_session,
             model_configuration_id=config_id,
         )
-        # $1.00 = 100 cents in, $2.00 = 200 cents out.
         assert in_cents == pytest.approx(100.0)
         assert out_cents == pytest.approx(200.0)
 
@@ -542,8 +534,6 @@ class TestOverride:
         config_id = _seed_config(db_session, "gpt-6-sol")
         _add_override(db_session, config_id, 1.0, 2.0)
 
-        # Same model name, but no configuration: the catalog prices it.
-        # 1000 tokens each stays below gpt-6-sol's long-prompt tier.
         in_cents, out_cents = compute_cost_cents(
             model="gpt-6-sol",
             provider="openai",
@@ -551,14 +541,12 @@ class TestOverride:
             completion_tokens=1000,
             db_session=db_session,
         )
-        # litellm gpt-6-sol: $2.00/Mtok in, $10.00/Mtok out.
         assert (in_cents, out_cents) == pytest.approx((0.2, 1.0))
 
     def test_override_applies_only_to_its_configuration(
         self, db_session: Session
     ) -> None:
         priced_id = _seed_config(db_session, "gpt-6-sol")
-        # A second provider of the same type serving the same model name.
         other_id = _seed_config(db_session, "gpt-6-sol")
         _add_override(db_session, priced_id, 1.0, 2.0)
 
@@ -703,7 +691,6 @@ class TestOverride:
             )
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
-        # Catalog gpt-6-sol above 272k context: $4.00/Mtok in, $15.00/Mtok out.
         assert (b_in, b_out) == pytest.approx((400.0, 1500.0))
 
 

@@ -51,7 +51,6 @@ def test_load_decodes_secret_and_projects_configmap() -> None:
     result = store.load()
 
     assert result == (cert_pem, key_pem)
-    # ConfigMap projected even on a warm load (self-heals a deleted CM).
     core_api.create_namespaced_config_map.assert_called_once()
 
 

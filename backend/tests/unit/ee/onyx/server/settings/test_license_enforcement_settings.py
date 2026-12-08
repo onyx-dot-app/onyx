@@ -8,7 +8,6 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from onyx.server.settings.models import ApplicationStatus, Settings
 
-# Fields we assert on across all tests
 _ASSERT_FIELDS = {
     "application_status",
     "ee_features_enabled",

@@ -38,7 +38,6 @@ RESPONSES = LlmApiSurface.OPENAI_RESPONSES
         ("claude-4.8-opus", (4, 8)),
         ("claude-4-7-opus", (4, 7)),
         ("claude-4.7-opus", (4, 7)),
-        # Claude 5 named tiers, version digit on either side
         ("claude-sonnet-5", (5, 0)),
         ("claude-5-sonnet", (5, 0)),
         ("claude-fable-5", (5, 0)),
@@ -47,21 +46,17 @@ RESPONSES = LlmApiSurface.OPENAI_RESPONSES
         ("claude-5-mythos", (5, 0)),
         ("claude-opus-5", (5, 0)),
         ("claude-5-opus", (5, 0)),
-        # Date/snapshot suffixes stripped
         ("claude-opus-4-8@20260101", (4, 8)),
         ("claude-sonnet-5@20260203", (5, 0)),
         ("claude-opus-4-5@20251101", (4, 5)),
         ("claude-3-5-sonnet-20241022", (3, 5)),
         # Legacy naming
         ("claude-3-7-sonnet", (3, 7)),
-        # Provider-prefixed
         ("anthropic/claude-opus-4-8", (4, 8)),
         ("bedrock/anthropic.claude-opus-4-7", (4, 7)),
-        # Bedrock inference profiles carry a region prefix and a version suffix
         ("us.anthropic.claude-opus-4-7-20260101-v1:0", (4, 7)),
         ("global.anthropic.claude-opus-4-8-20260301-v1:0", (4, 8)),
         ("anthropic.claude-sonnet-4-20250514-v1:0", (4, 0)),
-        # Non-Claude models parse to None
         ("gpt-5.2", None),
         ("gemini-2.5-pro", None),
     ],
@@ -144,7 +139,6 @@ def test_openai_chat_tools_require_reasoning_none(
 @pytest.mark.parametrize(
     "provider, model_name, api_surface, expected_style",
     [
-        # OpenAI reached over OpenAI's own API.
         (LlmProviderNames.OPENAI, "gpt-5.1", None, ReasoningParamStyle.OPENAI),
         (LlmProviderNames.AZURE, "gpt-5.1", None, ReasoningParamStyle.OPENAI),
         (
@@ -153,7 +147,6 @@ def test_openai_chat_tools_require_reasoning_none(
             None,
             ReasoningParamStyle.OPENAI,
         ),
-        # OpenAI behind a gateway that speaks OpenAI, under either mode.
         (
             LlmProviderNames.BIFROST,
             "openai/gpt-5.1",
@@ -179,7 +172,6 @@ def test_openai_chat_tools_require_reasoning_none(
             CHAT_COMPLETIONS,
             ReasoningParamStyle.OPENAI,
         ),
-        # Native Anthropic, on both sides of the adaptive-thinking cutover.
         (
             LlmProviderNames.ANTHROPIC,
             "claude-opus-4-7",
@@ -204,7 +196,6 @@ def test_openai_chat_tools_require_reasoning_none(
             None,
             ReasoningParamStyle.ANTHROPIC_BUDGET,
         ),
-        # Everything else falls back to LiteLLM's own mapping.
         (
             LlmProviderNames.VERTEX_AI,
             "gemini-3-pro",
@@ -279,7 +270,6 @@ def test_supported_reasoning_efforts(
         ("claude-fable-5-1", True),
         ("claude-5-mythos", True),
         ("claude-opus-5", False),
-        # Opus 5.5 rejects thinking.type=disabled, Opus 5 does not.
         ("claude-opus-5-5", True),
         ("us.anthropic.claude-opus-5-5", True),
         ("claude-sonnet-5", False),
@@ -304,7 +294,6 @@ def test_anthropic_thinking_is_always_on(model_name: str, always_on: bool) -> No
         (["claude-fable-5", "claude-opus-5"], False),
         (["claude-opus-5", "claude-fable-5"], True),
         (["my-deployment", "claude-mythos-5-1"], True),
-        # An alias that names no Claude version leaves the model name to decide.
         (["claude-fable-5", "prod-claude-alias"], True),
     ],
 )
@@ -333,11 +322,9 @@ def test_always_thinking_models_offer_no_off(model_name: str) -> None:
         ("claude-sonnet-5-5", True),
         ("us.anthropic.claude-sonnet-5-5", True),
         ("claude-sonnet-5-5@20260928", True),
-        # Sonnet 5 and 4.6 take disabled, and pre-adaptive Sonnet omits the param.
         ("claude-sonnet-5", False),
         ("claude-sonnet-4-6", False),
         ("claude-3-7-sonnet", False),
-        # Opus 5.5 rejects between_tools along with disabled.
         ("claude-opus-5-5", False),
         ("claude-fable-5-1", False),
     ],

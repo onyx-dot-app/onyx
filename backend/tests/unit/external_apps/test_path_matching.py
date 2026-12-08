@@ -11,14 +11,12 @@ def test_non_trailing_wildcard_rejected_at_construction() -> None:
     elsewhere must fail loudly when the catalog loads, not mis-match silently."""
     with pytest.raises(ValidationError, match="must be the last segment"):
         RestRoute(method="GET", path="/repos/{owner...}/issues")
-    # Trailing position stays valid.
     RestRoute(method="GET", path="/repos/{owner}/{repo}/contents/{path...}")
 
 
 @pytest.mark.parametrize(
     "template, path, expected",
     [
-        # Literal paths (Slack-style).
         ("/api/conversations.list", "/api/conversations.list", True),
         ("/api/conversations.list", "/api/conversations.history", False),
         # Placeholder matches exactly one segment.
@@ -49,7 +47,6 @@ def test_non_trailing_wildcard_rejected_at_construction() -> None:
             "/calendar/v3/calendars/a/b/events",
             False,
         ),
-        # A single trailing slash is ignored on either side.
         ("/calendar/v3/freeBusy", "/calendar/v3/freeBusy/", True),
         (
             "/calendar/v3/calendars/{calendarId}/events/",

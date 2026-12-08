@@ -46,9 +46,6 @@ def _make_tool_call_info(
     )
 
 
-# ---- _extract_referenced_file_descriptors tests ----
-
-
 def test_returns_empty_when_no_generated_files() -> None:
     tool_call = _make_tool_call_info(generated_files=None)
     result = _extract_referenced_file_descriptors([tool_call], "some message")

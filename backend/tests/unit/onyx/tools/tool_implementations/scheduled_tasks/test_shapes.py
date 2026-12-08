@@ -82,7 +82,6 @@ def test_automations_create_keeps_the_vevent_and_its_timezone() -> None:
             "schedule": VEVENT,
             "default_timezone": "America/New_York",
             "timing_mode": "exact_schedule",
-            # Arguments that the shape does not use are ignored.
             "model": "any",
         },
     ).request()
@@ -191,7 +190,6 @@ def test_an_update_prompt_longer_than_the_task_limit_is_rejected() -> None:
         )
 
 
-# The argument names and the required arguments of each trained shape.
 _TRAINED = {
     "CronCreate": ({"cron", "prompt", "recurring", "durable"}, {"cron", "prompt"}),
     "CronList": (set(), set()),

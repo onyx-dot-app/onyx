@@ -51,7 +51,6 @@ def test_validate_salesforce_access_single_object() -> None:
         source_links={0: "https://salesforce.com/object1"},
     )
 
-    # Test when user has access
     filtered_chunks = censor_salesforce_chunks(
         chunks=[test_chunk],
         user_email="test@example.com",
@@ -60,7 +59,6 @@ def test_validate_salesforce_access_single_object() -> None:
     assert len(filtered_chunks) == 1
     assert filtered_chunks[0].content == test_content
 
-    # Test when user doesn't have access
     filtered_chunks = censor_salesforce_chunks(
         chunks=[test_chunk],
         user_email="test@example.com",
@@ -90,7 +88,6 @@ def test_validate_salesforce_access_multiple_objects() -> None:
         },
     )
 
-    # Test when user has access to all objects
     filtered_chunks = censor_salesforce_chunks(
         chunks=[test_chunk],
         user_email="test@example.com",
@@ -103,7 +100,6 @@ def test_validate_salesforce_access_multiple_objects() -> None:
     assert len(filtered_chunks) == 1
     assert filtered_chunks[0].content == test_content
 
-    # Test when user has access to some objects
     filtered_chunks = censor_salesforce_chunks(
         chunks=[test_chunk],
         user_email="test@example.com",
@@ -118,7 +114,6 @@ def test_validate_salesforce_access_multiple_objects() -> None:
     assert section2 not in filtered_chunks[0].content
     assert section3 in filtered_chunks[0].content
 
-    # Test when user has no access
     filtered_chunks = censor_salesforce_chunks(
         chunks=[test_chunk],
         user_email="test@example.com",
@@ -149,7 +144,6 @@ def test_validate_salesforce_access_multiple_chunks() -> None:
         source_links={0: "https://salesforce.com/object2"},
     )
 
-    # Test mixed access
     filtered_chunks = censor_salesforce_chunks(
         chunks=[chunk1, chunk2],
         user_email="test@example.com",

@@ -568,8 +568,6 @@ def test_consent_scopes_cover_every_source_of_a_shared_credential(
     stored_json: dict[str, Any],
     expected_scopes: list[str],
 ) -> None:
-    # Under test.
     scopes = _consent_scopes(DocumentSource.GMAIL, stored_json)
 
-    # Postcondition.
     assert scopes == expected_scopes

@@ -213,7 +213,6 @@ def direct_message_coordinator(
     return coordinator
 
 
-# A model name of each tool family (LLMConfig.tool_family).
 TEST_MODEL_NAMES: Mapping[ToolFamily, str] = {
     ToolFamily.OPENAI: "test-model",
     ToolFamily.CLAUDE: "claude-test-model",

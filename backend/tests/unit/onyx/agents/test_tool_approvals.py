@@ -368,7 +368,6 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     assert run.snapshot().status == RunStatus.CANCELLED
     assert ends == [rejection if rejected else None]
     if not nested:
-        # The application closes a direct call's request when the run ends.
         assert approvals.withdrawn == []
     saved = run.snapshot().steps[0].tools["call"].result
     expected = "rejected on Stop" if rejected and not nested else None
@@ -395,9 +394,7 @@ def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
         ),
     )
     try:
-        # The program's wait stops while the run continues.
         assert run.result(timeout=5).output.text == "done"
-        # Idle once the run's events are delivered.
         assert run.wait_for_idle(5)
         assert _results(run) == {"call": "program stopped waiting"}
         assert approvals.withdrawn == ["send-request"]

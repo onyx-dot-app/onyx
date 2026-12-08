@@ -177,7 +177,6 @@ def test_model_configurations_non_vertex_preserve_provider_order(
         OPENAI_PROVIDER_NAME, recommendations
     )
 
-    # The provider's voice catalog models follow its language models.
     assert [
         model.name
         for model in model_configurations

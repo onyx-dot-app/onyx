@@ -64,7 +64,6 @@ class TestFetchUserIdToEmailMap:
         result = fetch_user_id_to_email_map(slack_client)
         assert result == {"U1": "u1@x.com"}
         assert slack_client.list_users.call_count == 1
-        # The operation omits a None team_id from the API call.
         assert slack_client.list_users.call_args.kwargs == {"team_id": None}
 
     def test_grid_iterates_each_team_with_team_id(self) -> None:

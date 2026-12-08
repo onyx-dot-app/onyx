@@ -9,14 +9,12 @@ from onyx.connectors.microsoft_utils.config import configured_ru_per_minute
     ("stored", "expected"),
     [
         (600, 600),
-        # The write path validates a numeric string and stores it as sent.
         ("600", 600),
         (None, None),
         (0, None),
         ("0", None),
         ("-5", None),
         ("6.5", None),
-        # The write path validates with the same model, which reads true as 1.
         (True, 1),
     ],
 )

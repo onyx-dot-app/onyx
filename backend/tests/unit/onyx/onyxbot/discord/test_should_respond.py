@@ -199,7 +199,6 @@ class TestBasicShouldRespond:
         mock_channel_config.thread_only_mode = False
         mock_channel_config.persona_override_id = None
 
-        # No bot mention
         mock_discord_message.mentions = []
 
         with patch(
@@ -314,12 +313,10 @@ class TestImplicitShouldRespond:
         self, mock_bot_user: MagicMock
     ) -> None:
         """User replies to a bot message returns True."""
-        # Create a message that replies to the bot
         msg = MagicMock(spec=discord.Message)
         msg.reference = MagicMock()
         msg.reference.message_id = 12345
 
-        # Mock the referenced message as a bot message
         referenced_msg = MagicMock()
         referenced_msg.author.id = mock_bot_user.id
 
@@ -338,7 +335,6 @@ class TestImplicitShouldRespond:
         msg.reference = MagicMock()
         msg.reference.message_id = 12345
 
-        # Mock the referenced message as a user message
         referenced_msg = MagicMock()
         referenced_msg.author.id = 999999  # Different from bot
 
@@ -389,7 +385,6 @@ class TestImplicitShouldRespond:
         thread.owner_id = mock_bot_user.id
         thread.parent = MagicMock(spec=discord.TextChannel)
 
-        # User replying to another user in bot's thread
         referenced_msg = MagicMock()
         referenced_msg.author.id = 888888  # Another user
 
@@ -413,7 +408,6 @@ class TestImplicitShouldRespond:
         thread.owner_id = 999999  # User owns thread but...
         thread.parent = MagicMock(spec=discord.TextChannel)
 
-        # The starter message is from the bot
         starter_msg = MagicMock()
         starter_msg.author.id = mock_bot_user.id
         thread.parent.fetch_message = AsyncMock(return_value=starter_msg)
@@ -507,7 +501,6 @@ class TestThreadOnlyMode:
         mock_channel_config.thread_only_mode = True
         mock_channel_config.persona_override_id = None
 
-        # Create thread message
         thread = MagicMock(spec=discord.Thread)
         thread.parent = MagicMock(spec=discord.TextChannel)
         thread.parent.id = 111111111
@@ -608,7 +601,6 @@ class TestEdgeCases:
         mock_channel_config.thread_only_mode = False
         mock_channel_config.persona_override_id = 5  # Specific persona
 
-        # Create thread message
         thread = MagicMock(spec=discord.Thread)
         thread.id = 666666
         thread.parent = MagicMock(spec=discord.TextChannel)
@@ -641,5 +633,4 @@ class TestEdgeCases:
                 result = await should_respond(msg, "tenant1", mock_bot_user)
 
         assert result.should_respond is True
-        # Should use parent's persona override
         assert result.persona_id == 5

@@ -683,7 +683,6 @@ def test_an_update_of_a_file_with_too_many_lines_fails_before_splitting() -> Non
             "\n" * (MAX_UPDATE_LINES + 1),
             wrap_patch("*** Update File: f.txt\n@@\n+tail\n*** End of File"),
         )
-    # A CRLF ending ends one line.
     assert apply_update(
         "\r\n" * MAX_UPDATE_LINES,
         wrap_patch("*** Update File: f.txt\n@@\n+tail\n*** End of File"),

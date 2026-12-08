@@ -160,7 +160,6 @@ def test_fixture_matrix(
 def test_other_is_the_tenant_everyone_group() -> None:
     result: ExternalAccess = _walk(_matrix())["50-other/other-readable.txt"]
 
-    # The tenant holds the owner and the RBAC group's members.
     assert result.external_user_emails == set()
     assert result.external_user_group_ids == {EVERYONE_GROUP}
 
@@ -182,7 +181,6 @@ def test_other_minus_a_group_is_an_exclusion_group_of_the_tenant() -> None:
 
 def test_users_over_the_cap_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     acls = _matrix()
-    # The owner and Raunak.
     monkeypatch.setattr(ExternalAccess, "MAX_NUM_ENTRIES", 1)
     resolver = _resolver(acls)
     name = "10-named-user/named-user.txt"
@@ -200,7 +198,6 @@ def test_walk_across_pages_reads_missing_ancestors_again() -> None:
     resolver.page_access([directory("20-group-a")])
     resolver.page_access([directory("30-cross-group")])
 
-    # The next page starts inside a directory the walk already left.
     result = resolver.page_access([file("20-group-a/group-a.txt")])[
         "20-group-a/group-a.txt"
     ]
@@ -349,7 +346,6 @@ def test_permissions_string_without_acl() -> None:
     [
         # A mask entry without its fields.
         "user::rwx,group::r-x,mask,other::---",
-        # An entry type Onyx does not know.
         f"user::rwx,principal:{RAUNAK}:r--,other::---",
     ],
 )
@@ -376,7 +372,6 @@ def test_group_shared_by_both_sides_stays_a_group() -> None:
         [directory("20-group-a"), file("20-group-a/group-a.txt")]
     )["20-group-a/group-a.txt"]
 
-    # No user of group A is listed: the group stays whole.
     assert "raunak@onyx.app" not in result.external_user_emails
     assert ADMIN not in result.external_user_emails
 
@@ -453,7 +448,6 @@ def test_a_deny_assignment_also_overrides_acl_access() -> None:
 
     result = resolver.page_access(paths)["10-named-user/named-user.txt"]
 
-    # Raunak's named-user ACL entry grants read, but the deny wins.
     assert result.external_user_emails == BASE_EMAILS
 
 
@@ -478,7 +472,6 @@ def test_users_and_groups_over_the_entry_limit_fail_closed(
 ) -> None:
     acls = _matrix()
     monkeypatch.setattr(ExternalAccess, "MAX_NUM_ENTRIES", 1)
-    # The owner's email and the RBAC group: 2 entries, 1 user.
     paths = [
         directory(name) if not name.endswith(".txt") else file(name)
         for name in sorted(acls)

@@ -9,7 +9,6 @@ from onyx.federated_connectors.models import OAuthResult
 from onyx.federated_connectors.slack.federated_connector import SlackFederatedConnector
 from onyx.federated_connectors.slack.models import SlackEntities
 
-# Constants for mock Slack OAuth response
 MOCK_APP_ID = "A093M5L7Q92"
 MOCK_USER_ID = "U05SAH6UGUD"
 MOCK_SCOPE = "search:read"
@@ -69,52 +68,42 @@ class TestSlackFederatedConnector:
         mock_slack_oauth_response: dict[str, Any],
     ) -> None:
         """Test successful OAuth callback handling"""
-        # Mock the token exchange method
         with patch.object(
             slack_connector,
             "_exchange_code_for_token",
             return_value=mock_slack_oauth_response,
         ):
-            # Simulate callback data with authorization code
             callback_data = {
                 "code": "test_auth_code",
                 "state": "test_state",
             }
             redirect_uri = "https://test.com/callback"
 
-            # Call the callback method
             result = slack_connector.callback(callback_data, redirect_uri)
 
-            # Assert the result is an OAuthResult
             assert isinstance(result, OAuthResult)
 
-            # Assert OAuth token values are correctly extracted
             assert result.access_token == MOCK_ACCESS_TOKEN
             assert result.refresh_token == MOCK_REFRESH_TOKEN
             assert result.token_type == MOCK_TOKEN_TYPE
             assert result.scope == MOCK_SCOPE
 
-            # Assert expiration time is calculated correctly
             assert result.expires_at is not None
             expected_expires_at = datetime.now(timezone.utc) + timedelta(
                 seconds=MOCK_EXPIRES_IN
             )
-            # Allow for small time difference due to test execution time
             time_diff = abs((result.expires_at - expected_expires_at).total_seconds())
             assert time_diff < 5  # Within 5 seconds
 
-            # Assert team info is extracted correctly
             assert result.team is not None
             assert result.team["id"] == MOCK_TEAM_ID
             assert result.team["name"] == MOCK_TEAM_NAME
 
-            # Assert user info is extracted correctly
             assert result.user is not None
             assert result.user["id"] == MOCK_USER_ID
             assert result.user["scope"] == MOCK_SCOPE
             assert result.user["token_type"] == MOCK_TOKEN_TYPE
 
-            # Assert raw response is preserved
             assert result.raw_response == mock_slack_oauth_response
 
     def test_callback_oauth_error(
@@ -144,7 +133,6 @@ class TestSlackFederatedConnector:
         self, slack_connector: SlackFederatedConnector
     ) -> None:
         """Test OAuth callback when Slack API returns error"""
-        # Mock failed token exchange
         mock_error_response = {
             "ok": False,
             "error": "invalid_code",
@@ -189,7 +177,6 @@ class TestSlackFederatedConnector:
         self, slack_connector: SlackFederatedConnector
     ) -> None:
         """Test OAuth callback when authed_user is missing access_token"""
-        # Mock response with authed_user but missing access_token
         mock_response = {
             "ok": True,
             "app_id": MOCK_APP_ID,
@@ -197,7 +184,6 @@ class TestSlackFederatedConnector:
                 "id": MOCK_USER_ID,
                 "scope": MOCK_SCOPE,
                 "token_type": MOCK_TOKEN_TYPE,
-                # Missing access_token
             },
             "team": {"id": MOCK_TEAM_ID, "name": MOCK_TEAM_NAME},
         }
@@ -210,7 +196,6 @@ class TestSlackFederatedConnector:
 
             result = slack_connector.callback(callback_data, redirect_uri)
 
-            # Should handle gracefully - access_token can be None in some edge cases
             assert result.access_token is None
             assert result.refresh_token is None
             assert result.token_type == MOCK_TOKEN_TYPE
@@ -240,7 +225,6 @@ class TestSlackEntitiesValidation:
         )
 
         assert entities.search_all_channels is True
-        # channels list is present but search_all_channels takes precedence
         assert entities.channels == ["general"]
 
     def test_search_all_channels_false_with_channels(self) -> None:
@@ -268,7 +252,6 @@ class TestSlackEntitiesValidation:
 
     def test_channels_validation(self) -> None:
         """Test channel list validation"""
-        # Valid channels
         entities = SlackEntities(
             search_all_channels=False, channels=["general", "C12345", "random"]
         )
@@ -289,7 +272,6 @@ class TestSlackEntitiesValidation:
 
     def test_exclude_channels_validation(self) -> None:
         """Test exclude channel patterns validation"""
-        # Valid patterns
         entities = SlackEntities(exclude_channels=["customer*", "test-*", "private-*"])
         assert entities.exclude_channels is not None
         assert len(entities.exclude_channels) == 3
@@ -321,17 +303,14 @@ class TestSlackEntitiesValidation:
 
     def test_direct_message_filtering(self) -> None:
         """Test DM filtering options"""
-        # Test disabling 1:1 DMs
         entities_no_dm = SlackEntities(include_dm=False)
         assert entities_no_dm.include_dm is False
         assert entities_no_dm.include_group_dm is True  # Default is True
 
-        # Test disabling group DMs
         entities_no_group_dm = SlackEntities(include_group_dm=False)
         assert entities_no_group_dm.include_dm is True  # Default is True
         assert entities_no_group_dm.include_group_dm is False
 
-        # Test both enabled (defaults)
         entities_both = SlackEntities(include_dm=True, include_group_dm=True)
         assert entities_both.include_dm is True
         assert entities_both.include_group_dm is True
@@ -344,7 +323,6 @@ class TestSlackEntitiesValidation:
 
     def test_default_search_days_validation(self) -> None:
         """Test default_search_days validation"""
-        # Valid values
         entities = SlackEntities(default_search_days=7)
         assert entities.default_search_days == 7
 
@@ -354,7 +332,6 @@ class TestSlackEntitiesValidation:
         entities = SlackEntities(default_search_days=365)
         assert entities.default_search_days == 365
 
-        # Invalid: too small
         with pytest.raises(
             ValidationError, match="default_search_days must be at least 1"
         ):
@@ -365,7 +342,6 @@ class TestSlackEntitiesValidation:
         ):
             SlackEntities(default_search_days=-5)
 
-        # Invalid: too large
         with pytest.raises(
             ValidationError, match="default_search_days cannot exceed 365 days"
         ):
@@ -396,14 +372,12 @@ class TestSlackEntitiesValidation:
 
     def test_validate_entities_method(self) -> None:
         """Test the validate_entities method in SlackFederatedConnector"""
-        # Create a connector for testing
         test_credentials = {
             "client_id": "test_client_id",
             "client_secret": "test_client_secret",
         }
         slack_connector = SlackFederatedConnector(test_credentials)
 
-        # Valid entities
         valid_entities = {
             "search_all_channels": False,
             "channels": ["general", "engineering"],
@@ -413,7 +387,6 @@ class TestSlackEntitiesValidation:
         }
         assert slack_connector.validate_entities(valid_entities) is True
 
-        # Invalid entities - channels required when search_all_channels=False
         invalid_entities = {
             "search_all_channels": False,
             "channels": [],  # Empty list

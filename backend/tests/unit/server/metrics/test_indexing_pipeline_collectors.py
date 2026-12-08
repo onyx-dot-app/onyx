@@ -101,7 +101,6 @@ class TestCachedCollector:
         assert starter_results == [[]]
         assert collector.calls == 1
 
-        # The late result is banked by the next scrape rather than re-collected.
         collector.release.set()
         _wait_until(lambda: _inflight_done(collector))
         banked = collector.collect()
@@ -140,7 +139,6 @@ class TestCachedCollector:
         )
         future.set_exception(RuntimeError("redis down"))
         collector._inflight = future
-        # The starter and a concurrent scrape can both reach a done future.
         with patch.object(indexing_pipeline.logger, "error") as error_log:
             assert collector._bank(future, 0.0) is None
             assert collector._bank(future, 0.0) is None
@@ -164,7 +162,6 @@ class TestCachedCollector:
 
         # The starter's own warning opened the window, so nothing more is logged.
         assert stall_lines_from(3) == 0
-        # Once the window has passed, exactly one line per window.
         collector._last_stall_log -= indexing_pipeline._STALL_WARNING_INTERVAL
         assert stall_lines_from(3) == 1
 

@@ -34,7 +34,6 @@ class _ClientConflictError(Exception):
 @pytest.fixture
 def client() -> TestClient:
     app = FastAPI()
-    # Registered exactly as get_application does.
     for status_code in (400, 401, 403, 404, 500):
         app.add_exception_handler(status_code, log_http_error)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
@@ -162,9 +161,7 @@ class TestValueErrorContract:
 
         assert response.status_code == 400
         body: dict[str, Any] = response.json()
-        # what this handler has always returned
         assert body["message"] == "Model 'gpt-9' is not valid for provider_id=3"
-        # what a machine client can now match on
         assert body["error_code"] == "BAD_REQUEST"
         assert body["detail"] == body["message"]
 

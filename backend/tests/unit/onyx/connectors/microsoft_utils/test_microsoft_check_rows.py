@@ -94,9 +94,6 @@ def _transport_error() -> MicrosoftGraphError:
         return error
 
 
-# --- Every row line fits the card ---
-
-
 def test_every_shared_line_is_short_enough() -> None:
     rows: list[CheckRowText] = [
         value
@@ -141,9 +138,6 @@ def test_a_long_app_name_or_id_fits_the_sign_in_line(
     assert sign_in.description is not None
     assert sign_in.description.splitlines()[0] == full_value
     assert len(sign_in.description.splitlines()) <= 3
-
-
-# --- Sign-in refusals ---
 
 
 def test_a_missing_field_names_the_fields_of_the_sign_in_method() -> None:
@@ -313,9 +307,6 @@ def test_a_server_error_names_the_request() -> None:
     assert "the site listing" in raised.description
 
 
-# --- Error Details ---
-
-
 def test_a_graph_refusal_carries_the_request_and_body() -> None:
     response = requests.Response()
     response.status_code = 403
@@ -333,9 +324,6 @@ def test_a_graph_refusal_carries_the_request_and_body() -> None:
     assert detail.request == "GET graph.microsoft.com/v1.0/sites"
     assert detail.response_excerpt is not None
     assert "accessDenied" in detail.response_excerpt
-
-
-# --- The certificate's end date and the app's name ---
 
 
 def _pfx(not_after: datetime) -> bytes:

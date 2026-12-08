@@ -114,11 +114,6 @@ def _write_test_sqlite_db(path: Path, body: str) -> None:
         conn.execute("INSERT INTO messages (body) VALUES (?)", (body,))
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def sandbox_daemon_modules(
     monkeypatch: pytest.MonkeyPatch,
@@ -153,7 +148,6 @@ def configured_sandbox_daemon(
     # prefix check, and macOS tmp paths contain ``/var -> /private/var``.
     allowed_root = (tmp_path / "managed").resolve()
     allowed_root.mkdir(parents=True)
-    # Trailing slash to match the production constant shape.
     monkeypatch.setattr(extract_mod, "ALLOWED_PREFIX", str(allowed_root) + os.sep)
 
     # Set public key env and clear the daemon's cached key.
@@ -248,11 +242,6 @@ def _filesystem_list_request(
         endpoint_path=SIDECAR_FILESYSTEM_LIST_PATH,
         body=body,
     )
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_health_returns_200(client: TestClient) -> None:
@@ -428,9 +417,6 @@ def test_push_with_valid_signature_extracts(
     resp = _push_request(client, priv=priv, mount_path=mount_path, body=body)
 
     assert resp.status_code == 200, resp.text
-    # The mount_path is a symlink into .versions/<ts>-<sha>/, which contains
-    # the extracted files. The behavior we care about: the file lands at the
-    # symlinked location.
     extracted = Path(mount_path) / "my-skill" / "SKILL.md"
     assert extracted.read_bytes() == b"# hello\n"
 
@@ -443,7 +429,6 @@ def test_push_with_invalid_signature_returns_401(
     mount_path = str(allowed_root / "skills")
     body = _build_targz_bytes({"my-skill/SKILL.md": b"# hi\n"})
 
-    # Sign with a *different* private key.
     other_priv, _ = _new_keypair()
     ts = str(int(time.time()))
     bad_sig = _sign(
@@ -1533,11 +1518,6 @@ def test_push_signature_cannot_be_replayed_against_snapshot_endpoint(
         timestamp=ts,
     )
     assert resp.status_code == 401
-
-
-# ---------------------------------------------------------------------------
-# Streamed push
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture

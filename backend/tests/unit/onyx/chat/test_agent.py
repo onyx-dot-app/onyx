@@ -339,7 +339,6 @@ def test_last_step_call_is_denied_and_the_extra_step_answers() -> None:
     projection = project_response(snapshot, tool_ids={})
     assert projection.answer == "Answer"
     assert projection.response is not None
-    # The denied call shows as a closed tool card, live and on replay.
     live = [output.get_nowait() for _ in range(output.qsize())]
     replayed = replay_response(projection.response, {}, projection.presentation, {})
     cards = [
@@ -718,7 +717,6 @@ def test_context_file_citations_keep_history_numbers_across_turns(
             user_memory_context=None,
             llm=FakeModelClient(reply),
         )
-        # Resume decodes feature state separately from the retained conversation.
         feature.restore_state(
             TypeAdapter(dict[str, JsonValue]).validate_json(
                 feature.capture_state().model_dump_json()
@@ -1283,7 +1281,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
     results = {
         "first": [a, b],
         "second": [newer_b, c],
-        # Equal copies of documents that earlier steps carry.
         "third": [a.model_copy(), c.model_copy()],
     }
     llm = ScriptedLLM(
@@ -1369,7 +1366,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
     ]
     assert cited == ["a", "c"]
 
-    # A stream that continues the saved response adds to its documents.
     continued: list[Packet] = []
     presenter = ResponsePresenter(Emitter(model_idx=0, publish=continued.append))
     presenter.replay(

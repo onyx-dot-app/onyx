@@ -45,7 +45,6 @@ def test_group_counts_are_cut_at_the_cap() -> None:
             DocumentCursor(sort_value=None, document_id="doc-1"),
             DocumentOrder.CREATED_ASC,
         ),
-        # A title that looks like a date stays a title.
         (
             DocumentCursor(sort_value="2026-01-01 notes", document_id="d"),
             DocumentOrder.TITLE_ASC,

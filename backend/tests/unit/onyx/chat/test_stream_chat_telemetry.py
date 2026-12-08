@@ -72,7 +72,6 @@ def telemetry_sink(monkeypatch: pytest.MonkeyPatch) -> Mock:
 
 
 def _install_turn(monkeypatch: pytest.MonkeyPatch, turn: Any) -> None:
-    # Both streaming entry points delegate to ``_stream_chat_turn``.
     monkeypatch.setattr(process_message, "_stream_chat_turn", turn)
 
 
@@ -188,7 +187,6 @@ def test_non_streaming_emits_query_record(
 def test_stream_failure_still_emits_query_record(
     monkeypatch: pytest.MonkeyPatch, telemetry_sink: Mock
 ) -> None:
-    # ``_stream_chat_turn`` sends each error as a final ``StreamingError``.
     def failing_turn(**_: Any) -> AnswerStream:
         yield _packet()
         yield StreamingError(

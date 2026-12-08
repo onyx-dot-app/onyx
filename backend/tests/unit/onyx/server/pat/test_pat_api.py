@@ -34,7 +34,6 @@ def test_scopes_include_gateway_when_enabled() -> None:
 def test_scopes_hide_gateway_when_disabled() -> None:
     scopes = _listed_scopes(gateway_enabled=False)
     assert Permission.USE_LLM_GATEWAY not in scopes
-    # Other scopes are unaffected.
     assert Permission.READ_SEARCH in scopes
 
 

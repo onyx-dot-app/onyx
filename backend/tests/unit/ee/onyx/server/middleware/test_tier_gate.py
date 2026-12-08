@@ -192,7 +192,6 @@ async def test_402_payload_includes_required_tier(
 
     response = await client.get("/api/admin/hooks")
     assert response.status_code == 402
-    # Body is set on JSONResponse via `content`, accessible as `.body`.
     payload = response.json()
     assert payload["required_tier"] == "enterprise"
 

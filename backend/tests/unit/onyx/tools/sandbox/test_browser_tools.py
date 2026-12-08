@@ -74,7 +74,6 @@ def test_the_browser_setting_gates_the_browser_tools(
     assert not set(tools) - set(sandbox.tools) - set(BROWSER_TOOLS)
     names = [tool.tool_name(sandbox.shell) for tool in tools]
     assert len(names) == len(set(names))
-    # The web panel opens itself on a call of this name.
     assert ("browser_open" in names) is browser
     # The browser tools rank after the family's sandbox tools.
     turn = _mock_turn(family)
@@ -91,8 +90,6 @@ def test_every_browser_tool_has_a_strict_definition_and_browser_open_guides_use(
     for tool in BROWSER_TOOLS:
         definition = tool(turn).tool_definition()
         assert definition.name == tool.NAME
-    # The usage guidance is in browser_open's description, not the system
-    # prompt.
     description = BrowserOpenTool(turn).description
     assert "take control" in description
     assert "`new_tab` true" in description

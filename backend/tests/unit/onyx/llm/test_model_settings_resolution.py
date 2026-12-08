@@ -67,7 +67,6 @@ class TestResolveReasoningEffort:
     @pytest.mark.parametrize(
         "requested,default,maximum,expected",
         [
-            # Nothing configured: the request passes through untouched.
             (ReasoningEffort.AUTO, None, None, ReasoningEffort.AUTO),
             (ReasoningEffort.HIGH, None, None, ReasoningEffort.HIGH),
             # An admin default only fills in for an unpinned request.
@@ -81,7 +80,6 @@ class TestResolveReasoningEffort:
                 ReasoningEffort.MEDIUM,
                 ReasoningEffort.MEDIUM,
             ),
-            # ...and over the admin's own default, if they disagree.
             (
                 ReasoningEffort.AUTO,
                 ReasoningEffort.XHIGH,
@@ -137,8 +135,6 @@ class TestResolveReasoningEffort:
     @pytest.mark.parametrize(
         "requested,default,user_default,maximum,expected",
         [
-            # A user default fills in when the request is AUTO and the admin
-            # set no default.
             (
                 ReasoningEffort.AUTO,
                 None,
@@ -146,7 +142,6 @@ class TestResolveReasoningEffort:
                 None,
                 ReasoningEffort.HIGH,
             ),
-            # The admin default outranks the user's.
             (
                 ReasoningEffort.AUTO,
                 ReasoningEffort.LOW,
@@ -154,7 +149,6 @@ class TestResolveReasoningEffort:
                 None,
                 ReasoningEffort.LOW,
             ),
-            # A session override outranks both.
             (
                 ReasoningEffort.XHIGH,
                 ReasoningEffort.LOW,
@@ -170,7 +164,6 @@ class TestResolveReasoningEffort:
                 ReasoningEffort.MEDIUM,
                 ReasoningEffort.MEDIUM,
             ),
-            # A user default of OFF is a real choice.
             (
                 ReasoningEffort.AUTO,
                 None,

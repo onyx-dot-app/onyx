@@ -168,15 +168,12 @@ def test_yields_incrementally_without_draining_whole_drive() -> None:
             consumed["count"] += 1
             yield _make_file(i)
 
-    # Each file is submitted when it is listed. Once the window is full, the
-    # next submission waits for a conversion, and that document is yielded.
     max_in_flight = _BATCH // 2
     with _patched(connector, _Conversions(), max_in_flight=max_in_flight):
         gen = connector._convert_retrieved_files_to_documents(
             _counting_iter(), _make_checkpoint(), _listing(), include_permissions=False
         )
         first = next(gen)
-        # Closing it shuts down the conversion pool.
         cast(Generator[object, None, None], gen).close()
 
     assert isinstance(first, MagicMock)
@@ -213,7 +210,6 @@ def test_files_do_not_wait_for_their_folder() -> None:
     assert sorted(conversions.converted_ids) == ["file_0", "file_1", "file_2"]
     assert [item for item in out if isinstance(item, HierarchyNode)] == [node]
     assert len(out) == 4
-    # The folder and the files' parents are recorded in one flush.
     assert flushed == [(["folder"], ["file_0", "file_1", "file_2"])]
 
 
@@ -287,7 +283,6 @@ def test_interleave_takes_users_in_turn_within_the_lookahead() -> None:
 
     interleaved = _interleave_by_user(_listing(), lookahead=4)
     first = next(interleaved)
-    # Reading stops at the lookahead, not at the end of the listing.
     assert pulled["count"] == 4
     order = [first.user_email] + [f.user_email for f in interleaved]
     assert order == ["a", "b", "a", "b", "c", "a"]

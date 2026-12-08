@@ -42,7 +42,6 @@ def test_parser_coverage_fixture() -> None:
     """Real API response that exercises every supported block type."""
     text = _extract_text_from_document(_load_fixture())
 
-    # ordered lists, including nesting
     assert "1. Create a parser fixture." in text
     assert "* This nested list item has bold text." in text
     assert "1. This ordered item is nested twice." in text
@@ -51,7 +50,6 @@ def test_parser_coverage_fixture() -> None:
     assert '> print("quoted code must remain")' in text
     assert "> * A quoted list must also remain." in text
 
-    # GitBook-specific containers
     assert "This callout includes an important parsing warning." in text
     assert 'console.log("tab content");' in text
     assert 'print("tab content")' in text
@@ -63,14 +61,12 @@ def test_parser_coverage_fixture() -> None:
     assert "https://www.youtube.com/watch?v=dQw4w9WgXcQ" in text
     assert "E = mc^2" in text
 
-    # image caption and inline links (text and URL)
     assert "A blue placeholder image" in text
     assert (
         "[Download the parser fixture](https://example.com/parser-fixture.pdf)" in text
     )
     assert "[documentation link](https://example.com/docs)" in text
 
-    # table with a text fragment cell
     assert "| Fixture card | Target |" in text
     assert "A card description" in text
 

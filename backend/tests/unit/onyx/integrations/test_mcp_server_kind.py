@@ -224,7 +224,6 @@ def test_match_tools_call_uses_action_defaults(
     assert all(m.integration_id == integration.id for m in matched.actions)
     search = next(m for m in matched.actions if m.action_key == "search")
     assert "invokes it 2 times" in search.description
-    # The integration name, not the old copy on the server row.
     assert "Linear" in search.description
 
 
@@ -285,7 +284,6 @@ def test_match_upgrade_request_is_blocked(
         "https://mcp.example.com/github/mcp",
         "http://mcp.example.com/linear/mcp",
         "https://mcp.example.com:8443/linear/mcp",
-        # Traversal out of the prefix does not count as the server.
         "https://mcp.example.com/linear/mcp/../../admin",
     ],
 )

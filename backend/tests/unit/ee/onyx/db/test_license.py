@@ -24,7 +24,6 @@ class TestGetLicense:
         mock_session = MagicMock()
         mock_license = License(id=1, license_data="test_data")
 
-        # Mock the query chain
         mock_session.execute.return_value.scalars.return_value.first.return_value = (
             mock_license
         )
@@ -55,7 +54,6 @@ class TestUpsertLicense:
 
         upsert_license(mock_session, "new_license_data")
 
-        # Verify add was called with a License object
         mock_session.add.assert_called_once()
         added_license = mock_session.add.call_args[0][0]
         assert isinstance(added_license, License)
@@ -74,7 +72,6 @@ class TestUpsertLicense:
 
         upsert_license(mock_session, "updated_license_data")
 
-        # Verify the existing license was updated
         assert existing_license.license_data == "updated_license_data"
         mock_session.add.assert_not_called()  # Should not add new
         mock_session.commit.assert_called_once()
@@ -230,12 +227,10 @@ class TestGetUsedSeatsAccountTypeFiltering:
         result = get_used_seats()
 
         assert result == 5
-        # Inspect the compiled query to verify account_type filter
         call_args = mock_session.execute.call_args
         query = call_args[0][0]
         compiled = str(query.compile(compile_kwargs={"literal_binds": True}))
         assert "SERVICE_ACCOUNT" in compiled
-        # BOT should NOT be excluded
         assert "BOT" not in compiled
 
     @patch("ee.onyx.db.license.MULTI_TENANT", False)

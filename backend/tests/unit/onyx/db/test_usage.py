@@ -137,9 +137,7 @@ def test_error_message_names_the_usage_type_and_values() -> None:
     [
         (DocumentSource.CONFLUENCE, ProcessingMode.REGULAR, True),
         (DocumentSource.FILE, ProcessingMode.REGULAR, True),
-        # The ingestion API's pairs, the built-in one among them.
         (DocumentSource.INGESTION_API, ProcessingMode.REGULAR, False),
-        # Craft's per-user file pair: stored bytes, nothing indexed.
         (DocumentSource.CRAFT_FILE, ProcessingMode.RAW_BINARY, False),
         (DocumentSource.FILE, ProcessingMode.RAW_BINARY, False),
     ],

@@ -72,7 +72,6 @@ def _run_configure(
 
 def test_auto_provision_enabled_creates_default_providers() -> None:
     upsert_mock, image_gen_mock = _run_configure(enabled=True)
-    # OpenAI (chat and voice rows) + Anthropic + OpenRouter.
     assert upsert_mock.call_count == 4
     voice_rows = [
         call.args[0]
@@ -80,14 +79,11 @@ def test_auto_provision_enabled_creates_default_providers() -> None:
         if call.args[0].purpose == LLMProviderPurpose.VOICE
     ]
     assert [row.name for row in voice_rows] == ["OpenAI (Voice)"]
-    # Image generation default config is seeded from the OpenAI key.
     assert image_gen_mock.call_count == 1
 
 
 def test_auto_provision_disabled_skips_default_providers() -> None:
     upsert_mock, image_gen_mock = _run_configure(enabled=False)
-    # Cloud opt-out: no LLMProvider rows created and no default image-gen
-    # config seeded with the cloud OpenAI key.
     assert upsert_mock.call_count == 0
     assert image_gen_mock.call_count == 0
 

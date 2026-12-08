@@ -323,16 +323,13 @@ class TestCreateUser:
 
         parsed = parse_scim_user(result, status=201)
         assert parsed.userName == "admin@example.com"
-        # Should NOT create a new user — reuse existing
         mock_dal.add_user.assert_not_called()
-        # Already a real (BASIC) user — synced but NOT re-roled
         mock_dal.update_user.assert_called_once_with(
             existing,
             is_active=True,
             promote_to_standard=False,
             personal_name="Test User",
         )
-        # Should create a SCIM mapping for the existing user
         mock_dal.create_user_mapping.assert_called_once()
         mock_dal.commit.assert_called_once()
 
@@ -372,7 +369,6 @@ class TestCreateUser:
 
         parse_scim_user(result, status=201)
         mock_dal.add_user.assert_not_called()
-        # Promotion consumes a seat -> seat check runs despite already-active user
         mock_seats.assert_called_once()
         mock_dal.update_user.assert_called_once_with(
             existing,
@@ -677,7 +673,6 @@ class TestReplaceUser:
         )
 
         parse_scim_user(result)
-        # Promotion consumes a seat even though the user was already active
         mock_seats.assert_called_once()
         _, kwargs = mock_dal.update_user.call_args
         assert kwargs["promote_to_standard"] is True
@@ -869,7 +864,6 @@ class TestPatchUser:
         )
 
         parse_scim_user(result)
-        # Verify the update_user call received the new display name
         call_kwargs = mock_dal.update_user.call_args
         assert call_kwargs[1]["personal_name"] == "New Display Name"
 
@@ -1018,7 +1012,6 @@ class TestEmailCasePreservation:
 
         resource = parse_scim_user(result, status=201)
         assert resource.userName == "Alice@Example.COM"
-        # emails reports the login email, which the user model lowercases.
         assert resource.emails[0].value == "alice@example.com"
 
     def test_get_preserves_username_case(
@@ -1047,7 +1040,6 @@ class TestEmailCasePreservation:
 
         resource = parse_scim_user(result)
         assert resource.userName == "Alice@Example.COM"
-        # emails reports the login email, not the provisioned userName.
         assert resource.emails[0].value == "alice@example.com"
 
 

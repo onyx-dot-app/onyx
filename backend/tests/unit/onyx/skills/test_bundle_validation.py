@@ -418,8 +418,6 @@ def _zip_with_patched_compression_method(payload: bytes, method: int) -> bytes:
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_STORED) as zf:
         zf.writestr("SKILL.md", payload)
     raw = bytearray(buf.getvalue())
-    # Patch every occurrence of the compression-method field. In each header
-    # the method is a little-endian uint16 at a fixed offset from the magic.
     for magic, offset in ((b"PK\x03\x04", 8), (b"PK\x01\x02", 10)):
         pos = raw.find(magic)
         if pos != -1:

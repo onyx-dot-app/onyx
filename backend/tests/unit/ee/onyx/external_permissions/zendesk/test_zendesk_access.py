@@ -78,7 +78,6 @@ def test_ticket_with_internal_note_grants_agents_only() -> None:
         "acme:group:10",
         "acme:org_agents:20",
     }
-    # The suspended follower and the end users get nothing.
     assert access.external_user_emails == {"agent@acme.com"}
     assert not access.is_public
 
@@ -126,7 +125,6 @@ def test_grants_end_users() -> None:
 def test_has_internal_note() -> None:
     assert not has_internal_note([{"public": True}])
     assert has_internal_note([{"public": True}, {"public": False}])
-    # Missing flags fail closed.
     assert has_internal_note([{}])
 
 

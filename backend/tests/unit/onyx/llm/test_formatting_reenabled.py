@@ -170,19 +170,12 @@ def test_models_with_o1_in_middle() -> None:
 
 def test_models_that_contain_but_not_match() -> None:
     """Test that models containing the strings but not matching word boundaries do not match."""
-    # These should not match because they don't have proper word boundaries
-    assert (
-        model_needs_formatting_reenabled("gpt-50") is False
-    )  # gpt-5 is part of gpt-50
-    assert model_needs_formatting_reenabled("o30") is False  # o3 is part of o30
-    assert model_needs_formatting_reenabled("o10") is False  # o1 is part of o10
+    assert model_needs_formatting_reenabled("gpt-50") is False
+    assert model_needs_formatting_reenabled("o30") is False
+    assert model_needs_formatting_reenabled("o10") is False
     assert model_needs_formatting_reenabled("gpt-51") is False
-    assert (
-        model_needs_formatting_reenabled("somethingo3") is False
-    )  # no boundary before o3
-    assert (
-        model_needs_formatting_reenabled("o3something") is False
-    )  # no boundary after o3
+    assert model_needs_formatting_reenabled("somethingo3") is False
+    assert model_needs_formatting_reenabled("o3something") is False
 
 
 def test_empty_string() -> None:
@@ -192,12 +185,10 @@ def test_empty_string() -> None:
 
 def test_real_litellm_model_names() -> None:
     """Test with real model names that might appear in litellm."""
-    # Based on common patterns from models.litellm.ai
     assert model_needs_formatting_reenabled("openai/gpt-5") is True
     assert model_needs_formatting_reenabled("openai/o3-mini") is True
     assert model_needs_formatting_reenabled("openai/o1-preview") is True
 
-    # These should not match
     assert model_needs_formatting_reenabled("openai/gpt-4o") is False
     assert model_needs_formatting_reenabled("openai/gpt-4-turbo") is False
     assert (

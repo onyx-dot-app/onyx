@@ -120,7 +120,6 @@ def test_single_doc_over_batch_limit_flushes_multiple_times() -> None:
 
     index.index(chunks, metadata)
 
-    # 250 chunks / 100 per batch = 3 flushes (100 + 100 + 50)
     assert mock_bulk.call_count == 3
     batch_sizes = [len(call.kwargs["documents"]) for call in mock_bulk.call_args_list]
     assert batch_sizes == [100, 100, 50]

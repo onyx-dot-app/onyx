@@ -37,9 +37,6 @@ def _message(body: str = "hello") -> email.message.Message:
     return msg
 
 
-# ---- _parse_singular_addr ----
-
-
 def test_parse_singular_addr_valid_single() -> None:
     assert _parse_singular_addr("Alice <alice@example.com>") == (
         "Alice",
@@ -48,7 +45,6 @@ def test_parse_singular_addr_valid_single() -> None:
 
 
 def test_parse_singular_addr_bare_quote_returns_none() -> None:
-    # Literal reporter case from #7620 — the trace shows raw_header='"'.
     assert _parse_singular_addr('"') is None
 
 
@@ -96,16 +92,12 @@ def test_parse_addrs_multiple_mixed_with_quoted_commas() -> None:
 
 
 def test_parse_singular_addr_malformed_and_one_valid() -> None:
-    # Garbage plus one recoverable address — returns the recoverable one.
     result = _parse_singular_addr("not-an-address, bob@example.com")
     assert result is not None
     _name, addr = result
     assert addr in {"bob@example.com", "not-an-address"}
     # email.utils.parseaddr is surprisingly permissive; the key assertion is
     # that at least one parse succeeds and we don't raise.
-
-
-# ---- _convert_email_headers_and_body_into_document ----
 
 
 def test_converter_skips_attribution_when_sender_unparseable() -> None:

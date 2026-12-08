@@ -36,5 +36,4 @@ def test_setup_steps_are_short() -> None:
         assert steps, preset.name
         for step in steps:
             assert len(step.split()) <= 15, step
-            # The setup panel shows the callback URL on its own.
             assert "/oauth/callback" not in step, step

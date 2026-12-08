@@ -73,5 +73,4 @@ def test_search_writes_the_retrieved_document_ids(
     assert event["actor"]["user_id"] == str(user.id)
     assert event["extra"]["api"] == "search_api"
     assert event["extra"]["retrieved_document_ids"] == ["doc-0", "doc-1"]
-    # Query text is off by default.
     assert "query_text" not in event["extra"]

@@ -76,7 +76,6 @@ def test_load_from_checkpoint_happy_path(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we got all documents and final has_more=False
     assert len(outputs) == 4
 
     repo_batch = outputs[0]
@@ -92,7 +91,6 @@ def test_load_from_checkpoint_happy_path(
     assert first_batch.items[1].id == "https://github.com/test-org/test-repo/pull/2"
     assert first_batch.next_checkpoint.curr_page == 1
 
-    # Check second batch (Issues)
     second_batch = outputs[2]
     assert len(second_batch.items) == 2
     assert isinstance(second_batch.items[0], Document)
@@ -101,7 +99,6 @@ def test_load_from_checkpoint_happy_path(
     assert second_batch.items[1].id == "https://github.com/test-org/test-repo/issues/2"
     assert second_batch.next_checkpoint.has_more
 
-    # Check third batch (finished checkpoint)
     third_batch = outputs[3]
     assert len(third_batch.items) == 0
     assert third_batch.next_checkpoint.has_more is False
@@ -184,7 +181,6 @@ def test_load_from_checkpoint_with_empty_repo(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we got no documents
     assert len(outputs) == 2
     assert len(outputs[-1].items) == 0
     assert not outputs[-1].next_checkpoint.has_more
@@ -335,8 +331,6 @@ def test_validate_connector_settings_surfaces_typed_error(
     ("Found no repos...") rather than a generic 500."""
     github_connector = build_github_connector(repositories="")
 
-    # No specific repos -> org lookup fails -> fall back to a user that has
-    # zero accessible repos.
     mock_source_operations.get_organization.side_effect = _api_error(404)
     mock_source_operations.list_user_repositories.return_value = []
 
@@ -403,7 +397,6 @@ def test_load_from_checkpoint_with_cursor_fallback(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we got the documents via cursor-based pagination
     assert len(outputs) >= 2
     assert len(outputs[1].items) == 2
     assert isinstance(outputs[1].items[0], Document)
@@ -429,7 +422,6 @@ def test_load_from_checkpoint_resume_cursor_pagination(
     github_connector = build_github_connector()
     repo = create_repo()
 
-    # Create a checkpoint that was using cursor-based pagination
     checkpoint = github_connector.build_dummy_checkpoint()
     checkpoint.cached_repo_ids = []
     checkpoint.cached_repo = _serialized(repo)
@@ -450,7 +442,6 @@ def test_load_from_checkpoint_resume_cursor_pagination(
         github_connector, 0, end_time, checkpoint
     )
 
-    # Check that we got the documents via cursor-based pagination
     assert len(outputs) >= 1
     assert len(outputs[0].items) == 2
     assert isinstance(outputs[0].items[0], Document)
@@ -478,7 +469,6 @@ def test_load_from_checkpoint_cursor_expiration(
     """Test handling of cursor expiration during cursor-based pagination"""
     github_connector = build_github_connector()
 
-    # Create a checkpoint with an expired cursor
     checkpoint = github_connector.build_dummy_checkpoint()
     checkpoint.cached_repo_ids = []
     checkpoint.cached_repo = _serialized(create_repo())
@@ -507,7 +497,6 @@ def test_load_from_checkpoint_cursor_expiration(
     assert isinstance(outputs[0].items[0], Document)
     assert outputs[0].items[0].id == "https://github.com/test-org/test-repo/pull/4"
 
-    # Verify cursor URL was cleared in checkpoint
     assert outputs[0].next_checkpoint.cursor_url is None
     assert outputs[0].next_checkpoint.num_retrieved == 0
 

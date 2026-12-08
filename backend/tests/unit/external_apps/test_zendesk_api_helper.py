@@ -81,24 +81,20 @@ def test_since_rejects_prose() -> None:
 @pytest.mark.parametrize(
     "page, expected",
     [
-        # Offset paging.
         (
             {"next_page": f"{_BASE}/api/v2/tickets.json?page=2"},
             f"{_BASE}/api/v2/tickets.json?page=2",
         ),
-        # Cursor paging stops on meta.has_more, not on a missing link.
         (
             {"links": {"next": f"{_BASE}/api/v2/x"}, "meta": {"has_more": True}},
             f"{_BASE}/api/v2/x",
         ),
         ({"links": {"next": f"{_BASE}/api/v2/x"}, "meta": {"has_more": False}}, None),
-        # Incremental export stops on end_of_stream.
         (
             {"after_url": f"{_BASE}/api/v2/x", "end_of_stream": False},
             f"{_BASE}/api/v2/x",
         ),
         ({"after_url": f"{_BASE}/api/v2/x", "end_of_stream": True}, None),
-        # A link off this account is not ours to follow.
         ({"next_page": "https://evil.test/api/v2/x"}, None),
         ({"next_page": f"{_BASE}.evil.test/api/v2/x"}, None),
         ({}, None),

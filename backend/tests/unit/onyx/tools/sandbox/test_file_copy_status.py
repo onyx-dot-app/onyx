@@ -87,7 +87,6 @@ def test_a_change_that_renders_the_same_line_gives_no_line() -> None:
     names = [f"attachments/{i}.csv" for i in range(7)]
     status = CopyStatus(names)
     assert status.line() == (f"[files] Copying: {', '.join(names[:5])}, and 2 more.")
-    # A state set again renders the same line.
     status.update([(names[6], CopyState.COPYING, None)])
     assert status.line() is None
     status.update([(names[0], CopyState.FAILED, "the sandbox did not start")])

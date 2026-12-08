@@ -180,7 +180,6 @@ def test_returns_only_callers_rows_and_aggregates(
     caller = str(uuid4())
     other = str(uuid4())
     window = _seed_current_window(db_session, caller)
-    # Same window, distinct model -> second per-day row for the caller.
     _seed_usage(
         db_session,
         caller,
@@ -213,7 +212,6 @@ def test_returns_only_callers_rows_and_aggregates(
     assert models["claude-3"]["output_tokens"] == 60
     assert models["claude-3"]["cache_read_tokens"] == 5
     assert models["claude-3"]["cache_creation_tokens"] == 7
-    # No row leaks the other user's 999s.
     assert all(r["input_tokens"] != 999 for r in body["per_day_by_model"])
 
     assert body["window_cost_cents"] == pytest.approx(3.25)  # 1.25 + 2.0
@@ -390,7 +388,6 @@ def test_selected_model_price_known_model(
     price = client.get("/user/usage").json()["selected_model_price"]
     assert price["model"] == "gpt-6-sol"
     assert price["provider"] == "openai"
-    # The catalog prices gpt-6-sol at $2.00 in / $10.00 out per 1M.
     assert price["input_per_mtok"] == pytest.approx(2.0)
     assert price["output_per_mtok"] == pytest.approx(10.0)
 
@@ -606,7 +603,6 @@ def test_available_model_prices_lists_priced_models(
     assert prices["gpt-6-sol"]["input_per_mtok"] == pytest.approx(2.0)
     assert prices["gpt-6-sol"]["output_per_mtok"] == pytest.approx(10.0)
     assert "cache_per_mtok" in prices["gpt-6-sol"]
-    # An unpriced model is skipped, not surfaced with null prices.
     assert "totally-unknown-model-xyz" not in prices
     assert "gpt-6-luna" not in prices
 

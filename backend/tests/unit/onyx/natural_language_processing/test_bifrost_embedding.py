@@ -380,7 +380,6 @@ async def test_each_gemini_request_takes_a_rate_limit_slot() -> None:
     attempts: dict[str, int] = {}
 
     def limit_first_try_of_b(payload: dict[str, Any]) -> httpx.Response | None:
-        # Gemini Embedding 2 inputs carry an instruction prefix.
         text = payload["input"][0]
         attempts[text] = attempts.get(text, 0) + 1
         if text.endswith(": b") and attempts[text] == 1:

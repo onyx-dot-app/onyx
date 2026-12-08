@@ -63,10 +63,8 @@ def test_kubernetes_collection_is_awaited_and_started(
     saved_manifests: list[LogExportManifest],
     started_threads: list[_StartedThread],
 ) -> None:
-    # Precondition.
     monkeypatch.setattr(log_export_api, "KUBERNETES_COLLECTION_ENABLED", True)
 
-    # Under test.
     response = start_log_export(user=_admin_user())
 
     # Postcondition.
@@ -86,13 +84,10 @@ def test_kubernetes_collection_disabled(
     saved_manifests: list[LogExportManifest],
     started_threads: list[_StartedThread],
 ) -> None:
-    # Precondition.
     monkeypatch.setattr(log_export_api, "KUBERNETES_COLLECTION_ENABLED", False)
 
-    # Under test.
     start_log_export(user=_admin_user())
 
-    # Postcondition.
     [manifest] = saved_manifests
     assert manifest.worker_names == [API_SERVER_WORKER_NAME]
     assert started_threads == []

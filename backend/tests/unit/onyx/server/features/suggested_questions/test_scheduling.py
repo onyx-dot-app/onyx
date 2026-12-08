@@ -52,7 +52,6 @@ def _pool(questions: int = 0, runs_ago_min: list[int] | None = None) -> Question
         (_pool(5, [300, 240, 180, 120, 60]), 50, False, "daily run limit reached"),
         (_pool(5, [5]), 50, False, "too soon after the last run"),
         (_pool(5, [15]), 50, True, "requested"),
-        # A full shelf still runs when asked: the requester decided it is needed.
         (_pool(20, [15]), 50, True, "requested"),
     ],
 )

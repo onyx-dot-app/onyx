@@ -236,7 +236,6 @@ def test_lookup_returns_the_group_only_for_a_member_mailbox(
     assert lookup.get_groups(_message("m1"), _MEMBER) == [_GROUP]
     assert lookup.get_groups(_message("m2"), "Member@Example.com") == [_GROUP]
     assert lookup.get_groups(_message("m3"), _OUTSIDER) == []
-    # One settings read and one member listing serve the whole run.
     assert group_api.is_collaborative_inbox.call_count == 1
     assert group_api.get_group_members.call_count == 1
 
@@ -289,7 +288,6 @@ def test_group_members_keeps_users_and_marks_the_whole_account_member() -> None:
         roles=frozenset({GroupRole.OWNER}),
     )
 
-    # Filtered here as well as by Google.
     assert owners == GroupMembers(
         user_emails=frozenset({"owner@example.com"}), has_all_account_users=False
     )
@@ -358,7 +356,6 @@ def test_settings_service_is_unavailable_without_the_delegated_scope() -> None:
     with pytest.raises(RefreshError):
         build_groups_settings_service(creds, "admin@example.com")
 
-    # Onyx's OAuth consent does not request this scope.
     assert build_groups_settings_service(MagicMock(), "admin@example.com") is None
 
 
@@ -407,7 +404,6 @@ def test_thread_splits_into_group_documents_and_a_personal_document(
         "rfc822msgid%3Afirst%40mail.example.com"
     ]
     assert "Customer asks" in (first.sections[0].text or "")
-    # The off-list reply stays with the mailbox owner, and alone.
     assert personal.external_access == ExternalAccess(
         external_user_emails={_MEMBER}, external_user_group_ids=set(), is_public=False
     )
@@ -897,7 +893,6 @@ def test_reindex_finds_a_group_document_by_its_message_id(
     assert isinstance(document, Document)
     assert document.id == f"{_GROUP}:abc@mail.example.com"
     assert document.external_access == _GROUP_ACCESS
-    # A mailbox outside the group is not searched.
     assert outsider_gmail.list_kwargs == []
     assert member_gmail.list_kwargs[0]["includeSpamTrash"] is True
 
@@ -972,7 +967,6 @@ def test_validation_fails_when_the_credential_lacks_the_settings_scope(
     connector.validate_connector_settings()
     assert connector.inbox_lookup.group_emails == frozenset()
 
-    # No group mail, nothing to check: no token is requested.
     group_api.build_groups_settings_service.reset_mock()
     connector = GmailConnector(index_collaborative_inboxes=False)
     connector._creds = MagicMock(spec=ServiceAccountCredentials)
@@ -1246,7 +1240,6 @@ def test_discovery_logs_the_groups_that_deliver_to_no_mailbox() -> None:
             "admin@example.com",
         )
 
-    # A group that no mailbox gets mail from is still indexed as group mail.
     assert list(discovered.view_setting_by_group) == [_GROUP, _OTHER_GROUP]
     (logged,) = warning.call_args_list
     assert logged.args[1:] == (1, _OTHER_GROUP)
@@ -1325,7 +1318,6 @@ def _directory_with_deliveries(
             {"1": "NONE", "2": "ALL_MAIL"},
             True,
         ),
-        # A nested group counts by its own setting.
         (
             [{"id": "1", "email": "tier2@example.com", "type": "GROUP"}],
             {"1": "ALL_MAIL"},
@@ -1336,7 +1328,6 @@ def _directory_with_deliveries(
             {"1": "NONE"},
             False,
         ),
-        # Every user of the account as one member has no setting to read.
         ([{"id": "C01", "type": "CUSTOMER"}], {}, True),
         ([], {}, False),
     ],

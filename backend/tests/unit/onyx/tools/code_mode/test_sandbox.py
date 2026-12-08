@@ -289,7 +289,6 @@ def test_type_error_in_tool_call_stops_before_any_tool_runs() -> None:
 
 
 def test_non_tool_type_errors_do_not_stop_the_program() -> None:
-    # Rebinding a name to another type is valid Python but a type error.
     result = run("docs = await tools.search(query='a')\ndocs = None\nprint(docs)\n")
     assert result.status == "completed"
     assert result.stdout == "None\n"
@@ -322,7 +321,6 @@ def test_a_program_out_of_memory_is_told_to_keep_less() -> None:
     assert result.error is not None
     assert "MemoryError" in result.error
     assert result.error.endswith(PROGRAM_MEMORY_HINT)
-    # Other errors get no such hint.
     other = run("raise ValueError('bad')\n")
     assert other.error is not None and PROGRAM_MEMORY_HINT not in other.error
 
@@ -372,9 +370,7 @@ def test_allowed_modules_are_imported_in_every_program(
     )
     ran = run(code)
     assert (ran.status, ran.stdout) == ("completed", "[n, n]\n"), ran
-    # The type checker knows the modules too.
     assert diagnostics == []
-    # A traceback gives the program's own line numbers.
     failed = run(code + "raise ValueError('stop')\n")
     assert "line 6" in (failed.error or ""), failed.error
     explicit = run("import json\nfrom json import dumps\n[json.dumps(1), dumps(2)]\n")
@@ -463,7 +459,6 @@ def test_store_size_limits() -> None:
     assert total_limit.status == "failed"
     assert "the limit is 1048576 bytes" in (total_limit.error or "")
 
-    # Replacing or deleting keys of a full store is allowed.
     shrink = run(
         "store('k0', 'small')\nstore('k1', None)\n", store=StoreSnapshot(values=full)
     )
@@ -616,7 +611,6 @@ def test_stop_during_computation_kills_the_worker(two_workers: Monty) -> None:
     assert result.error == "The execution was cancelled."
     # Far less than the compute limit.
     assert time.monotonic() - started < 5
-    # The pool replaces the killed worker.
     assert run("print(1)\n", pool=two_workers).stdout == "1\n"
 
 
@@ -648,7 +642,6 @@ _NO_ATTRIBUTE = "AttributeError: module"
 @pytest.mark.parametrize(
     ("code", "error", "result"),
     [
-        # File system, environment and process functions are denied.
         ("os.environ\n", _DENIED, None),
         ("os.getenv('HOME')\n", _DENIED, None),
         ("os.listdir('/')\n", _DENIED, None),
@@ -666,7 +659,6 @@ _NO_ATTRIBUTE = "AttributeError: module"
         ("os.system('id')\n", _NO_ATTRIBUTE, None),
         ("os.getpid()\n", _NO_ATTRIBUTE, None),
         ("sys.exit(0)\n", _NO_ATTRIBUTE, None),
-        # Monty's fixed values, nothing from the host.
         ("os.getcwd()\n", None, "'/'"),
         ("sys.version\n", None, "'3.14.0 (Monty)'"),
         ("sys.argv\n", None, "['main.py']"),
@@ -889,7 +881,6 @@ def test_a_dump_that_cannot_fit_is_skipped(monkeypatch: pytest.MonkeyPatch) -> N
         on_print=lambda _text: None,
         on_yield=lambda: None,
     )
-    # A fake snapshot: skip the isinstance validation.
     waiting = ProgramWaiting.model_construct(state=cast(FunctionSnapshot, Snapshot()))
     monkeypatch.setattr(sandbox, "_worker_memory_bytes", lambda _pid: 0)
     worker = sandbox._Worker(pid=1, idle_bytes=0)
@@ -961,7 +952,6 @@ def test_each_waiting_program_claims_one_holder() -> None:
     with demand.holding(first), demand.holding(second):
         with demand.waiting(waiters[0]):
             assert woken == ["first"]
-            # A repeated claim adds none while the claim stands.
             demand.claim(waiters[0])
             assert woken == ["first"]
         # The waiter left before the holder gave up: the claim is withdrawn.
@@ -1331,7 +1321,6 @@ def test_duration_excludes_waiting_for_a_worker() -> None:
         holder.join()
     assert result.status == "completed"
     assert waited > 0.5
-    # The run's duration leaves out most of the wait for the worker.
     assert result.duration_seconds < waited - 0.3
 
 

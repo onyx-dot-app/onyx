@@ -143,7 +143,6 @@ def test_a_session_is_restored_once_per_instance(
     transfer.restore.assert_called_once_with(session_id=ref.session_id, save=save)
     assert backend.calls.count("mark") == 1
 
-    # A new instance sets the session up again.
     backend.generation = 2
     backend.stat_files(ref, ["a"])
     assert transfer.restore.call_count == 2
@@ -174,7 +173,6 @@ def test_a_resumed_view_finds_a_browser_only_where_it_started_for_the_chat(
     assert not backend.browser_running(ref)
     backend._browser_instance(ref)
     assert backend.browser_running(ref)
-    # Another chat of the user has not set its session up on the instance
     other_chat = ref.model_copy(update={"session_id": uuid4()})
     assert not backend.browser_running(other_chat)
     # A new instance has not started the browser

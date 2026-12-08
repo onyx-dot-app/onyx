@@ -34,7 +34,6 @@ class _StubCache(FakeCache):
     def set_if_absent(
         self, key: str, value: str | bytes | int | float, ex: int | None = None
     ) -> bool:
-        # An expired counter is absent, as it is in a real backend.
         if self.expiries.get(key) == -2:
             self.store.pop(key, None)
         return super().set_if_absent(key, value, ex)

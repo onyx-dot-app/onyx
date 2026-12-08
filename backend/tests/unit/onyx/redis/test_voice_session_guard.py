@@ -167,7 +167,6 @@ async def test_acquire_rejects_when_user_is_full(redis: _FakeRedis) -> None:
     with pytest.raises(redis_pool.VoiceSessionLimitExceeded):
         await redis_pool.acquire_voice_session(policy=POLICY, user_id="user-7")
 
-    # Rejection reserves nothing in either scope.
     assert redis.sets == {TENANT_KEY: {"mine-1": 9e12}, USER_KEY: {"mine-1": 9e12}}
     assert redis.executed_batches == []
 

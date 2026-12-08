@@ -51,7 +51,6 @@ def _desired(
 @pytest.mark.parametrize(
     ("used", "headroom", "expected"),
     [
-        # ceil((used + headroom) / 60)
         ([0], 30, 1),
         ([30], 30, 1),
         ([31], 30, 2),

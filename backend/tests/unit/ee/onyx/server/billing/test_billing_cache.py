@@ -149,7 +149,6 @@ def test_redis_read_error_falls_through_to_cp_without_crashing() -> None:
 
     assert result == billing
     cp_fetch.assert_called_once_with("tenant_abc")
-    # Did not try to write (Redis was down).
     redis.set.assert_not_called()
 
 
@@ -188,8 +187,6 @@ def test_pydantic_validation_error_on_deserialize_refetches_and_overwrites() -> 
     which is NOT a subclass of ``ValueError`` in v2 — the cache layer must
     still treat it as a corrupt entry, refetch from CP, and overwrite.
     """
-    # Valid JSON + correct envelope shape, but payload is missing every
-    # required BillingInformation field → ValidationError on model construction.
     cached_bytes = (
         b'{"type":"billing","payload":{"stripe_subscription_id":"sub_stale"}}'
     )
@@ -290,7 +287,6 @@ def test_invalidate_swallows_redis_errors() -> None:
     redis = _fake_redis()
     redis.delete = MagicMock(side_effect=RedisError("down"))
     with patch.object(bc, "get_shared_cache_backend", return_value=redis):
-        # No exception bubbles up. The failure is reported via the return.
         assert invalidate_billing_cache("tenant_abc") is False
 
 

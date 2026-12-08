@@ -297,9 +297,6 @@ def test_categorize_rejection_reason_contains_dynamic_values(
     assert result2.rejected[0].reason == "Exceeds 42 MB file size limit"
 
 
-# --- count_tokens tests ---
-
-
 def test_count_tokens_small_text() -> None:
     """Small text should be encoded in a single call and return correct count."""
     tokenizer = _Tokenizer()
@@ -379,9 +376,6 @@ def test_count_tokens_no_limit_encodes_all_chunks(
     assert result == 500
 
 
-# --- early exit via token_limit in categorize tests ---
-
-
 def test_categorize_early_exits_tokenization_for_large_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -441,9 +435,6 @@ def test_categorize_text_under_token_limit_accepted(
 
     assert len(result.acceptable) == 1
     assert result.acceptable_token_counts == [500]
-
-
-# --- skip-indexing vs rejection by file type ---
 
 
 def test_csv_over_token_threshold_accepted_skip_indexing(
@@ -597,7 +588,6 @@ def test_code_file_accepted_and_skips_indexing(
 
 
 def test_binary_code_extension_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    # .ts is also the MPEG transport stream extension.
     _patch_common_dependencies(monkeypatch, upload_size_mb=1000, token_threshold_k=1)
     content = b"\x47\x00\x01\x02\xff\xfe"
 

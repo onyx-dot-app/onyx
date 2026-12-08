@@ -7,9 +7,6 @@ from pywikibot.family import Family
 
 from onyx.connectors.mediawiki import family
 
-# Disabling these tests as they are flaky and rely on external wikis that are maintained by just fan communities
-
-
 NON_BUILTIN_WIKIS: Final[list[tuple[str, str]]] = [
     ("https://fallout.fandom.com", "falloutwiki"),
     ("https://harrypotter.fandom.com/wiki/", "harrypotterwiki"),
@@ -21,7 +18,6 @@ NON_BUILTIN_WIKIS: Final[list[tuple[str, str]]] = [
 ]
 
 
-# TODO: Add support for more builtin family types from `pywikibot.families`.
 @pytest.mark.skip(reason="Temporarily skipped")
 @pytest.mark.parametrize(
     "url, name, expected",

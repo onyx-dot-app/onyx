@@ -149,7 +149,6 @@ def test_each_try_of_a_graph_get_takes_its_cost_and_a_429_is_reported(
 
     client.get_json(f"{GRAPH}/drives/d/items/i/children")
 
-    # Four tries of a children page, 2 RU each.
     assert limiter.costs == [2, 2, 2, 2]
     # Only a 429 is a refusal for the rate. A Retry-After pauses on both.
     assert limiter.refusals == 1

@@ -85,8 +85,6 @@ def with_transcript(
     the way Zoom does, so access can be resolved on that answer."""
     if client is None:
         client = mock_zoom_client()
-    # No topic makes the caller fall back to the details endpoint, which is
-    # what most of these tests are about.
     if host_id is None:
         client.get_recording.return_value = recording_with_transcript(
             download_url=TRANSCRIPT_URL

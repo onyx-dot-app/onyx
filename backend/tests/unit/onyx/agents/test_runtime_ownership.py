@@ -130,7 +130,6 @@ def test_archive_lookup_does_not_restore_an_agent(in_discovery: bool) -> None:
         ]
         assert discovered == (["saved"] if in_discovery else [])
         assert resolutions == []
-        # Addressing the agent restores it to continue its archived run.
         receipts.append(
             invocation.agents.send_message("research", message="Continue", max_steps=1)
         )

@@ -72,7 +72,6 @@ class TestGetBotToken:
             ),
         ):
             result = get_bot_token()
-            # Should return env var, not DB token
             assert result == "env_token_123"
 
 
@@ -113,14 +112,12 @@ class TestParseRegistrationKey:
 
     def test_parse_registration_key_url_encoded_tenant(self) -> None:
         """Tenant ID with URL encoding is decoded correctly."""
-        # URL encoded "my tenant" -> "my%20tenant"
         key = "discord_my%20tenant.randomtoken"
         result = parse_discord_registration_key(key)
         assert result == "my tenant"
 
     def test_parse_registration_key_special_chars(self) -> None:
         """Key with special characters in tenant ID."""
-        # Tenant with slashes (URL encoded)
         key = "discord_tenant%2Fwith%2Fslashes.randomtoken"
         result = parse_discord_registration_key(key)
         assert result == "tenant/with/slashes"
@@ -137,7 +134,6 @@ class TestGenerateRegistrationKey:
         assert "tenant123" in key
         assert "." in key
 
-        # Parse it back to verify round-trip
         parsed = parse_discord_registration_key(key)
         assert parsed == "tenant123"
 
@@ -150,9 +146,7 @@ class TestGenerateRegistrationKey:
         """Key generation handles special characters in tenant ID."""
         key = generate_discord_registration_key("my tenant/id")
 
-        # Should be URL encoded
         assert "%20" in key or "%2F" in key
 
-        # Parse it back
         parsed = parse_discord_registration_key(key)
         assert parsed == "my tenant/id"

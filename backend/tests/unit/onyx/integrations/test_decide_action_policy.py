@@ -35,22 +35,16 @@ ACTION = "send"
 class Case(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # Step 1
     admin_action: IntegrationActionPolicyValue | None = None
     admin_default: IntegrationActionPolicyValue | None = None
     action_default: IntegrationActionPolicyValue | None = None
     read_only: bool | None = None
-    # Step 2
     users_can_save: bool = True
-    # Step 3
     link: LinkValue | None = None
     link_default: LinkValue = LinkValue.INHERIT
-    # Step 4
     user_action: IntegrationActionPolicyValue | None = None
     user_default: IntegrationActionPolicyValue | None = None
-    # Step 5
     chat_grant: bool = False
-    # Step 6
     mode: ApprovalMode = ApprovalMode.INTERACTIVE
     expected: EffectivePolicy
 
@@ -62,7 +56,6 @@ E_ASK = EffectivePolicy.ASK
 E_BLOCKED = EffectivePolicy.BLOCKED
 
 CASES: dict[str, Case] = {
-    # Step 1: where the admin value comes from.
     "no rows, not read only: ask": Case(expected=E_ASK),
     "no rows, read only: allow": Case(read_only=True, expected=E_ALLOW),
     "action default wins over read only": Case(
@@ -78,7 +71,6 @@ CASES: dict[str, Case] = {
     "admin blocked": Case(admin_action=BLOCKED, expected=E_BLOCKED),
     "auto counts as ask": Case(admin_action=AUTO, expected=E_ASK),
     "auto action default counts as ask": Case(action_default=AUTO, expected=E_ASK),
-    # Step 3: the link setting.
     "link blocked over admin allow": Case(
         admin_action=ALLOW, link=LinkValue.BLOCKED, expected=E_BLOCKED
     ),
@@ -109,7 +101,6 @@ CASES: dict[str, Case] = {
         link=LinkValue.ALLOW,
         expected=E_ALLOW,
     ),
-    # Step 4: the user's saved grant.
     "user action allow turns ask into allow": Case(user_action=ALLOW, expected=E_ALLOW),
     "user default allow turns ask into allow": Case(
         user_default=ALLOW, expected=E_ALLOW
@@ -153,7 +144,6 @@ CASES: dict[str, Case] = {
     "user ask never opens admin blocked": Case(
         admin_action=BLOCKED, user_action=ASK, expected=E_BLOCKED
     ),
-    # Step 5: "Approve for this chat".
     "chat grant turns ask into allow": Case(chat_grant=True, expected=E_ALLOW),
     "chat grant applies when locked": Case(
         users_can_save=False, chat_grant=True, expected=E_ALLOW
@@ -164,7 +154,6 @@ CASES: dict[str, Case] = {
     "chat grant never opens link blocked": Case(
         link=LinkValue.BLOCKED, chat_grant=True, expected=E_BLOCKED
     ),
-    # Step 6: the approval mode.
     "no approver blocks ask": Case(mode=NO, expected=E_BLOCKED),
     "no approver keeps allow": Case(admin_action=ALLOW, mode=NO, expected=E_ALLOW),
     "no approver with link allow runs (bot freeze)": Case(

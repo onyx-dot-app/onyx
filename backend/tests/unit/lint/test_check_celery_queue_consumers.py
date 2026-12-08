@@ -357,11 +357,8 @@ def test_fix_rewrites_only_the_helm_lists_that_differ() -> None:
 @pytest.mark.parametrize(
     "heavy",
     [
-        # Malformed entry.
         'OnyxCeleryWorker.HEAVY: "connector_pruning"',
-        # A queue with two workers.
         "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.CONNECTOR_DELETION)",
-        # A queue with no worker.
         "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_DELETION,)",
     ],
 )

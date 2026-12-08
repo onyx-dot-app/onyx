@@ -31,7 +31,6 @@ class TestIsTrueOpenAIModel:
 
     def test_real_openai_with_date_version(self) -> None:
         """Test that OpenAI model with date version is correctly identified."""
-        # Check if this specific dated version exists in the registry
         model_map = get_model_map()
         if "openai/gpt-4-0613" in model_map:
             assert is_true_openai_model(LlmProviderNames.OPENAI, "gpt-4-0613") is True
@@ -57,7 +56,6 @@ class TestIsTrueOpenAIModel:
 
     def test_openai_compatible_not_in_registry(self) -> None:
         """Test that OpenAI-compatible model not in registry returns False."""
-        # Custom model served via vLLM or LiteLLM proxy
         assert (
             is_true_openai_model(LlmProviderNames.OPENAI, "custom-llama-model") is False
         )
@@ -77,12 +75,10 @@ class TestIsTrueOpenAIModel:
 
     def test_case_sensitivity(self) -> None:
         """Test that model names are case-sensitive."""
-        # Model names should be case-sensitive
         assert is_true_openai_model(LlmProviderNames.OPENAI, "GPT-4") is False
 
     def test_none_values_handled(self) -> None:
         """Test that None values are handled gracefully."""
-        # Should not crash with None values
         assert (
             is_true_openai_model(
                 LlmProviderNames.OPENAI,
@@ -93,7 +89,6 @@ class TestIsTrueOpenAIModel:
 
     def test_litellm_proxy_custom_model(self) -> None:
         """Test that custom models via LiteLLM proxy return False."""
-        # Custom model name not in OpenAI registry
         assert is_true_openai_model(LlmProviderNames.OPENAI, "my-custom-gpt") is False
 
     def test_vllm_hosted_model(self) -> None:
@@ -106,7 +101,6 @@ class TestIsTrueOpenAIModel:
 
     def test_openrouter_openai_model(self) -> None:
         """Test that OpenRouter proxied OpenAI models return False."""
-        # OpenRouter is a proxy service, not true OpenAI
         assert (
             is_true_openai_model(LlmProviderNames.OPENROUTER, "openai/gpt-4") is False
         )
@@ -117,7 +111,6 @@ class TestIsTrueOpenAIModel:
 
     def test_model_with_custom_suffix(self) -> None:
         """Test that models with custom suffixes not in registry return False."""
-        # Custom deployment with suffix
         assert (
             is_true_openai_model(LlmProviderNames.OPENAI, "gpt-4-my-deployment")
             is False
@@ -125,7 +118,6 @@ class TestIsTrueOpenAIModel:
 
     def test_real_openai_text_embedding_models(self) -> None:
         """Test that real OpenAI text-embedding models are correctly identified."""
-        # Check if embedding models are in the registry
         model_map = get_model_map()
         if "openai/text-embedding-ada-002" in model_map:
             assert (
@@ -140,7 +132,6 @@ class TestIsTrueOpenAIModel:
 
     def test_deprecated_openai_models(self) -> None:
         """Test that deprecated but real OpenAI models are still identified correctly."""
-        # Check for older models that might still be in registry
         model_map = get_model_map()
         if "openai/gpt-3.5-turbo-instruct" in model_map:
             assert (

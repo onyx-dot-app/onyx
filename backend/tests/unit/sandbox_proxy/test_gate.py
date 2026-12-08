@@ -69,10 +69,6 @@ from tests.unit.sandbox_proxy.conftest import (
     make_resolved_sandbox,
 )
 
-# ---------------------------------------------------------------------------
-# Stubs
-# ---------------------------------------------------------------------------
-
 
 class _StubMatcher(RequestEvaluator):
     def __init__(
@@ -231,11 +227,6 @@ _MATCH_ALWAYS = make_matched_actions(
 _MATCH_DENY = make_matched_actions(payload={"text": "hi"}, policy=ActionPolicy.DENY)
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — fail-closed
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_no_source_ip_fails_closed() -> None:
     resolver = StubResolver()
@@ -351,11 +342,6 @@ async def test_resolve_and_match_looks_up_the_session_off_the_event_loop(
     assert threads and threads[0] != threading.get_ident()
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — fail-open
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_matcher_returns_none_fails_open() -> None:
     """Non-gated traffic: matcher returns None → forwarded; the off-catalog
@@ -373,7 +359,6 @@ async def test_resolve_and_match_matcher_returns_none_fails_open() -> None:
     assert result is None
     assert flow.response is None  # forwarded
     assert resolver.resolve_chat_session_calls == []
-    # The off-catalog dispatch IS wired — the resolver was probed with matched_actions=None.
     assert len(spy.claims_calls) == 1
     _request, ctx = spy.claims_calls[0]
     assert ctx.matched_actions is None
@@ -421,11 +406,6 @@ async def test_resolve_and_match_matcher_failure_blocks_before_credentials() -> 
     assert spy.claims_calls == []
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — verdict enforcement (ALWAYS / DENY)
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_always_requires_session() -> None:
     """Even automatic actions resolve the session before forwarding."""
@@ -435,8 +415,6 @@ async def test_resolve_and_match_always_requires_session() -> None:
     addon = _build(
         resolver=resolver,
         matcher=_StubMatcher(result=_MATCH_ALWAYS),
-        # No-claim resolver -> dispatcher returns PASS_THROUGH, leaves the
-        # flow forwarded with no response.
         credential_resolvers=[RecordingCredentialResolver(claims_result=False)],
     )
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))
@@ -725,12 +703,6 @@ async def test_a_cancel_during_the_approval_save_closes_the_saved_row(
     assert addon._parked.snapshot() == []
 
 
-# ---------------------------------------------------------------------------
-# request() — retained session approvals
-# ---------------------------------------------------------------------------
-
-
-# make_matched_actions defaults external_app_id=42.
 _GRANTED_APP_ID = 42
 _GRANTED_MCP_SERVER_ID = 73
 
@@ -756,11 +728,6 @@ def _spy_approval_insert(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]
     return inserted
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — happy path
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_happy_path_promotes_session() -> None:
     user_id = uuid4()
@@ -781,11 +748,6 @@ async def test_resolve_and_match_happy_path_promotes_session() -> None:
     assert ctx.tenant_id == sandbox.tenant_id
     assert ctx.sandbox_id == sandbox.sandbox_id
     assert flow.response is None
-
-
-# ---------------------------------------------------------------------------
-# In-band session tag — Proxy-Authorization parsing
-# ---------------------------------------------------------------------------
 
 
 def _basic_auth(username: str, password: str = "") -> str:
@@ -907,11 +869,6 @@ async def test_http_connect_rejects_identity_error(
     await addon.http_connect(flow)
 
     _assert_403(flow, SandboxProxyError.UNIDENTIFIED_SANDBOX)
-
-
-# ---------------------------------------------------------------------------
-# Destination policy integration — internal-egress guard
-# ---------------------------------------------------------------------------
 
 
 def _addrinfo(*ips: str) -> list[Any]:
@@ -1065,11 +1022,6 @@ async def test_other_api_paths_and_hosts_not_denied_as_node_routes(
     assert flow.response is None
 
 
-# ---------------------------------------------------------------------------
-# _resolve_and_match — exact in-band session resolution
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_resolve_and_match_exact_tag_on_http_request() -> None:
     """Plain-HTTP: Proxy-Authorization rides on the request; a verified
@@ -1108,7 +1060,6 @@ async def test_resolve_and_match_exact_tag_on_https_connect(
 
     connect_flow = make_flow(conn_id="conn-1", proxy_auth=_basic_auth(_COMMAND_TAG))
     await addon.http_connect(connect_flow)
-    # Decrypted request has no Proxy-Authorization of its own.
     request_flow = make_flow(conn_id="conn-1")
 
     result = await addon._resolve_and_match(request_flow)
@@ -1216,11 +1167,6 @@ def test_responseheaders_streams_response_body() -> None:
     assert flow.response.stream is True
 
 
-# ---------------------------------------------------------------------------
-# _dispatch_injection_or_block — credential dispatcher wired into the gate
-# ---------------------------------------------------------------------------
-
-
 def test_dispatch_injection_writes_resolved_headers() -> None:
     """A claiming resolver's headers overwrite whatever the sandbox shipped —
     the real secret lives only in the proxy."""
@@ -1310,11 +1256,6 @@ def test_dispatch_injection_resolver_exception_blocks_with_403() -> None:
     _assert_403(flow, SandboxProxyError.CREDENTIAL_ERROR)
 
 
-# ---------------------------------------------------------------------------
-# ParkedApprovals
-# ---------------------------------------------------------------------------
-
-
 def test_parked_approvals_snapshot_is_independent_of_source() -> None:
     """snapshot() must be iterable while the loop mutates `_by_tenant`;
     pin the deep-copy semantic so a shallow refactor fails here."""
@@ -1332,7 +1273,6 @@ def test_parked_approvals_snapshot_is_independent_of_source() -> None:
     parked.add("tenant-1", new_id)
     parked.remove("tenant-2", id_c)
 
-    # snap_before reflects the state at the time it was taken.
     snap_dict_before = dict(snap_before)
     assert snap_dict_before["tenant-1"] == {id_a, id_b}
     assert snap_dict_before["tenant-2"] == {id_c}
@@ -1358,11 +1298,6 @@ def test_parked_approvals_remove_last_cleans_tenant_entry() -> None:
     # Removing again is a no-op (must not raise or re-create the entry).
     parked.remove("tenant-1", approval_id)
     assert parked.snapshot() == []
-
-
-# ---------------------------------------------------------------------------
-# _await_decision
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -1482,11 +1417,6 @@ async def test_a_request_cancelled_during_the_wait_ends_the_row_and_reraises(
     assert addon._parked.snapshot() == []
 
 
-# ---------------------------------------------------------------------------
-# drain_inflight
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
 async def test_drain_inflight_walks_parked_per_tenant(
     monkeypatch: pytest.MonkeyPatch,
@@ -1572,11 +1502,6 @@ async def test_drain_inflight_completes_when_inflight_set_empty() -> None:
     assert cache_factory_calls == []
 
 
-# ---------------------------------------------------------------------------
-# _terminalize_after_unhandled_error
-# ---------------------------------------------------------------------------
-
-
 def test_terminalize_happy_path_writes_wake(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1635,7 +1560,6 @@ def test_terminalize_db_failure_skips_wake(
 
     monkeypatch.setattr(gate.approval_cache, "send_wake", _fake_send_wake)
 
-    # Should not raise.
     addon._terminalize_after_unhandled_error(approval_id, "tenant-1")
 
     assert wake_count == 0
@@ -1665,7 +1589,6 @@ def test_terminalize_wake_failure_swallowed(
 
     monkeypatch.setattr(gate.approval_cache, "send_wake", _wake_raises)
 
-    # Should not raise.
     addon._terminalize_after_unhandled_error(approval_id, "tenant-1")
 
 
@@ -1830,7 +1753,6 @@ async def test_policy_recheck_uses_catalog_defaults_not_previous_effective_choic
     ) -> dict[str, ActionPolicy]:
         catalog_policies = _defaults(recognized_actions)
         defaults_seen.append(dict(catalog_policies))
-        # An explicit personal Ask is reset while the request waits for approval.
         return {
             action: ActionPolicy.ASK if len(defaults_seen) == 1 else default
             for action, default in catalog_policies.items()
@@ -1880,11 +1802,6 @@ async def test_mcp_protocol_without_session_is_blocked() -> None:
     _assert_403(flow, SandboxProxyError.NO_ACTIVE_SESSION)
 
 
-# ---------------------------------------------------------------------------
-# A request from a command of a chat
-# ---------------------------------------------------------------------------
-
-
 def _chat_policies(
     monkeypatch: pytest.MonkeyPatch, policy: ActionPolicy
 ) -> list[UUID | None]:
@@ -1927,7 +1844,6 @@ def _chat_policies(
             ApiShape.OPENAPI,
             "If Tickets is not connected, call app__51__connect instead.",
         ),
-        # A URL-pattern app has no chat tools.
         (
             ("unspecified",),
             ApiShape.URL_PATTERN,
@@ -1991,11 +1907,6 @@ async def test_an_allowed_request_from_a_chat_gets_the_credential(
     assert not spy.persisted
 
 
-# ---------------------------------------------------------------------------
-# A request of a command that a call of the chat waits on
-# ---------------------------------------------------------------------------
-
-
 class _CommandCache(FakeCache):
     """FakeCache with the announce list that a held request pushes to."""
 
@@ -2054,7 +1965,6 @@ def test_parse_session_tag() -> None:
     assert gate.parse_session_tag(_COMMAND_TAG) == (UUID(_TAG_UUID), _COMMAND)
     with pytest.raises(ValueError):
         gate.parse_session_tag(f"{_TAG_UUID}.not-a-command")
-    # A tag that names no command is not a chat command's.
     with pytest.raises(ValueError):
         gate.parse_session_tag(_TAG_UUID)
 
@@ -2319,7 +2229,6 @@ async def test_a_command_grant_does_not_cover_an_action_that_asks_since(
     addon, cache = _command_gate(monkeypatch, match=_MATCH_MULTI_ASK)
     monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
     approval_cache.grant_command_actions(_COMMAND, UUID(_TAG_UUID), 42, [upload], cache)
-    # The recheck reads the row that the grant saved.
     inserted = _spy_approval_insert(monkeypatch)
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
     flow = make_flow(proxy_auth=_basic_auth(_COMMAND_TAG))

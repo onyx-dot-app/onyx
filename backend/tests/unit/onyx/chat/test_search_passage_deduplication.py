@@ -132,8 +132,6 @@ def test_each_step_of_search_results_is_parsed_once_per_cache(
 
     first = prepare(history)
     assert len(parsed) == 2
-    # A later request with the same step parses nothing and gives the same
-    # deduplicated contents.
     history += [AssistantMessage(content=[]), result("later", 3)]
     second = prepare(history)
     assert len(parsed) == 3
