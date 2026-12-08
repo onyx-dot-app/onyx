@@ -94,7 +94,7 @@ test("a scroll that the browser clamps at the end keeps the list following", asy
   // jsdom never resizes: the test calls the list's observer itself.
   let resized = () => {};
   jest.spyOn(global, "ResizeObserver").mockImplementation((callback) => {
-    resized = () => callback([], {} as ResizeObserver);
+    resized = () => callback([{} as ResizeObserverEntry], {} as ResizeObserver);
     return {
       observe: () => {},
       unobserve: () => {},
@@ -143,7 +143,9 @@ test("closing a step at the end of a short list follows new steps again", async 
   // Titles observe their size too, so every observer is called.
   const observers: ResizeObserverCallback[] = [];
   const resized = () =>
-    observers.forEach((callback) => callback([], {} as ResizeObserver));
+    observers.forEach((callback) =>
+      callback([{} as ResizeObserverEntry], {} as ResizeObserver)
+    );
   jest.spyOn(global, "ResizeObserver").mockImplementation((callback) => {
     observers.push(callback);
     return {

@@ -230,6 +230,7 @@ export function UploadPluginForm({
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so async reads and saves drop their results after the modal closes
   useEffect(() => {
     mounted.current = true;
     return () => {

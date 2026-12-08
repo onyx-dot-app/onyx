@@ -181,6 +181,7 @@ export function usePacedTurnGroups(
     publish();
   }, [publish]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the previous node’s pending timer and resets its playback queue
   useEffect(() => {
     if (stateRef.current.nodeId === nodeIdStr) {
       return;
@@ -195,6 +196,7 @@ export function usePacedTurnGroups(
     publish();
   }, [finalAnswerComing, nodeIdStr, publish]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- schedules the next queued step and cancels its timer on cleanup
   useEffect(() => {
     const state = stateRef.current;
 
@@ -224,6 +226,7 @@ export function usePacedTurnGroups(
   }, [revealNextPendingStep, shouldBypassPacing, timerTrigger]);
 
   // Process incoming turn groups
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- feeds incoming tool groups to the timed playback queue
   useEffect(() => {
     // Skip processing when bypassing pacing
     if (shouldBypassPacing) return;

@@ -49,4 +49,8 @@ export {
 } from "@opal/hooks/useImageDropzone";
 export { default as usePresence } from "@opal/hooks/usePresence";
 export { default as usePublishedHeight } from "@opal/hooks/usePublishedHeight";
+export { default as useEventListener } from "@opal/hooks/useEventListener";
+export { default as useIsClient } from "@opal/hooks/useIsClient";
+export { default as useResizeObserver } from "@opal/hooks/useResizeObserver";
+export { useInterval, useTimeout } from "@opal/hooks/useTimer";
 export { default as useWindowFileDrag } from "@opal/hooks/useWindowFileDrag";

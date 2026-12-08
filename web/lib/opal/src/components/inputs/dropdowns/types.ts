@@ -99,8 +99,6 @@ export type InputSingleComboBoxProps = InputSingleBaseProps & {
   mode?: "closed" | "open";
   /** Change handler (React event style) - called on every keystroke. */
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  /** Callback to handle validation errors - integrates with form libraries. */
-  onValidationError?: (errorMessage: string | null) => void;
   /** Left search icon. */
   searchIcon?: boolean;
   /** Label for the separator between matched and unmatched options. */
@@ -127,7 +125,6 @@ export type InputSingleComboBoxProps = InputSingleBaseProps & {
 export type InputSingleSelectProps = InputSingleBaseProps & {
   mode?: never;
   onChange?: never;
-  onValidationError?: never;
   searchIcon?: never;
   separatorLabel?: never;
   showOtherOptions?: never;

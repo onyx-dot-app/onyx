@@ -2,7 +2,7 @@
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -11,6 +11,7 @@ import type { IconProps } from "@opal/types";
 import { ChatMessageLoader } from "@opal/loaders";
 import { formatDurationSeconds } from "@opal/time";
 import { cn } from "@opal/utils";
+import { useResizeObserver } from "@opal/hooks";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
 import { useActiveAgent } from "@/lib/agents/hooks";
 import { useChatSubagents, useSubagentTranscript } from "@/lib/chat/hooks";
@@ -107,17 +108,13 @@ export function SubagentView({
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   // Steps reveal one at a time, so the content grows between message updates
-  useLayoutEffect(() => {
+  useResizeObserver(content, () => {
     const element = scroller.current;
-    if (!element || !content.current) return;
-    const observer = new ResizeObserver(() => {
-      // Content that fits has no scroll to say the reader left the end
-      if (element.scrollHeight <= element.clientHeight) atEnd.current = true;
-      if (atEnd.current) element.scrollTop = element.scrollHeight;
-    });
-    observer.observe(content.current);
-    return () => observer.disconnect();
-  }, []);
+    if (!element) return;
+    // Content that fits has no scroll to say the reader left the end
+    if (element.scrollHeight <= element.clientHeight) atEnd.current = true;
+    if (atEnd.current) element.scrollTop = element.scrollHeight;
+  });
   // A failed refresh keeps the transcript it has
   const empty = messages.length === 0 && (failed || !loading);
 

@@ -114,6 +114,7 @@ export default function SkillContentsTab({
   const uploadedPaths = useRef<Set<string>>(new Set());
   // A save that ends after the user left must not navigate back here.
   const mounted = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so a save that finishes later does not navigate
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -135,6 +136,7 @@ export default function SkillContentsTab({
       added.length > 0 ||
       removed.size > 0);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the dirty flag, which many async save and upload paths change, to the parent's unsaved-changes guard
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);

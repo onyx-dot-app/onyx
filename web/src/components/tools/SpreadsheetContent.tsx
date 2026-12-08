@@ -4,7 +4,9 @@
 // passed through raw by the backend and rendered as a single CSV sheet, so
 // routing here never depends solely on the file's display name.
 import { IconLoader } from "@opal/loaders";
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import useSWR from "swr";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useTranslations } from "next-intl";
 import {
   Table,
@@ -150,78 +152,23 @@ function SpreadsheetContent({
   expanded = false,
 }: ContentComponentProps) {
   const t = useTranslations("common.spreadsheet");
-  const [sheets, setSheets] = useState<SpreadsheetSheet[] | null>(null);
-  const [isFetching, setIsFetching] = useState(true);
-
-  // Cache parsed sheets across mounts so closing other modals doesn't force a
-  // refetch. Keyed by file id; safe because chat file ids are unique.
-  const cacheKey = fileDescriptor.id;
-
-  useEffect(() => {
-    const cached = spreadsheetCache.get(cacheKey);
-    if (cached) {
-      setSheets(cached);
-      setIsFetching(false);
-      return;
+  const fileId = fileDescriptor.id;
+  const defaultSheetName = t("sheet.defaultName");
+  // Parsed sheets stay in a module cache across mounts, so a preview whose SWR
+  // cache is scoped (and dropped on close) does not refetch the file.
+  const { data: sheets, isLoading: isFetching } = useSWR(
+    SWR_KEYS.chatFileSpreadsheet(fileId),
+    () => loadSheets(fileId, defaultSheetName),
+    {
+      fallbackData: spreadsheetCache.get(fileId),
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      revalidateIfStale: false,
+      shouldRetryOnError: false,
+      onError: (error: Error) =>
+        console.error("Error fetching spreadsheet preview:", error),
     }
-
-    let cancelled = false;
-    const fetchSheets = async () => {
-      setIsFetching(true);
-      try {
-        const response = await fetchChatFile(cacheKey, "parsed");
-        const contentType = response.headers.get("Content-Type") ?? "";
-
-        let fetchedSheets: SpreadsheetSheet[];
-        if (contentType.toLowerCase().includes("application/json")) {
-          // Backend-parsed spreadsheet payload
-          const preview = parseSpreadsheetPreview(await response.text());
-          if (!preview) {
-            throw new Error("Failed to parse spreadsheet preview");
-          }
-          fetchedSheets = preview.sheets;
-        } else {
-          // `parsed=true` is a passthrough for non-spreadsheet files (e.g. a
-          // CSV whose display name is missing or renamed) — the body is plain
-          // CSV text, rendered as a single sheet.
-          const contentLength = response.headers.get("Content-Length");
-          const fileSizeInMB = contentLength
-            ? parseInt(contentLength) / (1024 * 1024)
-            : 0;
-          if (fileSizeInMB > MAX_RAW_CSV_SIZE_MB) {
-            throw new Error(
-              `File size exceeds the maximum limit of ${MAX_RAW_CSV_SIZE_MB}MB`
-            );
-          }
-          fetchedSheets = [
-            {
-              name: t("sheet.defaultName"),
-              csv: await response.text(),
-              truncated: false,
-            },
-          ];
-        }
-
-        if (!cancelled) {
-          setSheets(fetchedSheets);
-          spreadsheetCache.set(cacheKey, fetchedSheets);
-        }
-      } catch (error) {
-        console.error("Error fetching spreadsheet preview:", error);
-        if (!cancelled) {
-          setSheets(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsFetching(false);
-        }
-      }
-    };
-    fetchSheets();
-    return () => {
-      cancelled = true;
-    };
-  }, [cacheKey, t]);
+  );
 
   if (isFetching) {
     return (
@@ -256,6 +203,50 @@ function SpreadsheetContent({
 export default SpreadsheetContent;
 
 const spreadsheetCache = new Map<string, SpreadsheetSheet[]>();
+
+async function loadSheets(
+  fileId: string,
+  defaultSheetName: string
+): Promise<SpreadsheetSheet[]> {
+  const cached = spreadsheetCache.get(fileId);
+  if (cached) return cached;
+
+  const response = await fetchChatFile(fileId, "parsed");
+  const contentType = response.headers.get("Content-Type") ?? "";
+
+  let fetchedSheets: SpreadsheetSheet[];
+  if (contentType.toLowerCase().includes("application/json")) {
+    // Backend-parsed spreadsheet payload
+    const preview = parseSpreadsheetPreview(await response.text());
+    if (!preview) {
+      throw new Error("Failed to parse spreadsheet preview");
+    }
+    fetchedSheets = preview.sheets;
+  } else {
+    // `parsed=true` is a passthrough for non-spreadsheet files (e.g. a
+    // CSV whose display name is missing or renamed) — the body is plain
+    // CSV text, rendered as a single sheet.
+    const contentLength = response.headers.get("Content-Length");
+    const fileSizeInMB = contentLength
+      ? parseInt(contentLength) / (1024 * 1024)
+      : 0;
+    if (fileSizeInMB > MAX_RAW_CSV_SIZE_MB) {
+      throw new Error(
+        `File size exceeds the maximum limit of ${MAX_RAW_CSV_SIZE_MB}MB`
+      );
+    }
+    fetchedSheets = [
+      {
+        name: defaultSheetName,
+        csv: await response.text(),
+        truncated: false,
+      },
+    ];
+  }
+
+  spreadsheetCache.set(fileId, fetchedSheets);
+  return fetchedSheets;
+}
 
 export { parseSpreadsheetPreview } from "@/lib/csv";
 export type { SpreadsheetSheet, SpreadsheetPreviewData } from "@/lib/types";

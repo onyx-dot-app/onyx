@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Card } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { OnboardingState, OnboardingActions } from "@/lib/onboarding/types";
@@ -24,14 +24,14 @@ const NameStep = React.memo(function NameStep({
   const hasFullName = fullName.trim() !== "";
   const { setButtonActive } = onboardingActions;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the onboarding reducer whether Next can be pressed, for the saved Full Name on the first render and for each typed change
   useEffect(() => {
     setButtonActive(hasFullName);
   }, [hasFullName, setButtonActive]);
 
   // Full Name is ready to type in as soon as the step appears.
-  const cardRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    cardRef.current?.querySelector("input")?.focus();
+  const cardRef = useCallback((card: HTMLDivElement | null) => {
+    card?.querySelector("input")?.focus();
   }, []);
 
   return (

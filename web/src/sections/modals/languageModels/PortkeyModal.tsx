@@ -125,6 +125,7 @@ function PortkeyModalInternals({
 
   // Refetch once on open so an edit's picker matches the "add" view.
   const autoRefetched = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fetches the saved provider's model metadata from the server once when the edit modal opens
   useEffect(() => {
     if (autoRefetched.current || !existingLlmProvider?.id) return;
     if (!values.api_base) return;

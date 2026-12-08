@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useEventListener, useFocusOnMount, useIsClient } from "@opal/hooks";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
@@ -26,7 +27,7 @@ function PasteTilePopover({
   onExpand,
 }: PasteTilePopoverProps) {
   const t = useTranslations("chat.input");
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const focusTextarea = useFocusOnMount<HTMLTextAreaElement>();
   const [rect, setRect] = useState(() => tileElement.getBoundingClientRect());
   const rafId = useRef<number | null>(null);
 
@@ -38,35 +39,20 @@ function PasteTilePopover({
     });
   }, [tileElement]);
 
-  useEffect(() => {
-    textareaRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    function handleEscape(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onDismiss();
-      }
+  const isClient = useIsClient();
+  useEventListener(isClient && document, "keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      onDismiss();
     }
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [onDismiss]);
-
-  useEffect(() => {
-    window.addEventListener("resize", updateRect);
-    document.addEventListener("scroll", updateRect, true);
-    return () => {
-      window.removeEventListener("resize", updateRect);
-      document.removeEventListener("scroll", updateRect, true);
-      if (rafId.current !== null) {
-        cancelAnimationFrame(rafId.current);
-      }
-    };
-  }, [updateRect]);
+  });
+  useEventListener(isClient && window, "resize", updateRect);
+  useEventListener(isClient && document, "scroll", updateRect, {
+    capture: true,
+  });
 
   // Browser-only: measures the viewport and portals into document.body.
-  if (typeof window === "undefined") return null;
+  if (!isClient) return null;
 
   const POPOVER_MAX_H = 340;
   const POPOVER_MAX_W = 400;
@@ -94,7 +80,7 @@ function PasteTilePopover({
         }}
       >
         <textarea
-          ref={textareaRef}
+          ref={focusTextarea}
           defaultValue={text}
           onChange={(e) => onTextChange(e.target.value)}
           className="w-full resize-none rounded-04 border-none bg-transparent p-2 font-mono outline-hidden"

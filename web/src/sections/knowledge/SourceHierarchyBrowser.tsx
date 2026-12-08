@@ -1,13 +1,9 @@
 "use client";
 
 import { Section } from "@opal/layouts";
-import React, {
-  useState,
-  useMemo,
-  useEffect,
-  useCallback,
-  useRef,
-} from "react";
+import React, { useState, useMemo, useCallback, useRef } from "react";
+import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
 import { useLocale, useTranslations } from "next-intl";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import * as TableLayouts from "@/layouts/table-layouts";
@@ -38,6 +34,8 @@ import {
   HierarchyNodeSummary,
   DocumentSummary,
   DocumentPageCursor,
+  HierarchyNodeDocumentsResponse,
+  HierarchyNodesResponse,
   HierarchyItem,
   HierarchyBreadcrumbProps,
   DocumentSortField,
@@ -49,6 +47,7 @@ import {
   fetchHierarchyNodeDocuments,
 } from "@/lib/hierarchy/svc";
 import { AgentAttachedDocument } from "@/lib/agents/types";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { timeAgo } from "@opal/time";
 
 // Compact, human-readable form of a node/document link, used as a secondary
@@ -155,19 +154,28 @@ function buildPathToNode(
   return [...parentPath, node];
 }
 
+const NO_NODES: HierarchyNodeSummary[] = [];
+
+type DocumentPageKey = readonly [
+  string,
+  number,
+  DocumentSortField,
+  DocumentSortDirection,
+  FolderPosition,
+  DocumentPageCursor | null,
+];
+
 export interface SourceHierarchyBrowserProps {
   source: ValidSources;
   selectedDocumentIds: string[];
-  onToggleDocument: (documentId: string) => void;
-  onSetDocumentIds: (ids: string[]) => void;
+  onToggleDocument: (documentId: string, source: ValidSources) => void;
+  onSetDocumentIds: (ids: string[], source: ValidSources) => void;
   selectedFolderIds: number[];
-  onToggleFolder: (folderId: number) => void;
-  onSetFolderIds: (ids: number[]) => void;
+  onToggleFolder: (folderId: number, source: ValidSources) => void;
+  onSetFolderIds: (ids: number[], source: ValidSources) => void;
   onDeselectAllDocuments: () => void;
   onDeselectAllFolders: () => void;
   initialAttachedDocuments?: AgentAttachedDocument[];
-  // Callback to report selection count changes for this source
-  onSelectionCountChange?: (source: ValidSources, count: number) => void;
   // When set, automatically navigate to this node after hierarchy loads
   initialNodeId?: number;
 }
@@ -183,25 +191,33 @@ export default function SourceHierarchyBrowser({
   onDeselectAllDocuments,
   onDeselectAllFolders,
   initialAttachedDocuments,
-  onSelectionCountChange,
   initialNodeId,
 }: SourceHierarchyBrowserProps) {
   const t = useTranslations("knowledge");
   const locale = useLocale();
 
-  // State for hierarchy nodes (loaded once per source)
-  const [allNodes, setAllNodes] = useState<HierarchyNodeSummary[]>([]);
-  const [isLoadingNodes, setIsLoadingNodes] = useState(false);
-  const [nodesError, setNodesError] = useState<string | null>(null);
+  // Hierarchy nodes, loaded once per source
+  const {
+    data: nodesData,
+    error: nodesLoadError,
+    isLoading: isLoadingNodes,
+  } = useSWR<HierarchyNodesResponse, Error>(
+    SWR_KEYS.hierarchyNodes(source),
+    () => fetchHierarchyNodes(source),
+    { revalidateOnFocus: false }
+  );
+  const allNodes = nodesData?.nodes ?? NO_NODES;
+  const nodesError = nodesLoadError
+    ? nodesLoadError.message || t("browser.loadFoldersError.description")
+    : null;
 
   // State for current navigation path
   const [path, setPath] = useState<HierarchyNodeSummary[]>([]);
-
-  // State for documents (paginated)
-  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
-  const [nextCursor, setNextCursor] = useState<DocumentPageCursor | null>(null);
-  const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
-  const [hasMoreDocuments, setHasMoreDocuments] = useState(true);
+  const [pathSource, setPathSource] = useState(source);
+  if (pathSource !== source) {
+    setPathSource(source);
+    setPath([]);
+  }
 
   // Search state
   const [searchValue, setSearchValue] = useState("");
@@ -298,9 +314,6 @@ export default function SourceHierarchyBrowser({
 
   // Store path before entering view selected mode so we can restore it
   const [savedPath, setSavedPath] = useState<HierarchyNodeSummary[]>([]);
-  const pathRef = useRef(path);
-  const savedPathRef = useRef(savedPath);
-  const viewSelectedOnlyRef = useRef(viewSelectedOnly);
 
   // Store selected document details (for showing all selected documents in view selected mode)
   // Note: useState (not useMemo) because this is modified independently when users select/deselect documents
@@ -315,141 +328,77 @@ export default function SourceHierarchyBrowser({
   const lastPathNode = path[path.length - 1];
   const currentParentId = lastPathNode ? lastPathNode.id : null;
 
-  // Load hierarchy nodes when source changes
-  useEffect(() => {
-    const loadNodes = async () => {
-      setIsLoadingNodes(true);
-      setNodesError(null);
-      setAllNodes([]);
-      setPath([]);
-      setDocuments([]);
-      setNextCursor(null);
-      setHasMoreDocuments(true);
-
-      try {
-        const response = await fetchHierarchyNodes(source);
-        setAllNodes(response.nodes);
-      } catch (error) {
-        setNodesError(
-          error instanceof Error
-            ? error.message
-            : t("browser.loadFoldersError.description")
-        );
-      } finally {
-        setIsLoadingNodes(false);
-      }
-    };
-
-    loadNodes();
-  }, [source, t]);
-
-  // Track the last initialNodeId we navigated to, so a new value (even to a
-  // previously-visited node) re-triggers navigation instead of being skipped
-  const lastNavigatedNodeIdRef = useRef<number | null>(null);
-
-  // Navigate to initialNodeId whenever it changes to a new value and allNodes are available
-  useEffect(() => {
-    if (
-      !initialNodeId ||
-      allNodes.length === 0 ||
-      lastNavigatedNodeIdRef.current === initialNodeId
-    )
-      return;
+  // Navigate to initialNodeId whenever it changes to a new value and the
+  // nodes are available. A repeat of the same value does not navigate again.
+  const [navigatedNodeId, setNavigatedNodeId] = useState<number | null>(null);
+  if (initialNodeId && initialNodeId !== navigatedNodeId && allNodes.length) {
     const pathToNode = buildPathToNode(initialNodeId, allNodes);
     if (pathToNode) {
+      setNavigatedNodeId(initialNodeId);
       setPath(pathToNode);
-      lastNavigatedNodeIdRef.current = initialNodeId;
     }
-  }, [initialNodeId, allNodes]);
+  }
 
-  // Load documents when current path or sort options change
-  useEffect(() => {
-    const loadDocuments = async () => {
-      // Skip if no nodes loaded yet (still loading hierarchy)
-      if (allNodes.length === 0 && !nodesError) return;
-
-      setIsLoadingDocuments(true);
-      setDocuments([]);
-      setNextCursor(null);
-      setHasMoreDocuments(true);
-
-      try {
-        // We need a parent hierarchy node to fetch documents
-        // For root level, we need to find the root node(s)
-        const parentNodeId = currentParentId;
-        if (parentNodeId === null) {
-          // At root level - find root nodes (nodes with no parent)
-          const rootNodes = allNodes.filter((n) => n.parent_id === null);
-          if (rootNodes.length === 0) {
-            setHasMoreDocuments(false);
-            return;
-          }
-          // For now, just don't load documents at root level
-          // Documents are always children of a hierarchy node
-          setHasMoreDocuments(false);
-          return;
-        }
-
-        const response = await fetchHierarchyNodeDocuments({
-          parent_hierarchy_node_id: parentNodeId,
-          cursor: null,
-          sort_field: sortField,
-          sort_direction: sortDirection,
-          folder_position: folderPosition,
-        });
-
-        setDocuments(response.documents);
-        setNextCursor(response.next_cursor);
-        setHasMoreDocuments(response.next_cursor !== null);
-      } catch (error) {
-        console.error("Failed to load documents:", error);
-      } finally {
-        setIsLoadingDocuments(false);
-      }
-    };
-
-    loadDocuments();
-  }, [
-    currentParentId,
-    allNodes,
-    nodesError,
-    sortField,
-    sortDirection,
-    folderPosition,
-  ]);
+  // Documents are always children of a hierarchy node, so the root has none.
+  const {
+    data: documentPages,
+    error: documentsError,
+    size: documentPageCount,
+    setSize: setDocumentPageCount,
+  } = useSWRInfinite<HierarchyNodeDocumentsResponse, Error>(
+    (_index: number, previous: HierarchyNodeDocumentsResponse | null) =>
+      currentParentId === null || (previous && previous.next_cursor === null)
+        ? null
+        : ([
+            SWR_KEYS.hierarchyNodeDocuments,
+            currentParentId,
+            sortField,
+            sortDirection,
+            folderPosition,
+            previous?.next_cursor ?? null,
+          ] satisfies DocumentPageKey),
+    ([
+      ,
+      parentId,
+      sort_field,
+      sort_direction,
+      folder_position,
+      cursor,
+    ]: DocumentPageKey) =>
+      fetchHierarchyNodeDocuments({
+        parent_hierarchy_node_id: parentId,
+        cursor,
+        sort_field,
+        sort_direction,
+        folder_position,
+      }),
+    {
+      revalidateOnFocus: false,
+      revalidateFirstPage: false,
+      onError: (error) => console.error("Failed to load documents:", error),
+    }
+  );
+  const documents = useMemo(
+    () => documentPages?.flatMap((page) => page.documents) ?? [],
+    [documentPages]
+  );
+  const isLoadingDocuments =
+    currentParentId !== null &&
+    !documentsError &&
+    (documentPages?.length ?? 0) < documentPageCount;
+  const hasMoreDocuments =
+    currentParentId !== null &&
+    documentPages?.[documentPages.length - 1]?.next_cursor !== null;
 
   // Load more documents (for infinite scroll)
-  const loadMoreDocuments = useCallback(async () => {
-    if (!hasMoreDocuments || isLoadingDocuments || !nextCursor) return;
-    if (currentParentId === null) return;
-
-    setIsLoadingDocuments(true);
-
-    try {
-      const response = await fetchHierarchyNodeDocuments({
-        parent_hierarchy_node_id: currentParentId,
-        cursor: nextCursor,
-        sort_field: sortField,
-        sort_direction: sortDirection,
-        folder_position: folderPosition,
-      });
-
-      setDocuments((prev) => [...prev, ...response.documents]);
-      setNextCursor(response.next_cursor);
-      setHasMoreDocuments(response.next_cursor !== null);
-    } catch (error) {
-      console.error("Failed to load more documents:", error);
-    } finally {
-      setIsLoadingDocuments(false);
-    }
+  const loadMoreDocuments = useCallback(() => {
+    if (!hasMoreDocuments || isLoadingDocuments) return;
+    void setDocumentPageCount(documentPageCount + 1);
   }, [
-    currentParentId,
-    nextCursor,
     hasMoreDocuments,
     isLoadingDocuments,
-    sortField,
-    sortDirection,
-    folderPosition,
+    documentPageCount,
+    setDocumentPageCount,
   ]);
 
   // Infinite scroll handler
@@ -467,23 +416,16 @@ export default function SourceHierarchyBrowser({
 
   // Populate selectedDocumentDetails for any documents that are already selected
   // but don't have their details stored (e.g., when editing an existing agent)
-  useEffect(() => {
-    if (documents.length === 0) return;
-
-    const missingDetails = documents.filter(
-      (doc) =>
-        selectedDocumentIds.includes(doc.id) &&
-        !selectedDocumentDetails.has(doc.id)
-    );
-
-    if (missingDetails.length > 0) {
-      setSelectedDocumentDetails((prev) => {
-        const updated = new Map(prev);
-        missingDetails.forEach((doc) => updated.set(doc.id, doc));
-        return updated;
-      });
-    }
-  }, [documents, selectedDocumentIds, selectedDocumentDetails]);
+  const missingDetails = documents.filter(
+    (doc) =>
+      selectedDocumentIds.includes(doc.id) &&
+      !selectedDocumentDetails.has(doc.id)
+  );
+  if (missingDetails.length > 0) {
+    const updated = new Map(selectedDocumentDetails);
+    missingDetails.forEach((doc) => updated.set(doc.id, doc));
+    setSelectedDocumentDetails(updated);
+  }
 
   // Get child folders of the current path
   const childFolders = useMemo(() => {
@@ -609,23 +551,6 @@ export default function SourceHierarchyBrowser({
     selectedDocumentDetails,
   ]);
 
-  // Report selection count changes to parent
-  useEffect(() => {
-    onSelectionCountChange?.(source, currentSourceSelectedCount);
-  }, [source, currentSourceSelectedCount, onSelectionCountChange]);
-
-  useEffect(() => {
-    pathRef.current = path;
-  }, [path]);
-
-  useEffect(() => {
-    savedPathRef.current = savedPath;
-  }, [savedPath]);
-
-  useEffect(() => {
-    viewSelectedOnlyRef.current = viewSelectedOnly;
-  }, [viewSelectedOnly]);
-
   // Header checkbox state: count how many visible items are selected
   const visibleSelectedCount = useMemo(() => {
     return filteredItems.filter((item) => {
@@ -666,8 +591,8 @@ export default function SourceHierarchyBrowser({
       const newDocumentIds = selectedDocumentIds.filter(
         (id) => !visibleDocumentIds.includes(id)
       );
-      onSetFolderIds(newFolderIds);
-      onSetDocumentIds(newDocumentIds);
+      onSetFolderIds(newFolderIds, source);
+      onSetDocumentIds(newDocumentIds, source);
 
       // Remove deselected documents from details map
       setSelectedDocumentDetails((prev) => {
@@ -690,8 +615,8 @@ export default function SourceHierarchyBrowser({
         ...selectedDocumentIds,
         ...visibleDocumentIds.filter((id) => !selectedDocumentIds.includes(id)),
       ];
-      onSetFolderIds(newFolderIds);
-      onSetDocumentIds(newDocumentIds);
+      onSetFolderIds(newFolderIds, source);
+      onSetDocumentIds(newDocumentIds, source);
 
       // Store details for newly selected documents
       setSelectedDocumentDetails((prev) => {
@@ -750,27 +675,23 @@ export default function SourceHierarchyBrowser({
   };
 
   // Handler for toggling view selected mode
-  const handleToggleViewSelected = useCallback(() => {
-    if (!viewSelectedOnlyRef.current) {
+  const handleToggleViewSelected = () => {
+    if (!viewSelectedOnly) {
       // Entering view selected mode - save current path
-      const currentPath = pathRef.current;
-      savedPathRef.current = currentPath;
-      setSavedPath(currentPath);
-      viewSelectedOnlyRef.current = true;
+      setSavedPath(path);
       setViewSelectedOnly(true);
       return;
     }
 
     // Exiting view selected mode - restore saved path
-    setPath(savedPathRef.current);
-    viewSelectedOnlyRef.current = false;
+    setPath(savedPath);
     setViewSelectedOnly(false);
-  }, []);
+  };
 
   // Handler for clicking a row (folder or document)
   const handleItemClick = (item: HierarchyItem) => {
     if (item.type === "folder") {
-      onToggleFolder(item.data.id);
+      onToggleFolder(item.data.id, source);
       return;
     }
     const docId = item.data.id;
@@ -788,7 +709,7 @@ export default function SourceHierarchyBrowser({
         return updated;
       });
     }
-    onToggleDocument(docId);
+    onToggleDocument(docId, source);
   };
 
   // Get the icon for a hierarchy item row

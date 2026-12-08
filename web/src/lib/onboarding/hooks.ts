@@ -1,6 +1,13 @@
 "use client";
 
-import { useReducer, useCallback, useEffect, useRef, useState } from "react";
+import {
+  useReducer,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { onboardingReducer, initialState } from "@/lib/onboarding/reducer";
 import {
   DEBUG_FORCE_ONBOARDING,
@@ -62,6 +69,12 @@ function writeOnboardingProgress(userId: string, step: OnboardingStep): void {
   }
 }
 
+// Storage is only written by these hooks, which also keep what they write in
+// state.
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
 function clearOnboardingProgress(userId: string): void {
   try {
     localStorage.removeItem(getOnboardingProgressKey(userId));
@@ -97,17 +110,16 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   // The sequence follows the role alone, so a failed provider request never
   // leaves a member in the admin sequence.
-  useEffect(() => {
-    dispatch({
-      type: OnboardingActionType.SET_STEPS,
-      steps: onboardingSteps(isAdmin),
-    });
-  }, [isAdmin]);
+  const roleSteps = onboardingSteps(isAdmin);
+  if (state.steps !== roleSteps) {
+    dispatch({ type: OnboardingActionType.SET_STEPS, steps: roleSteps });
+  }
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
   // user actions (Next / Prev / goToStep) drive navigation; the effect never
   // re-runs so it cannot override user-driven state (e.g. button active).
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- seeds the onboarding reducer once per user from the loaded providers and the step saved in localStorage
   useEffect(() => {
     if (
       isLoadingProviders ||
@@ -304,10 +316,16 @@ export function useShowOnboarding({
   const [dismissedUserId, setDismissedUserId] = useState<string | undefined>(
     undefined
   );
+  // Storage is read after hydration: the server snapshot is false.
+  const storedDismissed = useSyncExternalStore(
+    subscribeToNothing,
+    () => userId !== undefined && readOnboardingCompleted(userId),
+    () => false
+  );
   const onboardingDismissed =
     !DEBUG_FORCE_ONBOARDING &&
     userId !== undefined &&
-    dismissedUserId === userId;
+    (dismissedUserId === userId || storedDismissed);
   // The user whose onboarding decision is final. Until it matches `userId`,
   // `showOnboarding` and `onboardingDismissed` can still change.
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
@@ -317,13 +335,6 @@ export function useShowOnboarding({
   // Everyone sets a name: a user without one gets onboarding, in their own
   // sequence (members see only the name step).
   const needsName = !!user && !getUserAddressedName(user);
-
-  // Read localStorage once userId is available to check if onboarding was dismissed
-  useEffect(() => {
-    if (userId !== undefined && readOnboardingCompleted(userId)) {
-      setDismissedUserId(userId);
-    }
-  }, [userId]);
 
   // Initialize onboarding state — single source of truth for provider data
   const {
@@ -342,6 +353,7 @@ export function useShowOnboarding({
   // Evaluate onboarding once per user after data loads. A user without a
   // name always gets it. Otherwise only an admin does, when no LLM provider
   // is configured and they have no chat sessions yet.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- decides once per user, after the provider and chat session fetches load, whether onboarding shows, reading the saved progress from localStorage
   useEffect(() => {
     if (userId === undefined) return;
 
@@ -356,9 +368,8 @@ export function useShowOnboarding({
       return;
     }
 
-    // If onboarding was previously dismissed, never show it again. Storage is
-    // read here too: the effect above sets the state one render later.
-    if (onboardingDismissed || readOnboardingCompleted(userId)) {
+    // If onboarding was previously dismissed, never show it again.
+    if (onboardingDismissed) {
       hasCheckedOnboardingForUserId.current = userId;
       setShowOnboarding(false);
       setResolvedUserId(userId);
@@ -423,6 +434,7 @@ export function useShowOnboarding({
   // On a user switch, the first run still holds the previous user's step, so
   // it saves nothing.
   const progressUserIdRef = useRef(userId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the current onboarding step to localStorage
   useEffect(() => {
     if (progressUserIdRef.current !== userId) {
       progressUserIdRef.current = userId;

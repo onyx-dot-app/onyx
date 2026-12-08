@@ -75,6 +75,7 @@ export default function MagicLinkRedeem() {
     [navigation]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- redeems the one-time emailed token with the server once on mount
   useEffect(() => {
     if (started.current) return;
     started.current = true;

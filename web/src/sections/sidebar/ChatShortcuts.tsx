@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useHotkey } from "@opal/hooks";
+import { useState } from "react";
+import { useEventListener, useHotkey, useIsClient } from "@opal/hooks";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
 import {
   CHAT_SHORTCUTS,
@@ -16,34 +16,23 @@ export function useChatJumpHint() {
   const { isMac } = useBrowserInfo();
   const [modifier, setModifier] = useState<"ctrl+alt" | "mod+alt" | null>(null);
 
-  useEffect(() => {
-    const hide = () => setModifier(null);
-    const update = (event: KeyboardEvent) => {
-      if (
-        !event.altKey ||
-        event.getModifierState("AltGraph") ||
-        isModalOpen()
-      ) {
-        hide();
-      } else if (event.ctrlKey && !event.metaKey) {
-        setModifier("ctrl+alt");
-      } else if (isMac && event.metaKey && !event.ctrlKey) {
-        setModifier("mod+alt");
-      } else {
-        hide();
-      }
-    };
-    window.addEventListener("keydown", update, true);
-    window.addEventListener("keyup", update, true);
-    window.addEventListener("blur", hide);
-    document.addEventListener("visibilitychange", hide);
-    return () => {
-      window.removeEventListener("keydown", update, true);
-      window.removeEventListener("keyup", update, true);
-      window.removeEventListener("blur", hide);
-      document.removeEventListener("visibilitychange", hide);
-    };
-  }, [isMac]);
+  const isClient = useIsClient();
+  const hide = () => setModifier(null);
+  const update = (event: KeyboardEvent) => {
+    if (!event.altKey || event.getModifierState("AltGraph") || isModalOpen()) {
+      hide();
+    } else if (event.ctrlKey && !event.metaKey) {
+      setModifier("ctrl+alt");
+    } else if (isMac && event.metaKey && !event.ctrlKey) {
+      setModifier("mod+alt");
+    } else {
+      hide();
+    }
+  };
+  useEventListener(isClient && window, "keydown", update, { capture: true });
+  useEventListener(isClient && window, "keyup", update, { capture: true });
+  useEventListener(isClient && window, "blur", hide);
+  useEventListener(isClient && document, "visibilitychange", hide);
 
   return { modifier, isMac };
 }

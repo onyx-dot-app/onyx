@@ -24,10 +24,12 @@ export default function usePendingAction<Args extends unknown[]>(
   // A ref, not the state, so two calls in one event both see the first.
   const pendingRef = useRef(false);
   const actionRef = useRef(action);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest action in a ref that run reads when an event handler calls it; useEffectEvent cannot be called from event handlers
   useEffect(() => {
     actionRef.current = action;
   }, [action]);
   const mountedRef = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks mount so a run that settles after unmount does not set state
   useEffect(() => {
     mountedRef.current = true;
     return () => {

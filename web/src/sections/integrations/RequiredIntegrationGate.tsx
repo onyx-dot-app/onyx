@@ -89,17 +89,20 @@ function GateForUser({ userId }: { userId: string }) {
     [data]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the stored sign-in attempt in sessionStorage once no required integration blocks
   useEffect(() => {
     if (data !== undefined && blockingIds.length === 0)
       storeAttempt(userId, null);
   }, [data, blockingIds, userId]);
 
-  useEffect(() => {
+  const [trackedFor, setTrackedFor] = useState<number[] | null>(null);
+  if (trackedFor !== blockingIds) {
+    setTrackedFor(blockingIds);
     setTrackedIds((current) => {
       const added = blockingIds.filter((id) => !current.includes(id));
       return added.length === 0 ? current : [...current, ...added];
     });
-  }, [blockingIds]);
+  }
 
   const rows = useMemo(() => {
     const ids = [
@@ -177,6 +180,7 @@ function RequiredIntegrationGateView({
   ).length;
 
   // A connected row loses its Connect button, so move focus to the next one.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the next Connect button when a row connects
   useEffect(() => {
     const active = document.activeElement;
     if (active && active !== document.body) return;

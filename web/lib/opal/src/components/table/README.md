@@ -77,7 +77,7 @@ function UsersTable({ users }: { users: User[] }) {
 | `getRowLabel`             | `(row: TData) => string`                           | —                                  | Accessible action label for clickable rows                                                              |
 | `query`                   | `string`                                           | —                                  | Filters rows to data-column values that contain it                                                      |
 | `height`                  | `number \| string`                                 | —                                  | Max scrollable height                                                                                   |
-| `serverSide`              | `ServerSideConfig`                                 | —                                  | Server-side pagination/sorting/filtering (`onQueryChange` for `query`)                                  |
+| `serverSide`              | `ServerSideConfig`                                 | —                                  | Server-side pagination/sorting/filtering (the caller filters by `query`; a new one starts at page 1)    |
 | `emptyState`              | `ReactNode`                                        | —                                  | Empty state content                                                                                     |
 | `header`                  | `boolean`                                          | `true`                             | Show the header row. Hiding it also hides header sorting, resizing, select-all and the actions popovers |
 

@@ -22,6 +22,7 @@ export function useStreamingDuration(
   const rafRef = useRef<number | null>(null);
   const lastElapsedRef = useRef<number>(elapsedSeconds);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- requestAnimationFrame loop that counts the streaming seconds
   useEffect(() => {
     if (!startTime) {
       setElapsedSeconds(0);

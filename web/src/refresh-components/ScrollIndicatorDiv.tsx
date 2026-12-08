@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { cn } from "@opal/utils";
+import { useEventListener, useResizeObserver } from "@opal/hooks";
 
 // Throttle interval for scroll events (~60fps)
 const SCROLL_THROTTLE_MS = 16;
@@ -37,6 +38,8 @@ const SCROLL_THROTTLE_MS = 16;
  *    which becomes the scroll container instead of this component's inner div.
  */
 export interface ScrollIndicatorDivProps extends React.HTMLAttributes<HTMLDivElement> {
+  containerRef?: React.Ref<HTMLDivElement>;
+
   // Mask/Shadow options
   disableIndicators?: boolean;
   disableTopIndicator?: boolean;
@@ -52,6 +55,7 @@ export interface ScrollIndicatorDivProps extends React.HTMLAttributes<HTMLDivEle
 }
 
 export default function ScrollIndicatorDiv({
+  containerRef,
   disableIndicators = false,
   disableTopIndicator = false,
   disableBottomIndicator = false,
@@ -100,36 +104,14 @@ export default function ScrollIndicatorDiv({
     }, SCROLL_THROTTLE_MS);
   }, [updateScrollIndicators]);
 
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    // Initial check
-    updateScrollIndicators();
-
-    // Update on scroll (throttled)
-    container.addEventListener("scroll", handleScroll, { passive: true });
-
-    // Update when the container itself resizes
-    const resizeObserver = new ResizeObserver(updateScrollIndicators);
-    resizeObserver.observe(container);
-
-    // Update when descendants change (e.g. syntax highlighting mutates the
-    // DOM after initial render, which changes scrollHeight without firing
-    // resize or scroll events on the container).
-    const mutationObserver = new MutationObserver(handleScroll);
-
-    return () => {
-      container.removeEventListener("scroll", handleScroll);
-      resizeObserver.disconnect();
-      mutationObserver.disconnect();
-      if (throttleTimeoutRef.current) {
-        clearTimeout(throttleTimeoutRef.current);
-      }
-    };
-  }, [updateScrollIndicators, handleScroll]);
+  // Also measures once when observing starts.
+  useResizeObserver(scrollContainerRef, updateScrollIndicators);
+  useEventListener(scrollContainerRef, "scroll", handleScroll, {
+    passive: true,
+  });
 
   // Update when children change
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the container DOM scroll height after new children commit, which a resize observer on the container misses
   useEffect(() => {
     updateScrollIndicators();
   }, [children]);
@@ -157,7 +139,10 @@ export default function ScrollIndicatorDiv({
   };
 
   return (
-    <div className="relative flex-1 min-h-0 overflow-y-hidden flex flex-col w-full">
+    <div
+      ref={containerRef}
+      className="relative flex-1 min-h-0 overflow-y-hidden flex flex-col w-full"
+    >
       {/* Top indicator */}
       {!disableIndicators && !disableTopIndicator && showTopIndicator && (
         <div

@@ -13,6 +13,7 @@ import { useDirection } from "@radix-ui/react-direction";
 import { Button } from "@opal/components";
 import { SvgFold, SvgMaximize2 } from "@opal/icons";
 import { cn } from "@opal/utils";
+import { useEventListener, useIsClient } from "@opal/hooks";
 import { hasVisibleEscapeReservedLayer } from "@/hooks/useEscapeInterrupt";
 import {
   DEFAULT_PANEL_PROPORTION,
@@ -67,6 +68,7 @@ function usePanelResize({
   );
   const dragging = previewProportion !== null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- turns off text selection on the document body while a drag runs
   useEffect(() => {
     if (!dragging) return;
     const previous = document.body.style.userSelect;
@@ -76,22 +78,17 @@ function usePanelResize({
     };
   }, [dragging]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the drag gesture and its animation frame when the layout resets or the panel unmounts
   useEffect(
     () => () => {
       const gesture = gestureRef.current;
+      if (!gesture) return;
       gestureRef.current = null;
-      if (gesture?.frame != null) cancelAnimationFrame(gesture.frame);
+      if (gesture.frame !== null) cancelAnimationFrame(gesture.frame);
+      setPreviewProportion(null);
     },
-    []
+    [resetKey]
   );
-
-  useEffect(() => {
-    const gesture = gestureRef.current;
-    if (!gesture) return;
-    gestureRef.current = null;
-    if (gesture.frame !== null) cancelAnimationFrame(gesture.frame);
-    setPreviewProportion(null);
-  }, [resetKey]);
 
   function resizeAt(clientX: number) {
     const gesture = gestureRef.current;
@@ -261,9 +258,11 @@ export function PanelSizeButton({
  * whenever they were added.
  */
 function useRestoreFullPanelOnEscape(full: boolean, restore: () => void): void {
-  useEffect(() => {
-    if (!full) return;
-    function onKeyDown(event: globalThis.KeyboardEvent) {
+  const isClient = useIsClient();
+  useEventListener(
+    isClient && full && window,
+    "keydown",
+    (event) => {
       if (
         event.key !== "Escape" ||
         event.defaultPrevented ||
@@ -273,10 +272,9 @@ function useRestoreFullPanelOnEscape(full: boolean, restore: () => void): void {
         return;
       event.preventDefault();
       restore();
-    }
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [full, restore]);
+    },
+    { capture: true }
+  );
 }
 
 interface UseOutputPanelWorkspaceOptions {
@@ -322,6 +320,7 @@ export function useOutputPanelWorkspace({
   // panel inside the workspace mounts before the workspace's ref is set
   const open = mode !== "closed";
   const measures = open || measureWhileClosed;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver on the workspace DOM node, measured before paint so the panel opens at its width
   useLayoutEffect(() => {
     const element = workspaceRef.current;
     if (!measures || !element) return;
@@ -347,6 +346,7 @@ export function useOutputPanelWorkspace({
   );
   const covers = open && (mode === "full" || saved.narrow);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- makes the covered page DOM node inert and moves DOM focus out of it before paint
   useLayoutEffect(() => {
     const page = pageRef.current;
     if (!covers || !page) return;

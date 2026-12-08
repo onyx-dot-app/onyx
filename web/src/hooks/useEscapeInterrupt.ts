@@ -1,4 +1,5 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useRef } from "react";
+import { useEventListener, useIsClient } from "@opal/hooks";
 
 interface UseEscapeInterruptArgs {
   /** Only listen while true (e.g. a response is streaming). */
@@ -44,52 +45,43 @@ export function useEscapeInterrupt({
   onInterrupt,
   within,
 }: UseEscapeInterruptArgs): void {
-  // Held in a ref so the listener doesn't tear down on onInterrupt identity churn.
-  const onInterruptRef = useRef(onInterrupt);
+  const isClient = useIsClient();
+  const target = isClient && enabled ? window : null;
+  // Escape events that arrived while a dialog, menu or listbox was visible.
+  const reservedLayerEvents = useRef(new WeakSet<KeyboardEvent>());
 
-  useEffect(() => {
-    onInterruptRef.current = onInterrupt;
-  }, [onInterrupt]);
-
-  useEffect(() => {
-    if (!enabled) return;
-
-    const reservedLayerEvents = new WeakSet<KeyboardEvent>();
-
-    function rememberReservedLayer(event: KeyboardEvent) {
+  useEventListener(
+    target,
+    "keydown",
+    (event) => {
       if (event.key !== "Escape") return;
       if (hasVisibleEscapeReservedLayer()) {
-        reservedLayerEvents.add(event);
+        reservedLayerEvents.current.add(event);
       }
+    },
+    { capture: true }
+  );
+
+  useEventListener(target, "keydown", (event) => {
+    if (event.key !== "Escape") return;
+    // Holding Esc should only interrupt once.
+    if (event.repeat) return;
+    // A popover/dialog already handled Esc (e.g. closed a menu) — leave it alone.
+    if (event.defaultPrevented || event.isComposing) return;
+    if (
+      reservedLayerEvents.current.has(event) ||
+      hasVisibleEscapeReservedLayer()
+    ) {
+      return;
+    }
+    if (
+      within &&
+      !(event.target instanceof Node && within.current?.contains(event.target))
+    ) {
+      return;
     }
 
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      // Holding Esc should only interrupt once.
-      if (event.repeat) return;
-      // A popover/dialog already handled Esc (e.g. closed a menu) — leave it alone.
-      if (event.defaultPrevented || event.isComposing) return;
-      if (reservedLayerEvents.has(event) || hasVisibleEscapeReservedLayer()) {
-        return;
-      }
-      if (
-        within &&
-        !(
-          event.target instanceof Node && within.current?.contains(event.target)
-        )
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      onInterruptRef.current();
-    }
-
-    window.addEventListener("keydown", rememberReservedLayer, true);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", rememberReservedLayer, true);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [enabled, within]);
+    event.preventDefault();
+    onInterrupt();
+  });
 }

@@ -52,8 +52,10 @@ export default function ChatFind() {
     whileTyping: true,
     shouldHandle: () => !isModalOpen(),
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- counts this mount in the module find store, so the hotkey opens find only where a bar can show
   useEffect(() => mountChatFind(), []);
   // Find belongs to the chat it was opened in.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes the module find store when the chat session changes or the chat unmounts
   useEffect(() => () => closeChatFind(), [sessionId]);
 
   return open ? <ChatFindBar /> : null;
@@ -103,12 +105,14 @@ function ChatFindBar() {
   const olderLoadStartedRef = useRef(false);
   const unmountedRef = useRef(false);
   // Set in setup too: Strict Mode runs setup again after a cleanup.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so the async older-pages load stops and drops its result
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
     };
   }, []);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fetches the chat's older pages from the server once a query exists and older pages are missing, in either order
   useEffect(() => {
     if (!searchedQuery || !olderMissing || !sessionId) return;
     if (olderLoadStartedRef.current) return;
@@ -172,6 +176,7 @@ function ChatFindBar() {
     matchKey,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the find input on each focus request from the find store
   useEffect(() => {
     const focused = document.activeElement;
     if (

@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import useSWR from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -25,18 +24,14 @@ export default function useIndexAttemptStageMetrics(indexAttemptId: number) {
     {
       revalidateOnFocus: false,
       onErrorRetry: skipRetryOnAuthError,
+      // The stage details show a generic load error, so log the payload for debugging.
+      onError: (loadError: Error) =>
+        console.error(
+          `Failed to load stage metrics for index attempt ${indexAttemptId}:`,
+          loadError
+        ),
     }
   );
-
-  // The stage details show a generic load error, so log the payload for debugging.
-  useEffect(() => {
-    if (error) {
-      console.error(
-        `Failed to load stage metrics for index attempt ${indexAttemptId}:`,
-        error
-      );
-    }
-  }, [error, indexAttemptId]);
 
   return { data, error, mutate };
 }

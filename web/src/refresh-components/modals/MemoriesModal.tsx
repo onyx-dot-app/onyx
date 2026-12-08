@@ -61,6 +61,7 @@ export default function MemoriesModal({
   );
 
   // Once per open: refreshUser is a new function on every provider render.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refetches the user from the server once when the modal opens
   useEffect(() => {
     refreshUser().then(
       (ok) => setRefresh(ok ? "done" : "failed"),

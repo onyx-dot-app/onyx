@@ -9,12 +9,13 @@ import type { CredentialValues } from "@/lib/credentials/types";
 
 interface ConnectorSettingsSectionProps {
   connector: ConfigurableSources;
+  /** The account whose auth method can turn Auto Sync off. */
   currentCredential: CredentialValues | null;
   /** Freezes the section while the page locks the configuration. */
   disabled?: boolean;
   /**
-   * The form edits a saved pair: its access stays as loaded, and its manage
-   * groups are not part of the edit.
+   * The form edits a saved pair: its manage groups are not part of the
+   * edit.
    */
   editing?: boolean;
 }
@@ -53,7 +54,6 @@ export default function ConnectorSettingsSection({
               connector={connector}
               currentCredential={currentCredential}
               disabled={disabled}
-              keepInitialAccess={editing}
             />
           </Section>
         </Card>

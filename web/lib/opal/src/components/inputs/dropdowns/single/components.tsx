@@ -84,7 +84,6 @@ function SingleSelectFieldInner({
   placeholder,
   "aria-label": ariaLabel,
   isError: externalIsError,
-  onValidationError,
   name,
   searchIcon = false,
   rightChildren,
@@ -107,11 +106,11 @@ function SingleSelectFieldInner({
   const {
     isOpen,
     setIsOpen,
-    highlightedIndex,
     setHighlightedIndex,
     setIsKeyboardNav,
     focusTrigger,
     floatingRef,
+    listRef,
   } = useDropdownContext();
 
   // The selection's visible text — the ONLY value-to-text crossing point.
@@ -122,6 +121,7 @@ function SingleSelectFieldInner({
     ? ""
     : (selectedOption?.title ?? (strict ? "" : effectiveValue));
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- dev-only console warning when defaultOption is outside the option set
   useEffect(() => {
     if (
       process.env.NODE_ENV !== "production" &&
@@ -139,15 +139,12 @@ function SingleSelectFieldInner({
   // `value` is the only value-typed state. Closed, the text mirrors the
   // selection's label; open, only a value-prop change may overwrite it.
   const [inputValue, setInputValue] = useState(selectedLabel);
-  useEffect(() => {
-    if (!isOpen) setInputValue(selectedLabel);
-  }, [selectedLabel, isOpen]);
-  useEffect(() => {
-    if (isOpen && options.some((opt) => opt.value === effectiveValue)) {
-      setInputValue(selectedLabel);
-    }
-    // Only react to value prop changes while open, not inputValue changes
-  }, [value]);
+  if (!isOpen && inputValue !== selectedLabel) setInputValue(selectedLabel);
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue !== value) {
+    setPrevValue(value);
+    if (isOpen && selectedOption !== undefined) setInputValue(selectedLabel);
+  }
 
   // A committed free-form value (open mode, outside the set) appears in the
   // dropdown as a real, selected row — not as a create-row impostor — and
@@ -192,7 +189,6 @@ function SingleSelectFieldInner({
     options,
     strict,
     externalIsError,
-    onValidationError,
   });
 
   const [invalidCommit, setInvalidCommit] = useState(false);
@@ -269,9 +265,11 @@ function SingleSelectFieldInner({
   // closed mode flags the error variant and keeps the dropdown open; any
   // typing, selection, or close (blur/outside/Tab already close) clears it,
   // and the close-sync effect drops the invalid text back to the selection.
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
     if (!isOpen) setInvalidCommit(false);
-  }, [isOpen]);
+  }
 
   function toggleDropdown() {
     if (disabled) return;
@@ -362,7 +360,7 @@ function SingleSelectFieldInner({
                 event.key === "Enter" &&
                 strict &&
                 isOpen &&
-                highlightedIndex < 0 &&
+                listRef.current.highlightedIndex < 0 &&
                 inputValue.trim() !== ""
               ) {
                 // Commit attempt with nothing selectable: reject visibly.

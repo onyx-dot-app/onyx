@@ -1,12 +1,12 @@
 import {
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
   type SyntheticEvent,
 } from "react";
 import useSWR, { useSWRConfig, type KeyedMutator } from "swr";
+import { useEventListener } from "@opal/hooks";
 import {
   errorHandlingFetcher,
   FetchError,
@@ -203,6 +203,11 @@ export interface UseEntryPickerResult {
   onInput: (event: SyntheticEvent<HTMLElement>) => void;
 }
 
+interface StoredPickerSession {
+  session: PickerSession;
+  entries: PickerSections;
+}
+
 /** A collapsed caret in `input`, a contentEditable or a focused textarea. */
 function readCaret(input: HTMLElement): { node: Node; offset: number } | null {
   if (input instanceof HTMLTextAreaElement) {
@@ -233,9 +238,13 @@ export function useEntryPicker({
   filter,
   onSelect,
 }: UseEntryPickerOptions): UseEntryPickerResult {
-  const [session, setSession] = useState<PickerSession>(INITIAL_PICKER_SESSION);
-  // The latest session, which handlers read before React renders it.
-  const sessionRef = useRef(session);
+  // The session and the `entries` it was matched against.
+  const [stored, setStored] = useState<StoredPickerSession>({
+    session: INITIAL_PICKER_SESSION,
+    entries,
+  });
+  // The latest stored session, which handlers read before React renders it.
+  const storedRef = useRef(stored);
   // The input and where its last input left the caret.
   const caretRef = useRef<{
     input: HTMLElement;
@@ -247,27 +256,48 @@ export function useEntryPicker({
     () => flattenSections(entries).length > 0,
     [entries]
   );
+  // Entries can change while open, for example on revalidation.
+  const currentSession = useCallback(
+    (state: StoredPickerSession): PickerSession => {
+      if (state.entries === entries || !state.session.open)
+        return state.session;
+      const sections = filter(entries, state.session.query);
+      return flattenSections(sections).length > 0
+        ? { ...state.session, sections }
+        : INITIAL_PICKER_SESSION;
+    },
+    [entries, filter]
+  );
+  const session = useMemo(
+    () => currentSession(stored),
+    [currentSession, stored]
+  );
 
-  const commit = useCallback((next: PickerSession) => {
-    sessionRef.current = next;
-    setSession(next);
-  }, []);
+  const commit = useCallback(
+    (next: PickerSession) => {
+      const nextStored = { session: next, entries };
+      storedRef.current = nextStored;
+      setStored(nextStored);
+    },
+    [entries]
+  );
   const reset = useCallback(() => commit(INITIAL_PICKER_SESSION), [commit]);
   const onEscape = useCallback(
-    () => commit(reduceOnEscape(sessionRef.current)),
-    [commit]
+    () => commit(reduceOnEscape(currentSession(storedRef.current))),
+    [commit, currentSession]
   );
 
   const onInput = useCallback(
     (event: SyntheticEvent<HTMLElement>) => {
       if (!hasEntries) return;
+      const current = currentSession(storedRef.current);
       // A paste, yank or drop is not typing, so like a caret move it closes
       // an open picker and keeps an Esc suppression.
       if (
         event.nativeEvent instanceof InputEvent &&
         /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
       ) {
-        if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
+        if (current.open) commit(INITIAL_PICKER_SESSION);
         return;
       }
       const input = event.currentTarget;
@@ -284,7 +314,7 @@ export function useEntryPicker({
         // session, skip it unless the caret's word can hold the trigger: the
         // word before the caret in its text node holds it, or the word can
         // start in an earlier node.
-        if (sessionRef.current.triggerIndex === null) {
+        if (current.triggerIndex === null) {
           const caret = readCaret(input);
           if (!caret) return;
           if (caret.node.nodeType === Node.TEXT_NODE) {
@@ -303,7 +333,7 @@ export function useEntryPicker({
         }
         text = getTextAroundCursor(input);
       }
-      const next = reduceOnInput(sessionRef.current, text, trigger, (query) =>
+      const next = reduceOnInput(current, text, trigger, (query) =>
         filter(entries, query)
       );
       if (next.open) {
@@ -328,51 +358,34 @@ export function useEntryPicker({
       }
       commit(next);
     },
-    [hasEntries, trigger, filter, entries, commit]
+    [hasEntries, currentSession, trigger, filter, entries, commit]
   );
-
-  // Entries can change while open, for example on revalidation.
-  useEffect(() => {
-    const current = sessionRef.current;
-    if (!current.open) return;
-    const sections = filter(entries, current.query);
-    commit(
-      flattenSections(sections).length > 0
-        ? { ...current, sections }
-        : INITIAL_PICKER_SESSION
-    );
-  }, [entries, filter, commit]);
 
   // `selectionchange` follows every caret move, including the one an input
   // makes, so only a caret that left the place where the last input put it
   // ends the session. Text controls fire it at the element, so listen in the
   // capture phase.
-  useEffect(() => {
-    if (!session.open) return;
-    function handleSelectionChange() {
+  useEventListener(
+    session.open && typeof document !== "undefined" ? document : null,
+    "selectionchange",
+    () => {
       const last = caretRef.current;
       const caret = last && readCaret(last.input);
       if (caret && caret.node === last?.node && caret.offset === last.offset)
         return;
       commit(INITIAL_PICKER_SESSION);
-    }
-    document.addEventListener("selectionchange", handleSelectionChange, true);
-    return () =>
-      document.removeEventListener(
-        "selectionchange",
-        handleSelectionChange,
-        true
-      );
-  }, [session.open, commit]);
+    },
+    { capture: true }
+  );
 
   const handleSelect = useCallback(
     (entry: PickerEntry) => {
-      const current = sessionRef.current;
+      const current = currentSession(storedRef.current);
       if (!current.open) return;
       onSelect(entry, current.token);
       reset();
     },
-    [onSelect, reset]
+    [currentSession, onSelect, reset]
   );
 
   return {

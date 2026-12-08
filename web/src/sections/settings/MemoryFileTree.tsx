@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LineItemButton } from "@opal/components";
 import { SvgChevronDown, SvgChevronRight, SvgFileText } from "@opal/icons";
 import { Section } from "@opal/layouts";
@@ -87,15 +87,16 @@ export default function MemoryFileTree({
   onSelect,
 }: MemoryFileTreeProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
+  const [expandedFor, setExpandedFor] = useState<string | undefined>();
+  if (expandedFor !== selected) {
+    setExpandedFor(selected);
     const parts = (selected ?? "").split("/").slice(0, -1);
     setExpanded((current) => {
       const next = new Set(current);
       parts.forEach((_, i) => next.add(`${parts.slice(0, i + 1).join("/")}/`));
       return next;
     });
-  }, [selected]);
+  }
 
   function toggle(folder: string) {
     setExpanded((current) => {

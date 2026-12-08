@@ -131,6 +131,19 @@ function runKey(run: CCPairRun): string {
   return `${run.kind}-${run.attempt.id}`;
 }
 
+/** The running runs on top of the newest page, cut back to the page. */
+function mergeRuns(
+  runningRuns: CCPairRun[],
+  pageRuns: CCPairRun[],
+  pageSize: number
+): CCPairRun[] {
+  const runningKeys = new Set(runningRuns.map(runKey));
+  return [
+    ...runningRuns,
+    ...pageRuns.filter((run) => !runningKeys.has(runKey(run))),
+  ].slice(0, pageSize);
+}
+
 /** The pair's index attempts and, when perm-synced, its permission syncs, newest first. */
 export default function RunsCard({
   ccPairId,
@@ -204,6 +217,15 @@ export default function RunsCard({
   } = useSWR<CCPairRunsResponse>(key, errorHandlingFetcher, {
     refreshInterval: RUNS_POLL_MS,
     keepPreviousData: true,
+    // A poll that drops the open run drops the focus with it.
+    onSuccess: (fresh) =>
+      focus.retain(
+        mergeRuns(
+          runningFirst ? (runningData?.items ?? []) : [],
+          fresh.items,
+          pageSize
+        ).map(runKey)
+      ),
   });
   // An empty window with no other filter counts the pair's runs before it, for the link to them.
   const emptyWindow =
@@ -249,25 +271,30 @@ export default function RunsCard({
         })
       : null,
     errorHandlingFetcher,
-    { refreshInterval: RUNS_POLL_MS, keepPreviousData: true }
+    {
+      refreshInterval: RUNS_POLL_MS,
+      keepPreviousData: true,
+      onSuccess: (fresh) => {
+        if (data === undefined) return;
+        focus.retain(mergeRuns(fresh.items, data.items, pageSize).map(runKey));
+      },
+    }
   );
-  const items = useMemo(() => {
-    // keepPreviousData holds the last running runs after the fetch stops, so they are dropped here.
-    const runningRuns = runningFirst ? (runningData?.items ?? []) : [];
-    const runningKeys = new Set(runningRuns.map(runKey));
-    // Running runs come on top of the newest page, so the merge is cut back to the page.
-    return [
-      ...runningRuns,
-      ...(data?.items ?? []).filter((run) => !runningKeys.has(runKey(run))),
-    ].slice(0, pageSize);
-  }, [runningFirst, runningData, data, pageSize]);
-  const { retain, setOpen } = focus;
-  useEffect(() => {
-    if (data !== undefined) retain(items.map(runKey));
-  }, [data, items, retain]);
+  const items = useMemo(
+    () =>
+      mergeRuns(
+        // keepPreviousData holds the last running runs after the fetch stops, so they are dropped here.
+        runningFirst ? (runningData?.items ?? []) : [],
+        data?.items ?? [],
+        pageSize
+      ),
+    [runningFirst, runningData, data, pageSize]
+  );
+  const { setOpen } = focus;
   // A focused row with no details has no control to close it, so a link to one only selects the tab.
   const openedRun = useRef<RunRef | null>(null);
   const revealedRun = useRef<RunRef | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- pages the polled runs feed until the run linked in the URL loads, then opens it
   useEffect(() => {
     if (openRun === null || openedRun.current === openRun) return;
     if (data === undefined || isLoading) return;
@@ -334,9 +361,7 @@ export default function RunsCard({
   const totalItems = data?.total_items ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   // Polling can shrink the feed under an open page.
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  if (page > totalPages) setPage(totalPages);
   // A window is always set, so only a narrowing inside it counts as a filter.
   const filtered = kind !== null || statusGroup !== null || range !== null;
 

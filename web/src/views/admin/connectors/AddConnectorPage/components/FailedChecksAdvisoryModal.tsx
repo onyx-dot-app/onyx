@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { BasicModalFooter, Button, Modal, Text } from "@opal/components";
 import { SvgAlertTriangle, SvgListTree } from "@opal/icons";
@@ -10,7 +10,7 @@ import { markdown } from "@opal/utils";
 export interface FailedChecksAdvisoryModalProps {
   /** How many non-required checks failed. Create does not wait on them. */
   failedCount: number;
-  /** Create is still possible. Once it is not, the modal closes itself. */
+  /** Create is still possible. Once it is not, the modal stays closed until it remounts. */
   canCreate: boolean;
   onClose: () => void;
   /** Closes the modal and shows the checks card. */
@@ -29,9 +29,9 @@ export default function FailedChecksAdvisoryModal({
 }: FailedChecksAdvisoryModalProps) {
   const t = useTranslations("admin.connectorChecks.advisory");
   // A refresh can drop the picked account while the modal is open.
-  useEffect(() => {
-    if (!canCreate) onClose();
-  }, [canCreate, onClose]);
+  const [dropped, setDropped] = useState(false);
+  if (!canCreate && !dropped) setDropped(true);
+  if (dropped) return null;
   return (
     <Modal
       open

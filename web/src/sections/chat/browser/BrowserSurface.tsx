@@ -15,7 +15,6 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -24,6 +23,7 @@ import {
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { cn } from "@opal/utils";
+import { useEventListener } from "@opal/hooks";
 import {
   agentCursorPosition,
   browserModifiers,
@@ -198,6 +198,7 @@ export function BrowserSurface({
   };
 
   // Losing control drops the input in flight and the key field's focus
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the queued input flush timers and blurs the DOM key field when control of the browser stream is lost
   useEffect(() => {
     if (controlling) return;
     dropInput();
@@ -206,6 +207,7 @@ export function BrowserSurface({
     inputRef.current?.blur();
   }, [controlling, dropInput, inputRef]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes dropInput on the stream's imperative ref and drops queued input on unmount
   useEffect(() => {
     dropInputRef.current = dropInput;
     return () => {
@@ -219,6 +221,8 @@ export function BrowserSurface({
     width: number;
     height: number;
   } | null>(null);
+  // Measured at once too: a hidden 0x0 canvas gets no first observation
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver that measures the canvas DOM node, plus a first read when observing starts
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -236,6 +240,7 @@ export function BrowserSurface({
     width: number;
     height: number;
   } | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the canvas frame dimensions written by the browser painter
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const width = canvas ? canvas.width : null;
@@ -250,25 +255,23 @@ export function BrowserSurface({
 
   // Native, as React's wheel listener is passive and cannot stop the panel
   // from scrolling
-  const onWheel = useEffectEvent((event: WheelEvent) => {
-    const point = pagePoint(event.clientX, event.clientY, false);
-    if (!point) return;
-    event.preventDefault();
-    const unit = wheelDeltaUnit(event.deltaMode, viewport?.height ?? 0);
-    queueWheel(
-      point,
-      event.deltaX * unit,
-      event.deltaY * unit,
-      browserModifiers(event)
-    );
-  });
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const listener = (event: WheelEvent) => onWheel(event);
-    canvas.addEventListener("wheel", listener, { passive: false });
-    return () => canvas.removeEventListener("wheel", listener);
-  }, [canvasRef]);
+  useEventListener(
+    canvasRef,
+    "wheel",
+    (event) => {
+      const point = pagePoint(event.clientX, event.clientY, false);
+      if (!point) return;
+      event.preventDefault();
+      const unit = wheelDeltaUnit(event.deltaMode, viewport?.height ?? 0);
+      queueWheel(
+        point,
+        event.deltaX * unit,
+        event.deltaY * unit,
+        browserModifiers(event)
+      );
+    },
+    { passive: false }
+  );
 
   const handlePointer = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!controlling) return;
@@ -425,19 +428,12 @@ export function BrowserSurface({
 
   // Chromium runs a thumb button's back or forward on mouseup here, which
   // would move the app. Send it to the tab instead.
-  const onMouseUp = useEffectEvent((event: MouseEvent) => {
+  useEventListener(surfaceRef, "mouseup", (event) => {
     const delta = historyDeltaOf(event.button);
     if (delta === null) return;
     event.preventDefault();
     if (controlling) send({ type: "history", delta });
   });
-  useEffect(() => {
-    const surface = surfaceRef.current;
-    if (!surface) return;
-    const listener = (event: MouseEvent) => onMouseUp(event);
-    surface.addEventListener("mouseup", listener);
-    return () => surface.removeEventListener("mouseup", listener);
-  }, []);
 
   const resetInput = (textarea: HTMLTextAreaElement) => {
     keySentRef.current = false;

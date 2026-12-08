@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEventListener } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
 import {
@@ -91,8 +92,15 @@ export default function RetentionField({
   // `pendingValue` stays set on close so the modal can animate out.
   const reduceModal = useCreateModal();
 
-  const customInputRef = useRef<HTMLInputElement>(null);
   const focusCustomOnShowRef = useRef(false);
+  // Focus the custom input only when the user explicitly picks "Custom
+  // Retention" (never on initial mount for an already-custom value).
+  const customInputRef = useCallback((element: HTMLInputElement | null) => {
+    if (element && focusCustomOnShowRef.current) {
+      element.focus();
+      focusCustomOnShowRef.current = false;
+    }
+  }, []);
   // "More" focuses and clicks the select's trigger once the select is back
   // on screen: the Opal select has no controlled-open prop, and a button
   // trigger opens on click, not on focus.
@@ -113,22 +121,17 @@ export default function RetentionField({
 
   // Re-sync when the stored value changes externally (e.g. another admin),
   // but only when our local state matches the last value we persisted.
-  const lastSavedRef = useRef(value);
-  useEffect(() => {
-    if (value === lastSavedRef.current) return;
-    lastSavedRef.current = value;
-    syncToValue(value);
-  }, [value]);
-
-  // Focus the custom input only when the user explicitly picks "Custom
-  // Retention" (never on initial mount for an already-custom value).
-  useEffect(() => {
-    if (showCustom && focusCustomOnShowRef.current) {
-      customInputRef.current?.focus();
-      focusCustomOnShowRef.current = false;
+  const [lastSaved, setLastSaved] = useState(value);
+  const [seenValue, setSeenValue] = useState(value);
+  if (seenValue !== value) {
+    setSeenValue(value);
+    if (value !== lastSaved) {
+      setLastSaved(value);
+      syncToValue(value);
     }
-  }, [showCustom]);
+  }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses and clicks the preset select trigger in the DOM after Custom Retention unmounts, since the select has no controlled-open prop
   useEffect(() => {
     if (!showCustom && reopenPresetsRef.current) {
       const trigger = selectWrapperRef.current?.querySelector("input");
@@ -138,30 +141,31 @@ export default function RetentionField({
     }
   }, [showCustom]);
 
-  useEffect(() => {
-    if (!presetsReopened) return;
-    const revert = () => {
-      setPresetsReopened(false);
-      if (valueIsCustomRetention(value)) setShowCustom(true);
-    };
-    const onPointerDown = (event: PointerEvent) => {
+  const revertReopenedPresets = () => {
+    setPresetsReopened(false);
+    if (valueIsCustomRetention(value)) setShowCustom(true);
+  };
+  useEventListener(
+    presetsReopened && document,
+    "pointerdown",
+    (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (selectWrapperRef.current?.contains(target)) return;
       // A pick in the portalled list lands in handleSelectChange instead.
       if (target.closest('[role="listbox"]')) return;
-      revert();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") revert();
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [presetsReopened, value]);
+      revertReopenedPresets();
+    },
+    { capture: true }
+  );
+  useEventListener(
+    presetsReopened && document,
+    "keydown",
+    (event) => {
+      if (event.key === "Escape") revertReopenedPresets();
+    },
+    { capture: true }
+  );
 
   // Only read while in select mode. A stored custom value (transiently visible
   // here after "More") maps to no option, so the select is left empty and the
@@ -178,7 +182,7 @@ export default function RetentionField({
         : String(value);
 
   const persist = (next: number | null) => {
-    lastSavedRef.current = next;
+    setLastSaved(next);
     onSave(next);
   };
 

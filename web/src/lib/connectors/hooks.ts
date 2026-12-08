@@ -117,83 +117,62 @@ interface UseFederatedConnectorResult {
   error: string | null;
 }
 
+async function fetchFederatedJson<T>(url: string, what: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ${what}: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+// The edit form seeds its state once, so a refetch on focus cannot change it.
+const FEDERATED_EDIT_SWR_CONFIG = {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+} as const;
+
 export function useFederatedConnector(
   connectorId: string
 ): UseFederatedConnectorResult {
   const t = useTranslations("admin.federated");
-  const [sourceType, setSourceType] = useState<ConfigurableSources | null>(
-    null
-  );
-  const [connectorData, setConnectorData] =
-    useState<FederatedConnectorDetail | null>(null);
-  const [credentialSchema, setCredentialSchema] =
-    useState<CredentialSchemaResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
-
-        // First, fetch connector details to get the source type
-        const connectorResponse = await fetch(`/api/federated/${connectorId}`);
-
-        if (!connectorResponse.ok) {
-          throw new Error(
-            `Failed to fetch connector: ${connectorResponse.statusText}`
-          );
-        }
-
-        const connectorData: FederatedConnectorDetail =
-          await connectorResponse.json();
-
-        // Extract source type from the federated source string (remove 'federated_' prefix)
-        const extractedSourceType = connectorData.source.replace(
-          /^federated_/,
-          ""
-        ) as ConfigurableSources;
-
-        // Now fetch credential schema and set state in parallel
-        const schemaPromise = fetch(
-          `/api/federated/sources/federated_${extractedSourceType}/credentials/schema`
-        );
-
-        // Set the data we already have
-        setConnectorData(connectorData);
-        setSourceType(extractedSourceType);
-
-        // Wait for schema fetch to complete
-        const schemaResponse = await schemaPromise;
-
-        if (!schemaResponse.ok) {
-          throw new Error(
-            `Failed to fetch schema: ${schemaResponse.statusText}`
-          );
-        }
-
-        const schemaData: CredentialSchemaResponse =
-          await schemaResponse.json();
-        setCredentialSchema(schemaData);
-      } catch (error) {
-        console.error("Error fetching federated connector data:", error);
-        setError(t("error.loadFailed", { details: String(error) }));
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (connectorId) {
-      fetchData();
-    }
-  }, [connectorId, t]);
+  const { data: connectorData, error: connectorError } =
+    useSWR<FederatedConnectorDetail>(
+      connectorId ? SWR_KEYS.federatedConnector(connectorId) : null,
+      (url: string) =>
+        fetchFederatedJson<FederatedConnectorDetail>(url, "connector"),
+      FEDERATED_EDIT_SWR_CONFIG
+    );
+  // The federated source without its 'federated_' prefix.
+  const sourceType: ConfigurableSources | null = connectorData
+    ? // SAFETY: a federated connector's source is a configurable source behind the prefix.
+      (connectorData.source.replace(/^federated_/, "") as ConfigurableSources)
+    : null;
+  // Its own key: the connector form caches only the `credentials` of this response.
+  const { data: credentialSchema, error: schemaError } =
+    useSWR<CredentialSchemaResponse>(
+      sourceType
+        ? SWR_KEYS.federatedCredentialSchemaResponse(sourceType)
+        : null,
+      ([, url]: readonly [string, string]) =>
+        fetchFederatedJson<CredentialSchemaResponse>(url, "schema"),
+      FEDERATED_EDIT_SWR_CONFIG
+    );
+  // A failed background refetch keeps the loaded data, so the open form stays.
+  const fetchError: unknown =
+    (connectorData === undefined ? connectorError : undefined) ??
+    (credentialSchema === undefined ? schemaError : undefined);
+  const error: string | null =
+    fetchError === undefined
+      ? null
+      : t("error.loadFailed", { details: String(fetchError) });
 
   return {
     sourceType,
-    connectorData,
-    credentialSchema,
-    isLoading,
+    connectorData: connectorData ?? null,
+    credentialSchema: credentialSchema ?? null,
+    isLoading:
+      error === null &&
+      (connectorData === undefined || credentialSchema === undefined),
     error,
   };
 }
@@ -305,6 +284,7 @@ export function useBoundFieldsGate({
   const [result, setResult] = useState<BindingCheckResult | null>(null);
   const resultRef = useRef(result);
   const latestRef = useRef({ key, config, credentialId, ready });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest binding check inputs in a ref that the check timer reads when it fires, including timers a blur handler schedules
   useEffect(() => {
     latestRef.current = { key, config, credentialId, ready };
   });
@@ -361,18 +341,16 @@ export function useBoundFieldsGate({
     [send, setResultFor]
   );
 
+  // A new credential replaces any pending check; unmount cancels it.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer that runs the binding check after the credential changes
   useEffect(() => {
-    if (credentialKey === null) return;
-    schedule(BINDING_CHECK_CREDENTIAL_DELAY_MS);
-  }, [credentialKey, credentialUpdatedAt, schedule]);
-
-  useEffect(
-    () => () => {
+    if (credentialKey !== null) schedule(BINDING_CHECK_CREDENTIAL_DELAY_MS);
+    return () => {
       generationRef.current += 1;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
-    },
-    []
-  );
+      timerRef.current = null;
+    };
+  }, [credentialKey, credentialUpdatedAt, schedule]);
 
   const requestCheck = useCallback(
     () => schedule(BINDING_CHECK_BLUR_DELAY_MS),
@@ -466,6 +444,7 @@ interface ChartBins {
 function useChartBins(): ChartBins {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [bins, setBins] = useState<number | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver with a settle timer that measures the chart width to size its bins, without a render per resize frame
   useEffect(() => {
     if (element === null) return;
     const measure = () => {

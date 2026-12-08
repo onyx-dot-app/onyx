@@ -1,9 +1,8 @@
-import React from "react";
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Formik, useFormikContext } from "formik";
 import { AgentDraftManager } from "@/views/AgentEditorPage/page";
-import { draftKey } from "@/hooks/useDraft";
+import { draftKey, useDraft } from "@/hooks/useDraft";
 
 const KEY = draftKey("agent-editor", "new");
 
@@ -23,9 +22,14 @@ function FormReadout() {
   );
 }
 
-function renderManager() {
-  const clearRef = React.createRef<(() => void) | null>();
-  const utils = render(
+interface HarnessProps {
+  onClear: (clear: () => void) => void;
+}
+
+function Harness({ onClear }: HarnessProps) {
+  const draftStore = useDraft<Record<string, unknown>>({ key: KEY });
+  onClear(draftStore.clear);
+  return (
     <Formik
       initialValues={{ name: "", integrations: [] }}
       onSubmit={() => {}}
@@ -34,12 +38,23 @@ function renderManager() {
       validateOnMount={false}
     >
       <>
-        <AgentDraftManager storageKey={KEY} clearRef={clearRef} />
+        <AgentDraftManager draftStore={draftStore} />
         <FormReadout />
       </>
     </Formik>
   );
-  return { ...utils, clearRef };
+}
+
+function renderManager() {
+  let clear: (() => void) | null = null;
+  const utils = render(
+    <Harness
+      onClear={(fn) => {
+        clear = fn;
+      }}
+    />
+  );
+  return { ...utils, clear: () => clear?.() };
 }
 
 describe("AgentDraftManager", () => {
@@ -73,12 +88,12 @@ describe("AgentDraftManager", () => {
     expect(screen.getByTestId("name").textContent).toBe("");
   });
 
-  it("clearRef cancels a pending debounced write before removing the draft", () => {
-    const { clearRef } = renderManager();
+  it("clear cancels a pending debounced write before removing the draft", () => {
+    const { clear } = renderManager();
 
     fireEvent.click(screen.getByText("edit"));
     act(() => {
-      clearRef.current?.();
+      clear();
     });
     act(() => {
       jest.advanceTimersByTime(300);

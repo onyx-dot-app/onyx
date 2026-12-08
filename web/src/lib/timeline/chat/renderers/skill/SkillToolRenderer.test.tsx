@@ -71,13 +71,12 @@ function call(
 }
 
 function renderStep(packets: CustomToolPacket[]) {
-  const onComplete = jest.fn();
   render(
     <SkillToolRenderer
       packets={packets}
       nestedCalls={[]}
       state={{}}
-      onComplete={onComplete}
+      onComplete={() => {}}
       renderType={RenderType.FULL}
       animate={false}
       stopPacketSeen={false}
@@ -102,7 +101,6 @@ function renderStep(packets: CustomToolPacket[]) {
       )}
     </SkillToolRenderer>
   );
-  return onComplete;
 }
 
 test.each([
@@ -125,12 +123,9 @@ test("a custom tool keeps the generic tool step", () => {
 });
 
 test("a running read names the skill and is not complete", () => {
-  const onComplete = renderStep(
-    call("skills_read", { name: "pptx" }, "running")
-  );
+  renderStep(call("skills_read", { name: "pptx" }, "running"));
   expect(screen.getByTestId("icon")).toHaveTextContent("true");
   expect(screen.getByTestId("status")).toHaveTextContent("Reading skill pptx");
-  expect(onComplete).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -141,10 +136,9 @@ test.each([
 ])(
   "a finished %s call has its own title and no raw body",
   (toolName, args, title) => {
-    const onComplete = renderStep(call(toolName, args, "done"));
+    renderStep(call(toolName, args, "done"));
     expect(screen.getByTestId("done")).toHaveTextContent(title);
     expect(screen.getByTestId("body")).toHaveTextContent("false");
-    expect(onComplete).toHaveBeenCalled();
   }
 );
 

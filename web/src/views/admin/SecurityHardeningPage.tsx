@@ -1,7 +1,7 @@
 "use client";
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
 import { useAuthTypeMetadata } from "@/lib/auth/hooks";
@@ -117,9 +117,15 @@ function JwtTextRow({
   // Commit only text the user typed this focus. A frozen unedited field must
   // not overwrite a value that moved underneath it (another tab, env change).
   const dirty = useRef(false);
-  useEffect(() => {
+  const [synced, setSynced] = useState({ value, revision, focused });
+  if (
+    synced.value !== value ||
+    synced.revision !== revision ||
+    synced.focused !== focused
+  ) {
+    setSynced({ value, revision, focused });
     if (!focused) setText(value);
-  }, [value, revision, focused]);
+  }
 
   if (pinned) {
     // An input promises editability. A pinned value is display-only.
@@ -246,13 +252,17 @@ export default function SecurityHardeningPage() {
   // mid-queue response never erases a later edit's optimistic state (which
   // full-value fields like the domain list read back at click time).
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  // The ref is read inside the queue; the state is read during render.
   const savesQueued = useRef(0);
+  const [savesPending, setSavesPending] = useState(0);
 
-  useEffect(() => {
-    // Queued saves own the draft, their optimistic state must survive a cache
-    // update landing mid-queue.
-    if (settings && savesQueued.current === 0) setDraft(settings);
-  }, [settings]);
+  // Queued saves own the draft, their optimistic state must survive a cache
+  // update landing mid-queue.
+  const [seenSettings, setSeenSettings] = useState<SecuritySettings>();
+  if (settings !== seenSettings) {
+    setSeenSettings(settings);
+    if (settings && savesPending === 0) setDraft(settings);
+  }
 
   const doSave = useCallback(
     async (updates: SecuritySettingsUpdate) => {
@@ -319,10 +329,12 @@ export default function SecurityHardeningPage() {
         return { ...prev, ...concrete };
       });
       savesQueued.current += 1;
+      setSavesPending((count) => count + 1);
       const run = saveQueue.current
         .then(() => doSave(updates))
         .finally(() => {
           savesQueued.current -= 1;
+          setSavesPending((count) => count - 1);
         });
       // doSave never rejects, the catch keeps the chain alive regardless.
       saveQueue.current = run.catch(() => undefined);

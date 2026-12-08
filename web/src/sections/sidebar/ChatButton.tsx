@@ -51,7 +51,7 @@ import {
   SvgShare,
   SvgTrash,
 } from "@opal/icons";
-import useOnMount from "@/hooks/useOnMount";
+import useIsClient from "@opal/hooks/useIsClient";
 import { markRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { usePinChatAgent } from "@/lib/agents/hooks";
 import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
@@ -111,7 +111,7 @@ const ChatButton = memo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
       [appPosition, chatSession.id]
     );
-    const mounted = useOnMount();
+    const mounted = useIsClient();
     const runStatus = useChatRunStatus(chatSession.id);
     const [displayName, setDisplayName] = useState(
       chatSession.name || UNNAMED_CHAT
@@ -143,6 +143,7 @@ const ChatButton = memo(
 
     // The menu's keys are handled on its trigger, so a menu opened from the
     // row needs focus there.
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the options trigger after a context-menu open, after the menu's own open focus runs
     useEffect(() => {
       if (!menuOpen) {
         focusOptionsOnOpen.current = false;
@@ -176,6 +177,7 @@ const ChatButton = memo(
     });
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval that types out the auto-generated chat name
     useEffect(() => {
       const newName = chatSession.name || UNNAMED_CHAT;
       const oldName = displayName;

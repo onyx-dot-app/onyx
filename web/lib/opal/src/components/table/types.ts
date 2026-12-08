@@ -240,10 +240,12 @@ export interface ServerSideConfig {
   isLoading?: boolean;
   /** Fired when sorting state changes. */
   onSortingChange: (sorting: SortingState) => void;
-  /** Fired when pagination changes (including page resets from sort/search). */
+  /**
+   * Fired when the table changes the page, including the reset to the first
+   * page after a sort. A new `query` or `pageSize` also starts at the first
+   * page, without this call: the caller made that change.
+   */
   onPaginationChange: (pageIndex: number, pageSize: number) => void;
-  /** Fired when `query` changes. */
-  onQueryChange: (query: string) => void;
 }
 
 // ---------------------------------------------------------------------------

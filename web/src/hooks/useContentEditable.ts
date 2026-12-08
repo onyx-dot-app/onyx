@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useEventListener, useIsClient } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import {
   setCursorToEnd as setCursorToEndUtil,
@@ -115,7 +116,6 @@ export function useContentEditable({
   const isComposingRef = useRef(false);
   const onContentChangeRef = useRef(onContentChange);
   const rafRef = useRef<number | null>(null);
-  const wrapperPaddingYRef = useRef(0);
   const selectedTileRef = useRef<HTMLElement | null>(null);
   const plainPasteRef = useRef(false);
   const undoStackRef = useRef<EditableSnapshot[]>([]);
@@ -125,23 +125,18 @@ export function useContentEditable({
   const [tilePopover, setTilePopover] = useState<PasteTileData | null>(null);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest onContentChange in a ref that the returned input handlers and setMessage read; useEffectEvent cannot be called from event handlers
   useEffect(() => {
     onContentChangeRef.current = onContentChange;
   }, [onContentChange]);
 
-  useEffect(() => {
-    if (wrapperRef.current) {
-      const cs = getComputedStyle(wrapperRef.current);
-      wrapperPaddingYRef.current =
-        parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-    }
-  }, [wrapperRef]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the caller's editor element on mount unless disabled; the ref is a RefObject the caller attaches
   useEffect(() => {
     if (disabled) return;
     ref.current?.focus();
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the pending focus animation frame on unmount
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) {
@@ -151,10 +146,11 @@ export function useContentEditable({
   }, []);
 
   // Track text selection to highlight tiles within the selection range.
-  useEffect(() => {
-    if (!pasteTilesEnabled) return;
-
-    function handleSelectionChange() {
+  const isClient = useIsClient();
+  useEventListener(
+    isClient && pasteTilesEnabled ? document : null,
+    "selectionchange",
+    () => {
       const el = ref.current;
       if (!el || !el.contains(document.activeElement ?? null)) return;
 
@@ -173,11 +169,7 @@ export function useContentEditable({
         }
       });
     }
-
-    document.addEventListener("selectionchange", handleSelectionChange);
-    return () =>
-      document.removeEventListener("selectionchange", handleSelectionChange);
-  }, [pasteTilesEnabled]);
+  );
 
   const clearTileSelection = useCallback(() => {
     if (selectedTileRef.current) {
@@ -191,9 +183,13 @@ export function useContentEditable({
     const div = ref.current;
     if (!wrapper || !div) return;
 
+    const wrapperStyle = getComputedStyle(wrapper);
+    const paddingY =
+      parseFloat(wrapperStyle.paddingTop) +
+      parseFloat(wrapperStyle.paddingBottom);
     wrapper.style.height = `${minHeight}px`;
     const clamped = Math.min(
-      Math.max(div.scrollHeight + wrapperPaddingYRef.current, minHeight),
+      Math.max(div.scrollHeight + paddingY, minHeight),
       maxHeight
     );
     wrapper.style.height = `${clamped}px`;
@@ -377,89 +373,76 @@ export function useContentEditable({
   }, [syncFromDOM, resize]);
 
   const disabledRef = useRef(disabled);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest disabled flag in a ref that setMessage and the returned tile handlers read; useEffectEvent cannot be called from event handlers
   useEffect(() => {
     disabledRef.current = disabled;
   }, [disabled]);
 
   // Undo/redo entry points and typed-edit tracking, as native listeners so
   // every consumer of the hook is covered.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+  useEventListener(ref, "beforeinput", (event) => {
+    if (disabled) return;
+    const inputType = event.inputType;
+    if (inputType === "historyUndo") {
+      event.preventDefault();
+      performUndo();
+      return;
+    }
+    if (inputType === "historyRedo") {
+      event.preventDefault();
+      performRedo();
+      return;
+    }
+    if (isComposingRef.current || inputType === "insertCompositionText") {
+      return;
+    }
+    if (
+      inputType === "insertText" ||
+      inputType === "insertParagraph" ||
+      inputType === "insertLineBreak"
+    ) {
+      noteEdit("typing");
+    } else if (
+      inputType === "deleteContentBackward" ||
+      inputType === "deleteContentForward"
+    ) {
+      noteEdit("deleting");
+    } else {
+      noteEdit(inputType);
+    }
+  });
 
-    function handleBeforeInput(event: Event) {
-      if (disabledRef.current) return;
-      const inputType = (event as InputEvent).inputType;
-      if (inputType === "historyUndo") {
-        event.preventDefault();
-        performUndo();
-        return;
-      }
-      if (inputType === "historyRedo") {
-        event.preventDefault();
+  useEventListener(ref, "keydown", (event) => {
+    if (disabled) return;
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && !event.altKey && event.key.toLowerCase() === "z") {
+      // Intercept even with empty stacks so native undo never runs.
+      event.preventDefault();
+      if (event.shiftKey) {
         performRedo();
-        return;
-      }
-      if (isComposingRef.current || inputType === "insertCompositionText") {
-        return;
-      }
-      if (
-        inputType === "insertText" ||
-        inputType === "insertParagraph" ||
-        inputType === "insertLineBreak"
-      ) {
-        noteEdit("typing");
-      } else if (
-        inputType === "deleteContentBackward" ||
-        inputType === "deleteContentForward"
-      ) {
-        noteEdit("deleting");
       } else {
-        noteEdit(inputType);
+        performUndo();
       }
+      return;
     }
-
-    function handleUndoKeys(event: KeyboardEvent) {
-      if (disabledRef.current) return;
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && !event.altKey && event.key.toLowerCase() === "z") {
-        // Intercept even with empty stacks so native undo never runs.
-        event.preventDefault();
-        if (event.shiftKey) {
-          performRedo();
-        } else {
-          performUndo();
-        }
-        return;
-      }
-      if (
-        mod &&
-        !event.altKey &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "y"
-      ) {
-        event.preventDefault();
-        performRedo();
-        return;
-      }
-      if (CARET_KEYS.has(event.key)) {
-        lastEditKindRef.current = null;
-      }
+    if (
+      mod &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "y"
+    ) {
+      event.preventDefault();
+      performRedo();
+      return;
     }
-
-    function handleCaretMouseDown() {
+    if (CARET_KEYS.has(event.key)) {
       lastEditKindRef.current = null;
     }
+  });
 
-    el.addEventListener("beforeinput", handleBeforeInput);
-    el.addEventListener("keydown", handleUndoKeys);
-    el.addEventListener("mousedown", handleCaretMouseDown);
-    return () => {
-      el.removeEventListener("beforeinput", handleBeforeInput);
-      el.removeEventListener("keydown", handleUndoKeys);
-      el.removeEventListener("mousedown", handleCaretMouseDown);
-    };
-  }, [performUndo, performRedo, noteEdit]);
+  useEventListener(ref, "mousedown", () => {
+    lastEditKindRef.current = null;
+  });
 
   const setMessage = useCallback(
     (

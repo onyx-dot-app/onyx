@@ -9,6 +9,7 @@ let mockSharingOpen = false;
 jest.mock("@/sections/modals/skills/BulkSkillSharingModal", () => ({
   __esModule: true,
   default: function SharingModal({ open }: { open: boolean }) {
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records that the mocked sharing modal mounted
     useEffect(() => mockSharingDraftStarted(), []);
     mockSharingOpen = open;
     return null;

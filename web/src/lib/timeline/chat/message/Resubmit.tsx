@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useInterval } from "@opal/hooks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SvgChevronDown, SvgChevronRight } from "@opal/icons";
 import { Button, CopyButton, Text } from "@opal/components";
@@ -86,16 +87,10 @@ function RateLimitBanner({
     [playground, details.reset_at, details.retry_after_seconds]
   );
 
-  useEffect(() => {
-    if (resetMs === null) return;
-
-    setNowMs(Date.now());
-    const interval = window.setInterval(
-      () => setNowMs(Date.now()),
-      COUNTDOWN_TICK_MS
-    );
-    return () => window.clearInterval(interval);
-  }, [resetMs]);
+  useInterval(
+    () => setNowMs(Date.now()),
+    resetMs === null ? null : COUNTDOWN_TICK_MS
+  );
 
   function resetLineFor(reset: RateLimitReset): string {
     switch (reset.unit) {

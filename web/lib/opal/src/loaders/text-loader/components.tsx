@@ -55,6 +55,7 @@ function TextLoader({
   const rootRef = useRef<HTMLDivElement>(null);
   const waveRef = useRef<HTMLSpanElement>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resize observer that measures the text run length and sets the wave CSS variables
   useLayoutEffect(() => {
     const root = rootRef.current;
     const wave = waveRef.current;

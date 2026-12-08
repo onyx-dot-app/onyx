@@ -111,6 +111,36 @@ export default function useMultiModelChat(
     [isMultiModelActive, selectedModels, currentLlmModel]
   );
 
+  // Sync single-model selection to llmManager so the submission path uses the
+  // resolved provider/version. Only update when the selection differs from
+  // currentLlm, otherwise the initial [] -> [currentLlmModel] sync would pin
+  // `userHasManuallyOverriddenLLM=true` with whatever was resolved first
+  // (often the default model before the session's alt_model loads).
+  const [syncedSelection, setSyncedSelection] = useState<
+    SelectedModel[] | null
+  >(null);
+  if (syncedSelection !== effectiveSelectedModels) {
+    setSyncedSelection(effectiveSelectedModels);
+    const model =
+      effectiveSelectedModels.length === 1 ? effectiveSelectedModels[0] : null;
+    const current = llmManager.currentLlm;
+    if (
+      model &&
+      (model.provider !== current.provider ||
+        model.modelName !== current.modelName ||
+        model.name !== current.name ||
+        (model.modelConfigurationId ?? null) !==
+          (current.modelConfigurationId ?? null))
+    ) {
+      llmManager.updateCurrentLlm({
+        name: model.name,
+        provider: model.provider,
+        modelName: model.modelName,
+        modelConfigurationId: model.modelConfigurationId,
+      });
+    }
+  }
+
   const addModel = useCallback(
     (model: SelectedModel) => {
       setSelectedModels((prev) => {

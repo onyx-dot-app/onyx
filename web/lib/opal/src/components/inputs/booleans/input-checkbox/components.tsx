@@ -1,9 +1,10 @@
 "use client";
 
 import "@opal/components/inputs/booleans/input-checkbox/styles.css";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { SvgCheck, SvgMinus } from "@opal/icons";
 import type { RichStr, WithoutStyles } from "@opal/types";
+import { mergeRefs } from "@opal/utils";
 import {
   InputTooltip,
   useInputDisabled,
@@ -68,37 +69,21 @@ function InputCheckbox({
   );
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Merge refs
-  useEffect(() => {
-    if (ref) {
-      if (typeof ref === "function") {
-        ref(inputRef.current);
-      } else {
-        ref.current = inputRef.current;
-      }
-    }
-
-    // Cleanup: clear ref on unmount
-    return () => {
-      if (ref) {
-        if (typeof ref === "function") {
-          ref(null);
-        } else {
-          ref.current = null;
-        }
-      }
-    };
-  }, [ref]);
+  // `indeterminate` exists only as a DOM property; a new value re-attaches
+  // the ref, which sets it.
+  const applyIndeterminate = useCallback(
+    (node: HTMLInputElement | null) => {
+      if (node) node.indeterminate = indeterminate;
+    },
+    [indeterminate]
+  );
+  const mergedRef = useMemo(
+    () => mergeRefs(inputRef, ref, applyIndeterminate),
+    [ref, applyIndeterminate]
+  );
 
   const isControlled = controlledChecked !== undefined;
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
-
-  // Set indeterminate state on the DOM element
-  useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.indeterminate = indeterminate;
-    }
-  }, [indeterminate]);
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     if (disabled) return;
@@ -120,7 +105,7 @@ function InputCheckbox({
     <InputTooltip tooltip={tooltip}>
       <div className="opal-checkbox">
         <input
-          ref={inputRef}
+          ref={mergedRef}
           id={id}
           type="checkbox"
           aria-hidden="true"

@@ -43,6 +43,7 @@ export function HumanMessageBubble({
   const [textElement, setTextElement] = useState<HTMLDivElement | null>(null);
   const [expanded, setExpanded] = useState(false);
   const clipped = useOverflow(textElement);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for find in chat's custom unfold DOM event on the text element
   useEffect(() => {
     if (!textElement) return;
     const unfold = () => setExpanded(true);
