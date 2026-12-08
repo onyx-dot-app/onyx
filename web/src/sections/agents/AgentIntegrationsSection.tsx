@@ -256,7 +256,8 @@ function IntegrationCard({
                     label={t("defaultSetting.label", { integration: name })}
                     value={draft.default}
                     offerAllow={integration.users_can_save_always_allow}
-                    offerAuto={integration.users_can_save_always_allow}
+                    // Under a lock, Auto only tightens Allow actions.
+                    offerAuto
                     offerAgentDefault={false}
                     onChange={(value) => {
                       if (value !== AGENT_DEFAULT)

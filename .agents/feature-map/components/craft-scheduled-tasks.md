@@ -18,7 +18,7 @@ suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. New tasks start with each
-available integration on, each action inherited. For each enabled integration the user can set Allow, Ask,
+available integration on, each action inherited. For each enabled integration the user can set Allow, Auto, Ask,
 Blocked or Inherit per action, within the limits the admin set. "Run once"
 fires the task at once, even when it is paused. The "Run on schedule" switch
 on the task page (Pause or Resume in the list row menu) stops and starts the
@@ -269,7 +269,7 @@ desktop launcher's Ask send none (UTC).
    `chat_integrations` uses the task's current links in the chat of a run,
    also after the run ends, so a command that outlives the run never gains
    the agent's integrations. A task edit applies to that chat too. Saved
-   user choices (Allow, Ask, Blocked) do not apply to a task link
+   user choices (Allow, Auto, Ask, Blocked) do not apply to a task link
    (`AgentIntegration.task_link`). The task's settings are link settings: an
    admin Blocked stays final
    (`integrations/policy.py:resolve_action_policies`).

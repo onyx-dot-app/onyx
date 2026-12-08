@@ -73,7 +73,7 @@ Group or user restriction needs EE.
   setting, switch),
   Configuration (sign-in settings, the preset account settings and the
   organization connection) and Actions ("Default for new actions", then
-  Read-only and Write actions, each Allow, Ask or Blocked). The tabs stay
+  Read-only and Write actions, each Allow, Auto, Ask or Blocked). The tabs stay
   mounted, so a tab switch keeps a draft. The Configuration Save sends the
   sign-in fields only when they changed, because the backend replaces each
   one it gets.
@@ -479,7 +479,7 @@ only the configuration of a chat that does not exist yet.
     A server, tool or app id is not an integration id, so they go to the list,
     not a detail. New links go to `/admin/integrations`.
 11. `action-policies-mcp-and-craft` **Action policies apply to the sandbox proxy and to MCP
-    and OpenAPI tools in Chat.** The Allow, Ask and Blocked
+    and OpenAPI tools in Chat.** The Allow, Auto, Ask and Blocked
     settings in the plugin editors go to the sandbox proxy
     ([[craft-external-apps]]) and to the chat approval gate
     ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
