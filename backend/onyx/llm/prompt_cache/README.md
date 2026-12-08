@@ -8,7 +8,7 @@ The prompt caching framework provides a unified interface for enabling prompt ca
 
 ## Features
 
-- **Provider Support**: Provider-specific adapters for OpenAI and Azure, and Anthropic-style markers for Anthropic, Claude on Vertex AI, Bedrock, and compatible gateways
+- **Provider Support**: Provider-specific adapters for OpenAI and Azure, and Anthropic-style markers for Anthropic, Claude on Vertex AI, Claude on Azure AI Foundry, Bedrock, and compatible gateways
 - **Message Input**: Accepts `list[ChatCompletionMessage]` for the prefix and suffix
 - **Continuation Handling**: Smart merging of cacheable prefix and suffix messages
 - **Best-Effort**: Gracefully degrades if caching fails
@@ -155,10 +155,12 @@ processed_prompt = process_with_prompt_cache(
   keep `in_memory` entries for about 5 to 10 idle minutes, up to 1 hour, or 24 hours with `24h` retention.
 - **Cost Savings**: Read discounts and write charges depend on the model and cache mode.
 
-### Anthropic, Claude on Vertex AI, and Bedrock
+### Anthropic, Claude on Vertex AI and Azure AI Foundry, and Bedrock
 - **Caching Type**: Explicit (requires `cache_control` parameter)
 - **Behavior**: Adds breakpoints at the head, before the newest user message, and at the tail. List-valued messages carry the marker on their final content block.
-  Claude on Vertex AI uses the Anthropic Messages API, so it gets the same markers. Bedrock gets them for models that LiteLLM marks cache-capable, as Converse `cachePoint` blocks.
+  Claude on Vertex AI uses the Anthropic Messages API, so it gets the same markers. So does Claude on Azure AI Foundry
+  (`azure_ai`) when the deployment name, or the model name if no deployment name is set, contains "claude";
+  LiteLLM sends other Foundry models to chat completions (`api_surfaces.py:uses_anthropic_messages_route`). Bedrock gets them for models that LiteLLM marks cache-capable, as Converse `cachePoint` blocks.
 - **Cache Lifetime**: 5 minutes by default, refreshed on each hit
 - **Limitations**: Supports up to 4 cache breakpoints. Added breakpoints go only after the last caller breakpoint with a 1-hour TTL, because Anthropic rejects a 5-minute breakpoint ahead of a 1-hour one.
 

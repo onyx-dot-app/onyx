@@ -25,6 +25,8 @@ class TestSecret(StrEnum):
     COHERE_API_KEY = "COHERE_API_KEY"
     AZURE_API_KEY = "AZURE_API_KEY"
     AZURE_API_URL = "AZURE_API_URL"
+    AZURE_AI_CLAUDE_API_KEY = "azure-ai-claude-api-key"
+    AZURE_AI_CLAUDE_API_BASE = "azure-ai-claude-api-base"
     LITELLM_API_KEY = "LITELLM_API_KEY"
     LITELLM_API_URL = "LITELLM_API_URL"
     OLLAMA_API_KEY = "OLLAMA_API_KEY"

@@ -27,6 +27,7 @@ from onyx.llm.api_surfaces import (
     UNVERSIONED_BASE_PROVIDERS,
     LlmApiSurface,
     resolve_api_surface,
+    uses_anthropic_messages_route,
 )
 from onyx.llm.cancellation import (
     AgentCancelled,
@@ -875,6 +876,9 @@ class LitellmLLM(LLM):
         self._supports_reasoning = supports_reasoning
 
         self._api_surface = resolve_api_surface(model_provider, custom_config)
+        self._anthropic_messages_route = uses_anthropic_messages_route(
+            model_provider, custom_config, deployment_name or model_name
+        )
 
         # Create a dictionary for model-specific arguments if it's None
         model_kwargs = dict(model_kwargs or {})
@@ -1510,7 +1514,7 @@ class LitellmLLM(LLM):
                 is_claude
                 and (
                     self._model_provider in _THINKING_BLOCK_PROVIDERS
-                    or self._api_surface is LlmApiSurface.ANTHROPIC_MESSAGES
+                    or self._anthropic_messages_route
                 )
             ):
                 unreplayable.add("thinking_blocks")
@@ -1830,15 +1834,20 @@ class LitellmLLM(LLM):
     def _uses_isolated_client(self) -> bool:
         """Providers whose sync calls need a fresh per-call HTTPHandler instead of
         litellm's shared module_level_client (see threading notes in invoke())."""
-        return any(
-            is_true_openai_model(self.config.model_provider, name)
-            for name in resolve_model_identity_names(
-                self.config.model_name, self.config.deployment_name
+        return (
+            any(
+                is_true_openai_model(self.config.model_provider, name)
+                for name in resolve_model_identity_names(
+                    self.config.model_name, self.config.deployment_name
+                )
             )
-        ) or self.config.model_provider in (
-            LlmProviderNames.ANTHROPIC,
-            LlmProviderNames.BEDROCK,
-            LlmProviderNames.BEDROCK_CONVERSE,
+            or self._anthropic_messages_route
+            or self.config.model_provider
+            in (
+                LlmProviderNames.ANTHROPIC,
+                LlmProviderNames.BEDROCK,
+                LlmProviderNames.BEDROCK_CONVERSE,
+            )
         )
 
     def invoke_raw(

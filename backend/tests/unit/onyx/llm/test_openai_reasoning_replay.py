@@ -56,6 +56,7 @@ from onyx.llm.models import (
     apply_generation_event,
 )
 from onyx.llm.multi_llm import LitellmLLM
+from onyx.llm.well_known_providers.constants import AZURE_AI_PROVIDER_NAME
 from tests.unit.onyx.agents.fakes import collect_generation
 
 _REASONING = ResponseReasoningItem(
@@ -234,11 +235,13 @@ def _llm(
     model: str,
     supports_reasoning: bool = False,
     model_kwargs: dict[str, Any] | None = None,
+    deployment_name: str | None = None,
 ) -> LitellmLLM:
     return LitellmLLM(
         api_key="test-key",
         model_provider=provider,
         model_name=model,
+        deployment_name=deployment_name,
         max_input_tokens=100000,
         api_base="https://example.test" if provider == LlmProviderNames.AZURE else None,
         supports_reasoning=supports_reasoning,
@@ -276,6 +279,7 @@ def _complete(llm: LitellmLLM, completion: Any) -> list[dict[str, Any]]:
         # bridge.
         (LlmProviderNames.AZURE, "gpt-5.4-team-alias", True),
         (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", False),
+        (AZURE_AI_PROVIDER_NAME, "claude-sonnet-4-5", False),
     ],
 )
 def test_only_responses_routes_request_and_replay_reasoning_items(
@@ -293,6 +297,16 @@ def test_only_responses_routes_request_and_replay_reasoning_items(
         assert "include" not in kwargs
         assert "reasoning_items" not in assistant
         assert assistant["thinking_blocks"][0]["signature"] == "proof"
+
+
+def test_azure_ai_chat_completions_route_drops_thinking_blocks() -> None:
+    # LiteLLM routes on the deployment name, so this Claude model reaches
+    # Foundry's chat completions, which cannot read thinking blocks.
+    llm = _llm(
+        AZURE_AI_PROVIDER_NAME, "claude-sonnet-4-5", deployment_name="my-deployment"
+    )
+    (kwargs,) = _complete(llm, lambda **_: None)
+    assert "thinking_blocks" not in kwargs["messages"][1]
 
 
 def test_configured_include_is_sent_once_with_encrypted_reasoning() -> None:

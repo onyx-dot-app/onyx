@@ -50,6 +50,7 @@ from onyx.llm.multi_llm import (
     _consume_stream_until_deadline,
     temporary_env_and_lock,
 )
+from onyx.llm.well_known_providers.constants import AZURE_AI_PROVIDER_NAME
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.framework.create import generation_span, trace
 
@@ -1463,14 +1464,18 @@ def test_openai_model_stream_uses_httphandler_client(
         assert isinstance(kwargs["client"], HTTPHandler)
 
 
-def test_anthropic_model_passes_isolated_client() -> None:
-    """Anthropic gets a per-call HTTPHandler so abandoned streams can't deadlock
-    litellm's shared module_level_client pool (see _uses_isolated_client)."""
+@pytest.mark.parametrize(
+    "model_provider", [LlmProviderNames.ANTHROPIC, AZURE_AI_PROVIDER_NAME]
+)
+def test_anthropic_model_passes_isolated_client(model_provider: str) -> None:
+    """Anthropic Messages routes get a per-call HTTPHandler so abandoned streams
+    can't deadlock litellm's shared module_level_client pool (see
+    _uses_isolated_client)."""
     from litellm import HTTPHandler
 
     llm = LitellmLLM(
         api_key="test_key",
-        model_provider=LlmProviderNames.ANTHROPIC,
+        model_provider=model_provider,
         model_name="claude-3-opus-20240229",
         max_input_tokens=200000,
     )
