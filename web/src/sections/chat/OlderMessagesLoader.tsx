@@ -36,6 +36,7 @@ export default function OlderMessagesLoader({
   const dynamicConversations = useContext(DynamicConversationsContext);
 
   // Runs again after each page: a loader still in range loads the next.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that loads older messages when the loader nears the viewport
   useEffect(() => {
     const loader = loaderRef.current;
     if (!loader || isLoading) return;

@@ -249,6 +249,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // An explicit agent pick supersedes project context — the two cannot both
   // scope a new chat. This used to ride on the agent-selection callback, but
   // it is a URL concern, so it is stated against the URL.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- router replace that drops the project param when the URL also picks an agent
   useEffect(() => {
     const params = new URLSearchParams(searchParams?.toString() || "");
     if (
@@ -296,6 +297,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     userId: user?.id,
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows a toast for files the projects context failed to upload, then clears them
   useEffect(() => {
     if (lastFailedFiles && lastFailedFiles.length > 0) {
       const names = lastFailedFiles.map((f) => f.name).join(", ");
@@ -324,9 +326,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [describedAgent, setDescribedAgent] = useState(activeAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
-  useEffect(() => {
+  const [scrollButtonSessionId, setScrollButtonSessionId] =
+    useState(currentChatSessionId);
+  if (scrollButtonSessionId !== currentChatSessionId) {
+    setScrollButtonSessionId(currentChatSessionId);
     setShowScrollButton(false);
-  }, [currentChatSessionId]);
+  }
 
   const handleScrollToBottom = useCallback(() => {
     scrollContainerRef.current?.scrollToBottom();
@@ -370,6 +375,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // The mode pins on creation, so lock the toggle whenever a session exists,
   // even an empty one: submitting would reuse it with its pinned mode.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the derived lock to the incognito provider that the top-bar toggle reads
   useEffect(() => {
     setIncognitoLocked(
       messageHistory.length > 0 || currentChatSessionId !== null
@@ -380,6 +386,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // fresh chat or straight into another one. Only the id changing tells us
   // this happened, since incognito sessions never enter the sessions list.
   const prevSessionIdForIncognito = useRef(currentChatSessionId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ends the server incognito session when the chat session id changes
   useEffect(() => {
     const previous = prevSessionIdForIncognito.current;
     prevSessionIdForIncognito.current = currentChatSessionId;
@@ -400,6 +407,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // Best-effort teardown when the tab closes over a live incognito session.
   // sendBeacon survives unload where fetch would be cancelled.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ends the incognito session on pagehide and resets chat on return from the browser cache
   useEffect(() => {
     const sessionId = currentChatSessionId ?? incognitoSessionId;
     if (!incognitoEnabled || !sessionId) return;
@@ -477,15 +485,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     }
   }, [sidebarFolded, setFolded]);
 
-  useEffect(() => {
-    if (
-      !multiModel.isMultiModelActive &&
-      preMultiModelFoldedRef.current !== null
-    ) {
-      setFolded(preMultiModelFoldedRef.current);
-      preMultiModelFoldedRef.current = null;
-    }
-  }, [multiModel.isMultiModelActive]);
+  // Removing a model is the only way out of multi-model mode, so the
+  // sidebar fold from the multi-model submit is restored here.
+  const { removeModel } = multiModel;
+  const multiModelCount = multiModel.selectedModels.length;
+  const handleRemoveModel = useCallback(
+    (index: number) => {
+      removeModel(index);
+      if (multiModelCount <= 2 && preMultiModelFoldedRef.current !== null) {
+        setFolded(preMultiModelFoldedRef.current);
+        preMultiModelFoldedRef.current = null;
+      }
+    },
+    [removeModel, multiModelCount, setFolded]
+  );
 
   // Sync single-model selection to llmManager so the submission path uses
   // the correct provider/version. Guard against echoing derived state back
@@ -493,6 +506,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // currentLlm, otherwise the initial [] → [currentLlmModel] sync would
   // pin `userHasManuallyOverriddenLLM=true` with whatever was resolved
   // first (often the default model before the session's alt_model loads).
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- syncs the selected model with the LLM manager used for submissions
   useEffect(() => {
     if (multiModel.selectedModels.length === 1) {
       const model = multiModel.selectedModels[0]!;
@@ -573,6 +587,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // Close the sources panel once it has nothing left to show. The panel is not
   // rendered for an agent that cannot retrieve, so this clears a visible flag
   // left behind by the previous agent.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the sources flag in the chat session store once the panel has nothing to show
   useEffect(() => {
     if (!sourcesPanelVisible) return;
 
@@ -691,6 +706,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The link the chat mode was set for, so the reset runs once per link and
   // not again when a search the user picked changes the query.
   const resetForPrompt = useRef<string | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the query controller mode for each new session and prefilled prompt
   useEffect(() => {
     if (!isNewSession) return;
     if (prefilledPrompt != null) {
@@ -714,6 +730,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // Declared after the default-mode reset so incognito wins the same commit:
   // search mode has its own persistence and no incognito safeguards.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- forces the query controller to chat mode while the incognito provider is on
   useEffect(() => {
     if (incognitoEnabled) setAppMode("chat");
   }, [incognitoEnabled, setAppMode]);
@@ -836,6 +853,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // and invoke it. The `cancelled` guard prevents setting state after the
   // component unmounts or when the dependencies change and a newer effect run
   // supersedes an older in-flight request.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fetches the server token count when the project or its files change and ignores stale responses
   useEffect(() => {
     let cancelled = false;
     async function run() {
@@ -1199,7 +1217,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     <MultiModelSelector
                       selectedModels={multiModel.selectedModels}
                       onAdd={multiModel.addModel}
-                      onRemove={multiModel.removeModel}
+                      onRemove={handleRemoveModel}
                       onReplace={multiModel.replaceModel}
                       temperatureManager={llmManager}
                       reasoningManager={llmManager}

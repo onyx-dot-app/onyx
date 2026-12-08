@@ -91,6 +91,7 @@ function InstalledList({
   // Escape returns focus to the search button; a blur leaves it where the
   // user moved it.
   const refocusSearchButton = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- returns DOM focus to the search button when Escape closes the field
   useEffect(() => {
     if (searching || !refocusSearchButton.current) return;
     refocusSearchButton.current = false;

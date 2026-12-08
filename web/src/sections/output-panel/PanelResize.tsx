@@ -63,6 +63,7 @@ function usePanelResize({
   );
   const dragging = previewProportion !== null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- turns off text selection on the document body while a drag runs
   useEffect(() => {
     if (!dragging) return;
     const previous = document.body.style.userSelect;
@@ -72,6 +73,7 @@ function usePanelResize({
     };
   }, [dragging]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels any queued drag frame when the panel unmounts
   useEffect(
     () => () => {
       const gesture = gestureRef.current;
@@ -81,6 +83,7 @@ function usePanelResize({
     []
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the drag and its frame when the panel layout or session changes
   useEffect(() => {
     const gesture = gestureRef.current;
     if (!gesture) return;
@@ -255,6 +258,7 @@ export function PanelSizeButton({
  * whenever they were added.
  */
 function useRestoreFullPanelOnEscape(full: boolean, restore: () => void): void {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- captures Escape on the window to restore the full-size panel
   useEffect(() => {
     if (!full) return;
     function onKeyDown(event: globalThis.KeyboardEvent) {
@@ -308,6 +312,7 @@ export function useOutputPanelWorkspace({
   // panel inside the workspace mounts before the workspace's ref is set
   const open = mode !== "closed";
   const measures = open || measureWhileClosed;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver on the workspace DOM node, measured before paint so the panel opens at its width
   useLayoutEffect(() => {
     const element = workspaceRef.current;
     if (!measures || !element) return;
@@ -333,6 +338,7 @@ export function useOutputPanelWorkspace({
   );
   const covers = open && (mode === "full" || saved.narrow);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- makes the covered page DOM node inert and moves DOM focus out of it before paint
   useLayoutEffect(() => {
     const page = pageRef.current;
     if (!covers || !page) return;

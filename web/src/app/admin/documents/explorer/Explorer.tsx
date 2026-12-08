@@ -127,7 +127,6 @@ export function Explorer({
   const navigation = useNavigation();
 
   const [query, setQuery] = useState(initialSearchValue || "");
-  const [timeoutId, setTimeoutId] = useState<number | null>(null);
   const [results, setResults] = useState<OnyxDocument[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -151,7 +150,6 @@ export function Explorer({
           setResults((await results.json()).documents);
         }
       } finally {
-        setTimeoutId(null);
         setIsLoading(false);
       }
     },
@@ -163,17 +161,15 @@ export function Explorer({
     ]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the URL and clears the pending search timer on changes or unmount
   useEffect(() => {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
     navigation.go(
       `/admin/documents/explorer?query=${encodeURIComponent(query)}`,
       { replace: true }
     );
 
-    const newTimeoutId = window.setTimeout(() => onSearch(query), 300);
-    setTimeoutId(newTimeoutId);
+    const timeoutId = window.setTimeout(() => onSearch(query), 300);
+    return () => window.clearTimeout(timeoutId);
   }, [
     query,
     filterManager.selectedDocumentSets,

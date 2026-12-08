@@ -84,10 +84,13 @@ function MicrophoneButton({
   const suppressTranscriptUpdatesRef = useRef(false);
   const messagePrefixRef = useRef("");
   const currentMessageRef = useRef(currentMessage);
+  const translationRef = useRef(t);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the composer text and translations read by the microphone cooldown timer
   useEffect(() => {
     currentMessageRef.current = currentMessage;
-  }, [currentMessage]);
+    translationRef.current = t;
+  }, [currentMessage, t]);
 
   const withPrefix = useCallback((text: string) => {
     const prefix = messagePrefixRef.current;
@@ -128,20 +131,24 @@ function MicrophoneButton({
   });
 
   // Expose stopRecording to parent
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes stopRecording on the parent's imperative ref
   useEffect(() => {
     if (stopRecordingRef) {
       stopRecordingRef.current = stopRecording;
     }
   }, [stopRecording, stopRecordingRef]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- forwards the voice recorder's audio level to the parent waveform
   useEffect(() => {
     onAudioLevel?.(audioLevel);
   }, [audioLevel, onAudioLevel]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the voice recorder's recording state to the parent
   useEffect(() => {
     onRecordingChange?.(isRecording);
   }, [isRecording, onRecordingChange]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- pushes the speech recognizer's live transcript into the message input
   useEffect(() => {
     if (
       isRecording &&
@@ -205,6 +212,7 @@ function MicrophoneButton({
   // Small cooldown reduces playback bleed being re-captured by the microphone.
   // IMPORTANT: Only trigger auto-listen if TTS was actually playing audio,
   // not just loading. This prevents auto-listen from triggering when TTS fails.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts or cancels the microphone cooldown timer when voice playback changes
   useEffect(() => {
     if (autoListenCooldownTimerRef.current) {
       clearTimeout(autoListenCooldownTimerRef.current);
@@ -241,7 +249,9 @@ function MicrophoneButton({
         messagePrefixRef.current = currentMessageRef.current;
         startRecording().catch((err) => {
           console.error("Auto-start microphone failed:", err);
-          toast.error(t("microphoneButton.autoStartError.toast"));
+          toast.error(
+            translationRef.current("microphoneButton.autoStartError.toast")
+          );
         });
       }, 400);
     }
@@ -266,10 +276,10 @@ function MicrophoneButton({
     isRecording,
     startRecording,
     manualStopCount,
-    t,
   ]);
 
   // New sessions must start with an explicit manual mic press.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the auto-listen and transcript flags that the recorder callbacks read when a new session starts
   useEffect(() => {
     if (isNewSession) {
       hasManualRecordStartRef.current = false;
@@ -277,12 +287,14 @@ function MicrophoneButton({
     }
   }, [isNewSession]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- re-enables transcript updates once the voice recorder stops
   useEffect(() => {
     if (!isRecording) {
       suppressTranscriptUpdatesRef.current = false;
     }
   }, [isRecording]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the microphone cooldown timer when the button unmounts
   useEffect(() => {
     return () => {
       if (autoListenCooldownTimerRef.current) {
@@ -292,6 +304,7 @@ function MicrophoneButton({
     };
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows a toast for each voice recorder error
   useEffect(() => {
     if (error) {
       console.error("Voice recorder error:", error);

@@ -286,6 +286,7 @@ export default function ChatActivity({
         Date.parse(agent.started_at) > mountedAt - NEW_RUN_WINDOW_MS
     );
   const previousLiveCount = useRef<number | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the activity menu when the subagent response reports a new run
   useEffect(() => {
     if (liveCount === null) return;
     const previous = previousLiveCount.current;
@@ -322,6 +323,7 @@ export default function ChatActivity({
   // does one in the first read during a reply, as a new chat binds Chrome
   // before that read.
   const hadChrome = useRef<boolean | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the activity menu when the Chrome response reports new access
   useEffect(() => {
     if (chrome.data === undefined) return;
     const before = hadChrome.current;
@@ -333,6 +335,7 @@ export default function ChatActivity({
   // read once more when it ends.
   const wasReplying = useRef(replying);
   const refreshChrome = chrome.mutate;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refetches the Chrome state from the server when a reply ends
   useEffect(() => {
     if (wasReplying.current && !replying) void refreshChrome();
     wasReplying.current = replying;

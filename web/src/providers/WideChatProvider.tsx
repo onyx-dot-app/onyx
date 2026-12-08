@@ -32,6 +32,7 @@ interface WideChatProviderProps {
 export function WideChatProvider({ children }: WideChatProviderProps) {
   const [wideChat, setWideChatState] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the saved width from localStorage after hydration
   useEffect(() => {
     try {
       setWideChatState(localStorage.getItem(STORAGE_KEY) === "true");

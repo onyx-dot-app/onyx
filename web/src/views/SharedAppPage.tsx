@@ -32,7 +32,7 @@ import { useSubagentNavigation } from "@/lib/chat/subagents";
 import { SubagentView } from "@/sections/chat/SubagentView";
 import { useSharedChatDocumentTitle } from "@/lib/app/hooks";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import useOnMount from "@/hooks/useOnMount";
+import { useIsClient } from "@opal/hooks";
 import ReadOnlyComposer from "@/sections/input/ReadOnlyComposer";
 import { messageRowId } from "@/lib/chat/rowIds";
 import TitleCrumbs from "@/layouts/chromes/TitleCrumbs";
@@ -101,6 +101,7 @@ export default function SharedAppPage({
     chatSession?.messages.at(-1)?.time_sent ?? chatSession?.time_created ?? "";
   const sharedChatRunning =
     !!chatSession?.is_processing || !!chatSession?.current_stream;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the chat in the opened shared chats store that the sidebar reads
   useEffect(() => {
     if (sharedChatId)
       rememberSharedChat({
@@ -153,6 +154,7 @@ export default function SharedAppPage({
   const scrollRef = useRef<ChatScrollContainerHandle>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const sharedPageRef = useRef(sharedPage);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the committed page in a ref that the async file reload reads after its fetch
   useEffect(() => {
     sharedPageRef.current = sharedPage;
   }, [sharedPage]);
@@ -195,7 +197,7 @@ export default function SharedAppPage({
   );
   useOpenArtifactFromUrl(sessionId, openFile);
 
-  const isMounted = useOnMount();
+  const isMounted = useIsClient();
   const appPosition = useAppPosition();
 
   // The shared viewer is authenticated, so the user-facing provider list is

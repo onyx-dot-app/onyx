@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useEventListener } from "@opal/hooks";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { LineItemButton, Popover, Text } from "@opal/components";
@@ -58,6 +59,7 @@ function EntryPickerPopover({
 
   const flatEntries = useMemo(() => flattenSections(sections), [sections]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the row selected by the document keyboard handler when the picker opens or the query changes
   useEffect(() => {
     setSelectedIndex(0);
   }, [open, query]);
@@ -68,10 +70,12 @@ function EntryPickerPopover({
   const rowCount = flatEntries.length + (onManageSkills ? 1 : 0);
   const footerIndex = onManageSkills ? flatEntries.length : null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the document keyboard handler's selected row inside the refreshed results
   useEffect(() => {
     setSelectedIndex((i) => (rowCount === 0 ? 0 : Math.min(i, rowCount - 1)));
   }, [rowCount]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the highlighted row DOM node into view
   useEffect(() => {
     if (!open) return;
     const container = scrollContainerRef.current;
@@ -82,10 +86,10 @@ function EntryPickerPopover({
     row?.scrollIntoView({ block: "nearest" });
   }, [open, selectedIndex]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    function handleKeyDown(e: KeyboardEvent) {
+  useEventListener(
+    open && typeof document !== "undefined" && document,
+    "keydown",
+    (e) => {
       if (e.isComposing) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -110,21 +114,9 @@ function EntryPickerPopover({
         e.stopPropagation();
         onEscape();
       }
-    }
-
-    document.addEventListener("keydown", handleKeyDown, true);
-    return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [
-    open,
-    flatEntries,
-    rowCount,
-    footerIndex,
-    selectedIndex,
-    onSelect,
-    onEscape,
-    onDismiss,
-    onManageSkills,
-  ]);
+    },
+    { capture: true }
+  );
 
   if (!anchorRect) return null;
 

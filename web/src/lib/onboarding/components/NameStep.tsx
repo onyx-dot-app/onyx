@@ -9,6 +9,7 @@ import { ProfileFields } from "@/lib/users/components";
  *  settings. Every field is optional. */
 const NameStep = React.memo(function NameStep() {
   const cardRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the first profile input after the onboarding step mounts
   useEffect(() => {
     cardRef.current?.querySelector("input")?.focus();
   }, []);

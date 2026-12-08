@@ -3,6 +3,7 @@
 import "@opal/components/presence/styles.css";
 import React, {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -171,6 +172,7 @@ function PresenceRoot({
     onExited?.();
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports a skipped exit to onExited after commit, since render detects the skip and cannot call the parent
   useEffect(() => {
     if (!skippedExit) return;
     setSkippedExit(false);
@@ -178,14 +180,12 @@ function PresenceRoot({
   }, [skippedExit, onExited]);
 
   // The collapse never stalls when `transitionend` does not arrive.
-  const finishExitRef = useRef(finishExit);
-  useLayoutEffect(() => {
-    finishExitRef.current = finishExit;
-  });
+  const finishPendingExit = useEffectEvent(finishExit);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- finishes the collapse if the browser never sends transitionend
   useEffect(() => {
     if (phase !== "collapsing") return;
     const fallback = window.setTimeout(
-      () => finishExitRef.current(),
+      () => finishPendingExit(),
       TRANSITION_FALLBACK_MS
     );
     return () => window.clearTimeout(fallback);
@@ -210,18 +210,16 @@ function PresenceRoot({
   }
 
   // React has no prop for `animationcancel`, so it is a native listener.
-  const skipAnimationRef = useRef(skipAnimation);
-  useLayoutEffect(() => {
-    skipAnimationRef.current = skipAnimation;
-  });
+  const onSkipAnimation = useEffectEvent(skipAnimation);
   const [motionElement, setMotionElement] = useState<HTMLDivElement | null>(
     null
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- handles native animation cancellation on the element that animates
   useEffect(() => {
     if (!motionElement) return;
     const onCancel = (event: AnimationEvent) => {
       if (event.target === event.currentTarget) {
-        skipAnimationRef.current(event.animationName);
+        onSkipAnimation(event.animationName);
       }
     };
     motionElement.addEventListener("animationcancel", onCancel);
@@ -342,17 +340,18 @@ function PresenceSwap({
     setShownChildren(children);
   }
 
-  // The observers below only act while idle; the phase is read through a ref.
   const phaseRef = useRef(phase);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- lets the mutation observer check whether a swap is in progress
   useLayoutEffect(() => {
     phaseRef.current = phase;
-  });
+  }, [phase]);
 
   // Track the content's size on `axis`, so the box animates to every new size.
   // Also measure on each new key: capped at the old box, the content's own
   // box may not change, so the resize observer would not report a longer
   // title. New text under the same key is capped the same way, so a mutation
   // observer measures it when the DOM changes.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resize and mutation observers that track the content size so the box animates to it
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
@@ -378,9 +377,11 @@ function PresenceSwap({
   // and never stall if `transitionend` does not arrive. Runs once per phase
   // change, against the size the box had when the resize began.
   const sizeRef = useRef(size);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the committed size for the next DOM measurement during resize
   useLayoutEffect(() => {
     sizeRef.current = size;
   }, [size]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the content and starts a fallback timer so the resize never stalls without transitionend
   useLayoutEffect(() => {
     if (phase !== "resizing") return;
     const content = contentRef.current;

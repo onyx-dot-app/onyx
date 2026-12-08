@@ -319,10 +319,12 @@ export default function KeyValueInput({
 
   const onValidationErrorRef = useRef(onValidationError);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the current form validation callback for notifications
   useEffect(() => {
     onValidationErrorRef.current = onValidationError;
   }, [onValidationError]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the committed validation result to the caller's form library
   useEffect(() => {
     onValidationErrorRef.current?.(errorMessage);
   }, [errorMessage]);
@@ -352,11 +354,13 @@ export default function KeyValueInput({
     [items, onChange]
   );
 
+  const needsRow = mode === "fixed-line" && items.length === 0;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- initializes the caller-owned rows in fixed-line mode
   useEffect(() => {
-    if (mode === "fixed-line" && (!items || items.length === 0)) {
+    if (needsRow) {
       onChange([{ key: "", value: "" }]);
     }
-  }, [mode]);
+  }, [needsRow]);
 
   const gridCols = GRID_COLS[layout];
 

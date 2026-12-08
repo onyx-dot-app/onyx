@@ -147,10 +147,12 @@ function RecentsSection({
 
   // Layout effect: an already-scheduled observer callback must not see the
   // previous page's loadMore after commit.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the load callback before a queued IntersectionObserver notification can fire
   useLayoutEffect(() => {
     onLoadMoreRef.current = onLoadMore;
   }, [onLoadMore]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that loads more chats when the sentinel scrolls into view
   useEffect(() => {
     if (!hasMore || isLoadingMore) return;
 

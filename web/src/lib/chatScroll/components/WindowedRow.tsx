@@ -72,11 +72,13 @@ export default function WindowedRow({
     !scrollContainer || !dynamicConversations || pinned || nearViewport;
 
   // An unmount keeps the record, so the row's next mount starts mounted.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the row's mount state in the module-level mounted rows store
   useEffect(() => {
     if (mounted) mountedRows(heightCache).add(id);
     else mountedRows(heightCache).delete(id);
   }, [mounted, heightCache, id]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver subscription that mounts the row near the viewport
   useEffect(() => {
     const row = rowRef.current;
     if (!observeNearViewport || !dynamicConversations || !row) return;
@@ -88,6 +90,7 @@ export default function WindowedRow({
     });
   }, [observeNearViewport, dynamicConversations]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- subscribes the row to the scroll controller's ResizeObserver
   useEffect(() => {
     const row = rowRef.current;
     if (row)

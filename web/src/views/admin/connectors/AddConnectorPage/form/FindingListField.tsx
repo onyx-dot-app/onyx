@@ -49,6 +49,7 @@ export default function FindingListField({
   );
 
   // A plain list takes names, so a picked id becomes its label.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- replaces stored IDs when discovery results supply their text labels
   useEffect(() => {
     if (!plain) return;
     const labels = new Map(

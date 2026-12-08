@@ -28,6 +28,7 @@ function ConsumeDeepLink({ requested }: { requested: string }) {
   const source = isSalesSource(requested) ? requested : "deep-link";
   const handoff = useSalesHandoff(source);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- acts on the URL deep link once the user loads, then strips it from the router URL
   useEffect(() => {
     if (isLoading || userResolution !== "resolved") return;
     if (handoff.kind === "panel") handoff.action.onClick();

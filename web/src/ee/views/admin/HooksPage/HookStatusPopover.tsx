@@ -101,12 +101,14 @@ export default function HookStatusPopover({
     )
     .slice(0, 3);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the pending hover timer on unmount
   useEffect(() => {
     return () => {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     };
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- logs a failed execution log request to the browser console
   useEffect(() => {
     if (error) {
       console.error(

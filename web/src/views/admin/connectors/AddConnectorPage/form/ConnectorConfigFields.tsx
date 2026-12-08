@@ -68,6 +68,7 @@ export default function ConnectorConfigFields({
       currentCredential?.credential_json?.[config.initialConnectorName] ?? "";
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- carries the OAuth account site name into the form once
   useEffect(() => {
     const field_value = values["name"];
     if (initialConnectorName && !connectorNameInitialized && !field_value) {

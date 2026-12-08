@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useFocusOnMount } from "@opal/hooks";
 import { InputTypeIn, Button, Popover, PopoverMenu } from "@opal/components";
@@ -50,11 +50,6 @@ export default function ToolsPopover({
   const { currentProjectId, allCurrentProjectFiles } = useProjectsContext();
   const hasNoConnectors = ccPairs.length === 0;
   const close = useCallback(() => setOpen(false), []);
-
-  useEffect(() => {
-    setOpen(false);
-    setSearchTerm("");
-  }, [agent.id]);
 
   const displayTools = agent.tools.filter((tool) => {
     if (!tool.in_code_tool_id || tool.mcp_server_id) return false;

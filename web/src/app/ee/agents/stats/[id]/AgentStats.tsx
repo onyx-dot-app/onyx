@@ -68,7 +68,9 @@ export function AgentStats({ agentId }: AgentStatsProps) {
     return agents.find((a) => a.id === agentId);
   }, [agents, agentId]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads agent analytics when the agent, dates, or locale change
   useEffect(() => {
+    let cancelled = false;
     async function fetchStats() {
       try {
         setIsLoading(true);
@@ -88,19 +90,23 @@ export function AgentStats({ agentId }: AgentStatsProps) {
         }
 
         const data: AgentStatsResponse = await res.json();
-        setAgentStats(data);
+        if (!cancelled) setAgentStats(data);
       } catch (err) {
+        if (cancelled) return;
         setError(
           err instanceof Error
             ? err.message
             : t("agentStats.unknownError.message")
         );
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
 
     fetchStats();
+    return () => {
+      cancelled = true;
+    };
   }, [agentId, dateRange, t]);
 
   const state: ChartState = error

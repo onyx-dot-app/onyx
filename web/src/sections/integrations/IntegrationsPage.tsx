@@ -176,6 +176,7 @@ export default function IntegrationsPage() {
     (catalog.data ?? []).some((entry) => canSetUpCatalogEntry(entry, "admin"));
   // A search or filter keeps only the selected rows that stay visible.
   const rowKey = rows.map(rowId).join();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops selections when the loaded or filtered table rows disappear
   useEffect(() => {
     const visible = new Set(rowKey.split(","));
     setSelectedIds((current) =>

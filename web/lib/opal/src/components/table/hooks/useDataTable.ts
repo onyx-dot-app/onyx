@@ -200,6 +200,7 @@ export default function useDataTable<TData extends RowData>(
     [isControlled, values, ownRowSelection]
   );
   const onSelectionChangeRef = useRef(onSelectionChange);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the selection-change callback current for the table and its caller
   useEffect(() => {
     onSelectionChangeRef.current = onSelectionChange;
   }, [onSelectionChange]);
@@ -232,6 +233,7 @@ export default function useDataTable<TData extends RowData>(
     searchTerm: "",
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the committed table page when the caller changes the page size
   useEffect(() => {
     setPagination((prev) => ({
       ...prev,
@@ -244,6 +246,7 @@ export default function useDataTable<TData extends RowData>(
   // (client-side only — server-side uses separate callbacks instead)
   const preSearchPageRef = useRef<number>(0);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks the caller's search and saves or restores the page around it
   useEffect(() => {
     if (isServerSide) return;
     const term = query ?? "";
@@ -263,15 +266,18 @@ export default function useDataTable<TData extends RowData>(
   }, [query, isServerSide]);
 
   const serverSideRef = useRef(serverSide);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps server callbacks current without notifying the caller on callback identity changes
   useEffect(() => {
     serverSideRef.current = serverSide;
   }, [serverSide]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- notifies the server-side caller of the committed sort
   useEffect(() => {
     if (!isServerSide) return;
     serverSideRef.current!.onSortingChange(sorting);
   }, [sorting, isServerSide]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- notifies the server-side caller of the committed page and page size
   useEffect(() => {
     if (!isServerSide) return;
     serverSideRef.current!.onPaginationChange(
@@ -280,6 +286,7 @@ export default function useDataTable<TData extends RowData>(
     );
   }, [pagination.pageIndex, pagination.pageSize, isServerSide]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the query to the server-side caller and resets the page
   useEffect(() => {
     if (!isServerSide) return;
     setPagination((p) => ({ ...p, pageIndex: 0 }));
@@ -384,6 +391,7 @@ export default function useDataTable<TData extends RowData>(
   const totalPages = Math.max(1, table.getPageCount());
   const currentPage = pagination.pageIndex + 1;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clamps the page after the table calculates its page count
   useEffect(() => {
     if (!isServerSide && pagination.pageIndex >= totalPages)
       setPagination((p) => ({ ...p, pageIndex: totalPages - 1 }));
@@ -401,6 +409,7 @@ export default function useDataTable<TData extends RowData>(
   // ---- keep view-mode filter in sync with selection ----------------------
   // When in view-selected mode, deselecting a row should remove it from
   // the visible set so it disappears immediately.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- removes deselected rows from the view-selected filter after selection commits
   useEffect(() => {
     if (isServerSide) return;
     if (globalFilter.selectedIds == null) return;
@@ -424,6 +433,7 @@ export default function useDataTable<TData extends RowData>(
   // A controlled selection reports each change from `setRowSelection`, so it
   // never echoes the caller's own `values` back.
   const isFirstRenderRef = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports committed uncontrolled selection to the caller
   useEffect(() => {
     if (isFirstRenderRef.current) {
       isFirstRenderRef.current = false;

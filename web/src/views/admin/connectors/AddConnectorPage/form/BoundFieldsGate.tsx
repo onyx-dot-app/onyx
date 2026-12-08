@@ -94,6 +94,7 @@ export function BoundFieldsGate<FormValues extends Record<string, unknown>>({
   });
   // `reported` and `requestCheck` hold everything the page reads, so an equal
   // gate is not reported again.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the asynchronous credential binding result to the form
   useEffect(() => {
     onChange(gate);
   }, [reported, onChange, gate.requestCheck]);

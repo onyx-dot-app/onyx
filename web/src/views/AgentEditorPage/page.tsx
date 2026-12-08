@@ -17,7 +17,7 @@ import {
 import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
-import { Formik, Form, FieldArray } from "formik";
+import { Formik, Form, FieldArray, FormikProvider } from "formik";
 import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
@@ -112,22 +112,27 @@ interface AgentIconEditorProps {
   existingAgent?: FullAgent | null;
 }
 
-function FormWarningsEffect() {
+interface FormWarningsProps {
+  children: React.ReactNode;
+}
+
+// Derives the field warnings from the values and serves them to the fields as
+// the Formik status, which the field error slots read.
+function FormWarnings({ children }: FormWarningsProps) {
   const t = useTranslations("agents");
-  const { values, setStatus } = useFormikContext<{
+  const formik = useFormikContext<{
     web_search: boolean;
     open_url: boolean;
   }>();
-
-  useEffect(() => {
-    const warnings: Record<string, string> = {};
-    if (values.web_search && !values.open_url) {
-      warnings.open_url = t("editor.warnings.openUrl");
-    }
-    setStatus({ warnings });
-  }, [values.web_search, values.open_url, setStatus, t]);
-
-  return null;
+  const warnings: Record<string, string> = {};
+  if (formik.values.web_search && !formik.values.open_url) {
+    warnings.open_url = t("editor.warnings.openUrl");
+  }
+  return (
+    <FormikProvider value={{ ...formik, status: { warnings } }}>
+      {children}
+    </FormikProvider>
+  );
 }
 
 function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
@@ -372,6 +377,7 @@ export function AgentDraftManager({
   >({ key: storageKey });
   const restoredRef = useRef(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- exposes the browser draft cleanup to the save handler while the form is mounted
   useEffect(() => {
     clearRef.current = clear;
     return () => {
@@ -379,12 +385,14 @@ export function AgentDraftManager({
     };
   }, [clear, clearRef]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- saves the form values to the browser draft store as they change
   useEffect(() => {
     if (loaded && dirty) save(values);
   }, [values, dirty, loaded, save]);
 
   // Restore once read. The !dirty guard avoids clobbering if the user typed
   // before the read landed.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restores the draft from browser storage into the form once it is read
   useEffect(() => {
     if (!loaded || restoredRef.current) return;
     restoredRef.current = true;
@@ -913,7 +921,6 @@ export default function AgentEditorPage({
               (msg) => msg.length > MAX_CHARACTERS_STARTER_MESSAGE
             ) as unknown as boolean,
           }}
-          initialStatus={{ warnings: {} }}
         >
           {({ isSubmitting, isValid, dirty, values, setFieldValue }) => {
             // Keep the ref in sync so async upload callbacks read current ids.
@@ -960,9 +967,7 @@ export default function AgentEditorPage({
                   : SvgOrganization;
 
             return (
-              <>
-                <FormWarningsEffect />
-
+              <FormWarnings>
                 <userFilesModal.Provider>
                   <UserFilesModal
                     title={t("editor.filesModal.title")}
@@ -1562,7 +1567,7 @@ export default function AgentEditorPage({
                     </SettingsLayouts.Body>
                   </SettingsLayouts.Root>
                 </Form>
-              </>
+              </FormWarnings>
             );
           }}
         </Formik>

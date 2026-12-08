@@ -25,6 +25,7 @@ export function useCodeHighlighter(
 ): CodeHighlighter | null {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the shiki highlighter module for the language
   useEffect(() => {
     if (!language || loaded?.language === language) return;
     let cancelled = false;
@@ -75,6 +76,7 @@ export function useHighlightedLines(
       ? highlighted
       : null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer tasks that highlight a slice of lines each, after paint
   useEffect(() => {
     if (!highlighter || source === null || prefix?.source === source) return;
     const pending = (

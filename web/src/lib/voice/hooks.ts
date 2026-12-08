@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 export function useMicBlocked(): boolean {
   const [blocked, setBlocked] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- subscribes to the browser microphone permission status
   useEffect(() => {
     let status: PermissionStatus | null = null;
     let stale = false;

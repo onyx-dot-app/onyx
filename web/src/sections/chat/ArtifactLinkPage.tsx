@@ -51,6 +51,7 @@ export default function ArtifactLinkPage({
     SWR_KEYS.chatArtifact(artifactId, version),
     errorHandlingFetcher
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- redirects through the router to the chat once a fresh artifact response says where it opens
   useEffect(() => {
     // A cached response of an earlier visit can be stale, and SWR keeps it
     // when the refresh fails

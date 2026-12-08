@@ -43,6 +43,7 @@ function ModalRoot({ open, ...props }: ModalRootProps) {
 function ModalExitSignal() {
   // A stable store method, so this runs only on mount and unmount.
   const registerCard = useModalOwner()?.registerCard;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the card with the modal owner store until unmount
   React.useEffect(() => registerCard?.(), [registerCard]);
   return null;
 }
@@ -173,6 +174,7 @@ function ModalContent({
   const stack = React.useMemo(() => ({ depth, setCovered }), [depth]);
   // A nested modal covers its parent while open; it uncovers it as soon as it
   // starts to close, so both cards slide at once.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the parent modal it is covered while this one is open, and uncovers it on unmount
   React.useEffect(() => {
     if (!parent) return;
     parent.setCovered(isOpen);
@@ -224,6 +226,7 @@ function ModalContent({
     null
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks trusted text input on the dialog before the accidental-close check
   React.useEffect(() => {
     if (!contentNode) return;
 
@@ -443,6 +446,7 @@ function ModalHeader({
   const { closeButtonRef, setHasDescription } = useModalContext();
   const strings = useOpalStrings();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes whether a description exists to Modal.Content, which renders above the header and passes aria-describedby to Radix
   React.useLayoutEffect(() => {
     setHasDescription(!!description);
   }, [description, setHasDescription]);

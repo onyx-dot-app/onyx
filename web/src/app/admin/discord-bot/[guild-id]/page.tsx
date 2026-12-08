@@ -1,7 +1,7 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
-import { use, useState, useEffect, useCallback, useMemo } from "react";
+import { use, useState, useCallback, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@opal/utils";
 import { ErrorCallout } from "@/components/ErrorCallout";
@@ -171,12 +171,14 @@ export default function Page({ params }: Props) {
     DiscordChannelConfig[]
   >([]);
 
-  useEffect(() => {
-    if (channels) {
-      setLocalChannels(channels);
-      setOriginalChannels(channels);
-    }
-  }, [channels]);
+  const [loadedChannels, setLoadedChannels] = useState<
+    DiscordChannelConfig[] | undefined
+  >(undefined);
+  if (channels && loadedChannels !== channels) {
+    setLoadedChannels(channels);
+    setLocalChannels(channels);
+    setOriginalChannels(channels);
+  }
 
   const hasUnsavedChanges = useMemo(() => {
     for (const local of localChannels) {

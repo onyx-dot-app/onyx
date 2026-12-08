@@ -128,6 +128,7 @@ export function useTypeToFocusOutsidePage(
   composerRef: RefObject<TypeToFocusTarget | null>,
   enabled: boolean
 ): void {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for keydown and paste on the document to send typing outside the chat page to the chat input
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {

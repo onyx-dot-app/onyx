@@ -52,6 +52,7 @@ export const ConnectorMultiSelect = ({
   const allConnectorsSelected =
     connectors.length > 0 && unselectedConnectors.length === 0;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the search when the document set form selects every connector
   useEffect(() => {
     if (allConnectorsSelected) {
       setSearchQuery("");

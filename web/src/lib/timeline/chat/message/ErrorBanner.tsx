@@ -81,6 +81,7 @@ function useRateLimitResetLine(details: RateLimitDetails): string | null {
     [playground, details.reset_at, details.retry_after_seconds]
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- samples the clock now and ticks the countdown while a rate limit reset is shown
   useEffect(() => {
     if (resetMs === null) return;
 

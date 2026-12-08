@@ -90,9 +90,11 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const wrappedByTooltip = tooltip != null;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the mounted input or button DOM node for focus and keyboard navigation
   useEffect(() => {
     setTriggerRef(typeIn ? inputRef.current : triggerRef.current);
-  }, [typeIn, setTriggerRef]);
+  }, [typeIn, setTriggerRef, wrappedByTooltip]);
 
   const flatOptions = useMemo(() => flattenOptions(optionsProp), [optionsProp]);
   const freeEntry = typeIn && mode === "open";
@@ -147,6 +149,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
   // component clears it through onChange).
   // Only the open→closed transition acts; other dep changes just no-op.
   const wasOpenRef = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the caller-owned text after the dropdown closes
   useEffect(() => {
     if (typeIn && wasOpenRef.current && !isOpen && value !== "") onChange?.("");
     wasOpenRef.current = isOpen;

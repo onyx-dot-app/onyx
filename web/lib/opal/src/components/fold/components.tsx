@@ -182,6 +182,7 @@ function FoldRoot({
 
   // The running height and fade animations, and the pin's frame.
   const animationsRef = useRef<Animation[]>([]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the running Web Animations and the scroll frame on unmount
   useEffect(
     () => () => {
       animationsRef.current.forEach((animation) => animation.cancel());
@@ -195,6 +196,7 @@ function FoldRoot({
   // the Web Animations API, so devtools (and a test through CDP) can pause or
   // slow them.
   const firstRun = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the height and fade Web Animations on the DOM and scrolls the scroll area with them
   useLayoutEffect(() => {
     const box = boxRef.current;
     const content = contentRef.current;

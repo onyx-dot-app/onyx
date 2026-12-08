@@ -209,15 +209,18 @@ export function useContentEditable({
   // After the commit of a new message. The message sets the direction of
   // the input, which moves the boxes. `setMessage` and `clearMessage` change
   // the text with no input event.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the task boxes in the DOM after the message commits
   useLayoutEffect(() => {
     measureTaskBoxes();
   }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the current content callback to the DOM handlers
   useEffect(() => {
     onContentChangeRef.current = onContentChange;
   }, [onContentChange]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the editor wrapper padding for the resize handler
   useEffect(() => {
     if (wrapperRef.current) {
       const cs = getComputedStyle(wrapperRef.current);
@@ -226,11 +229,13 @@ export function useContentEditable({
     }
   }, [wrapperRef]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the DOM editor on mount when enabled
   useEffect(() => {
     if (disabled) return;
     ref.current?.focus();
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks the document selection to update paste tile styles
   useEffect(() => {
     if (!pasteTilesEnabled) return;
 
@@ -292,6 +297,7 @@ export function useContentEditable({
   // content. The next frame does the work: a size change inside the
   // observer's own call is an observer loop error. A new size can also move
   // a task box.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the editor and resizes the wrapper in the next animation frame
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -470,6 +476,7 @@ export function useContentEditable({
 
   // A caret that moves to the last line without an edit (an arrow key,
   // Ctrl/Cmd+End, a click) must clear the bottom fade too.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks the document caret to clear the editor fade
   useEffect(() => {
     function handleCaretMove() {
       if (document.activeElement === ref.current) revealLastLine();
@@ -505,6 +512,7 @@ export function useContentEditable({
 
   // The caret steps over a task box and its space as one unit, and a box in
   // the selected text shows as selected.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks the document selection to move the caret around task boxes
   useEffect(() => {
     let focus: number | null = null;
     function keepCaretOutOfTaskBoxes() {
@@ -576,10 +584,12 @@ export function useContentEditable({
   }, [syncFromDOM, resize]);
 
   const disabledRef = useRef(disabled);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the current disabled flag to the editor handlers
   useEffect(() => {
     disabledRef.current = disabled;
   }, [disabled]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- binds editor and window events for keyboard, pointer, and link handling
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

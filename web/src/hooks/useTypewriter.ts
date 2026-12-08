@@ -44,6 +44,7 @@ export function useTypewriter(
   // Read inside the rAF loop without restarting it.
   const streamFinishedRef = useRef(streamFinished);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the text and flags read by the animation frame and visibility callbacks
   useEffect(() => {
     targetRef.current = target;
     enabledRef.current = enabled;
@@ -67,30 +68,27 @@ export function useTypewriter(
 
   const displayedLengthRef = useRef(displayedLength);
 
-  useEffect(() => {
-    const visible = Math.min(visiblePrefixLength, target.length);
-    if (displayedLengthRef.current < visible) {
-      displayedLengthRef.current = visible;
-      setDisplayedLength(visible);
-    }
-  }, [visiblePrefixLength, target.length]);
-
-  const prevTargetLengthRef = useRef(target.length);
-  useEffect(() => {
-    if (target.length < prevTargetLengthRef.current) {
-      const clamped = Math.min(displayedLengthRef.current, target.length);
-      displayedLengthRef.current = clamped;
-      setDisplayedLength(Math.floor(clamped));
-    }
-    prevTargetLengthRef.current = target.length;
-  }, [target.length]);
-
   // Self-scheduling rAF loop. Pauses when caught up so idle/historical
   // messages don't run a 60fps no-op updater for their entire lifetime.
   const rafIdRef = useRef<number | null>(null);
   const runningRef = useRef(false);
   const startLoopRef = useRef<(() => void) | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the animation cursor and wakes the frame loop when its text bounds change
+  useEffect(() => {
+    const previous = displayedLengthRef.current;
+    const next = Math.min(
+      target.length,
+      Math.max(previous, visiblePrefixLength)
+    );
+    if (previous !== next) {
+      displayedLengthRef.current = next;
+      setDisplayedLength(Math.floor(next));
+    }
+    if (next < target.length) startLoopRef.current?.();
+  }, [target.length, visiblePrefixLength]);
+
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the animation frame loop that reveals the text
   useEffect(() => {
     let lastFrameTime = performance.now();
     const tick = (now: number) => {
@@ -175,14 +173,9 @@ export function useTypewriter(
     };
   }, [skipAnimation]);
 
-  useEffect(() => {
-    if (target.length > displayedLength && startLoopRef.current) {
-      startLoopRef.current();
-    }
-  }, [target.length, displayedLength]);
-
   // When the user navigates away and back (tab switch, window focus),
   // snap to all collected content so they see the full response immediately.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reveals the buffered text when the tab becomes visible
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {

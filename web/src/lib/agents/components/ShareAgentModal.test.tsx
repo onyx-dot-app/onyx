@@ -88,6 +88,7 @@ jest.mock("@/lib/agents/hooks", () => ({
 function ModalHarness(props: ShareAgentModalProps) {
   const modal = useCreateModal();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- opens the dialog store for the test
   useEffect(() => {
     modal.toggle(true);
   }, [modal]);

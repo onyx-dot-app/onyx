@@ -255,6 +255,7 @@ export function ShareAgentModal({
   const [hydratedFromAgent, setHydratedFromAgent] = useState(false);
   const [isRefreshingAgent, setIsRefreshingAgent] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refetches sharing data when the dialog opens before showing the draft
   useEffect(() => {
     if (shareAgentModal.isOpen && !wasOpenRef.current) {
       setView("share");

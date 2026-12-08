@@ -146,6 +146,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   // as a dependency it would change this context for every consumer.
   const appPosition = useAppPosition();
   const appPositionRef = useRef(appPosition);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest app position in a ref that the project handlers read to navigate
   useEffect(() => {
     appPositionRef.current = appPosition;
   });
@@ -155,6 +156,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     ? (incognitoCtx?.incognitoSessionId ?? null)
     : null;
   const incognitoUploadSessionRef = useRef(incognitoSessionId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest incognito session id in a ref that a finished upload, started by a handler, compares against
   useEffect(() => {
     incognitoUploadSessionRef.current = incognitoSessionId;
   }, [incognitoSessionId]);
@@ -193,6 +195,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     new Set()
   );
   const trackedUploadIdsRef = useRef<Set<string>>(trackedUploadIds);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest tracked upload IDs for the in-flight status poll
   useEffect(() => {
     trackedUploadIdsRef.current = trackedUploadIds;
   }, [trackedUploadIds]);
@@ -220,7 +223,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     onError: (err) =>
       console.error("[ProjectsContext] recent files fetch failed:", err),
   });
-  const hasInitializedAllRecentFilesRef = useRef(false);
 
   const fetchProjects = useCallback(async (): Promise<Project[]> => {
     try {
@@ -233,6 +235,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
   // The project of the URL now, for a read that ends after the user moved on.
   const currentProjectIdRef = useRef(currentProjectId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the URL project id in a ref that a finished project details read compares against
   useEffect(() => {
     currentProjectIdRef.current = currentProjectId;
   }, [currentProjectId]);
@@ -647,6 +650,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     []
   );
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest attached files for the in-flight upload status poll
   useEffect(() => {
     currentMessageFilesRef.current = currentMessageFiles;
   }, [currentMessageFiles]);
@@ -655,6 +659,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   // them too so their status does not stay pending. Each attach registers
   // once, so a file the server stops reporting is not re-polled forever.
   const autoTrackedIdsRef = useRef<Set<string>>(new Set());
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers newly attached pending files with the upload status poller
   useEffect(() => {
     const attachedIds = new Set(currentMessageFiles.map((f) => f.id));
     autoTrackedIdsRef.current.forEach((id) => {
@@ -683,17 +688,20 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   // Sync SWR-fetched recent files into local state. On first arrival, seed
   // allRecentFiles as well. Subsequent updates only touch recentFiles so the
   // merge effect below can non-destructively apply them to allRecentFiles.
-  useEffect(() => {
-    if (!recentFilesData) return;
+  const [syncedRecentFilesData, setSyncedRecentFilesData] = useState<
+    ProjectFile[] | undefined
+  >(undefined);
+  if (recentFilesData && recentFilesData !== syncedRecentFilesData) {
+    setSyncedRecentFilesData(recentFilesData);
     setRecentFiles(recentFilesData);
-    if (!hasInitializedAllRecentFilesRef.current) {
+    if (syncedRecentFilesData === undefined) {
       setAllRecentFiles(recentFilesData);
-      hasInitializedAllRecentFilesRef.current = true;
     }
-  }, [recentFilesData]);
+  }
 
-  // Both effects keep a list that does not change: a new, equal list would
+  // Both updates keep a list that does not change: a new, equal list would
   // render every reader of this context again.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- merges the latest server file statuses into the recent list with optimistic uploads
   useEffect(() => {
     setAllRecentFiles((prev) => {
       let changed = false;
@@ -707,14 +715,17 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     });
   }, [recentFiles]);
 
-  useEffect(() => {
+  const [detailsProjectId, setDetailsProjectId] = useState(currentProjectId);
+  if (!Object.is(detailsProjectId, currentProjectId)) {
+    setDetailsProjectId(currentProjectId);
     setCurrentProjectDetails(null);
     setAllCurrentProjectFiles((prev) => (prev.length === 0 ? prev : []));
     setIsProjectDetailsLoadFailed(false);
     // A read for the project that was left does not end the loading state.
     if (currentProjectId === null) setIsLoadingProjectDetails(false);
-  }, [currentProjectId]);
+  }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the selected project's details from the server
   useEffect(() => {
     if (currentProjectId) {
       refreshCurrentProjectDetails();
@@ -722,6 +733,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   }, [currentProjectId, refreshCurrentProjectDetails]);
 
   // Targeted polling for tracked uploaded files only
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval that polls the server for the status of tracked uploads
   useEffect(() => {
     const shouldPoll = trackedUploadIds.size > 0;
 
@@ -904,8 +916,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     refreshRecentFiles,
   ]);
 
-  // The URL names the project in the click's render, and an effect clears the
-  // details after it. In between, the details are the last project's.
+  // Only the URL's project owns the details.
   const shownProjectDetails =
     currentProjectDetails?.project.id === currentProjectId
       ? currentProjectDetails

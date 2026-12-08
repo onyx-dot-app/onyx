@@ -67,6 +67,7 @@ export const MermaidBlock = memo(function MermaidBlock({
   const cached = open ? undefined : cachedMermaid(source, theme);
   const result = cached ?? rendered;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that tells when the block nears the viewport
   useEffect(() => {
     if (!block || near || cached) return;
     // In the chat, the transcript's own observer knows its scroll box.
@@ -79,6 +80,7 @@ export const MermaidBlock = memo(function MermaidBlock({
     return () => observer.disconnect();
   }, [block, near, cached, observeNearViewport]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- renders the diagram with the async Mermaid library once the block is near the viewport
   useEffect(() => {
     if (open || (!near && !cached)) return;
     // A cached render shows already: the request keeps it in the cache.

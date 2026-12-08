@@ -123,6 +123,7 @@ export default function SkillContentsTab({
   const uploadedPaths = useRef<Set<string>>(new Set());
   // A save that ends after the user left must not navigate back here.
   const mounted = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so a save that finishes later does not navigate
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -133,6 +134,7 @@ export default function SkillContentsTab({
   // The older version on show; null once the user leaves it or the tab. A
   // restore goes to the current version only if the user still views it.
   const viewing = useRef<string | null>(shownVersionId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the committed version and clears it on unmount, so an async restore that finishes later can check it
   useEffect(() => {
     viewing.current = shownVersionId;
     return () => {
@@ -155,6 +157,7 @@ export default function SkillContentsTab({
       removed.size > 0);
 
   const onDirtyChange = edit?.onDirtyChange;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the dirty flag, which many async save and upload paths change, to the parent's unsaved-changes guard
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);

@@ -106,6 +106,7 @@ export default function RetentionField({
   // Re-sync when the stored value changes externally (e.g. another admin),
   // but only when our local state matches the last value we persisted.
   const lastSavedRef = useRef(value);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads persisted retention from workspace settings when its value changes
   useEffect(() => {
     if (value === lastSavedRef.current) return;
     lastSavedRef.current = value;
@@ -114,6 +115,7 @@ export default function RetentionField({
 
   // Focus the custom input only when the user explicitly picks "Custom
   // Retention" (never on initial mount for an already-custom value).
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the custom days input after the user chooses Custom Retention
   useEffect(() => {
     if (showCustom && focusCustomOnShowRef.current) {
       customInputRef.current?.focus();
@@ -121,6 +123,7 @@ export default function RetentionField({
     }
   }, [showCustom]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses and clicks the preset trigger after the custom input unmounts
   useEffect(() => {
     if (!showCustom && reopenPresetsRef.current) {
       const trigger = selectWrapperRef.current?.querySelector("input");
@@ -130,6 +133,7 @@ export default function RetentionField({
     }
   }, [showCustom]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for Escape and outside clicks to dismiss the reopened preset list
   useEffect(() => {
     if (!presetsReopened) return;
     const revert = () => {

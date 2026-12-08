@@ -66,6 +66,7 @@ export default function InputSingleUpload(props: InputSingleUploadProps) {
   // The last file read started; only its end stops the reading state.
   const startedReadRef = useRef(0);
   const outsideText = props.mode !== "file" ? props.value : undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the file or paste label after the parent replaces the upload value
   useEffect(() => {
     if (outsideText !== undefined && outsideText !== reportedRef.current) {
       setSource(null);

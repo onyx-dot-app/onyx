@@ -1,6 +1,6 @@
-import { act, render, screen } from "@tests/setup/test-utils";
+import { act, fireEvent, render, screen } from "@tests/setup/test-utils";
 import { ToastProvider } from "@opal/layouts/toast/components";
-import { toast } from "@opal/layouts/toast/store";
+import { toast, useErrorToast } from "@opal/layouts/toast/store";
 
 afterEach(() => {
   act(() => toast.clearAll());
@@ -49,4 +49,33 @@ it("closes every toast when the persistence preference changes during close all"
     act(() => toast.setPersistentByDefault(false));
     jest.useRealTimers();
   }
+});
+
+function ErrorToastHarness({ onRetry }: { onRetry: () => void }) {
+  useErrorToast(new Error("down"), {
+    id: "load-error",
+    message: "Could not load",
+    retry: { label: "Retry", onRetry },
+  });
+  return null;
+}
+
+it("the retry button calls the caller's latest callback", () => {
+  const first = jest.fn();
+  const latest = jest.fn();
+  const { rerender } = render(
+    <ToastProvider>
+      <ErrorToastHarness onRetry={first} />
+    </ToastProvider>
+  );
+  rerender(
+    <ToastProvider>
+      <ErrorToastHarness onRetry={latest} />
+    </ToastProvider>
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(latest).toHaveBeenCalledTimes(1);
+  expect(first).not.toHaveBeenCalled();
 });

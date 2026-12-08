@@ -11,9 +11,11 @@ export function useFocusedRow<K extends string | number>(
   onFocusChange?: (focused: boolean) => void
 ) {
   const [openKey, setOpenKey] = useState<K | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the committed focus state after the row and its popover update
   useEffect(() => {
     onFocusChange?.(openKey !== null);
   }, [openKey, onFocusChange]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the parent the list lost focus when this list unmounts
   useEffect(() => () => onFocusChange?.(false), [onFocusChange]);
 
   const setOpen = useCallback((key: K, open: boolean) => {

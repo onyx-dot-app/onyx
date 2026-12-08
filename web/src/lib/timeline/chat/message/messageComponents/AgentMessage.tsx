@@ -453,7 +453,8 @@ const AgentMessage = React.memo(function AgentMessage({
       activeMessageNodeId === nodeId
     );
   const activeTTSNodeIdRef = useRef(activeMessageNodeId);
-  useEffect(() => {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the active voice message ID current for audio cleanup
+  useLayoutEffect(() => {
     activeTTSNodeIdRef.current = activeMessageNodeId;
   }, [activeMessageNodeId]);
   const ttsCompletedRef = useRef(false);
@@ -463,13 +464,23 @@ const AgentMessage = React.memo(function AgentMessage({
   const streamTTSRef = useRef(streamTTS);
 
   // Keep streamTTS ref in sync without triggering effect re-runs
-  useEffect(() => {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the socket sender current before the packet layout effect runs
+  useLayoutEffect(() => {
     streamTTSRef.current = streamTTS;
   }, [streamTTS]);
+
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets voice stream tracking before the new message can send audio packets
+  useLayoutEffect(() => {
+    ttsCompletedRef.current = false;
+    hasStreamedIncompleteRef.current = false;
+    hasObservedPacketGrowthRef.current = false;
+    lastSeenPacketCountRef.current = packetCount ?? rawPackets.length;
+  }, [nodeId]);
 
   // Stream TTS as text content arrives - only for messages still streaming
   // Uses ref for streamTTS to avoid re-triggering when its identity changes
   // Note: packetCount is used instead of rawPackets because the array is mutated in place
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- streams the answer text into the voice mode TTS socket as packets arrive
   useLayoutEffect(() => {
     if (isReplay) return;
     const effectivePacketCount = packetCount ?? rawPackets.length;
@@ -527,6 +538,7 @@ const AgentMessage = React.memo(function AgentMessage({
     stopReason,
   ]); // packetCount triggers on new packets since rawPackets is mutated in place
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- stops the voice mode audio when the stream reports a user cancel
   useEffect(() => {
     if (
       !isReplay &&
@@ -537,16 +549,10 @@ const AgentMessage = React.memo(function AgentMessage({
     }
   }, [isReplay, stopPacketSeen, stopReason, stopTTS]);
 
-  useEffect(() => {
-    ttsCompletedRef.current = false;
-    hasStreamedIncompleteRef.current = false;
-    hasObservedPacketGrowthRef.current = false;
-    lastSeenPacketCountRef.current = packetCount ?? rawPackets.length;
-  }, [nodeId]);
-
   // Reset TTS when this message unmounts or its nodeId changes, if it is the
   // one speaking. A chat unmounts rows far from the viewport, and that must
   // not stop another message's audio.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the voice mode audio when the speaking message unmounts or changes nodeId
   useEffect(() => {
     return () => {
       if (!isReplay && activeTTSNodeIdRef.current === nodeId) resetTTS();

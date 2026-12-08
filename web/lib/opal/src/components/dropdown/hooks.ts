@@ -16,6 +16,7 @@ import {
   type ReferenceType,
 } from "@floating-ui/react-dom";
 import { contextualMenuWidthToCss } from "@opal/shared";
+import useEventListener from "@opal/hooks/useEventListener";
 import type {
   DropdownAlign,
   DropdownRow,
@@ -58,7 +59,7 @@ export function useFoldedGroups({
   // the live selection cannot re-fold groups afterwards.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
   // Keyed by the view it was made for: a new view's first render sees an
-  // empty map, before the effect below replaces it.
+  // empty map.
   const [toggledState, setToggledState] = useState<{
     viewKey: string;
     map: ReadonlyMap<string, boolean>;
@@ -70,15 +71,12 @@ export function useFoldedGroups({
     [viewKey]
   );
 
-  const latestIsSelected = useRef(isSelected);
-  useEffect(() => {
-    latestIsSelected.current = isSelected;
-  });
-  useEffect(() => {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the dropdown's displayed group states before paint when a new session starts
+  useLayoutEffect(() => {
     if (!isOpen) return;
-    setSessionIsSelected(() => latestIsSelected.current);
+    setSessionIsSelected(() => isSelected);
     setToggled(new Map());
-  }, [isOpen, searching, viewKey]);
+  }, [isOpen, searching, viewKey, setToggled]);
 
   const isGroupOpen = useCallback(
     (group: RowGroup) => {
@@ -206,7 +204,9 @@ export function useDropdownKeyboard({
   // "ba" finds Banana rather than cycling through the B's.
   const typeAheadRef = useRef("");
   const typeAheadTimer = useRef<number | undefined>(undefined);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the type-ahead timer when the dropdown unmounts
   useEffect(() => () => window.clearTimeout(typeAheadTimer.current), []);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the type-ahead timer and prefix when the dropdown closes
   useEffect(() => {
     if (isOpen) return;
     window.clearTimeout(typeAheadTimer.current);
@@ -218,9 +218,10 @@ export function useDropdownKeyboard({
   // otherwise take the key, leaving the list open and dismissing itself.
   // A listener on the window runs earlier still, so the list leaves a
   // view or closes and the key goes no further.
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
+  useEventListener(
+    isOpen && typeof window !== "undefined" && window,
+    "keydown",
+    (event) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
@@ -228,10 +229,9 @@ export function useDropdownKeyboard({
       setIsOpen(false);
       setIsKeyboardNav(false);
       if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isOpen, listRef, floatingRef, focusTrigger, setIsOpen, setIsKeyboardNav]);
+    },
+    { capture: true }
+  );
 
   const isStop = useCallback(
     (index: number) => {
@@ -449,10 +449,12 @@ export function useDropdownOverlay({
   side,
 }: UseDropdownOverlayProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const isOpen = openProp ?? uncontrolledOpen;
+  const requestedOpen = openProp ?? uncontrolledOpen;
+  const isOpen = !disabled && requestedOpen;
   // Read at event time, so a functional update sees the latest state in
   // controlled and uncontrolled mode alike.
   const isOpenRef = useRef(isOpen);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the committed open state to native event handlers
   useLayoutEffect(() => {
     isOpenRef.current = isOpen;
   }, [isOpen]);
@@ -468,9 +470,12 @@ export function useDropdownOverlay({
     [openProp, onOpenChange, disabled]
   );
   // Disabling closes an open list; it then exits like any other close.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- closes a disabled dropdown and notifies its controlling caller
   useEffect(() => {
-    if (disabled) setIsOpen(false);
-  }, [disabled, setIsOpen]);
+    if (!disabled || !requestedOpen) return;
+    if (openProp === undefined) setUncontrolledOpen(false);
+    onOpenChange?.(false);
+  }, [disabled, requestedOpen, openProp]);
 
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [isKeyboardNav, setIsKeyboardNav] = useState(false);
@@ -488,6 +493,7 @@ export function useDropdownOverlay({
   const labelRef = useRef<HTMLElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the DOM highlight and keyboard mode when the list closes
   useEffect(() => {
     if (!isOpen || disabled) {
       setHighlightedIndex(-1);
@@ -498,6 +504,7 @@ export function useDropdownOverlay({
   const { refs, floatingStyles, isPositioned, placement, update } =
     useFloating<ReferenceType>({
       open: isOpen,
+      elements: { reference: virtualAnchor },
       placement: `${side}-${align}`,
       middleware: [
         // Below or above the anchor, the list reaches 6px past it on its aligned side:
@@ -550,6 +557,7 @@ export function useDropdownOverlay({
       ],
       whileElementsMounted: autoUpdate,
     });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- remeasures the floating DOM list when its width changes
   useLayoutEffect(() => {
     update();
   }, [width, update]);
@@ -562,9 +570,6 @@ export function useDropdownOverlay({
     },
     [refs, virtualAnchor]
   );
-  useEffect(() => {
-    if (virtualAnchor) refs.setReference(virtualAnchor);
-  }, [refs, virtualAnchor]);
 
   const setAnchorRef = useCallback(
     (node: HTMLElement | null) => {
@@ -618,9 +623,10 @@ export function useDropdownOverlay({
   // A mousedown anywhere else dismisses the list. Inside: the reference,
   // its wrapping label (otherwise a label click dismisses the list and the
   // forwarded click reopens it), the list, and every trigger.
-  useEffect(() => {
-    if (!isOpen) return;
-    const onMouseDown = (event: MouseEvent) => {
+  useEventListener(
+    isOpen && typeof document !== "undefined" && document,
+    "mousedown",
+    (event) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
       const inside = [
@@ -632,10 +638,8 @@ export function useDropdownOverlay({
       if (inside) return;
       setIsOpen(false);
       setIsKeyboardNav(false);
-    };
-    document.addEventListener("mousedown", onMouseDown);
-    return () => document.removeEventListener("mousedown", onMouseDown);
-  }, [isOpen, setIsOpen]);
+    }
+  );
 
   return {
     isOpen,

@@ -199,6 +199,7 @@ function IssueList({ issues, nodeNames }: IssueListProps) {
     );
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads dismissed warnings from browser storage on mount
   useEffect(() => {
     setDismissed(readDismissed());
   }, []);

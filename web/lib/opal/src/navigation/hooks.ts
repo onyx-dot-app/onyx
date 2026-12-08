@@ -136,6 +136,7 @@ function useUrlFrom<T extends string | number | boolean>(
   const pathname = useNextPathname();
   const query = useNextSearchParams().toString();
   const nextUrl = query ? `${pathname}?${query}` : pathname;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the URL that Next shows in module state that the URL snapshot reads
   useEffect(() => {
     lastNextUrl = nextUrl;
     if (ahead !== null && ahead.from !== nextUrl) ahead = null;
@@ -558,10 +559,12 @@ export function useNavigation(): Navigation {
       }),
     [router, queryRequests]
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- settles the module-wide query request count when navigation finishes
   useEffect(() => {
     if (isPending) return;
     queryRequests.settle();
   }, [isPending, queryRequests]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- settles the module-wide query request count when the caller unmounts
   useEffect(() => () => queryRequests.settle(), [queryRequests]);
   return navigation;
 }
@@ -615,6 +618,7 @@ export function useRouteRendering(base: string): boolean {
   // new pathname together with its route, so `rendering` never turns true for
   // that navigation. Compare with the URL that `go` wrote, which a commit made
   // before Next applies the navigation does not match yet.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pending route flag once Next renders the browser URL
   useEffect(() => {
     if (
       pathSegments(renderedPathname) === pathSegments(window.location.pathname)
@@ -623,9 +627,11 @@ export function useRouteRendering(base: string): boolean {
     }
   });
   // After each commit, since Next's own history write drops the depth.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restores the history depth stamp after Next writes the history state
   useEffect(() => {
     if (!rendering) restoreDepth();
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the saved history depth stamp on browser back or forward
   useEffect(() => {
     const forget = () => {
       depthStamp = null;

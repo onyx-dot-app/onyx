@@ -132,7 +132,11 @@ export function useFederatedConnector(
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fetches the selected federated connector and its credential schema
   useEffect(() => {
+    if (!connectorId) return;
+    let active = true;
+
     const fetchData = async () => {
       try {
         setIsLoading(true);
@@ -149,6 +153,7 @@ export function useFederatedConnector(
 
         const connectorData: FederatedConnectorDetail =
           await connectorResponse.json();
+        if (!active) return;
 
         const extractedSourceType = connectorData.source.replace(
           /^federated_/,
@@ -172,18 +177,20 @@ export function useFederatedConnector(
 
         const schemaData: CredentialSchemaResponse =
           await schemaResponse.json();
-        setCredentialSchema(schemaData);
+        if (active) setCredentialSchema(schemaData);
       } catch (error) {
+        if (!active) return;
         console.error("Error fetching federated connector data:", error);
         setError(t("error.loadFailed", { details: String(error) }));
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
 
-    if (connectorId) {
-      fetchData();
-    }
+    void fetchData();
+    return () => {
+      active = false;
+    };
   }, [connectorId, t]);
 
   return {
@@ -298,6 +305,7 @@ export function useBoundFieldsGate({
   const [result, setResult] = useState<BindingCheckResult | null>(null);
   const resultRef = useRef(result);
   const latestRef = useRef({ key, config, credentialId, ready });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest binding check inputs in a ref that the check timer reads when it fires, including timers a blur handler schedules
   useEffect(() => {
     latestRef.current = { key, config, credentialId, ready };
   });
@@ -354,18 +362,16 @@ export function useBoundFieldsGate({
     [send, setResultFor]
   );
 
+  // A new credential replaces any pending check; unmount cancels it.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer that runs the binding check after the credential changes
   useEffect(() => {
-    if (credentialKey === null) return;
-    schedule(BINDING_CHECK_CREDENTIAL_DELAY_MS);
-  }, [credentialKey, credentialUpdatedAt, schedule]);
-
-  useEffect(
-    () => () => {
+    if (credentialKey !== null) schedule(BINDING_CHECK_CREDENTIAL_DELAY_MS);
+    return () => {
       generationRef.current += 1;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
-    },
-    []
-  );
+      timerRef.current = null;
+    };
+  }, [credentialKey, credentialUpdatedAt, schedule]);
 
   const requestCheck = useCallback(
     () => schedule(BINDING_CHECK_BLUR_DELAY_MS),
@@ -457,6 +463,7 @@ interface ChartBins {
 function useChartBins(): ChartBins {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [bins, setBins] = useState<number | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver with a settle timer that measures the chart width to size its bins, without a render per resize frame
   useEffect(() => {
     if (element === null) return;
     const measure = () => {

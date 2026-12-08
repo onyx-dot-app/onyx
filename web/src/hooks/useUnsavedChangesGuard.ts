@@ -22,6 +22,7 @@ export default function useUnsavedChangesGuard({
   const unloadAllowed = useRef(false);
   const onDiscardRef = useRef(onDiscard);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the discard callback current for a pending navigation
   useEffect(() => {
     onDiscardRef.current = onDiscard;
   }, [onDiscard]);
@@ -51,17 +52,20 @@ export default function useUnsavedChangesGuard({
     navigate?.();
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the leave guard with the navigation provider while dirty
   useEffect(() => {
     if (!isDirty) return;
     return registerGuard(requestLeave);
   }, [isDirty, registerGuard, requestLeave]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops a pending navigation when the form is saved or reset
   useEffect(() => {
     if (isDirty) return;
     pendingNavigation.current = null;
     setConfirmationOpen(false);
   }, [isDirty]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sets browser unload and link-click guards while the form is dirty
   useEffect(() => {
     if (!isDirty) return;
 

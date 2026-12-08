@@ -86,6 +86,7 @@ export default function ToolConnectCard({
     setFresh(read);
     setRefreshFailed(!read);
   }, [refresh]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reads the integration status from the server once the card shows
   useEffect(() => {
     let shown = true;
     void refresh().then((read) => {
@@ -108,6 +109,7 @@ export default function ToolConnectCard({
   if (fresh && integration !== null && !connected && !sawNotConnected)
     setSawNotConnected(true);
   const answeredConnected = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the Connected answer to the server one time, when the card sees the sign-in finish
   useEffect(() => {
     if (!connected || !sawNotConnected || answeredConnected.current) return;
     answeredConnected.current = true;

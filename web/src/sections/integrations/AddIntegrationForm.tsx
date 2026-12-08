@@ -286,6 +286,7 @@ export default function AddIntegrationForm({
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
   const prefillChecked = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the server detection request for the prefilled URL once the playground caps load below the MCP cap
   useEffect(() => {
     if (prefill && !capsLoading && !flowAtCap && !prefillChecked.current) {
       prefillChecked.current = true;
@@ -293,6 +294,7 @@ export default function AddIntegrationForm({
     }
     // Only the caps can change: the prefill is where this form starts.
   }, [capsLoading, flowAtCap]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the URL input on mount and marks the prefill check undone on unmount, for the Strict Mode replay
   useEffect(() => {
     // The form opens on the URL, ready to type.
     if (!prefill) urlCheck.inputProps.ref.current?.focus();
@@ -515,6 +517,7 @@ export default function AddIntegrationForm({
     setShowErrors(false);
     setSetupShown(true);
   }
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus to the first sign-in field after setup opens
   useEffect(() => {
     if (setupShown)
       signInRef.current

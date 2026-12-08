@@ -2,6 +2,7 @@ import { SvgEdit } from "@opal/icons";
 import { Button } from "@opal/components";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { useClickOutside } from "@opal/hooks";
 import { Input } from "@/components/ui/input";
 import { cn } from "@opal/utils";
 import { SvgCheck, SvgX } from "@opal/icons";
@@ -26,6 +27,7 @@ export function EditableStringFieldDisplay({
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the DOM input when editing starts
   useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
@@ -37,22 +39,7 @@ export function EditableStringFieldDisplay({
     setEditableValue(value);
   };
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node) &&
-        isEditing
-      ) {
-        resetEditing();
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isEditing]);
+  useClickOutside(containerRef, resetEditing, isEditing);
 
   const handleValueChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setEditableValue(e.target.value);

@@ -302,6 +302,7 @@ export function CredentialFileField({
   // kept to show; a cleared or reset field drops it.
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const hasValue: boolean = field.value !== null && field.value !== "";
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the remembered file when the form clears its stored value
   useEffect(() => {
     if (!hasValue) setPickedFile(null);
   }, [hasValue]);

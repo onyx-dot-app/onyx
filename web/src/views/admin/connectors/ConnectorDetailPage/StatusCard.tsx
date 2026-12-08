@@ -559,6 +559,7 @@ function IndexingCard({
     : null;
   const hover: TypeHover = { hovered, onHover: setHoveredType };
   // Any fold drops the table under the pointer without a leave: the button, a timed-out or failed refresh, a new untyped document.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears hover when folding removes the table without a pointer leave
   useEffect(() => {
     if (!open) setHoveredType(null);
   }, [open]);

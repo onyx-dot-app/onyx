@@ -111,6 +111,7 @@ export default function ConnectorsPage() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the catalog search input after mount
   useEffect(() => {
     if (searchInputRef.current) {
       searchInputRef.current.focus();

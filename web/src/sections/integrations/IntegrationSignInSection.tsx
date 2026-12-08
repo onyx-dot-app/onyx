@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import isEqual from "lodash/isEqual";
 import { useTranslations } from "next-intl";
 import {
@@ -16,6 +16,7 @@ import {
   Text,
 } from "@opal/components";
 import { SvgExternalLink, SvgPlus, SvgTrash, SvgXCircle } from "@opal/icons";
+import { useIsClient } from "@opal/hooks";
 import {
   ConfirmationModalLayout,
   Content,
@@ -633,8 +634,7 @@ function OAuthClientFields({
   const t = useTranslations("admin.integrations.signIn");
   const catalogCopy = useTranslations("admin.integrations.catalog");
   // Onyx builds the redirect URI from WEB_DOMAIN, the address users open.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
+  const origin = useIsClient() ? window.location.origin : "";
   const errors = showErrors ? signInErrors(draft) : [];
   const variant = disabled ? "disabled" : "primary";
   const update = (patch: Partial<SignInDraft>) =>

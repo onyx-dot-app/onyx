@@ -216,6 +216,7 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
   );
   const DEEP = MAX_PILE_DEPTH_SHOWN + 1;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- forgets expanded IDs when the external toast store drops them
   useEffect(() => {
     setExpandedIds((prev) => {
       const live = new Set(allToasts.map((t) => t.id));

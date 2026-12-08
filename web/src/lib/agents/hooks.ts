@@ -166,6 +166,7 @@ export function usePinnedAgents() {
   // never becomes the new account's baseline.
   const savedPinsForRef = useRef<string | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- copies server pins into the displayed list and the rollback baseline
   useEffect(() => {
     if (agents.length > 0) {
       setLocalPinnedAgents(serverPinnedAgents);
@@ -482,6 +483,7 @@ export function useDefaultAssistantConfiguration() {
   const [isSaving, setIsSaving] = useState(false);
   const pendingSaves = useRef(0);
   const isMounted = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- guards the completion of pending server saves after unmount
   useEffect(() => {
     isMounted.current = true;
     return () => {

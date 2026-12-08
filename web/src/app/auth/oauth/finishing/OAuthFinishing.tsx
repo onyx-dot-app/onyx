@@ -15,6 +15,7 @@ export default function OAuthFinishing() {
   const attempt = useSearchParams().get(OAUTH_ATTEMPT_PARAM) ?? "";
   const started = useRef(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the single-use OAuth callback to the server once on load, then leaves through the router
   useEffect(() => {
     if (started.current) return;
     started.current = true;

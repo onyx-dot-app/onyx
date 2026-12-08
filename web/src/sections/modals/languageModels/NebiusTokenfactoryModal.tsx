@@ -71,6 +71,7 @@ function NebiusTokenfactoryModalInternals({
   // on open to make the picker match the "add" view. Best-effort: ignore
   // errors so the modal still works if the provider is unreachable.
   const autoRefetched = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fetches the saved provider's model metadata from the server once when the edit modal opens
   useEffect(() => {
     if (autoRefetched.current || !existingLlmProvider?.id) return;
     if (!formikProps.values.api_base) return;

@@ -410,6 +410,7 @@ export function useEntryPicker({
   // Entries can arrive after the user typed the trigger. New entries match
   // the last input while it opened no picker, was not dismissed, and its
   // input keeps the focus and the caret where it left it.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- matches new entries against the caret that the DOM selection holds in the last input
   useEffect(() => {
     const current = sessionRef.current;
     if (current.open) {
@@ -438,6 +439,7 @@ export function useEntryPicker({
   // ends the session and the pending match. Text controls fire it at the
   // element, so listen in the capture phase. Leaving the input also ends the
   // pending match.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- listens for document focus and selection changes to dismiss the picker
   useEffect(() => {
     function handleFocusOut(event: FocusEvent) {
       const input = caretRef.current?.input;
@@ -730,6 +732,7 @@ export function useRefreshPluginLists(): () => void {
 export function useRefreshSavedSkills(savedSkillIds: readonly string[]): void {
   const { mutate } = useSWRConfig();
   const savedKey = savedSkillIds.join(",");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the SWR skill caches when a tool call reports saved skills
   useEffect(() => {
     if (savedKey)
       void refreshChangedSkills(mutate, [...new Set(savedKey.split(","))]);
@@ -867,10 +870,8 @@ export function usePluginBulkSelection({
   );
   // A search or filter keeps the selected rows that stay listed and drops
   // the others, so they do not come back selected.
-  useEffect(() => {
-    if (listedSelectedIds.size !== selectedIds.size)
-      setSelectedIds(listedSelectedIds);
-  }, [listedSelectedIds, selectedIds]);
+  if (listedSelectedIds.size !== selectedIds.size)
+    setSelectedIds(listedSelectedIds);
   // Snapshotted on open: the selection clears when the delete lands, while
   // the card still fades out.
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);

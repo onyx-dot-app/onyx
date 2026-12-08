@@ -33,6 +33,7 @@ export function useSeeds() {
 
 function useAutomationExamples(enabled: boolean, now: number) {
   const [rows, setRows] = useState(() => automations(now));
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- timer that refreshes example automations at their next run time
   useEffect(() => {
     if (!enabled) return;
     const next = Math.min(

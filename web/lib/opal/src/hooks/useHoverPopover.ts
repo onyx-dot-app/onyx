@@ -44,6 +44,7 @@ export default function useHoverPopover(disabled = false) {
     trigger.current?.focus();
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the pending pointer timer when disabled changes or the popover unmounts
   useEffect(() => {
     if (disabled) changeOpen(false);
     return cancelHover;

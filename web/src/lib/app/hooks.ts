@@ -24,6 +24,7 @@ export function useAppDocumentTitle(): void {
   const { appName } = useSettings();
   const { currentChatSession } = useChatSessions();
   const sharedChat = appPosition.isSharedChat();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the chat name and app name to document.title
   useLayoutEffect(() => {
     // A shared chat names its own tab (`useSharedChatDocumentTitle`)
     if (sharedChat) return;
@@ -44,6 +45,7 @@ export function useSharedChatDocumentTitle(label: string | null): void {
   // The page can stay mounted while another position shows and names the
   // tab: on the way back the title is set again.
   const shown = useAppPosition().isSharedChat();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the shared chat label and app name to document.title
   useLayoutEffect(() => {
     if (!shown) return;
     document.title = label ? `${label} | ${appName}` : appName;
@@ -53,6 +55,7 @@ export function useSharedChatDocumentTitle(label: string | null): void {
 export function useAdminDocumentTitle(): void {
   const pathname = usePathname();
   const { appName } = useSettings();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the admin title to document.title on each route
   useLayoutEffect(() => {
     document.title = `Admin | ${appName}`;
   }, [pathname, appName]);

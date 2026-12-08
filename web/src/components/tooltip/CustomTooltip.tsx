@@ -110,6 +110,7 @@ export const CustomTooltip = ({
     }
   };
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- cancels the pending hover timer when the trigger unmounts
   useEffect(() => {
     return () => {
       if (timeoutRef.current) {

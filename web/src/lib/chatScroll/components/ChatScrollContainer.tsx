@@ -140,6 +140,7 @@ const ChatScrollContainer = React.memo(
       null
     );
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- creates the scroll controller on the scroll container DOM node before paint and disposes it on cleanup
     useLayoutEffect(() => {
       const view = scrollContainerRef.current;
       const content = contentWrapperRef.current;
@@ -152,6 +153,7 @@ const ChatScrollContainer = React.memo(
       };
     }, [sessionId]);
 
+    // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the latest props to the imperative scroll controller before paint, so its observer callbacks read them
     useLayoutEffect(() => {
       controller.current?.update({
         anchorSelector,

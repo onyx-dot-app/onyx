@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useField } from "formik";
 import { useTranslations } from "next-intl";
 import { Button, Card, Pagination, Text } from "@opal/components";
@@ -67,9 +67,8 @@ export default function EditFileLocations({
     pageStart + CONNECTOR_FILES_PAGE_SIZE
   );
 
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  // Removing files can shrink the list under an open page.
+  if (page > totalPages) setPage(totalPages);
 
   const setList = (next: ConnectorFileList) => {
     void locationsHelpers.setValue(next.fileIds);

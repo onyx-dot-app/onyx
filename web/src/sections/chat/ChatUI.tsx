@@ -235,6 +235,7 @@ const ChatUI = React.memo(function ChatUI({
   // anchoring cannot be relied on: Safari has none, and Chrome skips it at
   // the very top, where a page most often arrives.
   const lastScrollTopRef = useRef(0);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the initial DOM scroll position and tracks later scrolls
   useEffect(() => {
     const root = scrollContainerRef?.current;
     if (!root) return;
@@ -251,6 +252,7 @@ const ChatUI = React.memo(function ChatUI({
   const firstRowRef = useRef<{ rowId: string; top: number } | null>(null);
   const firstMessage = messages[0];
   const firstRowId = firstMessage ? messageRowId(firstMessage) : undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the scroll position steady before paint when older messages load above
   useLayoutEffect(() => {
     const root = scrollContainerRef?.current;
     if (firstRowId === undefined) return;
@@ -284,6 +286,7 @@ const ChatUI = React.memo(function ChatUI({
   // Use refs to keep callbacks stable while always using latest values
   const onSubmitRef = useRef(onSubmit);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest submit inputs in refs that the stable submit callbacks read
   useEffect(() => {
     onSubmitRef.current = onSubmit;
   }, [onSubmit]);

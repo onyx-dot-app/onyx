@@ -123,6 +123,7 @@ export default function CustomizeSkillPage({
   );
   // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
   const pluginSkillPath = searchParams.get("skill");
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- redirects through the router to the plugin page once the skills list shows this id is a plugin
   useEffect(() => {
     if (!isPlugin) return;
     const base = pluginHref(skillId, undefined, from);

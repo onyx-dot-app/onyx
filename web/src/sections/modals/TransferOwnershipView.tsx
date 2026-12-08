@@ -42,8 +42,9 @@ export function TransferOwnershipView({
   users,
 }: TransferOwnershipViewProps) {
   const t = useTranslations("chat.modals.share");
-  const [inputValue, setInputValue] = useState("");
+  const [inputValue, setInputValue] = useState(selectedTarget?.value ?? "");
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the recipient input in sync when the parent supplies a selected recipient
   useEffect(() => {
     // Only sync the field when a real selection arrives. A null target comes
     // from the user typing to change the selection, where their input must stand.

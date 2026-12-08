@@ -56,6 +56,7 @@ function FrequencyField({
     draftRef.current = next;
     setDraft(next);
   }
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the draft and its blur value from the saved schedule
   useEffect(() => change(value), [value]);
 
   async function commit() {

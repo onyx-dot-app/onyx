@@ -45,6 +45,7 @@ export function AppearancePreferencesProvider({
     preferences?.dynamic_conversations ??
     DEFAULT_APPEARANCE_SETTINGS.dynamic_conversations;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the saved font and motion preferences to the <html> data attributes
   useEffect(() => {
     if (!interfaceFont || !responseFont || !motion) return;
     applyAppearance({
@@ -54,6 +55,7 @@ export function AppearancePreferencesProvider({
     });
   }, [interfaceFont, responseFont, motion]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sets the default duration in the global toast store, reset on unmount
   useEffect(() => {
     toast.setPersistentByDefault(persistentToasts);
     return () => toast.setPersistentByDefault(false);

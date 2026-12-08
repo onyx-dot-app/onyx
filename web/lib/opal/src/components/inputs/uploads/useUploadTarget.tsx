@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useDropzone } from "react-dropzone";
 import useWindowFileDrag from "@opal/hooks/useWindowFileDrag";
 
@@ -63,8 +63,8 @@ export default function useUploadTarget({
 }: UseUploadTargetOptions) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerOpenRef = useRef<boolean>(false);
-  // The latest focus target, kept current after each commit.
   const focusTargetRef = useRef(focusTarget);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the focus target current for the browser picker callbacks
   useEffect(() => {
     focusTargetRef.current = focusTarget;
   });
@@ -100,29 +100,25 @@ export default function useUploadTarget({
   // A paste goes to the focused control. Browsers send `paste` to the text
   // selection, not to a focused button or read-only field, so the event's
   // target can be any element; the control takes it while focus is inside.
-  const pasteRef = useRef<(event: ClipboardEvent) => void>(() => {});
-  // Kept current in a layout effect, so a paste right after a commit never
-  // sees the previous files.
-  useLayoutEffect(() => {
-    pasteRef.current = (event) => {
-      const root = rootRef.current;
-      if (disabled || !root || !root.contains(document.activeElement)) return;
-      const data = event.clipboardData;
-      if (!data) return;
-      const files = Array.from(data.files);
-      if (files.length > 0) {
-        event.preventDefault();
-        takeFiles(files);
-        return;
-      }
-      const text = data.getData("text");
-      if (!text || !onPasteText) return;
+  const handlePaste = useEffectEvent((event: ClipboardEvent) => {
+    const root = rootRef.current;
+    if (disabled || !root || !root.contains(document.activeElement)) return;
+    const data = event.clipboardData;
+    if (!data) return;
+    const files = Array.from(data.files);
+    if (files.length > 0) {
       event.preventDefault();
-      onPasteText(text);
-    };
+      takeFiles(files);
+      return;
+    }
+    const text = data.getData("text");
+    if (!text || !onPasteText) return;
+    event.preventDefault();
+    onPasteText(text);
   });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- routes browser paste events to the focused upload control
   useEffect(() => {
-    const onPaste = (event: ClipboardEvent) => pasteRef.current(event);
+    const onPaste = (event: ClipboardEvent) => handlePaste(event);
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   }, []);
@@ -138,6 +134,7 @@ export default function useUploadTarget({
     pickerOpenRef.current = false;
     focusTargetRef.current();
   }
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- restores focus when the native file picker is canceled
   useEffect(() => {
     const input = fileInputRef.current;
     if (!input) return;

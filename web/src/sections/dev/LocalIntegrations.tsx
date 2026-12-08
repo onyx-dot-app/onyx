@@ -45,6 +45,7 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
     shouldRetryOnError: false,
   });
   const pending = useRef<AbortController | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- aborts the pending local-services request on unmount
   useEffect(() => () => pending.current?.abort(), []);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);

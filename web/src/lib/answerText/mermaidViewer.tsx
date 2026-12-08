@@ -184,6 +184,7 @@ export function MermaidViewer({
 
   // Fit before the first paint, and again while the card settles into its
   // size, until the user moves the view.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- fits the diagram before the first paint and observes the viewport size with ResizeObserver
   useLayoutEffect(() => {
     if (!viewport) return;
     fitFloor.current = inlineScale;
@@ -195,6 +196,7 @@ export function MermaidViewer({
     return () => observer.disconnect();
   }, [viewport]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- non-passive wheel listener on the viewport for zoom, with its timer and animation frame cleanup
   useEffect(() => {
     if (!viewport) return;
     // React's wheel listener is passive, so it cannot keep the page still.

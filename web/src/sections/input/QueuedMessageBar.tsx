@@ -59,6 +59,7 @@ function QueuedMessageBar({
     setRows(mergeRows(rows, messages));
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the highlighted queued message DOM node into view
   useEffect(() => {
     highlightedItemRef.current?.scrollIntoView({
       block: "nearest",

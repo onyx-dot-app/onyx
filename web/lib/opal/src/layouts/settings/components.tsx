@@ -303,6 +303,7 @@ function SettingsHeader({
   const { narrowGutters, setPageTitle } = useContext(SettingsPageContext);
   const titleText = toPlainString(title);
   // Before paint, so an error state on mount already has the page name.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the page title to SettingsPageContext before paint
   useLayoutEffect(() => {
     setPageTitle(titleText);
   }, [setPageTitle, titleText]);
@@ -325,6 +326,7 @@ function SettingsHeader({
 
   // Sticky content in the body (e.g. a side panel) reads this to fit the
   // visible height.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the scroll container height as a CSS variable on the page scroll container
   useEffect(() => {
     const scrollContainer = document.getElementById(
       "page-wrapper-scroll-container"

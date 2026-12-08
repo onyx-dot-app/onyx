@@ -83,6 +83,7 @@ export const useConnectorIndexingStatusWithPagination = (
   >({} as Record<ValidSources, boolean>);
 
   const sourcePagesRef = useRef(sourcePages);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest committed source pages for the SWR indexing status fetcher
   useLayoutEffect(() => {
     sourcePagesRef.current = sourcePages;
   }, [sourcePages]);
@@ -113,11 +114,11 @@ export const useConnectorIndexingStatusWithPagination = (
     }
   );
 
-  useEffect(() => {
-    if (data) {
-      setMergedData(data);
-    }
-  }, [data]);
+  const [mergedFrom, setMergedFrom] = useState<typeof data>(undefined);
+  if (data !== mergedFrom) {
+    setMergedFrom(data);
+    if (data) setMergedData(data);
+  }
 
   const handlePageChange = useCallback(
     async (source: ValidSources, page: number) => {
@@ -409,7 +410,7 @@ export function useLlmManager(
 
   const [userHasManuallyOverriddenLLM, setUserHasManuallyOverriddenLLM] =
     useState(false);
-  const [chatSession, setChatSession] = useState<ChatSession | null>(null);
+  const chatSession = currentChatSession ?? null;
   // Manual override value — only used when userHasManuallyOverriddenLLM is true
   const [manualLlm, setManualLlm] = useState<LlmDescriptor>({
     name: "",
@@ -419,6 +420,7 @@ export function useLlmManager(
 
   const prevAgentIdRef = useRef<number | undefined>(undefined);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the manual model when a different agent supplies its model defaults
   useEffect(() => {
     if (
       activeAgent?.id !== undefined &&
@@ -435,6 +437,7 @@ export function useLlmManager(
   // *defined* session id so a round-trip through new-chat (A → undefined
   // → B) still resets, while A → undefined (new-chat) preserves it.
   const prevDefinedSessionIdRef = useRef<string | undefined>(undefined);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the manual model when the selected chat session changes
   useEffect(() => {
     const nextId = currentChatSession?.id;
     if (
@@ -524,11 +527,6 @@ export function useLlmManager(
     ]
   );
 
-  // Keep chatSession state in sync (used by temperature effect)
-  useEffect(() => {
-    setChatSession(currentChatSession || null);
-  }, [currentChatSession]);
-
   const [imageFilesPresent, setImageFilesPresent] = useState(false);
 
   const updateImageFilesPresent = (present: boolean) => {
@@ -598,6 +596,7 @@ export function useLlmManager(
   const prevSessionIdRef = useRef<string | null>(
     currentChatSession?.id ?? null
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- adopts the saved reasoning effort and resets the override write tracker for a different chat session
   useEffect(() => {
     const sessionId = currentChatSession?.id ?? null;
     if (prevSessionIdRef.current === sessionId) return;
@@ -635,6 +634,7 @@ export function useLlmManager(
   // persistOverrides writes it to the session the send creates. The send
   // calls persistOverrides before the new session binds, and the hand-off it
   // marks stops the identity reset above from discarding the choice.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the temperature from the saved chat session or the agent defaults
   useEffect(() => {
     // A local slider choice outranks the snapshot, which may not reflect the
     // write yet. The flag is a dep so a session switch, which resets it,
@@ -692,6 +692,7 @@ export function useLlmManager(
     chatSessionId: chatSession?.id ?? null,
   };
   const latestSelectionRef = useRef(latestSelection);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest model selection in a ref that the send handler reads
   useLayoutEffect(() => {
     latestSelectionRef.current = latestSelection;
   });

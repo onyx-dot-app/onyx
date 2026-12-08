@@ -75,6 +75,7 @@ export default function useContainerCenter(): ContainerCenter {
     return m ?? NULL_MEASURE;
   });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the document for changes to the app layout container
   useEffect(() => {
     let frame = 0;
     const sync = () => {
@@ -101,6 +102,7 @@ export default function useContainerCenter(): ContainerCenter {
     };
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the app layout container on attach and when it resizes
   useEffect(() => {
     if (!container) return;
 

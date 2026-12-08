@@ -139,6 +139,7 @@ export default function IntegrationConfigurationTab({
     probe: McpProbe;
   } | null>(null);
   const probe = detection?.url === serverUrl ? detection.probe : undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the server detection request for a new URL and aborts it on cleanup
   useEffect(() => {
     if (detectUrl === null || detection?.url === detectUrl) return;
     const controller = new AbortController();

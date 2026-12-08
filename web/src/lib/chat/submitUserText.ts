@@ -130,6 +130,7 @@ export function useWidgetSend({
 }): (text: string) => Promise<boolean> {
   const userText = useSubmitUserText(options);
   const sendRef = useRef<(text: string) => Promise<boolean>>(async () => false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest send in a ref, so the stable callback that visuals call reads it
   useEffect(() => {
     sendRef.current = (text) =>
       userText.submit(

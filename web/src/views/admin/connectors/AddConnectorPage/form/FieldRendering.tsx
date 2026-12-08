@@ -422,6 +422,7 @@ export const RenderField: FC<RenderFieldProps> = ({
   // Prepopulate the field with initialValue. A field that the credential
   // disables takes the credential's value, also over a value entered before
   // the credential was selected.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- applies account values when credentials lock or supply a visible field
   useEffect(() => {
     const field_value = values[field.name];
     if (

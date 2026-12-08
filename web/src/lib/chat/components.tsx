@@ -84,6 +84,7 @@ interface SentTaskBoxesProps {
 /** Draws a check box over each task box of sent text. Render it in `root`. */
 export function SentTaskBoxes({ root, text }: SentTaskBoxesProps) {
   const [boxes, setBoxes] = useState<TaskBox[]>([]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the task boxes in the sent text DOM before paint, again on each ResizeObserver change
   useLayoutEffect(() => {
     if (!root) return;
     const measure = () => {
@@ -164,6 +165,7 @@ function PasteTileView({
   // The popover takes focus only when it opens. Text that is already open
   // under the pointer stays open when the keyboard opens the tile, so the
   // text area gets focus here.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves focus to the text area when the keyboard opens the tile
   useEffect(() => {
     if (fromKeyboard) contentRef.current?.querySelector("textarea")?.focus();
   }, [fromKeyboard]);
@@ -175,6 +177,7 @@ function PasteTileView({
       setHovered(next);
     }, delay);
   }, []);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pending hover timer on unmount
   useEffect(
     () => () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -184,6 +187,7 @@ function PasteTileView({
 
   // The input marks a selected tile with a class on the tile's DOM node.
   const [selected, setSelected] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- MutationObserver and pointer listeners on the tile DOM node that the input owns
   useEffect(() => {
     const host = tile.element;
     const read = () =>

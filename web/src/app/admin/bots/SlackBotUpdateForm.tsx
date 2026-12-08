@@ -4,7 +4,8 @@ import { useNavigation } from "@opal/navigation";
 import { toast } from "@opal/layouts";
 import { SlackBot } from "@/lib/types";
 import { useTranslations } from "next-intl";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
+import { useClickOutside } from "@opal/hooks";
 import { updateSlackBotField } from "@/lib/updateSlackBotField";
 import { SlackTokensForm } from "./SlackTokensForm";
 
@@ -73,22 +74,7 @@ export const ExistingSlackBotForm = ({
     setFormValues((prev) => ({ ...prev, [field]: value }));
   };
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node) &&
-        isExpanded
-      ) {
-        setIsExpanded(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isExpanded]);
+  useClickOutside(dropdownRef, () => setIsExpanded(false), isExpanded);
 
   return (
     <div>
@@ -134,7 +120,6 @@ export const ExistingSlackBotForm = ({
                   initialValues={formValues}
                   existingSlackBotId={existingSlackBot.id}
                   refreshSlackBot={refreshSlackBot}
-                  onValuesChange={(values) => setFormValues(values)}
                 />
               </div>
             </div>

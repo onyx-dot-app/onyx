@@ -163,6 +163,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     `${user?.tenant_id ?? ""}:${user?.id ?? ""}:${task?.id ?? "new"}`
   );
   const [restored] = useState(() => readDraft<RedirectDraft>(redirectDraftKey));
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- removes the read draft from session storage after the form commits
   useEffect(() => clearDraft(redirectDraftKey), [redirectDraftKey]);
   const start =
     restored && !scheduleReadOnly
@@ -225,12 +226,14 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // The sign-in starts before the page leaves, so the draft takes the form
   // as it is then, not as it was at the click.
   const form = useRef({ name, prompt, mode, payload, integrations });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the committed form for the async sign-in start, which writes it to session storage
   useEffect(() => {
     form.current = { name, prompt, mode, payload, integrations };
   });
   // A slow sign-in start can end after a save or after the form closed;
   // then the sign-in must not leave the page.
   const mounted = useRef(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks unmount so a slow sign-in start does not leave the page after the form closed
   useEffect(() => {
     mounted.current = true;
     return () => {

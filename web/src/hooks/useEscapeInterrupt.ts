@@ -47,10 +47,12 @@ export function useEscapeInterrupt({
   // Held in a ref so the listener doesn't tear down on onInterrupt identity churn.
   const onInterruptRef = useRef(onInterrupt);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- passes the current callback to the window keyboard listener
   useEffect(() => {
     onInterruptRef.current = onInterrupt;
   }, [onInterrupt]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- binds the window Escape listeners while interruption is enabled
   useEffect(() => {
     if (!enabled) return;
 

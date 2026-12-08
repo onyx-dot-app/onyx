@@ -112,6 +112,7 @@ export function SubagentView({
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   // Steps reveal one at a time, so the content grows between message updates
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes transcript height and follows the end as visible steps arrive
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || !content.current) return;

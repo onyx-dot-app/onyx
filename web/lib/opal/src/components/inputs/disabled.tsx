@@ -72,6 +72,7 @@ function useRowHover(): RowHover {
     }
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pointer hover timer on unmount
   useEffect(() => clearTimer, []);
 
   return {

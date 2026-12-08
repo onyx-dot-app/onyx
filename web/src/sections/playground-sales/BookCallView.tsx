@@ -40,6 +40,7 @@ export default function BookCallView({
   const booked = useEffectEvent(() => onBooked());
   const initialTheme = useEffectEvent(() => theme);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the cal.com inline embed into the container and removes it on cleanup
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -74,6 +75,7 @@ export default function BookCallView({
   }, [calLink, email, source]);
 
   // A theme change restyles the page in place, keeping what was picked.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the theme to the cal.com embed
   useEffect(() => {
     api.current?.("ui", { theme });
   }, [theme]);

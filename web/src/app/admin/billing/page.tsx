@@ -129,21 +129,13 @@ export default function BillingPage() {
   };
 
   // Set initial view based on subscription status (only once when data first loads)
-  useEffect(() => {
-    if (!isLoading && view === null) {
-      const shouldShowDetails =
-        hasSubscription || (isSelfHosted && licenseData?.has_license);
-      setView(shouldShowDetails ? "details" : "plans");
-    }
-  }, [
-    isLoading,
-    hasSubscription,
-    isSelfHosted,
-    licenseData?.has_license,
-    view,
-  ]);
+  if (!isLoading && view === null) {
+    const shouldShowDetails =
+      hasSubscription || (isSelfHosted && licenseData?.has_license);
+    setView(shouldShowDetails ? "details" : "plans");
+  }
 
-  // Read activating state from sessionStorage after mount (avoids SSR hydration mismatch)
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- checks the saved activation deadline against the browser clock after hydration
   useEffect(() => {
     const raw = sessionStorage.getItem(BILLING_ACTIVATING_KEY);
     if (!raw) return;
@@ -154,16 +146,15 @@ export default function BillingPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (hasStripeError && !showLicenseActivationInput) {
-      setLicenseCardAutoOpened(true);
-      setShowLicenseActivationInput(true);
-    }
-  }, [hasStripeError, showLicenseActivationInput]);
+  if (hasStripeError && !showLicenseActivationInput) {
+    setLicenseCardAutoOpened(true);
+    setShowLicenseActivationInput(true);
+  }
 
   // The return flow removes its own parameters from the URL, which runs its
   // effect again. Only a page that is gone stops the flow.
   const unmountedRef = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- marks the page as gone so the async checkout return flow stops
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
@@ -171,6 +162,7 @@ export default function BillingPage() {
     };
   }, []);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- claims the license from the server and clears the URL params on return from checkout or the portal
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
     const portalReturn = searchParams.get("portal_return");
@@ -264,6 +256,7 @@ export default function BillingPage() {
     // effect runs at most once (when session_id/portal_return params are present).
   }, [searchParams, navigation, refreshBilling, refreshLicense]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- polls the server for license activation until success or the saved deadline
   useEffect(() => {
     if (!isActivating) return;
 
@@ -290,7 +283,7 @@ export default function BillingPage() {
         navigation.refresh();
         mutate(SWR_KEYS.settings);
         mutate(SWR_KEYS.enterpriseSettings);
-        changeView("details");
+        setView("details");
       } catch (err) {
         // License not ready yet — keep polling. Log so unexpected failures
         // (network errors, 500s) are distinguishable from expected 404s.
@@ -316,6 +309,7 @@ export default function BillingPage() {
   const [graceSyncAttempted, setGraceSyncAttempted] = useState(false);
   const [isGraceSyncing, setIsGraceSyncing] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- claims the license from the server once when the loaded license enters its grace period
   useEffect(() => {
     if (
       !isSelfHosted ||
@@ -337,27 +331,17 @@ export default function BillingPage() {
   }, [isSelfHosted, graceSyncAttempted, licenseData?.expiry_warning_stage, t]);
 
   // Hide license activation card when Stripe connection is restored (only if auto-opened)
-  useEffect(() => {
-    if (
-      !hasStripeError &&
-      !isAirGapped &&
-      showLicenseActivationInput &&
-      licenseCardAutoOpened &&
-      !isLoading
-    ) {
-      if (billingData && hasActiveSubscription(billingData)) {
-        setLicenseCardAutoOpened(false);
-        setShowLicenseActivationInput(false);
-      }
-    }
-  }, [
-    hasStripeError,
-    isAirGapped,
-    showLicenseActivationInput,
-    licenseCardAutoOpened,
-    isLoading,
-    billingData,
-  ]);
+  if (
+    !hasStripeError &&
+    !isAirGapped &&
+    showLicenseActivationInput &&
+    licenseCardAutoOpened &&
+    !isLoading &&
+    hasSubscription
+  ) {
+    setLicenseCardAutoOpened(false);
+    setShowLicenseActivationInput(false);
+  }
 
   const handleLicenseActivated = () => {
     refreshLicense();

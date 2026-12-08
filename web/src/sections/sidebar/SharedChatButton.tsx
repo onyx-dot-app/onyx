@@ -61,6 +61,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
     errorHandlingFetcher,
     { refreshInterval: STATUS_POLL_MS }
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reports the polled status to the opened shared chats store
   useEffect(() => {
     if (status) observe(chat.id, status, open);
   }, [status, open, chat.id, observe]);
@@ -69,6 +70,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   const gone =
     statusError instanceof FetchError &&
     statusError.info?.error_code === "SESSION_NOT_FOUND";
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- drops the chat from the opened shared chats store and the SWR cache once the owner made it private
   useEffect(() => {
     if (!gone) return;
     forget(chat.id);
@@ -88,6 +90,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
   // row needs focus there, as a chat's own row gives.
   const optionsRef = useRef<HTMLDivElement>(null);
   const focusOptionsOnOpen = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- focuses the options trigger after the context menu opens so its keyboard shortcuts work
   useEffect(() => {
     if (!menuOpen) {
       focusOptionsOnOpen.current = false;

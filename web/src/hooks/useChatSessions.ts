@@ -202,6 +202,7 @@ export default function useChatSessions(): UseChatSessionsOutput {
     }
   }, [isLoadingMore, hasMore, setSize]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- removes pending sessions from the pending session store once the server lists them
   useEffect(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
     pendingSessions.forEach((pending) => {

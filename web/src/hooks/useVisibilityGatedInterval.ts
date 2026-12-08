@@ -14,10 +14,12 @@ export function useVisibilityGatedInterval(
 ) {
   const callbackRef = useRef(callback);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the callback current for the polling timer and visibility listener
   useEffect(() => {
     callbackRef.current = callback;
   }, [callback]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- polls while the tab is visible and catches up when it returns
   useEffect(() => {
     if (!intervalMs) return;
 

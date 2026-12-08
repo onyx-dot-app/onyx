@@ -176,8 +176,8 @@ interface KnowledgeSearchResultsPanelProps {
   activeSourceFilter: ValidSources | null;
   selectedDocumentIds: string[];
   selectedFolderIds: number[];
-  onToggleDocument: (id: string) => void;
-  onToggleFolder: (id: number) => void;
+  onToggleDocument: (id: string, source: ValidSources) => void;
+  onToggleFolder: (id: number, source: ValidSources) => void;
   onNavigateToNode: (node: HierarchyNodeSearchSummary) => void;
 }
 
@@ -296,13 +296,15 @@ export function KnowledgeSearchResultsPanel({
                 <TableLayouts.TableRow
                   key={`node-${node.id}`}
                   selected={isSelected}
-                  onClick={() => onToggleFolder(node.id)}
+                  onClick={() => onToggleFolder(node.id, node.source)}
                   aria-label={`search-node-${node.id}`}
                 >
                   <TableLayouts.CheckboxCell>
                     <InputCheckbox
                       checked={isSelected}
-                      onCheckedChange={() => onToggleFolder(node.id)}
+                      onCheckedChange={() =>
+                        onToggleFolder(node.id, node.source)
+                      }
                     />
                   </TableLayouts.CheckboxCell>
                   <TableLayouts.TableCell flex>
@@ -377,13 +379,17 @@ export function KnowledgeSearchResultsPanel({
               <TableLayouts.TableRow
                 key={`doc-${doc.document_id}-${doc.chunk_ind}`}
                 selected={isSelected}
-                onClick={() => onToggleDocument(doc.document_id)}
+                onClick={() =>
+                  onToggleDocument(doc.document_id, doc.source_type)
+                }
                 aria-label={`search-doc-${doc.document_id}`}
               >
                 <TableLayouts.CheckboxCell>
                   <InputCheckbox
                     checked={isSelected}
-                    onCheckedChange={() => onToggleDocument(doc.document_id)}
+                    onCheckedChange={() =>
+                      onToggleDocument(doc.document_id, doc.source_type)
+                    }
                   />
                 </TableLayouts.CheckboxCell>
                 <TableLayouts.TableCell flex>

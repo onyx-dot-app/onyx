@@ -256,6 +256,7 @@ export default function ChatPreferencesPage() {
 
   // Re-sync local state when settings change externally (e.g. another admin),
   // but only when there's no in-progress edit (local matches last-saved value).
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- syncs the name from the workspace settings while the field has no unsaved edit
   useEffect(() => {
     const incoming = s.company_name ?? "";
     if (companyName === savedCompanyName.current && incoming !== companyName) {
@@ -264,6 +265,7 @@ export default function ChatPreferencesPage() {
     }
   }, [s.company_name]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- syncs the description from the workspace settings while the field has no unsaved edit
   useEffect(() => {
     const incoming = s.company_description ?? "";
     if (

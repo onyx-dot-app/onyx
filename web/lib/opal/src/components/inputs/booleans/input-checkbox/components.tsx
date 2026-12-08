@@ -76,35 +76,35 @@ function InputCheckbox({
     defaultChecked ?? false
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const wrappedByTooltip = tooltip != null;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- hands the mounted DOM input to the caller and releases it on cleanup
   useEffect(() => {
-    if (ref) {
-      if (typeof ref === "function") {
-        ref(inputRef.current);
-      } else {
-        ref.current = inputRef.current;
-      }
+    if (typeof ref === "function") {
+      const cleanup = ref(inputRef.current);
+      return typeof cleanup === "function"
+        ? cleanup
+        : () => {
+            ref(null);
+          };
     }
-
-    return () => {
-      if (ref) {
-        if (typeof ref === "function") {
-          ref(null);
-        } else {
-          ref.current = null;
-        }
-      }
-    };
-  }, [ref]);
+    if (ref) {
+      ref.current = inputRef.current;
+      return () => {
+        ref.current = null;
+      };
+    }
+  }, [ref, wrappedByTooltip]);
 
   const isControlled = controlledChecked !== undefined;
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sets the DOM input's indeterminate property
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.indeterminate = indeterminate;
     }
-  }, [indeterminate]);
+  }, [indeterminate, wrappedByTooltip]);
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     if (disabled) return;

@@ -24,8 +24,8 @@ export interface ScreenSize {
 
 export default function useScreenSize(): ScreenSize {
   const [sizes, setSizes] = useState(() => ({
-    width: typeof window !== "undefined" ? window.innerWidth : 0,
-    height: typeof window !== "undefined" ? window.innerHeight : 0,
+    width: 0,
+    height: 0,
   }));
 
   const handleResize = useCallback(() => {
@@ -34,6 +34,7 @@ export default function useScreenSize(): ScreenSize {
 
   const isMounted = useOnMount(() => {
     window.addEventListener("resize", handleResize);
+    handleResize();
     return () => window.removeEventListener("resize", handleResize);
   });
 

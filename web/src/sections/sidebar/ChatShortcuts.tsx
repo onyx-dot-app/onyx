@@ -16,6 +16,7 @@ export function useChatJumpHint() {
   const { isMac } = useBrowserInfo();
   const [modifier, setModifier] = useState<"ctrl+alt" | "mod+alt" | null>(null);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tracks keyboard modifiers, window blur and document visibility for the jump hints
   useEffect(() => {
     const hide = () => setModifier(null);
     const update = (event: KeyboardEvent) => {

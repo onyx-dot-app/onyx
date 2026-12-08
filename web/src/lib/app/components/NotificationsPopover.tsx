@@ -136,6 +136,7 @@ export default function NotificationsPopover({
 
   // Layout effect: an already-scheduled observer callback must not see the
   // previous page's loadMore after commit.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the observer callback on the current page before paint
   useLayoutEffect(() => {
     loadMoreRef.current = loadMore;
   }, [loadMore]);
@@ -239,6 +240,7 @@ export default function NotificationsPopover({
     }
   }, [newNotifications, pinnedAnnouncement]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes the scroll sentinel to load more notifications
   useEffect(() => {
     if (!hasMore || isLoadingMore) return;
 

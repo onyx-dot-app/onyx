@@ -520,10 +520,12 @@ export function CheckCardView({
     return expanding.current;
   }, []);
   const [centerRequest, setCenterRequest] = useState(0);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the pinned card back into the form, then opens it, when the parent asks to expand
   useEffect(() => {
     if (expandRequest === 0) return;
     void expand().then(() => setCenterRequest((request) => request + 1));
   }, [expandRequest, expand]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the opened card to the center of the viewport once it renders
   useEffect(() => {
     if (centerRequest === 0 || !cardRef.current) return;
     void smoothScrollToCenter(cardRef.current);
@@ -775,6 +777,7 @@ export default function CredentialChecksCard({
   // The page header can also start the first run, so the start is seen here
   // and not in the prompt's click handler.
   const previousStatus = useRef(checks.status);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- the shared check session can start from the page header, so the parent hears of the start here
   useEffect(() => {
     const started: boolean =
       previousStatus.current === "notStarted" && checks.status === "running";

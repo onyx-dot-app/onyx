@@ -58,6 +58,7 @@ function TTSButton({ getText, voice, speed }: TTSButtonProps) {
     t,
   ]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- shows a toast for each error that the voice playback hook reports
   useEffect(() => {
     if (error) {
       toast.error(error);

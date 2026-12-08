@@ -146,6 +146,7 @@ export default function InputNumber({
     (allowsNegative ? "-?" : "") +
     (decimalPlaces === 0 ? "[0-9]*" : `[0-9]*[.]?[0-9]{0,${decimalPlaces}}`);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- updates the DOM input after a stepper or external value change
   React.useEffect(() => {
     setInputValue((typed) => textFor(value, typed));
   }, [value]);

@@ -28,6 +28,7 @@ function SortableItem({ id, children }: SortableItemProps) {
   // the drop navigated. Remember that a drag happened and swallow that one
   // click; the flag clears on the next press, which leaves plain clicks alone.
   const dragged = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the drag so the drop click does not follow the sidebar link
   useEffect(() => {
     if (isDragging) dragged.current = true;
   }, [isDragging]);

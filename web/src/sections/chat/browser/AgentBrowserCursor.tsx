@@ -30,6 +30,7 @@ export function AgentBrowserCursor({
   const [inactiveSequence, setInactiveSequence] = useState<number | null>(null);
   const active = inactiveSequence !== sequence;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the cursor fade timer for each pointer sequence
   useEffect(() => {
     const timeout = window.setTimeout(
       () => setInactiveSequence(sequence),

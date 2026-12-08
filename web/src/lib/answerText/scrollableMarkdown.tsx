@@ -82,6 +82,7 @@ export function MarkdownTable({
   const expandedOverflows = useOverflow(expandedScroller);
   const modal = useCreateModal();
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the table DOM with ResizeObserver, window resize and scroll listeners to pick its layout and edge fade
   useEffect(() => {
     const el = scrollRef.current;
     const wrap = wrapRef.current;

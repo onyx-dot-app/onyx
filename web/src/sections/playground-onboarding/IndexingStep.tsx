@@ -37,6 +37,7 @@ export default function IndexingStep({
 
   // The connector list is read once per session, so read it again on arrival
   // (a connector added since may be missing) and until a first run finishes.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refetches the connector list from the server once on mount
   useEffect(() => {
     void refetch();
   }, [refetch]);

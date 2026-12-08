@@ -157,6 +157,7 @@ function SpreadsheetContent({
   // refetch. Keyed by file id; safe because chat file ids are unique.
   const cacheKey = fileDescriptor.id;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads and caches the spreadsheet preview for the current file
   useEffect(() => {
     const cached = spreadsheetCache.get(cacheKey);
     if (cached) {

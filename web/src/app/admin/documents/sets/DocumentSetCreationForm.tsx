@@ -22,8 +22,7 @@ import { Button } from "@opal/components";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { IsPublicGroupSelector } from "@/components/IsPublicGroupSelector";
-import React, { useEffect, useState } from "react";
-import { useUser } from "@/providers/UserProvider";
+import React, { useState } from "react";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { ConnectorMultiSelect } from "@/components/ConnectorMultiSelect";
 import { NonSelectableConnectors } from "@/components/NonSelectableConnectors";
@@ -45,17 +44,10 @@ export const DocumentSetCreationForm = ({
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const isUpdate = existingDocumentSet !== undefined;
   const [localCcPairs, setLocalCcPairs] = useState(ccPairs);
-  const { user } = useUser();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_DOCUMENT_SETS
   );
   const { data: federatedConnectors } = useFederatedConnectors();
-
-  useEffect(() => {
-    if (existingDocumentSet?.is_public) {
-      return;
-    }
-  }, [existingDocumentSet?.is_public]);
 
   return (
     <div className="max-w-full mx-auto">
