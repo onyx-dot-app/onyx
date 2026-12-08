@@ -45,6 +45,9 @@ interface SourceStepProps {
   record: PlaygroundOnboarding;
   disabled: boolean;
   onSkip: () => void;
+  /** A connector was added here, such as uploaded files, before the
+   * connector list shows it. */
+  connectorAdded: boolean;
   /** Opens the file upload, which stays in onboarding. */
   onUpload: () => void;
   /** Moves on once a connector exists, such as one added from the admin
@@ -58,6 +61,7 @@ export default function SourceStep({
   record,
   disabled,
   onSkip,
+  connectorAdded,
   onUpload,
   onConnectorAdded,
 }: SourceStepProps) {
@@ -68,7 +72,8 @@ export default function SourceStep({
   const { ccPairs, isLoading: loadingPairs } = useCCPairs();
   const { data: federated, isLoading: loadingFederated } =
     useFederatedConnectors();
-  const hasConnector = ccPairs.length > 0 || (federated?.length ?? 0) > 0;
+  const hasConnector =
+    connectorAdded || ccPairs.length > 0 || (federated?.length ?? 0) > 0;
   // Skip waits for both lists, so it is never recorded with a connector.
   const connectorsLoading = loadingPairs || loadingFederated;
   // Moves on by itself once, when no other save runs; "Continue" retries.
