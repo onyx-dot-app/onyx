@@ -30,6 +30,11 @@ const dialogPending = () =>
   );
 const outsideFrame = () =>
   fail("That part of the page is a frame from a site that this chat may not use. Ask the user to do this step.");
+const staleRef = () =>
+  new OperationError(
+    "stale_ref",
+    "This element ref is stale or belongs to another tab. Take a fresh snapshot and use its refs."
+  );
 const passwordRefused = () => fail("Onyx does not type into password fields. Ask the user to type it.");
 const outsideMessage = (url) =>
   `${originOf(url) ?? url} is not a site that this chat may use yet. ` +
@@ -97,6 +102,10 @@ function stateOf(tabId) {
       pageCommits: 0,
       // The tab's own frame, read when the driver attaches
       mainFrameId: null,
+      // The agent cursor's world in the top document, until it navigates,
+      // and its last point, where the next document's cursor starts
+      cursorContext: null,
+      cursorAt: null,
       dialog: null,
       dialogWaiters: [],
       ready: null,
@@ -183,6 +192,9 @@ export function attach(tabId) {
 }
 
 export async function detach(tabId) {
+  // Sent first, so it runs before the detach, but not awaited: the cursor
+  // must not hold up the release, and it also removes itself when idle
+  void cursorCall(tabId, ["remove", 0, 0], false);
   tabStates.delete(tabId);
   await chrome.debugger.detach({ tabId }).catch(() => {});
 }
@@ -538,10 +550,7 @@ async function resolveTarget(grant, tabId, { ref, selector }, deadline) {
         ? null
         : await send(tabId, "DOM.resolveNode", { backendNodeId: entry.backendNodeId }).catch(() => null);
     if (answer) return answer.object.objectId;
-    throw new OperationError(
-      "stale_ref",
-      "This element ref is stale or belongs to another tab. Take a fresh snapshot and use its refs."
-    );
+    throw staleRef();
   }
   if (selector === undefined) throw invalid("Pass ref or selector.");
   const shown = String(selector).slice(0, 200);
@@ -635,6 +644,270 @@ async function input(ctx, method, params) {
 }
 
 const mouse = (ctx, type, { x, y }, extra = {}) => input(ctx, "Input.dispatchMouseEvent", { type, x, y, ...extra });
+
+// ---- the agent's cursor ----
+
+// The cursor's glide takes longer for longer moves; a click waits a moment
+// after it lands, so the user sees where it clicks.
+const CURSOR_MIN_GLIDE_MS = 250;
+const CURSOR_MAX_GLIDE_MS = 650;
+const CURSOR_CLICK_LEAD_MS = 120;
+// A visible scroll goes out in steps of about this size, this far apart.
+const SCROLL_STEP_PX = 40;
+const SCROLL_MAX_STEPS = 16;
+const SCROLL_STEP_MS = 24;
+const CURSOR_ACTIVE_MS = 700;
+// Without actions for this long, the cursor removes itself. It also goes
+// when the debugger detaches without the driver (Chrome's Cancel), or after
+// a worker restart loses the tab's state.
+const CURSOR_IDLE_MS = 30_000;
+// A cursor call waits no longer than this: a dialog or a busy page blocks
+// page scripts, and the cursor must never hold up input or a detach.
+const CURSOR_CALL_MS = 1_000;
+// Time that a call keeps for its input: the cursor does not use it.
+const CURSOR_INPUT_RESERVE_MS = 500;
+const CURSOR_WORLD = "onyx-cursor";
+
+// Draws the agent's cursor in the page's top document, in a closed shadow
+// root that the page's styles do not reach. It takes no pointer input, so
+// hit tests and input pass through it, and it is aria-hidden, so snapshots
+// leave it out. Returns whether the page shows and the cursor glides, so the
+// driver waits for the glide only then. "remove" only acts on a cursor that
+// exists.
+const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
+  let cursor = globalThis.__onyxCursor;
+  const alive = !!cursor && cursor.host.isConnected;
+  const remove = () => {
+    clearTimeout(cursor.timer);
+    clearTimeout(cursor.idle);
+    cursor.host.remove();
+    delete globalThis.__onyxCursor;
+  };
+  if (phase === "remove") {
+    if (alive) remove();
+    return alive;
+  }
+  if (!alive) {
+    // Only cursors that the driver made: a page may use the same tag name
+    for (const old of document.querySelectorAll("onyx-agent-cursor[data-onyx-driver]")) old.remove();
+    const host = document.createElement("onyx-agent-cursor");
+    host.setAttribute("data-onyx-driver", "");
+    host.setAttribute("aria-hidden", "true");
+    host.style.cssText =
+      "all: initial; position: fixed; left: 0; top: 0; width: 0; height: 0; " +
+      "z-index: 2147483647; pointer-events: none; opacity: 0;";
+    // A manual popover joins the top layer, above modal dialogs and popovers.
+    host.setAttribute("popover", "manual");
+    const root = host.attachShadow({ mode: "closed" });
+    const ring = document.createElement("div");
+    ring.style.cssText =
+      "position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; " +
+      "box-sizing: border-box; border-radius: 50%; border: 2px solid; opacity: 0;";
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("width", "64");
+    svg.setAttribute("height", "64");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    // The arrow's tip (4, 3 in the view box, 2.67 px a unit) is at the point.
+    svg.style.cssText =
+      "position: absolute; left: -10.67px; top: -8px; overflow: visible; " +
+      "filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));";
+    const path = document.createElementNS(svgNs, "path");
+    path.setAttribute(
+      "d",
+      "M4 3L19.2 9.6C20.1 10 20 11.3 19.1 11.6L13.2 13.5L11.2 19.4C10.9 20.3 9.6 20.4 9.2 19.5L4 3Z"
+    );
+    path.setAttribute("stroke-width", "1.1");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.append(path);
+    // The Onyx mark in a round badge at the arrow's top right.
+    const badge = document.createElement("div");
+    badge.style.cssText =
+      "position: absolute; left: 28px; top: -18px; width: 26px; height: 26px; " +
+      "box-sizing: border-box; border-radius: 50%; border: 2px solid; display: flex; " +
+      "align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);";
+    const mark = document.createElementNS(svgNs, "svg");
+    mark.setAttribute("width", "14");
+    mark.setAttribute("height", "14");
+    mark.setAttribute("viewBox", "0 0 16 16");
+    mark.setAttribute("fill", "none");
+    for (const d of [
+      "M8 4L4.5 2.5L8 1L11.5 2.5L8 4Z",
+      "M8 12L11.5 13.5L8 15L4.5 13.5L8 12Z",
+      "M4 8L2.5 11.5L1 8L2.5 4.5L4 8Z",
+      "M12 8L13.5 4.5L15 8L13.5 11.5L12 8Z",
+    ]) {
+      const part = document.createElementNS(svgNs, "path");
+      part.setAttribute("d", d);
+      part.setAttribute("stroke-width", "1.5");
+      part.setAttribute("stroke-linecap", "round");
+      part.setAttribute("stroke-linejoin", "round");
+      mark.append(part);
+    }
+    badge.append(mark);
+    root.append(ring, svg, badge);
+    document.documentElement.append(host);
+    cursor = globalThis.__onyxCursor = { host, ring, path, badge, mark, placed: false, timer: 0, idle: 0 };
+  }
+  const { host, ring, path, badge, mark } = cursor;
+  // Shown again, it is the newest top layer element, above any opened since.
+  try {
+    if (host.matches(":popover-open")) host.hidePopover();
+    host.showPopover();
+  } catch {}
+  // Onyx's primary color: dark gray on a light page, light gray on a dark one.
+  const dark = (() => {
+    // A canvas pixel turns any CSS color form into 0 to 255 sRGB values.
+    cursor.probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    // The browser's own background, then the root's and the body's on top:
+    // a translucent color shows what is under it.
+    let shown = matchMedia("(prefers-color-scheme: dark)").matches ? [18, 18, 18] : [255, 255, 255];
+    for (const element of [document.documentElement, document.body]) {
+      if (!element || !cursor.probe) continue;
+      cursor.probe.clearRect(0, 0, 1, 1);
+      cursor.probe.fillStyle = getComputedStyle(element).backgroundColor;
+      cursor.probe.fillRect(0, 0, 1, 1);
+      const [red, green, blue, alpha] = cursor.probe.getImageData(0, 0, 1, 1).data;
+      const cover = alpha / 255;
+      shown = [red, green, blue].map((value, index) => value * cover + shown[index] * (1 - cover));
+    }
+    return 0.2126 * shown[0] + 0.7152 * shown[1] + 0.0722 * shown[2] < 128;
+  })();
+  const fill = dark ? "#e9e9e9" : "#1c1c1c";
+  const edge = dark ? "#1c1c1c" : "#ffffff";
+  path.setAttribute("fill", fill);
+  path.setAttribute("stroke", edge);
+  badge.style.background = fill;
+  badge.style.borderColor = edge;
+  mark.setAttribute("stroke", edge);
+  ring.style.borderColor = fill;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // A new document's cursor starts where the last page left it.
+  if (!cursor.placed && typeof fromX === "number" && typeof fromY === "number") {
+    host.style.transition = "none";
+    host.style.transform = "translate(" + fromX + "px, " + fromY + "px)";
+    cursor.at = { x: fromX, y: fromY };
+    host.getBoundingClientRect();
+    cursor.placed = true;
+  }
+  const from = cursor.at ?? { x, y };
+  const distance = Math.hypot(x - from.x, y - from.y);
+  // "jump" moves without a glide: the input does not wait for one
+  const glides = cursor.placed && !still && phase === "move" && distance > 1;
+  // Longer moves take longer, within ${CURSOR_MIN_GLIDE_MS} to ${CURSOR_MAX_GLIDE_MS} ms.
+  const glideMs = glides
+    ? Math.round(Math.min(${CURSOR_MAX_GLIDE_MS}, ${CURSOR_MIN_GLIDE_MS} + distance * 0.6))
+    : 0;
+  host.style.transition = glides
+    ? "opacity 150ms ease-out, transform " + glideMs + "ms cubic-bezier(0.45, 0, 0.2, 1)"
+    : "opacity 150ms ease-out";
+  host.style.transform = "translate(" + x + "px, " + y + "px)";
+  cursor.at = { x, y };
+  host.style.opacity = "1";
+  cursor.placed = true;
+  clearTimeout(cursor.timer);
+  cursor.timer = setTimeout(() => (host.style.opacity = "0.6"), ${CURSOR_ACTIVE_MS});
+  clearTimeout(cursor.idle);
+  cursor.idle = setTimeout(remove, ${CURSOR_IDLE_MS});
+  if (phase === "click" && !still) {
+    ring.animate(
+      [{ opacity: 0.6, transform: "scale(0.6)" }, { opacity: 0, transform: "scale(1.8)" }],
+      { duration: 600, easing: "cubic-bezier(0, 0, 0.2, 1)" }
+    );
+    path.style.transformOrigin = "4px 3px";
+    path.animate(
+      [{ transform: "scale(1)" }, { transform: "scale(0.85)" }, { transform: "scale(1)" }],
+      { duration: 220, easing: "ease-out" }
+    );
+  }
+  if (document.visibilityState !== "visible") return { visible: false, wait: 0 };
+  return { visible: true, wait: phase === "click" ? ${CURSOR_CLICK_LEAD_MS} : glideMs };
+}`;
+
+/** Run the cursor script in its own world of the tab's top document, for
+ * at most CURSOR_CALL_MS. A navigation ends the world; `create` makes a new
+ * one. Best effort: a page that refuses it only loses the cursor. */
+function cursorCall(tabId, args, create = true, limitMs = CURSOR_CALL_MS) {
+  if (limitMs <= 0) return Promise.resolve(false);
+  const late = sleep(Math.min(limitMs, CURSOR_CALL_MS)).then(() => false);
+  return Promise.race([runCursor(tabId, args, create).catch(() => false), late]);
+}
+
+async function runCursor(tabId, args, create) {
+  const state = tabStates.get(tabId);
+  if (!state?.mainFrameId) return false;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (state.cursorContext == null) {
+      if (!create) return false;
+      const world = await send(tabId, "Page.createIsolatedWorld", {
+        frameId: state.mainFrameId,
+        worldName: CURSOR_WORLD,
+      }).catch(() => null);
+      if (!world) return false;
+      state.cursorContext = world.executionContextId;
+    }
+    try {
+      const { result } = await send(tabId, "Runtime.callFunctionOn", {
+        functionDeclaration: CURSOR_SCRIPT,
+        executionContextId: state.cursorContext,
+        arguments: args.map((value) => ({ value })),
+        returnByValue: true,
+      });
+      return result?.value ?? false;
+    } catch {
+      state.cursorContext = null;
+    }
+  }
+  return false;
+}
+
+/** The point to act at after the cursor's wait, checked again: the page
+ * can move the target, replace it, or move a frame under the point
+ * meanwhile. A target that left the page is found again by its selector; a
+ * ref to it is stale. `target` is null for a point without an element.
+ * `follow` moves the cursor to a new point. */
+async function settle(ctx, target, point, { follow = true } = {}) {
+  if (target) {
+    const connected = await callOn(ctx.tabId, target.objectId, isConnected).catch(() => false);
+    if (!connected) {
+      if (target.selector === undefined) throw staleRef();
+      target.objectId = await resolveTarget(ctx.grant, ctx.tabId, { selector: target.selector }, ctx.deadline);
+    }
+    const next = await actionPoint(ctx, target.objectId, { scroll: false });
+    // The input uses the new point; only a visible move redraws the cursor.
+    if (follow && (Math.abs(next.x - point.x) >= 1 || Math.abs(next.y - point.y) >= 1))
+      // The last measure: the input does not wait for the cursor
+      void showCursor(ctx, next, "move", { glide: false });
+    point = next;
+  }
+  await checkPoint(ctx.grant, ctx.tabId, point);
+  return point;
+}
+
+function isConnected() {
+  return this.isConnected;
+}
+
+/** Show the agent's cursor at the point. When the user can see the tab and
+ * `glide` is set, wait for the glide, so they can follow it to the input.
+ * Returns whether the user can see the tab. */
+async function showCursor(ctx, point, phase, { glide = true } = {}) {
+  const state = stateOf(ctx.tabId);
+  const from = state.cursorAt;
+  state.cursorAt = point;
+  // The input keeps its share of the call's time.
+  const limit = ctx.deadline - Date.now() - CURSOR_INPUT_RESERVE_MS;
+  const shown = await cursorCall(
+    ctx.tabId,
+    [glide ? phase : "jump", point.x, point.y, from?.x ?? null, from?.y ?? null],
+    true,
+    limit
+  );
+  if (typeof shown !== "object" || !shown) return false;
+  if (glide && shown.wait > 0)
+    await sleep(Math.min(shown.wait, Math.max(ctx.deadline - Date.now() - CURSOR_INPUT_RESERVE_MS, 0)));
+  return shown.visible === true;
+}
 
 const KEY_CODES = {
   Tab: 9, Escape: 27, Backspace: 8, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34,
@@ -1020,6 +1293,11 @@ async function act(ctx, params) {
   const target = { ref: optString(params, "ref"), selector: optString(params, "selector") };
   const hasTarget = target.ref !== undefined || target.selector !== undefined;
   const element = () => resolveTarget(grant, tabId, target, deadline);
+  // The target and how to find it again: a ref does not outlive its node.
+  const settleTarget = async () => ({
+    objectId: await element(),
+    selector: target.ref === undefined ? target.selector : undefined,
+  });
   switch (action) {
     case "click":
     case "hover": {
@@ -1027,13 +1305,18 @@ async function act(ctx, params) {
       const y = optNumber(params, "y");
       if (!hasTarget && (x === undefined || y === undefined))
         throw invalid(`${action} needs ref, selector, or x and y.`);
-      const point = hasTarget ? await actionPoint(ctx, await element()) : { x, y };
+      const goal = hasTarget ? await settleTarget() : null;
+      let point = goal ? await actionPoint(ctx, goal.objectId) : { x, y };
       await checkPoint(grant, tabId, point);
       const button = optString(params, "button") ?? "left";
       if (action === "click" && !["left", "right", "middle"].includes(button))
         throw invalid("button must be left, right or middle.");
+      await showCursor(ctx, point, "move");
+      point = await settle(ctx, goal, point);
       await mouse(ctx, "mouseMoved", point);
       if (action === "hover") return undefined;
+      await showCursor(ctx, point, "click");
+      point = await settle(ctx, goal, point);
       const clickCount = Math.min(Math.max(optNumber(params, "clickCount") ?? 1, 1), 3);
       for (let count = 1; count <= clickCount; count += 1) {
         // The move, or the click before, can show another frame at the point.
@@ -1091,21 +1374,47 @@ async function act(ctx, params) {
     case "drag": {
       const targetRef = optString(params, "targetRef");
       if (!hasTarget || targetRef === undefined) throw invalid("drag needs ref or selector, and targetRef.");
-      const fromId = await element();
+      const source = await settleTarget();
+      const fromId = source.objectId;
       await actionPoint(ctx, fromId);
-      const to = await actionPoint(ctx, await resolveTarget(grant, tabId, { ref: targetRef }, deadline));
+      const destination = { objectId: await resolveTarget(grant, tabId, { ref: targetRef }, deadline), selector: undefined };
+      let to = await actionPoint(ctx, destination.objectId);
       // The scroll to the target can move the source: read its point again.
-      const from = await actionPoint(ctx, fromId, { scroll: false });
+      let from = await actionPoint(ctx, fromId, { scroll: false });
       await checkPoint(grant, tabId, from);
       await checkPoint(grant, tabId, to);
+      await showCursor(ctx, from, "move");
+      from = await settle(ctx, source, from);
+      // The page can move the drop target during the glide too.
+      to = await settle(ctx, destination, to, { follow: false });
       await mouse(ctx, "mouseMoved", from);
       await checkPoint(grant, tabId, from);
       await mouse(ctx, "mousePressed", from, { button: "left", clickCount: 1 });
-      for (let step = 1; step <= 5; step += 1) {
-        const point = { x: from.x + ((to.x - from.x) * step) / 5, y: from.y + ((to.y - from.y) * step) / 5 };
-        await mouse(ctx, "mouseMoved", point, { button: "left", buttons: 1 });
+      let released = false;
+      // The last point that got the mouse; a failed drag lets go there
+      let at = from;
+      try {
+        for (let step = 1; step <= 5; step += 1) {
+          const point = { x: from.x + ((to.x - from.x) * step) / 5, y: from.y + ((to.y - from.y) * step) / 5 };
+          // With the button down, nothing waits for the cursor.
+          void showCursor(ctx, point, "move", { glide: false });
+          await mouse(ctx, "mouseMoved", point, { button: "left", buttons: 1 });
+          at = point;
+        }
+        await mouse(ctx, "mouseReleased", to, { button: "left", clickCount: 1 });
+        released = true;
+      } finally {
+        // A drag that fails after the press still lets go of the button,
+        // where the mouse is, not at the planned drop.
+        if (!released)
+          await send(tabId, "Input.dispatchMouseEvent", {
+            type: "mouseReleased",
+            x: at.x,
+            y: at.y,
+            button: "left",
+            clickCount: 1,
+          }).catch(() => {});
       }
-      await mouse(ctx, "mouseReleased", to, { button: "left", clickCount: 1 });
       return undefined;
     }
     case "press": {
@@ -1117,7 +1426,8 @@ async function act(ctx, params) {
     }
     case "scroll": {
       let point;
-      if (hasTarget) point = await actionPoint(ctx, await element());
+      const goal = hasTarget ? await settleTarget() : null;
+      if (goal) point = await actionPoint(ctx, goal.objectId);
       else {
         const { cssLayoutViewport: view } = await send(tabId, "Page.getLayoutMetrics");
         point = { x: view.clientWidth / 2, y: view.clientHeight / 2 };
@@ -1125,7 +1435,20 @@ async function act(ctx, params) {
       await checkPoint(grant, tabId, point);
       const deltaX = optNumber(params, "deltaX") ?? 0;
       const deltaY = optNumber(params, "deltaY") ?? (optNumber(params, "deltaX") === undefined ? 400 : 0);
-      await mouse(ctx, "mouseWheel", point, { deltaX, deltaY });
+      const visible = await showCursor(ctx, point, "move");
+      point = await settle(ctx, goal, point);
+      // A tab that shows scrolls in small steps, like a wheel; others at once.
+      const steps = visible
+        ? Math.min(Math.max(Math.round(Math.max(Math.abs(deltaX), Math.abs(deltaY)) / SCROLL_STEP_PX), 1), SCROLL_MAX_STEPS)
+        : 1;
+      for (let step = 0; step < steps; step += 1) {
+        if (step > 0) {
+          await sleep(SCROLL_STEP_MS);
+          // A frame can scroll under the point between steps.
+          await checkPoint(grant, tabId, point);
+        }
+        await mouse(ctx, "mouseWheel", point, { deltaX: deltaX / steps, deltaY: deltaY / steps });
+      }
       return undefined;
     }
     case "upload":

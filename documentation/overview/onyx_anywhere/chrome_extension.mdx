@@ -37,6 +37,8 @@ the extension opens a welcome page. Enter your Onyx URL if your administrator ha
 
 ### **Side Panel**
 
+- When the side panel opens, Onyx puts the active tab in a tab group named **Onyx**,
+  unless the tab is in a group already. The group ends when you close the side panel.
 - Select **Read this tab** to let Onyx open the current page and use it as context for your question.
   This button does not show when your admin lets chats use your Chrome,
   because the side panel chat then uses your tab directly. Chats with more than one model get no browser,
@@ -97,7 +99,8 @@ the agent opens its tabs behind your current tab. To watch the agent, select **S
 Onyx brings the agent's tab and its window to the front.
 
 The agent does not type into standard password fields, run page scripts, upload files, or take screenshots.
-Onyx puts the tabs that the agent opens in a tab group named **Onyx**.
+Onyx puts the tabs that the agent opens in a tab group named **Onyx**. When the agent clicks, hovers,
+drags or scrolls in the tab that is in front, a cursor in the page shows where.
 Chrome shows a "started debugging this browser" bar from the moment the agent first uses a tab,
 unless your admin installed the extension by policy. A chat can have access before the bar shows,
 so an absent bar does not mean that access ended.

@@ -345,7 +345,11 @@ browserRelay.setSidePanelCheck((windowId) => [...sidePanelPorts.values()].includ
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== SIDE_PANEL_PORT) return;
   port.onMessage.addListener((message) => {
-    if (typeof message?.window_id === "number") sidePanelPorts.set(port, message.window_id);
+    if (typeof message?.window_id !== "number") return;
+    const opened = ![...sidePanelPorts.values()].includes(message.window_id);
+    sidePanelPorts.set(port, message.window_id);
+    // The panel's first port: its tab joins an Onyx group
+    if (opened) void browserRelay.onSidePanelOpened(message.window_id);
   });
   port.onDisconnect.addListener(() => {
     const windowId = sidePanelPorts.get(port);
