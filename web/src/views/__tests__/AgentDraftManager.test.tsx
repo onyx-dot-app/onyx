@@ -86,4 +86,15 @@ describe("AgentDraftManager", () => {
 
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
+
+  it("keeps an edit made just before the editor closes", () => {
+    const { unmount } = renderManager();
+
+    fireEvent.click(screen.getByText("edit"));
+    unmount();
+
+    expect(JSON.parse(sessionStorage.getItem(KEY) ?? "{}")).toMatchObject({
+      name: "edited",
+    });
+  });
 });

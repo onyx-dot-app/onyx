@@ -371,9 +371,10 @@ export function AgentDraftManager({
 }: AgentDraftManagerProps) {
   const { values, dirty, setValues } =
     useFormikContext<Record<string, unknown>>();
+  // Written at once: leaving the editor right after an edit keeps it.
   const { draft, loaded, hasDraft, save, clear } = useDraft<
     Record<string, unknown>
-  >({ key: storageKey });
+  >({ key: storageKey, debounceMs: 0 });
   const restoredRef = useRef(false);
 
   useEffect(() => {
