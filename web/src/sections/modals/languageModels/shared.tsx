@@ -1329,11 +1329,16 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   );
 
   const stagedImageChanges = pending?.values.image_model_changes ?? {};
-  const deselecting = new Set(
-    Object.entries(stagedImageChanges)
+  // Disabled in either list: the image list's change, or the chat list's
+  // checkbox of a model that is also an image model.
+  const deselecting = new Set([
+    ...Object.entries(stagedImageChanges)
       .filter(([, change]) => !change.isEnabled)
-      .map(([name]) => name)
-  );
+      .map(([name]) => name),
+    ...(pending?.values.model_configurations ?? [])
+      .filter((m) => !m.is_enabled)
+      .map((m) => m.name),
+  ]);
   // A model the save selects can take over the image default it frees.
   const selecting = (imageModels ?? []).filter(
     (m) =>
@@ -1352,7 +1357,8 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   });
 
   /** The defaults a save takes from their models: a chat-side default whose
-   *  model it unchecks, or the image default whose model it deselects. */
+   *  model it unchecks, or the image default whose model it disables in
+   *  either list. */
   function affectedBy(values: T): CurrentDefault[] {
     if (!llmProvider) return [];
     const wasChecked = new Set(
@@ -1363,13 +1369,17 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     const isChecked = new Set(
       values.model_configurations.filter((m) => m.is_enabled).map((m) => m.name)
     );
+    // Unchecked in the chat list: a model that is both a chat and an image
+    // model has one is_enabled, so this also disables its image use.
+    const uncheckedInChat = (modelName: string) =>
+      wasChecked.has(modelName) && !isChecked.has(modelName);
     return currentDefaults.filter(
       (current) =>
         current.providerId === llmProvider.id &&
         (current.role === "image_generation"
-          ? values.image_model_changes?.[current.modelName]?.isEnabled === false
-          : wasChecked.has(current.modelName) &&
-            !isChecked.has(current.modelName))
+          ? values.image_model_changes?.[current.modelName]?.isEnabled ===
+              false || uncheckedInChat(current.modelName)
+          : uncheckedInChat(current.modelName))
     );
   }
 

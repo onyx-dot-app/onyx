@@ -3,12 +3,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from onyx.db.enums import LLMModelFlowType, ModelRole
-from onyx.db.models import (
-    LLMModelFlow,
-    LLMProvider,
-    ModelConfiguration,
-    ModelRoleAssignment,
-)
+from onyx.db.models import LLMModelFlow, ModelConfiguration, ModelRoleAssignment
 
 # The image model a provisioned tenant's OpenAI provider selects.
 DEFAULT_IMAGE_MODEL_NAME = "gpt-image-2.5-flare"
@@ -40,8 +35,8 @@ def fetch_default_image_model_configuration_id(db_session: Session) -> int | Non
 
 
 def fetch_default_image_model(db_session: Session) -> ModelConfiguration | None:
-    """The model that holds the IMAGE_GENERATION role, with its provider and
-    the provider's models loaded, or None when image generation is off."""
+    """The model that holds the IMAGE_GENERATION role, with its provider
+    loaded, or None when image generation is off."""
     return db_session.scalar(
         select(ModelConfiguration)
         .join(
@@ -49,11 +44,7 @@ def fetch_default_image_model(db_session: Session) -> ModelConfiguration | None:
             ModelRoleAssignment.model_configuration_id == ModelConfiguration.id,
         )
         .where(ModelRoleAssignment.role == ModelRole.IMAGE_GENERATION)
-        .options(
-            selectinload(ModelConfiguration.llm_provider).selectinload(
-                LLMProvider.model_configurations
-            )
-        )
+        .options(selectinload(ModelConfiguration.llm_provider))
     )
 
 

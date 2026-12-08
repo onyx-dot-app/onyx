@@ -128,7 +128,7 @@ If the test requires admin privileges *and* modifies visible state, use `"admin2
 
 `loginAsRandomUser` exists for the rare case where the test requires a brand-new user (e.g. onboarding flows). Avoid it elsewhere — it produces non-deterministic usernames that complicate screenshots.
 
-**API resource setup** — only when tests need to create backend resources (image generation models, web search providers, MCP servers). Use `beforeAll`/`afterAll` with `OnyxApiClient` to create and clean up. See `chat/default_assistant.spec.ts` or `mcp/mcp_oauth_flow.spec.ts` for examples. This is uncommon (~4 of 37 test files).
+**API resource setup** — only when tests need to create backend resources (image generation models, web search providers, MCP servers). Use `beforeAll`/`afterAll` with `OnyxApiClient` to create and clean up. See `web/tests/e2e/chat/default_agent.spec.ts` (its `beforeAll` and `afterAll` create and delete the image model) or `mcp/mcp_oauth_flow.spec.ts` for examples. This is uncommon (~4 of 37 test files).
 
 ## Key Utilities
 

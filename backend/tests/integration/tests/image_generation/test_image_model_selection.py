@@ -25,13 +25,15 @@ CHAT_MODEL = "gpt-5.4-mini"
 IMAGE_MODEL = "gpt-image-2.5-flare"
 
 
-@pytest.fixture(scope="module")
+# Function-scoped: each test starts from a reset deployment, so none depends
+# on the image selections or defaults another test left behind.
+@pytest.fixture
 def admin_user() -> DATestUser:
     reset_all()
     return UserManager.create(name="admin_user")
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def llm_provider(admin_user: DATestUser) -> DATestLLMProvider:
     return LLMProviderManager.create(
         user_performing_action=admin_user,

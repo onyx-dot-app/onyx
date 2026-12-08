@@ -974,6 +974,8 @@ def upsert_llm_provider(
             )
 
     purpose = resolve_upsert_purpose(llm_provider_upsert_request, existing_llm_provider)
+    # Refused before any write.
+    image_model_names(llm_provider_upsert_request.image_models)
     if existing_llm_provider is None:
         existing_llm_provider = LLMProviderModel(
             name=llm_provider_upsert_request.name, purpose=purpose
@@ -1027,6 +1029,16 @@ def upsert_llm_provider(
 
     existing_by_name = {
         mc.name: mc for mc in existing_llm_provider.model_configurations
+    }
+    # Image selection before the chat writes below change any row: a row
+    # enabled through both lists in this save is still a new image selection.
+    prior_image_state = {
+        name: ImageSelectionState(
+            enabled=mc.is_enabled,
+            image_selected=mc.is_enabled
+            and LLMModelFlowType.IMAGE_GENERATION in mc.stored_flow_types,
+        )
+        for name, mc in existing_by_name.items()
     }
 
     models_to_exist = {
@@ -1194,6 +1206,7 @@ def upsert_llm_provider(
         llm_provider_upsert_request.provider,
         llm_provider_upsert_request.image_models,
         roles_by_model_id,
+        prior_image_state,
     )
     if default_changes:
         db_session.flush()
@@ -2425,18 +2438,42 @@ def update_model_configuration__no_commit(
     db_session.expire(model_configuration, ["llm_model_flows"])
 
 
+class ImageSelectionState(BaseModel):
+    """A model row's state before a save: enabled, and selected for images
+    (enabled with the image generation flow)."""
+
+    enabled: bool
+    image_selected: bool
+
+
+def image_model_names(image_models: list[ImageModelRequest]) -> list[str]:
+    """The requested image model names, stripped. Refuses an empty name and a
+    name sent twice, before the save writes anything."""
+    names = [image_model.name.strip() for image_model in image_models]
+    if any(not name for name in names):
+        raise ValueError("An image model needs a name")
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise ValueError(f"Image models sent more than once: {', '.join(duplicates)}")
+    return names
+
+
 def apply_image_model_changes__no_commit(
     db_session: Session,
     llm_provider_id: int,
     provider_type: str,
     image_models: list[ImageModelRequest],
     roles_by_model_id: dict[int, set[ModelRole]],
+    prior_state: dict[str, ImageSelectionState],
 ) -> list[int]:
     """Selects, deselects and renames a provider's image models. As for every
     other model, `is_enabled` is the selection: a deselected model keeps its
     row. Each model sent has the image generation capability. A model that
-    holds a role it keeps (`roles_by_model_id`) cannot be disabled. Returns the
-    models it newly selected, in request order."""
+    holds a role it keeps (`roles_by_model_id`) cannot be disabled.
+    `prior_state` is each row's state before the save, so writes earlier in
+    the same save do not hide a new selection. Returns the models enabled at
+    the end that were not selected for images before, in request order."""
+    names = image_model_names(image_models)
     stored = {
         mc.name: mc
         for mc in db_session.scalars(
@@ -2445,15 +2482,11 @@ def apply_image_model_changes__no_commit(
             )
         )
     }
-    selected: list[int] = []
-    for image_model in image_models:
-        name = image_model.name.strip()
-        if not name:
-            raise ValueError("An image model needs a name")
+    touched: list[tuple[ModelConfiguration, bool]] = []
+    for name, image_model in zip(names, image_models, strict=True):
         model_configuration = stored.get(name)
         renames = "display_name" in image_model.model_fields_set
-        was_enabled = False
-        was_image_selected = False
+        prior = prior_state.get(name)
         if model_configuration is None:
             # A model left unselected needs no row.
             if not image_model.is_enabled:
@@ -2473,13 +2506,8 @@ def apply_image_model_changes__no_commit(
             db_session.flush()
             stored[name] = model_configuration
         else:
-            # Selected for images means enabled with the image flow; an
-            # enabled chat row gaining the flow is a new image selection.
-            was_enabled = model_configuration.is_enabled
-            was_image_selected = (
-                was_enabled
-                and LLMModelFlowType.IMAGE_GENERATION
-                in model_configuration.stored_flow_types
+            was_enabled = (
+                prior.enabled if prior is not None else model_configuration.is_enabled
             )
             held_roles = (
                 roles_by_model_id.get(model_configuration.id, set()) & _ENABLED_ROLES
@@ -2496,10 +2524,17 @@ def apply_image_model_changes__no_commit(
                     name, image_model.display_name
                 )
         add_image_generation_flow__no_commit(db_session, model_configuration.id)
-        if image_model.is_enabled and not was_image_selected:
-            selected.append(model_configuration.id)
+        touched.append(
+            (model_configuration, prior is not None and prior.image_selected)
+        )
     db_session.flush()
-    return selected
+    # The final state decides: a model enabled now that was not an enabled
+    # image model before the save is a new selection.
+    return [
+        model_configuration.id
+        for model_configuration, was_image_selected in touched
+        if model_configuration.is_enabled and not was_image_selected
+    ]
 
 
 def apply_default_changes__no_commit(

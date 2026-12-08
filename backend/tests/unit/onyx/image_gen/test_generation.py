@@ -28,6 +28,7 @@ def _fake_model(model_name: str, provider: str = "openai") -> SimpleNamespace:
         api_base=None,
         api_version=None,
         deployment_name=None,
+        deployment_serves_images=False,
         custom_config=None,
     )
     return SimpleNamespace(name=model_name, llm_provider=llm_provider)
@@ -175,21 +176,19 @@ def test_is_image_generation_configured_false_when_invalid_creds() -> None:
         assert is_image_generation_configured(MagicMock()) is False
 
 
-def _azure_model(
-    model_id: int, deployment_name: str | None, other_selected: bool
-) -> SimpleNamespace:
-    llm_provider = SimpleNamespace(deployment_name=deployment_name)
-    model = SimpleNamespace(id=model_id, is_enabled=True, llm_provider=llm_provider)
-    others = [SimpleNamespace(id=model_id + 1, is_enabled=other_selected)]
-    llm_provider.model_configurations = [model, *others]
-    return model
+def _azure_model(deployment_serves_images: bool) -> SimpleNamespace:
+    llm_provider = SimpleNamespace(
+        deployment_name="azure-deployment",
+        deployment_serves_images=deployment_serves_images,
+    )
+    return SimpleNamespace(name="gpt-image-1", llm_provider=llm_provider)
 
 
-def test_image_deployment_name_for_providers_only_selected_model() -> None:
-    model = _azure_model(1, "image-deployment", other_selected=False)
-    assert image_deployment_name(model) == "image-deployment"  # ty: ignore[invalid-argument-type]
+def test_image_deployment_name_when_the_deployment_serves_images() -> None:
+    model = _azure_model(deployment_serves_images=True)
+    assert image_deployment_name(model) == "azure-deployment"  # ty: ignore[invalid-argument-type]
 
 
 def test_image_deployment_name_skips_a_chat_providers_deployment() -> None:
-    model = _azure_model(1, "chat-deployment", other_selected=True)
+    model = _azure_model(deployment_serves_images=False)
     assert image_deployment_name(model) is None  # ty: ignore[invalid-argument-type]

@@ -90,13 +90,10 @@ class ImageModelTarget(BaseModel):
 def image_deployment_name(model_configuration: ModelConfiguration) -> str | None:
     """The deployment an image model is sent to, or None to send it to the
     deployment named like the model. A provider's `deployment_name` serves its
-    chat model, so an image model uses it only when it is the provider's one
-    selected model, as on a provider set up for that image model alone."""
+    chat model unless `deployment_serves_images` says it serves its image
+    models."""
     llm_provider = model_configuration.llm_provider
-    if not llm_provider.deployment_name:
-        return None
-    selected_ids = [mc.id for mc in llm_provider.model_configurations if mc.is_enabled]
-    if selected_ids != [model_configuration.id]:
+    if not llm_provider.deployment_serves_images:
         return None
     return llm_provider.deployment_name
 

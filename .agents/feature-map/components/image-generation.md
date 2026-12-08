@@ -38,8 +38,8 @@ OpenAI provider it makes from the deployment's `OPENAI_DEFAULT_API_KEY` when
   (`sections/modals/languageModels/defaults.tsx`); the backend refuses to disable
   it otherwise, as for every role in `_ENABLED_ROLES`. The page's "Image
   Model" select lists the selected image models and sets the
-  IMAGE_GENERATION role through `POST /admin/llm/defaults`; "No Default" clears
-  it and turns image generation off. Any chat provider can serve image models.
+  IMAGE_GENERATION role through `POST /admin/llm/defaults`; **Disable Image Generation**
+  clears it and turns image generation off. Any chat provider can serve image models.
   The default image model follows its provider's access: the tool and
   `POST /image-generation/generate` check it with
   `db/llm.py:can_user_generate_images`, the rule a chat model
@@ -118,19 +118,22 @@ stored model of the provider for the unfiltered view. Each entry carries the
 row's `model_configuration_id`, `is_enabled` and `supports_image_generation`
 (the row has the IMAGE_GENERATION flow); the modal checks a row when both are
 true (`web/src/lib/imageGeneration/utils.ts:isSelectedImageModel`). A saved
-image model has the `IMAGE_GENERATION` flow, so chat model lists
+image model has the `IMAGE_GENERATION` flow. Chat model lists
 (`server/manage/llm/utils.py:filter_model_configurations`) and the chat-side
-provider listings skip it. The default image model
+provider listings skip an image-only row (the IMAGE_GENERATION flow and no
+CHAT flow); a row that is both a chat and an image model stays in them. The default image model
 select is on Default Models (`/admin/default-models`,
 `web/src/lib/imageGeneration/components.tsx`). The provider modals are on AI
 Providers (`/admin/ai-providers`): `web/src/sections/modals/languageModels/shared.tsx:ImageModelRows`
 holds the image rows of each provider modal's Models list (`ModelSelectionField`).
 
 **Deployment.** `image_gen/generation.py:image_deployment_name` sends an image
-model to its provider's `deployment_name` only when the model is the
-provider's one selected model. Otherwise the deployment serves the provider's
-chat model, and the image model goes to the deployment named like the model.
-The rule keeps the image deployment of a former "Image Gen - …" Azure provider.
+model to its provider's `deployment_name` only when the provider's
+`deployment_serves_images` is set. Otherwise the deployment serves the
+provider's chat model, and the image model goes to the deployment named like
+the model. Migration `a4c7e1f93b20` sets the flag on each former
+"Image Gen - …" provider, which keeps a legacy Azure image deployment working.
+No API sets it.
 
 **Standalone endpoint.** `server/features/image_generation/api.py:generate_image`
 checks the default image model before it starts the stream. It then sends whitespace every

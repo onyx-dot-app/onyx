@@ -1,14 +1,14 @@
 """Migration a4c7e1f93b20: is_visible becomes is_enabled, every model an
-image_generation_config linked is enabled and has the IMAGE_GENERATION flow, the legacy "Image Gen - …"
-providers are listed with the other providers, a legacy Azure image model
-still goes to its deployment, the default image model stays, and the table is
-gone."""
+image_generation_config linked is enabled and has the IMAGE_GENERATION flow,
+the legacy "Image Gen - …" providers are listed with the other providers and
+get deployment_serves_images, so a legacy Azure image model still goes to its
+deployment, the default image model stays, and the table is gone."""
 
 from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, select, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
@@ -21,7 +21,7 @@ from onyx.configs.app_configs import (
 )
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.db.llm import fetch_existing_llm_providers
-from onyx.db.models import ModelConfiguration
+from onyx.db.models import LLMProvider, ModelConfiguration
 from onyx.image_gen.generation import image_deployment_name
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
@@ -173,7 +173,10 @@ def test_linked_image_models_become_selected_rows(engine: Engine, suffix: str) -
         _insert_config(conn, f"azure-{suffix}", legacy_azure_model, owned=True)
 
         # A hidden model linked on an admin's provider, which is the default.
-        provider_id = _insert_provider(conn, f"openai-{suffix}", "openai")
+        # Its deployment serves its chat model, not the image model.
+        provider_id = _insert_provider(
+            conn, f"openai-{suffix}", "openai", deployment_name="chat-deployment"
+        )
         _insert_model(conn, provider_id, "gpt-6-luna", is_visible=True, flows=("CHAT",))
         linked_model = _insert_model(
             conn, provider_id, "gpt-image-1.5", is_visible=False, flows=()
@@ -253,8 +256,24 @@ def test_linked_image_models_become_selected_rows(engine: Engine, suffix: str) -
         }
         assert {legacy_openai_id, legacy_azure_id, provider_id} <= listed_ids
 
+        serves_images = dict(
+            db_session.execute(
+                select(LLMProvider.id, LLMProvider.deployment_serves_images).where(
+                    LLMProvider.id.in_([legacy_openai_id, legacy_azure_id, provider_id])
+                )
+            )
+            .tuples()
+            .all()
+        )
+        assert serves_images == {
+            legacy_openai_id: True,
+            legacy_azure_id: True,
+            provider_id: False,
+        }
+
         # The legacy Azure model still goes to its deployment; a model linked
-        # on a provider with chat models goes to the deployment named like it.
+        # on a provider whose deployment serves chat goes to the deployment
+        # named like the model.
         azure_model = db_session.get(ModelConfiguration, legacy_azure_model)
         assert azure_model is not None
         assert image_deployment_name(azure_model) == "image-deployment"
