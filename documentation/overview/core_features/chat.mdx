@@ -202,6 +202,22 @@ An admin turns Incognito Chats on at **Admin Panel → Security & Hardening**.
 
 ## Memory
 
-Onyx can store facts from your chats and use them in later answers.
-Manage this under **Settings → Chat Preferences → Memory**:
-turn **Reference Stored Memories** and **Update Memories** on or off, and use **View/Add** to edit the stored lines.
+Onyx can store facts from your chats and use them in later answers. It keeps them as files:
+`MEMORY.md` holds the main facts, and topic files hold details.
+Each change shows in the chat as an **Updated memory** step. Select **View memory** on the step to open your memory.
+Onyx asks before it removes an entry.
+
+To change your memory, ask in a chat, for example "Forget that I live in Berlin".
+In **Settings → Chat Preferences → Memory**, select a file to read it. To change it,
+type the change in the box below the memory window and press Enter. Onyx starts a new chat that makes the change.
+
+Each file shows when it was last updated.
+Select the number next to an entry to see when Onyx saved it and open the chats it came from.
+
+In **Settings → Chat Preferences → Memory**, turn these on or off:
+
+- **Search Past Chats**: Onyx searches your earlier chats when you ask about them.
+- **Reference Stored Memories**: Onyx reads your memory in each chat.
+- **Update Memories**: Onyx saves new facts. With this off, you cannot change your memory.
+
+If your admin turns off memory, Onyx does not read or update your memory, and those two settings are not shown.

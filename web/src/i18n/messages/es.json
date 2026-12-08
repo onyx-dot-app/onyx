@@ -221,7 +221,7 @@
         "label": "Lector de archivos"
       },
       "addMemory": {
-        "label": "Añadir a la memoria"
+        "label": "Memoria"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Navegador",
         "description": "Permite que el agente use un navegador web en su sandbox. Los usuarios pueden verlo y tomar el control en el panel del chat."
+      },
+      "memory": {
+        "title": "Memoria",
+        "description": "Permite que el agente recuerde datos de cada usuario entre chats. Los usuarios pueden ver su memoria en su configuración."
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "Pensando..."
           },
+          "readingMemory": {
+            "label": "Leyendo memoria..."
+          },
           "updatingMemory": {
             "label": "Actualizando memoria..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "Navegando por páginas web..."
+          },
+          "searchingChats": {
+            "label": "Buscando en chats anteriores..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Memoria"
+          "checking": {
+            "status": "Comprobando memoria"
           },
-          "disabled": {
-            "text": "Herramienta de memoria deshabilitada"
+          "checked": {
+            "status": "Memoria comprobada"
+          },
+          "checkFailed": {
+            "status": "No se pudo consultar la memoria"
           },
           "updating": {
-            "status": "Actualizando memoria..."
+            "status": "Actualizando memoria"
           },
           "updated": {
             "status": "Memoria actualizada"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Ver memorias"
-          },
           "failed": {
-            "status": "No se pudo actualizar la memoria"
+            "status": "Memoria no guardada"
           },
-          "notUpdated": {
-            "status": "Memoria no actualizada"
+          "disabled": {
+            "text": "Herramienta de memoria deshabilitada"
+          },
+          "searching": {
+            "status": "Buscando “{query}” en chats anteriores"
+          },
+          "searched": {
+            "status": "Se buscó “{query}” en chats anteriores"
+          },
+          "searchFailed": {
+            "status": "No se pudo buscar en los chats anteriores"
+          },
+          "view": {
+            "tooltip": "Ver memoria"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Añadido a las memorias"
-          },
           "updated": {
-            "label": "Memoria actualizada"
+            "label": "{count, plural, one {Memoria actualizada} other {Memoria actualizada (#)}}"
+          },
+          "view": {
+            "tooltip": "Ver memoria"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Añadir línea",
-        "maxReached": "Se alcanzó el máximo de {count} memorias"
+      "editInput": {
+        "placeholder": "Dile a {appName} qué cambiar"
       },
+      "editPrompt": "Actualiza mi memoria: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "Añadir memoria"
-        },
-        "description": "Añade una nota personal o una memoria que {appName} deba recordar.",
-        "getStarted": "Aún no hay memorias. Haz clic en \"Añadir línea\" para empezar.",
-        "noMatches": "Ninguna memoria coincide con tu búsqueda."
-      },
-      "item": {
-        "placeholder": "Escribe o pega una nota o memoria personal"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Línea} other {Líneas}}"
+        "description": "{appName} aún no tiene memorias. Guarda tus preferencias y correcciones mientras chateas.",
+        "title": "Aún no hay memorias"
       },
       "modal": {
-        "description": "Permite que {appName} haga referencia a estas notas y memorias guardadas en los chats.",
-        "searchPlaceholder": "Buscar..."
+        "description": "Lo que {appName} recuerda de ti. Para cambiarlo, pídeselo a {appName} en un chat.",
+        "updated": "Actualizado {date}",
+        "missing": {
+          "description": "Un cambio posterior lo eliminó.",
+          "title": "{path} ya no existe"
+        },
+        "resize": "Cambiar el tamaño de la lista de archivos",
+        "loadFailed": {
+          "title": "No se pudo cargar tu memoria",
+          "description": "Cierra esta ventana y vuelve a intentarlo."
+        }
       },
       "referenceStoredMemories": {
         "description": "Permite que {appName} haga referencia a las memorias guardadas en los chats.",
         "title": "Hacer referencia a las memorias guardadas"
       },
-      "removeLineButton": {
-        "label": "Eliminar línea"
+      "searchPastChats": {
+        "description": "Permite que {appName} busque en tus chats anteriores cuando preguntes por ellos.",
+        "title": "Buscar en chats anteriores"
       },
       "title": "Memoria",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "Preferencias guardadas"
       },
       "updateMemories": {
-        "description": "Permite que {appName} genere y actualice las memorias guardadas.",
+        "description": "Permite que {appName} guarde y actualice memorias mientras chateas.",
         "title": "Actualizar memorias"
       },
       "viewAll": {
-        "description": "Todas las memorias",
-        "title": "Ver/Añadir"
+        "label": "Ver todo ({count})"
+      },
+      "sources": {
+        "label": "Fuentes",
+        "added": "Añadido el {date}",
+        "untitled": "Chat sin título"
       }
     },
     "personalPreferences": {

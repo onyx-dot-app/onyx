@@ -14,7 +14,6 @@ import {
 } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
 import { useUser } from "@/providers/UserProvider";
-import { MemoryItem } from "@/lib/types";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
 import usePromptShortcuts from "@/hooks/usePromptShortcuts";
 import { InputPrompt } from "@/app/app/types";
@@ -340,21 +339,11 @@ export default function ChatPreferencesSettings() {
     updateUserPreferences,
     toggleUseMemories,
     toggleEnableMemoryTool,
+    toggleSearchPastChats,
     handleSavePersonalization,
   } = useUserPersonalization(user, updateUserPersonalization, {
     onError: () => toast.error(t("memory.toasts.saveFailed")),
   });
-
-  const handleSaveMemories = useCallback(
-    async (newMemories: MemoryItem[]): Promise<boolean> => {
-      const result = await handleSavePersonalization(
-        { memories: newMemories },
-        true
-      );
-      return !!result;
-    },
-    [handleSavePersonalization]
-  );
 
   const [draftVoicePlaybackSpeed, setDraftVoicePlaybackSpeed] = useState(
     user?.preferences.voice_playback_speed ?? 1
@@ -365,6 +354,10 @@ export default function ChatPreferencesSettings() {
   }, [user?.preferences.voice_playback_speed]);
 
   const settings = useSettings();
+  // Hidden until the settings load: the defaults do not know the admin's
+  // switch. A response without the field means memory is on.
+  const memoryEnabled =
+    !settings.isLoading && !settings.error && (settings.memory_enabled ?? true);
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model
@@ -569,46 +562,66 @@ export default function ChatPreferencesSettings() {
 
       <SettingsSection title={t("memory.title")}>
         <InputHorizontal
-          title={t("memory.referenceStoredMemories.title")}
-          description={t("memory.referenceStoredMemories.description", {
+          title={t("memory.searchPastChats.title")}
+          description={t("memory.searchPastChats.description", {
             appName: settings.appName,
           })}
           withLabel
         >
           <InputSwitch
-            checked={personalizationValues.use_memories}
+            checked={personalizationValues.search_past_chats}
             onCheckedChange={(checked) => {
-              toggleUseMemories(checked);
-              void handleSavePersonalization({ use_memories: checked });
-            }}
-          />
-        </InputHorizontal>
-        <InputHorizontal
-          title={t("memory.updateMemories.title")}
-          description={t("memory.updateMemories.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.enable_memory_tool}
-            onCheckedChange={(checked) => {
-              toggleEnableMemoryTool(checked);
+              toggleSearchPastChats(checked);
               void handleSavePersonalization({
-                enable_memory_tool: checked,
+                search_past_chats: checked,
               });
             }}
           />
         </InputHorizontal>
-
-        {(personalizationValues.use_memories ||
-          personalizationValues.enable_memory_tool ||
-          personalizationValues.memories.length > 0) && (
-          <Memories
-            memories={personalizationValues.memories}
-            onSaveMemories={handleSaveMemories}
-          />
+        {/* The admin's memory switch hides the user's memory controls. */}
+        {memoryEnabled && (
+          <>
+            <InputHorizontal
+              title={t("memory.referenceStoredMemories.title")}
+              description={t("memory.referenceStoredMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.use_memories}
+                onCheckedChange={(checked) => {
+                  toggleUseMemories(checked);
+                  void handleSavePersonalization({ use_memories: checked });
+                }}
+              />
+            </InputHorizontal>
+            <InputHorizontal
+              title={t("memory.updateMemories.title")}
+              description={t("memory.updateMemories.description", {
+                appName: settings.appName,
+              })}
+              withLabel
+            >
+              <InputSwitch
+                checked={personalizationValues.enable_memory_tool}
+                onCheckedChange={(checked) => {
+                  toggleEnableMemoryTool(checked);
+                  void handleSavePersonalization({
+                    enable_memory_tool: checked,
+                  });
+                }}
+              />
+            </InputHorizontal>
+          </>
         )}
+
+        {memoryEnabled &&
+          (personalizationValues.use_memories ||
+            personalizationValues.enable_memory_tool ||
+            personalizationValues.memories.length > 0) && (
+            <Memories memories={personalizationValues.memories} />
+          )}
       </SettingsSection>
 
       <SettingsSection title={t("interactions.title")}>

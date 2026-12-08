@@ -221,7 +221,7 @@
         "label": "قارئ الملفات"
       },
       "addMemory": {
-        "label": "إضافة إلى الذاكرة"
+        "label": "الذاكرة"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "المتصفح",
         "description": "اسمح للوكيل باستخدام متصفح ويب في بيئة الحماية الخاصة به. يمكن للمستخدمين مشاهدته وتولي التحكم من لوحة المحادثة."
+      },
+      "memory": {
+        "title": "الذاكرة",
+        "description": "يتيح للوكيل تذكّر معلومات عن كل مستخدم عبر المحادثات. يمكن للمستخدمين رؤية ذاكرتهم في إعداداتهم."
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "جارٍ التفكير..."
           },
+          "readingMemory": {
+            "label": "جارٍ قراءة الذاكرة..."
+          },
           "updatingMemory": {
             "label": "جارٍ تحديث الذاكرة..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "جارٍ تصفح صفحات الويب..."
+          },
+          "searchingChats": {
+            "label": "جارٍ البحث في المحادثات السابقة..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "الذاكرة"
+          "checking": {
+            "status": "جارٍ التحقق من الذاكرة"
           },
-          "disabled": {
-            "text": "أداة الذاكرة معطّلة"
+          "checked": {
+            "status": "تم التحقق من الذاكرة"
+          },
+          "checkFailed": {
+            "status": "تعذّر التحقق من الذاكرة"
           },
           "updating": {
-            "status": "جارٍ تحديث الذاكرة..."
+            "status": "جارٍ تحديث الذاكرة"
           },
           "updated": {
             "status": "تم تحديث الذاكرة"
           },
-          "viewMemoriesButton": {
-            "tooltip": "عرض الذكريات"
-          },
           "failed": {
-            "status": "تعذّر تحديث الذاكرة"
+            "status": "لم يتم حفظ الذاكرة"
           },
-          "notUpdated": {
-            "status": "لم تُحدَّث الذاكرة"
+          "disabled": {
+            "text": "أداة الذاكرة معطّلة"
+          },
+          "searching": {
+            "status": "جارٍ البحث في المحادثات السابقة عن “{query}”"
+          },
+          "searched": {
+            "status": "تم البحث في المحادثات السابقة عن “{query}”"
+          },
+          "searchFailed": {
+            "status": "تعذّر البحث في المحادثات السابقة"
+          },
+          "view": {
+            "tooltip": "عرض الذاكرة"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "أُضيف إلى الذكريات"
-          },
           "updated": {
-            "label": "تم تحديث الذاكرة"
+            "label": "{count, plural, one {تم تحديث الذاكرة} other {تم تحديث الذاكرة (#)}}"
+          },
+          "view": {
+            "tooltip": "عرض الذاكرة"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "إضافة سطر",
-        "maxReached": "تم بلوغ الحد الأقصى البالغ {count} من الذكريات"
+      "editInput": {
+        "placeholder": "أخبر {appName} بما يجب تغييره"
       },
+      "editPrompt": "حدّث ذاكرتي: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "إضافة ذكرى"
-        },
-        "description": "أضف ملاحظة شخصية أو ذكرى يجب أن يتذكرها {appName}.",
-        "getStarted": "لا توجد ذكريات بعد. انقر على \"إضافة سطر\" للبدء.",
-        "noMatches": "لا توجد ذكريات تطابق بحثك."
-      },
-      "item": {
-        "placeholder": "اكتب أو الصق ملاحظة شخصية أو ذكرى"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {سطر} other {أسطر}}"
+        "description": "لا توجد لدى {appName} ذكريات بعد. يحفظ تفضيلاتك وتصحيحاتك أثناء الدردشة.",
+        "title": "لا توجد ذكريات بعد"
       },
       "modal": {
-        "description": "اسمح لـ {appName} بالرجوع إلى هذه الملاحظات والذكريات المحفوظة في المحادثات.",
-        "searchPlaceholder": "بحث..."
+        "description": "ما يتذكره {appName} عنك. لتغييره، اطلب من {appName} ذلك في دردشة.",
+        "updated": "آخر تحديث {date}",
+        "missing": {
+          "description": "حذفه تغيير لاحق.",
+          "title": "{path} لم يعد موجودًا"
+        },
+        "resize": "تغيير حجم قائمة الملفات",
+        "loadFailed": {
+          "title": "تعذّر تحميل ذاكرتك",
+          "description": "أغلق هذه النافذة وحاول مرة أخرى."
+        }
       },
       "referenceStoredMemories": {
         "description": "اسمح لـ {appName} بالرجوع إلى الذكريات المخزنة في المحادثات.",
         "title": "الرجوع إلى الذكريات المخزنة"
       },
-      "removeLineButton": {
-        "label": "إزالة السطر"
+      "searchPastChats": {
+        "description": "اسمح لـ {appName} بالبحث في محادثاتك السابقة عندما تسأل عنها.",
+        "title": "البحث في المحادثات السابقة"
       },
       "title": "الذاكرة",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "تم حفظ التفضيلات"
       },
       "updateMemories": {
-        "description": "اسمح لـ {appName} بتوليد الذكريات المخزنة وتحديثها.",
+        "description": "اسمح لـ {appName} بحفظ الذكريات وتحديثها أثناء الدردشة.",
         "title": "تحديث الذكريات"
       },
       "viewAll": {
-        "description": "جميع الذكريات",
-        "title": "عرض/إضافة"
+        "label": "عرض الكل ({count})"
+      },
+      "sources": {
+        "label": "المصادر",
+        "added": "أُضيف في {date}",
+        "untitled": "محادثة بلا عنوان"
       }
     },
     "personalPreferences": {

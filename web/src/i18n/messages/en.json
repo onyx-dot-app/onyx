@@ -221,7 +221,7 @@
         "label": "File Reader"
       },
       "addMemory": {
-        "label": "Add Memory"
+        "label": "Memory"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Browser",
         "description": "Let the agent use a web browser in its sandbox. Users can watch it and take control in the chat panel."
+      },
+      "memory": {
+        "title": "Memory",
+        "description": "Let the agent remember facts about each user across chats. Users can see their memory in their settings."
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "Thinking..."
           },
+          "readingMemory": {
+            "label": "Reading memory..."
+          },
           "updatingMemory": {
             "label": "Updating memory..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "Browsing web pages..."
+          },
+          "searchingChats": {
+            "label": "Searching past chats..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Memory"
+          "checking": {
+            "status": "Checking memory"
           },
-          "disabled": {
-            "text": "Memory tool disabled"
+          "checked": {
+            "status": "Checked memory"
+          },
+          "checkFailed": {
+            "status": "Could not check memory"
           },
           "updating": {
-            "status": "Updating memory..."
+            "status": "Updating memory"
           },
           "updated": {
             "status": "Updated memory"
           },
-          "viewMemoriesButton": {
-            "tooltip": "View Memories"
-          },
           "failed": {
-            "status": "Could not update memory"
+            "status": "Memory not saved"
           },
-          "notUpdated": {
-            "status": "Memory not updated"
+          "disabled": {
+            "text": "Memory tool disabled"
+          },
+          "searching": {
+            "status": "Searching past chats for “{query}”"
+          },
+          "searched": {
+            "status": "Searched past chats for “{query}”"
+          },
+          "searchFailed": {
+            "status": "Could not search past chats"
+          },
+          "view": {
+            "tooltip": "View memory"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Added to memories"
-          },
           "updated": {
-            "label": "Updated memory"
+            "label": "{count, plural, one {Updated memory} other {Updated memory (#)}}"
+          },
+          "view": {
+            "tooltip": "View memory"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Add Line",
-        "maxReached": "Maximum of {count} memories reached"
+      "editInput": {
+        "placeholder": "Tell {appName} what to change"
       },
+      "editPrompt": "Update my memory: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "Add memory"
-        },
-        "description": "Add personal note or memory that {appName} should remember.",
-        "getStarted": "No memories yet. Click \"Add Line\" to get started.",
-        "noMatches": "No memories match your search."
-      },
-      "item": {
-        "placeholder": "Type or paste in a personal note or memory"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Line} other {Lines}}"
+        "description": "{appName} has no memories yet. It saves your preferences and corrections as you chat.",
+        "title": "No memories yet"
       },
       "modal": {
-        "description": "Let {appName} reference these stored notes and memories in chats.",
-        "searchPlaceholder": "Search..."
+        "description": "What {appName} remembers about you. To change it, ask {appName} in a chat.",
+        "updated": "Updated {date}",
+        "missing": {
+          "description": "A later change deleted it.",
+          "title": "{path} no longer exists"
+        },
+        "resize": "Resize the file list",
+        "loadFailed": {
+          "title": "Could not load your memory",
+          "description": "Close this window and try again."
+        }
       },
       "referenceStoredMemories": {
         "description": "Let {appName} reference stored memories in chats.",
         "title": "Reference Stored Memories"
       },
-      "removeLineButton": {
-        "label": "Remove Line"
+      "searchPastChats": {
+        "description": "Let {appName} search your earlier chats when you ask about them.",
+        "title": "Search Past Chats"
       },
       "title": "Memory",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "Preferences saved"
       },
       "updateMemories": {
-        "description": "Let {appName} generate and update stored memories.",
+        "description": "Let {appName} save and update memories as you chat.",
         "title": "Update Memories"
       },
       "viewAll": {
-        "description": "All Memories",
-        "title": "View/Add"
+        "label": "View All ({count})"
+      },
+      "sources": {
+        "label": "Sources",
+        "added": "Added {date}",
+        "untitled": "Untitled chat"
       }
     },
     "personalPreferences": {

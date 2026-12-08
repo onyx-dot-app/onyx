@@ -221,7 +221,7 @@
         "label": "Lecteur de fichiers"
       },
       "addMemory": {
-        "label": "Ajouter à la mémoire"
+        "label": "Mémoire"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Navigateur",
         "description": "Autorisez l'agent à utiliser un navigateur web dans son bac à sable. Les utilisateurs peuvent le regarder et en prendre le contrôle dans le panneau du chat."
+      },
+      "memory": {
+        "title": "Mémoire",
+        "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Les utilisateurs voient leur mémoire dans leurs paramètres."
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "Réflexion..."
           },
+          "readingMemory": {
+            "label": "Lecture de la mémoire..."
+          },
           "updatingMemory": {
             "label": "Mise à jour de la mémoire..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "Consultation de pages web..."
+          },
+          "searchingChats": {
+            "label": "Recherche dans les chats précédents..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Mémoire"
+          "checking": {
+            "status": "Vérification de la mémoire"
           },
-          "disabled": {
-            "text": "Outil de mémoire désactivé"
+          "checked": {
+            "status": "Mémoire vérifiée"
+          },
+          "checkFailed": {
+            "status": "Impossible de consulter la mémoire"
           },
           "updating": {
-            "status": "Mise à jour de la mémoire..."
+            "status": "Mise à jour de la mémoire"
           },
           "updated": {
             "status": "Mémoire mise à jour"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Voir les mémoires"
-          },
           "failed": {
-            "status": "Impossible de mettre à jour la mémoire"
+            "status": "Mémoire non enregistrée"
           },
-          "notUpdated": {
-            "status": "Mémoire non mise à jour"
+          "disabled": {
+            "text": "Outil de mémoire désactivé"
+          },
+          "searching": {
+            "status": "Recherche de « {query} » dans les chats précédents"
+          },
+          "searched": {
+            "status": "« {query} » recherché dans les chats précédents"
+          },
+          "searchFailed": {
+            "status": "Impossible de rechercher dans les chats précédents"
+          },
+          "view": {
+            "tooltip": "Voir la mémoire"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Ajouté aux mémoires"
-          },
           "updated": {
-            "label": "Mémoire mise à jour"
+            "label": "{count, plural, one {Mémoire mise à jour} other {Mémoire mise à jour (#)}}"
+          },
+          "view": {
+            "tooltip": "Voir la mémoire"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Ajouter une ligne",
-        "maxReached": "Maximum de {count} souvenirs atteint"
+      "editInput": {
+        "placeholder": "Dites à {appName} quoi modifier"
       },
+      "editPrompt": "Mets à jour ma mémoire : ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "Ajouter un souvenir"
-        },
-        "description": "Ajoutez une note personnelle ou un souvenir que {appName} doit retenir.",
-        "getStarted": "Aucun souvenir pour le moment. Cliquez sur « Ajouter une ligne » pour commencer.",
-        "noMatches": "Aucun souvenir ne correspond à votre recherche."
-      },
-      "item": {
-        "placeholder": "Saisissez ou collez une note ou un souvenir personnel"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Ligne} other {Lignes}}"
+        "description": "{appName} n'a encore aucun souvenir. Il enregistre vos préférences et corrections pendant que vous discutez.",
+        "title": "Aucun souvenir pour l'instant"
       },
       "modal": {
-        "description": "Autorisez {appName} à faire référence à ces notes et souvenirs enregistrés dans les chats.",
-        "searchPlaceholder": "Rechercher..."
+        "description": "Ce dont {appName} se souvient à votre sujet. Pour le modifier, demandez-le à {appName} dans un chat.",
+        "updated": "Mis à jour le {date}",
+        "missing": {
+          "description": "Une modification ultérieure l'a supprimé.",
+          "title": "{path} n'existe plus"
+        },
+        "resize": "Redimensionner la liste des fichiers",
+        "loadFailed": {
+          "title": "Impossible de charger votre mémoire",
+          "description": "Fermez cette fenêtre et réessayez."
+        }
       },
       "referenceStoredMemories": {
         "description": "Autorisez {appName} à faire référence aux souvenirs enregistrés dans les chats.",
         "title": "Référencer les souvenirs enregistrés"
       },
-      "removeLineButton": {
-        "label": "Supprimer la ligne"
+      "searchPastChats": {
+        "description": "Autorisez {appName} à rechercher dans vos chats précédents lorsque vous les évoquez.",
+        "title": "Rechercher dans les chats précédents"
       },
       "title": "Mémoire",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "Préférences enregistrées"
       },
       "updateMemories": {
-        "description": "Autorisez {appName} à générer et mettre à jour les souvenirs enregistrés.",
+        "description": "Autorisez {appName} à enregistrer et mettre à jour des souvenirs pendant que vous discutez.",
         "title": "Mettre à jour les souvenirs"
       },
       "viewAll": {
-        "description": "Tous les souvenirs",
-        "title": "Voir/Ajouter"
+        "label": "Tout afficher ({count})"
+      },
+      "sources": {
+        "label": "Sources",
+        "added": "Ajouté le {date}",
+        "untitled": "Chat sans titre"
       }
     },
     "personalPreferences": {

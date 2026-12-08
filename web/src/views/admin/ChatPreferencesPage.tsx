@@ -409,6 +409,18 @@ export default function ChatPreferencesPage() {
                 />
               </InputHorizontal>
               <InputHorizontal
+                title={t("memory.title")}
+                description={t("memory.description")}
+                withLabel
+              >
+                <InputSwitch
+                  checked={s.memory_enabled ?? true}
+                  onCheckedChange={(checked) => {
+                    void saveSettings({ memory_enabled: checked });
+                  }}
+                />
+              </InputHorizontal>
+              <InputHorizontal
                 title={t("autoScroll.title")}
                 description={t("autoScroll.description")}
                 withLabel

@@ -53,9 +53,21 @@ export interface UserPreferences {
   voice_playback_speed?: number;
 }
 
-export interface MemoryItem {
-  id: number | null;
+/** Where one line of a memory file came from. */
+export interface MemoryLineSources {
+  line: string;
+  /** The chats that taught the line, oldest first. */
+  chats: { id: string; title: string | null }[];
+  /** The nightly dream wrote or rewrote the line. */
+  dream: boolean;
+  added_at: string;
+}
+
+export interface MemoryFile {
+  path: string;
   content: string;
+  updated_at: string;
+  sources: MemoryLineSources[];
 }
 
 export interface UserPersonalization {
@@ -65,9 +77,11 @@ export interface UserPersonalization {
   preferred_name: string;
   /** Work role. See `WORK_ROLE_OPTIONS` for the values the web app offers. */
   role: string;
-  memories: MemoryItem[];
+  memories: MemoryFile[];
   use_memories: boolean;
   enable_memory_tool: boolean;
+  /** Offers the past-chat search tool. */
+  search_past_chats: boolean;
   user_preferences: string;
 }
 

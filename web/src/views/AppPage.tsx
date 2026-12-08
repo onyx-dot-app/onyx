@@ -675,7 +675,12 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       finishOnboarding,
     ]
   );
-  const { submit: submitQuery, state, setAppMode } = useQueryController();
+  const {
+    submit: submitQuery,
+    state,
+    setAppMode,
+    reset: resetQuery,
+  } = useQueryController();
 
   const defaultAppMode =
     (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
@@ -691,9 +696,32 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
+  // A link that fills the composer with a request (such as a memory edit)
+  // asks the assistant, so it opens in chat mode, also over search results.
+  const prefilledPrompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+  // The prompt the chat mode was set for, so the reset runs once per link and
+  // not again when a search the user picked changes the query.
+  const resetForPrompt = useRef<string | null>(null);
   useEffect(() => {
-    if (isNewSession) setAppMode(defaultAppMode);
-  }, [isNewSession, defaultAppMode, setAppMode]);
+    if (!isNewSession) return;
+    if (prefilledPrompt != null) {
+      if (resetForPrompt.current !== prefilledPrompt) {
+        resetForPrompt.current = prefilledPrompt;
+        resetQuery("chat");
+      }
+      return;
+    }
+    // Incognito keeps chat mode (see below); read through the ref, so turning
+    // it off does not reset the mode.
+    else setAppMode(incognitoEnabledRef.current ? "chat" : defaultAppMode);
+  }, [
+    isNewSession,
+    defaultAppMode,
+    prefilledPrompt,
+    setAppMode,
+    resetQuery,
+    incognitoEnabledRef,
+  ]);
 
   // Declared after the default-mode reset so incognito wins the same commit:
   // search mode has its own persistence and no incognito safeguards.
@@ -743,12 +771,22 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // so the user can see and refine their search query.
       // Incognito always routes to chat: the search path runs its own
       // persistence and none of the incognito safeguards. Search cannot use
-      // mentions, so a message with mentions routes to chat too.
+      // mentions, so a message with mentions routes to chat too. The request
+      // a link prefilled (such as a memory edit) asks the assistant, even when
+      // a saved search preference loaded after the link set chat mode,
+      // unless the user picked Search; a message the user wrote follows the
+      // mode they chose.
       await submitQuery(composed.message, () => onChat(composed), {
-        chatOnly: incognitoEnabledRef.current || composed.mentions.length > 0,
+        chatOnly:
+          incognitoEnabledRef.current ||
+          composed.mentions.length > 0 ||
+          (composed.message === prefilledPrompt &&
+            !("appMode" in state && state.appMode === "search")),
       });
     },
     [
+      prefilledPrompt,
+      state,
       currentChatSessionId,
       submitQuery,
       onChat,

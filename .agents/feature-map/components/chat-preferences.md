@@ -37,10 +37,11 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   update time, and links each line whose sources are known to the chats
   that taught it; memories that the migration carried over have none
   (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
-  takes the edit's chat, a rewritten line keeps the sources of the lines it
-  replaced). There is no change history or undo. To change memory, the
-  user asks the assistant; "Edit Memory" opens a new chat with a prefilled
-  message.
+  takes the edit's chat, a rewritten line keeps the sources and the earliest
+  added date of the lines it replaced). There is no change history or undo.
+  To change memory, the user asks the assistant; the input below the memory
+  window (`sections/settings/MemoryEditInput.tsx`) opens a new chat that
+  sends the request.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the
   `search_chats` tool
   (`backend/onyx/tools/tool_implementations/memory/search_chats_tool.py`), which

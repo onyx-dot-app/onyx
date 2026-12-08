@@ -221,7 +221,7 @@
         "label": "Dateileser"
       },
       "addMemory": {
-        "label": "Erinnerung hinzufügen"
+        "label": "Erinnerungen"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "Browser",
         "description": "Erlauben Sie dem Agenten, in seiner Sandbox einen Webbrowser zu verwenden. Benutzer können ihn im Chatbereich beobachten und die Steuerung übernehmen."
+      },
+      "memory": {
+        "title": "Gedächtnis",
+        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "Denkt nach..."
           },
+          "readingMemory": {
+            "label": "Liest Erinnerungen..."
+          },
           "updatingMemory": {
             "label": "Aktualisiert Erinnerung..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "Webseiten werden aufgerufen..."
+          },
+          "searchingChats": {
+            "label": "Durchsucht frühere Chats..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Erinnerung"
+          "checking": {
+            "status": "Erinnerungen werden geprüft"
           },
-          "disabled": {
-            "text": "Erinnerungswerkzeug deaktiviert"
+          "checked": {
+            "status": "Erinnerungen geprüft"
+          },
+          "checkFailed": {
+            "status": "Erinnerungen konnten nicht geprüft werden"
           },
           "updating": {
-            "status": "Aktualisiert Erinnerung..."
+            "status": "Erinnerung wird aktualisiert"
           },
           "updated": {
             "status": "Erinnerung aktualisiert"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Erinnerungen ansehen"
-          },
           "failed": {
-            "status": "Erinnerung konnte nicht aktualisiert werden"
+            "status": "Erinnerung nicht gespeichert"
           },
-          "notUpdated": {
-            "status": "Erinnerung nicht aktualisiert"
+          "disabled": {
+            "text": "Erinnerungswerkzeug deaktiviert"
+          },
+          "searching": {
+            "status": "Durchsucht frühere Chats nach „{query}“"
+          },
+          "searched": {
+            "status": "Frühere Chats nach „{query}“ durchsucht"
+          },
+          "searchFailed": {
+            "status": "Frühere Chats konnten nicht durchsucht werden"
+          },
+          "view": {
+            "tooltip": "Erinnerungen ansehen"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Zu den Erinnerungen hinzugefügt"
-          },
           "updated": {
-            "label": "Erinnerung aktualisiert"
+            "label": "{count, plural, one {Erinnerung aktualisiert} other {Erinnerung aktualisiert (#)}}"
+          },
+          "view": {
+            "tooltip": "Erinnerungen ansehen"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Zeile hinzufügen",
-        "maxReached": "Maximum von {count} Erinnerungen erreicht"
+      "editInput": {
+        "placeholder": "Sag {appName}, was geändert werden soll"
       },
+      "editPrompt": "Aktualisiere meine Erinnerungen: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "Erinnerung hinzufügen"
-        },
-        "description": "Fügen Sie eine persönliche Notiz oder Erinnerung hinzu, die sich {appName} merken soll.",
-        "getStarted": "Noch keine Erinnerungen. Klicken Sie auf „Zeile hinzufügen“, um zu beginnen.",
-        "noMatches": "Keine Erinnerungen entsprechen Ihrer Suche."
-      },
-      "item": {
-        "placeholder": "Geben Sie eine persönliche Notiz oder Erinnerung ein oder fügen Sie sie ein"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Zeile} other {Zeilen}}"
+        "description": "{appName} hat noch keine Erinnerungen. Es speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
+        "title": "Noch keine Erinnerungen"
       },
       "modal": {
-        "description": "Lassen Sie {appName} diese gespeicherten Notizen und Erinnerungen in Chats verwenden.",
-        "searchPlaceholder": "Suchen..."
+        "description": "Was sich {appName} über Sie merkt. Um es zu ändern, bitten Sie {appName} in einem Chat darum.",
+        "updated": "Aktualisiert am {date}",
+        "missing": {
+          "description": "Eine spätere Änderung hat sie gelöscht.",
+          "title": "{path} existiert nicht mehr"
+        },
+        "resize": "Dateiliste in der Größe ändern",
+        "loadFailed": {
+          "title": "Ihr Gedächtnis konnte nicht geladen werden",
+          "description": "Schließen Sie dieses Fenster und versuchen Sie es erneut."
+        }
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",
         "title": "Gespeicherte Erinnerungen verwenden"
       },
-      "removeLineButton": {
-        "label": "Zeile entfernen"
+      "searchPastChats": {
+        "description": "Lassen Sie {appName} Ihre früheren Chats durchsuchen, wenn Sie danach fragen.",
+        "title": "Frühere Chats durchsuchen"
       },
       "title": "Erinnerungen",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "Einstellungen gespeichert"
       },
       "updateMemories": {
-        "description": "Lassen Sie {appName} gespeicherte Erinnerungen erstellen und aktualisieren.",
+        "description": "Lassen Sie {appName} Erinnerungen speichern und aktualisieren, während Sie chatten.",
         "title": "Erinnerungen aktualisieren"
       },
       "viewAll": {
-        "description": "Alle Erinnerungen",
-        "title": "Ansehen/Hinzufügen"
+        "label": "Alle anzeigen ({count})"
+      },
+      "sources": {
+        "label": "Quellen",
+        "added": "Hinzugefügt am {date}",
+        "untitled": "Unbenannter Chat"
       }
     },
     "personalPreferences": {

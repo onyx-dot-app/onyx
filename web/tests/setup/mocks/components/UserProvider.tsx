@@ -31,7 +31,7 @@ const mockUserContext: UserContextType = {
   permissions: [],
   adminCapabilities: [],
   isUserLoading: false,
-  refreshUser: async () => {},
+  refreshUser: async () => true,
   isCloudSuperuser: false,
   authTypeMetadata: undefined,
   updatePreferences: async () => true,

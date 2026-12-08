@@ -20,7 +20,8 @@ import {
 } from "@/lib/types";
 import { hasAnyAdminPermission } from "@/lib/permissions/utils";
 import { usePostHog } from "posthog-js/react";
-import { isAuthStatusError } from "@/lib/fetcher";
+import { errorHandlingFetcher, isAuthStatusError } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useSettings } from "@/lib/settings/hooks";
 import { useCurrentUser } from "@/lib/users/hooks";
 import { useAuthTypeMetadata, useTokenRefresh } from "@/lib/auth/hooks";
@@ -62,7 +63,8 @@ export interface UserContextType {
   adminCapabilities: string[];
   // True only while /api/me is in flight. `user === null` won't do: it also means signed out.
   isUserLoading: boolean;
-  refreshUser: () => Promise<void>;
+  /** Refetches /api/me; resolves to whether it answered. */
+  refreshUser: () => Promise<boolean>;
   isCloudSuperuser: boolean;
   authTypeMetadata: AuthTypeMetadata | undefined;
   /**
@@ -304,8 +306,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
                 }
               : (displayed ?? null),
           rollbackOnError: false,
-          // The refetch, also after a failure, returns the server's state,
-          // including the ids of new memories.
+          // The refetch, also after a failure, returns the server's state.
           populateCache: false,
           revalidate: true,
         }
@@ -338,8 +339,17 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     [mutateUser]
   );
 
-  const refreshUser = async () => {
-    await mutateUser();
+  // A revalidation that fails still resolves, with the error kept in SWR's
+  // state, so fetch here to learn whether it worked.
+  const refreshUser = async (): Promise<boolean> => {
+    try {
+      await mutateUser(errorHandlingFetcher<User | null>(SWR_KEYS.me), {
+        revalidate: false,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   return (

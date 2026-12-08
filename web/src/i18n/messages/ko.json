@@ -221,7 +221,7 @@
         "label": "파일 리더"
       },
       "addMemory": {
-        "label": "메모리에 추가"
+        "label": "메모리"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "브라우저",
         "description": "에이전트가 샌드박스에서 웹 브라우저를 사용하도록 허용합니다. 사용자는 채팅 패널에서 이를 지켜보고 제어권을 가져올 수 있습니다."
+      },
+      "memory": {
+        "title": "메모리",
+        "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 사용자는 설정에서 자신의 메모리를 볼 수 있습니다."
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "생각 중..."
           },
+          "readingMemory": {
+            "label": "메모리 읽는 중..."
+          },
           "updatingMemory": {
             "label": "메모리 업데이트 중..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "웹 페이지 탐색 중..."
+          },
+          "searchingChats": {
+            "label": "이전 채팅 검색 중..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "메모리"
+          "checking": {
+            "status": "메모리 확인 중"
+          },
+          "checked": {
+            "status": "메모리 확인함"
+          },
+          "checkFailed": {
+            "status": "메모리를 확인하지 못했습니다"
+          },
+          "updating": {
+            "status": "메모리 업데이트 중"
+          },
+          "updated": {
+            "status": "메모리 업데이트됨"
+          },
+          "failed": {
+            "status": "메모리가 저장되지 않음"
           },
           "disabled": {
             "text": "메모리 도구가 비활성화되었습니다"
           },
-          "updating": {
-            "status": "메모리 업데이트 중..."
+          "searching": {
+            "status": "이전 채팅에서 “{query}” 검색 중"
           },
-          "updated": {
-            "status": "메모리를 업데이트했습니다"
+          "searched": {
+            "status": "이전 채팅에서 “{query}” 검색함"
           },
-          "viewMemoriesButton": {
+          "searchFailed": {
+            "status": "이전 채팅을 검색할 수 없음"
+          },
+          "view": {
             "tooltip": "메모리 보기"
-          },
-          "failed": {
-            "status": "메모리를 업데이트하지 못했습니다"
-          },
-          "notUpdated": {
-            "status": "메모리가 업데이트되지 않음"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "메모리에 추가됨"
-          },
           "updated": {
-            "label": "메모리 업데이트됨"
+            "label": "{count, plural, =1 {메모리 업데이트됨} other {메모리 업데이트됨 (#)}}"
+          },
+          "view": {
+            "tooltip": "메모리 보기"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "줄 추가",
-        "maxReached": "메모리 최대 {count}개에 도달했습니다"
+      "editInput": {
+        "placeholder": "{appName}에 변경할 내용을 알려주세요"
       },
+      "editPrompt": "내 메모리를 업데이트해 줘: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "메모리 추가"
-        },
-        "description": "{appName}가 기억할 개인 메모나 메모리를 추가하세요.",
-        "getStarted": "아직 메모리가 없습니다. \"줄 추가\"를 클릭하여 시작하세요.",
-        "noMatches": "검색과 일치하는 메모리가 없습니다."
-      },
-      "item": {
-        "placeholder": "개인 메모나 메모리를 입력하거나 붙여넣으세요"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {줄} other {줄}}"
+        "description": "{appName}에 아직 메모리가 없습니다. 채팅하는 동안 선호 사항과 수정 사항을 저장합니다.",
+        "title": "아직 메모리가 없습니다"
       },
       "modal": {
-        "description": "{appName}가 채팅에서 이 저장된 메모와 메모리를 참조하도록 합니다.",
-        "searchPlaceholder": "검색..."
+        "description": "{appName}가 사용자에 대해 기억하는 내용입니다. 변경하려면 채팅에서 {appName}에게 요청하세요.",
+        "updated": "{date}에 업데이트됨",
+        "missing": {
+          "description": "이후 변경으로 삭제되었습니다.",
+          "title": "{path}이(가) 더 이상 없습니다"
+        },
+        "resize": "파일 목록 크기 조정",
+        "loadFailed": {
+          "title": "메모리를 불러올 수 없습니다",
+          "description": "이 창을 닫고 다시 시도하세요."
+        }
       },
       "referenceStoredMemories": {
         "description": "{appName}가 채팅에서 저장된 메모리를 참조하도록 합니다.",
         "title": "저장된 메모리 참조"
       },
-      "removeLineButton": {
-        "label": "줄 제거"
+      "searchPastChats": {
+        "description": "이전 채팅에 대해 물으면 {appName}가 이전 채팅을 검색하도록 합니다.",
+        "title": "이전 채팅 검색"
       },
       "title": "메모리",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "환경설정이 저장되었습니다"
       },
       "updateMemories": {
-        "description": "{appName}가 저장된 메모리를 생성하고 갱신하도록 합니다.",
+        "description": "채팅하는 동안 {appName}가 메모리를 저장하고 갱신하도록 합니다.",
         "title": "메모리 갱신"
       },
       "viewAll": {
-        "description": "모든 메모리",
-        "title": "보기/추가"
+        "label": "모두 보기 ({count})"
+      },
+      "sources": {
+        "label": "출처",
+        "added": "{date}에 추가됨",
+        "untitled": "제목 없는 채팅"
       }
     },
     "personalPreferences": {

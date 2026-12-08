@@ -221,7 +221,7 @@
         "label": "ファイルリーダー"
       },
       "addMemory": {
-        "label": "メモリに追加"
+        "label": "メモリ"
       }
     },
     "toolsPopover": {
@@ -1446,6 +1446,10 @@
       "browser": {
         "title": "ブラウザー",
         "description": "エージェントがサンドボックス内でウェブブラウザーを使えるようにします。ユーザーはチャットパネルでその様子を見たり、操作を引き継いだりできます。"
+      },
+      "memory": {
+        "title": "メモリ",
+        "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。ユーザーは設定で自分のメモリを確認できます。"
       }
     },
     "connector": {
@@ -12234,6 +12238,9 @@
           "thinking": {
             "label": "思考中..."
           },
+          "readingMemory": {
+            "label": "メモリを読み込み中..."
+          },
           "updatingMemory": {
             "label": "メモリを更新中..."
           },
@@ -12266,6 +12273,9 @@
           },
           "browsing": {
             "label": "ウェブページを閲覧中..."
+          },
+          "searchingChats": {
+            "label": "過去のチャットを検索中..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12305,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "メモリ"
+          "checking": {
+            "status": "メモリを確認中"
           },
-          "disabled": {
-            "text": "メモリツールは無効です"
+          "checked": {
+            "status": "メモリを確認しました"
+          },
+          "checkFailed": {
+            "status": "メモリを確認できませんでした"
           },
           "updating": {
-            "status": "メモリを更新中..."
+            "status": "メモリを更新中"
           },
           "updated": {
             "status": "メモリを更新しました"
           },
-          "viewMemoriesButton": {
-            "tooltip": "メモリを表示"
-          },
           "failed": {
-            "status": "メモリを更新できませんでした"
+            "status": "メモリは保存されませんでした"
           },
-          "notUpdated": {
-            "status": "メモリは更新されていません"
+          "disabled": {
+            "text": "メモリツールは無効です"
+          },
+          "searching": {
+            "status": "過去のチャットで「{query}」を検索中"
+          },
+          "searched": {
+            "status": "過去のチャットで「{query}」を検索しました"
+          },
+          "searchFailed": {
+            "status": "過去のチャットを検索できませんでした"
+          },
+          "view": {
+            "tooltip": "メモリを表示"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "メモリに追加しました"
-          },
           "updated": {
-            "label": "メモリを更新しました"
+            "label": "{count, plural, =1 {メモリを更新しました} other {メモリを更新しました (#)}}"
+          },
+          "view": {
+            "tooltip": "メモリを表示"
           }
         },
         "postgres": {
@@ -15135,34 +15157,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "行を追加",
-        "maxReached": "メモリの上限（{count}件）に達しました"
+      "editInput": {
+        "placeholder": "変更内容を {appName} に伝えてください"
       },
+      "editPrompt": "メモリを更新してください: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "メモリを追加"
-        },
-        "description": "{appName} に覚えておいてほしい個人的なメモやメモリを追加します。",
-        "getStarted": "まだメモリがありません。「行を追加」をクリックして始めてください。",
-        "noMatches": "検索に一致するメモリはありません。"
-      },
-      "item": {
-        "placeholder": "個人的なメモやメモリを入力または貼り付けてください"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {行} other {行}}"
+        "description": "{appName} にはまだメモリがありません。チャット中にあなたの好みや訂正を保存します。",
+        "title": "メモリはまだありません"
       },
       "modal": {
-        "description": "保存されたメモやメモリをチャットで{appName}に参照させます。",
-        "searchPlaceholder": "検索..."
+        "description": "{appName} があなたについて覚えている内容です。変更するには、チャットで {appName} に依頼してください。",
+        "updated": "{date} に更新",
+        "missing": {
+          "description": "後の変更で削除されました。",
+          "title": "{path} はもう存在しません"
+        },
+        "resize": "ファイル一覧のサイズを変更",
+        "loadFailed": {
+          "title": "メモリを読み込めませんでした",
+          "description": "このウィンドウを閉じて、もう一度お試しください。"
+        }
       },
       "referenceStoredMemories": {
         "description": "チャットで保存済みのメモリを {appName} が参照できるようにします。",
         "title": "保存済みメモリを参照"
       },
-      "removeLineButton": {
-        "label": "行を削除"
+      "searchPastChats": {
+        "description": "過去のチャットについて尋ねたときに、{appName} がそれを検索できるようにします。",
+        "title": "過去のチャットを検索"
       },
       "title": "メモリ",
       "toasts": {
@@ -15170,12 +15192,16 @@
         "saved": "設定を保存しました"
       },
       "updateMemories": {
-        "description": "{appName} が保存済みのメモリを生成・更新できるようにします。",
+        "description": "チャット中に {appName} がメモリを保存・更新できるようにします。",
         "title": "メモリを更新"
       },
       "viewAll": {
-        "description": "すべてのメモリ",
-        "title": "表示・追加"
+        "label": "すべて表示 ({count})"
+      },
+      "sources": {
+        "label": "ソース",
+        "added": "{date} に追加",
+        "untitled": "無題のチャット"
       }
     },
     "personalPreferences": {

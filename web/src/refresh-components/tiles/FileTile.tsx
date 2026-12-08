@@ -80,7 +80,8 @@ export default function FileTile({
   const canOpen = !!onOpen && state !== "disabled";
 
   const tileClassName = cn(
-    "relative min-w-30 max-w-60 h-full",
+    // One size for every tile, so a row of tiles lines up.
+    "relative w-60 max-w-full h-full",
     "border rounded-12 p-1",
     "flex flex-row items-center",
     "transition-colors duration-150",
@@ -141,7 +142,12 @@ export default function FileTile({
                     state === "processing" && "hover:text-text-03"
                   )}
                 >
-                  <Text font="secondary-body" color="inherit" maxLines={2}>
+                  <Text
+                    font="secondary-body"
+                    color="inherit"
+                    maxLines={1}
+                    overflowTooltip
+                  >
                     {description}
                   </Text>
                 </div>
@@ -161,7 +167,12 @@ export default function FileTile({
                 </Text>
               )}
               {description && (
-                <Text font="secondary-body" color="text-03" maxLines={2}>
+                <Text
+                  font="secondary-body"
+                  color="text-03"
+                  maxLines={1}
+                  overflowTooltip
+                >
                   {description}
                 </Text>
               )}
