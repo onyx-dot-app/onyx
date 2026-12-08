@@ -567,6 +567,9 @@
         },
         "federatedSlack": {
           "description": "クエリ時に Slack を検索"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian サービスデスク & ITSM"
         }
       }
     },
@@ -2244,6 +2247,7 @@
         "excludedChannels": "除外チャンネル",
         "includeBotMessages": "ボットのメッセージを含む",
         "jiraProjectUrl": "JiraプロジェクトURL",
+        "jiraSiteUrl": "JiraサイトURL",
         "multipleRepos": "複数のリポジトリ",
         "pageId": "ページID",
         "realm": "レルム",
@@ -3943,6 +3947,14 @@
               "none": "このアプリ登録で 1 分あたりの RU を設定している他のコネクタはありません。",
               "hidden": "{count, plural, other {表示できないコネクタ # 件}}",
               "unavailable": "このアプリ登録を使用する他のコネクタの 1 分あたりの RU を読み込めませんでした。"
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management コネクタを設定",
+          "fields": {
+            "everything": {
+              "description": "Onyx は選択したアカウントが読み取れるすべての Jira Service Management（サービスデスク）プロジェクトの課題をインデックス化します。対象を絞るには別のタブを選択してください。"
             }
           }
         }

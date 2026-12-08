@@ -567,6 +567,9 @@
         },
         "federatedSlack": {
           "description": "Search Slack at query time"
+        },
+        "jiraServiceManagement": {
+          "description": "Atlassian service desk & ITSM"
         }
       }
     },
@@ -2244,6 +2247,7 @@
         "excludedChannels": "Excluded Channels",
         "includeBotMessages": "Include Bot Messages",
         "jiraProjectUrl": "Jira Project URL",
+        "jiraSiteUrl": "Jira Site URL",
         "multipleRepos": "multiple repos",
         "pageId": "Page ID",
         "realm": "Realm",
@@ -3943,6 +3947,14 @@
               "none": "No other connector on this app registration sets RU per minute.",
               "hidden": "{count, plural, one {# connector you cannot see} other {# connectors you cannot see}}",
               "unavailable": "Could not load the RU per minute of the other connectors on this app registration."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "fields": {
+            "everything": {
+              "description": "Onyx indexes all issues in every Jira Service Management (service desk) project that the selected account can read. To index fewer, choose another tab."
             }
           }
         }

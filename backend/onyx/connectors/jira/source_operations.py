@@ -287,6 +287,21 @@ class JiraSourceOperations(SourceOperations):
 
     @source_operation(
         capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Optional Jira field-metadata lookup used to resolve the JSM "
+            "Request Participants custom field ID; indexing degrades gracefully "
+            "when unavailable."
+        ),
+    )
+    def list_fields(self, *, fast: bool = False) -> list[dict[str, Any]]:
+        """Returns the Jira field definitions (``GET /field``)."""
+        with _translate_errors(fast=fast):
+            fields: Any = self._client(fast=fast).fields()
+        return [dict(field) for field in fields if isinstance(field, Mapping)]
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
         consumes=OperationConsumes.BOTH,
     )
     def get_project(self, *, project_key: str, fast: bool = False) -> dict[str, Any]:

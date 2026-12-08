@@ -567,6 +567,9 @@
         },
         "federatedSlack": {
           "description": "Pesquisar no Slack na consulta"
+        },
+        "jiraServiceManagement": {
+          "description": "Service desk e ITSM da Atlassian"
         }
       }
     },
@@ -2244,6 +2247,7 @@
         "excludedChannels": "Canais excluídos",
         "includeBotMessages": "Incluir mensagens de bots",
         "jiraProjectUrl": "URL do projeto Jira",
+        "jiraSiteUrl": "URL do site Jira",
         "multipleRepos": "vários repositórios",
         "pageId": "ID da página",
         "realm": "Realm",
@@ -3943,6 +3947,14 @@
               "none": "Nenhum outro conector neste registro de aplicativo define RU por minuto.",
               "hidden": "{count, plural, one {# conector que você não pode ver} other {# conectores que você não pode ver}}",
               "unavailable": "Não foi possível carregar as RU por minuto dos outros conectores neste registro de aplicativo."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurar conector do Jira Service Management",
+          "fields": {
+            "everything": {
+              "description": "O Onyx indexa todas as issues de cada projeto do Jira Service Management (service desk) que a conta selecionada pode ler. Para indexar menos, escolha outra aba."
             }
           }
         }
