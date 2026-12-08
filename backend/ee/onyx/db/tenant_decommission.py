@@ -8,14 +8,14 @@ from datetime import datetime
 
 import psycopg2.errors
 from pydantic import BaseModel
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import ProgrammingError
 
 from onyx.configs.constants import MessageType
 from onyx.db.engine.shard_registry import get_engine_for_shard, get_shard_specs
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.engine.tenant_utils import validate_tenant_id
-from onyx.db.models import BuildSession, ChatMessage, ConnectorCredentialPair
+from onyx.db.models import BuildSession, ChatMessage, SearchSettings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -83,21 +83,14 @@ def get_tenant_activity(tenant_id: str) -> TenantActivity | None:
     )
 
 
-def count_tenant_user_cc_pairs(tenant_id: str) -> int:
-    """cc_pairs a user created. Excludes the DefaultCCPair that every tenant
-    gets at provisioning (connector 0, credential 0)."""
+def get_tenant_index_names(tenant_id: str) -> list[str]:
+    """Every search index name in the tenant's search settings: current,
+    future and past. Read this before the schema is dropped."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        count = db_session.scalar(
-            select(func.count())
-            .select_from(ConnectorCredentialPair)
-            .where(
-                ~and_(
-                    ConnectorCredentialPair.connector_id == 0,
-                    ConnectorCredentialPair.credential_id == 0,
-                )
-            )
-        )
-    return count or 0
+        index_names = db_session.scalars(
+            select(SearchSettings.index_name).distinct()
+        ).all()
+    return sorted(index_names)
 
 
 def drop_tenant_schema_on_all_shards(tenant_id: str) -> list[str]:

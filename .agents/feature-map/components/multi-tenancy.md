@@ -135,17 +135,24 @@ answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
 `tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
 refuses a tenant with no schema, a tenant not in the `gated_tenants` set (read
-from the cache primary, not the replica), a tenant with any cc_pair
-(`has_connectors`), or a tenant with a user chat message or Craft session in
-the last `TENANT_DECOMMISSION_IDLE_DAYS`. `dry_run` only reports. Otherwise
+from the cache primary, not the replica), or a tenant with a user chat message
+or Craft session in the last `TENANT_DECOMMISSION_IDLE_DAYS`. Connectors do not
+block deletion. `dry_run` only reports and does not touch the search index.
+Otherwise
 `ee/onyx/background/celery/tasks/tenant_decommission/tasks.py:decommission_tenant`
 runs on the monitoring queue. It checks again, and checks gating again before
-each destructive step. It drops the schema on every shard (with a lock
-timeout), deletes the `user_tenant_mapping` and `tenant_shard` rows, and calls
-the control plane `DELETE /tenants/delete`. A failed step runs the task again
-in 10 minutes, for 3 days at most; a run after the schema drop continues from
-the catalog rows. No connector deletion runs, and no search index chunks are
-deleted. Chat retention can delete old messages, so a tenant that once used the
+each destructive step. First it deletes the tenant's chunks from every index
+its `search_settings` rows name (`delete_tenant_index_data`, which calls
+`onyx/document_index/opensearch/index_reclaim.py:reclaim_index_data` with a
+multitenant `TenantState`, for 60 s per run). While chunks remain, the schema
+stays and the task runs again in 30 s, for 1000 runs or 3 days at most. Then it
+drops the schema on every shard (with a lock timeout), which removes the
+connector and document rows without the per-document deletion path. It deletes
+the `user_tenant_mapping` and `tenant_shard` rows, and calls the control plane
+`DELETE /tenants/delete`. A failed step runs the task again in 10 minutes, for
+3 days at most; a run after the schema drop continues from the catalog rows.
+The tenant's cache keys and file store objects stay. A restored tenant must
+index its connectors again. Chat retention can delete old messages, so a tenant that once used the
 product can look never-used. This is accepted because a gated tenant cannot
 make new activity. The manual scripts in `backend/scripts/tenant_cleanup` use
 the same functions.
