@@ -945,8 +945,10 @@ def _first_visible_voice_model(
         model.name: index
         for index, model in enumerate(voice_models_for_provider(provider))
     }
+    # The SQL matches stored flows too; a catalog model whose resolved
+    # capabilities lack `flow` cannot hold the role.
     ordered = sorted(
-        models,
+        (mc for mc in models if flow in mc.llm_model_flow_types),
         key=lambda mc: (catalog_order.get(mc.name, len(catalog_order)), mc.name),
     )
     return ordered[0] if ordered else None

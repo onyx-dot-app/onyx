@@ -174,7 +174,12 @@ def _static_capabilities(
             flows.add(LLMModelFlowType.VISION)
         if entry.get("supports_reasoning"):
             flows.add(LLMModelFlowType.REASONING)
-    if model_supports_decisions(provider_type, model_name):
+    # Match decision support on the same identity the record was found by:
+    # the name, or the name without a leading prefix.
+    if model_supports_decisions(provider_type, model_name) or (
+        "/" in model_name
+        and model_supports_decisions(provider_type, model_name.split("/", 1)[1])
+    ):
         flows.add(LLMModelFlowType.DECISION)
     return frozenset(flows)
 
@@ -243,13 +248,28 @@ def _catalog_names_with(flow: LLMModelFlowType) -> dict[str, frozenset[str]]:
             for model_name in iter_models(provider_type):
                 if model_supports_decisions(provider_type, model_name):
                     names.setdefault(provider_type, set()).add(model_name)
+    voice_direction = {LLMModelFlowType.STT: "stt", LLMModelFlowType.TTS: "tts"}.get(
+        flow
+    )
+    audio_mode = {
+        LLMModelFlowType.STT: "audio_transcription",
+        LLMModelFlowType.TTS: "audio_speech",
+    }.get(flow)
     for provider_type, models in VOICE_MODEL_CATALOG.items():
-        for model in models:
-            direction = (
-                LLMModelFlowType.STT
-                if model.direction == "stt"
-                else LLMModelFlowType.TTS
-            )
-            if direction == flow:
-                names.setdefault(provider_type, set()).add(model.name)
-    return {provider_type: frozenset(found) for provider_type, found in names.items()}
+        if voice_direction is None or audio_mode is None:
+            break
+        found = names.setdefault(provider_type, set())
+        found.update(
+            model.name for model in models if model.direction == voice_direction
+        )
+        # Catalog audio models resolve to voice too (see `_static_capabilities`).
+        if provider_supports_voice_direction(provider_type, voice_direction):
+            found.update(iter_models(provider_type, mode=audio_mode))
+    # A saved name may carry its provider prefix, which the resolver ignores.
+    return {
+        provider_type: frozenset(
+            {*found, *(f"{provider_type}/{name}" for name in found)}
+        )
+        for provider_type, found in names.items()
+        if found
+    }
