@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future
 from datetime import timedelta
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -29,6 +30,7 @@ from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
+from onyx.chat.auto_approval import decide_auto_approval
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     current_turn_owner,
@@ -47,9 +49,12 @@ from onyx.chat.file_preview import (
 from onyx.chat.incognito import (
     delete_incognito_generated_files,
     incognito_allowed_for_user,
+    incognito_llm_request_policy,
 )
 from onyx.chat.incognito_context import teardown_incognito_session
 from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalVerdict,
     ChatFullResponse,
     ChatResponseOutcome,
     CreateChatSessionID,
@@ -74,7 +79,7 @@ from onyx.chat.run_store import (
 from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
-from onyx.chat.tool_approvals import action_now_blocked
+from onyx.chat.tool_approvals import action_now_blocked, current_auto_policy
 from onyx.chat.tool_questions import card_answers, connect_target, connected
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.chat_configs import (
@@ -150,6 +155,8 @@ from onyx.db.engine.sql_engine import get_session, get_session_with_current_tena
 from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
+    IntegrationActionPolicyValue,
+    ModelRole,
     Permission,
     QuestionAnsweredVia,
     QuestionOutcome,
@@ -162,6 +169,7 @@ from onyx.db.incognito import (
     mark_incognito_user_files_deleting,
 )
 from onyx.db.integration import get_integration_by_id
+from onyx.db.llm import fetch_role_model
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -191,10 +199,12 @@ from onyx.file_store.serving import (
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import ConnectionProblem
-from onyx.integrations.models import ApprovalMode
+from onyx.integrations.models import ApprovalMode, EffectivePolicy
 from onyx.integrations.policy import integration_action_always_asks
+from onyx.integrations.service import chat_action_policies
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
+    get_default_utility_llm,
     get_llm_for_persona,
     get_llm_token_counter,
 )
@@ -208,6 +218,7 @@ from onyx.secondary_llm_flows.chat_session_naming import (
 )
 from onyx.server.api_key_usage import check_api_key_usage
 from onyx.server.features.action_policies.models import ApprovalChoice
+from onyx.server.features.integrations.models import ChatActionPoliciesResponse
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
@@ -223,6 +234,8 @@ from onyx.server.query_and_chat.command_approvals import (
 )
 from onyx.server.query_and_chat.models import (
     ApprovalDecisionResponse,
+    AutoForChatRequest,
+    AutoForChatResponse,
     ChatApprovalDecisionRequest,
     ChatArtifactAccess,
     ChatArtifactFile,
@@ -278,8 +291,9 @@ from onyx.server.usage_limits import (
     record_usage,
 )
 from onyx.server.utils import get_json_line
-from onyx.tools.models import ToolOptions
+from onyx.tools.models import ChatActionPolicy, ToolApprovalScope, ToolOptions
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
+from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -2328,6 +2342,164 @@ def decide_approval(
         approval_id=approval_id,
         decision=decision,
         decided_via=decided_via,
+        continuation=_continue_response(
+            db_session,
+            request,
+            user,
+            approval.chat_session_id,
+            approval.chat_message_id,
+            body.mcp_headers,
+        ),
+    )
+
+
+@router.get("/chat-session/{session_id}/action-policies")
+def get_chat_action_policies(
+    session_id: UUID,
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> ChatActionPoliciesResponse:
+    """Each action of the integrations that the chat uses: its policy before
+    the user's pick for this chat, the pick, and the values that the user
+    can pick. Only the chat's owner reads it."""
+    if user.is_anonymous or user.id is None:
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Sign in to read action policies")
+    policies = chat_action_policies(
+        db_session,
+        user.id,
+        session_id,
+        has_auto_approval_model=fetch_role_model(db_session, ModelRole.AUTO_APPROVAL)
+        is not None,
+    )
+    if policies is None:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    return policies
+
+
+@router.post("/approvals/{approval_id}/auto-for-chat")
+def auto_approve_for_chat(
+    approval_id: UUID,
+    body: AutoForChatRequest,
+    request: Request,
+    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> AutoForChatResponse:
+    """Set the waiting request's action to Auto for this chat, then let the
+    Auto Approve Model decide the request. A call that the model finds safe
+    is approved (`decided_via` AUTO_MODEL); each other call still waits for
+    the user, and the response has no decision."""
+    approval = get_approval_request_for_user(db_session, approval_id, user.id)
+    if approval is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Approval request not found")
+    if approval.decision is not None:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "This request was already decided or is no longer waiting",
+        )
+    integration_id = approval.integration_id
+    if (
+        integration_id is None
+        or integration_action_always_asks(
+            db_session, integration_id, approval.action_id
+        )
+        or fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is None
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "The Auto Approve Model cannot decide this action",
+        )
+    chat_session = get_owned_chat_session(approval.chat_session_id, user.id, db_session)
+    if chat_session is None or chat_session.deleted:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    saved = chat_session.tool_options
+    kept = [
+        entry
+        for entry in (saved.action_policies if saved is not None else None) or []
+        if (entry.integration_id, entry.action) != (integration_id, approval.action_id)
+    ]
+    set_chat_session_tool_options__no_commit(
+        db_session,
+        approval.chat_session_id,
+        ToolOptions(
+            action_policies=[
+                *kept,
+                ChatActionPolicy(
+                    integration_id=integration_id,
+                    action=approval.action_id,
+                    policy=IntegrationActionPolicyValue.AUTO,
+                ),
+            ]
+        ),
+        user,
+    )
+    record_mode = chat_session.incognito_record_mode
+    call = AutoApprovalCall(
+        tool_name=approval.tool_name,
+        description=approval.display_name,
+        read_only=None,
+        arguments=approval.arguments,
+    )
+    # No database work waits on the model.
+    db_session.commit()
+    with ensure_trace(
+        "chat_auto_for_chat",
+        group_id=str(approval.chat_session_id),
+        metadata=ChatTraceMetadata(
+            chat_session_id=str(approval.chat_session_id),
+            user_id=str(user.id),
+        ).model_dump(),
+    ):
+        verdict = decide_auto_approval(
+            partial(
+                get_default_utility_llm,
+                ModelRole.AUTO_APPROVAL,
+                policy_fn=partial(incognito_llm_request_policy, record_mode),
+            ),
+            call,
+        )
+    if verdict.verdict is AutoApprovalVerdict.SAFE:
+        policy = current_auto_policy(
+            db_session,
+            scope=ToolApprovalScope(
+                integration_id=integration_id, action_id=approval.action_id
+            ),
+            user_id=user.id,
+            chat_session_id=approval.chat_session_id,
+        )
+        if policy is EffectivePolicy.BLOCKED:
+            record_approval_decision__no_commit(
+                db_session,
+                approval,
+                ApprovalDecision.REJECTED,
+                ApprovalDecidedVia.POLICY,
+            )
+        elif policy is not EffectivePolicy.ASK:
+            record_approval_decision__no_commit(
+                db_session,
+                approval,
+                ApprovalDecision.APPROVED,
+                ApprovalDecidedVia.AUTO_MODEL,
+                reason=verdict.reason,
+            )
+    db_session.refresh(approval)
+    decision = approval.decision
+    if decision is None:
+        db_session.commit()
+        return AutoForChatResponse(
+            approval_id=approval_id,
+            decision=None,
+            decided_via=None,
+            reason=verdict.reason,
+        )
+    return AutoForChatResponse(
+        approval_id=approval_id,
+        decision=(
+            ApprovalDecision.APPROVED
+            if decision == ApprovalDecision.APPROVED
+            else ApprovalDecision.REJECTED
+        ),
+        decided_via=approval.decided_via,
+        reason=verdict.reason,
         continuation=_continue_response(
             db_session,
             request,

@@ -82,6 +82,30 @@ class MemberAction(IntegrationActionView):
     user_policy: EffectivePolicy | None
 
 
+class ChatActionPolicyView(BaseModel):
+    """One action of an integration in one chat."""
+
+    key: str
+    display_name: str
+    description: str | None
+    # The policy of the action with no pick for this chat.
+    policy: EffectivePolicy
+    # The user's pick for this chat; None follows `policy`.
+    chat_policy: EffectivePolicy | None
+    # The values that the user can pick for this chat.
+    choices: list[EffectivePolicy]
+
+
+class ChatIntegrationActionPolicies(BaseModel):
+    integration_id: int
+    name: str
+    actions: list[ChatActionPolicyView]
+
+
+class ChatActionPoliciesResponse(BaseModel):
+    integrations: list[ChatIntegrationActionPolicies]
+
+
 class MemberIntegration(BaseModel):
     id: int
     kind: IntegrationKind

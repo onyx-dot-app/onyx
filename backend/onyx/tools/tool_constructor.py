@@ -395,6 +395,9 @@ def _construct_tools_impl(
             allowed_integrations=(
                 tool_options.allowed_integrations() if tool_options else None
             ),
+            chat_action_policies=(
+                tool_options.chat_action_policies() if tool_options else {}
+            ),
         ),
     )
     return tools + integration_tools
