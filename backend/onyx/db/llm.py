@@ -2062,7 +2062,9 @@ def set_enabled_models(
             ModelConfiguration.llm_provider_id == provider.id,
             ModelConfiguration.name.not_in(enabled_names),
             ModelConfiguration.is_enabled == True,  # noqa: E712
+            # The chat recommendations do not manage voice or image models.
             ~model_has_voice_flow(),
+            ~model_capability_clause([LLMModelFlowType.IMAGE_GENERATION]),
         )
         .values(is_enabled=False)
         .execution_options(synchronize_session="fetch")
@@ -2451,6 +2453,7 @@ def apply_image_model_changes__no_commit(
         model_configuration = stored.get(name)
         renames = "display_name" in image_model.model_fields_set
         was_enabled = False
+        was_image_selected = False
         if model_configuration is None:
             # A model left unselected needs no row.
             if not image_model.is_enabled:
@@ -2470,7 +2473,14 @@ def apply_image_model_changes__no_commit(
             db_session.flush()
             stored[name] = model_configuration
         else:
+            # Selected for images means enabled with the image flow; an
+            # enabled chat row gaining the flow is a new image selection.
             was_enabled = model_configuration.is_enabled
+            was_image_selected = (
+                was_enabled
+                and LLMModelFlowType.IMAGE_GENERATION
+                in model_configuration.stored_flow_types
+            )
             held_roles = (
                 roles_by_model_id.get(model_configuration.id, set()) & _ENABLED_ROLES
             )
@@ -2486,7 +2496,7 @@ def apply_image_model_changes__no_commit(
                     name, image_model.display_name
                 )
         add_image_generation_flow__no_commit(db_session, model_configuration.id)
-        if image_model.is_enabled and not was_enabled:
+        if image_model.is_enabled and not was_image_selected:
             selected.append(model_configuration.id)
     db_session.flush()
     return selected

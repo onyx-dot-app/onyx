@@ -486,15 +486,44 @@ func (r *llmProviderResource) ModifyPlan(ctx context.Context, req resource.Modif
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// The plan shows an omitted computed attribute as unknown, so read the
+	// configuration to tell an omitted value from an expression that is not
+	// known yet.
+	var configured types.Set
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("model_configurations"), &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	configByName := map[string]modelConfigurationModel{}
+	if !configured.IsNull() && !configured.IsUnknown() {
+		var configModels []modelConfigurationModel
+		resp.Diagnostics.Append(configured.ElementsAs(ctx, &configModels, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		for _, mc := range configModels {
+			configByName[mc.Name.ValueString()] = mc
+		}
+	}
 	for i, mc := range models {
-		if conflictingEnabled(mc) {
+		source := mc
+		if cfg, ok := configByName[mc.Name.ValueString()]; ok {
+			source = cfg
+		}
+		if conflictingEnabled(source) {
 			resp.Diagnostics.AddError(
 				"Conflicting model settings",
 				fmt.Sprintf("Model %q sets is_enabled and is_visible to different values. Set only is_enabled.", mc.Name.ValueString()),
 			)
 			return
 		}
-		enabled := types.BoolValue(configuredEnabled(mc))
+		// An expression not known until apply stays unknown in both names.
+		if source.IsEnabled.IsUnknown() || source.IsVisible.IsUnknown() {
+			models[i].IsEnabled = types.BoolUnknown()
+			models[i].IsVisible = types.BoolUnknown()
+			continue
+		}
+		enabled := types.BoolValue(configuredEnabled(source))
 		models[i].IsEnabled = enabled
 		models[i].IsVisible = enabled
 	}
