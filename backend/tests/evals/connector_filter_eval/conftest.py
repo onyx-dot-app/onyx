@@ -32,6 +32,7 @@ from tests.external_dependency_unit.answer.conftest import (  # noqa: F401  # no
 )
 from tests.external_dependency_unit.conftest import (
     db_session,  # noqa: F401
+    default_cc_pair,  # noqa: F401
     full_deployment_setup,  # noqa: F401
 )
 
