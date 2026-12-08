@@ -67,7 +67,6 @@ func TestRunLintTerraform_checksExplicitFilesOutsideARepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runLintTerraform: %v", err)
 	}
-	// With no repository root the path is shown as given.
 	if clean || !strings.Contains(stderr.String(), "  "+file+":1: ") {
 		t.Fatalf("expected a finding for %s, got clean=%v stderr=%q", file, clean, stderr.String())
 	}

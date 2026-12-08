@@ -45,7 +45,6 @@ func writeFakeCommand(t *testing.T, dir, name, body string) func() []string {
 	}
 }
 
-// writeFixture writes content to a file in dir and returns its path.
 func writeFixture(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -69,7 +68,6 @@ func chdirNewRepo(t *testing.T) string {
 	return dir
 }
 
-// fakeDependabot installs a gh that prints alertsJSON.
 func fakeDependabot(t *testing.T, bin, alertsJSON string) {
 	t.Helper()
 	writeFixture(t, bin, "alerts.json", alertsJSON)

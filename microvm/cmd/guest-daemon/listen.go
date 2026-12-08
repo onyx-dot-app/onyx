@@ -14,7 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/vsock"
 )
 
-// listenConfig selects the daemon's listener.
 type listenConfig struct {
 	// Spec is "" (vsock on Port), unix:<path> or tcp:<host:port>.
 	Spec    string

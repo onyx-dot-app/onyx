@@ -10,7 +10,6 @@ import {
   isNewTabOverrideChange,
 } from "./src/utils/storage.js";
 
-// Track side panel state per window
 const sidePanelOpenState = new Map();
 
 // Open welcome page on first install
@@ -87,7 +86,6 @@ async function toggleNewTabOverride() {
       message: `New Tab Override ${newValue ? "enabled" : "disabled"}`,
     });
 
-    // Send a message to inform all tabs about the change
     chrome.tabs.query({}, (tabs) => {
       tabs.forEach((tab) => {
         chrome.tabs.sendMessage(tab.id, {

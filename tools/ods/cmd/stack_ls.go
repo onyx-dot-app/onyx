@@ -239,8 +239,6 @@ func filterStackRows(rows []devstack.StackRow, all, orphaned bool) []devstack.St
 	return kept
 }
 
-// runProjectLifecycle stops (or downs) a stack selected by project from any
-// directory, for a stack whose checkout is gone or is elsewhere.
 func runProjectLifecycle(name, project string, opts devstack.ProjectOptions) {
 	registry := runtimeRegistry()
 	var result *devstack.ProjectResult

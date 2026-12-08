@@ -28,18 +28,11 @@ const (
 	minProgressVersion     = "2.19.0"
 	minProgressJSONVersion = "2.29.0"
 
-	// `pull --policy` landed in compose 2.22.
 	minPullPolicyVersion = "2.22.0"
 )
 
 const (
-	// progressRefresh throttles wizard updates: compose reports a layer event
-	// per downloaded chunk, far more often than a terminal can usefully
-	// repaint.
-	progressRefresh = 150 * time.Millisecond
-	// healthPollInterval is how often the container list is re-read while a
-	// phase runs — often enough to look live, rare enough to stay out of the
-	// daemon's way.
+	progressRefresh    = 150 * time.Millisecond
 	healthPollInterval = 2 * time.Second
 	// maxProgressRows caps a checklist. The deployment has a handful of
 	// images and containers, so more rows than this means the output wasn't
@@ -47,9 +40,6 @@ const (
 	maxProgressRows = 24
 )
 
-// progressMode picks the richest progress format this compose understands, or
-// "" when the wizard isn't driving the run (plain output already streams) or
-// compose predates the flag.
 func (in *installer) progressMode(ctx context.Context) string {
 	if in.wiz == nil || in.opts.Verbose || in.compose == nil {
 		return ""
@@ -69,9 +59,6 @@ func (in *installer) progressMode(ctx context.Context) string {
 	}
 }
 
-// composeAtLeast reports whether the installed compose is known to be at least
-// min. An unreadable version answers no: passing a flag compose might not know
-// fails the command outright.
 func (in *installer) composeAtLeast(ctx context.Context, min string) bool {
 	if !in.composeVersionKnown(ctx) {
 		return false
@@ -155,10 +142,7 @@ type pullProgress struct {
 }
 
 type pullImage struct {
-	done bool
-	// phase is what the image's layers are busy with, shown when there are no
-	// bytes to show — an image whose layers are all present locally moves
-	// through this checklist without a single counter.
+	done  bool
 	phase string
 	rank  int
 	// note is how the image finished, when that is worth more than the tick:
@@ -167,7 +151,6 @@ type pullImage struct {
 	layers map[string]*pullLayer
 }
 
-// pullLayer is one layer's download, in bytes.
 type pullLayer struct{ current, total int64 }
 
 func newPullProgress(services func([]ui.ServiceRow), extra func(string)) *pullProgress {
@@ -222,8 +205,6 @@ func (p *pullProgress) event(e composeEvent) (known, structural bool) {
 	return true, false
 }
 
-// pullPhases ranks the per-layer phases docker reports, with what the checklist
-// says while an image sits in each.
 var pullPhases = map[string]struct {
 	rank int
 	word string
@@ -288,8 +269,6 @@ func (p *pullProgress) image(name string) (img *pullImage, created bool) {
 	return img, created
 }
 
-// publish repaints the checklist: one row per image, with how much of it has
-// come down, plus the overall total on the task line.
 func (p *pullProgress) publish() {
 	rows := make([]ui.ServiceRow, 0, len(p.order))
 	done := 0
@@ -306,8 +285,6 @@ func (p *pullProgress) publish() {
 		case cur < tot:
 			row.Detail = fmt.Sprintf("%d%%  %s / %s", cur*100/tot, humanBytes(cur), humanBytes(tot))
 		default:
-			// Nothing is moving over the network: either the layers are all
-			// local, or the download is done and the image is being unpacked.
 			row.Detail = img.phase
 		}
 		rows = append(rows, row)
@@ -331,8 +308,6 @@ func (img *pullImage) finished() string {
 	return "pulled"
 }
 
-// bytes sums the image's layers. Layers already present locally announce no
-// size and simply count as nothing.
 func (img *pullImage) bytes() (current, total int64) {
 	for _, l := range img.layers {
 		current, total = current+l.current, total+l.total
@@ -352,8 +327,6 @@ func (img *pullImage) bytes() (current, total int64) {
 // compose touches (networks, volumes) is ignored.
 type startProgress struct {
 	checklist
-	// project is the compose project name, stripped off container names so
-	// the checklist shows services rather than full container names.
 	project string
 	states  map[string]string
 	// reported records that the event stream has produced a checklist. The
@@ -384,7 +357,6 @@ func (p *startProgress) line(s string) {
 	if !isContainer {
 		return
 	}
-	// "Skipped: <reason>" is the one phase word carrying its own punctuation.
 	word := strings.TrimSuffix(firstWord(e.Status), ":")
 	if _, ok := startPhases[word]; !ok {
 		return
@@ -420,7 +392,6 @@ func (p *startProgress) publish() {
 // it has, the checklist has to come from somewhere else.
 func (p *startProgress) reporting() bool { return p.reported.Load() }
 
-// ready reports whether a container has reached its final state for this run.
 func (p *startProgress) ready(word string) bool {
 	switch word {
 	case "Healthy", "Exited", "Skipped":
@@ -433,9 +404,6 @@ func (p *startProgress) ready(word string) bool {
 	return false
 }
 
-// startPhases maps compose's container status words to what the checklist
-// shows next to the container. Words outside this set are compose internals
-// the operator has no use for.
 var startPhases = map[string]string{
 	"Creating":   "creating",
 	"Created":    "created",
@@ -470,13 +438,9 @@ type healthWatch struct {
 	// before maps each service to the container that was serving it when the
 	// phase began. `docker ps` cannot see an intent, only containers, so this
 	// is what tells a container still awaiting its turn from its replacement.
-	before map[string]string
-	// recreate records that this run replaces every container, which is what
-	// makes a service still on its original container unfinished rather than
-	// already up.
+	before   map[string]string
 	recreate bool
-	// project is the compose project name, stripped off container names.
-	project string
+	project  string
 }
 
 // watchRows renders `docker ps` output ("<name>\t<id>\t<status>" per line) as
@@ -496,8 +460,6 @@ func watchRows(psOutput string, w healthWatch) (rows []ui.ServiceRow, ready int)
 		name, id, status := shortContainerName(parts[0], w.project), parts[1], parts[2]
 		seen[name] = true
 		if w.recreate && w.before[name] == id {
-			// Still the old container: up and serving, but this run is not
-			// done with it.
 			rows = append(rows, ui.ServiceRow{Name: name, Detail: "pending"})
 			continue
 		}
@@ -507,8 +469,6 @@ func watchRows(psOutput string, w healthWatch) (rows []ui.ServiceRow, ready int)
 		}
 		rows = append(rows, ui.ServiceRow{Name: name, Detail: healthDetail(status), Ready: done})
 	}
-	// A service whose container is gone is between its two containers: compose
-	// stopped the old one and hasn't finished starting the new one.
 	for name := range w.before {
 		if !seen[name] {
 			rows = append(rows, ui.ServiceRow{Name: name, Detail: "restarting"})
@@ -518,8 +478,6 @@ func watchRows(psOutput string, w healthWatch) (rows []ui.ServiceRow, ready int)
 	return rows, ready
 }
 
-// healthy reports whether a `docker ps` status says the container is up for
-// good: passing its health check, or having none to pass.
 func healthy(status string) bool {
 	return strings.Contains(status, "(healthy)") ||
 		(strings.HasPrefix(status, "Up") && !strings.Contains(status, "health"))
@@ -646,8 +604,6 @@ func firstWord(s string) string {
 	return s
 }
 
-// isLayerID reports whether s looks like docker's truncated layer id rather
-// than a compose service name.
 func isLayerID(s string) bool {
 	if len(s) < 8 {
 		return false
@@ -660,8 +616,6 @@ func isLayerID(s string) bool {
 	return true
 }
 
-// humanBytes renders download sizes the way docker does: decimal units, with
-// enough precision to see the number move.
 func humanBytes(n int64) string {
 	const k = 1000
 	switch {
@@ -686,7 +640,6 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	for {
 		line, err := w.buf.ReadString('\n')
 		if err != nil {
-			// Partial line: put it back and wait for the rest.
 			w.buf.WriteString(line)
 			return len(p), nil
 		}

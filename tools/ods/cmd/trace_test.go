@@ -12,9 +12,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// kubeGHDownloadScript fakes gh: --version succeeds, `run list` prints runs,
-// and `run download <id> --dir <dir> ...` creates a trace.zip for each
-// "<artifact>/<test>" entry.
 func kubeGHDownloadScript(runs string, traces ...string) string {
 	var download strings.Builder
 	for _, tr := range traces {
@@ -27,7 +24,6 @@ esac
 `
 }
 
-// kubeTraceDir creates a trace.zip at each relative directory under root.
 func kubeTraceDir(t *testing.T, root string, dirs ...string) {
 	t.Helper()
 	for _, d := range dirs {

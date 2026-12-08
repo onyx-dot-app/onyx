@@ -42,7 +42,6 @@ COMMON_TASKS = "Common tasks"
 
 # A component has exactly one of these as its first section.
 FIRST_SECTIONS = ("User experience", "Callers")
-# (name, rank, required). Sections of equal rank are alternatives.
 SECTIONS = (
     ("User experience", 0, False),
     ("Callers", 0, False),
@@ -59,7 +58,6 @@ SECTION_RANK = {name: rank for name, rank, _ in SECTIONS}
 _FIX_COMMAND = "python3 .agents/feature-map/check_feature_map.py --fix"
 SUMMARY_SENTENCES = 2
 
-# A path is a repo-root path or sits under exactly one of these prefixes.
 PATH_ROOTS = (
     "",
     "backend/onyx/",
@@ -72,7 +70,6 @@ PATH_ROOTS = (
     "desktop/src/",
 )
 
-# History belongs in git. A document states what is true at its verified commit.
 PR_NUMBER = re.compile(r"(?<![\w/])#\d{4,}\b")
 # Contract numbers change when a list is edited. Cite the key instead.
 CONTRACT_BY_NUMBER = re.compile(
@@ -88,7 +85,6 @@ VERIFIED_LINE = re.compile(
 )
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 FENCE_MARKER = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-# `[[slug]]`, `[[slug#key]]` or `[[#key]]`.
 WIKI_LINK = re.compile(r"\[\[([a-z][a-z0-9-]*)?(?:#([^\]\s]*))?\]\]")
 ANY_LINK = re.compile(r"\[\[[^\]\n]*\]\]")
 SLUG = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
@@ -108,7 +104,6 @@ COMPONENT_LINK = re.compile(
 INDEX_ROW = re.compile(
     r"^\|\s*\[[^\]]+\]\(components/(?:[a-z0-9-]+/)?([a-z0-9-]+)\.md\)\s*\|(.*)\|\s*$"
 )
-# A Next.js dynamic route segment: `[id]`, `[...path]` or `[[...path]]`.
 DYNAMIC_SEGMENT = re.compile(r"\[\[\.\.\.[\w-]+\]\]|\[(?:\.\.\.)?[\w-]+\]")
 DYNAMIC_FILE = re.compile(rf"(?:{DYNAMIC_SEGMENT.pattern})(?:\.\w+)*")
 PATH_SUFFIX = re.compile(
@@ -269,7 +264,6 @@ def looks_like_path(token: str, repo: Repo) -> str | None:
         path = path[:-1]
     if path.startswith(("http", "/")):
         return None
-    # A bare extension such as `.py` names a file type, not a file.
     if "/" not in path and "." not in path.lstrip(".") and path != "Dockerfile":
         return None
     if candidates(path, repo):
@@ -534,7 +528,6 @@ _ITEM_FORMAT = {
     CONTRACTS: "``N. `kebab-case-key` **Rule.**``",
     RECIPES: "``- `kebab-case-key` **Task.**``",
 }
-# Lines that start an item of the wrong form, at column 0.
 _STRAY_ITEM = {
     CONTRACTS: re.compile(r"^[-*] "),
     RECIPES: re.compile(r"^(\*\*|\d+\. )"),

@@ -19,7 +19,6 @@ func TestIsLoopbackHost(t *testing.T) {
 	}
 }
 
-// postgresEnvKeys lists every variable NewConfigFromEnvironment reads.
 var postgresEnvKeys = []string{
 	"POSTGRES_USER",
 	"POSTGRES_PASSWORD",

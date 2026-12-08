@@ -181,7 +181,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				t.Errorf("Query = %q, want %q", req.Query, tt.query)
 			}
 
-			// Sources
 			if tt.wantSources == nil {
 				if req.Sources != nil {
 					t.Errorf("Sources = %v, want nil", req.Sources)
@@ -218,7 +217,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				}
 			}
 
-			// PersonaID
 			if tt.wantPersonaID == nil {
 				if req.PersonaID != nil {
 					t.Errorf("PersonaID = %d, want nil", *req.PersonaID)
@@ -236,7 +234,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				t.Errorf("DocumentSets = %v, want %v", req.DocumentSets, tt.wantDocumentSets)
 			}
 
-			// SkipQueryExpansion
 			if req.SkipQueryExpansion != tt.wantSkipQueryExpansion {
 				t.Errorf("SkipQueryExpansion = %v, want %v", req.SkipQueryExpansion, tt.wantSkipQueryExpansion)
 			}
@@ -259,10 +256,6 @@ func TestToSearchOutput(t *testing.T) {
 				UpdatedAt:  strPtr("2026-01-15T09:00:00Z"),
 			},
 			{
-				// Defensive case: the API contract guarantees every result is
-				// LLM-selected, but we still verify the projection handles
-				// nullable fields (CitationID, Link, UpdatedAt) cleanly when
-				// they happen to be nil.
 				CitationID: nil,
 				Title:      "Stale draft",
 				Content:    "Blurb for doc B",
@@ -279,7 +272,6 @@ func TestToSearchOutput(t *testing.T) {
 		t.Fatalf("Results length = %d, want 2", len(out.Results))
 	}
 
-	// Fully-populated result: every field should round-trip.
 	selected := out.Results[0]
 	if selected.Title != "Onboarding guide" {
 		t.Errorf("Results[0].Title = %q, want %q", selected.Title, "Onboarding guide")
@@ -316,7 +308,6 @@ func TestToSearchOutput(t *testing.T) {
 	}
 }
 
-// makeSearchResults builds n results with roughly equal-size content chunks.
 func makeSearchResults(n int, contentSize int) []searchOutputResult {
 	results := make([]searchOutputResult, 0, n)
 	for i := 0; i < n; i++ {
@@ -421,7 +412,6 @@ func TestWriteSearchJSON_OverLimitIsValidJSON(t *testing.T) {
 		t.Error("full response file does not match the full payload")
 	}
 
-	// Human note goes to stderr, not stdout.
 	if !strings.Contains(errOut.String(), "response truncated") {
 		t.Errorf("stderr should mention truncation, got %q", errOut.String())
 	}
@@ -472,7 +462,6 @@ func renderTruncated(
 }
 
 func TestTruncateSearchOutput_SingleOversizedResult(t *testing.T) {
-	// Multibyte runes verify the trim lands on a rune boundary.
 	content := strings.Repeat("héllo→wörld ", 500)
 	output := searchOutput{Results: []searchOutputResult{{
 		Title:      "Big doc",
@@ -633,7 +622,6 @@ func TestWriteMultiSearchJSON_OverLimitTruncatesPerQuery(t *testing.T) {
 		t.Fatalf("Searches length = %d, want all 4 entries", len(parsed.Searches))
 	}
 
-	// Both oversized entries are reduced and carry truncation metadata.
 	big, big2 := parsed.Searches[0], parsed.Searches[1]
 	tr := big.Truncation
 	if tr == nil || big2.Truncation == nil {

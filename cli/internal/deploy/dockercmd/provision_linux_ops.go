@@ -133,7 +133,6 @@ func distroID() string {
 	return ""
 }
 
-// downloadTo streams url into f and closes it.
 func downloadTo(ctx context.Context, url string, f *os.File) error {
 	defer func() { _ = f.Close() }()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

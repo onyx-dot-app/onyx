@@ -36,7 +36,6 @@ func TestRunDBDump_copiesTheDumpOutOfTheContainer(t *testing.T) {
 			t.Setenv("POSTGRES_DB", "onyx")
 			container, calls := dbFakeDocker(t, binDir, `if [ "$1" = cp ]; then printf 'dump-bytes' > "$3"; fi`)
 			logs := dbCaptureLog(t)
-			// The output directory does not exist yet.
 			output := filepath.Join(t.TempDir(), "nested", "backup.out")
 			opts := c.opts
 			opts.Output = output

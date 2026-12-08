@@ -28,7 +28,6 @@ class TurnProfile:
     reasoning_words: int
     first_output_s: float
     final_duration_s: float
-    # Duration of a model call that returns tool calls.
     tool_step_s: float = 1.5
     # Code profile only: the programs that the turn runs, in order.
     programs: tuple[Program, ...] = ()

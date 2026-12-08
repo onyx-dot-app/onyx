@@ -34,12 +34,9 @@ import (
 // savesScratchGiB holds a 1 GiB session twice (the restore staging copy).
 const savesScratchGiB = 8
 
-// startSavesAgent runs the agent binary in a container with the mTLS
-// listener and the host CA bundle (the agent image has ca-certificates).
 func startSavesAgent(t *testing.T, e env, name, certDir string, certs *testcerts.Set) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
-	// The host CA bundle: AL2023, else Debian and Ubuntu.
 	ca := os.Getenv("KVM_CA_BUNDLE")
 	if ca == "" {
 		ca = "/etc/pki/tls/certs/ca-bundle.crt"
@@ -117,8 +114,6 @@ type savesEnv struct {
 	vms    []*savesVM
 }
 
-// newVM creates a VM from the template and runs CloseConnections and Init:
-// the api_server bring-up. It returns the times of each step.
 func (s *savesEnv) newVM(ctx context.Context, sessions ...string) (*savesVM, [3]time.Duration) {
 	s.t.Helper()
 	var d [3]time.Duration
@@ -179,9 +174,6 @@ func (s *savesEnv) restore(ctx context.Context, v *savesVM, session, key string,
 		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: size, Sha256: sha})
 }
 
-// manifestScript prints one hash over every file path, mode and content of
-// the session's capture roots, and the file count.
-// It leaves out what a capture leaves out (node_modules, .venv, .next).
 const manifestScript = `cd /home/onyx/workspaces/%s && P='( -name node_modules -o -name .venv -o -name .next ) -prune -o' && \
   find attachments $P -type f -printf '%%m %%p\n' | LC_ALL=C sort > /tmp/m.list && \
   (cat /tmp/m.list; find attachments $P -type f -print0 | LC_ALL=C sort -z | xargs -0 cat) | sha256sum | cut -c1-16; wc -l < /tmp/m.list`
@@ -196,9 +188,6 @@ t 'mkdir -p /mnt/scratch/x && zstd -d -q -c /mnt/scratch/a.zst | tar x -C /mnt/s
 t 'dd if=/dev/zero of=/mnt/scratch/dd bs=1M count=1024 conv=fdatasync status=none' dd_1gib_fdatasync
 rm -rf /mnt/scratch/a.zst /mnt/scratch/x /mnt/scratch/dd`
 
-// genFiles makes a 1 GiB session of user files (no dependencies): text
-// documents, CSV, images (random, incompressible), small source files and
-// attachments.
 const genFiles = `import os, base64, sys
 s = "/home/onyx/workspaces/" + sys.argv[1]
 def w(p, b):
@@ -217,8 +206,6 @@ for i in range(30):   # 30 MiB of attachments
 print("GEN_DONE")
 `
 
-// genT2 makes the T2 session: 1 GiB, mostly dependencies (node_modules,
-// .venv, .next) that a capture leaves out, plus ~90 MiB of user files.
 const genT2 = `import os, base64, sys
 s = "/home/onyx/workspaces/" + sys.argv[1]
 def w(p, b):

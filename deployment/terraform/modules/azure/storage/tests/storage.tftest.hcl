@@ -2,7 +2,6 @@
 # subscription or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {
-  # Key Vault access policies validate these as UUIDs.
   override_data {
     target = data.azurerm_client_config.current
     values = {

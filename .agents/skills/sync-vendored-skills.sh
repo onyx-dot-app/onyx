@@ -16,7 +16,6 @@
 
 set -euo pipefail
 
-# One entry per vendored skills repo: "<dir under .agents/skills> <url> <ref>".
 UPSTREAMS=(
   "greptile https://github.com/greptileai/skills.git main"
 )
@@ -25,7 +24,6 @@ SKILLS_DIR=".agents/skills"
 
 cd "$(git rev-parse --show-toplevel)"
 
-# Refuse to mix the sync commit with local changes.
 if ! git diff-index --quiet HEAD --; then
   echo "error: working tree has modifications; commit or stash them first" >&2
   exit 1
@@ -71,8 +69,6 @@ for link in "${SKILLS_DIR}"/*; do
   fi
 done
 
-# Add symlinks for vendored skills that lack one. Skills live either at the
-# repo root (<dir>/<name>/SKILL.md) or under skills/ (<dir>/skills/<name>/).
 for entry in "${UPSTREAMS[@]}"; do
   read -r dir _ <<<"${entry}"
   for skill in "${SKILLS_DIR}/${dir}"/*/ "${SKILLS_DIR}/${dir}"/skills/*/; do

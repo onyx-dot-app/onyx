@@ -23,7 +23,6 @@ class LongConversationUser(OnyxChatUser):
 
     scenario_prefix: str = "longconv"
     mock_model: str | None = os.environ.get("ONYX_LONGCONV_MODEL")
-    # Turns per session, at least 2 (a single turn defeats this scenario).
     max_session_turns: int = max(
         2, env_int("ONYX_LONGCONV_TURNS", env_int("ONYX_SESSION_TURNS", 20))
     )

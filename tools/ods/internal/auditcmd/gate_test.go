@@ -48,7 +48,6 @@ func scannedImages(scanned []audit.ImageOptions) string {
 	return strings.Join(images, ",")
 }
 
-// scanOf returns the options the gate scanned image with.
 func scanOf(t *testing.T, scanned []audit.ImageOptions, image string) audit.ImageOptions {
 	t.Helper()
 	for _, opts := range scanned {

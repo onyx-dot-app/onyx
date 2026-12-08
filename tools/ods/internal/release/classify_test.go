@@ -33,7 +33,6 @@ import (
 )
 
 func TestClassify_routesTagsToBuilds(t *testing.T) {
-	// Precondition: a repo whose highest stable tag is v4.10.1.
 	_, work := gittest.InitOriginAndWork(t)
 	sha := gittest.Commit(t, work, "a.txt")
 	for _, tag := range []string{"v4.9.0", "v4.10.0", "v4.10.1"} {
@@ -41,7 +40,6 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 	}
 	t.Chdir(work)
 
-	// Under test and postcondition.
 	cases := []struct {
 		name  string
 		ref   string
@@ -180,17 +178,14 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 }
 
 func TestClassification_gitHubOutputRendersEveryKey(t *testing.T) {
-	// Precondition: a classification with a mix of set and unset flags.
 	c := Classification{
 		BuildWeb: true, BuildBackend: true, BuildModelServer: true,
 		IsStable: true, IsLatest: true,
 		SanitizedTag: "v4.10.1", ShortSHA: "abcdef1",
 	}
 
-	// Under test.
 	got := c.GitHubOutput()
 
-	// Postcondition: the exact lines deployment.yml appends to $GITHUB_OUTPUT.
 	want := strings.Join([]string{
 		"build-desktop=false",
 		"build-web=true",
@@ -215,11 +210,9 @@ func TestClassification_gitHubOutputRendersEveryKey(t *testing.T) {
 }
 
 func TestClassify_shortSHAHandlesAShortInput(t *testing.T) {
-	// Precondition: a SHA shorter than the 7 characters image tags use.
 	_, work := gittest.InitOriginAndWork(t)
 	t.Chdir(work)
 
-	// Under test.
 	got, err := Classify("my-branch", "abc", "push")
 
 	// Postcondition: truncation must not panic on a short input.

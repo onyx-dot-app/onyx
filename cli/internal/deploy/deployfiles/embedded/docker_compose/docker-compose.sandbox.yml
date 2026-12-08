@@ -130,7 +130,6 @@ services:
     entrypoint: ["/bin/true"]
 
 networks:
-  # Pre-created by the installer.
   onyx_craft_sandbox:
     name: onyx_craft_sandbox
     external: true

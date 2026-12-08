@@ -52,7 +52,6 @@ func TestSettingsApplySendsOnlyConfiguredNewSettings(t *testing.T) {
 		!state.EmbeddingRateLimitRequests.Equal(types.Int64Value(10)) {
 		t.Errorf("managed settings not refreshed: %+v", state)
 	}
-	// Unmanaged settings stay null even though the server returns them.
 	if !state.HideProviderGrouping.IsNull() || !state.LLMGatewayEnabled.IsNull() ||
 		!state.EmbeddingRateLimitPeriodSeconds.IsNull() {
 		t.Errorf("unmanaged settings must stay null: %+v", state)

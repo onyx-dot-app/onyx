@@ -180,8 +180,6 @@ class OnyxChatUser(HttpUser):
             if self._parent_message_id is not None:
                 payload["parent_message_id"] = self._parent_message_id
         else:
-            # Omitting chat_session_id auto-creates a session with the
-            # default persona (SendMessageRequest validator).
             payload["chat_session_info"] = {
                 "description": f"loadtest-{uuid.uuid4().hex[:8]}",
             }

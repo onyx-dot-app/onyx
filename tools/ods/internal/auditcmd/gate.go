@@ -35,13 +35,11 @@ var gateScans = []gateScan{
 	{component: "sandbox", sbom: "/opt/chrome/browser.cdx.json", updatePolicy: true},
 }
 
-// The scans behind the gate, swapped for canned results in tests.
 var (
 	runDeps  = audit.Run
 	runImage = audit.RunImage
 )
 
-// newAuditGateCommand creates the `ods audit gate` subcommand.
 func newAuditGateCommand() *cobra.Command {
 	opts := &AuditGateOptions{}
 	cmd := &cobra.Command{

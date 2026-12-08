@@ -113,8 +113,7 @@ func InstallEgressCA(p CAPaths, caPEM []byte) error {
 }
 
 var (
-	caMu sync.Mutex
-	// caBroken is set when a failed install could not be undone.
+	caMu     sync.Mutex
 	caBroken error
 )
 
@@ -150,8 +149,6 @@ func containsDER(list [][]byte, der []byte) bool {
 // writeFile is writeFileAtomic; tests replace it to fail a write.
 var writeFile = writeFileAtomic
 
-// writeFileAtomic writes a new file next to path and renames it over path.
-// A link at path is replaced, not followed.
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {

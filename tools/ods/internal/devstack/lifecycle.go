@@ -105,7 +105,6 @@ func (s *Stack) run(ctx context.Context, p Provider, opts Options, infra bool) (
 	return s.runLocked(ctx, p, opts, infra, false)
 }
 
-// runLocked is run with the lifecycle lock already held.
 func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, restart bool) (*Status, error) {
 	st, err := s.ReadState()
 	if err != nil {
@@ -449,9 +448,6 @@ func (e Env) With(layers ...[]string) []string {
 	return MergeEnv(env, e.Overrides)
 }
 
-// serviceEnv builds the environment every service inherits, and returns the
-// entries of .vscode/.env separately. The infrastructure port variables are
-// also written to .vscode/.env for commands run by hand.
 func (s *Stack) serviceEnv(p Provider, ports map[string]int, opts Options) (Env, []string, error) {
 	values := p.InfraEnv(ports)
 	envPath := filepath.Join(s.Root, ".vscode", ".env")
@@ -818,7 +814,6 @@ func URLs(ports map[string]int) map[string]string {
 	return urls
 }
 
-// logTailLines is how many log lines a failing service reports.
 const logTailLines = 30
 
 const maxLogTailBytes = 64 * 1024
@@ -841,7 +836,6 @@ func readLogTail(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, maxLogTailBytes))
 }
 
-// logTail returns the last n lines of a log file, or "" when unreadable.
 func logTail(path string, n int) string {
 	if path == "" || n <= 0 {
 		return ""

@@ -231,7 +231,6 @@ jobs:
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
-  # Converts the craft-runtime image that the publish job pushed.
   publish-craft-fc-rootfs:
     needs: [determine-builds, publish]
     if: needs.determine-builds.outputs.publish-craft-fc == 'true'

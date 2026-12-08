@@ -53,9 +53,6 @@ func kubeFakeTools(t *testing.T, scripts map[string]string) func() [][]string {
 	}
 }
 
-// kubeGitScript is a fake git that reports root as the repository top level
-// and branch as the current branch. The values reach the script through the
-// environment.
 func kubeGitScript(t *testing.T, root, branch string) string {
 	t.Setenv("ODS_TEST_GIT_ROOT", root)
 	t.Setenv("ODS_TEST_GIT_BRANCH", branch)
@@ -84,7 +81,6 @@ func kubeAssertCalls(t *testing.T, got, want [][]string) {
 	}
 }
 
-// kubeExecute runs cmd with args and returns what it wrote to stdout.
 func kubeExecute(t *testing.T, cmd *cobra.Command, args ...string) string {
 	t.Helper()
 	var out bytes.Buffer
@@ -96,7 +92,6 @@ func kubeExecute(t *testing.T, cmd *cobra.Command, args ...string) string {
 	return out.String()
 }
 
-// kubeCaptureLogs records logrus entries for the rest of the test.
 func kubeCaptureLogs(t *testing.T) *logtest.Hook {
 	t.Helper()
 	logger := log.StandardLogger()

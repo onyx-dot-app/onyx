@@ -66,8 +66,6 @@ func validateAPIKey(serverURL string, apiKey string) error {
 	return nil
 }
 
-// --- serve command ---
-
 func newServeCmd() *cobra.Command {
 	var (
 		host              string
@@ -141,7 +139,6 @@ environment variable (the --host-key flag takes precedence).`,
 				}
 
 				if apiKey != "" {
-					// Env key is valid — go straight to the TUI.
 					cfg := config.OnyxCliConfig{
 						ServerURL:      serverCfg.ServerURL,
 						APIKey:         apiKey,
@@ -150,8 +147,6 @@ environment variable (the --host-key flag takes precedence).`,
 					return tui.NewModel(cfg, api.NewClient(cfg)), nil
 				}
 
-				// No valid env key — show auth prompt, then transition
-				// to the TUI within the same bubbletea program.
 				return tui.NewServeModel(serverCfg, envErr, validateAPIKey), nil
 			}
 

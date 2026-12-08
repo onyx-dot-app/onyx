@@ -46,7 +46,6 @@ func TestSaveAndLoad_roundTrip(t *testing.T) {
 		DeployWiki: DeployCommandConfig{TargetWorkflow: "deploy-wiki.yml"},
 	}
 
-	// Save creates the config directory, which the temporary home lacks.
 	if err := Save(original); err != nil {
 		t.Fatalf("Save failed: %v", err)
 	}

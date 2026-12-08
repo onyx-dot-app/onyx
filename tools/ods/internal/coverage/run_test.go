@@ -44,7 +44,6 @@ func TestModulePath_noModuleDeclaration(t *testing.T) {
 	}
 }
 
-// fakeGo puts a go on PATH that runs script.
 func fakeGo(t *testing.T, script string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

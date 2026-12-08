@@ -106,9 +106,6 @@ func Binary(t testing.TB) string {
 	return p
 }
 
-// serviceMain is the fake service. It listens on ONYX_BROWSER_SOCKET and
-// answers each call with {"ok":true,"result":{...}}: the call's method,
-// its CDP URL, sessions root and pid.
 func serviceMain() {
 	if os.Getenv(EnvServiceMode) == ServiceFail {
 		fmt.Fprintln(os.Stderr, "service boom")
@@ -140,7 +137,6 @@ func serviceMain() {
 	}
 }
 
-// kindJSON is the kind byte of a JSON frame of the service framing.
 const kindJSON = 1
 
 const maxFrame = 16 << 20

@@ -17,7 +17,6 @@ const (
 	GuardOwnerKey        = "onyx.app/craft-fc-scale-down-guard"
 )
 
-// errVMStarted stops a removal when a VM started during the check.
 var errVMStarted = errors.New("a VM started")
 
 // NodeAnnotator reads and annotates the agent's own Node.

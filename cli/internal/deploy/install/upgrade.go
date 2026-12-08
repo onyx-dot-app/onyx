@@ -63,7 +63,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		pinnedTag = validated
 	}
 
-	// Upgrades share the install wizard (dry runs stay line-oriented).
 	if in.fancy() && !in.opts.DryRun {
 		in.wiz = ui.StartWizard(in.deps.IOS.Out, "Onyx Upgrade", in.deps.CLIVersion, in.cancel)
 		defer in.wiz.Abort()

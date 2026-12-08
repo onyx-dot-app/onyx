@@ -22,10 +22,7 @@ type AuditIgnoreOptions struct {
 // editUI holds the interactive parts of the allowlist editor. Commands pass
 // terminalEditUI; tests pass fakes because the real editor needs a terminal.
 type editUI struct {
-	// edit opens the row editor and reports the edited rows and whether the
-	// user saved.
-	edit func(title string, cols []tui.Column, rows []map[string]string) ([]map[string]string, bool, error)
-	// confirm asks a yes/no question and reports the answer.
+	edit    func(title string, cols []tui.Column, rows []map[string]string) ([]map[string]string, bool, error)
 	confirm func(prompt string) bool
 }
 
@@ -61,8 +58,6 @@ on disk instead.`,
 	return cmd
 }
 
-// newAuditIgnoreEditCommand creates the `ods audit ignore edit` subcommand. It
-// shares the parent's --ignore-url via the passed options.
 func newAuditIgnoreEditCommand(opts *AuditIgnoreOptions, ui editUI) *cobra.Command {
 	return &cobra.Command{
 		Use:   "edit",
@@ -145,8 +140,6 @@ func runAuditEdit(url string, out io.Writer, ui editUI) error {
 	return nil
 }
 
-// ignoreColumns is the table/form schema for an IgnoreEntry. defaultAddedBy
-// prefills the "Added By" field of newly added entries.
 func ignoreColumns(defaultAddedBy string) []tui.Column {
 	return []tui.Column{
 		{Key: "id", Title: "ID", Required: true},
@@ -218,7 +211,6 @@ func formatEntry(e audit.IgnoreEntry) string {
 	return strings.Join(parts, "  ")
 }
 
-// gitUserEmail returns the configured git user email, or "" if unavailable.
 func gitUserEmail() string {
 	out, err := exec.Command("git", "config", "user.email").Output()
 	if err != nil {

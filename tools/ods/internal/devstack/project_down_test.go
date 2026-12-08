@@ -36,7 +36,6 @@ func discoverWithVolumes(containers []docker.ComposeContainer, volumes map[strin
 	}
 }
 
-// isolatedLinkedStack starts an isolated stack in a linked worktree.
 func isolatedLinkedStack(t *testing.T, project string) (*Stack, ServiceRecord) {
 	t.Helper()
 	a, b := sharedPair(t)

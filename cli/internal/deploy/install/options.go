@@ -74,7 +74,6 @@ func NewDeps(ios *iostreams.IOStreams, cliVersion string) Deps {
 	}
 }
 
-// installer bundles the state threaded through one verb invocation.
 type installer struct {
 	deps    Deps
 	opts    Options
@@ -82,14 +81,10 @@ type installer struct {
 	docker  *dockercmd.Docker
 	compose *dockercmd.Compose
 
-	// Resolved during the run.
-	root    paths.InstallRoot
-	project string     // compose project name every docker/compose call uses
-	wiz     *ui.Wizard // live wizard when the fancy renderer drives the run
-	cancel  func()     // cancels in-flight work when the wizard is quit
-	// observedPort is the host port the deployment published when the run
-	// started (0 if it wasn't running). It recovers the port of installs
-	// that predate recording HOST_PORT in .env.
+	root         paths.InstallRoot
+	project      string     // compose project name every docker/compose call uses
+	wiz          *ui.Wizard // live wizard when the fancy renderer drives the run
+	cancel       func()     // cancels in-flight work when the wizard is quit
 	observedPort int
 
 	paint    ui.Painter
@@ -207,7 +202,6 @@ func (in *installer) resolveProjectFromDisk() {
 	in.resolveProject(manifest)
 }
 
-// modeName names the resolved deployment mode the way the manifest records it.
 func (in *installer) modeName() string {
 	switch {
 	case in.prod:
@@ -242,9 +236,6 @@ func (in *installer) plainf(format string, args ...any) {
 	fmt.Fprintf(in.deps.IOS.Out, format+"\n", args...)
 }
 
-// cmdf prints a command on a line of its own, in the accent the summary card
-// marks the URL with. These lines exist to be typed: what introduced them is
-// prose, and the eye should be able to find the part that isn't.
 func (in *installer) cmdf(format string, args ...any) {
 	in.plainf("  %s", ui.Accent(fmt.Sprintf(format, args...)))
 }
@@ -286,7 +277,6 @@ func (in *installer) selectOne(title string, options []ui.Option, defaultIdx int
 	return defaultIdx, nil
 }
 
-// askString asks a free-form value with a prefilled default.
 func (in *installer) askString(title, defaultVal string) (string, error) {
 	if in.prompt.AssumeDefaults {
 		return defaultVal, nil
@@ -297,7 +287,6 @@ func (in *installer) askString(title, defaultVal string) (string, error) {
 	return in.prompt.Ask(fmt.Sprintf("%s [default: %s]: ", title, defaultVal), defaultVal)
 }
 
-// confirmYN asks a yes/no question (select when fancy).
 func (in *installer) confirmYN(question string, defaultYes bool) (bool, error) {
 	if in.prompt.AssumeDefaults {
 		return defaultYes, nil
@@ -317,8 +306,6 @@ func (in *installer) confirmYN(question string, defaultYes bool) (bool, error) {
 	return in.prompt.Confirm(question+hint, defaultYes)
 }
 
-// phase prints a plain phase header (the wizard's rail replaces it when the
-// fancy renderer is active).
 func (in *installer) phase(title string) {
 	if in.wiz != nil {
 		return
@@ -326,8 +313,6 @@ func (in *installer) phase(title string) {
 	fmt.Fprintf(in.deps.IOS.Out, "\n— %s —\n", title)
 }
 
-// suspend hands the terminal back to fn when the wizard is live (sudo
-// password prompts, provisioning output).
 func (in *installer) suspend(fn func() error) error {
 	if in.wiz != nil {
 		return in.wiz.Suspend(fn)

@@ -209,8 +209,6 @@ func stringMapFromModel(ctx context.Context, value types.Map, diags *diag.Diagno
 	return values
 }
 
-// applyRemoteIntegration copies the fields Onyx returns into the model. The
-// OpenAPI document and the credentials stay as configured.
 func applyRemoteIntegration(ctx context.Context, model *integrationResourceModel, remote *client.Integration, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 	model.Name = types.StringValue(remote.Name)

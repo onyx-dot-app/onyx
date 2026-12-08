@@ -20,19 +20,13 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/testutil"
 )
 
-// approvalRun is what the fake server saw during one ask run.
 type approvalRun struct {
-	// decisions receives "id:decision" for each decision.
 	decisions chan string
-	// stops receives the stream_id of each Stop.
-	stops chan string
-	// sent closes when the server finished the stream of the message. ask
-	// can still be reading it.
-	sent chan struct{}
+	stops     chan string
+	sent      chan struct{}
 	// statusRead closes at ask's first status read. A prompt reads the
 	// status only after ask received the whole stream, with its stop.
-	statusRead chan struct{}
-	// decideElsewhere decides a request as another client does.
+	statusRead      chan struct{}
 	decideElsewhere func(id, outcome string)
 }
 
@@ -49,9 +43,7 @@ func within[T any](t *testing.T, ch <-chan T) T {
 	}
 }
 
-// approvalServerOptions changes how the fake server answers.
 type approvalServerOptions struct {
-	// The decision endpoint's status.
 	decisionStatus int
 	// The tool is disabled by a policy, so an approval rejects it.
 	disabled bool
@@ -60,9 +52,7 @@ type approvalServerOptions struct {
 	// A foreground child also asks, as c1, before the search starts. The
 	// continuation replays c1's outcome, since the child does not wait.
 	childRequest bool
-	// The server has no buffer for the continuation, and the saved session
-	// shows the finished answer.
-	unbuffered bool
+	unbuffered   bool
 	// The continuation fails after its replay, before the run starts.
 	resumeFails bool
 	// The continuation writes more text, then asks again, as a9. The
@@ -107,7 +97,6 @@ func newApprovalServer(t *testing.T, opts approvalServerOptions) *approvalRun {
 		all = append([]map[string]any{child}, requests...)
 	}
 	var mu sync.Mutex
-	// The outcome of each decided request, by approval id.
 	outcomes := map[string]string{}
 	continuing := false
 	run.decideElsewhere = func(id, outcome string) {
@@ -314,7 +303,6 @@ func pipedIOS() (*iostreams.IOStreams, *bytes.Buffer, *bytes.Buffer) {
 	return &iostreams.IOStreams{In: &bytes.Buffer{}, Out: out, ErrOut: errOut, IsStdinTTY: true}, out, errOut
 }
 
-// noDecision fails when the server got a decision.
 func noDecision(t *testing.T, run *approvalRun) {
 	t.Helper()
 	select {
@@ -324,7 +312,6 @@ func noDecision(t *testing.T, run *approvalRun) {
 	}
 }
 
-// noStop fails when the server got a Stop.
 func noStop(t *testing.T, run *approvalRun) {
 	t.Helper()
 	select {
@@ -414,7 +401,6 @@ func TestAsk_ApproveFlagAnswersAndFollowsTheContinuation(t *testing.T) {
 			if got := within(t, run.decisions); got != tt.decision {
 				t.Errorf("decision = %q, want %q", got, tt.decision)
 			}
-			// The continuation replays the response, which shows once.
 			if out.String() != "Filing. done\n" {
 				t.Errorf("stdout = %q, want the answer once", out.String())
 			}
@@ -482,8 +468,6 @@ func TestAsk_SavedAnswerAfterAContinuationShowsOnlyItsRest(t *testing.T) {
 	if err := runApprovalAsk(t, ios, "--approve=once"); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	// The replay's text differs from the live text, and the saved session
-	// renders the response as the replay does.
 	if out.String() != "Filing. Done filed.\n" {
 		t.Errorf("stdout = %q, want each part of the answer once", out.String())
 	}
@@ -800,7 +784,6 @@ func TestAsk_RejectsUnknownApproveValue(t *testing.T) {
 	}
 }
 
-// syncBuffer is an output buffer that a test reads while ask writes to it.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -896,7 +879,6 @@ func requestEvent(id string) map[string]any {
 	return map[string]any{"approval_id": id, "tool_call_id": "call-" + id, "tool_name": "tool_" + id, "display_name": "Tool " + id}
 }
 
-// interactiveIOS is a terminal whose answers the test types.
 func interactiveIOS(t *testing.T) (*iostreams.IOStreams, *io.PipeWriter, *syncBuffer) {
 	t.Helper()
 	answers, typed := io.Pipe()
@@ -910,7 +892,6 @@ func TestAsk_LateAnswerDoesNotDecideTheNextRequest(t *testing.T) {
 	run := newParallelApprovalServer(t, func(send func(string, map[string]any), decisions <-chan string) {
 		send("tool_approval_request", requestEvent("a1"))
 		await(aShown)
-		// a1 ends while the user types its answer.
 		send("tool_approval_resolved", map[string]any{"approval_id": "a1", "outcome": "cancelled"})
 		send("tool_approval_request", requestEvent("a2"))
 		await(decisions)
@@ -1013,7 +994,6 @@ func TestAsk_NoDecisionForARequestResolvedWhileAnotherWaited(t *testing.T) {
 	run := newParallelApprovalServer(t, func(send func(string, map[string]any), decisions <-chan string) {
 		send("tool_approval_request", requestEvent("a1"))
 		await(aShown)
-		// Another client decides a2 while a1's prompt waits.
 		send("tool_approval_request", requestEvent("a2"))
 		send("tool_approval_resolved", map[string]any{"approval_id": "a2", "outcome": "approved"})
 		close(bQueued)

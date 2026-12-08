@@ -278,12 +278,10 @@ func TestStreamMarkdownRendersOnThrottle(t *testing.T) {
 	if !strings.Contains(plain, "bold text") {
 		t.Errorf("expected rendered to contain 'bold text', got %q", plain)
 	}
-	// Should not contain raw markdown asterisks
 	if strings.Contains(plain, "**") {
 		t.Errorf("expected markdown to be rendered (no **), got %q", plain)
 	}
 
-	// Second token within throttle window: should NOT re-render
 	v.lastRenderTime = time.Now() // simulate recent render
 	prevRendered := v.streamRendered
 	v.appendToken(" more")
@@ -312,7 +310,6 @@ func TestStreamMarkdownDisabledNoRender(t *testing.T) {
 		t.Error("expected no streamRendered when streamMarkdown is disabled")
 	}
 
-	// View should show raw markdown
 	view := v.view(10)
 	plain := stripANSI(view)
 	if !strings.Contains(plain, "**bold**") {
@@ -327,7 +324,6 @@ func TestStreamMarkdownViewUsesRendered(t *testing.T) {
 
 	view := v.view(10)
 	plain := stripANSI(view)
-	// Should show rendered content, not raw **formatted**
 	if strings.Contains(plain, "**") {
 		t.Errorf("expected rendered markdown in view (no **), got %q", plain)
 	}
@@ -344,7 +340,6 @@ func TestStreamMarkdownResetOnStart(t *testing.T) {
 	v.appendToken("first")
 	v.finishAgent()
 
-	// Start second stream - state should be clean
 	v.startAgent()
 	if v.streamRendered != "" {
 		t.Error("expected streamRendered cleared on startAgent")

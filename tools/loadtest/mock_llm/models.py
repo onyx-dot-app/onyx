@@ -11,10 +11,6 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-################################################
-# Request
-################################################
-
 
 class ToolCallFunction(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -35,7 +31,6 @@ class ChatMessage(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     role: str
-    # str for normal messages, list of content parts for multimodal
     content: str | list[Any] | None = None
     tool_calls: list[ToolCall] | None = None
     tool_call_id: str | None = None
@@ -80,7 +75,6 @@ class ChatCompletionRequest(BaseModel):
     stream: bool = False
     messages: list[ChatMessage] = []
     tools: list[ToolDefinition] | None = None
-    # "auto" | "none" | "required" | {"type": "function", "function": {...}}
     tool_choice: str | dict[str, Any] | None = None
     max_tokens: int | None = Field(default=None, ge=1)
     max_completion_tokens: int | None = Field(default=None, ge=1)
@@ -89,11 +83,6 @@ class ChatCompletionRequest(BaseModel):
     @property
     def effective_max_tokens(self) -> int | None:
         return self.max_tokens or self.max_completion_tokens
-
-
-################################################
-# Non-streaming response
-################################################
 
 
 class Usage(BaseModel):
@@ -122,11 +111,6 @@ class ChatCompletionResponse(BaseModel):
     model: str
     choices: list[Choice]
     usage: Usage
-
-
-################################################
-# Streaming chunks
-################################################
 
 
 class StreamToolCallFunction(BaseModel):

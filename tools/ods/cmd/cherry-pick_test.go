@@ -60,8 +60,6 @@ func gitrelSetupCherryPickRepo(t *testing.T) gitrelCherryPickRepo {
 	return gitrelCherryPickRepo{Origin: origin, Work: work, BaseSHA: base, FixSHA: fix}
 }
 
-// gitrelPushReleaseCommit adds a commit on top of parent and publishes it as
-// origin's release/v2.5, leaving the work clone on main.
 func gitrelPushReleaseCommit(t *testing.T, work, parent, filename, content, msg string) string {
 	t.Helper()
 	gittest.Git(t, work, "checkout", "--quiet", "-b", "gitrel-tmp", parent)
@@ -95,10 +93,8 @@ func TestCherryPick_opensPRForExplicitRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Under test: "2.5" gains its v prefix.
 	err := runCherryPick(NewCherryPickCommand(), []string{repo.FixSHA}, &CherryPickOptions{Releases: []string{"2.5"}})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -138,17 +134,14 @@ func TestCherryPick_autoDetectsReleaseForTwoCommits(t *testing.T) {
 	tidySHA := gitrelCommit(t, repo.Work, "tidy.txt", "tidy\n", "chore: tidy")
 	gittest.PublishMain(t, repo.Work)
 	calls := gitrelFakeGH(t, gitrelPRCreateArm)
-	// --assignee overrides the environment.
 	t.Setenv("CHERRY_PICK_ASSIGNEE", "ignored")
 
-	// Under test.
 	cmd := NewCherryPickCommand()
 	cmd.SetArgs([]string{repo.FixSHA, tidySHA, "--yes", "--assignee", "carol", "--assignee", "carol,dave"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	err := cmd.Execute()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -174,14 +167,11 @@ func TestCherryPick_autoDetectsReleaseForTwoCommits(t *testing.T) {
 }
 
 func TestCherryPick_dryRunKeepsEverythingLocal(t *testing.T) {
-	// Precondition.
 	repo := gitrelSetupCherryPickRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRCreateArm)
 
-	// Under test.
 	err := runCherryPick(NewCherryPickCommand(), []string{repo.FixSHA}, &CherryPickOptions{Releases: []string{"v2.5"}, DryRun: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -199,7 +189,6 @@ func TestCherryPick_dryRunKeepsEverythingLocal(t *testing.T) {
 }
 
 func TestCherryPick_rerunReusesHotfixBranch(t *testing.T) {
-	// Precondition: a dry run left the hotfix branch with the fix applied.
 	repo := gitrelSetupCherryPickRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRCreateArm)
 	opts := &CherryPickOptions{Releases: []string{"2.5"}, DryRun: true}
@@ -209,11 +198,9 @@ func TestCherryPick_rerunReusesHotfixBranch(t *testing.T) {
 	hotfix := "hotfix/" + repo.FixSHA[:8] + "-v2.5"
 	dryRunTip := gittest.Git(t, repo.Work, "rev-parse", hotfix)
 
-	// Under test.
 	opts.DryRun = false
 	err := runCherryPick(NewCherryPickCommand(), []string{repo.FixSHA}, opts)
 
-	// Postcondition: the branch is pushed as it was, not picked a second time.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -235,10 +222,8 @@ func TestCherryPick_rebasesUntouchedHotfixBranch(t *testing.T) {
 	gittest.Git(t, repo.Work, "branch", hotfix, repo.BaseSHA)
 	newTip := gitrelPushReleaseCommit(t, repo.Work, repo.BaseSHA, "r.txt", "release\n", "chore: release-only change")
 
-	// Under test.
 	err := runCherryPick(NewCherryPickCommand(), []string{repo.FixSHA}, &CherryPickOptions{Releases: []string{"2.5"}})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -258,10 +243,8 @@ func TestCherryPick_skipsEmptyCherryPick(t *testing.T) {
 	gitrelFakeGH(t, gitrelPRCreateArm)
 	releaseTip := gitrelPushReleaseCommit(t, repo.Work, repo.BaseSHA, "fix.txt", "fixed\n", "fix: backported by hand")
 
-	// Under test.
 	err := runCherryPick(NewCherryPickCommand(), []string{repo.FixSHA}, &CherryPickOptions{Releases: []string{"2.5"}})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -276,7 +259,6 @@ func TestCherryPick_skipsEmptyCherryPick(t *testing.T) {
 }
 
 func TestCherryPick_conflictThenContinueFinishes(t *testing.T) {
-	// Precondition: main and the release branch change a.txt differently.
 	repo := gitrelSetupCherryPickRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRCreateArm)
 	conflictSHA := gitrelCommit(t, repo.Work, "a.txt", "main\n", "fix: change a (#77)")
@@ -287,7 +269,6 @@ func TestCherryPick_conflictThenContinueFinishes(t *testing.T) {
 	// Under test: the first run stops at the conflict.
 	err := runCherryPick(NewCherryPickCommand(), []string{conflictSHA}, &CherryPickOptions{Releases: []string{"2.5"}})
 
-	// Postcondition: the user is left on the hotfix branch with state saved.
 	if err == nil || err.Error() != "Failed to cherry-pick to release v2.5: merge conflict during cherry-pick" {
 		t.Fatalf("expected a merge conflict error, got %v", err)
 	}
@@ -302,14 +283,12 @@ func TestCherryPick_conflictThenContinueFinishes(t *testing.T) {
 		t.Errorf("unexpected state: %+v", state)
 	}
 
-	// Under test: resolve, stage, and continue.
 	if err := os.WriteFile(filepath.Join(repo.Work, "a.txt"), []byte("resolved\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	gittest.Git(t, repo.Work, "add", "a.txt")
 	err = runCherryPickContinue()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error from --continue: %v", err)
 	}
@@ -375,7 +354,6 @@ func TestCherryPick_failuresRestoreBranchAndStash(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			repo := gitrelSetupCherryPickRepo(t)
 			gitrelFakeGH(t, c.ghArms)
 			if c.setup != nil {
@@ -385,11 +363,9 @@ func TestCherryPick_failuresRestoreBranchAndStash(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// Under test.
 			opts := c.opts
 			err := runCherryPick(NewCherryPickCommand(), c.args(repo), &opts)
 
-			// Postcondition.
 			if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) {
 				t.Fatalf("expected an error starting with %q, got %v", c.wantErr, err)
 			}
@@ -414,15 +390,12 @@ func TestCherryPick_noVerifySkipsPrePushHook(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			repo := gitrelSetupCherryPickRepo(t)
 			calls := gitrelFakeGH(t, gitrelPRCreateArm)
 			gitrelHooks(t, repo.Work, map[string]string{"pre-push": "#!/bin/sh\necho 'pre-push hook refused'\nexit 1\n"})
 
-			// Under test.
 			err := runCherryPick(NewCherryPickCommand(), []string{repo.FixSHA}, &CherryPickOptions{Releases: []string{"2.5"}, NoVerify: c.noVerify})
 
-			// Postcondition.
 			hotfix := "refs/heads/hotfix/" + repo.FixSHA[:8] + "-v2.5"
 			if c.wantErr != "" {
 				if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) || !strings.Contains(err.Error(), "pre-push hook refused") {
@@ -464,10 +437,8 @@ func TestCherryPickContinue_skipsCompletedReleases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Under test.
 	err := runCherryPickContinue()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -513,8 +484,6 @@ func TestCherryPickContinue_refusals(t *testing.T) {
 }
 
 func TestPerformCherryPick_keepsStagedResolution(t *testing.T) {
-	// Precondition: a conflicted cherry-pick whose resolution is staged but not
-	// yet committed.
 	repo := gitrelSetupCherryPickRepo(t)
 	gittest.Git(t, repo.Work, "checkout", "--quiet", "-b", "topic", repo.BaseSHA)
 	topicSHA := gitrelCommit(t, repo.Work, "a.txt", "topic\n", "feat: topic")
@@ -530,7 +499,6 @@ func TestPerformCherryPick_keepsStagedResolution(t *testing.T) {
 	}
 	gittest.Git(t, repo.Work, "add", "a.txt")
 
-	// Under test.
 	err := performCherryPick([]string{repo.FixSHA})
 
 	// Postcondition: the resolution is neither skipped nor lost.
@@ -552,10 +520,8 @@ func TestCherryPickDispatch_triggersWorkflowPerCommit(t *testing.T) {
 "api repos/{owner}/{repo}/commits/abcdef1/pulls --jq .[0].number") echo 456 ;;
 "api "*) echo 'Not Found' >&2; exit 1 ;;`)
 
-	// Under test.
 	err := runCherryPickDispatch([]string{"123", "abcdef1", "123456"}, &CherryPickOptions{Releases: []string{"v2.5"}})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -572,13 +538,10 @@ func TestCherryPickDispatch_triggersWorkflowPerCommit(t *testing.T) {
 }
 
 func TestCherryPickDispatch_dryRunDispatchesNothing(t *testing.T) {
-	// Precondition.
 	calls := gitrelFakeGH(t, `"api "*) echo 789 ;;`)
 
-	// Under test: no --release lets the workflow auto-detect.
 	err := runCherryPickDispatch([]string{"abcdef1"}, &CherryPickOptions{DryRun: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -628,14 +591,11 @@ func TestCherryPickDispatch_failures(t *testing.T) {
 }
 
 func TestCherryPick_failsOutsideARepository(t *testing.T) {
-	// Precondition.
 	gitrelChdirOutsideRepo(t)
 	calls := gitrelFakeGH(t, "")
 
-	// Under test.
 	err := runCherryPick(NewCherryPickCommand(), []string{"0123456789abcdef0123456789abcdef01234567"}, &CherryPickOptions{Releases: []string{"2.5"}, Yes: true})
 
-	// Postcondition: no PR is created.
 	want := "Failed to get current branch: git branch failed: exit status 128"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got %v", want, err)

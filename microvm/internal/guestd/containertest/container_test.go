@@ -150,14 +150,11 @@ func TestContainerDaemon(t *testing.T) {
 		t.Fatalf("skill: %q %v", out, res)
 	}
 
-	// The programs that a restart runs as root stay out of the sandbox
-	// user's reach.
 	out, res = run(kctx, t, c, bash("", `for p in /workspace /usr/local/bin /usr/local/bin/firewall-init /usr/local/bin/guest-daemon; do [ -w "$p" ] && echo "writable $p"; done; cat /proc/1/comm`))
 	if res.GetExitCode() != 0 || out != "tini\n" {
 		t.Fatalf("root-owned paths and PID 1: %q %v", out, res)
 	}
 
-	// PID 1 reaps the children that commands leave behind.
 	for range 5 {
 		if _, res := run(kctx, t, c, bash("", `sleep 60 & exit 0`)); res.GetExitCode() != 0 {
 			t.Fatalf("background command: %v", res)

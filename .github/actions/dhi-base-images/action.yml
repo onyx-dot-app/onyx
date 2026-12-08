@@ -75,8 +75,6 @@ runs:
         echo "::error::dhi.io login failed after ${attempts} attempts"
         exit 1
 
-    # Single source of truth for the DHI digests. Refresh one with:
-    # docker buildx imagetools inspect <image reference>
     - name: Export DHI build args
       if: steps.login.outputs.logged-in == 'true'
       shell: bash

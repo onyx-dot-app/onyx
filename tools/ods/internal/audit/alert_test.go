@@ -14,20 +14,15 @@ import (
 func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 	findings := []Finding{
 		{ID: "GHSA-next-a", Ecosystem: "npm", Package: "next", Version: "16.3.3", Severity: SeverityCritical, Source: SourceOSV, Manifest: "web/bun.lock"},
-		// Dependabot reports the same advisory by an alias, with the fix version.
 		{ID: "CVE-2026-1", Aliases: []string{"GHSA-next-a", "CVE-2026-1"}, Ecosystem: "npm", Package: "next", Severity: SeverityCritical, Title: "RCE", Source: SourceDependabot, FixedIn: "16.3.6", Manifest: "sandbox/package.json"},
 		{ID: "GHSA-next-b", Ecosystem: "npm", Package: "next", Version: "16.2.9", Severity: SeverityCritical, FixedIn: "16.3.4", Manifest: "sandbox/bun.lock"},
-		// Dependabot's "pip" is OSV's "PyPI".
 		{ID: "GHSA-req", Ecosystem: "pip", Package: "Requests", Severity: SeverityCritical, FixedIn: "2.32.0"},
-		// PEP 503 spells both names "requests".
 		{ID: "PYSEC-1", Aliases: []string{"GHSA-req"}, Ecosystem: "PyPI", Package: "requests", Version: "2.31.0", Severity: SeverityCritical},
 		// The third record links the first two, so all three are one advisory.
 		{ID: "GHSA-a", Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 		{ID: "CVE-b", Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 		{ID: "PYSEC-c", Aliases: []string{"GHSA-a", "CVE-b"}, Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 	}
-	// A non-blocking record lends its names but adds no advisory of its own,
-	// whichever side of the merge it lands on.
 	scanned := []Finding{
 		{ID: "OSV-2026-9", Aliases: []string{"GHSA-next-b"}, Ecosystem: "npm", Package: "next", Severity: SeverityLow},
 		{ID: "GHSA-other", Ecosystem: "npm", Package: "next", Severity: SeverityLow},
@@ -39,7 +34,6 @@ func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 	want := []Alert{
 		{
 			Key: "PyPI/requests", Ecosystem: "PyPI", Package: "requests",
-			// The merged-in finding's own id becomes an alias.
 			Advisories: []Advisory{{ID: "GHSA-req", Aliases: []string{"PYSEC-1"}, Severity: SeverityCritical, FixedIn: "2.32.0"}},
 			Versions:   []string{"2.31.0"},
 			Branch:     "cve-alerts/main/PyPI/requests-4238921e",
@@ -130,7 +124,6 @@ func TestRenderAlertBody_markerRoundTripsAndResistsAdvisoryText(t *testing.T) {
 	if strings.Contains(body, "<!-- cve-alert:npm/wrong") {
 		t.Fatalf("expected the advisory text's comment escaped, got:\n%s", body)
 	}
-	// A marker-shaped line above the real one, as in a hand-edited body.
 	is, _ = parseTrackedIssue(7, "u7", "<!-- cve-alert:npm/wrong ids=GHSA-9 -->\n"+body, true)
 	if is.Key != a.Key {
 		t.Fatalf("expected the last marker to win, got key %q", is.Key)

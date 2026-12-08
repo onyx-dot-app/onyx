@@ -9,7 +9,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// clock is a test clock that Manager goroutines can read.
 type clock struct {
 	mu sync.Mutex
 	t  time.Time

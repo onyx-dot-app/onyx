@@ -109,7 +109,6 @@ interface StreamFollow {
   cursor: number;
   // The message as of `cursor`; packets after it arrive again on a reattach
   messageAtCursor: ChatMessage | null;
-  // The response's stop or error arrived
   ended: boolean;
 }
 
@@ -129,7 +128,6 @@ function newFollow(streamId: number | null): StreamFollow {
 export class OnyxChatWidget extends LitElement {
   static styles = [theme, widgetStyles];
 
-  // Configuration attributes
   @property({ attribute: "backend-url" }) backendUrl?: string;
   @property({ attribute: "api-key" }) apiKey?: string;
   @property({ attribute: "agent-id", type: Number }) agentId?: number;
@@ -149,7 +147,6 @@ export class OnyxChatWidget extends LitElement {
   // Takes precedence over `api-key` and keeps the credential out of the markup.
   @property({ attribute: false }) tokenProvider?: TokenProvider;
 
-  // Internal state
   @state() private isOpen = false;
   @state() private chatSessionId?: string;
   @state() private messages: ChatMessage[] = [];
@@ -161,18 +158,13 @@ export class OnyxChatWidget extends LitElement {
   // This widget's state for each request, by approval id, until the server
   // resolves it
   @state() private localApprovals = new Map<string, LocalApproval>();
-  // Expanded argument values, as `[approval id, key]` JSON, and cards that
-  // show all their rows, as `[approval id]` JSON
   @state() private expandedArguments: ReadonlySet<string> = new Set();
   // This widget's state for each question request, by its id, until the
   // server resolves it
   @state() private localQuestions = new Map<string, LocalQuestion>();
-  // The question cards' choices, by question request id
   @state() private questionDrafts: ReadonlyMap<string, QuestionDraft> =
     new Map();
-  // The question that each card shows, from 0, by question request id
   @state() private questionPages: ReadonlyMap<string, number> = new Map();
-  // The answer whose Copy button shows its "copied" check
   @state() private copiedMessageId: ChatMessage["id"] | null = null;
 
   private config!: WidgetConfig;
@@ -183,15 +175,10 @@ export class OnyxChatWidget extends LitElement {
   // Citation state — plain fields (not @state) since Map mutations don't trigger Lit re-renders
   private documentMap = new Map<string, SearchDocument>();
   private citationMap = new Map<number, string>();
-  // A continuation a decision or answer named while another stream was
-  // followed
   private continuationStreamId: number | null = null;
   // A decision or answer with no continuation landed while a follow ran;
   // the follow reads the status again before it ends
   private statusRecheck = false;
-  // Answers that a status read named as the latest and the transcript
-  // lacks: they can start and finish between two reads. The next session
-  // load shows them.
   private unseenAnswerIds = new Set<number>();
   // The `approvals_version` of the requests the transcript shows, from the
   // last session load; "" before any load, the version of a chat with no
@@ -217,7 +204,6 @@ export class OnyxChatWidget extends LitElement {
 
   constructor() {
     super();
-    // Configure marked options
     marked.setOptions({
       breaks: true, // Convert \n to <br>
       gfm: true, // GitHub Flavored Markdown
@@ -233,7 +219,6 @@ export class OnyxChatWidget extends LitElement {
       this.restoreSession();
     }
 
-    // Auto-scroll when messages change or streaming status changes
     if (
       changedProperties.has("messages") ||
       changedProperties.has("isStreaming")
@@ -255,7 +240,6 @@ export class OnyxChatWidget extends LitElement {
   connectedCallback() {
     super.connectedCallback();
 
-    // Resolve configuration
     this.config = resolveConfig({
       backendUrl: this.backendUrl,
       apiKey: this.apiKey,
@@ -270,7 +254,6 @@ export class OnyxChatWidget extends LitElement {
       startExpanded: this.startExpanded,
     });
 
-    // Apply custom colors
     this.applyCustomColors();
 
     // Initialize API service. Auth is read at request time so a `tokenProvider`
@@ -279,7 +262,6 @@ export class OnyxChatWidget extends LitElement {
       resolveAuthToken(this.tokenProvider, this.config.apiKey)
     );
 
-    // Auto-open if inline mode
     if (this.config.mode === "inline") {
       this.isOpen = true;
     }
@@ -329,7 +311,6 @@ export class OnyxChatWidget extends LitElement {
   }
 
   private applyCustomColors() {
-    // Primary color (buttons, accents)
     if (this.config.primaryColor) {
       this.style.setProperty("--theme-primary-05", this.config.primaryColor);
       this.style.setProperty(
@@ -338,7 +319,6 @@ export class OnyxChatWidget extends LitElement {
       );
     }
 
-    // Background color
     if (this.config.backgroundColor) {
       this.style.setProperty(
         "--background-neutral-00",
@@ -350,7 +330,6 @@ export class OnyxChatWidget extends LitElement {
       );
     }
 
-    // Text color
     if (this.config.textColor) {
       this.style.setProperty("--text-04", this.config.textColor);
     }
@@ -427,11 +406,9 @@ export class OnyxChatWidget extends LitElement {
     let stripped = content;
     if (this.config.includeCitations) {
       if (citations?.length) {
-        // Build a map from backend citation number → sequential display number
         const displayMap = new Map<number, number>();
         citations.forEach((c, i) => displayMap.set(c.citation_number, i + 1));
 
-        // Replace [[n]](url) with superscript-style display number
         stripped = stripped.replace(
           /\[\[(\d+)\]\]\([^)]*\)/g,
           (_match, num) => {
@@ -440,7 +417,6 @@ export class OnyxChatWidget extends LitElement {
           }
         );
       } else {
-        // Still streaming or no citations resolved yet — strip raw links
         stripped = stripped.replace(/\[\[(\d+)\]\]\([^)]*\)/g, "");
       }
     }
@@ -918,8 +894,6 @@ export class OnyxChatWidget extends LitElement {
       this.questionDrafts = drafts;
       this.questionPages = pages;
     }
-    // A question that no longer waits (404 or 409) follows the session's
-    // status, and the saved session shows its outcome.
     await this.followReply(
       sessionId,
       result === "closed" ? null : result.continuation,
@@ -952,7 +926,6 @@ export class OnyxChatWidget extends LitElement {
       case null:
         return;
       default:
-        // A refusal, for example by a query hook, shows as a send's does.
         this.error =
           result.failed instanceof ApiError
             ? result.failed.message
@@ -977,13 +950,11 @@ export class OnyxChatWidget extends LitElement {
     const message = this.inputValue.trim();
     if (!message || this.isLoading) return;
     const waiting = this.pendingWait;
-    // A message while the agent's question waits answers it.
     if (waiting?.kind === "question") {
       await this.answerWithMessage(waiting.entry.request, message);
       return;
     }
     if (this.isStreaming) {
-      // The draft stays while a followed response holds the chat.
       if (waiting) this.pointAtWait(waiting);
       return;
     }
@@ -997,7 +968,6 @@ export class OnyxChatWidget extends LitElement {
       this.abortController === controller && !controller.signal.aborted;
     let sentSessionId: string | undefined;
     const follow = newFollow(null);
-    // The server refused the send while a request waits for a decision
     let blocked = false;
     const userMessage: ChatMessage = {
       id: `msg-${Date.now()}`,
@@ -1059,8 +1029,6 @@ export class OnyxChatWidget extends LitElement {
       this.streamingStatus = "";
       this.messages = [...this.messages, userMessage];
 
-      // The parent is the latest saved answer: the backend treats a question
-      // as the parent of a regeneration, not of a new question.
       const parentMessage = [...this.messages]
         .reverse()
         .find((m) => m.role === "assistant" && typeof m.id === "number");
@@ -1083,10 +1051,8 @@ export class OnyxChatWidget extends LitElement {
         stillOurs,
         follow,
         ({ userMessageId, assistantMessageId }) => {
-          // The sent response's stream id is its answer's id.
           follow.streamId = assistantMessageId;
           if (userMessageId === null) return;
-          // Create new array to trigger reactivity
           this.messages = this.messages.map((m) =>
             m.id === userMessage.id ? { ...m, id: userMessageId } : m
           );
@@ -1175,9 +1141,7 @@ export class OnyxChatWidget extends LitElement {
       let streamWithoutBuffer: number | null = null;
       // The last stream followed; it does not run again
       let lastStreamId: number | null = null;
-      // The sent answer, which the saved session shows when no stream did
       let sentAnswerId = sent?.assistantMessageId ?? null;
-      // The saved session can show what the streams of this pass did not
       let recover = true;
       // Server work waits, so the status is read again: background agents
       // run, or queued input or unread agent results can start a turn
@@ -1185,8 +1149,6 @@ export class OnyxChatWidget extends LitElement {
       // A follow that starts at the status reads it without a pause.
       let pausesFirst = start !== null;
       for (;;) {
-        // The followed response stopped for decisions, and its stream showed
-        // it as the server saved it.
         let waitsForDecisions = false;
         while (follow !== null) {
           const current: StreamFollow = follow;
@@ -1232,7 +1194,6 @@ export class OnyxChatWidget extends LitElement {
               follow = newFollow(named);
               continue;
             }
-            // A run that parks continues in a new stream.
             const responseId = current.assistantMessageId;
             status = await this.apiService.waitForSessionIdle(
               sessionId,
@@ -1301,8 +1262,6 @@ export class OnyxChatWidget extends LitElement {
         )
           return;
         sentAnswerId = null;
-        // A decision made during this pass, for example while the saved
-        // session loaded, names a continuation that no stream followed.
         const queued = this.continuationStreamId;
         this.continuationStreamId = null;
         if (queued !== null && queued !== lastStreamId) {
@@ -1423,10 +1382,8 @@ export class OnyxChatWidget extends LitElement {
       signal
     );
     if (!stillOurs()) return false;
-    // The load's version is the baseline for the requests it shows.
     if (session.approvals_version !== undefined)
       this.approvalsVersion = session.approvals_version;
-    // Packet lists follow every assistant message, on every branch.
     const assistants = session.messages.filter(
       (message) => message.message_type === "assistant"
     );
@@ -1558,10 +1515,8 @@ export class OnyxChatWidget extends LitElement {
       }
       const result = processPacket(packet, follow.message);
 
-      // Capture message IDs from backend
       if (result.messageIds) {
         onMessageIds(result.messageIds);
-        // Store assistant message ID to apply when message is created
         follow.userMessageId = result.messageIds.userMessageId;
         follow.assistantMessageId = result.messageIds.assistantMessageId;
       }
@@ -1595,19 +1550,16 @@ export class OnyxChatWidget extends LitElement {
         saveSession(sessionId, this.messages, identity);
       }
 
-      // Update status if provided
       if (result.status !== undefined) {
         this.streamingStatus = result.status;
       }
 
-      // Accumulate document metadata for citation resolution
       if (result.documents) {
         for (const doc of result.documents) {
           this.documentMap.set(doc.document_id, doc);
         }
       }
 
-      // Accumulate citation mappings for the current message
       if (result.citation) {
         this.citationMap.set(
           result.citation.citation_number,
@@ -1615,7 +1567,6 @@ export class OnyxChatWidget extends LitElement {
         );
       }
 
-      // The server outcome replaces this widget's decision.
       if (
         "type" in packet.obj &&
         packet.obj.type === "tool_approval_resolved" &&
@@ -1638,7 +1589,6 @@ export class OnyxChatWidget extends LitElement {
       }
 
       if (result.message) {
-        // Reset per-message citation state when a new message starts
         if (
           result.message.isStreaming &&
           result.message.content === "" &&
@@ -1649,7 +1599,6 @@ export class OnyxChatWidget extends LitElement {
 
         let currentMessage = result.message;
 
-        // Apply the backend message ID if we have it and message doesn't have a numeric ID yet
         if (
           follow.assistantMessageId !== null &&
           typeof currentMessage.id !== "number"
@@ -1657,7 +1606,6 @@ export class OnyxChatWidget extends LitElement {
           currentMessage.id = follow.assistantMessageId;
         }
 
-        // When message is complete, resolve citations and attach to message
         if (!currentMessage.isStreaming && this.citationMap.size > 0) {
           const resolved: ResolvedCitation[] = [];
           for (const [citNum, docId] of this.citationMap) {
@@ -1675,7 +1623,6 @@ export class OnyxChatWidget extends LitElement {
 
         follow.message = currentMessage;
 
-        // Update or add message
         const existingIndex = this.messages.findIndex(
           (m) => m.id === currentMessage.id
         );
@@ -1686,7 +1633,6 @@ export class OnyxChatWidget extends LitElement {
             ...this.messages.slice(existingIndex + 1),
           ];
         } else {
-          // A new answer follows its question.
           const questionIndex = this.messages.findIndex(
             (m) => m.id === follow.userMessageId
           );
@@ -1834,7 +1780,6 @@ export class OnyxChatWidget extends LitElement {
   }
 
   private renderMessages() {
-    // Check if there's a streaming message with content
     const hasStreamingContent = this.messages.some(
       (m) => m.role === "assistant" && m.isStreaming && m.content.length > 0
     );

@@ -61,7 +61,6 @@ exit %[3]d
 `, record, source, exitCode))
 }
 
-// gateSaveFloors writes a baseline holding pkg at floor into the module.
 func gateSaveFloors(t *testing.T, root string, floor float64) {
 	t.Helper()
 	baseline := &coverage.Baseline{Total: floor, Packages: map[string]float64{"pkg": floor}}
@@ -376,7 +375,6 @@ func TestCoverageOptionConflict(t *testing.T) {
 	}
 }
 
-// gateStore is a SnapshotStore holding the snapshots of a few commits.
 type gateStore struct {
 	snapshots map[string]*coverage.Snapshot
 	err       error

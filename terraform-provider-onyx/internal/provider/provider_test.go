@@ -28,10 +28,9 @@ var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServe
 }
 
 var (
-	bootstrapOnce   sync.Once
-	bootstrapKey    string
-	bootstrapKeyErr error
-	// 0 means unresolved — real ids come from a sequence starting at 1.
+	bootstrapOnce         sync.Once
+	bootstrapKey          string
+	bootstrapKeyErr       error
 	bootstrapAdminGroupID int64
 )
 
@@ -97,8 +96,6 @@ func testAccAdminGroupID(t *testing.T) int64 {
 	return id
 }
 
-// parseIDString converts a resource id from state into the numeric id the
-// client expects.
 func parseIDString(id string) (int64, error) {
 	parsed, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
@@ -107,7 +104,6 @@ func parseIDString(id string) (int64, error) {
 	return parsed, nil
 }
 
-// testAccClient returns an API client for pre/post-condition checks.
 func testAccClient(t *testing.T) *client.Client {
 	t.Helper()
 	if bootstrapKey == "" {

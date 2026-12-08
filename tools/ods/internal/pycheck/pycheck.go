@@ -42,34 +42,22 @@ type FileViolation struct {
 	ViolationLines []ViolationLine
 }
 
-// stringState tracks an open string literal across physical lines.
 type stringState struct {
-	// braceDepth is the replacement-field brace nesting depth in an f-string.
 	braceDepth int
 	open       bool
 	quote      byte
 	triple     bool
-	// fstring marks an f-prefixed literal, whose replacement fields are code.
-	fstring bool
-	// fieldQuote is the quote byte of a nested one-line string literal inside a
-	// replacement field, or 0 when not inside one.
+	fstring    bool
 	fieldQuote byte
 }
 
-// scannedLine is the comment/string-aware decomposition of one physical line.
 type scannedLine struct {
-	// code is the source text with each string literal replaced by a single
-	// space and the comment removed.
 	code string
 	// comment is the text after the first '#' in code context.
-	comment string
-	// endsInString reports whether the line ends inside an open string literal,
-	// where appending a trailing comment would change the code.
+	comment      string
 	endsInString bool
 }
 
-// scanLine splits one line into code and comment given the string state left
-// over from the previous line, and returns the state for the next line.
 func scanLine(line string, st stringState) (scannedLine, stringState) {
 	var code strings.Builder
 	comment := ""
@@ -78,7 +66,6 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 		if st.open {
 			c := line[i]
 			if st.fstring && st.fieldQuote != 0 {
-				// A nested string literal inside a replacement field.
 				if c == '\\' {
 					i += 2
 					continue
@@ -90,7 +77,6 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 				continue
 			}
 			if st.fstring && st.braceDepth > 0 {
-				// A replacement field: its text is code.
 				switch c {
 				case '\'', '"':
 					st.fieldQuote = c
@@ -177,8 +163,6 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 	return scannedLine{code: code.String(), comment: comment, endsInString: st.open}, st
 }
 
-// isFStringPrefix reports whether the code text ends in a string prefix that
-// contains 'f', marking the literal that follows as an f-string.
 func isFStringPrefix(codeBefore string) bool {
 	j := len(codeBefore)
 	for j > 0 {
@@ -194,7 +178,6 @@ func isFStringPrefix(codeBefore string) bool {
 		return false
 	}
 	if j > 0 && (codeBefore[j-1] == '_' || (codeBefore[j-1] >= '0' && codeBefore[j-1] <= '9')) {
-		// The letters are the tail of a longer identifier, not a prefix.
 		return false
 	}
 	hasF := false
@@ -213,7 +196,6 @@ func isFStringPrefix(codeBefore string) bool {
 // ignoreMarkerPattern matches 'ods: ignore[rule1, rule2]' inside a comment.
 var ignoreMarkerPattern = regexp.MustCompile(`ods:\s*ignore\[([^\]]*)\]`)
 
-// suppressed reports whether the comment carries an ignore marker naming rule.
 func suppressed(comment string, rule string) bool {
 	for _, m := range ignoreMarkerPattern.FindAllStringSubmatch(comment, -1) {
 		for _, name := range strings.Split(m[1], ",") {
@@ -225,14 +207,10 @@ func suppressed(comment string, rule string) bool {
 	return false
 }
 
-// isIdentifierRune reports whether r can appear in a Python identifier.
 func isIdentifierRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// matchesCode reports whether the scanned code text references the banned name,
-// excluding attribute access like 'obj.getattr' and longer identifiers, with
-// Unicode-aware identifier boundaries.
 func (r BannedName) matchesCode(code string) bool {
 	for start := 0; ; {
 		idx := strings.Index(code[start:], r.Name)
@@ -285,7 +263,6 @@ var skipDirectories = map[string]struct{}{
 	"__pycache__": {},
 }
 
-// isCheckablePythonFile reports whether the file should be scanned.
 func isCheckablePythonFile(filePath string) bool {
 	if !strings.HasSuffix(filePath, ".py") {
 		return false
@@ -359,7 +336,6 @@ func targetFiles(providedPaths []string) ([]string, string, error) {
 	return files, backendDir, nil
 }
 
-// relTo returns filePath relative to baseDir, falling back to filePath.
 func relTo(baseDir string, filePath string) string {
 	relPath, err := filepath.Rel(baseDir, filePath)
 	if err != nil {

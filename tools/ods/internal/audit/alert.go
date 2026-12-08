@@ -108,7 +108,6 @@ type trackedIssue struct {
 	Pending bool
 }
 
-// alertPlan is what a sync does to the open tracking issues.
 type alertPlan struct {
 	// Create holds alerts with no open issue, Update those with an advisory id
 	// missing from their issue's marker, Retry those still pending
@@ -215,8 +214,6 @@ func failingAlerts(announced []Alert, plan alertPlan) []Alert {
 	return failing
 }
 
-// resultImage names the image a result file covers. The workflow writes
-// image-<component>.json per image and deps.json for the lockfiles.
 func resultImage(path string) string {
 	image, ok := strings.CutPrefix(strings.TrimSuffix(filepath.Base(path), ".json"), "image-")
 	if !ok {
@@ -350,7 +347,6 @@ func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 			byKey[key] = a
 			keys = append(keys, key)
 		}
-		// Aggregate the repair owners across all copies of this package.
 		if strings.Contains(f.Image, "@sha256:") {
 			a.PinnedImages = appendUnique(a.PinnedImages, f.Image)
 			name, _, _ := strings.Cut(f.Image, "@")
@@ -426,8 +422,6 @@ func alertKey(f Finding) string {
 // pythonNameSeparators matches the runs PEP 503 folds into one "-".
 var pythonNameSeparators = regexp.MustCompile(`[-_.]+`)
 
-// canonicalPackage spells a package name one way per ecosystem, so "Pillow"
-// and "pillow" from different sources land in one alert.
 func canonicalPackage(ecosystem, name string) string {
 	if ecosystem != "PyPI" {
 		return name

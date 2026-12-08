@@ -19,20 +19,13 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/sanitize"
 )
 
-// questionCard is a question request whose outcome the server has not
-// reported yet. The user answers its questions one at a time.
 type questionCard struct {
-	request models.ToolQuestionRequestEvent
-	// responseID is the response that waits for the answers, or 0 when
-	// unknown.
+	request    models.ToolQuestionRequestEvent
 	responseID int
-	// step is the question that the user answers now.
-	step int
+	step       int
 	// selected is the row of the step: an option, or Other after them.
 	selected int
-	// noting marks Other chosen: the next line typed in the input answers
-	// the step.
-	noting bool
+	noting   bool
 	// answers holds the answers to the questions before step.
 	answers []models.ToolQuestionAnswer
 	sending bool
@@ -43,15 +36,10 @@ type questionCard struct {
 	message string
 }
 
-// questionsAnsweredMsg carries the server's reply to answers.
 type questionsAnsweredMsg struct {
-	// sessionID is the chat that showed the request, or empty.
-	sessionID string
-	// responseID is the response that waits for the answers.
+	sessionID  string
 	responseID int
-	// streams is the model's stream count when the answers were sent.
-	streams int
-	// requestIDs are the cards that wait for this reply.
+	streams    int
 	requestIDs []string
 	answers    models.QuestionAnswers
 	result     models.QuestionAnswersResult
@@ -137,8 +125,6 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	return strings.Join(lines, "\n")
 }
 
-// questionRecord is the record of how a request ended. A typed answer shows
-// as the user's message under it.
 func questionRecord(outcome, message string) string {
 	record := infoStyle.Render("● " + outcome)
 	if message != "" {
@@ -184,7 +170,6 @@ func (m Model) renderQuestions() {
 	}
 }
 
-// resolveQuestion replaces a card with the record of how it ended.
 func (m Model) resolveQuestion(index int, outcome, message string) Model {
 	id := m.questions[index].request.QuestionRequestID
 	resolved := maps.Clone(m.resolvedRequests)

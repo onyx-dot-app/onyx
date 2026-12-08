@@ -35,7 +35,6 @@ func TestDiagnoseNamesTheFailure(t *testing.T) {
 		status: "Up 5 minutes (unhealthy)",
 		want:   "curl: (7) Failed to connect to localhost port 8080",
 	}, {
-		// One restart is a daemon restart or a one-off kill, not a loop.
 		name:   "stopped cleanly",
 		facts:  containerFacts{Restarts: 1},
 		status: "Exited (0) 2 hours ago",

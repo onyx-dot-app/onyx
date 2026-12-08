@@ -19,7 +19,6 @@ ROOT = Path(__file__).resolve().parents[3]
 LABEL = "app.onyx.dev.image"
 SOURCE_LABEL = "app.onyx.dev.source"
 OWNER_LABEL = "app.onyx.dev.checkout"
-# The chart's chat sandbox PodTemplate (harness-sandbox-podtemplate.yaml).
 HARNESS_POD_TEMPLATE = "harness-sandbox-pod"
 IMAGES = {
     "backend": (
@@ -186,7 +185,6 @@ def images(args: argparse.Namespace) -> int:
         if args.load_only:
             continue
         if name == "backend":
-            # Update the actual workload image, not just its rollout timestamp.
             for deployment in ("onyx-sandbox-proxy", "onyx-api-server"):
                 workload = json.loads(
                     kube(

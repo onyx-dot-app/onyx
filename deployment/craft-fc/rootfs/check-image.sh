@@ -14,7 +14,6 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 applets="cmp mkdir dirname rm cp grep tail cut sha256sum chmod sync mv sh"
 
-# make_context OUT CTX: the files of Dockerfile.image.
 make_context() {
   local out=$1 ctx=$2
   mkdir -p "${ctx}"
@@ -91,7 +90,6 @@ self_test() {
   work="$(mktemp -d)"
   # shellcheck disable=SC2064
   trap "rm -rf '${work}'; docker image rm -f craft-fc-rootfs-check:local >/dev/null 2>&1 || true" EXIT
-  # The busybox of the converter (Debian busybox-static), in a small drive.
   mkdir -p "${work}/tree/craft-fc/bin" "${work}/out"
   docker run --rm --platform linux/amd64 -v "${work}/tree/craft-fc/bin:/out" \
     "${BASE_IMAGE_REGISTRY:-docker.io}/library/debian:trixie-slim" sh -c \
@@ -112,7 +110,6 @@ EOF
   docker build --quiet --platform linux/amd64 -f "${work}/ctx/Dockerfile.image" -t craft-fc-rootfs-check:local "${work}/ctx" >/dev/null
   check_image craft-fc-rootfs-check:local
 
-  # A drive that does not match its manifest is not installed.
   sed -i "s/${sum}/$(printf '%064d' 3)/" "${work}/ctx/manifest.json"
   iid=$(docker build --quiet --platform linux/amd64 -f "${work}/ctx/Dockerfile.image" "${work}/ctx")
   mkdir -p "${work}/bad"

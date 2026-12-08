@@ -6,7 +6,6 @@ moved {
   to   = aws_security_group.redis_sg[0]
 }
 
-# Define the Redis security group (skipped when security_group_ids is provided)
 resource "aws_security_group" "redis_sg" {
   count       = length(var.security_group_ids) == 0 ? 1 : 0
   name        = "${var.name}-sg"
@@ -14,7 +13,6 @@ resource "aws_security_group" "redis_sg" {
   vpc_id      = var.vpc_id
   tags        = var.tags
 
-  # Standard Redis port
   ingress {
     from_port   = 6379
     to_port     = 6379
@@ -36,7 +34,6 @@ resource "aws_elasticache_subnet_group" "elasticache_subnet_group" {
   tags       = var.tags
 }
 
-# The actual Redis instance
 resource "aws_elasticache_replication_group" "redis" {
   replication_group_id = var.name
   description          = "Redis cluster for ${var.name}"
@@ -49,10 +46,8 @@ resource "aws_elasticache_replication_group" "redis" {
   security_group_ids   = length(var.security_group_ids) > 0 ? var.security_group_ids : [aws_security_group.redis_sg[0].id]
   subnet_group_name    = aws_elasticache_subnet_group.elasticache_subnet_group.name
 
-  # Enable transit encryption (SSL/TLS)
   transit_encryption_enabled = var.transit_encryption_enabled
 
-  # Enable encryption at rest
   at_rest_encryption_enabled = true
 
   # Enable authentication if auth_token is provided
@@ -133,8 +128,6 @@ resource "aws_cloudwatch_metric_alarm" "engine_cpu_high" {
   tags       = var.tags
 }
 
-# Swap on an in-memory store means it has overrun physical memory — always a
-# problem, precedes the memory-critical failure.
 resource "aws_cloudwatch_metric_alarm" "swap_usage" {
   alarm_name          = "${var.name}-swap-usage"
   alarm_description   = "ElastiCache ${var.name} is swapping — memory pressure"

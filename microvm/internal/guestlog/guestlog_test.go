@@ -76,7 +76,6 @@ func (f *fixture) write(id, stream, data string) {
 	}
 }
 
-// lines returns the shipped records and clears the output.
 func (f *fixture) lines() []map[string]any {
 	f.t.Helper()
 	var out []map[string]any
@@ -164,7 +163,6 @@ func TestRateLimitSkipMidLine(t *testing.T) {
 	f.s.Tick()
 	eq(t, texts(f.lines()), "short")
 	f.clock = f.clock.Add(10 * time.Second)
-	// The rest of the skipped line is not shipped as a line of its own.
 	f.write(id1, Console, "tail-of-x\nok\n")
 	f.s.Tick()
 	eq(t, texts(f.lines()), "ok")
@@ -173,7 +171,6 @@ func TestRateLimitSkipMidLine(t *testing.T) {
 func TestNodeBudgetIsShared(t *testing.T) {
 	f := newFixture(t, &Shipper{VMRate: 1000, VMBurst: 1000, NodeRate: 25}, id1, id2)
 	f.s.Start(t.Context())
-	// Node burst is 4 s = 100 bytes, for both VMs together.
 	f.write(id1, Console, strings.Repeat("123456789\n", 10))
 	f.write(id2, Console, strings.Repeat("123456789\n", 10))
 	f.s.Tick()
@@ -226,7 +223,6 @@ func TestReleaseFlushesAndForgets(t *testing.T) {
 	f.mu.Unlock()
 	f.s.Start(t.Context())
 	f.write(id1, Console, "line\nno newline")
-	// An older generation does not own the files.
 	f.s.Release(agent.VM{SandboxID: id1, Generation: 3})
 	if len(f.lines()) != 0 {
 		t.Fatal("release of an older generation shipped lines")

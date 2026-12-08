@@ -269,8 +269,6 @@ def test_chat_auto_with_tools_knob_emits_internal_search_with_queries_array() ->
 
 
 def test_multi_tool_knob_emits_parallel_retrieval_calls() -> None:
-    # mock-tools3 + three retrieval tools offered → all three called in
-    # parallel in one assistant message (multi-tool chat turn).
     choice = complete(
         model="mock-tools3-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL, WEB_SEARCH_TOOL, OPEN_URL_TOOL],
@@ -295,7 +293,6 @@ def test_multi_tool_knob_caps_at_offered_retrieval_tools() -> None:
 
 
 def test_tools_knob_count_is_honored() -> None:
-    # mock-tools2 picks exactly two of three offered retrieval tools.
     choice = complete(
         model="mock-tools2-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL, WEB_SEARCH_TOOL, OPEN_URL_TOOL],

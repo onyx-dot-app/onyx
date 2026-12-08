@@ -13,7 +13,6 @@ import (
 	"testing"
 )
 
-// chownLog records the owner changes of a Store.
 type chownLog struct {
 	mu    sync.Mutex
 	names []string
@@ -250,7 +249,6 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 		t.Fatalf("chown %v", got)
 	}
 
-	// A failure on a parent leaves the session as it was.
 	log.names, log.fail = nil, true
 	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: "b/c/f.txt", Size: 1, MakeParents: true}, strings.NewReader("x")); err == nil {
 		t.Fatal("write passed")

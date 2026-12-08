@@ -12,7 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/sanitize"
 )
 
-// entryKind is the type of chat entry.
 type entryKind int
 
 const (
@@ -24,7 +23,6 @@ const (
 	entryCard
 )
 
-// chatEntry is a single rendered entry in the chat history.
 type chatEntry struct {
 	kind       entryKind
 	content    string // raw content (for agent: the markdown source)
@@ -33,7 +31,6 @@ type chatEntry struct {
 	responseID int    // the agent message whose response the entry shows; 0 for none
 }
 
-// pickerKind distinguishes what the picker is selecting.
 type pickerKind int
 
 const (
@@ -42,18 +39,14 @@ const (
 	pickerModel
 )
 
-// pickerItem is a selectable item in the picker. detail, when set, is
-// right-aligned on the row (like a tabwriter column).
 type pickerItem struct {
 	id     string
 	label  string
 	detail string
 }
 
-// streamRenderInterval is the minimum time between markdown re-renders during streaming.
 const streamRenderInterval = 100 * time.Millisecond
 
-// viewport manages the chat display.
 type viewport struct {
 	entries      []chatEntry
 	streamBuf    string
@@ -64,7 +57,6 @@ type viewport struct {
 	pickerType   pickerKind
 	scrollOffset int // lines scrolled up from bottom (0 = pinned to bottom)
 
-	// Progressive markdown rendering during streaming
 	streamRendered string // cached rendered output during streaming
 	lastRenderTime time.Time
 	lastRenderLen  int // length of streamBuf at last render (skip if unchanged)
@@ -153,7 +145,6 @@ func (v *viewport) appendToken(token string) {
 func (v *viewport) finishAgent() {
 	if v.streamBuf == "" {
 		v.streaming = false
-		// Remove the blank spacer entry added by startAgent()
 		if len(v.entries) > 0 && v.entries[len(v.entries)-1].kind == entryInfo && v.entries[len(v.entries)-1].rendered == "" {
 			v.entries = v.entries[:len(v.entries)-1]
 		}
@@ -173,8 +164,6 @@ func (v *viewport) finishAgent() {
 	v.lastRenderLen = 0
 }
 
-// showResponse records the agent message ID of the streaming response. A
-// replay of a response that this view already shows replaces its entries.
 func (v *viewport) showResponse(id int) {
 	kept := make([]chatEntry, 0, len(v.entries))
 	for i, entry := range v.entries {
@@ -347,7 +336,6 @@ func (v *viewport) clearDisplay() {
 	v.streamBuf = ""
 }
 
-// pickerTitle returns a title for the current picker kind.
 func (v *viewport) pickerTitle() string {
 	switch v.pickerType {
 	case pickerAgent:
@@ -361,11 +349,9 @@ func (v *viewport) pickerTitle() string {
 	}
 }
 
-// renderPicker renders the picker as a bordered overlay.
 func (v *viewport) renderPicker(width, height int) string {
 	title := v.pickerTitle()
 
-	// Determine picker dimensions
 	maxItems := len(v.pickerItems)
 	panelWidth := width - 4
 	if panelWidth < 30 {
@@ -376,7 +362,6 @@ func (v *viewport) renderPicker(width, height int) string {
 	}
 	innerWidth := panelWidth - 4 // border + padding
 
-	// Visible window of items (scroll if too many)
 	maxVisible := height - 6 // room for border, title, hint
 	if maxVisible < 3 {
 		maxVisible = 3
@@ -385,7 +370,6 @@ func (v *viewport) renderPicker(width, height int) string {
 		maxVisible = maxItems
 	}
 
-	// Calculate scroll window around current index
 	startIdx := 0
 	if v.pickerIndex >= maxVisible {
 		startIdx = v.pickerIndex - maxVisible + 1
@@ -450,13 +434,9 @@ func (v *viewport) renderPicker(width, height int) string {
 	}
 	panel = strings.Join(panelLines, "\n")
 
-	// Center the panel in the viewport
 	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, panel)
 }
 
-// pickerDetailCol returns the column where the detail column starts, so
-// details left-align across rows: two past the widest label, pulled back so
-// the widest detail still fits in avail. Zero when no item has a detail.
 func pickerDetailCol(items []pickerItem, avail int) int {
 	maxLabel, maxDetail := 0, 0
 	for _, it := range items {
@@ -505,12 +485,10 @@ func formatPickerLabel(item pickerItem, avail int, detailCol int) string {
 	return string(out)
 }
 
-// streamingContent returns the display content for the in-progress stream.
 func (v *viewport) streamingContent() string {
 	if v.streamMarkdown && v.streamRendered != "" {
 		return v.streamRendered
 	}
-	// Fall back to raw text with agent dot prefix
 	bufLines := strings.Split(v.streamBuf, "\n")
 	if len(bufLines) > 0 {
 		bufLines[0] = agentDot + " " + bufLines[0]
@@ -521,7 +499,6 @@ func (v *viewport) streamingContent() string {
 	return strings.Join(bufLines, "\n")
 }
 
-// totalLines computes the total number of rendered content lines.
 func (v *viewport) totalLines() int {
 	var lines []string
 	for _, e := range v.entries {
@@ -539,9 +516,7 @@ func (v *viewport) totalLines() int {
 	return len(strings.Split(content, "\n"))
 }
 
-// view renders the full viewport content.
 func (v *viewport) view(height int) string {
-	// If picker is active, render it as an overlay
 	if v.pickerActive && len(v.pickerItems) > 0 {
 		return v.renderPicker(v.width, height)
 	}
@@ -555,7 +530,6 @@ func (v *viewport) view(height int) string {
 		lines = append(lines, e.rendered)
 	}
 
-	// Streaming buffer
 	if v.streaming && v.streamBuf != "" {
 		lines = append(lines, v.streamingContent())
 	} else if v.streaming {
@@ -583,7 +557,6 @@ func (v *viewport) view(height int) string {
 		}
 		contentLines = append(padding, contentLines...)
 	} else {
-		// Show a window: end is (total - scrollOffset), start is (end - height)
 		end := total - scrollOffset
 		start := end - height
 		if start < 0 {

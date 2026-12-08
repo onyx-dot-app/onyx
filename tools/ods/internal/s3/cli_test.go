@@ -13,8 +13,6 @@ import (
 	"testing"
 )
 
-// fakeAWS puts an aws on PATH that records its arguments, one per line, and
-// then runs script. It returns the file the arguments are written to.
 func fakeAWS(t *testing.T, script string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {

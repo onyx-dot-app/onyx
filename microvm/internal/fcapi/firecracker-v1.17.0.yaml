@@ -1232,7 +1232,6 @@ definitions:
         enum: ["Unsafe", "Writeback"]
         default: "Unsafe"
 
-      # VirtioBlock specific parameters
       is_read_only:
         type: boolean
         description:
@@ -1271,7 +1270,6 @@ definitions:
       topology:
         $ref: "#/definitions/BlockTopology"
 
-      # VhostUserBlock specific parameters
       socket:
         type: string
         description:

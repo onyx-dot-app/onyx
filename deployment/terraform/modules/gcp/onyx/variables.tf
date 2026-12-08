@@ -75,7 +75,6 @@ variable "enable_project_apis" {
   default     = true
 }
 
-# --- Network -----------------------------------------------------------------
 
 variable "create_network" {
   type        = bool
@@ -112,8 +111,6 @@ variable "psa_prefix_length" {
   default     = 16
 }
 
-# On by default, like the AWS modules and unlike Azure: GCP writes flow logs
-# to Cloud Logging with no extra infrastructure.
 variable "enable_flow_logs" {
   type        = bool
   description = "Write VPC flow logs for the subnet to Cloud Logging. Only applies to a network this module creates."
@@ -144,7 +141,6 @@ variable "services_range_name" {
   default     = null
 }
 
-# --- Storage -----------------------------------------------------------------
 
 variable "bucket_name" {
   type        = string
@@ -192,7 +188,6 @@ variable "sandbox_archive_noncurrent_expiration_days" {
   }
 }
 
-# --- Postgres ----------------------------------------------------------------
 
 variable "postgres_tier" {
   type        = string
@@ -252,7 +247,6 @@ variable "postgres_max_connections" {
   default     = 500
 }
 
-# --- Redis -------------------------------------------------------------------
 
 # On by default, unlike Azure. Memorystore for Redis is a single endpoint with
 # 16 databases, so Onyx runs on it unchanged.
@@ -280,7 +274,6 @@ variable "redis_transit_encryption_enabled" {
   default     = true
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 variable "kubernetes_version" {
   type        = string
@@ -418,7 +411,6 @@ variable "workload_service_account_name" {
   default     = "onyx-workload-access"
 }
 
-# --- Cloud Armor -------------------------------------------------------------
 
 variable "enable_cloud_armor" {
   type        = bool
@@ -492,7 +484,6 @@ variable "cloud_armor_adaptive_protection_enabled" {
   default     = true
 }
 
-# --- L7 ingress --------------------------------------------------------------
 
 # Off by default: the chart's ingress-nginx LoadBalancer keeps serving until
 # the Gateway objects in the README exist and DNS moves.
@@ -513,7 +504,6 @@ variable "l7_domains" {
   }
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "enable_alerts" {
   type        = bool

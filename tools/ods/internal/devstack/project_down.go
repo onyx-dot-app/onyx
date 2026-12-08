@@ -236,8 +236,6 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	return result, volumeErr
 }
 
-// liveInWorktree reports whether st has a live service under a checkout
-// that still exists as a git worktree.
 func liveInWorktree(st *State) bool {
 	if st.Root == "" || !pathExists(st.Root) || !inspectCheckout(st.Root).Worktree {
 		return false
@@ -268,7 +266,6 @@ func removeOrphanOwner(registry *Registry, row StackRow) (bool, error) {
 	return true, nil
 }
 
-// projectLockDir is the project directory that guards row's owner record.
 func projectLockDir(registry *Registry, row StackRow, infra bool) string {
 	switch {
 	case registry == nil:

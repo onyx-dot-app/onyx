@@ -80,10 +80,8 @@ letsencrypt:
 nginx:
   controller:
     service:
-      # kind has no LoadBalancer provider.
       type: ClusterIP
 
-# ---- Monitoring ----
 
 monitoring:
   grafana:
@@ -92,10 +90,8 @@ monitoring:
   serviceMonitors:
     enabled: false
 
-# ---- Sandbox ----
 
 configMap:
-  # Code mode: the model calls tools from a Python program in the Monty sandbox.
   CODE_MODE_ENABLED: "true"
   # Allow the local API to start without USER_AUTH_SECRET.
   DEV_MODE: "true"
@@ -110,7 +106,6 @@ sandboxProxy:
       cpu: 2
       memory: 1Gi
 
-# ---- Secrets ----
 
 auth:
   objectstorage:
@@ -172,7 +167,6 @@ celery_worker_scheduled_tasks:
 celery_worker_monitoring:
   replicaCount: 0
 
-# slackbot / discordbot / mcpServer use .enabled (not replicaCount).
 slackbot:
   enabled: false
 

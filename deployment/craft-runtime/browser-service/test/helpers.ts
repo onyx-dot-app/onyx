@@ -29,7 +29,6 @@ export type Chrome = { readonly cdpUrl: string; readonly stop: () => Promise<voi
 
 export const launchChrome = async (): Promise<Chrome> => {
   const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-profile-"));
-  // No core dumps: a test crashes a renderer on purpose.
   const child = NodeChild.spawn(
     "/bin/sh",
     [
@@ -305,8 +304,6 @@ export const startSite = async (): Promise<Site> => {
   const server = NodeHttp.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://site");
     const path = url.pathname;
-    // By default 512 MiB at 160 MiB/s, over the chat download budget. Chromium reports download
-    // progress about once a second. Counts responses that the client stops early.
     if (path === "/big-download") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",

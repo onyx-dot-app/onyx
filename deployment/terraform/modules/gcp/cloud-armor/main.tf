@@ -24,7 +24,6 @@ locals {
   # A basic rule matches at most 10 ranges.
   blocked_chunks = chunklist(var.blocked_ip_cidrs, 10)
   exempt_chunks  = chunklist(var.rate_limit_exempt_ip_cidrs, 10)
-  # An expression allows at most 10 subexpressions.
   country_chunks = chunklist(var.geo_restriction_countries, 10)
 
   waf_rule_keys = sort(keys(var.preconfigured_rules))
@@ -39,18 +38,14 @@ locals {
   # sensitivity. A field missing here shows up as a 403 and a load balancer
   # log line naming the signature.
   default_uninspected_fields = [
-    # chat and prompts
     "message", "query", "user_query", "prompt", "system_prompt", "task_prompt",
     "instructions", "instructions_markdown", "description", "content", "text",
     "answer", "feedback_text", "reason", "summary", "title", "name", "match_pattern",
-    # code and errors
     "code", "reasoning_content", "error_message",
-    # URLs, which the remote file inclusion signatures match on an address
     "api_base", "base_url", "server_url", "url", "api_url",
     # secrets, whose random symbols the injection signatures match
     "password", "api_key", "client_secret", "access_token", "bot_token",
     "app_token", "user_token", "token", "api_secret",
-    # the Google sign-in callback carries userinfo.profile here
     "scope",
   ]
 
@@ -61,8 +56,6 @@ locals {
     "new_custom_config", "existing_custom_config", "connection_headers", "config", "environment",
   ]
 
-  # The names cover query string and body parameters, and the top-level keys
-  # of a JSON body.
   uninspected_params = concat(
     [for f in concat(local.default_uninspected_fields, var.extra_uninspected_fields) : { operator = "EQUALS", value = f }],
     [for f in concat(local.default_uninspected_field_prefixes, var.extra_uninspected_field_prefixes) : { operator = "STARTS_WITH", value = f }],
@@ -73,7 +66,6 @@ locals {
   # an upload. The method check keeps the header from exempting a GET.
   multipart_guard = "!(request.method.matches('POST|PUT|PATCH') && request.headers['content-type'].lower().startsWith('multipart/form-data')) && "
 
-  # One exclusion per content rule set, for every signature in it.
   waf_exclusions = {
     for k in local.waf_rule_keys : k => contains(local.untuned_rule_sets, k) ? [] : [{
       rule_set     = "${k}-${var.crs_version}-stable"

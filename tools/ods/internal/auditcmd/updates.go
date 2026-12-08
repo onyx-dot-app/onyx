@@ -45,7 +45,6 @@ func newAuditUpdatesCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Storage upload belongs to the serialized maintenance workflow.
 			return os.WriteFile(state, append(data, '\n'), 0600)
 		}
 		entry, ok := policy[name]

@@ -31,8 +31,6 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// slotOps is a small guest kernel: slot A mounted, slot B behind a drive
-// whose UUID the test sets.
 type slotOps struct {
 	mu     sync.Mutex
 	top    string
@@ -117,14 +115,12 @@ func TestDaemonManagedOverVsock(t *testing.T) {
 	if err != nil || mr.Active != pb.ManagedSlot_MANAGED_SLOT_B || !mr.Changed {
 		t.Fatalf("mount %+v %v", mr, err)
 	}
-	// Slot A still has readers: busy.
 	ops.mu.Lock()
 	ops.inUse["/dev/vdc"] = true
 	ops.mu.Unlock()
 	if _, err := d.Mount(ctx, tgt, vmKey, "skills", pb.ManagedSlot_MANAGED_SLOT_A, 1<<20, uuid); apierr.ReasonOf(err) != pb.ErrorReason_MANAGED_SLOT_BUSY {
 		t.Fatalf("busy: %v", err)
 	}
-	// A wrong UUID is a failed mount.
 	ops.mu.Lock()
 	ops.inUse["/dev/vdc"] = false
 	ops.mu.Unlock()
@@ -132,7 +128,6 @@ func TestDaemonManagedOverVsock(t *testing.T) {
 		t.Fatalf("wrong uuid: %v", err)
 	}
 
-	// A mount that the daemon does not have.
 	if _, err := d.Status(ctx, tgt, vmKey, "spaces"); apierr.ReasonOf(err) != pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED {
 		t.Fatalf("unknown mount: %v", err)
 	}
@@ -143,7 +138,6 @@ func TestDaemonManagedOverVsock(t *testing.T) {
 	if _, err := d.Status(ctx, agent.GuestTarget{VsockUDS: old.uds}, vmKey, "skills"); apierr.ReasonOf(err) != pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED {
 		t.Fatalf("old daemon: %v", err)
 	}
-	// Nothing listens.
 	if _, err := d.Status(ctx, agent.GuestTarget{VsockUDS: filepath.Join(t.TempDir(), "none.sock")}, vmKey, "skills"); apierr.ReasonOf(err) != pb.ErrorReason_GUEST_UNREACHABLE {
 		t.Fatalf("no VM: %v", err)
 	}
@@ -225,7 +219,6 @@ func TestManagedImageAPI(t *testing.T) {
 	if err != nil || !r.GetBuilt() || r.GetImage().GetImageId() != id || r.GetImage().GetFsUuid() != managed.UUIDFor(id) || r.GetImage().GetFiles() != 1 {
 		t.Fatalf("put %v %v", r, err)
 	}
-	// Again: already there, no body needed.
 	r, err = put(&pb.ManagedBundleHeader{Sha256: id, SizeBytes: uint64(len(z))})
 	if err != nil || r.GetBuilt() {
 		t.Fatalf("repeat put %v %v", r, err)
@@ -250,7 +243,6 @@ func TestManagedImageAPI(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// A VM that is not on the node: a per-target result, not a call error.
 	sr, err := c.SwapManaged(metadata.NewOutgoingContext(ctx, nil), &pb.SwapManagedRequest{ImageId: id, Targets: []*pb.SwapTarget{tgt}})
 	if err != nil || len(sr.GetResults()) != 1 || sr.GetResults()[0].GetOk() || sr.GetResults()[0].GetReason() != pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED {
 		t.Fatalf("swap %v %v", sr, err)

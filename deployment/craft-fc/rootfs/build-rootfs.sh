@@ -86,7 +86,6 @@ require_static() {
   esac
 }
 require_static "${daemon_bin}"
-# init.conf is sourced by bash and busybox sh: no quoting or expansion characters.
 case "${daemon_cmd}" in
   *[\"\$\`\\\']* | *$'\n'*)
     echo "--daemon-cmd must not contain quotes, \$, \`, \\ or a newline" >&2
@@ -271,7 +270,6 @@ for applet in nsenter setpriv env mv cp sleep stat mount blockdev cat grep rm mk
   }
 done
 
-# Docker fills these at run time. The VM has no DNS: all traffic goes through the proxy.
 rm -f "${tree}/.dockerenv"
 printf '127.0.0.1\tlocalhost sandbox\n::1\tlocalhost ip6-localhost ip6-loopback\n' >"${tree}/etc/hosts"
 echo sandbox >"${tree}/etc/hostname"

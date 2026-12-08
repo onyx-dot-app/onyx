@@ -48,10 +48,8 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/transfer"
 )
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
-// The longest in-chroot socket name the agent uses (the egress relay socket).
 const longestSock = "/v.sock_65535"
 
 type flags struct {
@@ -424,7 +422,6 @@ func run(f flags, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// Both listeners serve the HostAgent API and the daemon pass-through.
 	servers := []*grpc.Server{server.NewServer(svc, append(pt.ServerOptions(), obs.serverOptions()...)...)}
 	listeners := []net.Listener{ln}
 	if f.listen != "" {
@@ -468,12 +465,9 @@ func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string) (
 	if err != nil {
 		return tplbuild.Result{}, err
 	}
-	// A build goes on when its caller goes away.
 	return b.Build(context.WithoutCancel(ctx), rf)
 }
 
-// templateResult is the metrics result of a build. A build that made a
-// template but then failed its GC still gave a usable template.
 func templateResult(r tplbuild.Result, err error) string {
 	switch {
 	case r.Template == nil:
@@ -570,11 +564,8 @@ func templateKind(store *template.Store, inUse func() map[string]bool, current *
 // new VMs after at most this long.
 const egressCACacheTTL = 30 * time.Second
 
-// egressCAMaxAge is how long Create uses the last good CA while reads fail.
 const egressCAMaxAge = time.Hour
 
-// egressCASource returns the --egress-ca or --egress-ca-configmap source, or
-// nil if neither is set.
 func egressCASource(f flags) (egressca.Source, error) {
 	switch {
 	case f.egressCA != "" && f.egressCACM != "":
@@ -595,7 +586,6 @@ func egressCASource(f flags) (egressca.Source, error) {
 	return nil, nil
 }
 
-// formatPorts is the --dial-ports form of ports.
 func formatPorts(ports []uint32) string {
 	s := make([]string, len(ports))
 	for i, p := range ports {
@@ -650,7 +640,6 @@ func startDrainWatch(ctx context.Context, f flags, m *agent.Manager, log *slog.L
 	return w, nil
 }
 
-// scaleDownGuardInterval is how often --scale-down-guard counts the VMs.
 const scaleDownGuardInterval = 10 * time.Second
 
 // newScaleDownGuard returns the guard that keeps the cluster autoscaler from
@@ -665,7 +654,6 @@ func newScaleDownGuard(f flags, m *agent.Manager, log *slog.Logger) (*nodewatch.
 		return nil, fmt.Errorf("--scale-down-guard: %w", err)
 	}
 	g := &nodewatch.ScaleDownGuard{Node: c, VMs: m.ScaleDownHolds, Grace: f.guardGrace, Interval: scaleDownGuardInterval, Log: log}
-	// A new VM is guarded at once, not at the next tick.
 	m.OnAdmit(g.Kick)
 	return g, nil
 }
@@ -799,7 +787,6 @@ func setupEgress(f flags, m *agent.Manager, log *slog.Logger) (pushers, error) {
 	return p, nil
 }
 
-// reportVMs converts the Manager's List for the node state report.
 func reportVMs(vms []agent.VM) []nodereport.VM {
 	out := make([]nodereport.VM, 0, len(vms))
 	for _, vm := range vms {
@@ -817,7 +804,6 @@ func reportVMs(vms []agent.VM) []nodereport.VM {
 	return out
 }
 
-// reportEnded converts the Manager's ended list for the node state report.
 func reportEnded(ended []agent.EndedVM) []nodereport.EndedVM {
 	out := make([]nodereport.EndedVM, 0, len(ended))
 	for _, e := range ended {
@@ -843,7 +829,6 @@ func preflight(f flags, lay jailer.Layout, log *slog.Logger) (*loopstore.Store, 
 	if err != nil {
 		return nil, err
 	}
-	// The agent reads the host view of the data dir under /proc/1/root.
 	if !filepath.IsAbs(f.dataDir) {
 		return nil, fmt.Errorf("--data-dir %q must be an absolute path", f.dataDir)
 	}
@@ -900,8 +885,6 @@ func trimLoop(ctx context.Context, dir string, log *slog.Logger) {
 	}
 }
 
-// loopStoreEnv applies $CRAFT_FC_LOOP_STORE and $CRAFT_FC_LOOP_STORE_GIB to
-// the loop store flags that the command line does not set.
 func loopStoreEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
 	set := map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
@@ -1044,8 +1027,6 @@ func advertiseAddress(f flags, podIP string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// canonicalPort reports a port in 1-65535 in plain decimal, the form the
-// api_server accepts in agent_address.
 func canonicalPort(port string) bool {
 	n, err := strconv.ParseUint(port, 10, 16)
 	return err == nil && n != 0 && strconv.FormatUint(n, 10) == port

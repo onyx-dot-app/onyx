@@ -202,7 +202,6 @@ def test_stop_after_a_brief_checks_the_edits_once(
     (repo / "base.txt").write_text("edit")
     assert json.loads(_run(repo, "Stop").stdout)["decision"] == "block"
 
-    # The edits the brief led to fail the hooks on the next stop.
     (repo / "doc.md").write_text("edit")
     monkeypatch.setenv("CHECK_EXIT", "1")
     second = _run(repo, "Stop", stop_hook_active=True)
@@ -240,7 +239,6 @@ def test_brief_follows_a_pre_commit_failure(
     assert result.stdout == ""
     assert result.stderr.index("prek failed") < result.stderr.index("Brief for")
 
-    # The edits that answer the brief are checked on the next stop.
     (repo / "doc.md").write_text("edit")
     monkeypatch.setenv("CHECK_EXIT", "0")
     (repo.parent / "checked.json").unlink()
@@ -319,7 +317,6 @@ def test_conflict_resolutions_are_checked(repo: Path, operation: str) -> None:
     _conflict(repo, operation)
     _resolve(repo, operation)
     _stop(repo)
-    # A resolved rebase commit is checked in full.
     replayed = {"local.txt"} if operation.startswith("rebase") else set()
     assert _checked(repo) == {"base.txt"} | replayed
 

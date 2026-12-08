@@ -14,11 +14,9 @@ const processSingleChunk = <T extends NonEmptyObject>(
 ): [T | null, string | null] => {
   const completeChunk = (currPartialChunk || "") + chunk;
   try {
-    // every complete chunk should be valid JSON
     const chunkJson = JSON.parse(completeChunk);
     return [chunkJson, null];
   } catch (err) {
-    // if it's not valid JSON, then it's probably an incomplete chunk
     return [null, completeChunk];
   }
 };
@@ -27,9 +25,6 @@ const processRawChunkString = <T extends NonEmptyObject>(
   rawChunkString: string,
   previousPartialChunk: string | null
 ): [T[], string | null] => {
-  /* This is required because, in practice, we see that nginx does not send over
-  each chunk one at a time even with buffering turned off. Instead,
-  chunks are sometimes in batches or are sometimes incomplete */
   if (!rawChunkString) {
     return [[], null];
   }
@@ -94,7 +89,6 @@ async function* sendMessage({
   parentMessageId?: number;
 }) {
   if (!chatSessionId || !parentMessageId) {
-    // Create a new chat session if one doesn't exist
     const createSessionResponse = await fetch(
       `${API_URL}/chat/create-chat-session`,
       {
@@ -104,7 +98,6 @@ async function* sendMessage({
           Authorization: `Bearer ${API_KEY}`,
         },
         body: JSON.stringify({
-          // or specify an assistant you have defined
           persona_id: 0,
         }),
       }

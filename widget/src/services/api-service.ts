@@ -65,7 +65,6 @@ async function apiErrorFrom(response: Response): Promise<ApiError> {
     if (body.detail) detail = body.detail;
     if (typeof body.error_code === "string") errorCode = body.error_code;
   } catch {
-    // Fall back to statusText if body isn't JSON
   }
   return new ApiError(detail, response.status, errorCode);
 }
@@ -105,7 +104,6 @@ export class ApiService {
           detail = body.detail;
         }
       } catch {
-        // Fall back to statusText if body isn't JSON
       }
       throw new Error(detail);
     }
@@ -221,7 +219,6 @@ export class ApiService {
       throw await apiErrorFrom(response);
     }
 
-    // Parse SSE stream
     yield* this.parseSSEStream(response);
   }
 
