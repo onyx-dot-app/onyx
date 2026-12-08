@@ -50,6 +50,7 @@ import re
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
@@ -61,8 +62,44 @@ depends_on = None
 
 _LEGACY_PROVIDER_PREFIX = "Image Gen - "
 
+_llm_provider = sa.table(
+    "llm_provider",
+    sa.column("id", sa.Integer),
+    sa.column("name", sa.String),
+    sa.column("deployment_serves_images", sa.Boolean),
+)
+_image_generation_config = sa.table(
+    "image_generation_config",
+    sa.column("image_provider_id", sa.String),
+    sa.column("model_configuration_id", sa.Integer),
+    sa.column("llm_provider_owned", sa.Boolean),
+)
+_llm_model_flow = sa.table(
+    "llm_model_flow",
+    sa.column("model_configuration_id", sa.Integer),
+    sa.column("llm_model_flow_type", sa.String),
+)
+_model_role = sa.table(
+    "model_role",
+    sa.column("model_configuration_id", sa.Integer),
+    sa.column("role", sa.String),
+)
+
+
+def _model_configuration(enabled_column: str) -> sa.TableClause:
+    """The model table, with its selection column under the name it has at
+    this step (the upgrade renames it)."""
+    return sa.table(
+        "model_configuration",
+        sa.column("id", sa.Integer),
+        sa.column("name", sa.String),
+        sa.column("llm_provider_id", sa.Integer),
+        sa.column(enabled_column, sa.Boolean),
+    )
+
 
 def upgrade() -> None:
+    model_configuration = _model_configuration("is_visible")
     with_bounded_lock_wait(
         op.get_bind(),
         lambda: op.add_column(
@@ -71,44 +108,44 @@ def upgrade() -> None:
                 "deployment_serves_images",
                 sa.Boolean(),
                 nullable=False,
-                server_default=sa.text("false"),
+                server_default=sa.false(),
             ),
         ),
         "Adding llm_provider.deployment_serves_images",
     )
-    op.execute(
-        sa.text(
-            """
-            UPDATE llm_provider
-            SET deployment_serves_images = TRUE
-            WHERE id IN (
-                SELECT mc.llm_provider_id
-                FROM image_generation_config AS c
-                JOIN model_configuration AS mc ON mc.id = c.model_configuration_id
-                WHERE c.llm_provider_owned
-            )
-            """
+    owned_provider_ids = (
+        sa.select(model_configuration.c.llm_provider_id)
+        .join(
+            _image_generation_config,
+            _image_generation_config.c.model_configuration_id
+            == model_configuration.c.id,
         )
+        .where(_image_generation_config.c.llm_provider_owned.is_(True))
     )
     op.execute(
-        sa.text(
-            """
-            UPDATE model_configuration
-            SET is_visible = TRUE
-            WHERE is_visible = FALSE
-              AND id IN (SELECT model_configuration_id FROM image_generation_config)
-            """
+        _llm_provider.update()
+        .where(_llm_provider.c.id.in_(owned_provider_ids))
+        .values(deployment_serves_images=True)
+    )
+    linked_model_ids = sa.select(_image_generation_config.c.model_configuration_id)
+    op.execute(
+        model_configuration.update()
+        .where(
+            model_configuration.c.is_visible.is_(False),
+            model_configuration.c.id.in_(linked_model_ids),
         )
+        .values(is_visible=True)
     )
     op.execute(
-        sa.text(
-            """
-            INSERT INTO llm_model_flow (llm_model_flow_type, model_configuration_id)
-            SELECT DISTINCT 'IMAGE_GENERATION', model_configuration_id
-            FROM image_generation_config
-            ON CONFLICT DO NOTHING
-            """
+        postgresql.insert(_llm_model_flow)
+        .from_select(
+            ["llm_model_flow_type", "model_configuration_id"],
+            sa.select(
+                sa.literal("IMAGE_GENERATION"),
+                _image_generation_config.c.model_configuration_id,
+            ).distinct(),
         )
+        .on_conflict_do_nothing()
     )
     with_bounded_lock_wait(
         op.get_bind(),
@@ -166,28 +203,30 @@ def downgrade() -> None:
         "Renaming model_configuration.is_enabled to is_visible",
     )
     with_bounded_lock_wait(bind, _create_table, "Creating image_generation_config")
+    model_configuration = _model_configuration("is_visible")
+    has_image_flow = sa.exists().where(
+        _llm_model_flow.c.model_configuration_id == model_configuration.c.id,
+        _llm_model_flow.c.llm_model_flow_type == "IMAGE_GENERATION",
+    )
+    holds_image_default = sa.exists().where(
+        _model_role.c.model_configuration_id == model_configuration.c.id,
+        _model_role.c.role == "IMAGE_GENERATION",
+    )
     rows = bind.execute(
-        sa.text(
-            """
-            SELECT mc.id, mc.name, p.id, p.name, p.deployment_serves_images
-            FROM model_configuration AS mc
-            JOIN llm_provider AS p ON p.id = mc.llm_provider_id
-            WHERE mc.is_visible = TRUE
-              AND EXISTS (
-                  SELECT 1 FROM llm_model_flow AS f
-                  WHERE f.model_configuration_id = mc.id
-                    AND f.llm_model_flow_type = 'IMAGE_GENERATION'
-              )
-            -- The image default's model first, so it keeps an id two rows share.
-            ORDER BY EXISTS (
-                SELECT 1 FROM model_role AS r
-                WHERE r.model_configuration_id = mc.id
-                  AND r.role = 'IMAGE_GENERATION'
-            ) DESC, mc.id
-            """
+        sa.select(
+            model_configuration.c.id,
+            model_configuration.c.name,
+            _llm_provider.c.id,
+            _llm_provider.c.name,
+            _llm_provider.c.deployment_serves_images,
         )
+        .join(
+            _llm_provider, _llm_provider.c.id == model_configuration.c.llm_provider_id
+        )
+        .where(model_configuration.c.is_visible.is_(True), has_image_flow)
+        # The image default's model first, so it keeps an id two rows share.
+        .order_by(holds_image_default.desc(), model_configuration.c.id)
     ).all()
-    configs: dict[str, dict[str, object]] = {}
     # The previous release deletes an owned config's whole provider, so only a
     # legacy provider with one image model gets an owned config back; one with
     # several gets linked configs, and deleting one leaves the others.
@@ -196,18 +235,16 @@ def downgrade() -> None:
         image_models_per_provider[provider_id] = (
             image_models_per_provider.get(provider_id, 0) + 1
         )
-    for model_id, model_name, provider_id, provider_name, owned in rows:
-        legacy_id = (
-            provider_name[len(_LEGACY_PROVIDER_PREFIX) :]
-            if owned
+    configs: dict[str, dict[str, object]] = {}
+    for model_id, model_name, provider_id, provider_name, serves_images in rows:
+        owned = (
+            serves_images
             and (provider_name or "").startswith(_LEGACY_PROVIDER_PREFIX)
             and image_models_per_provider[provider_id] == 1
-            else None
         )
-        is_owned = legacy_id is not None and legacy_id not in configs
         image_provider_id = (
-            legacy_id
-            if is_owned and legacy_id is not None
+            provider_name[len(_LEGACY_PROVIDER_PREFIX) :]
+            if owned
             else _linked_image_provider_id(provider_id, model_name)
         )
         configs.setdefault(
@@ -215,19 +252,11 @@ def downgrade() -> None:
             {
                 "image_provider_id": image_provider_id,
                 "model_configuration_id": model_id,
-                "llm_provider_owned": is_owned,
+                "llm_provider_owned": bool(owned),
             },
         )
     if configs:
-        bind.execute(
-            sa.text(
-                "INSERT INTO image_generation_config "
-                "(image_provider_id, model_configuration_id, llm_provider_owned) "
-                "VALUES (:image_provider_id, :model_configuration_id, "
-                ":llm_provider_owned)"
-            ),
-            list(configs.values()),
-        )
+        bind.execute(_image_generation_config.insert(), list(configs.values()))
     with_bounded_lock_wait(
         bind,
         lambda: op.drop_column("llm_provider", "deployment_serves_images"),

@@ -1213,7 +1213,6 @@ def upsert_llm_provider(
     selected_image_model_ids = apply_image_model_changes__no_commit(
         db_session,
         existing_llm_provider.id,
-        llm_provider_upsert_request.provider,
         llm_provider_upsert_request.image_models,
         roles_by_model_id,
         prior_image_state,
@@ -2471,7 +2470,6 @@ def image_model_names(image_models: list[ImageModelRequest]) -> list[str]:
 def apply_image_model_changes__no_commit(
     db_session: Session,
     llm_provider_id: int,
-    provider_type: str,
     image_models: list[ImageModelRequest],
     roles_by_model_id: dict[int, set[ModelRole]],
     prior_state: dict[str, ImageSelectionState],
