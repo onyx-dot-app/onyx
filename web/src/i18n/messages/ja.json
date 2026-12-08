@@ -1282,8 +1282,8 @@
         "title": "チャット命名モデル"
       },
       "searchDecisionModel": {
-        "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。",
-        "title": "検索選択モデル"
+        "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。判定モデルは低コストで、ここでの使用をおすすめします。",
+        "title": "検索判定モデル"
       },
       "taskModels": {
         "loadFailed": "タスクモデルを読み込めませんでした",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "チャットモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "チャット"
+        },
+        "decisions": {
+          "title": "判定"
         },
         "imageGeneration": {
           "empty": "画像モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "デフォルトの画像",
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
-        "searchSelection": "デフォルトの検索選択",
+        "searchSelection": "デフォルトの検索判定",
         "memoryDreaming": "デフォルトのメモリ",
         "stt": "デフォルトの STT",
         "tts": "デフォルトの TTS"

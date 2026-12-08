@@ -12,7 +12,8 @@ export type SelectOption = {
   title: string;
   /** Further text a search matches, such as an identifier the title prettifies. */
   keywords?: string[];
-  description?: string | RichStr;
+  /** Below the title. `richNodes()` puts elements here, such as badges. */
+  description?: string | RichStr | RichNodes;
   /** Muted text beside the title in the list, like "(Default)". */
   suffix?: string;
   /** Muted note at the end of the row, like what is already set for it. */

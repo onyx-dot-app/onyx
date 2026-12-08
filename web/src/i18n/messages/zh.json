@@ -1282,8 +1282,8 @@
         "title": "聊天命名模型"
       },
       "searchDecisionModel": {
-        "description": "选择回答使用的检索文档，以及要添加多少上下文。",
-        "title": "搜索选择模型"
+        "description": "选择回答使用的检索文档，以及要添加多少上下文。决策模型成本较低，推荐在此使用。",
+        "title": "搜索决策模型"
       },
       "taskModels": {
         "loadFailed": "无法加载任务模型",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "聊天"
+        },
+        "decisions": {
+          "title": "决策"
         },
         "imageGeneration": {
           "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "默认图像",
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
-        "searchSelection": "默认搜索选择",
+        "searchSelection": "默认搜索决策",
         "memoryDreaming": "默认记忆",
         "stt": "默认 STT",
         "tts": "默认 TTS"

@@ -83,6 +83,8 @@ export function escapeMarkdown(value: string): string {
  * </Text>
  * ```
  * Do not use it to pass layout JSX into `Text`; the content must stay inline.
+ * A `Content` description is the exception: it renders rich nodes in a
+ * `div`, so badges may go there.
  */
 export function richNodes(nodes: ReactNode): RichNodes {
   return { __brand: "RichNodes", nodes };

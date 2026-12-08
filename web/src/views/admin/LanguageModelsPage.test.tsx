@@ -156,7 +156,7 @@ describe("LanguageModelsPage", () => {
     expect(screen.queryByText("Fast background model")).not.toBeInTheDocument();
     await user.click(screen.getByDisplayValue("GPT-6 Sol"));
     expect(
-      screen.getByRole("option", { name: /^GPT-6 Sol$/ })
+      screen.getByRole("option", { name: /^GPT-6 Sol\b/ })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("option", { name: /GPT-6 Luna/ })

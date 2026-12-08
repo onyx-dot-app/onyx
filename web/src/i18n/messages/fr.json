@@ -1282,8 +1282,8 @@
         "title": "Modèle de nommage des chats"
       },
       "searchDecisionModel": {
-        "description": "Sélectionne les documents récupérés qu'une réponse utilise et la quantité de contexte à ajouter.",
-        "title": "Modèle de sélection de recherche"
+        "description": "Sélectionne les documents récupérés qu'une réponse utilise et la quantité de contexte à ajouter. Un modèle de décision est économique et recommandé ici.",
+        "title": "Modèle de décision de recherche"
       },
       "taskModels": {
         "loadFailed": "Impossible de charger les modèles de tâches",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "Aucun modèle de chat trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Décisions"
         },
         "imageGeneration": {
           "empty": "Aucun modèle d'image trouvé. Configurez-en un sur la page [Fournisseurs d'IA]({url}) avant de continuer.",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "Image par défaut",
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
-        "searchSelection": "Sélection de recherche par défaut",
+        "searchSelection": "Décision de recherche par défaut",
         "memoryDreaming": "Mémoire par défaut",
         "stt": "STT par défaut",
         "tts": "TTS par défaut"

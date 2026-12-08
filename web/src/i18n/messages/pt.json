@@ -1282,8 +1282,8 @@
         "title": "Modelo de nomeação de chats"
       },
       "searchDecisionModel": {
-        "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar.",
-        "title": "Modelo de seleção de pesquisa"
+        "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar. Um modelo de decisão é econômico e é recomendado aqui.",
+        "title": "Modelo de decisão de pesquisa"
       },
       "taskModels": {
         "loadFailed": "Não foi possível carregar os modelos de tarefas",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "Nenhum modelo de chat encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Decisões"
         },
         "imageGeneration": {
           "empty": "Nenhum modelo de imagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "Imagem padrão",
         "imageProcessing": "Processamento de imagens padrão",
         "chatNaming": "Nomeação de chats padrão",
-        "searchSelection": "Seleção de pesquisa padrão",
+        "searchSelection": "Decisão de pesquisa padrão",
         "memoryDreaming": "Memória padrão",
         "stt": "STT padrão",
         "tts": "TTS padrão"

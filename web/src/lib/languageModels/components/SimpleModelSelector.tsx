@@ -18,6 +18,7 @@ import { optionMatchesSearch } from "@opal/components/dropdown/model";
 import {
   buildModelSelectOptions,
   fromSelectValue,
+  hasModelCapability,
   toSelectValue,
 } from "@/lib/languageModels/options";
 import { getModelIcon } from "@/lib/languageModels/utils";
@@ -25,7 +26,13 @@ import type {
   ModelOptionProvider,
   ModelPaging,
 } from "@/lib/languageModels/types";
-import type { ModelCapability } from "@/lib/languageModels/capabilities";
+import {
+  CAPABILITY_ORDER,
+  CapabilityBadges,
+  type Capability,
+  type ModelCapability,
+} from "@/lib/languageModels/capabilities";
+import { richNodes } from "@opal/utils";
 
 /** The select value of the Global Default row; `fromSelectValue` reads it as null. */
 const GLOBAL_DEFAULT_SELECT_VALUE = "global-default";
@@ -73,6 +80,18 @@ export interface GlobalDefaultRow {
    * "Disable {feature}" label and no description.
    */
   icon?: IconFunctionComponent;
+}
+
+/** Applies `edit` to each row, in and out of dividers. */
+function mapRows(
+  options: SelectOptions,
+  edit: (row: SelectOption) => SelectOption
+): SelectOptions {
+  return options.map((option) =>
+    "options" in option
+      ? { ...option, options: option.options.map(edit) }
+      : edit(option)
+  );
 }
 
 /** The Auto row: the admin's router model, shown as "Auto Model". */
@@ -254,6 +273,44 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       }),
     [providers, grouped, providerNames, hasDecisionRows, capabilities]
   );
+  // Each row shows its model's capabilities as badges.
+  const capabilitiesByValue = useMemo(() => {
+    const byValue = new Map<string, Capability[]>();
+    const add = (list: ModelOptionProvider[] | undefined, prefix: string) => {
+      for (const provider of list ?? []) {
+        for (const model of provider.model_configurations) {
+          if (model.id == null) continue;
+          byValue.set(
+            prefix + String(model.id),
+            CAPABILITY_ORDER.filter((capability) =>
+              hasModelCapability(model, [capability])
+            )
+          );
+        }
+      }
+    };
+    add(providers, "");
+    add(decisionProviders, DECISION_SELECT_PREFIX);
+    return byValue;
+  }, [providers, decisionProviders]);
+  const { shownModelRows, shownDecisionRows } = useMemo(() => {
+    const describeRow = (row: SelectOption): SelectOption => {
+      const rowCapabilities = capabilitiesByValue.get(row.value) ?? [];
+      // The same badges as the model rows on AI Providers, as the description.
+      return rowCapabilities.length > 0
+        ? {
+            ...row,
+            description: richNodes(
+              <CapabilityBadges capabilities={rowCapabilities} />
+            ),
+          }
+        : row;
+    };
+    return {
+      shownModelRows: mapRows(models, describeRow),
+      shownDecisionRows: decisionRows.map(describeRow),
+    };
+  }, [models, decisionRows, capabilitiesByValue]);
   const fallbackRow =
     selectedFallback?.value === toSelectValue(value) &&
     !hasOptionValue(models, selectedFallback.value)
@@ -285,15 +342,15 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         ]
       : [];
     const shownModels: SelectOptions = autoValue
-      ? models.flatMap((option): SelectOptions => {
+      ? shownModelRows.flatMap((option): SelectOptions => {
           if (!("options" in option)) {
             return option.value === autoValue ? [] : [option];
           }
           const rows = option.options.filter((row) => row.value !== autoValue);
           return rows.length > 0 ? [{ ...option, options: rows }] : [];
         })
-      : models;
-    if (!globalDefault && decisionRows.length === 0 && !fallbackRow) {
+      : shownModelRows;
+    if (!globalDefault && shownDecisionRows.length === 0 && !fallbackRow) {
       return autoRows.length > 0
         ? [...autoRows, ...wrapLoose(shownModels)]
         : shownModels;
@@ -316,8 +373,8 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         : []),
       ...autoRows,
       ...(fallbackRow ? [fallbackRow] : []),
-      ...(decisionTitle && decisionRows.length > 0
-        ? [{ title: decisionTitle, options: decisionRows }]
+      ...(decisionTitle && shownDecisionRows.length > 0
+        ? [{ title: decisionTitle, options: shownDecisionRows }]
         : []),
       ...(looseModels.length === shownModels.length
         ? [{ options: looseModels }]
@@ -325,11 +382,12 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     ];
   }, [
     models,
+    shownModelRows,
     globalDefault,
     autoOption,
     t,
     decisionTitle,
-    decisionRows,
+    shownDecisionRows,
     fallbackRow,
   ]);
 

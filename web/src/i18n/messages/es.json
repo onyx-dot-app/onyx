@@ -1282,8 +1282,8 @@
         "title": "Modelo de nombres de chat"
       },
       "searchDecisionModel": {
-        "description": "Selecciona los documentos recuperados que usa una respuesta y cuánto contexto añadir.",
-        "title": "Modelo de selección de búsqueda"
+        "description": "Selecciona los documentos recuperados que usa una respuesta y cuánto contexto añadir. Un modelo de decisión es rentable y se recomienda aquí.",
+        "title": "Modelo de decisión de búsqueda"
       },
       "taskModels": {
         "loadFailed": "No se pudieron cargar los modelos de tareas",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "No se encontraron modelos de chat. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Decisiones"
         },
         "imageGeneration": {
           "empty": "No se encontraron modelos de imagen. Configura uno en la página [Proveedores de IA]({url}) antes de continuar.",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "Imagen predeterminada",
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
-        "searchSelection": "Selección de búsqueda predeterminada",
+        "searchSelection": "Decisión de búsqueda predeterminada",
         "memoryDreaming": "Memoria predeterminada",
         "stt": "STT predeterminado",
         "tts": "TTS predeterminado"

@@ -1282,8 +1282,8 @@
         "title": "Chat Naming Model"
       },
       "searchDecisionModel": {
-        "description": "Selects the retrieved documents that an answer uses, and how much context to add.",
-        "title": "Search Selection Model"
+        "description": "Selects the retrieved documents that an answer uses, and how much context to add. A decision model is cost-effective and recommended here.",
+        "title": "Search Decision Model"
       },
       "taskModels": {
         "loadFailed": "Could not load task models",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "No chat models found. Set one up in the [AI Providers]({url}) page first before continuing.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Decisions"
         },
         "imageGeneration": {
           "empty": "No image models found. Set one up in the [AI Providers]({url}) page first before continuing.",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "Default Image",
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
-        "searchSelection": "Default Search Selection",
+        "searchSelection": "Default Search Decision",
         "memoryDreaming": "Default Memory",
         "stt": "Default STT",
         "tts": "Default TTS"

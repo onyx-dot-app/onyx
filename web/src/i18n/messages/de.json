@@ -1282,8 +1282,8 @@
         "title": "Modell für Chat-Benennung"
       },
       "searchDecisionModel": {
-        "description": "Wählt die abgerufenen Dokumente aus, die eine Antwort verwendet, und wie viel Kontext hinzukommt.",
-        "title": "Suchauswahlmodell"
+        "description": "Wählt die abgerufenen Dokumente aus, die eine Antwort verwendet, und wie viel Kontext hinzukommt. Ein Entscheidungsmodell ist kostengünstig und wird hier empfohlen.",
+        "title": "Suchentscheidungsmodell"
       },
       "taskModels": {
         "loadFailed": "Aufgabenmodelle konnten nicht geladen werden",
@@ -6755,6 +6755,9 @@
         "chat": {
           "empty": "Keine Chat-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Entscheidungen"
         },
         "imageGeneration": {
           "empty": "Keine Bild-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
@@ -14357,7 +14360,7 @@
         "imageGeneration": "Standardbild",
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
-        "searchSelection": "Standard-Suchauswahl",
+        "searchSelection": "Standard-Suchentscheidung",
         "memoryDreaming": "Standard-Gedächtnis",
         "stt": "Standard-STT",
         "tts": "Standard-TTS"

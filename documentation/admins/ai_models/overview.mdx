@@ -36,8 +36,6 @@ The page has these sections:
   - **Chat Model**: the model Onyx uses for new chat sessions unless a user or agent picks another one.
   - **Chat Naming Model**: the model that generates chat session titles. A fast, low-cost model works well.
     Choose **Chat Default** to name each chat with the model that the user chats with.
-  - **Search Selection Model**: the model that picks the retrieved documents for an answer.
-    See [Search Settings](/admins/managing_features/chat#search-settings).
   - **Memory Model**: the model that tidies each user's memory once a day.
     Choose a small model, such as Claude Haiku or GPT-6 Luna, to keep the cost low.
     It runs for every active user once a day, and a frontier model costs 40 to 80 times more.
@@ -45,6 +43,8 @@ The page has these sections:
   - The workspace model settings. See [Workspace Model Settings](#workspace-model-settings).
 - **Image Generation**: **Image Model**, the model the Image Generation action uses.
   See [Image Generation](/admins/actions/image_generation).
+- **Decisions**: **Search Decision Model**, the model that picks the retrieved documents for an answer.
+  See [Search Settings](/admins/managing_features/chat#search-settings).
 - **Voice**: the **Speech to Text Model** and the **Text to Speech Model**. See [Voice](/admins/actions/voice_mode).
 - **Cost Overrides**: the rates Onyx uses for usage costs.
 
@@ -57,7 +57,7 @@ Onyx asks what takes over each default:
 - If two or more models can take it over, you choose one.
 - If no other model can take it over, the feature turns off. For the chat default, chat turns off.
 
-The **Chat Naming Model**, the **Search Selection Model** and the **Memory Model** can also go back to **Chat Default**.
+The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model** can also go back to **Chat Default**.
 
 ### Provider Types
 
