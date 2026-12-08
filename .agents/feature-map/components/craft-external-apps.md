@@ -152,8 +152,9 @@ name.
 (`integrations/policy.py:resolve_action_policies`) makes each `always_asks`
 action (`unspecified`) Ask unless it is Blocked. The task catalog passes empty
 link settings, which inherit each action; no link (`None`) would block each
-action. The gate maps Allow, Ask and Blocked to the `ActionPolicy` values that
-approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`). A
+action. The gate maps Allow, Auto, Ask and Blocked to the `ActionPolicy` values
+that approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
+Auto is stored as Ask, and `MatchedAction.auto` marks it. A
 request from a chat VM takes the policies of the agent of that chat
 (`integrations/policy.py:resolve_chat_action_policies`), and the evaluator
 matches it against that agent's integrations, linked ones that the user
