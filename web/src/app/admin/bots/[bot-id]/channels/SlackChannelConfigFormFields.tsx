@@ -65,14 +65,12 @@ export function SlackChannelConfigFormFields({
   const [viewUnselectableSets, setViewUnselectableSets] = useState(false);
   const [viewSyncEnabledAgents, setViewSyncEnabledAgents] = useState(false);
 
-  // Helper function to check if a document set contains sync connectors
   const documentSetContainsSync = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries.some((summary) =>
       isPermSynced(summary.access_type)
     );
   };
 
-  // Helper function to check if a document set contains private connectors
   const documentSetContainsPrivate = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries.some(
       (summary) =>
@@ -80,7 +78,6 @@ export function SlackChannelConfigFormFields({
     );
   };
 
-  // Helper function to get cc_pair_summaries from DocumentSetSummary
   const getCcPairSummaries = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries;
   };

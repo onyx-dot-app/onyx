@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { useTranslations } from "next-intl";
+import { useFormatBytes } from "@/hooks/useFormatBytes";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Text, Modal } from "@opal/components";
 import { CopyButton } from "@opal/components";
@@ -33,17 +34,6 @@ export interface ExpandableTextDisplayProps {
   monospace?: boolean;
 }
 
-type ExpandableTextTranslator = ReturnType<
-  typeof useTranslations<"common.expandableText">
->;
-
-/** Calculate content size in human-readable format */
-function getContentSize(text: string, t: ExpandableTextTranslator): string {
-  const bytes = new Blob([text]).size;
-  if (bytes < 1024) return t("size.bytes", { count: bytes });
-  return t("size.kilobytes", { size: (bytes / 1024).toFixed(2) });
-}
-
 /** Count lines in text */
 function getLineCount(text: string): number {
   return text.split("\n").length;
@@ -65,7 +55,6 @@ function getLastLines(
     if (newline === -1) {
       return { lines: text, hasTruncation: false };
     }
-    // Reserve one line for ellipsis, show last (maxLines - 1) content lines
     if (newlines === maxLines - 1) {
       shownStart = newline + 1;
     }
@@ -133,6 +122,7 @@ export default function ExpandableTextDisplay({
   monospace = false,
 }: ExpandableTextDisplayProps) {
   const t = useTranslations("common.expandableText");
+  const formatBytes = useFormatBytes();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMeasuredTruncated, setIsMeasuredTruncated] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -146,8 +136,8 @@ export default function ExpandableTextDisplay({
     [isModalOpen, content]
   );
   const contentSize = useMemo(
-    () => (isModalOpen ? getContentSize(content, t) : ""),
-    [isModalOpen, content, t]
+    () => (isModalOpen ? formatBytes(new Blob([content]).size) : ""),
+    [isModalOpen, content, formatBytes]
   );
   const displaySubtitle = subtitle ?? contentSize;
 
@@ -246,7 +236,6 @@ export default function ExpandableTextDisplay({
     downloadAsTxt(content, sanitizedTitle);
   };
 
-  // Map maxLines to Tailwind line-clamp classes (fallback to 8 for invalid runtime values)
   const lineClampClass =
     {
       1: "line-clamp-1",
@@ -291,7 +280,6 @@ export default function ExpandableTextDisplay({
       );
     }
 
-    // Static mode: use CSS line-clamp for bottom truncation
     return (
       <div ref={scrollRef} className={cn("overflow-hidden", lineClampClass)}>
         {renderContent!(textToDisplay, false)}
@@ -299,7 +287,6 @@ export default function ExpandableTextDisplay({
     );
   };
 
-  // Render plain text streaming (top-truncation with last N lines)
   const renderPlainTextStreaming = ({
     lines,
     hasTruncation,
@@ -318,7 +305,6 @@ export default function ExpandableTextDisplay({
     </div>
   );
 
-  // Render plain text static (CSS line-clamp + scroll-based truncation detection)
   const renderPlainTextStatic = () => (
     <div
       ref={scrollRef}
@@ -333,7 +319,6 @@ export default function ExpandableTextDisplay({
 
   return (
     <>
-      {/* Collapsed View */}
       <div className={cn("w-full flex", className)}>
         <div className="flex-1 min-w-0">
           {renderContent
@@ -358,10 +343,8 @@ export default function ExpandableTextDisplay({
         </div>
       </div>
 
-      {/* Expanded Modal */}
       <Modal open={isModalOpen} onOpenChange={setIsModalOpen}>
         <Modal.Content height="lg" width="lg" preventAccidentalClose={false}>
-          {/* Header */}
           <div className="flex items-start justify-between px-4 py-3">
             <div className="flex flex-col">
               <DialogPrimitive.Title asChild>
@@ -385,7 +368,6 @@ export default function ExpandableTextDisplay({
             </DialogPrimitive.Close>
           </div>
 
-          {/* Body */}
           <Modal.Body>
             {renderContent ? (
               renderContent(content, true)
@@ -398,7 +380,6 @@ export default function ExpandableTextDisplay({
             )}
           </Modal.Body>
 
-          {/* Footer */}
           <div className="flex items-center justify-between p-2 bg-background-tint-01">
             <div className="px-2">
               <Text as="span" font="main-ui-muted" color="text-03">

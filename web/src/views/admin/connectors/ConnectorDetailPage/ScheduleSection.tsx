@@ -51,7 +51,6 @@ function FrequencyField({
   onClear,
 }: FrequencyFieldProps) {
   const [draft, setDraft] = useState<number | null>(value);
-  // Read on blur, which fires in the same event as the input's last change.
   const draftRef = useRef<number | null>(value);
   function change(next: number | null) {
     draftRef.current = next;
@@ -84,7 +83,6 @@ function FrequencyField({
       fillInput
       center
     >
-      {/* Blur bubbles up from the input. */}
       <Section height="fit" alignItems="stretch" onBlur={() => void commit()}>
         <InputNumber
           id={id}
@@ -126,7 +124,6 @@ export default function ScheduleSection({
   const checkHours =
     check_freq === null ? null : Number((check_freq / 3600).toFixed(3));
 
-  // Whole hours read as hours, and a day reads as 24 hours.
   function minutesLabel(minutes: number): string {
     return minutes >= 60 && minutes % 60 === 0
       ? tDuration("hours", { count: minutes / 60 })

@@ -101,7 +101,6 @@ async def test_same_provider_new_subject_rewrites_link(
         )
 
         assert result.id == user.id
-        # Rewritten, not appended.
         assert _links(db_session, user) == [(_PROVIDER, new_subject, _ROTATED_TOKEN)]
     finally:
         _teardown(db_session, user)

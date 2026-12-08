@@ -32,14 +32,16 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
+from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
-from onyx.server.features.build.utils import (
-    is_craft_available_for_deployment,
-    is_craft_enabled_for_user,
-    is_craft_locked_by_tier,
-)
 from onyx.server.features.notifications.models import NotificationResponse
 from onyx.server.manage.llm.provider_cache import invalidate_provider_listing_cache
+from onyx.server.playground import (
+    PLAYGROUND_RESTRICTED_MESSAGE,
+    PlaygroundRestrictedFeature,
+    is_restricted_in_playground,
+    playground_restrictions,
+)
 from onyx.server.settings.build_info import get_build_info
 from onyx.server.settings.models import (
     DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB,
@@ -110,6 +112,28 @@ def admin_patch_settings(
                 f"File upload size limit cannot exceed {MAX_ALLOWED_UPLOAD_SIZE_MB} MB",
             )
 
+        # A restricted switch reads as off from load_settings, so any True here
+        # is an attempt to turn it on. Checked before the tier gates, so the
+        # playground answers with its own code whatever the tier.
+        if (
+            is_restricted_in_playground(PlaygroundRestrictedFeature.ANONYMOUS_ACCESS)
+            and merged.anonymous_user_enabled
+        ):
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                "Anonymous access is off on the playground. "
+                + PLAYGROUND_RESTRICTED_MESSAGE,
+            )
+        if (
+            is_restricted_in_playground(PlaygroundRestrictedFeature.LLM_GATEWAY)
+            and merged.llm_gateway_enabled
+        ):
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                "The LLM gateway is off on the playground. "
+                + PLAYGROUND_RESTRICTED_MESSAGE,
+            )
+
         # Search Mode is Business+, Chat Retention is Enterprise-only. Same error
         # code (FEATURE_NOT_AVAILABLE / 402) the tier_gate middleware uses, so the
         # FE has one shape to handle for tier-rejected writes.
@@ -149,15 +173,6 @@ def admin_patch_settings(
                 invalidate_provider_listing_cache()
 
         store_settings(merged)
-
-        if merged.craft_default_enabled != existing.craft_default_enabled:
-            emit_audit_event(
-                AuditAction.CRAFT_DEFAULT_CHANGE,
-                AuditOutcome.SUCCESS,
-                actor=actor_from_user(current_user),
-                resource_type="settings",
-                extra={"craft_default_enabled": merged.craft_default_enabled},
-            )
 
         if merged.default_language != existing.default_language:
             emit_audit_event(
@@ -218,47 +233,23 @@ def fetch_settings(
         general_settings.tier if global_version.is_ee_version() else Tier.COMMUNITY
     )
 
-    # Craft workspace instructions are visible to authenticated users (they
-    # appear in sandbox AGENTS.md anyway) but not to anonymous visitors.
-    if user is None:
-        general_settings.craft_instructions = None
-
-    # Check if Onyx Craft is enabled for this user (used for server-side
-    # redirects). The deployment gate and already-loaded settings are shared.
-    onyx_craft_available = is_craft_available_for_deployment(user) if user else False
-    onyx_craft_enabled_for_user = (
-        is_craft_enabled_for_user(
-            user,
-            deployment_available=onyx_craft_available,
-            workspace_default=general_settings.craft_default_enabled,
-        )
-        if user
-        else False
-    )
-    onyx_craft_requires_upgrade = (
-        user is not None and not onyx_craft_available and is_craft_locked_by_tier(user)
-    )
-
-    # Dev/debug flag: tail-the-pod-logs button gated by an env var. Same
-    # check happens on the SSE endpoint so flipping the env var off
-    # immediately closes the surface, not just the UI.
-    from onyx.server.features.build.configs import ENABLE_OPENCODE_DEBUGGING
-
     build_info = get_build_info()
     return UserSettings(
         **general_settings.model_dump(),
         oauth_provider_enabled=OAUTH_PROVIDER_SETTINGS is not None,
         notifications=settings_notifications,
         needs_reindexing=needs_reindexing,
-        onyx_craft_enabled=onyx_craft_enabled_for_user,
-        onyx_craft_available=onyx_craft_available,
-        onyx_craft_requires_upgrade=onyx_craft_requires_upgrade,
-        opencode_debugging_enabled=ENABLE_OPENCODE_DEBUGGING,
         vector_db_enabled=not DISABLE_VECTOR_DB,
         hide_onyx_branding=HIDE_ONYX_BRANDING
         and tier_at_least(resolved_tier, Tier.ENTERPRISE),
+        # The browser routes refuse the anonymous user.
+        chat_browser_available=HARNESS_SANDBOX_ENABLED
+        and general_settings.browser_enabled
+        and user is not None
+        and not user.is_anonymous,
         hooks_enabled=not MULTI_TENANT,
         is_playground=IS_PLAYGROUND,
+        playground_restrictions=playground_restrictions(),
         version=onyx_version,
         commit=build_info.commit,
         commit_date=build_info.commit_date,

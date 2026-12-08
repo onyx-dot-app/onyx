@@ -27,6 +27,8 @@ VERCEL_AI_GATEWAY_PROVIDER_NAME = "vercel_ai_gateway"
 # Public, unauthenticated catalog; also litellm's default base for this provider.
 VERCEL_AI_GATEWAY_DEFAULT_API_BASE = "https://ai-gateway.vercel.sh/v1"
 
+TRUEFOUNDRY_PROVIDER_NAME = "truefoundry"
+
 PORTKEY_PROVIDER_NAME = "portkey"
 # Which API surface a Portkey provider targets; stored in custom_config.
 PORTKEY_API_MODE_CONFIG_KEY = "portkey_api_mode"
@@ -37,17 +39,18 @@ PORTKEY_DEFAULT_API_MODE = PORTKEY_API_MODE_CHAT_COMPLETIONS
 PORTKEY_DEFAULT_API_BASE_OPENAI = "https://api.portkey.ai/v1"
 PORTKEY_DEFAULT_API_BASE_ANTHROPIC = "https://api.portkey.ai"
 
-# Providers that use optional Bearer auth from custom_config
 PROVIDERS_WITH_SPECIAL_API_KEY_HANDLING: dict[str, str] = {
     LlmProviderNames.LM_STUDIO: LM_STUDIO_API_KEY_CONFIG_KEY,
 }
 
-# OpenRouter
 OPENROUTER_PROVIDER_NAME = "openrouter"
 
 ANTHROPIC_PROVIDER_NAME = "anthropic"
 
 AZURE_PROVIDER_NAME = "azure"
+
+# Azure AI Foundry, configured as a custom provider.
+AZURE_AI_PROVIDER_NAME = "azure_ai"
 
 
 VERTEXAI_PROVIDER_NAME = "vertex_ai"

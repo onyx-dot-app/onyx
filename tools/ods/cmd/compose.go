@@ -102,7 +102,6 @@ Examples:
 	return cmd
 }
 
-// validateProfile checks that the given profile is valid.
 func validateProfile(profile string) error {
 	if profile != "" && profile != "dev" && profile != "multitenant" {
 		return fatalErrorf("Invalid profile %q. Valid profiles: dev, multitenant", profile)
@@ -110,8 +109,6 @@ func validateProfile(profile string) error {
 	return nil
 }
 
-// composeFiles returns the list of docker compose files for the given profile.
-// "multitenant" stacks a small overlay on the dev configuration.
 func composeFiles(profile string) []string {
 	switch profile {
 	case "multitenant":
@@ -136,8 +133,6 @@ func composeProfiles(profile string) []string {
 	}
 }
 
-// baseArgs builds the common "docker compose -p <project> -f ... -f ...
-// --profile ..." argument prefix.
 func baseArgs(profile, project string) []string {
 	args := []string{"compose", "-p", project}
 	for _, f := range composeFiles(profile) {
@@ -149,7 +144,6 @@ func baseArgs(profile, project string) []string {
 	return args
 }
 
-// profileLabel returns a display label for the profile.
 func profileLabel(profile string) string {
 	if profile == "" {
 		return "default"
@@ -157,8 +151,6 @@ func profileLabel(profile string) string {
 	return profile
 }
 
-// execDockerCompose runs a docker compose command in the correct directory with
-// optional extra environment variables.
 func execDockerCompose(args []string, extraEnv []string) error {
 	return execDockerComposeOutput(args, extraEnv, os.Stdout)
 }
@@ -216,7 +208,6 @@ func runningServiceNames() []string {
 	return services
 }
 
-// envForTag returns the environment slice needed to set IMAGE_TAG, or nil.
 func envForTag(tag string) []string {
 	if tag == "" {
 		return nil
@@ -224,7 +215,6 @@ func envForTag(tag string) []string {
 	return []string{fmt.Sprintf("IMAGE_TAG=%s", tag)}
 }
 
-// composeDir returns the path to the docker compose directory.
 func composeDir() (string, error) {
 	gitRoot, err := paths.GitRoot()
 	if err != nil {
@@ -405,7 +395,6 @@ func seedComposeDevLicense(profile string, opts *ComposeOptions, project string)
 	}
 
 	log.Infof("Seeding the dev license from %s...", devLicenseEnv)
-	// A bare -e passes the value through from this process, off the argv.
 	args := append(baseArgs(profile, project), "exec", "-T", "-e", devLicenseEnv, "api_server",
 		"python", "-m", "scripts.seed_dev_license")
 	if err := execDockerCompose(args, nil); err != nil {

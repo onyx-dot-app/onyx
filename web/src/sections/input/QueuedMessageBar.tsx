@@ -9,7 +9,7 @@ import { QueuedMessage } from "@/app/app/types";
 import type { PendingChatMessage } from "@/lib/chat/types";
 
 interface QueuedMessageBarProps {
-  /** Craft's local queue or the chat's server-owned pending messages. */
+  /** A local queue or the chat's server-owned pending messages. */
   messages: readonly (QueuedMessage | PendingChatMessage)[];
   highlightedId: (QueuedMessage | PendingChatMessage)["id"] | null;
   onDiscard: (index: number) => void;
@@ -49,8 +49,6 @@ function QueuedMessageBar({
       )}
     >
       {!isEmpty && (
-        // Rows are not focusable: the composer's arrow keys move the highlight,
-        // and Tab reaches each row's buttons.
         <div role="list" className="flex flex-col gap-1 pb-1.5">
           {messages.map((item, index) => {
             const isHighlighted = highlightedId === item.id;

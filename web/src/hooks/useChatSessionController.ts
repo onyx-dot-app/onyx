@@ -1,5 +1,6 @@
 "use client";
 
+import { takeRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { useEffect, useCallback, useState } from "react";
 import { useSWRConfig } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -10,6 +11,7 @@ import {
 } from "@/app/app/services/lib";
 import {
   getLatestMessageChain,
+  getMessageByMessageId,
   setMessageAsLatest,
   restoreIncognitoMessages,
 } from "@/app/app/services/messageTree";
@@ -19,16 +21,18 @@ import {
   shouldSubmitOnLoad,
 } from "@/app/app/services/searchParams";
 
-import { OnyxDocument } from "@/lib/search/types";
 import {
   useChatSessionStore,
   useCurrentMessageHistory,
 } from "@/app/app/stores/useChatSessionStore";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { useUser } from "@/providers/UserProvider";
-import { chatPageUrl, reloadLatestChatPage } from "@/lib/chat/pagedSession";
+import {
+  chatPageUrl,
+  mergeLatestChatPage,
+  reloadLatestChatPage,
+} from "@/lib/chat/pagedSession";
 import type { ProjectFile } from "@/lib/projects/types";
-import { getProjectFilesForSession } from "@/lib/projects/svc";
 import { AppInputBarHandle } from "@/sections/input/AppInputBar";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import {
@@ -40,6 +44,7 @@ import { useTranslations } from "next-intl";
 import type { Route } from "next";
 import { useNavigation } from "@opal/navigation";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
+import { startChatLoad } from "@/lib/chat/publishedFiles";
 import type { ComposedMessage } from "@/lib/chat/types";
 
 interface UseChatSessionControllerProps {
@@ -47,20 +52,16 @@ interface UseChatSessionControllerProps {
   searchParams: URLSearchParams;
   firstMessage?: string;
 
-  // UI state setters
-  setSelectedDocuments: (documents: OnyxDocument[]) => void;
   setCurrentMessageFiles: (
     files: ProjectFile[] | ((prev: ProjectFile[]) => ProjectFile[])
   ) => void;
 
-  // Refs
   chatSessionIdRef: React.RefObject<string | null>;
   loadedIdSessionRef: React.RefObject<string | null>;
   chatInputBarRef: React.RefObject<AppInputBarHandle | null>;
   isInitialLoad: React.RefObject<boolean>;
   submitOnLoadPerformed: React.RefObject<boolean>;
 
-  // Actions
   refreshChatSessions: () => void;
   onSubmit: (
     params: ComposedMessage & {
@@ -80,23 +81,20 @@ export default function useChatSessionController({
   existingChatSessionId,
   searchParams,
   firstMessage,
-  setSelectedDocuments,
   setCurrentMessageFiles,
   chatSessionIdRef,
   loadedIdSessionRef,
   chatInputBarRef,
   isInitialLoad,
-  submitOnLoadPerformed,
+  submitOnLoadPerformed: submitOnLoadPerformedRef,
   refreshChatSessions,
   onSubmit,
 }: UseChatSessionControllerProps) {
   const navigation = useNavigation();
   const { mutate: mutateCache } = useSWRConfig();
   const tReadiness = useTranslations("chat.readiness");
-  const [projectFiles, setProjectFiles] = useState<ProjectFile[]>([]);
   const [sessionFetchError, setSessionFetchError] =
     useState<SessionFetchError>(null);
-  // Store actions
   const updateSessionAndMessageTree = useChatSessionStore(
     (state) => state.updateSessionAndMessageTree
   );
@@ -127,19 +125,19 @@ export default function useChatSessionController({
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
-  // Anonymous users and incognito chats have no server queue.
   const queue = useChatSessionQueue(
     !incognitoEnabled && !user?.is_anonymous_user
   );
 
-  // Fetch chat messages for the chat session
   useEffect(() => {
     const priorChatSessionId = chatSessionIdRef.current;
     const loadedSessionId = loadedIdSessionRef.current;
     chatSessionIdRef.current = existingChatSessionId;
     loadedIdSessionRef.current = existingChatSessionId;
 
-    chatInputBarRef.current?.focus();
+    if (!takeRecentChatShortcutTarget(existingChatSessionId)) {
+      chatInputBarRef.current?.focus();
+    }
 
     const isCreatingNewSession =
       priorChatSessionId === null && existingChatSessionId !== null;
@@ -147,42 +145,27 @@ export default function useChatSessionController({
       priorChatSessionId !== null &&
       existingChatSessionId !== priorChatSessionId;
 
-    // Clear uploaded files on any session change (they're already in context)
+    // Clear files on any session change; the composer restores the next
+    // chat's draft files.
     if (isCreatingNewSession || isSwitchingBetweenSessions) {
       setCurrentMessageFiles([]);
     }
 
-    // Only reset selections when switching between existing sessions. The
-    // search filters need no reset: they live on the chat's tool
-    // configuration, so the next chat reads its own.
-    if (isSwitchingBetweenSessions) {
-      setSelectedDocuments([]);
-
-      // Remove uploaded files
-      setCurrentMessageFiles([]);
-
-      // If switching from one chat to another, then need to scroll again
-      // If we're creating a brand new chat, then don't need to scroll
-      if (priorChatSessionId !== null) {
-        setSelectedDocuments([]);
-      }
-    }
+    const load = new AbortController();
 
     async function initialSessionFetch() {
       setSessionFetchError(null);
 
       if (existingChatSessionId === null) {
-        // Clear the current session in the store to show intro messages
         setCurrentSession(null);
 
         updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Private);
 
-        // If we're supposed to submit on initial load, then do that here
         if (
           shouldSubmitOnLoad(searchParams) &&
-          !submitOnLoadPerformed.current
+          !submitOnLoadPerformedRef.current
         ) {
-          submitOnLoadPerformed.current = true;
+          submitOnLoadPerformedRef.current = true;
           await onSubmit({
             message: firstMessage || "",
             mentions: [],
@@ -203,18 +186,25 @@ export default function useChatSessionController({
       const ownsFetch = () => {
         const store = useChatSessionStore.getState();
         return (
+          !load.signal.aborted &&
           store.currentSessionId === existingChatSessionId &&
           store.sessions.get(existingChatSessionId)?.abortController ===
             fetchOwner
         );
       };
 
-      const toolSelectionVersion =
+      const toolOptionsVersion =
         useChatSessionStore.getState().sessions.get(existingChatSessionId)
-          ?.toolSelectionVersion ?? 0;
+          ?.toolOptionsVersion ?? 0;
+      const chatLoad = startChatLoad(
+        useChatSessionStore.getState().sessions.get(existingChatSessionId)
+          ?.messageTree
+      );
       let response: Response;
       try {
-        response = await fetch(chatPageUrl(existingChatSessionId));
+        response = await fetch(chatPageUrl(existingChatSessionId), {
+          signal: load.signal,
+        });
       } catch (error) {
         if (!ownsFetch()) return;
         setIsFetchingChatMessages(existingChatSessionId, false);
@@ -236,9 +226,7 @@ export default function useChatSessionController({
         try {
           const errorBody: ErrorResponseBody = await response.json();
           detail = errorBody.detail || detail;
-        } catch {
-          // ignore parse errors
-        }
+        } catch {}
         const type =
           response.status === 404
             ? "not_found"
@@ -263,11 +251,10 @@ export default function useChatSessionController({
       // Ensure the current session is set to the actual session ID from the response
       setCurrentSession(chatSession.chat_session_id);
 
-      // Initialize session data including personaId
       initializeSession(
         chatSession.chat_session_id,
         chatSession,
-        toolSelectionVersion
+        toolOptionsVersion
       );
       const sessionOwner = useChatSessionStore
         .getState()
@@ -289,14 +276,27 @@ export default function useChatSessionController({
         }
       }
 
-      const localMessages = useChatSessionStore
+      const localSession = useChatSessionStore
         .getState()
-        .sessions.get(chatSession.chat_session_id)?.messageTree;
+        .sessions.get(chatSession.chat_session_id);
+      const localMessages = localSession?.messageTree;
       let savedMessages = processRawChatHistory(
         chatSession.messages,
         chatSession.packets
       );
-      if (recovering && localMessages?.size) {
+      let hasOlderMessages = chatSession.has_older_messages ?? false;
+      if (!recovering && !isIncognito && localSession && localMessages?.size) {
+        // A cached chat keeps the older pages it loaded, so a reopen does not
+        // drop the rows its saved scroll position is on. An older page that
+        // failed to load is retried.
+        const merged = mergeLatestChatPage(chatSession, {
+          messageTree: localMessages,
+          hasOlderMessages:
+            localSession.hasOlderMessages || localSession.olderMessagesFailed,
+        });
+        savedMessages = merged.messageTree;
+        hasOlderMessages = merged.hasOlderMessages;
+      } else if (recovering && localMessages?.size) {
         savedMessages = isIncognito
           ? restoreIncognitoMessages(
               savedMessages,
@@ -335,17 +335,32 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
+        const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
+        const selectedMessageId =
+          selected === null
+            ? undefined
+            : (localMessages?.get(selected)?.messageId ?? selected);
         updateCurrentSelectedNodeForDocDisplay(
-          newMessageHistory[newMessageHistory.length - 1]?.nodeId ?? null
+          (selectedMessageId === undefined
+            ? undefined
+            : getMessageByMessageId(newMessageMap, selectedMessageId)
+                ?.nodeId) ??
+            newMessageHistory[newMessageHistory.length - 1]?.nodeId ??
+            null
         );
 
         updateSessionAndMessageTree(chatSession.chat_session_id, newMessageMap);
         useChatSessionStore
           .getState()
-          .updateSessionData(chatSession.chat_session_id, {
-            hasOlderMessages: chatSession.has_older_messages ?? false,
-            approvalsVersion: chatSession.approvals_version,
-          });
+          .applyLoadedSession(
+            chatSession.chat_session_id,
+            chatSession,
+            chatLoad,
+            {
+              hasOlderMessages,
+              olderMessagesFailed: false,
+            }
+          );
         chatSessionIdRef.current = chatSession.chat_session_id;
       }
 
@@ -369,27 +384,12 @@ export default function useChatSessionController({
         });
       }
 
-      // Fetch project files for this chat session (if any)
-      try {
-        if (chatSession.chat_session_id) {
-          const files = await getProjectFilesForSession(
-            chatSession.chat_session_id
-          );
-          setProjectFiles(files || []);
-        } else {
-          setProjectFiles([]);
-        }
-      } catch (e) {
-        setProjectFiles([]);
-      }
-
-      // If this is a seeded chat, then kick off the AI message generation
       if (
         newMessageHistory.length === 1 &&
-        !submitOnLoadPerformed.current &&
+        !submitOnLoadPerformedRef.current &&
         searchParams?.get(SEARCH_PARAM_NAMES.SEEDED) === "true"
       ) {
-        submitOnLoadPerformed.current = true;
+        submitOnLoadPerformedRef.current = true;
 
         const seeded = newMessageHistory[0];
         if (!seeded?.message) {
@@ -403,7 +403,6 @@ export default function useChatSessionController({
           currentMessageFiles: [],
           deepResearch: false,
         });
-        // Force re-name if the chat session doesn't have one
         if (!chatSession.description) {
           await nameChatSession(existingChatSessionId);
           refreshChatSessions();
@@ -431,7 +430,14 @@ export default function useChatSessionController({
         existingChatSession.chatState === "unconfirmed" ||
         existingChatSession.abortController.signal.aborted
       ) {
-        initialSessionFetch();
+        void initialSessionFetch().catch((error: unknown) => {
+          // Only the cancelled request ends quietly; other failures surface.
+          if (
+            !load.signal.aborted ||
+            !(error instanceof Error && error.name === "AbortError")
+          )
+            throw error;
+        });
       } else {
         // no need to fetch if the chat session is currently streaming (it would be )
         // out of date).
@@ -454,12 +460,9 @@ export default function useChatSessionController({
         navigation.go(newUrl as Route, { replace: true, shallow: true });
       }
     }
-  }, [
-    existingChatSessionId,
-    searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID),
-    // Note: We're intentionally not including all dependencies to avoid infinite loops
-    // This effect should only run when existingChatSessionId or persona ID changes
-  ]);
+
+    return () => load.abort();
+  }, [existingChatSessionId, searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID)]);
 
   const onMessageSelection = useCallback(
     (nodeId: number) => {
@@ -521,7 +524,6 @@ export default function useChatSessionController({
 
   return {
     onMessageSelection,
-    projectFiles,
     sessionFetchError,
     queue,
   };

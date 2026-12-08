@@ -63,7 +63,6 @@ def test_notion_connector_basic(notion_connector: NotionConnector) -> None:
     """
     doc_batch_generator = notion_connector.poll_source(0, time.time())
 
-    # Collect all documents and hierarchy nodes from all batches
     documents: list[Document] = []
     hierarchy_nodes: list[HierarchyNode] = []
     for doc_batch in doc_batch_generator:
@@ -73,7 +72,6 @@ def test_notion_connector_basic(notion_connector: NotionConnector) -> None:
             else:
                 documents.append(item)
 
-    # Verify document count
     assert len(documents) == 5, (
         "Expected exactly 5 documents (root, two children, table entry, and table entry child)"
     )
@@ -82,7 +80,6 @@ def test_notion_connector_basic(notion_connector: NotionConnector) -> None:
     expected_hierarchy_nodes: list[HierarchyNode] = []
     compare_hierarchy_nodes(hierarchy_nodes, expected_hierarchy_nodes)
 
-    # Find root and child documents by semantic identifier
     root_doc = None
     child1_doc = None
     child2_doc = None
@@ -106,74 +103,58 @@ def test_notion_connector_basic(notion_connector: NotionConnector) -> None:
     assert table_entry_doc is not None, "Table entry document not found"
     assert table_entry_child_doc is not None, "Table entry child document not found"
 
-    # Verify root document structure
     assert root_doc.id is not None
     assert root_doc.source == DocumentSource.NOTION
 
-    # Section checks for root
     assert len(root_doc.sections) == 1
     root_section = root_doc.sections[0]
 
-    # Content specific checks for root
     assert root_section.text == "\nroot"
     assert root_section.link is not None
     assert root_section.link.startswith(VALID_NOTION_URL_PREFIXES)
 
-    # Verify child1 document structure
     assert child1_doc.id is not None
     assert child1_doc.source == DocumentSource.NOTION
 
-    # Section checks for child1
     assert len(child1_doc.sections) == 1
     child1_section = child1_doc.sections[0]
 
-    # Content specific checks for child1
     assert child1_section.text == "\nchild1"
     assert child1_section.link is not None
     assert child1_section.link.startswith(VALID_NOTION_URL_PREFIXES)
 
-    # Verify child2 document structure (includes database)
     assert child2_doc.id is not None
     assert child2_doc.source == DocumentSource.NOTION
 
-    # Section checks for child2
     assert len(child2_doc.sections) == 2  # One for content, one for database
     child2_section = child2_doc.sections[0]
     child2_db_section = child2_doc.sections[1]
 
-    # Content specific checks for child2
     assert child2_section.text == "\nchild2"
     assert child2_section.link is not None
     assert child2_section.link.startswith(VALID_NOTION_URL_PREFIXES)
 
-    # Database section checks for child2
     assert child2_db_section.text is not None
     assert child2_db_section.text.strip() != ""  # Should contain some database content
     assert child2_db_section.link is not None
     assert child2_db_section.link.startswith(VALID_NOTION_URL_PREFIXES)
 
-    # Verify table entry document structure
     assert table_entry_doc.id is not None
     assert table_entry_doc.source == DocumentSource.NOTION
 
-    # Section checks for table entry
     assert len(table_entry_doc.sections) == 1
     table_entry_section = table_entry_doc.sections[0]
 
-    # Content specific checks for table entry
     assert table_entry_section.text == "\ntable-entry01"
     assert table_entry_section.link is not None
     assert table_entry_section.link.startswith(VALID_NOTION_URL_PREFIXES)
 
-    # Verify table entry child document structure
     assert table_entry_child_doc.id is not None
     assert table_entry_child_doc.source == DocumentSource.NOTION
 
-    # Section checks for table entry child
     assert len(table_entry_child_doc.sections) == 1
     table_entry_child_section = table_entry_child_doc.sections[0]
 
-    # Content specific checks for table entry child
     assert table_entry_child_section.text == "\nchild-table-entry01"
     assert table_entry_child_section.link is not None
     assert table_entry_child_section.link.startswith(VALID_NOTION_URL_PREFIXES)

@@ -17,6 +17,7 @@ from onyx.connectors.file.metadata import (
     file_document_id,
     load_zip_metadata,
     zip_metadata_entry,
+    zip_metadata_uploaded_at,
 )
 from onyx.connectors.interfaces import GenerateDocumentsOutput, LoadConnector
 from onyx.connectors.models import (
@@ -62,10 +63,8 @@ def _create_image_section(
     Returns:
         Tuple of (ImageSection, stored_file_name or None)
     """
-    # Create a unique identifier for the image
     file_id = f"{parent_file_name}_embedded_{idx}" if idx > 0 else parent_file_name
 
-    # Store the image and create a section
     try:
         section, stored_file_name = store_image_and_create_section(
             image_data=image_data,
@@ -93,6 +92,7 @@ def _process_file(
     stage: RawFileCallback | None,
     skip_spreadsheet_content: bool = False,
     file_size: int | None = None,
+    uploaded_at: datetime | None = None,
 ) -> list[Document]:
     """
     Process a file and return a list of Documents.
@@ -102,7 +102,6 @@ def _process_file(
     if metadata is None:
         metadata = {}
 
-    # Get file extension and determine file type
     extension = get_file_ext(file_name)
 
     if not is_indexable_file_type(file_name, None, allow_images=True):
@@ -111,29 +110,25 @@ def _process_file(
         )
         return []
 
-    # If a zip is uploaded with a metadata file, we can process it here
     onyx_metadata, custom_tags = process_onyx_metadata(metadata)
     file_display_name = onyx_metadata.file_display_name or os.path.basename(file_name)
-    time_updated = onyx_metadata.doc_updated_at or datetime.now(timezone.utc)
+    # Stable unless the file or its metadata changes, so the hash gate can skip.
+    time_updated = onyx_metadata.doc_updated_at or uploaded_at
     primary_owners = onyx_metadata.primary_owners
     secondary_owners = onyx_metadata.secondary_owners
     link = onyx_metadata.link
 
-    # These metadata items are not settable by the user
     source_type = onyx_metadata.source_type or DocumentSource.FILE
 
     doc_id = file_document_id(file_id, onyx_metadata.document_id)
     title = metadata.get("title") or file_display_name
 
-    # 1) If the file itself is an image, handle that scenario quickly
     if extension in OnyxFileExtensions.IMAGE_EXTENSIONS:
-        # Read the image data
         image_data = file.read()
         if not image_data:
             logger.warning("Empty image file: %s", file_name)
             return []
 
-        # Create an ImageSection for the image
         try:
             section, _ = _create_image_section(
                 image_data=image_data,
@@ -153,6 +148,7 @@ def _process_file(
                     primary_owners=primary_owners,
                     secondary_owners=secondary_owners,
                     metadata=custom_tags,
+                    file_id=file_id,
                     source_mime_type=file_type,
                     source_size_bytes=file_size,
                 )
@@ -164,9 +160,6 @@ def _process_file(
     # 2) Otherwise: text-based approach. Possibly with embedded images.
     file.seek(0)
 
-    # Extract text and images from the file. A skipped spreadsheet is not
-    # parsed: its content is replaced, and xlsx extraction yields no metadata.
-    # CSV/TSV still go through extraction, which reads their ONYX_METADATA.
     extraction_result: ExtractionResult
     if (
         skip_spreadsheet_content
@@ -195,7 +188,6 @@ def _process_file(
             extraction_result.metadata
         )
 
-        # Add file-specific tags
         custom_tags.update(more_custom_tags)
 
         # File-specific metadata overrides metadata processed so far
@@ -209,20 +201,10 @@ def _process_file(
 
     # Build sections: first the text as a single Section
     sections: list[TextSection | ImageSection | TabularSection] = []
-    # `Document.file_id` doubles as the "stage these bytes into the
-    # code-interpreter sandbox" signal read by
-    # `build_python_chat_files_from_search_docs`, which has no tabular
-    # gate of its own — stamping every file would auto-stage every cited
-    # PDF/TXT/DOCX. Trade-off: non-tabular uploads keep
-    # `Document.file_id=NULL`, forcing `_user_can_access_connector_file`
-    # into a JSONB scan (see TODO there).
-    # TODO: stamp `Document.file_id` unconditionally here and add the
-    # tabular check to `build_python_chat_files_from_search_docs` (keyed
-    # off `FileRecord.display_name`). Combined with a backfill, that lets
-    # us drop the JSONB fallback entirely.
-    doc_file_id = None
+    # TODO(auth-perf): documents indexed before every upload stamped
+    # `Document.file_id` still need the JSONB fallback in
+    # `_user_can_access_connector_file`. A backfill lets us drop it.
     if is_tabular_file(file_name):
-        doc_file_id = file_id
         if stage is None:
             logger.warning(
                 "Skipping tabular file %s because raw_file_callback is not set",
@@ -230,7 +212,6 @@ def _process_file(
             )
             return []
 
-        # Produce TabularSections
         lowered_name = file_name.lower()
         if lowered_name.endswith(tuple(OnyxFileExtensions.SPREADSHEET_EXTENSIONS)):
             file.seek(0)
@@ -261,12 +242,9 @@ def _process_file(
             TextSection(link=link, text=extraction_result.text_content.strip())
         )
 
-    # Then any extracted images from docx, PDFs, etc.
     for idx, (img_data, _img_name) in enumerate(
         extraction_result.embedded_images, start=1
     ):
-        # Store each embedded image as a separate file in FileStore
-        # and create a section with the image reference
         try:
             image_section, stored_file_name = _create_image_section(
                 image_data=img_data,
@@ -298,7 +276,7 @@ def _process_file(
             primary_owners=primary_owners,
             secondary_owners=secondary_owners,
             metadata=custom_tags,
-            file_id=doc_file_id,
+            file_id=file_id,
             source_mime_type=file_type,
             source_size_bytes=file_size,
         )
@@ -347,6 +325,10 @@ class LocalFileConnector(LoadConnector):
         zip_metadata = load_zip_metadata(
             self._zip_metadata_file_id, self._zip_metadata_deprecated
         )
+        metadata_uploaded_at = zip_metadata_uploaded_at(self._zip_metadata_file_id)
+        if not self._zip_metadata_file_id and self._zip_metadata_deprecated:
+            # Inline metadata has no upload time, so keep the old always-advance date.
+            metadata_uploaded_at = datetime.now(timezone.utc)
 
         documents: list[Document | HierarchyNode] = []
 
@@ -354,7 +336,6 @@ class LocalFileConnector(LoadConnector):
             file_store = get_default_file_store()
             file_record = file_store.read_file_record(file_id=file_id)
             if not file_record:
-                # typically an unsupported extension
                 logger.warning(
                     "No file record found for '%s' in PG; skipping.", file_id
                 )
@@ -372,6 +353,10 @@ class LocalFileConnector(LoadConnector):
                 stage=self.raw_file_callback,
                 skip_spreadsheet_content=self.skip_spreadsheet_content,
                 file_size=file_record.file_size,
+                uploaded_at=max(
+                    filter(None, [file_record.created_at, metadata_uploaded_at]),
+                    default=None,
+                ),
             )
             documents.extend(new_docs)
 

@@ -15,12 +15,10 @@ from uuid import UUID
 from cachetools import TTLCache
 from fastapi import Depends
 from pydantic import BaseModel
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from onyx.auth.users import current_chat_accessible_user
 from onyx.configs.constants import (
-    TokenRateLimitAction,
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
@@ -29,6 +27,7 @@ from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.token_limit import (
     UsageBaseline,
+    enforced_token_rate_limit_exists,
     fetch_enforced_token_rate_limits,
     fetch_pool_usage_baselines,
     fetch_user_group_enforced_token_rate_limits,
@@ -105,11 +104,9 @@ class BudgetWindow(BaseModel):
     period: TokenRateLimitPeriod
     unit: BudgetUnit
     budget: float
-    # Set when a group allowance, not the workspace default, supplied it.
     user_group_id: int | None = None
     # The source row's usage reset; see TokenRateLimit.usage_reset_at.
     usage_reset_at: datetime | None = None
-    # What the reset day's bucket held at the reset, in this window's unit.
     usage_baseline: float = 0.0
 
     def usage_start(self, now: datetime) -> datetime:
@@ -302,7 +299,6 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
                 db_session, cost_cutoff, model_configuration_id
             )
 
-    # Outside the session: the error looks up the model label in its own session.
     if reset := latest_reset(exhausted_windows(windows, usage)):
         raise_rate_limited(TokenRateLimitScope.GLOBAL, reset, model_configuration_id)
 
@@ -352,8 +348,6 @@ def raise_rate_limited(
         message = f"You've reached the {model} budget for {subject}."
     raise OnyxError(
         OnyxErrorCode.RATE_LIMITED,
-        # Neutral wording, no raw timestamp — the FE renders a friendly reset
-        # time from reset_at / retry_after_seconds below.
         message,
         extra=extra,
         headers={"Retry-After": str(retry_after_seconds)},
@@ -382,22 +376,8 @@ def _enforced_limit_exists(is_model_limit: bool) -> bool:
     if cached is not None:
         return cached
 
-    model_filter = (
-        TokenRateLimit.model_configuration_id.is_not(None)
-        if is_model_limit
-        else TokenRateLimit.model_configuration_id.is_(None)
-    )
     with get_session_with_current_tenant() as db_session:
-        exists = (
-            db_session.scalar(
-                select(TokenRateLimit.id).where(
-                    TokenRateLimit.enabled.is_(True),
-                    TokenRateLimit.action == TokenRateLimitAction.BLOCK,
-                    model_filter,
-                )
-            )
-            is not None
-        )
+        exists = enforced_token_rate_limit_exists(db_session, is_model_limit)
 
     with _any_rate_limit_exists_lock:
         _any_rate_limit_exists_cache[key] = exists

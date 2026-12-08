@@ -15,6 +15,7 @@ from onyx.server.query_and_chat.models import (
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
+from onyx.tools.models import ToolOptions
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import (
@@ -111,8 +112,7 @@ class ChatSessionManager:
         user_performing_action: DATestUser,
         parent_message_id: int | None = None,
         file_descriptors: list[FileDescriptor] | None = None,
-        allowed_tool_ids: list[int] | None = None,
-        preferred_tool_id: int | None = None,
+        tool_options: ToolOptions | None = None,
         chat_session: DATestChatSession | None = None,
         deep_research: bool = False,
         accepts_follow_ups: bool = False,
@@ -128,8 +128,7 @@ class ChatSessionManager:
                 else AUTO_PLACE_AFTER_LATEST_MESSAGE
             ),
             file_descriptors=file_descriptors or [],
-            allowed_tool_ids=allowed_tool_ids,
-            preferred_tool_id=preferred_tool_id,
+            tool_options=tool_options,
             deep_research=deep_research,
             accepts_follow_ups=accepts_follow_ups,
             llm_override=llm_override,
@@ -173,8 +172,7 @@ class ChatSessionManager:
         disconnect_after_packets: int = 0,
         parent_message_id: int | None = None,
         file_descriptors: list[FileDescriptor] | None = None,
-        allowed_tool_ids: list[int] | None = None,
-        preferred_tool_id: int | None = None,
+        tool_options: ToolOptions | None = None,
         deep_research: bool = False,
         llm_override: LLMOverride | None = None,
     ) -> None:
@@ -202,8 +200,7 @@ class ChatSessionManager:
                 else AUTO_PLACE_AFTER_LATEST_MESSAGE
             ),
             file_descriptors=file_descriptors or [],
-            allowed_tool_ids=allowed_tool_ids,
-            preferred_tool_id=preferred_tool_id,
+            tool_options=tool_options,
             deep_research=deep_research,
             llm_override=llm_override,
         )
@@ -304,7 +301,6 @@ class ChatSessionManager:
                         tool_name=ToolName.IMAGE_GENERATION,
                     )
                 elif packet_type_str == StreamingType.CHAT_HEARTBEAT.value:
-                    # Track heartbeat packets for debugging/testing
                     heartbeat_packets.append(data)
                 elif packet_type_str == StreamingType.IMAGE_GENERATION_FINAL.value:
                     from tests.integration.common_utils.test_models import (
@@ -321,10 +317,8 @@ class ChatSessionManager:
                     docs = []
                     for doc in data_obj.get("documents", []):
                         if "db_doc_id" in doc:
-                            # Already a SavedSearchDoc format
                             docs.append(SavedSearchDoc(**doc))
                         else:
-                            # SearchDoc format - Convert to SavedSearchDoc
                             search_doc = SearchDoc(**doc)
                             docs.append(
                                 SavedSearchDoc.from_search_doc(search_doc, db_doc_id=0)
@@ -340,7 +334,6 @@ class ChatSessionManager:
                             ),
                         )
                     )
-        # If there's an error, assistant_message_id might not be present
         if not assistant_message_id and not error:
             raise ValueError("Assistant message id not found")
         return StreamedResponse(
@@ -469,7 +462,6 @@ class ChatSessionManager:
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
             headers=user_performing_action.headers,
         )
-        # Chat session should return 404 if it doesn't exist or is deleted
         return response.status_code == 404
 
     @staticmethod
@@ -482,14 +474,12 @@ class ChatSessionManager:
 
         Returns True if the chat session is soft deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,
         )
 
         if response.status_code == 200:
-            # Chat exists, check if it's marked as deleted
             chat_data = response.json()
             return chat_data.get("deleted", False) is True
         return False
@@ -504,7 +494,6 @@ class ChatSessionManager:
 
         Returns True if the chat session is hard deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,

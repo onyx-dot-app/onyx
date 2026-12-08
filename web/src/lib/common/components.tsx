@@ -32,13 +32,14 @@ function titleWithSubject(
   );
 }
 
-// ---------------------------------------------------------------------------
-// NoResults
-// ---------------------------------------------------------------------------
-
 export interface NoResultsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents found". */
   item?: string | RichStr;
+  /**
+   * Fills the page body (`PageCenter`). Pass false to render in place, e.g.
+   * inside a card. @default true
+   */
+  fillPage?: boolean;
 }
 
 /**
@@ -46,59 +47,54 @@ export interface NoResultsProps {
  * text, show it even when the list has no items at all; otherwise use
  * `NoItems` for an empty list.
  */
-export function NoResults({ item }: NoResultsProps) {
+export function NoResults({ item, fillPage = true }: NoResultsProps) {
   const t = useTranslations("common.states.noResults");
-  return (
-    <PageCenter>
-      <IllustrationContent
-        illustration={SvgNoResult}
-        title={
-          item === undefined
-            ? t("title")
-            : titleWithSubject(item, (subject) =>
-                t("itemTitle", { item: subject })
-              )
-        }
-        description={t("description")}
-      />
-    </PageCenter>
+  const content = (
+    <IllustrationContent
+      illustration={SvgNoResult}
+      title={
+        item === undefined
+          ? t("title")
+          : titleWithSubject(item, (subject) =>
+              t("itemTitle", { item: subject })
+            )
+      }
+      description={t("description")}
+    />
   );
+  return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
-
-// ---------------------------------------------------------------------------
-// NoItems
-// ---------------------------------------------------------------------------
 
 export interface NoItemsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents". */
   item?: string | RichStr;
   /** Below the title: what the list would hold, or how to add the first item. */
   description: string | RichStr;
+  /**
+   * Fills the page body (`PageCenter`). Pass false to render in place, e.g.
+   * inside a card. @default true
+   */
+  fillPage?: boolean;
 }
 
 /** A list with no items at all, and no search typed. */
-export function NoItems({ item, description }: NoItemsProps) {
+export function NoItems({ item, description, fillPage = true }: NoItemsProps) {
   const t = useTranslations("common.states.noItems");
-  return (
-    <PageCenter>
-      <IllustrationContent
-        illustration={SvgEmpty}
-        title={
-          item === undefined
-            ? t("title")
-            : titleWithSubject(item, (subject) =>
-                t("itemTitle", { item: subject })
-              )
-        }
-        description={description}
-      />
-    </PageCenter>
+  const content = (
+    <IllustrationContent
+      illustration={SvgEmpty}
+      title={
+        item === undefined
+          ? t("title")
+          : titleWithSubject(item, (subject) =>
+              t("itemTitle", { item: subject })
+            )
+      }
+      description={description}
+    />
   );
+  return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
-
-// ---------------------------------------------------------------------------
-// GridSearchInput
-// ---------------------------------------------------------------------------
 
 export interface GridSearchInputProps {
   /** From `useSearchableGrid`, which owns the keyboard behavior. */
@@ -125,6 +121,7 @@ export function GridSearchInput({
   item,
 }: GridSearchInputProps) {
   const t = useTranslations("common.gridSearch");
+  const { inputRef, onSearchKeyDown } = search;
   const placeholder =
     item === undefined
       ? t("placeholder")
@@ -133,13 +130,51 @@ export function GridSearchInput({
         });
   return (
     <InputTypeIn
-      ref={search.inputRef}
+      ref={inputRef}
       icon="search"
       clearButton
       placeholder={placeholder}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      onKeyDown={search.onSearchKeyDown}
+      onKeyDown={onSearchKeyDown}
     />
+  );
+}
+
+export interface SearchableListBodyProps {
+  /** The search field's text, as typed. */
+  query: string;
+  /** Whether any item passes the search and the filters. */
+  hasMatches: boolean;
+  /** What the list holds, as a plural noun ("agents"). */
+  item?: string | RichStr;
+  /**
+   * Under `NoItems` when nothing shows and no search is typed: how to add the
+   * first item, or, when filters hide the items, that they do.
+   */
+  emptyDescription: string | RichStr;
+  /** As on `NoItems` / `NoResults`. @default true */
+  fillPage?: boolean;
+  /** The items, shown while some item matches. */
+  children: React.ReactNode;
+}
+
+/**
+ * The body of a searchable list. A typed search that matches nothing shows
+ * `NoResults`, even when the list has no items at all: that is what the
+ * user just asked. With no search typed, an empty result shows `NoItems`.
+ */
+export function SearchableListBody({
+  query,
+  hasMatches,
+  item,
+  emptyDescription,
+  fillPage,
+  children,
+}: SearchableListBodyProps) {
+  if (hasMatches) return <>{children}</>;
+  if (query.trim() !== "") return <NoResults item={item} fillPage={fillPage} />;
+  return (
+    <NoItems item={item} description={emptyDescription} fillPage={fillPage} />
   );
 }

@@ -29,6 +29,7 @@ import {
   ModelSelectionField,
   DisplayNameField,
   ModelAccessField,
+  ModalTabs,
   ModalWrapper,
 } from "@/sections/modals/languageModels/shared";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
@@ -39,7 +40,6 @@ const DEFAULT_API_MODE: PortkeyApiMode = "chat_completions";
 const PORTKEY_API_MODE_KEY = "portkey_api_mode";
 const DEFAULT_DISPLAY_NAME = "Portkey Gateway";
 
-// Switching modes replaces these, but leaves a self-hosted base alone.
 const KNOWN_DEFAULT_BASES = new Set<string>([
   DEFAULT_API_BASE_OPENAI,
   DEFAULT_API_BASE_ANTHROPIC,
@@ -98,7 +98,8 @@ function PortkeyModalInternals({
       | PortkeyApiMode
       | undefined) ?? DEFAULT_API_MODE;
   const modeDefaultBase = defaultBaseForMode(mode);
-  const isFetchDisabled = !values.api_base;
+  // A self-hosted gateway can serve its catalog without a key.
+  const canFetch = !!values.api_base;
   const isBaseDefault = values.api_base === modeDefaultBase;
 
   const handleModeChange = (next: PortkeyApiMode) => {
@@ -108,16 +109,17 @@ function PortkeyModalInternals({
     }
   };
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchPortkeyModels({
       api_base: values.api_base,
       api_key: values.api_key || undefined,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    setValues(withFetchedModels(models));
+    return models;
   };
 
   // Refetch once on open so an edit's picker matches the "add" view.
@@ -141,7 +143,7 @@ function PortkeyModalInternals({
 
   return (
     <>
-      <Tabs
+      <ModalTabs
         value={mode}
         onValueChange={(next) => handleModeChange(next as PortkeyApiMode)}
       >
@@ -156,7 +158,7 @@ function PortkeyModalInternals({
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-      </Tabs>
+      </ModalTabs>
 
       <APIBaseField
         subDescription={t("portkey.apiBaseField.description")}
@@ -189,8 +191,8 @@ function PortkeyModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
-        emptyMessage={t("portkey.models.empty.title")}
+        onRefetch={canFetch ? handleFetchModels : undefined}
+        emptyMessage={t("portkey.models.empty.description")}
       />
 
       {!isOnboarding && (
@@ -217,7 +219,7 @@ export default function PortkeyModal({
 
   const onClose = () => onOpenChange?.(false);
 
-  const initialValues: PortkeyModalValues = useInitialValues(
+  const baseValues = useInitialValues(
     isOnboarding,
     LLMProviderName.PORTKEY,
     existingLlmProvider
@@ -229,14 +231,15 @@ export default function PortkeyModal({
     (existingLlmProvider?.custom_config?.[PORTKEY_API_MODE_KEY] as
       | PortkeyApiMode
       | undefined) ?? DEFAULT_API_MODE;
-  initialValues.custom_config = { [PORTKEY_API_MODE_KEY]: initialMode };
-
-  if (!initialValues.api_base) {
-    initialValues.api_base = defaultBaseForMode(initialMode);
-  }
-  if (!isOnboarding && !initialValues.name) {
-    initialValues.name = DEFAULT_DISPLAY_NAME;
-  }
+  const initialValues: PortkeyModalValues = {
+    ...baseValues,
+    custom_config: { [PORTKEY_API_MODE_KEY]: initialMode },
+    api_base: baseValues.api_base || defaultBaseForMode(initialMode),
+    name:
+      !isOnboarding && !baseValues.name
+        ? DEFAULT_DISPLAY_NAME
+        : baseValues.name,
+  };
 
   const validationSchema = buildValidationSchema(t, isOnboarding, {
     apiBase: true,
@@ -272,11 +275,6 @@ export default function PortkeyModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });

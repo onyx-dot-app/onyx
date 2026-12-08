@@ -31,10 +31,6 @@ from onyx.indexing.models import ChunkEmbedding, IndexChunk
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _create_user_file(db_session: Session, user: User) -> UserFile:
     uf = UserFile(
@@ -119,11 +115,6 @@ def _make_index_chunk(user_file: UserFile) -> IndexChunk:
     )
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestAdapterWritesBothMetadataFields:
     """prepare_enrichment must populate user_project AND personas."""
 
@@ -145,7 +136,7 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, db_session=db_session
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
         chunk = _make_index_chunk(uf)
         doc = chunk.source_document
@@ -180,7 +171,7 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, db_session=db_session
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(
@@ -218,7 +209,7 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, db_session=db_session
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(
@@ -250,7 +241,7 @@ class TestAdapterWritesBothMetadataFields:
         uf = _create_user_file(db_session, user)
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, db_session=db_session
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(
@@ -289,7 +280,7 @@ class TestAdapterWritesBothMetadataFields:
         db_session.commit()
 
         adapter = UserFileIndexingAdapter(
-            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, db_session=db_session
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
         chunk = _make_index_chunk(uf)
         context = DocumentBatchPrepareContext(

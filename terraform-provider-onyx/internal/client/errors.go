@@ -69,7 +69,6 @@ func checkResponse(resp *http.Response) error {
 	}
 	if err := json.Unmarshal(body, &parsed); err == nil {
 		apiErr.ErrorCode = parsed.ErrorCode
-		// detail is usually a string but can be a structured validation error.
 		var detailStr string
 		if json.Unmarshal(parsed.Detail, &detailStr) == nil {
 			apiErr.Detail = detailStr

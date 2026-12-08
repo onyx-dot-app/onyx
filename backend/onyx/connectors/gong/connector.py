@@ -26,6 +26,7 @@ from onyx.connectors.models import (
     DocumentFailure,
     TextSection,
 )
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -36,9 +37,7 @@ class GongConnectorCheckpoint(ConnectorCheckpoint):
     # None means "not yet resolved" — first checkpoint call resolves them.
     # Inner None means "no workspace filter" (fetch all).
     workspace_ids: list[str | None] | None = None
-    # Index into workspace_ids for current workspace
     workspace_index: int = 0
-    # Gong API cursor for current workspace's transcript pagination
     cursor: str | None = None
     # Cached time range — computed once, reused across checkpoint calls
     time_range: tuple[str, str] | None = None
@@ -105,25 +104,7 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         self.hide_user_info = hide_user_info
         self._last_request_time: float = 0.0
         self.base_url = GongConnector.DEFAULT_BASE_URL
-
-        # urllib3 Retry already respects the Retry-After header by default
-        # (respect_retry_after_header=True), so on 429 it will sleep for the
-        # duration Gong specifies before retrying.
-        self._retry_strategy = Retry(
-            total=10,
-            backoff_factor=2,
-            status_forcelist=[429, 500, 502, 503, 504],
-        )
-
-        self._session = requests.Session()
-        self._mount_retry_adapter()
-
-    def _mount_retry_adapter(self) -> None:
-        # Retry adapters are matched by URL prefix, so the mount must track
-        # base_url whenever it changes (e.g. an EU host from credentials).
-        self._session.mount(
-            self.base_url, HTTPAdapter(max_retries=self._retry_strategy)
-        )
+        self._session: requests.Session | None = None
 
     def make_url(self, endpoint: str) -> str:
         return f"{self.base_url}{endpoint}"
@@ -133,6 +114,8 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     ) -> requests.Response:
         """Rate-limited request wrapper. Enforces MIN_REQUEST_INTERVAL between
         calls to stay under Gong's 3 calls/sec limit and avoid triggering 429s."""
+        if self._session is None:
+            raise ConnectorMissingCredentialError("Gong")
         now = time.monotonic()
         elapsed = now - self._last_request_time
         if elapsed < self.MIN_REQUEST_INTERVAL:
@@ -153,8 +136,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         id_id_map = {
             workspace["id"]: workspace["id"] for workspace in workspaces_details
         }
-        # In very rare case, if a workspace is given a name which is the id of another workspace,
-        # Then the user input is treated as the name
         return {**id_id_map, **name_id_map}
 
     def _fetch_transcript_page(
@@ -437,7 +418,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                     "(api.gong.io or a region-specific *.api.gong.io host)"
                 )
             self.base_url = base_url
-            self._mount_retry_adapter()
 
         combined = (
             f"{credentials['gong_access_key']}:{credentials['gong_access_key_secret']}"
@@ -449,9 +429,22 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         if self.auth_token_basic is None:
             raise ConnectorMissingCredentialError("Gong")
 
-        self._session.headers.update(
-            {"Authorization": f"Basic {self.auth_token_basic}"}
+        session = requests.Session()
+        # urllib3 Retry already respects the Retry-After header by default
+        # (respect_retry_after_header=True), so on 429 it will sleep for the
+        # duration Gong specifies before retrying.
+        session.mount(
+            self.base_url,
+            HTTPAdapter(
+                max_retries=Retry(
+                    total=10,
+                    backoff_factor=2,
+                    status_forcelist=[429, 500, 502, 503, 504],
+                )
+            ),
         )
+        session.headers.update({"Authorization": f"Basic {self.auth_token_basic}"})
+        self._session = connector_http_session(session)
         return None
 
     def build_dummy_checkpoint(self) -> GongConnectorCheckpoint:
@@ -481,15 +474,11 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         # attempts — no in-call sleep needed.
         if checkpoint.pending_transcripts:
             yield from self._resolve_pending_transcripts(checkpoint)
-            # If pending still exists and we haven't exhausted attempts, defer
-            # the rest of this invocation — _resolve_pending_transcripts set
-            # has_more=True for us.
             if checkpoint.pending_transcripts:
                 return checkpoint
 
         workspace_ids = checkpoint.workspace_ids
 
-        # If we've exhausted all workspaces, we're done
         if checkpoint.workspace_index >= len(workspace_ids):
             checkpoint.has_more = False
             return checkpoint
@@ -508,7 +497,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
 
         workspace_id = workspace_ids[checkpoint.workspace_index]
 
-        # Step 3: Fetch one page of transcripts
         try:
             page = self._fetch_transcript_page(
                 start_datetime=start_time,
@@ -531,12 +519,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.has_more = True
             return checkpoint
 
-        # Step 4: Process transcripts into documents. Missing-details
-        # transcripts get stashed into checkpoint.pending_transcripts.
         if page.transcripts:
             yield from self._process_transcripts(page.transcripts, checkpoint)
 
-        # Step 5: Update cursor/workspace state
         if page.next_cursor:
             checkpoint.cursor = page.next_cursor
             checkpoint.has_more = True
@@ -545,8 +530,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.cursor = None
             checkpoint.has_more = checkpoint.workspace_index < len(workspace_ids)
 
-        # If pending transcripts were stashed this invocation, we still have
-        # work to do on a future invocation even if pagination is exhausted.
         if checkpoint.pending_transcripts:
             checkpoint.has_more = True
 

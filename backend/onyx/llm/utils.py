@@ -3,7 +3,6 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from pydantic import JsonValue
-from sqlalchemy import select
 
 from onyx.configs.app_configs import (
     MAX_TOKENS_FOR_FULL_INCLUSION,
@@ -13,7 +12,9 @@ from onyx.configs.app_configs import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType
-from onyx.db.models import LLMProvider, ModelConfiguration
+from onyx.db.model_configuration import (
+    fetch_model_configuration_by_name_and_provider,
+)
 from onyx.llm.exceptions import litellm_exception_to_safe_error
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -40,7 +41,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# An admin watches a spinner while this runs, and test_llm makes two attempts.
 LLM_PROBE_TIMEOUT_S = 10
 
 MAX_CONTEXT_TOKENS = 100
@@ -111,10 +111,6 @@ def check_number_of_tokens(
     return len(encode_fn(text))
 
 
-# Substrings that mark a `custom_config` key as containing credential material.
-# Source of truth shared by:
-#   - response masking in `onyx.server.manage.llm.api`
-#   - error-message scrubbing in `scrub_sensitive_values`
 SENSITIVE_CUSTOM_CONFIG_KEY_FRAGMENTS: frozenset[str] = frozenset(
     {
         "vertex_credentials",
@@ -199,7 +195,6 @@ def get_llm_contextual_cost(
     which do not get contextualized.
     """
 
-    # calculate input costs
     num_tokens = ONE_MILLION
     num_input_chunks = num_tokens // DOC_EMBEDDING_CONTEXT_SIZE
 
@@ -214,11 +209,6 @@ def get_llm_contextual_cost(
         return 0
 
     if USE_CHUNK_SUMMARY:
-        # Each per-chunk prompt includes:
-        # - The prompt tokens
-        # - the document tokens
-        # - the chunk tokens
-
         # for each chunk, we prompt the LLM with the contextual RAG prompt
         # and the full document content (or the doc summary, so this is an overestimate)
         num_input_tokens += num_input_chunks * (
@@ -229,7 +219,6 @@ def get_llm_contextual_cost(
         # so the full input size is covered
         num_input_tokens += num_tokens
 
-        # A single MAX_CONTEXT_TOKENS worth of output is generated per chunk
         num_output_tokens += num_input_chunks * MAX_CONTEXT_TOKENS
 
     # going over each doc once means all the tokens, plus the prompt tokens for
@@ -295,16 +284,8 @@ def model_supports_image_input(
     # table, keyed by the admin's configured row name (not the deployment alias).
     try:
         with get_session_with_current_tenant() as db_session:
-            model_config = db_session.scalar(
-                select(ModelConfiguration)
-                .join(
-                    LLMProvider,
-                    ModelConfiguration.llm_provider_id == LLMProvider.id,
-                )
-                .where(
-                    ModelConfiguration.name == model_name,
-                    LLMProvider.provider == model_provider,
-                )
+            model_config = fetch_model_configuration_by_name_and_provider(
+                db_session, model_name, model_provider
             )
             if (
                 model_config

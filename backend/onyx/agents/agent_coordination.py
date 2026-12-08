@@ -3,7 +3,7 @@
 import math
 import threading
 import time
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Collection, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
@@ -48,7 +48,6 @@ logger = setup_logger()
 
 COORDINATOR_CLOSE_TIMEOUT_SECONDS = 60.0
 MAX_LOADED_AGENTS = 64
-# The root, its children, and their children.
 MAX_CHILD_DEPTH = 2
 REMOTE_POLL_SECONDS = 1.0
 CHILD_TERMINAL_TIMEOUT_SECONDS = 18.0
@@ -116,7 +115,8 @@ class ToolApprovals(Protocol):
         self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
     ) -> PendingToolInput | ToolResult | None:
         """A request to wait for, a result for a call that cannot wait, or None
-        when a standing grant approves the call. The call is `nested_call`
+        when a standing grant approves the call or the call needs no approval.
+        The call is `nested_call`
         when `tool_call`, a call of the run's step, makes it for the model, and
         `tool_call` otherwise."""
         ...
@@ -160,20 +160,16 @@ class _TrackedRun:
         self.coordination: RunCoordination | None = None
         self.completion: Future[RunState] = Future()
         self.completion.set_running_or_notify_cancel()
-        self.cleanup: list[Future[None]] = []
         self.observer_stop: threading.Event | None = None
-        self.restored_from_history = False
 
 
 class _CoordinatorState:
     """Execution ownership shared by coordinators with different branch access."""
 
     def __init__(self) -> None:
-        # Shared identity metadata supports ancestry and saved response projection.
         self.registrations: dict[str, AgentInfo] = {}
         self.agents: dict[str, _LoadedAgent] = {}
         self.tracked_runs: dict[str, _TrackedRun] = {}
-        # Latest locally executed or released run, independent of archived history reads.
         self.latest: dict[str, RunState] = {}
         self.work = ExecutionWork()
         self.closed = False
@@ -193,7 +189,6 @@ class AgentCoordinator:
     ) -> None:
         self._state = _CoordinatorState()
         self._view_id = uuid4()
-        # Each branch retains its own authorized identities and selected latest runs.
         self._visible_agents: dict[str, AgentInfo] = {}
         self._visible_run_ids: set[str] = set()
         self._directory = directory
@@ -257,7 +252,6 @@ class AgentCoordinator:
             tracked = self._state.tracked_runs[run.id]
             binding = tracked.coordination
             completion = tracked.completion
-        # The released run no longer changes its children.
         waited = {*watched_run_ids, *(binding.children if binding else ())}
         # Reserve the local execution until its ownership cleanup finishes.
         try:
@@ -274,8 +268,6 @@ class AgentCoordinator:
                 tracked.execution = None
                 self._state.agents.pop(run.agent_id, None)
                 self._state.latest[run.agent_id] = snapshot
-                # Local runs wait for their foreground children, and for the
-                # runs that a ChildRunWait or a delegation watches.
                 still_waited = {
                     run_id
                     for entry in self._state.tracked_runs.values()
@@ -289,7 +281,6 @@ class AgentCoordinator:
                 for run_id in waited - still_waited:
                     observed = self._state.tracked_runs.get(run_id)
                     if observed is not None and observed.observer_stop is not None:
-                        # A later waiter starts a new observation.
                         observed.observer_stop.set()
                         observed.observer_stop = None
         if has_waiters:
@@ -411,7 +402,6 @@ class AgentCoordinator:
                     if observer is not None:
                         observer.set()
                     tracked.execution = restored
-                    tracked.restored_from_history = True
                     latest = self._state.latest.get(restored.agent_id)
                     if latest is not None and latest.run_id == restored.id:
                         self._state.latest[restored.agent_id] = saved.model_copy(
@@ -488,7 +478,6 @@ class AgentCoordinator:
                 and future.done()
                 and future.exception() is not None
             ):
-                # Observation failure does not establish the child's final outcome.
                 if snapshot.status.is_terminal:
                     future = None
                 elif self._directory is not None:
@@ -507,45 +496,8 @@ class AgentCoordinator:
             self.observe_completion(run_id, agent_id=snapshot.agent_id)
         return future
 
-    def add_completion_cleanup(
-        self, run_id: str, callback: Callable[[], None]
-    ) -> Future[None]:
-        """Clean up local resources after completion or release, once workers drain."""
-        completion: Future[None] = Future()
-        completion.set_running_or_notify_cancel()
-        with self._state.lock:
-            tracked = self._state.tracked_runs.get(run_id)
-            if tracked is None or tracked.execution is None:
-                raise ValueError("Run is not owned by this coordinator")
-            if tracked.restored_from_history:
-                raise ValueError("Physical cleanup requires a locally owned execution")
-            run = tracked.execution
-            tracked.cleanup.append(completion)
-
-        def start() -> None:
-            def clean() -> None:
-                try:
-                    callback()
-                except BaseException as error:
-                    logger.error("Agent completion cleanup failed", exc_info=error)
-                    completion.set_exception(error)
-                else:
-                    completion.set_result(None)
-
-            try:
-                self._state.work.start(clean)
-            except Exception:
-                logger.exception(
-                    "Cleanup worker could not start; running cleanup on completion"
-                )
-                clean()
-
-        run.add_done_callback(lambda: run.add_idle_callback(start))
-        return completion
-
     def _local_child_work(self, run_ids: Sequence[str]) -> list[Future[None]]:
-        """The workers and cleanup of these child runs on this process;
-        remote children have none here."""
+        """Return the local workers for the given child runs."""
         work: list[Future[None]] = []
         with self._state.lock:
             for run_id in run_ids:
@@ -554,17 +506,15 @@ class AgentCoordinator:
                     continue
                 if tracked.execution is not None:
                     work.append(tracked.execution.idle)
-                work.extend(tracked.cleanup)
         return work
 
     def track_child_work(self, parent: Run, run_ids: Sequence[str]) -> None:
-        """Retain local child workers and cleanup without reading remote state."""
+        """Retain local child workers without reading remote state."""
         for work in self._local_child_work(run_ids):
             parent.work.track_operation(work)
 
     def children_idle(self, run_ids: Sequence[str]) -> bool:
-        """Whether the local workers and cleanup of these child runs have
-        drained. Reads only."""
+        """Whether all local workers for these child runs have drained."""
         return all(work.done() for work in self._local_child_work(run_ids))
 
     def complete(self, run: Run) -> None:
@@ -817,12 +767,6 @@ class AgentCoordinator:
                 for run_id, tracked in self._state.tracked_runs.items()
                 if run_id not in released_ids
             ]
-            cleanup = [
-                future
-                for run_id, tracked in self._state.tracked_runs.items()
-                if run_id not in released_ids
-                for future in tracked.cleanup
-            ]
         for completion in completions:
             try:
                 completion.result(timeout=max(0, deadline - time.monotonic()))
@@ -830,13 +774,6 @@ class AgentCoordinator:
                 return False
             except Exception:
                 logger.warning("Agent completion failed during shutdown", exc_info=True)
-        for future in cleanup:
-            try:
-                future.result(timeout=max(0, deadline - time.monotonic()))
-            except TimeoutError:
-                return False
-            except Exception:
-                logger.warning("Agent cleanup failed during shutdown", exc_info=True)
         if not self._state.work.tracker.wait_idle(max(0, deadline - time.monotonic())):
             return False
         with self._state.lock:
@@ -860,11 +797,19 @@ class AgentCoordinator:
         description: str,
         restoration_config: BaseModel | None,
     ) -> AgentInfo:
-        if not name or "/" in name:
-            raise ValueError("Agent name must be a nonempty label without slashes")
+        if name in ("", ".", "..") or "/" in name:
+            raise ValueError(
+                "Agent name must be a nonempty label without slashes, other than . or .."
+            )
         with self._state.lock:
             self.check_open()
             parent = self._state.registrations[parent_id]
+            path = f"{parent.path}/{name}"
+            if any(info.path == path for info in self._visible_agents.values()):
+                raise ValueError(
+                    f"An agent at {path} already exists. Use send_message to "
+                    "continue it, or pick another name."
+                )
             if parent.depth >= MAX_CHILD_DEPTH:
                 raise ValueError(
                     f"Agent nesting limit reached: agents {MAX_CHILD_DEPTH} levels "
@@ -878,7 +823,7 @@ class AgentCoordinator:
                 )
             info = AgentInfo(
                 id=agent.id,
-                path=f"{parent.path}/{name}",
+                path=path,
                 parent_id=parent_id,
                 description=description,
                 restoration_config=restoration_config,
@@ -1016,7 +961,6 @@ class AgentCoordinator:
         with self._state.lock:
             if self._state.agents.get(agent_id) is not loaded:
                 return None
-            # A use makes the agent the most recently used.
             self._state.agents[agent_id] = self._state.agents.pop(agent_id)
             return loaded.agent
 
@@ -1120,7 +1064,6 @@ class RunCoordination:
     ) -> None:
         self.coordinator = coordinator
         self.run = run
-        # Map foreground run IDs to whether their failure was handled by a tool.
         self.children: dict[str, bool] = {}
         self._links = ExitStack()
         self._finished = False
@@ -1139,11 +1082,6 @@ class RunCoordination:
             if not active.is_set() or self._finished or not self.run.is_accepting:
                 raise RuntimeError("Coordination requires an active tool invocation")
         self.coordinator.check_open()
-
-    def track_cleanup(self, run_id: str, future: Future[None]) -> None:
-        with self._lock:
-            if self._finished and run_id in self.children:
-                self.run.work.track_operation(future)
 
     def for_tool(
         self, call_id: str, parent_message_id: str, active: threading.Event
@@ -1375,7 +1313,6 @@ class _ToolControl(AgentControl):
         if target.latest_run_id is not None and (
             target.status is None or not target.status.is_terminal
         ):
-            # An interrupted run reports no result and wakes no one.
             if coordinator.ownership is not None:
                 coordinator.ownership.withdraw_result(
                     target.latest_run_id, target.parent_id
@@ -1462,18 +1399,3 @@ class _ToolControl(AgentControl):
             coordinator.unregister_child(agent.id)
             raise
         return SpawnResult(agent_id=agent.id, agent_path=info.path, run_id=run.id)
-
-    def add_completion_cleanup(
-        self, run_id: str, callback: Callable[[], None]
-    ) -> Future[None]:
-        """Retain resource cleanup across child suspension, including cancellation."""
-        if not self.active.is_set():
-            raise RuntimeError(
-                "Cleanup registration requires an active tool invocation"
-            )
-        run = self.owner.coordinator.child_run(run_id, self.owner.run.agent_id)
-        if run is None:
-            raise ValueError("Cleanup requires an owned child run")
-        future = self.owner.coordinator.add_completion_cleanup(run_id, callback)
-        self.owner.track_cleanup(run_id, future)
-        return future

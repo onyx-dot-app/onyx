@@ -172,7 +172,6 @@ class DATestPersona(BaseModel):
     label_ids: list[int]
     is_featured: bool = False
 
-    # Embedded prompt fields (no longer separate prompt_ids)
     system_prompt: str | None = None
     task_prompt: str | None = None
     datetime_aware: bool = True
@@ -229,14 +228,12 @@ class ErrorResponse(BaseModel):
 class StreamedResponse(BaseModel):
     full_message: str
     assistant_message_id: int
-    # What the question tagged, from its ID packet.
     mentions: list[RecordedMention]
     top_documents: list[SearchDoc]
     used_tools: list[ToolResult]
     tool_call_debug: list[ToolCallDebug] = Field(default_factory=list)
     error: ErrorResponse | None = None
 
-    # Track heartbeat packets for image generation and other tools
     heartbeat_packets: list[dict[str, Any]]
 
     # Every placed packet in stream order, as {"placement": {...}, "obj": {...}}
@@ -252,7 +249,6 @@ class DATestGatingType(str, Enum):
 class DATestSettings(BaseModel):
     """General settings"""
 
-    # is float to allow for fractional days for easier automated testing
     maximum_chat_retention_days: float | None = None
     gpu_enabled: bool | None = None
     product_gating: DATestGatingType = DATestGatingType.NONE
@@ -301,7 +297,6 @@ class DATestTool(BaseModel):
     enabled: bool
 
 
-# Discord Bot Models
 class DATestDiscordGuildConfig(BaseModel):
     """Discord guild config model for testing."""
 

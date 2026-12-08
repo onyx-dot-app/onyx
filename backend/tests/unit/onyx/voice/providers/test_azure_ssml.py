@@ -10,8 +10,6 @@ from onyx.voice.providers.azure import (
     _voice_locale,
 )
 
-# --- _is_azure_cloud_url ---
-
 
 def test_is_azure_cloud_url_speech_microsoft() -> None:
     assert AzureVoiceProvider._is_azure_cloud_url(
@@ -31,9 +29,6 @@ def test_is_azure_cloud_url_rejects_custom_host() -> None:
 
 def test_is_azure_cloud_url_rejects_none() -> None:
     assert not AzureVoiceProvider._is_azure_cloud_url(None)
-
-
-# --- _extract_speech_region_from_uri ---
 
 
 def test_extract_region_from_tts_url() -> None:
@@ -68,9 +63,6 @@ def test_extract_region_returns_none_for_none() -> None:
     assert AzureVoiceProvider._extract_speech_region_from_uri(None) is None
 
 
-# --- _validate_speech_region ---
-
-
 def test_validate_region_normalizes_to_lowercase() -> None:
     assert AzureVoiceProvider._validate_speech_region("WestUS2") == "westus2"
 
@@ -87,9 +79,6 @@ def test_validate_region_rejects_path_traversal() -> None:
 def test_validate_region_rejects_dots() -> None:
     with pytest.raises(ValueError, match="Invalid Azure speech_region"):
         AzureVoiceProvider._validate_speech_region("west.us")
-
-
-# --- STT languages ---
 
 
 def test_stt_languages_default_when_unset() -> None:
@@ -126,9 +115,6 @@ def test_stt_languages_rejects_non_list_config() -> None:
         _parse_stt_languages("en-US, fr-FR")
 
 
-# --- _voice_locale ---
-
-
 def test_voice_locale_from_french_voice() -> None:
     assert _voice_locale("fr-FR-DeniseNeural") == "fr-FR"
 
@@ -150,9 +136,6 @@ def test_voice_locale_rejects_ssml_injection() -> None:
     assert _voice_locale("en-US' x='y-EvilNeural") == "en-US"
 
 
-# --- _pcm16_to_wav ---
-
-
 def test_pcm16_to_wav_produces_valid_wav() -> None:
     samples = [32767, -32768, 0, 1234]
     pcm_data = struct.pack(f"<{len(samples)}h", *samples)
@@ -165,9 +148,6 @@ def test_pcm16_to_wav_produces_valid_wav() -> None:
         frames = wav_file.readframes(4)
         recovered = struct.unpack(f"<{len(samples)}h", frames)
         assert list(recovered) == samples
-
-
-# --- URL Construction ---
 
 
 def test_get_tts_url_cloud() -> None:
@@ -199,9 +179,6 @@ def test_get_tts_url_self_hosted_strips_trailing_slash() -> None:
         api_key="key", api_base="http://localhost:5000/", custom_config={}
     )
     assert provider._get_tts_url() == "http://localhost:5000/cognitiveservices/v1"
-
-
-# --- _is_self_hosted ---
 
 
 def test_is_self_hosted_true_for_custom_endpoint() -> None:

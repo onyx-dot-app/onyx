@@ -32,7 +32,6 @@ _FINAL_REPORT = "The zebra-linkage policy is documented."
 def _script_deep_research(mock_llm: MockLLMScript) -> None:
     mock_llm.conversation(
         "clarification",
-        # Config can turn clarification off.
         Reply(
             tool_calls=[ToolCall(id="call_dr_plan", name=GENERATE_PLAN_TOOL_NAME)],
             required=False,
@@ -130,7 +129,6 @@ def test_research_child_tool_calls_attach_to_research_call(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == _FINAL_REPORT
 
-    # Unavailable calls retain their identity and return a failure to the model.
     _, orchestrator_followup = mock_llm.requests_in("orchestrator")
     replayed_calls = [
         call.id

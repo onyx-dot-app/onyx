@@ -24,15 +24,15 @@ from onyx.db.connector_credential_pair import (
 )
 from onyx.db.credentials import create_initial_public_credential
 from onyx.db.document import check_docs_exist
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import ModelRole
 from onyx.db.index_attempt import (
     cancel_indexing_attempts_past_model,
     expire_index_attempts,
 )
 from onyx.db.llm import (
-    fetch_default_model,
     fetch_existing_llm_provider,
-    update_default_model,
+    fetch_role_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import SearchSettings
@@ -48,6 +48,9 @@ from onyx.document_index.opensearch.client import (
     OpenSearchClient,
     OpenSearchIndexWriteBlockedError,
     wait_for_opensearch_with_timeout,
+)
+from onyx.document_index.opensearch.new_deployment import (
+    set_new_deployment_vector_quantization,
 )
 from onyx.document_index.opensearch.opensearch_document_index import set_cluster_state
 from onyx.indexing.models import IndexingSetting
@@ -112,7 +115,6 @@ def setup_onyx(
                 db_session=db_session,
             )
 
-    # Expire all old embedding models indexing attempts, technically redundant
     cancel_indexing_attempts_past_model(db_session)
 
     logger.notice('Using Embedding model: "%s"', search_settings.model_name)
@@ -120,7 +122,6 @@ def setup_onyx(
         logger.notice('Query embedding prefix: "%s"', search_settings.query_prefix)
         logger.notice('Passage embedding prefix: "%s"', search_settings.passage_prefix)
 
-    # setup Postgres with default credential, llm providers, etc.
     setup_postgres(db_session)
 
     # Does the user need to trigger a reindexing to bring the document index
@@ -136,6 +137,8 @@ def setup_onyx(
         # Ensure the document index is set up correctly. This step is
         # relatively near the end because the document index can take a bit of
         # time to start up.
+        set_new_deployment_vector_quantization(db_session, search_settings)
+
         logger.notice("Verifying the document index is available.")
         document_index = get_default_document_index(
             search_settings,
@@ -162,7 +165,6 @@ def setup_onyx(
         ):
             wait_for_local_embedding_model(search_settings)
 
-        # update multipass indexing setting based on GPU availability
         update_default_multipass_indexing(db_session)
 
 
@@ -197,7 +199,6 @@ def wait_for_local_embedding_model(search_settings: SearchSettings) -> None:
                 name="embedding-model-startup-check",
             ).result(timeout=remaining)
         except TimeoutError:
-            # The deadline passed during a request, e.g. a slow download.
             last_error = None
             break
         except Exception as e:
@@ -318,10 +319,7 @@ def setup_postgres(db_session: Session) -> None:
     create_initial_default_connector(db_session)
     associate_default_cc_pair(db_session)
 
-    if (
-        GEN_AI_API_KEY
-        and fetch_default_model(db_session, LLMModelFlowType.CHAT) is None
-    ):
+    if GEN_AI_API_KEY and fetch_role_model(db_session, ModelRole.CHAT) is None:
         # Only for dev flows
         logger.notice("Setting up default OpenAI LLM for dev.")
 
@@ -353,11 +351,11 @@ def setup_postgres(db_session: Session) -> None:
         except ValueError as e:
             logger.warning("Failed to upsert LLM provider during setup: %s", e)
             return
-        update_default_model(
-            provider_id=new_llm_provider.id,
-            model=llm_model,
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=new_llm_provider.id,
+            model_name=llm_model,
         )
 
 
@@ -377,7 +375,6 @@ def update_default_multipass_indexing(db_session: Session) -> None:
 
         logger.notice("Updating multipass indexing setting to: %s", gpu_available)
         updated_settings = SavedSearchSettings.from_db_model(current_settings)
-        # Enable multipass indexing if GPU is available or if using a cloud provider
         updated_settings.multipass_indexing = (
             gpu_available or current_settings.cloud_provider is not None
         )
@@ -386,7 +383,7 @@ def update_default_multipass_indexing(db_session: Session) -> None:
         # Shares the settings write lock so a concurrent writer cannot merge
         # onto a stale snapshot.
         with settings_write_lock():
-            settings = load_settings()
+            settings = load_settings(raise_on_error=True)
             settings.gpu_enabled = gpu_available
             store_settings(settings)
         logger.notice("Updated settings with GPU availability: %s", gpu_available)

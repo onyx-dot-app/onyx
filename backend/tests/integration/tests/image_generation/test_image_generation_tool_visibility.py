@@ -43,11 +43,9 @@ def test_vertex_creds_upload_image_tool_visibility(
     """
     admin_user, _ = setup_image_generation_tests
 
-    # 1. Check the tools and check that image generation tool is not visible yet
     tools = ToolManager.list_tools(user_performing_action=admin_user)
     assert not any(tool.name == IMAGE_GENERATION_TOOL_NAME for tool in tools)
 
-    # 2. Upload vertex ai credentials
     config = ImageGenerationConfigManager.create(
         image_provider_id="gemini-2.5-flash-image",
         model_name="gemini-2.5-flash-image",
@@ -58,7 +56,6 @@ def test_vertex_creds_upload_image_tool_visibility(
                 "project_id": "test-project-id",
                 "private_key_id": "test-private-key-id",
                 "private_key": "test-private-key",
-                # ... Other random fields that we dont care about
             },
             "vertex_location": "test-location",
         },
@@ -69,6 +66,5 @@ def test_vertex_creds_upload_image_tool_visibility(
     assert config.image_provider_id == "gemini-2.5-flash-image"
     assert config.model_name == "gemini-2.5-flash-image"
 
-    # 3. Check that the tool is visible
     tools = ToolManager.list_tools(user_performing_action=admin_user)
     assert any(tool.name == IMAGE_GENERATION_TOOL_NAME for tool in tools)

@@ -40,8 +40,6 @@ class _OAuth2ProviderConfig(_ProviderConfig):
     # Rows migrated from single-provider env config keep the redirect URI the
     # customer's IdP client already allowlists.
     legacy_callback: bool = False
-    # PKCE for this provider's login flow. The deployment-wide env flag can
-    # still force it on while that flag exists.
     pkce_enabled: bool = False
     # OAuth scopes requested at login. Empty falls back to the env override,
     # then the built-in defaults.
@@ -72,12 +70,9 @@ class SAMLProviderConfig(_ProviderConfig):
     # or decrypts assertions. Held in the encrypted config blob.
     sp_x509_cert: str | None = None
     sp_private_key: str | None = Field(default=None, json_schema_extra={"secret": True})
-    # IdP attribute the email is read from. None falls back to the common keys
-    # (email, mail, the Entra/ADFS claim URIs) the SAML callback already tries.
     email_attribute: str | None = None
 
 
-# provider_type selects the config shape. A new auth method adds a model here.
 _CONFIG_MODEL_BY_TYPE: dict[SSOProviderType, type[_ProviderConfig]] = {
     SSOProviderType.GOOGLE_OAUTH: GoogleProviderConfig,
     SSOProviderType.OIDC: OIDCProviderConfig,
@@ -151,10 +146,6 @@ def sso_login_callback_uri(
     operator must allowlist at the IdP. Rows migrated from single-provider env
     config keep the legacy URI their IdP client already allowlists."""
     if provider.provider_type is SSOProviderType.SAML:
-        # Single issuer-resolved ACS for every SAML row. No /api prefix: the
-        # AuthnRequest advertises this exact URL, nginx routes /auth/saml to
-        # the backend directly, and strict Destination validation compares
-        # against the stripped path.
         return f"{web_domain}/auth/saml/callback"
     if config.get("legacy_callback"):
         if provider.provider_type is SSOProviderType.GOOGLE_OAUTH:
@@ -176,6 +167,13 @@ def sso_authorize_path(provider: SSOProvider) -> str:
     """Login-page href that starts this provider's flow."""
     router = _AUTHORIZE_ROUTER_BY_TYPE[provider.provider_type]
     return f"/api/auth/{router}/{provider.name}/authorize"
+
+
+def sso_supports_native_app(provider: SSOProvider) -> bool:
+    """Its authorize URL takes the native-app SSO parameters, so a desktop or
+    mobile app can sign in through the system browser. The OIDC router does;
+    the SAML router does not yet."""
+    return _AUTHORIZE_ROUTER_BY_TYPE[provider.provider_type] == "oidc"
 
 
 def validate_sso_provider_name(name: str) -> None:
@@ -236,6 +234,12 @@ async def fetch_sso_provider_by_name_async(
     disabling a provider stops new logins, not existing sessions."""
     stmt = select(SSOProvider).where(SSOProvider.name == name)
     return (await db_session.scalars(stmt)).first()
+
+
+def fetch_sso_provider_by_id(
+    db_session: Session, provider_id: int
+) -> SSOProvider | None:
+    return db_session.get(SSOProvider, provider_id)
 
 
 def create_sso_provider(

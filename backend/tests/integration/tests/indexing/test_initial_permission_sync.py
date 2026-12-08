@@ -6,6 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.mock_connector.connector import (
     EXTERNAL_USER_EMAILS,
@@ -123,7 +124,10 @@ def test_mock_connector_initial_permission_sync(
         assert db_doc.external_user_emails is not None
         assert db_doc.external_user_group_ids is not None
         assert set(db_doc.external_user_emails) == EXTERNAL_USER_EMAILS
-        assert set(db_doc.external_user_group_ids) == EXTERNAL_USER_GROUP_IDS
+        assert set(db_doc.external_user_group_ids) == {
+            build_ext_group_name_for_onyx(group_id, DocumentSource.MOCK_CONNECTOR)
+            for group_id in EXTERNAL_USER_GROUP_IDS
+        }
         assert db_doc.is_public is False
 
     # After initial indexing, the beat task detects last_time_perm_sync is None
@@ -179,9 +183,13 @@ def test_permission_sync_attempt_tracking_integration(
 
     with get_session_with_current_tenant() as db_session:
         attempt = db_session.execute(
-            select(DocPermissionSyncAttempt).where(
-                DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id
+            select(DocPermissionSyncAttempt)
+            .where(DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id)
+            .order_by(
+                DocPermissionSyncAttempt.time_created.desc(),
+                DocPermissionSyncAttempt.id.desc(),
             )
+            .limit(1)
         ).scalar_one()
 
         assert attempt.status in [
@@ -225,9 +233,13 @@ def test_permission_sync_attempt_status_success(
 
     with get_session_with_current_tenant() as db_session:
         attempt = db_session.execute(
-            select(DocPermissionSyncAttempt).where(
-                DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id
+            select(DocPermissionSyncAttempt)
+            .where(DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id)
+            .order_by(
+                DocPermissionSyncAttempt.time_created.desc(),
+                DocPermissionSyncAttempt.id.desc(),
             )
+            .limit(1)
         ).scalar_one()
 
         assert attempt.status == PermissionSyncStatus.SUCCESS

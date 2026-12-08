@@ -16,7 +16,6 @@ export enum RenderType {
   INLINE = "inline",
 }
 
-// "timeline": parent wraps the result in a StepContainer. "content": renderer carries its own layout.
 export type TimelineLayout = "timeline" | "content";
 
 // Surface behind a timeline step's body; "error" for auth/tool failures.
@@ -35,7 +34,6 @@ export interface RendererResult {
   surfaceBackground?: TimelineSurfaceBackground;
 }
 
-// Single-step renderers return a 1-element array.
 export type RendererOutput = RendererResult[];
 
 // Mobile's subset of web's FullChatState — the context a renderer may read.
@@ -66,7 +64,6 @@ export type MessageRenderer<
   animate: boolean;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
-  // Last step in the timeline (connector-line decisions).
   isLastStep?: boolean;
   children: (result: RendererOutput) => ReactElement;
 }>;

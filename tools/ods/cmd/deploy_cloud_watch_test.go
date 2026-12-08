@@ -35,8 +35,7 @@ func TestWatchCloudRelease(t *testing.T) {
 		// pollsUntilTimeout means the PR poll count depends on timing, so only
 		// at least one poll is required.
 		pollsUntilTimeout bool
-		// clearRepoEnv makes the watcher resolve the infra repo through gh.
-		clearRepoEnv bool
+		clearRepoEnv      bool
 	}{
 		{
 			name: "build succeeds and the bump PR opens after a poll",

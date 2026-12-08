@@ -84,7 +84,6 @@ function receiptLabel(
 ): string {
   switch (receipt.status) {
     case "uploaded":
-      // An uploaded piece can still be partial, e.g. when pods/log is denied.
       return receipt.error
         ? t("receipt.uploadedWithWarning.label", {
             count: receipt.file_count,
@@ -235,8 +234,6 @@ export default function ExportLogsPage() {
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
         downloadFile(extractFilename(response), { url });
-        // Deferred like downloadFile's content mode: the click's download
-        // dereferences the blob URL asynchronously.
         if (pendingRevokeRef.current !== null) {
           clearTimeout(pendingRevokeRef.current.timer);
           URL.revokeObjectURL(pendingRevokeRef.current.url);
@@ -320,8 +317,6 @@ export default function ExportLogsPage() {
           })),
           ...status.pending_worker_names.map((workerName) => ({
             workerName,
-            // Once the export is ready, a missing receipt is final: that
-            // worker's logs are not in the bundle.
             label:
               status.state === "ready"
                 ? t("worker.missedDeadline.label")

@@ -19,7 +19,6 @@ from onyx.connectors.microsoft_utils.graph_client import (
 )
 from onyx.connectors.teams.utils import execute_query_with_retry
 
-# The sleep lives in the shared loop, not in the Teams wrapper.
 _SLEEP = "onyx.connectors.microsoft_utils.graph_client.time.sleep"
 
 
@@ -83,7 +82,6 @@ def test_does_not_retry_non_retryable_status(status: int) -> None:
 
 
 def test_reraises_after_exhausting_retries() -> None:
-    # Always fails with a retryable status.
     query = MagicMock()
     query.execute_query = MagicMock(
         side_effect=_client_request_exception(502),
@@ -148,7 +146,6 @@ def test_backoff_honors_http_date_retry_after() -> None:
 
 
 def test_backoff_ignores_unparseable_retry_after() -> None:
-    # Genuinely unparseable values fall through to jittered exponential backoff.
     delay = backoff_seconds(attempt=0, retry_after="not-a-date")
     assert 2.5 <= delay <= 5
 

@@ -502,7 +502,6 @@ def get_cc_pair_sync_errors(
     keeps one sync's rows, ``entity_kind`` only users or only groups, and
     ``q`` matches the message, entity id or name. ``order=state`` lists open
     rows before resolved ones, each newest first."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )

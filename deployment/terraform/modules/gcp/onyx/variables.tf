@@ -75,7 +75,6 @@ variable "enable_project_apis" {
   default     = true
 }
 
-# --- Network -----------------------------------------------------------------
 
 variable "create_network" {
   type        = bool
@@ -112,8 +111,6 @@ variable "psa_prefix_length" {
   default     = 16
 }
 
-# On by default, like the AWS modules and unlike Azure: GCP writes flow logs
-# to Cloud Logging with no extra infrastructure.
 variable "enable_flow_logs" {
   type        = bool
   description = "Write VPC flow logs for the subnet to Cloud Logging. Only applies to a network this module creates."
@@ -144,7 +141,6 @@ variable "services_range_name" {
   default     = null
 }
 
-# --- Storage -----------------------------------------------------------------
 
 variable "bucket_name" {
   type        = string
@@ -160,7 +156,7 @@ variable "bucket_force_destroy" {
 
 variable "enable_sandbox_archive_bucket" {
   type        = bool
-  description = "Create a bucket for Craft sandbox session archives, encrypted with its own Cloud KMS key. Enables the Cloud KMS API when enable_project_apis is on. No workload identity gets access to it."
+  description = "Create a bucket for chat sandbox session archives, encrypted with its own Cloud KMS key. Enables the Cloud KMS API when enable_project_apis is on. No workload identity gets access to it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 
@@ -192,7 +188,6 @@ variable "sandbox_archive_noncurrent_expiration_days" {
   }
 }
 
-# --- Postgres ----------------------------------------------------------------
 
 variable "postgres_tier" {
   type        = string
@@ -252,7 +247,6 @@ variable "postgres_max_connections" {
   default     = 500
 }
 
-# --- Redis -------------------------------------------------------------------
 
 # On by default, unlike Azure. Memorystore for Redis is a single endpoint with
 # 16 databases, so Onyx runs on it unchanged.
@@ -280,7 +274,6 @@ variable "redis_transit_encryption_enabled" {
   default     = true
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 variable "kubernetes_version" {
   type        = string
@@ -384,19 +377,19 @@ variable "enable_gpu_node_pool" {
 
 variable "enable_sandbox_node_pool" {
   type        = bool
-  description = "Create a tainted pool for Craft sandbox workloads"
-  default     = false
+  description = "Create the tainted sandbox pool. Chat sandbox tools run their sandboxes there. Set false for no sandbox nodes."
+  default     = true
 }
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "Prepares the sandbox pool for Craft Firecracker: \"pod\" or \"firecracker\". Opencode sessions still run as pods; see enable_craft_pod_sandbox_node_pool. See \"Craft sandboxes on Firecracker\" in the gcp module README for the node requirements."
-  default     = "pod"
+  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on the default n2 machine type. With \"auto\", a sandbox runs as a pod when no KVM node can serve it; see enable_craft_pod_sandbox_node_pool. See \"Chat sandboxes on Firecracker\" in the gcp module README for the node requirements."
+  default     = "auto"
 }
 
 variable "enable_craft_pod_sandbox_node_pool" {
   type        = bool
-  description = "With craft_sandbox_runtime = \"firecracker\", also create a small pod sandbox pool next to the Firecracker pool, for pod sandboxes and the image prepuller. See \"Craft sandboxes on Firecracker\" in the gcp module README."
+  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for sandbox pods. See \"Chat sandboxes on Firecracker\" in the gcp module README."
   default     = false
 }
 
@@ -418,7 +411,6 @@ variable "workload_service_account_name" {
   default     = "onyx-workload-access"
 }
 
-# --- Cloud Armor -------------------------------------------------------------
 
 variable "enable_cloud_armor" {
   type        = bool
@@ -492,7 +484,6 @@ variable "cloud_armor_adaptive_protection_enabled" {
   default     = true
 }
 
-# --- L7 ingress --------------------------------------------------------------
 
 # Off by default: the chart's ingress-nginx LoadBalancer keeps serving until
 # the Gateway objects in the README exist and DNS moves.
@@ -513,7 +504,6 @@ variable "l7_domains" {
   }
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "enable_alerts" {
   type        = bool

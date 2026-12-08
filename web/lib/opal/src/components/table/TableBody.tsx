@@ -17,10 +17,6 @@ import {
 } from "@dnd-kit/sortable";
 import type { WithoutStyles } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface DraggableProps {
   dndContextProps: {
     sensors: SensorDescriptor<SensorOptions>[];
@@ -44,10 +40,6 @@ interface TableBodyProps extends WithoutStyles<
   /** Render function for the drag overlay row */
   renderDragOverlay?: (activeId: string) => ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 function TableBody({
   ref,

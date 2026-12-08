@@ -13,14 +13,7 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/state"
 )
 
-// managedFiles returns the files for the selected mode: the base set plus the
-// overlays that apply (callers settle the combinations — prod takes neither
-// the lite nor the dev overlay). Prod swaps in its own set — the standalone
-// prod compose file and the prod env/nginx templates — and deliberately
-// leaves out the README: prod installs are typically adopted in place
-// (sometimes inside a checked-out source tree), and dropping a README into
-// someone's root is not adoption.
-func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
+func managedFiles(prod, lite, dev bool) []deployfiles.File {
 	var files []deployfiles.File
 	if prod {
 		files = []deployfiles.File{
@@ -48,11 +41,16 @@ func managedFiles(prod, lite, craft, dev bool) []deployfiles.File {
 	if lite {
 		files = append(files, deployfiles.LiteOverlay)
 	}
-	if craft {
-		files = append(files, deployfiles.CraftOverlay)
-	}
 	if dev {
 		files = append(files, deployfiles.DevOverlay)
+	}
+	return files
+}
+
+func (in *installer) managedFileSet() []deployfiles.File {
+	files := managedFiles(in.prod, in.lite, in.dev)
+	if in.sandbox {
+		files = append(files, deployfiles.SandboxOverlay)
 	}
 	return files
 }
@@ -65,8 +63,6 @@ type fileFetcher struct {
 	disabled bool
 }
 
-// content returns the file's bytes for ref plus a short provenance label.
-// ref == "" means "use embedded" (no fetch attempted).
 func (ff *fileFetcher) content(ctx context.Context, ref string, f deployfiles.File) ([]byte, string, error) {
 	if ref != "" && !ff.disabled {
 		data, err := ff.in.deps.Release.FetchFile(ctx, ref, f.RepoPath)
@@ -187,19 +183,46 @@ func (in *installer) materializeFiles(
 }
 
 // removeOverlayIfPresent deletes a deselected overlay (e.g. switching from
-// lite to standard) and drops it from the manifest.
-func (in *installer) removeOverlayIfPresent(f deployfiles.File, manifest *state.Manifest, reason string) error {
-	dest := filepath.Join(in.root.Dir, filepath.FromSlash(f.DestRel))
+// lite to standard) and drops it from the manifest. A copy the CLI cannot
+// vouch for (hand-edited, or from before the manifest) is backed up first.
+// It reports whether it removed a file.
+func (in *installer) removeOverlayIfPresent(destRel string, manifest *state.Manifest, reason string) (bool, error) {
+	dest := filepath.Join(in.root.Dir, filepath.FromSlash(destRel))
 	if _, err := os.Stat(dest); os.IsNotExist(err) {
-		return nil
+		return false, nil
+	}
+	edited, err := manifest.UserEdited(in.root.Dir, destRel)
+	if err != nil {
+		return false, err
+	}
+	if edited {
+		if err := in.backupFile(dest, destRel, manifest); err != nil {
+			return false, err
+		}
 	}
 	if err := os.Remove(dest); err != nil {
-		return fmt.Errorf("failed to remove %s: %w", f.DestRel, err)
+		return false, fmt.Errorf("failed to remove %s: %w", destRel, err)
 	}
-	if err := manifest.ForgetFile(in.root.Dir, f.DestRel); err != nil {
+	if err := manifest.ForgetFile(in.root.Dir, destRel); err != nil {
+		return false, err
+	}
+	in.infof("Removed %s (%s)", destRel, reason)
+	return true, nil
+}
+
+const craftOverlayRel = "deployment/docker-compose.craft.yml"
+
+// retireCraftOverlay removes the Craft overlay. Without the sandbox overlay,
+// the next `up` gets --remove-orphans so the Craft sandbox-proxy container
+// stops. With the sandbox overlay, its own sandbox-proxy service replaces it.
+func (in *installer) retireCraftOverlay(manifest *state.Manifest) error {
+	removed, err := in.removeOverlayIfPresent(craftOverlayRel, manifest, "Onyx Craft was removed")
+	if err != nil {
 		return err
 	}
-	in.infof("Removed %s (%s)", f.DestRel, reason)
+	if removed && !in.sandbox {
+		in.removeOrphans = true
+	}
 	return nil
 }
 
@@ -226,11 +249,16 @@ func (in *installer) backupFile(dest, destRel string, manifest *state.Manifest) 
 		fromTag = manifest.InstalledTag
 	}
 	backup := fmt.Sprintf("%s.bak-%s-%d", dest, fromTag, time.Now().Unix())
+	info, err := os.Stat(dest)
+	if err != nil {
+		return err
+	}
 	data, err := os.ReadFile(dest)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(backup, data, 0644); err != nil {
+	// Keep the original's mode: an overlay can hold credentials.
+	if err := os.WriteFile(backup, data, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("failed to back up %s: %w", destRel, err)
 	}
 	in.infof("Backed up %s to %s", destRel, filepath.Base(backup))

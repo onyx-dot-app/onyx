@@ -70,7 +70,6 @@ def test_a_running_run_counts_up_to_now_not_past_it() -> None:
     run = _attempt(IndexingStatus.IN_PROGRESS, timedelta(hours=3), None, 70)
     now = _START + timedelta(hours=3, minutes=35)
 
-    # 35 minutes run: 30 in the 3:00 slice, 5 in the 3:30 slice that holds now.
     assert docs_indexed_per_slice([run], _START, _END, 8, now) == [
         0,
         0,
@@ -191,9 +190,7 @@ def test_ac2_slices_start_on_clock_boundaries(
 @pytest.mark.parametrize(
     ("tz_offset_minutes", "bins", "expected_end"),
     [
-        # 06:47 at UTC-7 rounds up to the 08:00 local 2-hour boundary.
         (-420, 12, datetime(2026, 1, 1, 15, 0, tzinfo=timezone.utc)),
-        # 19:17 at UTC+5:30 rounds up to 20:00 local.
         (330, 24, datetime(2026, 1, 1, 14, 30, tzinfo=timezone.utc)),
     ],
 )

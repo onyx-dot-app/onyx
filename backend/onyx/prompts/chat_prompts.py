@@ -69,8 +69,6 @@ DO NOT provide any links following the citations. Cite inline as opposed to leav
 """
 
 
-# Pushes answers to cover every part of the question with the exact values the
-# sources state. Validated on EnterpriseRAG-Bench (500 questions, paired runs).
 ANSWER_COMPLETENESS_REMINDER = """
 Address every part of the question explicitly. When the source documents state specific values, limits, dates, names, commands, or steps relevant to the question, include them exactly rather than summarizing them away. Before finishing, check the question for sub-parts you have not answered. If the documents do not contain the requested information, say so directly rather than answering with adjacent information that does not address the question.
 """.strip()
@@ -80,10 +78,9 @@ You are on your last cycle and no longer have any tool calls available. You must
 """.strip()
 
 
-# Reminder message that replaces the usual reminder if web_search was the last tool call
 OPEN_URL_REMINDER = """
-Remember that after using web_search, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
-Open the pages that look the most promising and high quality by calling the open_url tool with an array of URLs. Open as many as you want.
+Remember that after using {web_search}, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
+Open the pages that look the most promising and high quality by calling the {open_url} tool with an array of URLs. Open as many as you want.
 
 If you do have enough to answer, remember to provide INLINE citations using the "document" field in the format [1], [2], [3], etc.
 """.strip()
@@ -94,12 +91,6 @@ Do not link or embed the generated image(s). Continue the task if needed; otherw
 """.strip()
 
 
-FILE_REMINDER = """
-Your code execution generated file(s) with download links.
-If you reference or share these files, use the exact markdown format [filename](file_link) with the file_link from the execution result.
-""".strip()
-
-
 # Wrapped in <system-reminder> tags by prepare_model_messages when
 # the per-request image cap drops images from the outgoing request.
 IMAGE_DROP_REMINDER = """
@@ -107,7 +98,6 @@ IMAGE_DROP_REMINDER = """
 """.strip()
 
 
-# This is just for Slack context today
 ADDITIONAL_CONTEXT_PROMPT = """
 Here is some additional context which may be relevant to the user query:
 
@@ -140,8 +130,6 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
-# This is used to add the current date and time to the prompt in the case where the Agent should be aware of the current
-# date and time but the replacement pattern is not present in the prompt.
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
@@ -167,5 +155,9 @@ SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent age
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 
-ROOT_AGENT_INSTRUCTIONS = """You are the root agent in a team of agents that works for the user. Results from your agents arrive automatically as messages.
-To answer with the combined results of your agents, call wait_agents. To answer now, end your response; later results start a new response."""
+# The root agent's block; `{wait_line}` is the agent shape's
+# (AgentShape.wait_line).
+ROOT_AGENT_INSTRUCTIONS = """Agents you start run in the background. When one finishes, you get an agent notification with its answer. It is not a message from the user.
+Keep doing useful work that doesn't overlap with your agents' tasks, and use their results when they arrive. Don't redo an agent's task yourself.
+Don't predict or invent the results of agents that are still running.
+Before your final answer, wait for the agents whose results you need. Each notification lists the ones still running. {wait_line}"""

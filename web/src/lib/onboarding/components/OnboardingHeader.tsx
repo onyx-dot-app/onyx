@@ -4,10 +4,10 @@ import { createContext, memo, useContext, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   STEP_CONFIG,
-  STEP_NAVIGATION,
-  TOTAL_STEPS,
+  prevStepIn,
   stepNumber,
   stepProgress,
+  totalSteps,
 } from "@/lib/onboarding/constants";
 import {
   OnboardingActions,
@@ -50,10 +50,10 @@ function OnboardingHeader({
 }: OnboardingHeaderProps) {
   const t = useTranslations("onboarding");
   const tCommon = useTranslations("common");
-  const progress = stepProgress(onboardingState.currentStep);
-  const currentNumber = stepNumber(onboardingState.currentStep);
+  const { steps, currentStep } = onboardingState;
+  const progress = stepProgress(steps, currentStep);
+  const currentNumber = stepNumber(steps, currentStep);
   const isPostStep = onboardingState.currentStep === OnboardingStep.PostStep;
-  // The main button reads Next on every step but the post-step.
   const stepButtonText = isPostStep
     ? t("header.finishButton.label")
     : t("header.nextButton.label");
@@ -63,7 +63,6 @@ function OnboardingHeader({
   if (currentNumber !== null && currentNumber !== counterNumber) {
     setCounterNumber(currentNumber);
   }
-  // The prompt swaps in the direction of the step change.
   const [lastStep, setLastStep] = useState(onboardingState.currentStep);
   const [direction, setDirection] = useState<PresenceSwapDirection>("forward");
   if (onboardingState.currentStep !== lastStep) {
@@ -75,8 +74,7 @@ function OnboardingHeader({
     );
     setLastStep(onboardingState.currentStep);
   }
-  const hasPreviousStep =
-    STEP_NAVIGATION[onboardingState.currentStep].prev !== undefined;
+  const hasPreviousStep = prevStepIn(steps, currentStep) !== undefined;
 
   function handleButtonClick() {
     if (isPostStep) handleFinishOnboarding();
@@ -97,8 +95,6 @@ function OnboardingHeader({
         gap={2}
         height="fit"
       >
-        {/* The prompt: the step's progress and one sentence, which comes in
-            again on each step. */}
         <Section
           flexDirection="row"
           justifyContent="start"
@@ -110,8 +106,6 @@ function OnboardingHeader({
           <ProgressContext value={progress}>
             <IconContainer icon={ProgressIcon} />
           </ProgressContext>
-          {/* Block axis: a long prompt wraps instead of pushing the buttons
-              off a narrow header. */}
           <Presence.Swap
             swapKey={onboardingState.currentStep}
             direction={direction}
@@ -128,7 +122,7 @@ function OnboardingHeader({
               <Text as="p" font="main-ui-body" color="text-03">
                 {t("header.progress.label", {
                   current: counterNumber,
-                  total: TOTAL_STEPS,
+                  total: totalSteps(steps),
                 })}
               </Text>
             </Presence>
@@ -142,8 +136,6 @@ function OnboardingHeader({
                   onClick={onboardingActions.prevStep}
                 />
               </Presence>
-              {/* Next turns into Finish Setup on the final step; the
-                  button animates its own label and width. */}
               <Button
                 disabled={!onboardingState.isButtonActive}
                 onClick={handleButtonClick}

@@ -153,7 +153,6 @@ def test_beat_backs_off_a_failing_pair_and_a_manual_sync_does_not(
     assert failed_earlier.id in dispatched
     assert just_failed.id not in dispatched
 
-    # A manual sync starts during the backoff, and its success clears it.
     attempt_id = perm_tasks.try_creating_permissions_sync_task(
         MagicMock(), just_failed.id, TEST_TENANT_ID
     )

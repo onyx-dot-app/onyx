@@ -124,12 +124,10 @@ _CHANNEL_SCAN_PAGE_SIZE = 100
 _CHANNEL_SCAN_PAGE_LIMIT = 2
 _CHANNEL_SCAN_BOUND = _CHANNEL_SCAN_PAGE_SIZE * _CHANNEL_SCAN_PAGE_LIMIT
 
-# Pages of ``auth.teams.list`` read to count a Grid org's workspaces.
 _TEAM_COUNT_PAGE_LIMIT = 5
 
 _NOT_ON_GRID_MESSAGE = "The workspace is not on Enterprise Grid."
 
-# The config field that holds the channel names to index.
 _CHANNELS_FIELD = "channels"
 _BOT_TOKEN_KEY = "slack_bot_token"
 _BOT_TOKEN_PREFIX = "xoxb-"
@@ -156,8 +154,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "slack_user_email_visibility": (_AUTH_CHECK_ID,),
     "slack_grid_public_channel_scoping": (_GRID_LISTING_CHECK_ID,),
 }
-# Checks that share one design row: a probe's variants per capability and the
-# public listing's discovery step.
 _ROW_IDS: dict[str, str] = {
     "slack_readable_channel_listing": _PUBLIC_LISTING_CHECK_ID,
     "slack_perm_sync_channel_listing": _PUBLIC_LISTING_CHECK_ID,
@@ -195,7 +191,6 @@ _TOKEN_REJECTED_ROW = CheckRowText(
         "Permissions page and copy the Bot User OAuth Token."
     ),
 )
-# Slack's error for a token it does not accept, to the row it shows.
 _REJECTIONS: dict[str, Rejection] = {
     "invalid_auth": Rejection(
         message="Invalid or expired Slack bot token (invalid_auth).",
@@ -1117,8 +1112,6 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
 
 class _ListedChannel(BaseModel):
     channel: dict[str, Any]
-    # The Grid workspace the channel was listed in, which tells two
-    # same-named channels apart. None off Grid.
     workspace: str | None
 
 
@@ -1497,7 +1490,6 @@ class _GridPublicChannelScopingCheck(_SlackCheck):
         slack_client = _slack_client(context)
         team = _first_grid_team(slack_client)
         if team is None:
-            # Off-Grid, public channels are workspace-public by design.
             raise CheckNotApplicableError(_NOT_ON_GRID_MESSAGE)
         try:
             next(slack_client.list_users(limit=1, team_id=team.id))

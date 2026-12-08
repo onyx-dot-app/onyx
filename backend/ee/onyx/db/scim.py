@@ -33,6 +33,7 @@ from ee.onyx.server.scim.filtering import ScimFilter, ScimFilterOperator
 from ee.onyx.server.scim.models import ScimMappingFields
 from onyx.db.dal import DAL
 from onyx.db.enums import AccountType, GrantSource, Permission
+from onyx.db.integration_connection import delete_connections_for_user__no_commit
 from onyx.db.models import (
     PermissionGrant,
     ScimGroupMapping,
@@ -59,10 +60,6 @@ class ScimDAL(DAL):
     convention and lets callers batch multiple operations into one transaction.
     """
 
-    # ------------------------------------------------------------------
-    # Token operations
-    # ------------------------------------------------------------------
-
     def create_token(
         self,
         name: str,
@@ -75,7 +72,6 @@ class ScimDAL(DAL):
         Only one token is active at a time — this method automatically revokes
         all existing active tokens before creating the new one.
         """
-        # Revoke any currently active tokens
         active_tokens = list(
             self._session.scalars(
                 select(ScimToken).where(ScimToken.is_active.is_(True))
@@ -122,10 +118,6 @@ class ScimDAL(DAL):
         token = self._session.get(ScimToken, token_id)
         if token:
             token.last_used_at = func.now()
-
-    # ------------------------------------------------------------------
-    # User mapping operations
-    # ------------------------------------------------------------------
 
     def create_user_mapping(
         self,
@@ -238,10 +230,6 @@ class ScimDAL(DAL):
             return
         self._session.delete(mapping)
 
-    # ------------------------------------------------------------------
-    # User query operations
-    # ------------------------------------------------------------------
-
     def get_user(self, user_id: UUID) -> User | None:
         """Fetch a user by ID."""
         return self._session.scalar(
@@ -292,9 +280,11 @@ class ScimDAL(DAL):
             user.is_verified = True
 
     def deactivate_user(self, user: User) -> None:
-        """Mark a user as inactive and hand their agents to the admins."""
+        """Mark a user as inactive, hand their agents to the admins and delete
+        their integration connections."""
         user.is_active = False
         release_personas_owned_by_user__no_commit(self._session, user.id)
+        delete_connections_for_user__no_commit(self._session, user.id)
 
     def list_users(
         self,
@@ -478,10 +468,6 @@ class ScimDAL(DAL):
                 )
         return result
 
-    # ------------------------------------------------------------------
-    # Group mapping operations
-    # ------------------------------------------------------------------
-
     def create_group_mapping(
         self,
         external_id: str,
@@ -550,10 +536,6 @@ class ScimDAL(DAL):
             return
         self._session.delete(mapping)
 
-    # ------------------------------------------------------------------
-    # Group query operations
-    # ------------------------------------------------------------------
-
     def get_group(self, group_id: int) -> UserGroup | None:
         """Fetch a group by ID, returning None if deleted or missing."""
         group = self._session.get(UserGroup, group_id)
@@ -620,7 +602,6 @@ class ScimDAL(DAL):
         if scim_filter:
             attr = scim_filter.attribute.lower()
             if attr == "displayname":
-                # assignment: union return type widens but query is still Select[tuple[UserGroup]]
                 query = _apply_scim_string_op(query, UserGroup.name, scim_filter)
             elif attr == "externalid":
                 mapping = self.get_group_mapping_by_external_id(scim_filter.value)
@@ -777,11 +758,6 @@ class ScimDAL(DAL):
             )
         ).all()
         return {m.user_group_id: m.external_id for m in mappings}
-
-
-# ---------------------------------------------------------------------------
-# Module-level helpers (used by DAL methods above)
-# ---------------------------------------------------------------------------
 
 
 def _apply_scim_string_op(

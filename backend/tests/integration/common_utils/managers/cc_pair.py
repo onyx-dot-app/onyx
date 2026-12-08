@@ -365,7 +365,7 @@ class CCPairManager:
             print(
                 f"Indexing wait for inactive still waiting: cc_pair={cc_pair.id} elapsed={elapsed:.2f} timeout={timeout}s"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_indexing_in_progress(
@@ -414,7 +414,7 @@ class CCPairManager:
             print(
                 f"Indexing in progress waiting: cc_pair={cc_pair.id} elapsed={elapsed:.2f} timeout={timeout}s"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_indexing_completion(
@@ -464,7 +464,7 @@ class CCPairManager:
             print(
                 f"Indexing wait for completion: cc_pair={cc_pair.id} elapsed={elapsed:.2f} timeout={timeout}s"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def prune(
@@ -489,7 +489,6 @@ class CCPairManager:
         response.raise_for_status()
         response_str = response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(response_str, str):
             return None
 
@@ -522,7 +521,7 @@ class CCPairManager:
             print(
                 f"Waiting for CC pruning to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def sync(
@@ -540,13 +539,20 @@ class CCPairManager:
         if result.status_code != 409:
             result.raise_for_status()
 
+        CCPairManager.sync_groups(cc_pair, user_performing_action)
+        time.sleep(2)
+
+    @staticmethod
+    def sync_groups(
+        cc_pair: DATestCCPair,
+        user_performing_action: DATestUser,
+    ) -> None:
         group_sync_result = client.post(
             url=f"{API_SERVER_URL}/manage/admin/cc-pair/{cc_pair.id}/sync-groups",
             headers=user_performing_action.headers,
         )
         if group_sync_result.status_code != 409:
             group_sync_result.raise_for_status()
-        time.sleep(2)
 
     @staticmethod
     def get_doc_sync_task(
@@ -560,7 +566,6 @@ class CCPairManager:
         doc_sync_response.raise_for_status()
         doc_sync_response_str = doc_sync_response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(doc_sync_response_str, str):
             return None
 
@@ -581,7 +586,6 @@ class CCPairManager:
         group_sync_response.raise_for_status()
         group_sync_response_str = group_sync_response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(group_sync_response_str, str):
             return None
 
@@ -627,12 +631,11 @@ class CCPairManager:
         user_performing_action: DATestUser,
         timeout: float = MAX_DELAY,
         number_of_updated_docs: int = 0,
-        # Sometimes waiting for a group sync is not necessary
         should_wait_for_group_sync: bool = True,
-        # Sometimes waiting for a document index sync is not necessary
         should_wait_for_index_sync: bool = True,
         # Docs whose permission change must reach the index before this returns
         doc_ids: Collection[str] | None = None,
+        group_sync_after: datetime | None = None,
     ) -> None:
         """after: The task register time must be after this time.
 
@@ -642,9 +645,9 @@ class CCPairManager:
         """
         doc_synced = False
         group_synced = False
+        group_start = group_sync_after or after
         start = time.monotonic()
         while True:
-            # We are treating both syncs as part of one larger permission sync job
             doc_last_synced = CCPairManager.get_doc_sync_task(
                 cc_pair, user_performing_action
             )
@@ -658,9 +661,13 @@ class CCPairManager:
                 print(f"permission sync complete: cc_pair={cc_pair.id}")
                 doc_synced = True
 
-            if not group_synced and group_last_synced and group_last_synced > after:
+            if (
+                not group_synced
+                and group_last_synced
+                and group_last_synced > group_start
+            ):
                 print(f"group_last_synced: {group_last_synced}")
-                print(f"sync command start time: {after}")
+                print(f"sync command start time: {group_start}")
                 print(f"group sync complete: cc_pair={cc_pair.id}")
                 group_synced = True
 
@@ -676,18 +683,14 @@ class CCPairManager:
             print(
                 f"Waiting for CC sync to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
-        # TODO: remove this sleep,
-        # this shouldnt be necessary but something is off with the timing for the sync jobs
-        time.sleep(5)
+        time.sleep(1)
 
         if not should_wait_for_index_sync:
             return
 
         print("waiting for document index sync")
-        # wait for the document index sync to complete once the permission sync is
-        # complete
         start = time.monotonic()
         while True:
             doc_sync_statuses = CCPairManager.get_doc_sync_statuses(
@@ -722,7 +725,7 @@ class CCPairManager:
             print(
                 f"Waiting for document index sync to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def wait_for_deletion_completion(

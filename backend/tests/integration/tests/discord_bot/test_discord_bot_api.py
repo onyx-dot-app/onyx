@@ -41,7 +41,6 @@ class TestBotConfigEndpoints:
         assert config["configured"] is True
         assert "created_at" in config
 
-        # Cleanup
         DiscordBotManager.delete_bot_config_if_exists(admin_user)
 
     def test_create_bot_config_already_exists(
@@ -56,7 +55,6 @@ class TestBotConfigEndpoints:
             user_performing_action=admin_user,
         )
 
-        # Try to create another - should fail
         with pytest.raises(httpx.HTTPStatusError) as exc_info:
             DiscordBotManager.create_bot_config(
                 bot_token="token2",
@@ -65,7 +63,6 @@ class TestBotConfigEndpoints:
 
         assert exc_info.value.response.status_code == 409
 
-        # Cleanup
         DiscordBotManager.delete_bot_config_if_exists(admin_user)
 
     def test_delete_bot_config(self, admin_user: DATestUser) -> None:
@@ -81,7 +78,6 @@ class TestBotConfigEndpoints:
         result = DiscordBotManager.delete_bot_config(admin_user)
         assert result["deleted"] is True
 
-        # Verify it's gone
         config = DiscordBotManager.get_bot_config(admin_user)
         assert config["configured"] is False
 
@@ -108,12 +104,10 @@ class TestGuildConfigEndpoints:
         assert guild.registration_key is not None
         assert guild.registration_key.startswith("discord_")
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_list_guilds(self, admin_user: DATestUser) -> None:
         """GET /guilds returns all guild configs."""
-        # Create some guilds
         guild1 = DiscordBotManager.create_guild(admin_user)
         guild2 = DiscordBotManager.create_guild(admin_user)
 
@@ -123,7 +117,6 @@ class TestGuildConfigEndpoints:
         assert guild1.id in guild_ids
         assert guild2.id in guild_ids
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild1.id, admin_user)
         DiscordBotManager.delete_guild_if_exists(guild2.id, admin_user)
 
@@ -138,7 +131,6 @@ class TestGuildConfigEndpoints:
         assert fetched["guild_id"] is None  # Not registered yet
         assert fetched["guild_name"] is None
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_get_guild_config_not_found(self, admin_user: DATestUser) -> None:
@@ -150,7 +142,6 @@ class TestGuildConfigEndpoints:
         """PATCH /guilds/{config_id} updates the guild config."""
         guild = DiscordBotManager.create_guild(admin_user)
 
-        # Update enabled status
         updated = DiscordBotManager.update_guild(
             guild.id,
             admin_user,
@@ -159,11 +150,9 @@ class TestGuildConfigEndpoints:
 
         assert updated["enabled"] is False
 
-        # Verify persistence
         fetched = DiscordBotManager.get_guild(guild.id, admin_user)
         assert fetched["enabled"] is False
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_delete_guild_config(self, admin_user: DATestUser) -> None:
@@ -174,7 +163,6 @@ class TestGuildConfigEndpoints:
         result = DiscordBotManager.delete_guild(guild.id, admin_user)
         assert result["deleted"] is True
 
-        # Verify it's gone
         assert DiscordBotManager.get_guild_or_none(guild.id, admin_user) is None
 
     def test_delete_guild_config_not_found(self, admin_user: DATestUser) -> None:
@@ -188,17 +176,14 @@ class TestGuildConfigEndpoints:
         """Registration key has proper format with tenant encoded."""
         guild = DiscordBotManager.create_guild(admin_user)
 
-        # Key should be: discord_{encoded_tenant}.{random}
         key = guild.registration_key
         assert key is not None
         assert key.startswith("discord_")
 
-        # Should have two parts separated by dot
         key_body = key.removeprefix("discord_")
         parts = key_body.split(".", 1)
         assert len(parts) == 2
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_each_registration_key_is_unique(self, admin_user: DATestUser) -> None:
@@ -208,7 +193,6 @@ class TestGuildConfigEndpoints:
 
         assert len(set(keys)) == 5  # All unique
 
-        # Cleanup
         for guild in guilds:
             DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
@@ -218,7 +202,6 @@ class TestChannelConfigEndpoints:
 
     def test_list_channels_empty(self, admin_user: DATestUser) -> None:
         """GET /guilds/{id}/channels returns empty list when no channels exist."""
-        # Create a registered guild (has guild_id set)
         guild = DiscordBotManager.create_registered_guild_in_db(
             guild_id=111111111,
             guild_name="Test Guild",
@@ -228,18 +211,15 @@ class TestChannelConfigEndpoints:
 
         assert channels == []
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_list_channels_with_data(self, admin_user: DATestUser) -> None:
         """GET /guilds/{id}/channels returns channel configs."""
-        # Create a registered guild (has guild_id set)
         guild = DiscordBotManager.create_registered_guild_in_db(
             guild_id=222222222,
             guild_name="Test Guild",
         )
 
-        # Create test channels directly in DB
         channel1 = DiscordBotManager.create_test_channel_in_db(
             guild_config_id=guild.id,
             channel_id=123456789,
@@ -259,12 +239,10 @@ class TestChannelConfigEndpoints:
         assert channel1.id in channel_ids
         assert channel2.id in channel_ids
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_update_channel_enabled(self, admin_user: DATestUser) -> None:
         """PATCH /guilds/{id}/channels/{id} updates enabled status."""
-        # Create a registered guild (has guild_id set)
         guild = DiscordBotManager.create_registered_guild_in_db(
             guild_id=333333333,
             guild_name="Test Guild",
@@ -275,10 +253,8 @@ class TestChannelConfigEndpoints:
             channel_name="general",
         )
 
-        # Default is disabled
         assert channel.enabled is False
 
-        # Enable the channel
         updated = DiscordBotManager.update_channel(
             guild.id,
             channel.id,
@@ -288,17 +264,14 @@ class TestChannelConfigEndpoints:
 
         assert updated.enabled is True
 
-        # Verify persistence
         channels = DiscordBotManager.list_channels(guild.id, admin_user)
         found = next(c for c in channels if c.id == channel.id)
         assert found.enabled is True
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_update_channel_thread_only_mode(self, admin_user: DATestUser) -> None:
         """PATCH /guilds/{id}/channels/{id} updates thread_only_mode."""
-        # Create a registered guild (has guild_id set)
         guild = DiscordBotManager.create_registered_guild_in_db(
             guild_id=444444444,
             guild_name="Test Guild",
@@ -309,10 +282,8 @@ class TestChannelConfigEndpoints:
             channel_name="general",
         )
 
-        # Default is False
         assert channel.thread_only_mode is False
 
-        # Enable thread_only_mode
         updated = DiscordBotManager.update_channel(
             guild.id,
             channel.id,
@@ -322,7 +293,6 @@ class TestChannelConfigEndpoints:
 
         assert updated.thread_only_mode is True
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_update_channel_require_bot_invocation(
@@ -330,7 +300,6 @@ class TestChannelConfigEndpoints:
         admin_user: DATestUser,
     ) -> None:
         """PATCH /guilds/{id}/channels/{id} updates require_bot_invocation."""
-        # Create a registered guild (has guild_id set)
         guild = DiscordBotManager.create_registered_guild_in_db(
             guild_id=555555555,
             guild_name="Test Guild",
@@ -341,10 +310,8 @@ class TestChannelConfigEndpoints:
             channel_name="general",
         )
 
-        # Default is True
         assert channel.require_bot_invocation is True
 
-        # Disable require_bot_invocation
         updated = DiscordBotManager.update_channel(
             guild.id,
             channel.id,
@@ -354,12 +321,10 @@ class TestChannelConfigEndpoints:
 
         assert updated.require_bot_invocation is False
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
     def test_update_channel_not_found(self, admin_user: DATestUser) -> None:
         """PATCH /guilds/{id}/channels/{id} returns 404 for non-existent channel."""
-        # Create a registered guild (has guild_id set)
         guild = DiscordBotManager.create_registered_guild_in_db(
             guild_id=666666666,
             guild_name="Test Guild",
@@ -375,7 +340,6 @@ class TestChannelConfigEndpoints:
 
         assert exc_info.value.response.status_code == 404
 
-        # Cleanup
         DiscordBotManager.delete_guild_if_exists(guild.id, admin_user)
 
 
@@ -387,25 +351,21 @@ class TestServiceApiKeyCleanup:
         admin_user: DATestUser,
     ) -> None:
         """DELETE /config also deletes the service API key (self-hosted flow)."""
-        # Setup: create bot config via API
         DiscordBotManager.delete_bot_config_if_exists(admin_user)
         DiscordBotManager.create_bot_config(
             bot_token="test_token",
             user_performing_action=admin_user,
         )
 
-        # Create service API key directly in DB (simulating bot registration)
         with get_session_with_current_tenant() as db_session:
             get_or_create_discord_service_api_key(db_session, "public")
             db_session.commit()
 
-            # Verify it exists
             assert get_discord_service_api_key(db_session) is not None
 
         # Delete bot config via API
         result = DiscordBotManager.delete_bot_config(admin_user)
         assert result["deleted"] is True
 
-        # Verify service API key was also deleted
         with get_session_with_current_tenant() as db_session:
             assert get_discord_service_api_key(db_session) is None

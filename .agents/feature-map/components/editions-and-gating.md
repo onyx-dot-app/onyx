@@ -33,8 +33,6 @@ implementations, the tier gate middleware and the PostHog flag provider.
   [[access-control]], [[permission-sync]], [[cc-pairs-and-creds]],
   [[rate-and-usage-limits]], [[auth-and-identity]] and [[billing]]. In CE, an
   EE-only check is a no-op that returns a fixed value.
-- [[craft-sessions]] reads the craft flag and compares the tier with
-  `LLM_GATEWAY_MIN_TIER`.
 - [[llm-gateway]] is locked by its prefix in `PATH_PREFIX_MIN_TIER`.
 - The web client gates pages and options with `useTierAtLeast`, and on a 402
   shows the plan and an upgrade link to [[billing]].
@@ -60,7 +58,7 @@ Its neighbours own:
   license-state blocking (`GATED_ACCESS`, seat limit), cloud subscription gating
   and the Community downgrade.
 - [[access-control]]: the document ACL that the EE censoring adds to.
-- [[craft-external-apps]]: `GatedApp` and the Craft action policies. The name
+- [[craft-external-apps]]: `GatedApp` and the app action policies. The name
   says "gated", but this is not an edition or tier boundary.
 - [[multi-tenancy]]: the `MULTI_TENANT` switch and the tenant contextvar that the
   tier gate reads.
@@ -130,13 +128,6 @@ when their value changes: `search_ui_enabled` and
 `llm_gateway_enabled` need Business, and `maximum_chat_retention_days` needs
 Enterprise.
 
-**Craft availability.**
-`backend/onyx/server/features/build/utils.py:is_craft_available_for_deployment`
-needs the craft flag (PostHog `onyx-craft-enabled`, or `ENABLE_CRAFT` without
-PostHog) and `LLM_GATEWAY_MIN_TIER`, because every Craft turn uses the gateway.
-`is_craft_locked_by_tier` sets `onyx_craft_requires_upgrade` in the settings
-response, which drives the upgrade page.
-
 **Feature flags.**
 `backend/onyx/feature_flags/factory.py:get_default_feature_flag_provider`
 returns `NoOpFeatureFlagProvider` unless `MULTI_TENANT` or `DEV_MODE` is set.
@@ -156,10 +147,13 @@ to the no-op when no PostHog client is configured.
    `backend/ee/onyx/utils/encryption.py:_encrypt_string`, which encrypts with
    AES. Read the `ee.` mirror before you conclude what Onyx does. Every
    encrypted column and cache entry is encrypted only when EE code is loaded and
-   `ENCRYPTION_KEY_SECRET` is set. Without the key, the EE function also stores
-   plain text, and a key shorter than 16 bytes raises `RuntimeError`
-   (`backend/ee/onyx/utils/encryption.py:_get_trimmed_key`). The CE function only
-   logs a warning when the key is set.
+   `ENCRYPTION_KEY_SECRET` or `ENCRYPTION_WRITE_KEY_ID` is set. Without a key,
+   the EE function also stores plain text. Unusable key settings raise
+   `EncryptionConfigError` from
+   `backend/ee/onyx/utils/encryption.py:build_keyring`, which every process
+   runs at startup through
+   `backend/onyx/utils/encryption.py:validate_encryption_configuration`. The CE
+   function only logs a warning when a key setting is set.
 2. `loaded-ee-not-unlocked` **Loaded EE code is not an unlocked feature.** Gate a
    paid feature on `backend/onyx/server/settings/tier_order.py:tier_at_least`,
    never on `global_version.is_ee_version()`. The latter is true on every
@@ -227,8 +221,7 @@ to the no-op when no PostHog client is configured.
     (`backend/onyx/feature_flags/interface.py:NoOpFeatureFlagProvider`), which
     answers `False` for every flag. A flagged feature that must
     work self-hosted checks for `NoOpFeatureFlagProvider` and reads an env var
-    instead, as `backend/onyx/server/features/build/utils.py` does with
-    `ENABLE_CRAFT`.
+    instead.
 
 ---
 
@@ -257,8 +250,7 @@ to the no-op when no PostHog client is configured.
 - **The flag key modules are not used.** `backend/onyx/feature_flags/flags.py` is
   empty, and no module imports
   `backend/onyx/feature_flags/feature_flags_keys.py`. Each feature defines its
-  flag key at its call site, for example
-  `backend/onyx/server/features/build/utils.py:ONYX_CRAFT_ENABLED_FLAG`.
+  flag key at its call site.
 
 ---
 
@@ -292,15 +284,15 @@ to the no-op when no PostHog client is configured.
   `backend/onyx/server/settings/api.py:admin_patch_settings`: compare the old and
   new values, and raise `FEATURE_NOT_AVAILABLE` when
   `tier_at_least(get_current_tier(), ...)` fails. Lock the admin control with
-  `useTierAtLeast` at the same tier, as
-  `web/src/views/admin/ChatPreferencesPage.tsx` does for both fields. Without it,
+  `useTierAtLeast` at the same tier, as `web/src/views/admin/ChatPreferencesPage.tsx`
+  does for Search Mode and `web/src/views/admin/RetentionField.tsx` does for
+  retention. Without it,
   the UI offers a value that the API refuses with 402. The API check runs only on a
   write, and a stored value keeps its effect after the license lapses. So also
   check the tier where the value is read, or clear it on downgrade, as
   `backend/onyx/server/settings/store.py:clear_chat_retention` does from
   `downgrade_to_community`.
-- `add-feature-flag` **Add a feature flag.** Copy `ONYX_CRAFT_ENABLED_FLAG` and its reader in
-  `backend/onyx/server/features/build/utils.py`. Call
+- `add-feature-flag` **Add a feature flag.** Name the flag key as a constant. Call
   `get_default_feature_flag_provider()` at request time, and decide what
   self-hosted gets ([[#flags-off-self-hosted]]). List the flags with
   `git grep -n "feature_enabled_for_user_tenant\|feature_variant_for_tenant" backend`.

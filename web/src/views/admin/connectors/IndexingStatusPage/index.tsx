@@ -1,5 +1,6 @@
 "use client";
 
+import { prefersReducedMotion } from "@opal/utils";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
@@ -16,6 +17,9 @@ import type {
 } from "@/lib/connectors/types";
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { can } from "@/lib/permissions/resource-actions";
 import {
   useActivityChartLinks,
@@ -36,7 +40,10 @@ const route = ADMIN_ROUTES.INDEXING_STATUS;
 /** Stacked, the history sits under the list and out of view, so it scrolls there. */
 export function revealHistory(panel: HTMLDivElement | null) {
   if (panel === null || !isStacked(panel)) return;
-  panel.scrollIntoView({ block: "start", behavior: "smooth" });
+  panel.scrollIntoView({
+    block: "start",
+    behavior: prefersReducedMotion() ? "auto" : "smooth",
+  });
 }
 
 interface StackedPanelToggleProps {
@@ -110,10 +117,12 @@ export default function IndexingStatusPage() {
   const t = useTranslations("admin.indexing");
   const navigation = useNavigation();
   // The catalog's route needs global connector management, which a scoped manager does not hold.
+  const capsT = useTranslations("common.playground.caps");
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
+  const connectorCapReached = capReached(caps.connectors);
   const { isGlobalHolder: canAddConnector } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
-  // One connector's history takes the fleet's place while it is open.
   const [pairHistory, setPairHistory] = useState<IndexingConnectorRow | null>(
     null
   );
@@ -130,7 +139,6 @@ export default function IndexingStatusPage() {
     setPairHistory(null);
     fleetPanel.setOpen(true);
   }
-  // View Logs on the connector whose history is open closes it.
   function togglePairHistory(row: IndexingConnectorRow) {
     adminPicked.current = true;
     setPairHistory((open) =>
@@ -163,7 +171,6 @@ export default function IndexingStatusPage() {
     adminPicked.current = true;
     setPairHistory(row);
   }
-  // A connector's open popover steps the overview back with the other connectors.
   const [listFocused, setListFocused] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   // What the history shows: the fleet over a span, or one connector. A new subject brings the panel into view.
@@ -180,7 +187,7 @@ export default function IndexingStatusPage() {
   }, [subject]);
 
   return (
-    <SettingsLayouts.Root width="xl" narrowGutters>
+    <SettingsLayouts.Root width="xl" narrowGutters loading={capsLoading}>
       <SettingsLayouts.Header
         icon={route.icon}
         title={t("title")}
@@ -188,10 +195,13 @@ export default function IndexingStatusPage() {
         actions={
           canAddConnector
             ? [
-                // The catalog page is where a connector is added.
                 <Button
                   key="add"
                   icon={SvgPlus}
+                  disabled={connectorCapReached}
+                  tooltip={
+                    connectorCapReached ? capsT("connectorsTooltip") : undefined
+                  }
                   {...navigation.linkTo(ADMIN_ROUTES.CONNECTORS.path)}
                 >
                   {t("addConnector")}
@@ -199,7 +209,9 @@ export default function IndexingStatusPage() {
               ]
             : undefined
         }
-      />
+      >
+        <PlaygroundCapsNotice caps={caps} />
+      </SettingsLayouts.Header>
       <PanelPageBody
         panel={
           history === "fleet" ? (

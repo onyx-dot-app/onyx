@@ -24,8 +24,6 @@ variable "resource_group_name" {
 variable "tags" {
   type        = map(string)
   description = "Base tags applied to every resource"
-  # Add an owner tag here if your asset inventory expects one. Everything set
-  # here is stamped on every resource this module creates.
   default = {
     "project" = "onyx"
   }
@@ -49,7 +47,6 @@ variable "size" {
   }
 }
 
-# --- Network -----------------------------------------------------------------
 
 variable "create_virtual_network" {
   type        = bool
@@ -138,7 +135,6 @@ variable "network_watcher_resource_group_name" {
   default     = "NetworkWatcherRG"
 }
 
-# --- Storage -----------------------------------------------------------------
 
 variable "storage_account_name" {
   type        = string
@@ -166,7 +162,7 @@ variable "restrict_storage_to_cluster" {
 
 variable "enable_sandbox_archive_storage" {
   type        = bool
-  description = "Create a storage account for Craft sandbox session archives, encrypted with its own Key Vault key. No identity gets a data role on it."
+  description = "Create a storage account for chat sandbox session archives, encrypted with its own Key Vault key. No identity gets a data role on it. No Onyx service writes to it yet: chat sandbox session saves go to the normal Onyx file store."
   default     = false
 }
 
@@ -198,7 +194,6 @@ variable "sandbox_archive_noncurrent_expiration_days" {
   }
 }
 
-# --- Postgres ----------------------------------------------------------------
 
 variable "postgres_sku_name" {
   type        = string
@@ -296,7 +291,6 @@ variable "tenant_id" {
   default     = null
 }
 
-# --- Redis -------------------------------------------------------------------
 
 # Azure stopped accepting new Azure Cache for Redis instances, so the redis
 # module now provisions Azure Managed Redis. That sizes by a single SKU name
@@ -313,7 +307,6 @@ variable "redis_high_availability_enabled" {
   default     = false
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 variable "kubernetes_version" {
   type        = string
@@ -405,44 +398,44 @@ variable "enable_gpu_node_pool" {
 
 variable "enable_sandbox_node_pool" {
   type        = bool
-  description = "Create a tainted pool for Craft sandbox workloads"
-  default     = false
+  description = "Create the tainted sandbox pool. Chat sandbox tools run their sandboxes there. Set false for no sandbox nodes."
+  default     = true
 }
 
 # Defaults match the aks module's, so passing them through changes nothing.
 variable "sandbox_node_vm_size" {
   type        = string
-  description = "VM size for the Craft sandbox pool"
+  description = "VM size for the sandbox pool"
   default     = "Standard_D8ds_v5"
 }
 
 variable "sandbox_node_min_count" {
   type        = number
-  description = "Minimum nodes in the Craft sandbox pool"
+  description = "Minimum nodes in the sandbox pool"
   default     = 1
 }
 
 variable "sandbox_node_max_count" {
   type        = number
-  description = "Maximum nodes in the Craft sandbox pool"
+  description = "Maximum nodes in the sandbox pool"
   default     = 7
 }
 
 variable "sandbox_node_disk_size_gb" {
   type        = number
-  description = "OS disk for Craft sandbox nodes. Each sandbox pod reserves about 5.5 GiB of ephemeral storage."
+  description = "OS disk for sandbox nodes. Each sandbox pod reserves about 5.5 GiB of ephemeral storage."
   default     = 200
 }
 
 variable "craft_sandbox_runtime" {
   type        = string
-  description = "Prepares the sandbox pool for Craft Firecracker: \"pod\" or \"firecracker\". Opencode sessions still run as pods; see enable_craft_pod_sandbox_node_pool. See \"Craft sandboxes on Firecracker\" in the azure module README for the node requirements."
-  default     = "pod"
+  description = "How sandboxes run on the sandbox pool: \"auto\" (default), \"pod\" or \"firecracker\". \"auto\" picks \"firecracker\" on Intel D or E v5, v6 or v7 sizes, else \"pod\". With \"auto\", a sandbox runs as a pod when no KVM node can serve it; see enable_craft_pod_sandbox_node_pool. See \"Chat sandboxes on Firecracker\" in the azure module README for the node requirements."
+  default     = "auto"
 }
 
 variable "enable_craft_pod_sandbox_node_pool" {
   type        = bool
-  description = "With craft_sandbox_runtime = \"firecracker\", also create a small pod sandbox pool next to the Firecracker pool, for pod sandboxes and the image prepuller. See \"Craft sandboxes on Firecracker\" in the azure module README."
+  description = "With the Firecracker runtime, also create a small pod sandbox pool next to the Firecracker pool, for sandbox pods. See \"Chat sandboxes on Firecracker\" in the azure module README."
   default     = false
 }
 
@@ -495,7 +488,6 @@ variable "create_workload_service_account" {
   default     = true
 }
 
-# --- WAF ---------------------------------------------------------------------
 
 variable "enable_redis" {
   type        = bool
@@ -553,7 +545,6 @@ variable "waf_api_rate_limit_requests_per_5_minutes" {
   default     = 1000
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "action_group_ids" {
   type        = list(string)

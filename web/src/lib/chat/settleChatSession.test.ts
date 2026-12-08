@@ -10,6 +10,11 @@ import { processRawChatHistory, resumeStream } from "@/app/app/services/lib";
 import { type Packet, StopReason } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import {
+  type ChatRightPanelState,
+  INITIAL_RIGHT_PANEL,
+  RIGHT_PANEL_BROWSER_TAB,
+} from "@/lib/chat/rightPanel";
+import {
   claimStreamReader,
   followChatSession,
   followChatStream,
@@ -20,8 +25,8 @@ import {
   writesAnswer,
 } from "@/lib/chat/settleChatSession";
 import {
-  readWaitingToolApprovals,
-  useToolApprovalUi,
+  readWaitingToolRequests,
+  useToolRequestUi,
 } from "@/lib/chat/toolApprovals";
 import {
   fetchSettledChatSession,
@@ -72,9 +77,11 @@ async function waitFor(assertion: () => void, timeoutMs = 3000) {
 }
 
 function waitingApprovalIds(): string[] {
-  return readWaitingToolApprovals(
+  return readWaitingToolRequests(
     useChatSessionStore.getState().sessions.get("session")!.messageTree
-  ).map(({ request }) => request.approval_id);
+  ).flatMap((item) =>
+    item.kind === "approval" ? [item.request.approval_id] : []
+  );
 }
 
 function approvalRequest(approvalId: string, modelIndex?: number): Packet {
@@ -133,6 +140,7 @@ function savedMessage(
     is_agentic: null,
     preferred_response_id: null,
     model_display_name: null,
+    is_multi_model_response: false,
     error: null,
   };
 }
@@ -169,7 +177,11 @@ beforeEach(() => {
   jest.mocked(resumeStream).mockImplementation(actualLib.resumeStream);
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   useChatSessionStore.getState().createSession("session");
-  useToolApprovalUi.setState({ localStatuses: new Map(), nudge: null });
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -708,7 +720,7 @@ describe("with stubbed server checks", () => {
     const asked = approvalRequest("approval");
     const waited: Packet = {
       placement: { turn_index: 0, tab_index: 0 },
-      obj: { type: "stop", stop_reason: StopReason.AWAITING_APPROVAL },
+      obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
     };
     const finalText: Packet = {
       placement: { turn_index: 2, tab_index: 0 },
@@ -775,7 +787,7 @@ describe("with stubbed server checks", () => {
     const asked = approvalRequest("approval");
     const waited: Packet = {
       placement: { turn_index: 0, tab_index: 0 },
-      obj: { type: "stop", stop_reason: StopReason.AWAITING_APPROVAL },
+      obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
     };
     const finalText: Packet = {
       placement: { turn_index: 2, tab_index: 0 },
@@ -846,7 +858,7 @@ describe("with stubbed server checks", () => {
     const asked = approvalRequest("approval");
     const waited: Packet = {
       placement: { turn_index: 0, tab_index: 0 },
-      obj: { type: "stop", stop_reason: StopReason.AWAITING_APPROVAL },
+      obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
     };
     const finalText: Packet = {
       placement: { turn_index: 2, tab_index: 0 },
@@ -880,7 +892,6 @@ describe("with stubbed server checks", () => {
       yield { stream_id: 995, next_cursor: 0, replay_complete: false };
       throw new TypeError("network error");
     });
-    // The continuation ended on the server.
     jest
       .spyOn(global, "fetch")
       .mockImplementation(async () =>
@@ -964,7 +975,6 @@ describe("with stubbed server checks", () => {
           .messageTree.get(2)?.packets
       ).toEqual([continued])
     );
-    // The idle snapshot still shows the answer waiting.
     jest.mocked(processRawChatHistory).mockReturnValue(new Map([[2, answer]]));
     page.resolve(savedSession([], null));
     await refresh;
@@ -1058,7 +1068,6 @@ describe("with stubbed server checks", () => {
     });
     jest
       .mocked(processRawChatHistory)
-      // The latest page no longer holds the older answer.
       .mockReturnValueOnce(
         new Map([
           [4, { ...message(4, "assistant", "Next answer"), messageId: 87 }],
@@ -1070,7 +1079,9 @@ describe("with stubbed server checks", () => {
 
     await refreshChatSession("session", errorMessage);
 
-    expect(fetchSettledChatSession).toHaveBeenCalledWith("session", 86);
+    expect(fetchSettledChatSession).toHaveBeenCalledWith("session", {
+      beforeMessageId: 86,
+    });
     expect(
       useChatSessionStore.getState().sessions.get("session")!.messageTree.get(2)
         ?.packets
@@ -1207,6 +1218,48 @@ describe("with stubbed server checks", () => {
     }
   );
 
+  test.each([
+    ["library_manage_library", false, 1],
+    ["artifact", false, 1],
+    ["run_search", false, 0],
+    ["library_manage_library", true, 1],
+  ])(
+    "after a finished %s call (history reload: %s), settlement loads the published files %i time(s)",
+    async (toolName, refreshHistory, loads) => {
+      const store = useChatSessionStore.getState();
+      const controller = store.sessions.get("session")!.abortController;
+      const answer: Message = {
+        ...message(-2, "assistant", "Done"),
+        messageId: 42,
+        packets: [
+          {
+            placement: { turn_index: 1, tab_index: 0 },
+            obj: {
+              type: "custom_tool_delta",
+              tool_name: toolName,
+              response_type: "text",
+              data: "{}",
+            },
+          },
+          { placement: { turn_index: 2, tab_index: 0 }, obj: { type: "stop" } },
+        ],
+      };
+      store.updateSessionData("session", {
+        sendAcknowledged: Promise.resolve(stream(7, [42])),
+      });
+      store.updateSessionMessageTree("session", new Map([[-2, answer]]));
+
+      await settleChatSession({
+        sessionId: "session",
+        controller,
+        errorMessage,
+        refreshHistory,
+      });
+
+      expect(fetchSettledChatSession).toHaveBeenCalledTimes(loads);
+    }
+  );
+
   test("an old reader finishing cannot release another request", async () => {
     const reader = Promise.withResolvers<void>();
     const store = useChatSessionStore.getState();
@@ -1226,10 +1279,14 @@ describe("with stubbed server checks", () => {
   test("history replacement keeps the sources panel on the selected response", async () => {
     const local = { ...message(-2, "assistant", "Answer"), messageId: 42 };
     const saved = { ...local, nodeId: 42 };
+    const rightPanel: ChatRightPanelState = {
+      ...INITIAL_RIGHT_PANEL,
+      mode: "medium",
+    };
     useChatSessionStore.getState().updateSessionData("session", {
       messageTree: new Map([[-2, local]]),
       selectedNodeIdForDocDisplay: -2,
-      documentSidebarVisible: true,
+      rightPanel,
     });
     jest.mocked(processRawChatHistory).mockReturnValue(new Map([[42, saved]]));
     await settle();
@@ -1237,8 +1294,33 @@ describe("with stubbed server checks", () => {
       useChatSessionStore.getState().sessions.get("session")
     ).toMatchObject({
       selectedNodeIdForDocDisplay: 42,
-      documentSidebarVisible: true,
+      rightPanel,
     });
+  });
+
+  test("history replacement takes the load's published files, a background subagent's too", async () => {
+    const subagentFile = {
+      file_id: "file-subagent",
+      name: "notes.md",
+      title: null,
+      path: "/w/notes.md",
+      display_path: "notes.md",
+      size: 3,
+      mime_type: "text/markdown",
+      artifact_id: "artifact-notes",
+      version: 1,
+      thumbnail_file_id: null,
+      chat_id: null,
+    };
+    jest.mocked(fetchSettledChatSession).mockResolvedValue({
+      ...savedSession([], null),
+      published_files: [subagentFile],
+    });
+    await settle();
+    expect(
+      useChatSessionStore.getState().sessions.get("session")
+        ?.loadedPublishedFiles.listed
+    ).toEqual([subagentFile]);
   });
 });
 
@@ -1303,11 +1385,16 @@ describe("with a scripted fetch", () => {
   test("refresh replays a running multi-model turn into each answer", async () => {
     const raw = [
       savedMessage(1, "user", "Question"),
-      { ...savedMessage(2, "assistant", ""), model_display_name: "First" },
+      {
+        ...savedMessage(2, "assistant", ""),
+        model_display_name: "First",
+        is_multi_model_response: true,
+      },
       {
         ...savedMessage(3, "assistant", ""),
         parent_message: 1,
         model_display_name: "Second",
+        is_multi_model_response: true,
       },
     ];
     // The stream ID is not a message ID; the answers come from its rows.
@@ -1334,6 +1421,10 @@ describe("with a scripted fetch", () => {
         agent_name: null,
       },
     });
+    const unindexed: Packet = {
+      placement: { turn_index: 1 },
+      obj: { type: "message_delta", content: "First answer" },
+    };
     const stop: Packet = {
       placement: { turn_index: 2 },
       obj: { type: "stop" },
@@ -1341,9 +1432,11 @@ describe("with a scripted fetch", () => {
     jest.mocked(resumeStream).mockImplementation(async function* () {
       yield approvalRequest(1);
       yield approvalRequest(0);
-      yield { stream_id: 901, next_cursor: 2, replay_complete: true };
+      yield unindexed;
+      yield approvalRequest(2);
+      yield { stream_id: 901, next_cursor: 4, replay_complete: true };
       yield stop;
-      yield { stream_id: 901, next_cursor: 3, replay_complete: true };
+      yield { stream_id: 901, next_cursor: 5, replay_complete: true };
     });
 
     await refreshChatSession("session", errorMessage);
@@ -1351,16 +1444,20 @@ describe("with a scripted fetch", () => {
     const tree = () =>
       useChatSessionStore.getState().sessions.get("session")!.messageTree;
     await waitFor(() =>
-      expect(tree().get(3)?.replay).toEqual({ streamId: 901, cursor: 3 })
+      expect(tree().get(3)?.replay).toEqual({ streamId: 901, cursor: 5 })
     );
-    expect(tree().get(2)?.replay).toEqual({ streamId: 901, cursor: 3 });
+    expect(tree().get(2)?.replay).toEqual({ streamId: 901, cursor: 5 });
     expect(resumeStream).toHaveBeenCalledWith(
       "session",
       901,
       0,
       expect.anything()
     );
-    expect(tree().get(2)?.packets).toEqual([approvalRequest(0), stop]);
+    expect(tree().get(2)?.packets).toEqual([
+      approvalRequest(0),
+      unindexed,
+      stop,
+    ]);
     expect(tree().get(3)?.packets).toEqual([approvalRequest(1), stop]);
     expect(tree().get(3)?.restoredPacketCount).toBe(1);
   });
@@ -1400,7 +1497,6 @@ describe("with a scripted fetch", () => {
         yield delta("Not acknowledged");
         yield approvalRequest("approval");
         yield { stream_id: 22, next_cursor: 3, replay_complete: true };
-        // The run waits for the decision.
         await new Promise<never>(() => {});
       });
     const controller = useChatSessionStore
@@ -1505,7 +1601,7 @@ describe("with a scripted fetch", () => {
   describe("a continuation the server names", () => {
     const awaitingStop: Packet = {
       placement: { turn_index: 0 },
-      obj: { type: "stop", stop_reason: StopReason.AWAITING_APPROVAL },
+      obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
     };
     const resolved: Packet = {
       placement: { turn_index: 1, tab_index: 0 },
@@ -1549,7 +1645,6 @@ describe("with a scripted fetch", () => {
         await new Promise<never>(() => {});
       });
 
-      // A continuation stream ID is not a message ID.
       followChatStream("session", stream(900, [82]), errorMessage);
 
       const session = () =>
@@ -1661,7 +1756,7 @@ describe("with a scripted fetch", () => {
     });
     const awaitingStop: Packet = {
       placement: { turn_index: 0 },
-      obj: { type: "stop", stop_reason: StopReason.AWAITING_APPROVAL },
+      obj: { type: "stop", stop_reason: StopReason.AWAITING_USER },
     };
     const resolved: Packet = {
       placement: { turn_index: 1, tab_index: 0 },
@@ -1727,6 +1822,68 @@ describe("with a scripted fetch", () => {
       resolved,
       answerText,
     ]);
+  });
+
+  test("a live browser_open start on a followed stream shows the Browser tab; a replayed one does not", async () => {
+    const raw = [
+      { ...savedMessage(631, "user", "Question"), latest_child_message: 632 },
+      savedMessage(632, "assistant", ""),
+    ];
+    const tree = processRawChatHistory(raw, [[]]);
+    useChatSessionStore.setState({ currentSessionId: "session" });
+    useChatSessionStore.getState().updateSessionData("session", {
+      chatState: "streaming",
+      messageTree: tree,
+    });
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(() => new Promise<Response>(() => {}));
+    const browserOpen: Packet = {
+      placement: { turn_index: 0 },
+      obj: {
+        type: "custom_tool_start",
+        tool_name: "browser_open",
+        display_name: "Open browser",
+      },
+    };
+    let goLive: () => void = () => undefined;
+    const live = new Promise<void>((resolve) => {
+      goLive = resolve;
+    });
+    jest.mocked(resumeStream).mockImplementation(async function* () {
+      yield { stream_id: 632, next_cursor: 0, replay_complete: false };
+      yield browserOpen;
+      yield { stream_id: 632, next_cursor: 1, replay_complete: true };
+      await live;
+      yield browserOpen;
+      yield { stream_id: 632, next_cursor: 2, replay_complete: true };
+      await new Promise<never>(() => {});
+    });
+    const browserShown = () =>
+      useChatSessionStore
+        .getState()
+        .sessions.get("session")!
+        .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
+
+    void followChatSession({
+      sessionId: "session",
+      controller: useChatSessionStore.getState().sessions.get("session")!
+        .abortController,
+      errorMessage,
+      stream: stream(632),
+      messageMap: tree,
+    });
+    const answer = () =>
+      useChatSessionStore
+        .getState()
+        .sessions.get("session")!
+        .messageTree.get(632);
+    await waitFor(() => expect(answer()?.replay?.cursor).toBe(1));
+    expect(browserShown()).toBe(false);
+
+    goLive();
+    await waitFor(() => expect(answer()?.replay?.cursor).toBe(2));
+    expect(browserShown()).toBe(true);
   });
 
   test("a resume stream the server cannot find is not retried", async () => {
@@ -1924,7 +2081,6 @@ describe("with a scripted fetch", () => {
     jest.spyOn(global, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith("/status")) return Response.json(statuses.shift());
-      // The saved answer was not parked.
       if (url.includes("/get-chat-session/"))
         return Response.json(savedSession(raw, null));
       return Response.json(
@@ -2010,7 +2166,7 @@ describe("with a scripted fetch", () => {
       type: "assistant",
       packets: [approvalRequest("approval")],
     });
-    expect(readWaitingToolApprovals(merged)).toHaveLength(1);
+    expect(readWaitingToolRequests(merged)).toHaveLength(1);
   });
 
   test.each(["completion", "refresh"])(
@@ -2108,8 +2264,6 @@ describe("with a scripted fetch", () => {
         },
       },
     ];
-    // The request was decided elsewhere: the latest page holds every reply
-    // with a waiting card, and this one is not among them.
     const page = {
       ...savedSession(history.slice(20), null),
       has_older_messages: true,
@@ -2126,7 +2280,7 @@ describe("with a scripted fetch", () => {
         (message) => message.messageId
       )
     ).toEqual(history.slice(20).map((message) => message.message_id));
-    expect(readWaitingToolApprovals(session.messageTree)).toEqual([]);
+    expect(readWaitingToolRequests(session.messageTree)).toEqual([]);
     expect(session.hasOlderMessages).toBe(true);
   });
 
@@ -2139,7 +2293,12 @@ describe("with a scripted fetch", () => {
       {
         ...savedMessage(3, "user", "@code-review the diff"),
         mentions: [
-          { type: "skill", name: "code-review", version_id: "v-code-review" },
+          {
+            type: "skill",
+            name: "code-review",
+            version_id: "v-code-review",
+            path: "",
+          },
         ],
       },
       savedMessage(4, "assistant", ""),
@@ -2159,7 +2318,12 @@ describe("with a scripted fetch", () => {
       .sessions.get("session")
       ?.messageTree.get(3);
     expect(question?.mentions).toEqual([
-      { type: "skill", name: "code-review", version_id: "v-code-review" },
+      {
+        type: "skill",
+        name: "code-review",
+        version_id: "v-code-review",
+        path: "",
+      },
     ]);
   });
 

@@ -35,6 +35,7 @@ from onyx.db.scoped_permissions import (
     scoped_group_ids_subquery,
     within_managed_scope_clause,
 )
+from onyx.db.user_preferences import fetch_user_preferences
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.models import UserInfo
 from tests.external_dependency_unit.conftest import create_test_user
@@ -104,7 +105,6 @@ def test_get_scoped_groups_returns_only_managed_edges(db_session: Session) -> No
         managed_a.id,
         managed_b.id,
     }
-    # non-bundle token → no scope
     assert get_scoped_groups(user, db_session, Permission.MANAGE_LLMS) == set()
 
 
@@ -132,7 +132,6 @@ def test_default_group_manager_edge_confers_no_scope(db_session: Session) -> Non
     assert get_scoped_groups(user, db_session, Permission.MANAGE_USER_GROUPS) == {
         custom.id
     }
-    # The per-group write gate is denied for the default group, allowed for the custom one.
     assert not manages_group(user, db_session, group_id=default_group.id)
     assert manages_group(user, db_session, group_id=custom.id)
 
@@ -153,22 +152,18 @@ def test_assert_global_admits_only_global(db_session: Session) -> None:
     manager.is_group_manager = True
     manager.effective_permissions = []  # SCOPED for a bundle token, no global grant
 
-    # SCOPED → rejected even on a bundle token they "reach" at the route.
     with pytest.raises(OnyxError):
         assert_global(manager, permission=Permission.MANAGE_DOCUMENT_SETS)
 
-    # NONE → rejected.
     plain = create_test_user(db_session, "global-gate-plain")
     plain.effective_permissions = []
     with pytest.raises(OnyxError):
         assert_global(plain, permission=Permission.MANAGE_DOCUMENT_SETS)
 
-    # GLOBAL holder → passes.
     holder = create_test_user(db_session, "global-gate-holder")
     holder.effective_permissions = [Permission.MANAGE_DOCUMENT_SETS.value]
     assert_global(holder, permission=Permission.MANAGE_DOCUMENT_SETS)
 
-    # Admin → passes any token.
     admin = create_test_user(db_session, "global-gate-admin", is_admin=True)
     assert_global(admin, permission=Permission.MANAGE_DOCUMENT_SETS)
 
@@ -210,7 +205,6 @@ def test_assert_within_scope_manager_invariants(
 
     perm = Permission.MANAGE_DOCUMENT_SETS
 
-    # happy path: private, all groups managed, ≥1 group
     assert_within_scope(
         manager,
         db_session,
@@ -220,7 +214,6 @@ def test_assert_within_scope_manager_invariants(
         is_non_public=True,
     )
 
-    # out-of-scope group (capture-by-reassign) → reject
     with pytest.raises(OnyxError):
         assert_within_scope(
             manager,
@@ -231,7 +224,6 @@ def test_assert_within_scope_manager_invariants(
             is_non_public=True,
         )
 
-    # detach to zero groups → reject
     with pytest.raises(OnyxError):
         assert_within_scope(
             manager,
@@ -242,7 +234,6 @@ def test_assert_within_scope_manager_invariants(
             is_non_public=True,
         )
 
-    # non-private resource → reject
     with pytest.raises(OnyxError):
         assert_within_scope(
             manager,
@@ -283,7 +274,6 @@ def test_assert_within_scope_classifies_each_permission(
     unmanaged = _make_group(db_session)
     _manage(db_session, user, managed)
 
-    # manage:agents held globally → scope ignored, even an out-of-scope group passes
     assert_within_scope(
         user,
         db_session,
@@ -304,7 +294,6 @@ def test_assert_within_scope_classifies_each_permission(
             is_non_public=True,
         )
 
-    # manage:connectors within managed scope → allowed
     assert_within_scope(
         user,
         db_session,
@@ -545,7 +534,11 @@ def test_admin_capabilities_reveal_the_bundle_for_a_manager(
     manager.effective_permissions = granted
     _manage(db_session, manager, _make_group(db_session))
 
-    info = UserInfo.from_model(manager, effective_permissions=granted)
+    info = UserInfo.from_model(
+        manager,
+        fetch_user_preferences(manager, db_session),
+        effective_permissions=granted,
+    )
 
     assert info.is_group_manager
     assert SCOPED_MANAGER_PERMISSIONS_EXPANDED <= set(info.admin_capabilities)
@@ -559,7 +552,9 @@ def test_admin_capabilities_stay_global_only_without_a_manager_edge(
     granted = [Permission.BASIC_ACCESS.value]
     user.effective_permissions = granted
 
-    info = UserInfo.from_model(user, effective_permissions=granted)
+    info = UserInfo.from_model(
+        user, fetch_user_preferences(user, db_session), effective_permissions=granted
+    )
 
     assert not info.is_group_manager
     assert info.admin_capabilities == granted

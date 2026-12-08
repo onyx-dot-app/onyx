@@ -2,26 +2,34 @@ import re
 from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from onyx.auth.permissions import SCOPED_MANAGER_PERMISSIONS_EXPANDED
+from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME
 from onyx.context.search.models import CCPairAccessMode, SavedSearchSettings
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
+    InterfaceFont,
+    MotionPreference,
+    PopupDismissal,
+    ResponseFont,
     SSOProviderType,
     SupportedLanguage,
     ThemePreference,
     VectorQuantization,
 )
-from onyx.db.memory import MAX_MEMORIES_PER_USER
+from onyx.db.memory import MemoryLineSources
 from onyx.db.models import AllowedAnswerFilters, ChannelConfig, User
 from onyx.db.models import SlackBot as SlackAppModel
 from onyx.db.models import SlackChannelConfig as SlackChannelConfigModel
 from onyx.db.models import StandardAnswer as StandardAnswerModel
 from onyx.db.models import StandardAnswerCategory as StandardAnswerCategoryModel
+from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.port_attempt import ReindexProgressCounts
+from onyx.db.skill_models import PluginRename
 from onyx.llm.models import ReasoningEffort
 from onyx.onyxbot.slack.config import VALID_SLACK_FILTERS
 from onyx.server.features.persona.models import FullPersonaSnapshot, PersonaSnapshot
@@ -44,10 +52,7 @@ class BulkInviteResponse(BaseModel):
 
 
 class UserPermissionsResponse(BaseModel):
-    # The user's global effective permissions (implication-expanded).
     permissions: list[str]
-    # Whether the user manages any group, plus the ids of those groups — lets the
-    # frontend reveal manager nav. Not a security boundary (backend GATE 2 enforces).
     is_manager: bool
     managed_group_ids: list[int]
 
@@ -63,10 +68,12 @@ class SSOProviderOption(BaseModel):
     display_name: str
     provider_type: SSOProviderType
     authorize_url: str
+    # The authorize URL takes the native-app SSO parameters (desktop, mobile), so
+    # an app can sign in through the system browser. SAML cannot yet.
+    native_app_sso: bool
 
 
 class AuthConfigResponse(BaseModel):
-    # Cloud (multi-tenant) signup provisions a tenant and offers Google login.
     multi_tenant: bool
     # specifies whether the current auth setup requires
     # users to have verified emails
@@ -78,22 +85,47 @@ class AuthConfigResponse(BaseModel):
     password_require_lowercase: bool = False
     password_require_digit: bool = False
     password_require_special_char: bool = False
-    # whether there are any users in the system
     has_users: bool = True
     oauth_enabled: bool = False
     # Kill switch (single-tenant). UI hint only, the backend guards enforce.
     password_auth_enabled: bool = True
+    # "Get a link by email" is on, an email sender is configured, and the
+    # admin has not made SSO the only way in, so the sign-in page can offer it.
+    magic_link_enabled: bool = False
     # Enabled DB-backed SSO providers, one login button each. Empty on cloud and
     # on instances with no provider rows, so the page falls back to the built-in
     # password (and Google when oauth_enabled) login.
     sso_providers: list[SSOProviderOption] = []
+    auth_cookie_name: str = FASTAPI_USERS_AUTH_COOKIE_NAME
     # Workspace UI language for signed-out pages, which cannot read GET /settings
     # unless anonymous access is on. None on cloud, which has no tenant yet.
     default_language: SupportedLanguage | None = None
 
 
 class UserSpecificAssistantPreference(BaseModel):
-    disabled_tool_ids: list[int]
+    # The built-in tools and the integrations that the user turned off for
+    # the agent. None on a write keeps the saved list.
+    disabled_tool_ids: list[int] | None = None
+    disabled_integration_ids: list[int] | None = None
+    disabled_plugin_ids: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _one_list_of_integrations(self) -> "UserSpecificAssistantPreference":
+        # A plugin id from before the upgrade (a UUID) maps to no integration.
+        # Then the write keeps the saved list rather than replace it in part.
+        if (
+            self.disabled_integration_ids is None
+            and self.disabled_plugin_ids is not None
+            and all(value.isdecimal() for value in self.disabled_plugin_ids)
+        ):
+            self.disabled_integration_ids = [
+                int(value) for value in self.disabled_plugin_ids
+            ]
+        if self.disabled_integration_ids is not None:
+            self.disabled_plugin_ids = [
+                str(value) for value in self.disabled_integration_ids
+            ]
+        return self
 
 
 UserSpecificAssistantPreferences = dict[int, UserSpecificAssistantPreference]
@@ -109,7 +141,6 @@ class UserPreferences(BaseModel):
     pinned_assistants: list[int] = []
     shortcut_enabled: bool | None = None
 
-    # These will default to workspace settings on the frontend if not set
     auto_scroll: bool | None = None
     temperature_override_enabled: bool | None = None
     temperature_default: float | None = None
@@ -117,32 +148,78 @@ class UserPreferences(BaseModel):
     theme_preference: ThemePreference | None = None
     language: str | None = None
     chat_background: str | None = None
-    default_app_mode: DefaultAppMode = DefaultAppMode.CHAT
+    default_app_mode: DefaultAppMode
+    interface_font: InterfaceFont
+    response_font: ResponseFont
+    motion: MotionPreference
+    popup_dismissal: PopupDismissal
+    dynamic_conversations: bool
 
-    # Input preferences
     paste_as_tile: bool | None = None
-    interrupt_on_send: bool = False
+    interrupt_on_send: bool
 
-    # Voice preferences
     voice_auto_send: bool | None = None
     voice_auto_playback: bool | None = None
     voice_playback_speed: float | None = None
 
-    # controls which tools are enabled for the user for a specific assistant
     assistant_specific_configs: UserSpecificAssistantPreferences | None = None
 
+    @classmethod
+    def from_model(
+        cls,
+        preferences: UserPreferencesModel,
+        *,
+        pinned_assistants: list[int],
+        assistant_specific_configs: UserSpecificAssistantPreferences | None = None,
+    ) -> "UserPreferences":
+        """The response for saved preferences, or for the column defaults that
+        `fetch_user_preferences` returns when none are saved."""
+        return cls(
+            shortcut_enabled=preferences.shortcut_enabled,
+            chosen_assistants=preferences.chosen_assistants,
+            default_model=preferences.default_model,
+            hidden_assistants=preferences.hidden_assistants,
+            pinned_assistants=pinned_assistants,
+            visible_assistants=preferences.visible_assistants,
+            auto_scroll=preferences.auto_scroll,
+            temperature_override_enabled=preferences.temperature_override_enabled,
+            temperature_default=preferences.temperature_default,
+            reasoning_effort_default=preferences.reasoning_effort_default,
+            theme_preference=preferences.theme_preference,
+            language=preferences.language,
+            chat_background=preferences.chat_background,
+            default_app_mode=preferences.default_app_mode,
+            interface_font=preferences.interface_font,
+            response_font=preferences.response_font,
+            motion=preferences.motion,
+            popup_dismissal=preferences.popup_dismissal,
+            dynamic_conversations=preferences.dynamic_conversations,
+            paste_as_tile=preferences.paste_as_tile,
+            interrupt_on_send=preferences.interrupt_on_send,
+            voice_auto_send=preferences.voice_auto_send,
+            voice_auto_playback=preferences.voice_auto_playback,
+            voice_playback_speed=preferences.voice_playback_speed,
+            assistant_specific_configs=assistant_specific_configs,
+        )
 
-class MemoryItem(BaseModel):
-    id: int | None = None
+
+class MemoryFile(BaseModel):
+    path: str
     content: str
+    updated_at: datetime
+    # The lines whose source is known.
+    sources: list[MemoryLineSources] = Field(default_factory=list)
 
 
 class UserPersonalization(BaseModel):
     name: str = ""
+    # The name Onyx calls the user; empty means it uses the full name.
+    preferred_name: str = ""
     role: str = ""
     use_memories: bool = True
     enable_memory_tool: bool = True
-    memories: list[MemoryItem] = Field(default_factory=list)
+    search_past_chats: bool = True
+    memories: list[MemoryFile] = Field(default_factory=list)
     user_preferences: str = ""
 
 
@@ -180,12 +257,14 @@ class UserInfo(BaseModel):
     token_expires_at: datetime | None = None
     is_cloud_superuser: bool = False
     team_name: str | None = None
+    # The workspace of this request. Set only on multi-tenant deployments.
+    tenant_id: str | None = None
+    # Build the photo URL from this; None means the user has no photo.
+    profile_image_file_id: str | None = None
     is_anonymous_user: bool | None = None
     password_configured: bool | None = None
     tenant_info: TenantInfo | None = None
     effective_permissions: list[str] = Field(default_factory=list)
-    # True if the user manages any group — lets the client reveal manager nav.
-    # Not a security boundary (backend GATE 2 enforces scope).
     is_group_manager: bool = False
     # effective tokens plus the scoped bundle for a manager; drives admin-nav reveal
     admin_capabilities: list[str] = Field(default_factory=list)
@@ -194,14 +273,16 @@ class UserInfo(BaseModel):
     def from_model(
         cls,
         user: User,
+        preferences: UserPreferencesModel,
         *,
         token_expires_at: datetime | None = None,
         is_cloud_superuser: bool = False,
         team_name: str | None = None,
+        tenant_id: str | None = None,
         is_anonymous_user: bool | None = None,
         tenant_info: TenantInfo | None = None,
         assistant_specific_configs: UserSpecificAssistantPreferences | None = None,
-        memories: list[MemoryItem] | None = None,
+        memories: list[MemoryFile] | None = None,
         effective_permissions: list[str] | None = None,
     ) -> "UserInfo":
         return cls(
@@ -212,33 +293,16 @@ class UserInfo(BaseModel):
             is_verified=user.is_verified,
             account_type=user.account_type,
             password_configured=user.password_configured,
-            preferences=(
-                UserPreferences(
-                    shortcut_enabled=user.shortcut_enabled,
-                    chosen_assistants=user.chosen_assistants,
-                    default_model=user.default_model,
-                    hidden_assistants=user.hidden_assistants,
-                    pinned_assistants=[
-                        pinned.persona_id for pinned in user.pinned_personas
-                    ],
-                    visible_assistants=user.visible_assistants,
-                    auto_scroll=user.auto_scroll,
-                    temperature_override_enabled=user.temperature_override_enabled,
-                    temperature_default=user.temperature_default,
-                    reasoning_effort_default=user.reasoning_effort_default,
-                    theme_preference=user.theme_preference,
-                    language=user.language,
-                    chat_background=user.chat_background,
-                    default_app_mode=user.default_app_mode,
-                    paste_as_tile=user.paste_as_tile,
-                    interrupt_on_send=user.interrupt_on_send,
-                    voice_auto_send=user.voice_auto_send,
-                    voice_auto_playback=user.voice_auto_playback,
-                    voice_playback_speed=user.voice_playback_speed,
-                    assistant_specific_configs=assistant_specific_configs,
-                )
+            preferences=UserPreferences.from_model(
+                preferences,
+                pinned_assistants=[
+                    pinned.persona_id for pinned in user.pinned_personas
+                ],
+                assistant_specific_configs=assistant_specific_configs,
             ),
             team_name=team_name,
+            tenant_id=tenant_id,
+            profile_image_file_id=user.profile_image_file_id,
             token_expires_at=token_expires_at,
             is_cloud_superuser=is_cloud_superuser,
             is_anonymous_user=is_anonymous_user,
@@ -250,11 +314,13 @@ class UserInfo(BaseModel):
             ),
             personalization=UserPersonalization(
                 name=user.personal_name or "",
+                preferred_name=user.preferred_name or "",
                 role=user.personal_role or "",
-                use_memories=user.use_memories,
-                enable_memory_tool=user.enable_memory_tool,
+                use_memories=preferences.use_memories,
+                enable_memory_tool=preferences.enable_memory_tool,
+                search_past_chats=preferences.search_past_chats,
                 memories=memories or [],
-                user_preferences=user.user_preferences or "",
+                user_preferences=preferences.instructions or "",
             ),
         )
 
@@ -263,16 +329,19 @@ class UserByEmail(BaseModel):
     user_email: str
 
 
+class TransferPrivatePluginsRequest(BaseModel):
+    user_email: str
+    new_owner_user_id: UUID
+
+
+class TransferPrivatePluginsResponse(BaseModel):
+    plugin_ids: list[UUID]
+    renames: list[PluginRename]
+
+
 class UserAdminAccessUpdateRequest(BaseModel):
     user_email: str
     is_admin: bool
-
-
-class UserCraftAccessUpdateRequest(BaseModel):
-    user_emails: list[str] = Field(min_length=1)
-    # True/False = explicit override; None = clear the override (follow the
-    # workspace default).
-    craft_enabled: bool | None
 
 
 class BoostDoc(BaseModel):
@@ -306,6 +375,16 @@ class LanguageRequest(BaseModel):
     language: SupportedLanguage | None
 
 
+class AppearanceRequest(BaseModel):
+    """Appearance values to save. A missing or null field keeps the saved value."""
+
+    interface_font: InterfaceFont | None = None
+    response_font: ResponseFont | None = None
+    motion: MotionPreference | None = None
+    popup_dismissal: PopupDismissal | None = None
+    dynamic_conversations: bool | None = None
+
+
 class DefaultAppModeRequest(BaseModel):
     default_app_mode: DefaultAppMode
 
@@ -315,27 +394,41 @@ class ChatBackgroundRequest(BaseModel):
 
 
 class VoiceSettingsUpdateRequest(BaseModel):
-    auto_send: bool | None = None
-    auto_playback: bool | None = None
-    playback_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+    """None keeps the saved value. Serialization aliases name the
+    `UserPreferences` columns."""
+
+    auto_send: bool | None = Field(default=None, serialization_alias="voice_auto_send")
+    auto_playback: bool | None = Field(
+        default=None, serialization_alias="voice_auto_playback"
+    )
+    playback_speed: float | None = Field(
+        default=None, ge=0.5, le=2.0, serialization_alias="voice_playback_speed"
+    )
+
+
+MAX_PREFERRED_NAME_LENGTH = 100
 
 
 class PersonalizationUpdateRequest(BaseModel):
-    name: str | None = None
-    role: str | None = None
+    """None keeps the saved value. Serialization aliases name the `User` and
+    `UserPreferences` columns."""
+
+    name: str | None = Field(default=None, serialization_alias="personal_name")
+    # An empty string clears the preferred name.
+    preferred_name: str | None = Field(
+        default=None, max_length=MAX_PREFERRED_NAME_LENGTH
+    )
+    role: str | None = Field(default=None, serialization_alias="personal_role")
     use_memories: bool | None = None
     enable_memory_tool: bool | None = None
-    memories: list[MemoryItem] | None = None
-    user_preferences: str | None = Field(default=None, max_length=500)
+    search_past_chats: bool | None = None
+    user_preferences: str | None = Field(
+        default=None, max_length=500, serialization_alias="instructions"
+    )
 
-    @field_validator("memories", mode="before")
-    @classmethod
-    def validate_memory_count(
-        cls, value: list[MemoryItem] | None
-    ) -> list[MemoryItem] | None:
-        if value is not None and len(value) > MAX_MEMORIES_PER_USER:
-            raise ValueError(f"Maximum of {MAX_MEMORIES_PER_USER} memories allowed")
-        return value
+
+class UserProfileImageResponse(BaseModel):
+    profile_image_file_id: str
 
 
 class SlackBotCreationRequest(BaseModel):
@@ -354,7 +447,6 @@ class SlackBotTokens(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
-# TODO No longer in use, remove later
 class SlackBotResponseType(str, Enum):
     QUOTES = "quotes"
     CITATIONS = "citations"
@@ -362,10 +454,6 @@ class SlackBotResponseType(str, Enum):
 
 class SlackChannelConfigCreationRequest(BaseModel):
     slack_bot_id: int
-    # currently, a persona is created for each Slack channel config
-    # in the future, `document_sets` will probably be replaced
-    # by an optional `PersonaSnapshot` object. Keeping it like this
-    # for now for simplicity / speed of development
     document_sets: list[int] | None = None
 
     # NOTE: only one of `document_sets` / `persona_id` should be set
@@ -380,10 +468,8 @@ class SlackChannelConfigCreationRequest(BaseModel):
     # If no team members, assume respond in the channel to everyone
     respond_member_group_list: list[str] = Field(default_factory=list)
     answer_filters: list[AllowedAnswerFilters] = Field(default_factory=list)
-    # list of user emails
     follow_up_tags: list[str] | None = None
     response_type: SlackBotResponseType
-    # XXX this is going away soon
     standard_answer_categories: list[int] = Field(default_factory=list)
     disabled: bool = False
 
@@ -411,7 +497,6 @@ class SlackChannelConfig(BaseModel):
     id: int
     persona: PersonaSnapshot | None
     channel_config: ChannelConfig
-    # XXX this is going away soon
     standard_answer_categories: list["StandardAnswerCategory"]
     enable_auto_filters: bool
     is_default: bool
@@ -431,7 +516,6 @@ class SlackChannelConfig(BaseModel):
                 else None
             ),
             channel_config=slack_channel_config_model.channel_config,
-            # XXX this is going away soon
             standard_answer_categories=[
                 StandardAnswerCategory.from_model(standard_answer_category_model)
                 for standard_answer_category_model in slack_channel_config_model.standard_answer_categories
@@ -577,7 +661,6 @@ class StandardAnswerCreationRequest(BaseModel):
     @model_validator(mode="after")
     def validate_keyword_if_regex(self) -> Any:
         if not self.match_regex:
-            # no validation for keywords
             return self
 
         try:
@@ -640,7 +723,6 @@ class CCPairIdsBackfillStatus(BaseModel):
     access_mode: CCPairAccessMode
     filter_enabled: bool
     enforce_requested: bool
-    # False in multi-tenant deployments, where operators own the mode.
     mode_editable: bool
 
 
@@ -653,8 +735,6 @@ class VectorQuantizationLevelSupport(BaseModel):
 
     vector_quantization: VectorQuantization
     supported: bool
-    # "major.minor" of the oldest OpenSearch that can index this level, or None
-    # when any version can.
     min_opensearch_version: str | None
 
 

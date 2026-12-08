@@ -12,7 +12,6 @@ export interface StaticPermissionLabelProps {
   muted?: boolean;
 }
 
-// Non-interactive permission display sitting in the row's permission column.
 export function StaticPermissionLabel({
   icon,
   label,
@@ -40,6 +39,7 @@ export function TransferTrailingButton({
   return (
     <Button
       icon={SvgArrowExchange}
+      aria-label={t("transferOwnership.trailingButton.tooltip")}
       onClick={onTransfer}
       prominence="tertiary"
       size="sm"

@@ -9,6 +9,11 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+var testCols = []Column{
+	{Key: "id", Title: "ID", Required: true},
+	{Key: "note", Title: "Note"},
+}
+
 func runEditorScript(t *testing.T, w, h int, cols []Column, rows []map[string]string, sc script) ([]map[string]string, bool, []frame) {
 	t.Helper()
 	var got []map[string]string
@@ -77,8 +82,9 @@ func TestRunEditor_editsTheRowUnderTheCursor(t *testing.T) {
 }
 
 func TestRunEditor_ignoresEditAndDeleteWithoutRows(t *testing.T) {
-	// If e, enter or d opened a form or prompt, "s" would not save.
-	got, saved, frames := runEditorScript(t, 100, 30, testCols, nil, script{}.text("e").key(tcell.KeyEnter).text("ds"))
+	// If e, enter or d opened a form or prompt, "s" would not save. Moving
+	// first checks that the cursor stays on the empty table.
+	got, saved, frames := runEditorScript(t, 100, 30, testCols, nil, script{}.text("jG").key(tcell.KeyPgDn).text("e").key(tcell.KeyEnter).text("ds"))
 	if !saved || len(got) != 0 {
 		t.Fatalf("expected an empty saved table, got saved=%t rows=%v", saved, got)
 	}
@@ -91,10 +97,14 @@ func TestRunEditor_ignoresEditAndDeleteWithoutRows(t *testing.T) {
 }
 
 func TestRunEditor_cancelLeavesTheCallerRowsUntouched(t *testing.T) {
-	for _, cancel := range []tcell.Key{tcell.KeyEscape, tcell.KeyCtrlC} {
-		t.Run(tcell.KeyNames[cancel], func(t *testing.T) {
+	for name, cancel := range map[string]script{
+		"escape": script{}.key(tcell.KeyEscape),
+		"ctrl-c": script{}.key(tcell.KeyCtrlC),
+		"q":      script{}.text("q"),
+	} {
+		t.Run(name, func(t *testing.T) {
 			initial := idRows("A")
-			sc := script{}.text("eZ").key(tcell.KeyEnter).key(cancel)
+			sc := append(script{}.text("eZ").key(tcell.KeyEnter), cancel...)
 
 			_, saved, _ := runEditorScript(t, 100, 30, testCols, initial, sc)
 			if saved {
@@ -128,6 +138,7 @@ func TestRunEditor_formEditingKeys(t *testing.T) {
 		key(tcell.KeyEnd).key(tcell.KeyRight).text("y").                 // xabcy
 		key(tcell.KeyHome).key(tcell.KeyDelete).                         // abcy
 		key(tcell.KeyRight).key(tcell.KeyRight).key(tcell.KeyBackspace). // acy
+		text("z").key(tcell.KeyBackspace2).                              // DEL also erases
 		key(tcell.KeyHome).key(tcell.KeyBackspace).                      // no-op at the start
 		key(tcell.KeyEnd).key(tcell.KeyDelete).                          // no-op at the end
 		key(tcell.KeyTab).text("n").                                     // note: n
@@ -157,7 +168,6 @@ func TestRunEditor_formPrefillsDefaultsAndShowsTheCaret(t *testing.T) {
 	_, _, frames := runEditorScript(t, 100, 30, cols, nil, sc)
 	f := frames[2] // after typing X
 
-	// Labels pad to the widest title, then " * : " or "   : ".
 	if row := f.row(2); row != "  ID   * : X" {
 		t.Errorf("expected the required id field, got %q", row)
 	}
@@ -199,7 +209,6 @@ func TestRunEditor_formShowsValidationErrorsUntilTheFieldChanges(t *testing.T) {
 		t.Fatalf("expected one saved row id=I note=#x, got saved=%t rows=%v", saved, got)
 	}
 
-	// The error line sits one blank row below the two fields.
 	const errRow = 5
 	if row := frames[2].row(errRow); row != "  ID is required" {
 		t.Errorf("expected the required error, got %q", row)
@@ -267,7 +276,6 @@ func TestRunEditor_deleteWithoutColumnsHasAnEmptyLabel(t *testing.T) {
 }
 
 func TestRunEditor_scrollsToKeepTheCursorVisible(t *testing.T) {
-	// Height 9 leaves three table rows (4 to 6) for six entries.
 	sc := script{}.text("G").text("g").key(tcell.KeyPgDn).key(tcell.KeyPgUp).text("q")
 	_, _, frames := runEditorScript(t, 40, 9, testCols, idRows("R0", "R1", "R2", "R3", "R4", "R5"), sc)
 

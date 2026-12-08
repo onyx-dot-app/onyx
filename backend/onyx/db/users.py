@@ -2,13 +2,15 @@ import datetime
 import hashlib
 import struct
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
 from fastapi_users.password import PasswordHelper
+from pydantic import BaseModel
 from sqlalchemy import Select, case, delete, func, literal, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, lazyload, selectinload
 from sqlalchemy.sql import expression
 from sqlalchemy.sql.elements import ColumnElement, KeyedColumnElement
@@ -21,38 +23,45 @@ from onyx.configs.constants import (
     NO_AUTH_PLACEHOLDER_USER_EMAIL,
     SLACK_SERVICE_ACCOUNT_EMAIL,
 )
-from onyx.db.enums import AccountType, MarketplaceKind, Permission
+from onyx.db.enums import (
+    AccountType,
+    ChatArtifactIndexStatus,
+    MarketplaceKind,
+    Permission,
+)
 from onyx.db.models import (
+    ChatArtifact,
     ChatMessage,
     ChatSession,
     DocumentSet,
     DocumentSet__User,
     Marketplace,
-    MCPConnectionConfig,
     MCPServer,
     OAuthAccount,
     PermissionGrant,
     Persona,
     Persona__User,
-    Plugin,
     SamlAccount,
+    ScimUserMapping,
     User,
     User__ExternalUserGroupId,
     User__UserGroup,
     UserGroup,
 )
 from onyx.db.permissions import recompute_user_permissions__no_commit
+from onyx.db.sandbox import (
+    get_sandbox_purge_targets,
+    get_user_sandbox_blob_prefixes,
+)
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.features.build.db.sandbox import (
-    get_sandbox_purge_targets,
-    get_user_sandbox_blob_paths,
-)
-from onyx.server.features.build.sandbox.firecracker.purge import (
+from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
+from onyx.file_store.staging import delete_files_best_effort
+from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes_in_background,
 )
-from onyx.server.features.build.sandbox.snapshot_manager import (
+from onyx.server.features.sandbox.snapshot_manager import (
     delete_sandbox_blobs_best_effort,
 )
 from onyx.server.models import UserGroupInfo
@@ -174,7 +183,6 @@ def _membership_lock_id(tenant_id: str) -> int:
     digest = hashlib.sha256(
         f"{_MEMBERSHIP_LOCK_NAMESPACE}:{tenant_id}".encode()
     ).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     return struct.unpack("q", digest[:8])[0]
 
 
@@ -357,7 +365,6 @@ def get_all_users(
         )
     )
 
-    # Exclude system users (anonymous user, no-auth placeholder)
     stmt = stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
     )
@@ -412,7 +419,6 @@ def _get_accepted_user_where_clause(
 
     where_clause: list[ColumnElement[bool]] = [
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
-        # Exclude system users (anonymous user, no-auth placeholder)
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
@@ -470,9 +476,7 @@ def get_page_of_filtered_users(
         is_active_filter=is_active_filter,
         account_type_filter=account_type_filter,
     )
-    # Apply pagination
     users_stmt = users_stmt.offset((page_num) * page_size).limit(page_size)
-    # Apply filtering
     users_stmt = users_stmt.where(*where_clause)
 
     return db_session.scalars(users_stmt).unique().all()
@@ -492,7 +496,6 @@ def get_total_filtered_users_count(
         account_type_filter=account_type_filter,
     )
     total_count_stmt = select(func.count()).select_from(User)
-    # Apply filtering
     total_count_stmt = total_count_stmt.where(*where_clause)
 
     return db_session.scalar(total_count_stmt) or 0
@@ -678,10 +681,16 @@ def reconcile_user_email__no_commit(
         .where(MCPServer.owner == old_email)
         .values(owner=normalized_new_email)
     )
+    # The search documents of the user's published files carry the old email
+    # as their ACL; the indexing beat writes them again with the new one. The
+    # files of deleted chats (REMOVED) have no document.
     db_session.execute(
-        update(MCPConnectionConfig)
-        .where(MCPConnectionConfig.user_email == old_email)
-        .values(user_email=normalized_new_email)
+        update(ChatArtifact)
+        .where(
+            ChatArtifact.user_id == user_id,
+            ChatArtifact.index_status != ChatArtifactIndexStatus.REMOVED,
+        )
+        .values(index_status=ChatArtifactIndexStatus.PENDING, index_attempts=0)
     )
     return old_email, prior_emails
 
@@ -701,6 +710,13 @@ def fetch_users_by_ids(db_session: Session, user_ids: list[UUID]) -> list[User]:
     )
 
 
+def reload_oauth_account(
+    db_session: Session, oauth_account_id: UUID
+) -> OAuthAccount | None:
+    """The login account row as the database has it now."""
+    return db_session.get(OAuthAccount, oauth_account_id, populate_existing=True)
+
+
 def fetch_user_by_id(
     db_session: Session, user_id: UUID, for_update: bool = False
 ) -> User | None:
@@ -715,6 +731,14 @@ def fetch_user_by_id(
         # nullable side of an outer join, so defer it when locking.
         query = query.options(lazyload(User.oauth_accounts)).with_for_update()
     return query.first()
+
+
+async def get_user_from_async_session(
+    db_session: AsyncSession, user_id: UUID
+) -> User | None:
+    """Primary-key lookup: returns the instance the session already holds, if
+    any, without a query."""
+    return await db_session.get(User, user_id)
 
 
 def _generate_password_hash() -> str:
@@ -745,7 +769,6 @@ def add_slack_user_if_not_exists(
     email = email.lower()
     user = get_user_by_email(email, db_session)
     if user is not None:
-        # If the user is an external permissioned user, we update it to a slack user
         if user.account_type == AccountType.EXT_PERM_USER:
             if enforce_seat_check is not None:
                 enforce_seat_check(db_session, 1)
@@ -797,7 +820,6 @@ def _get_users_by_emails(
     # Extract found emails and convert to lowercase to avoid case sensitivity issues
     found_users_emails = [user.email.lower() for user in found_users]
 
-    # Separate emails for users that were not found
     missing_user_emails = [
         email for email in lower_emails if email not in found_users_emails
     ]
@@ -885,7 +907,6 @@ def assign_user_to_default_groups__no_commit(
             f"Ensure the seed_default_groups migration has run."
         )
 
-    # Check if the user is already in the group
     existing = (
         db_session.query(User__UserGroup)
         .filter(
@@ -965,25 +986,89 @@ _PRIVATE_SKILLS_BLOCK_DELETE = (
 )
 
 
+class UserDeleteCleanup(BaseModel):
+    """What the caller does after the user delete commits."""
+
+    file_ids: list[str] = []
+    chat_artifact_ids: list[UUID] = []
+
+
+def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
+    from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+
+    delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
+    delete_files_best_effort(cleanup.file_ids, "user delete cleanup")
+
+
 def delete_user_from_db__no_commit(
     user_to_delete: User,
     db_session: Session,
-) -> None:
+) -> UserDeleteCleanup:
+    """Removes the user's personal marketplaces too, and queues their profile
+    photo for deletion. The caller runs `finish_user_delete` after the
+    commit."""
+    from onyx.db.chat import lock_chat_artifact_version_files
+    from onyx.db.marketplace import delete_github_marketplace__no_commit
+    from onyx.db.plugin import private_plugins_blocking_user_delete
+
     # A private plugin lives in its owner's "My uploads". Published plugins stay
     # in the Organization library with no author.
-    if (
-        db_session.scalar(
-            select(Plugin.id)
-            .join(Marketplace, Marketplace.id == Plugin.marketplace_id)
-            .where(
-                Marketplace.kind == MarketplaceKind.USER_UPLOADS,
-                Marketplace.owner_user_id == user_to_delete.id,
-            )
-            .limit(1)
+    # An integration stays with no owner (ON DELETE SET NULL), with its
+    # install setting and its shares, so a private one stays private.
+    blocking = db_session.scalars(
+        private_plugins_blocking_user_delete(user_to_delete.id)
+    ).all()
+    if blocking:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            _PRIVATE_SKILLS_BLOCK_DELETE,
+            extra={
+                "private_plugins": [
+                    {"id": str(plugin.id), "name": plugin.name} for plugin in blocking
+                ],
+            },
         )
-        is not None
+    # Lock order, as in every artifact delete: the artifact rows, then their
+    # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
+    # in this transaction, which keeps them locked until then; the files go
+    # after the commit.
+    cleanup = UserDeleteCleanup(
+        chat_artifact_ids=list(
+            db_session.scalars(
+                select(ChatArtifact.id)
+                .where(ChatArtifact.user_id == user_to_delete.id)
+                .order_by(ChatArtifact.id)
+                .with_for_update()
+            )
+        )
+    )
+    for file_id, thumbnail_file_id, preview_file_id in lock_chat_artifact_version_files(
+        db_session, ChatArtifact.user_id == user_to_delete.id
     ):
-        raise OnyxError(OnyxErrorCode.CONFLICT, _PRIVATE_SKILLS_BLOCK_DELETE)
+        cleanup.file_ids.extend(
+            version_file_id
+            for version_file_id in (
+                thumbnail_file_id,
+                preview_file_id,
+                f"{ARTIFACT_TEXT_FILE_PREFIX}{file_id}",
+                file_id,
+            )
+            if version_file_id is not None
+        )
+    if user_to_delete.profile_image_file_id:
+        cleanup.file_ids.append(user_to_delete.profile_image_file_id)
+    # A personal marketplace holds only copies of its repository.
+    for marketplace_id in db_session.scalars(
+        select(Marketplace.id)
+        .where(
+            Marketplace.kind == MarketplaceKind.GITHUB,
+            Marketplace.owner_user_id == user_to_delete.id,
+        )
+        .order_by(Marketplace.id)
+    ).all():
+        cleanup.file_ids.extend(
+            delete_github_marketplace__no_commit(marketplace_id, db_session)
+        )
     for oauth_account in user_to_delete.oauth_accounts:
         db_session.delete(oauth_account)
 
@@ -1020,11 +1105,11 @@ def delete_user_from_db__no_commit(
         # A private plugin added after the check above.
         if not (
             is_check_violation(exc, "ck_private_plugin_has_owner")
-            or is_check_violation(exc, "ck_private_skill_has_owner")
             or is_fk_violation(exc, "plugin_marketplace_id_fkey")
         ):
             raise
         raise OnyxError(OnyxErrorCode.CONFLICT, _PRIVATE_SKILLS_BLOCK_DELETE) from exc
+    return cleanup
 
 
 def delete_user_from_db(
@@ -1032,11 +1117,14 @@ def delete_user_from_db(
     db_session: Session,
 ) -> None:
     # Collect before the cascade removes the rows; delete only after commit.
-    sandbox_blob_paths = get_user_sandbox_blob_paths(db_session, user_to_delete.id)
+    sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
+        db_session, user_to_delete.id
+    )
     purge_targets = get_sandbox_purge_targets(db_session, user_to_delete.id)
-    delete_user_from_db__no_commit(user_to_delete, db_session)
+    cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
     db_session.commit()
-    delete_sandbox_blobs_best_effort(sandbox_blob_paths)
+    finish_user_delete(cleanup)
+    delete_sandbox_blobs_best_effort(sandbox_blob_prefixes)
     purge_harness_sandboxes_in_background(purge_targets)
 
     # NOTE: edge case may exist with race conditions
@@ -1161,3 +1249,54 @@ def set_user_groups__no_commit(
         db_session.execute(insert_stmt)
 
     recompute_user_permissions__no_commit(user_id, db_session)
+
+
+def fetch_scim_synced_user_ids(db_session: Session, user_ids: list[UUID]) -> set[UUID]:
+    """The given users that have a SCIM mapping."""
+    return set(
+        db_session.scalars(
+            select(ScimUserMapping.user_id).where(ScimUserMapping.user_id.in_(user_ids))
+        ).all()
+    )
+
+
+class UserProfileValues(TypedDict, total=False):
+    """Profile columns of `User` to save. A missing key keeps the saved value;
+    None clears it."""
+
+    personal_name: str | None
+    preferred_name: str | None
+    personal_role: str | None
+
+
+def update_user_profile__no_commit(
+    db_session: Session, user_id: UUID, **values: Unpack[UserProfileValues]
+) -> None:
+    if not values:
+        return
+    db_session.execute(
+        update(User)
+        .where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+        .values(**values)
+    )
+
+
+def replace_user_profile_image_file_id(
+    user_id: UUID,
+    profile_image_file_id: str | None,
+    db_session: Session,
+) -> str | None:
+    """Set the user's profile photo and return the file id it replaced. The row
+    lock makes concurrent replacements each see the file that they replace."""
+    previous_file_id = db_session.scalar(
+        select(User.profile_image_file_id)
+        .where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+        .with_for_update()
+    )
+    db_session.execute(
+        update(User)
+        .where(User.id == user_id)  # ty: ignore[invalid-argument-type]
+        .values(profile_image_file_id=profile_image_file_id)
+    )
+    db_session.commit()
+    return previous_file_id

@@ -22,6 +22,7 @@ from onyx.connectors.github.source_operations import (
     GitHubSourceOperations,
 )
 from onyx.server.security.models import SSRFProtectionLevel
+from onyx.utils.url import _SSRFGuardAdapter
 from tests.unit.onyx.connectors.github.conftest import raw_repository
 
 _CLASSIC_TOKEN = "ghp_classic"
@@ -60,9 +61,6 @@ def _raw_pr(number: int) -> dict[str, Any]:
 
 def _link(next_url: str) -> dict[str, str]:
     return {"link": f'<{next_url}>; rel="next", <{next_url}9>; rel="last"'}
-
-
-# --- error translation ---
 
 
 @pytest.mark.parametrize(
@@ -198,9 +196,6 @@ def test_an_error_raised_while_iterating_is_translated() -> None:
         next(items)
 
 
-# --- pagination ---
-
-
 def test_offset_pages_send_the_page_like_pygithub() -> None:
     gateway, request = _gateway()
     request.return_value = ({}, [_raw_pr(1)])
@@ -231,7 +226,6 @@ def test_listings_follow_the_link_header() -> None:
     first, second = request.call_args_list
     assert first.args == ("GET", "/orgs/acme/members")
     assert first.kwargs["parameters"] == {"filter": "all", "per_page": 100}
-    # A next URL carries its own query.
     assert second.args == ("GET", next_url)
     assert second.kwargs["parameters"] is None
 
@@ -277,9 +271,6 @@ def test_repository_listing_stops_at_the_limit() -> None:
 
     assert [repo.name for repo in repos] == ["a"]
     assert request.call_count == 1
-
-
-# --- plain data ---
 
 
 def test_pull_requests_are_plain_data() -> None:
@@ -384,9 +375,6 @@ def test_rate_limit_reset_is_a_utc_time() -> None:
     )
 
 
-# --- client ---
-
-
 def test_the_client_is_built_once_with_the_bounded_retry() -> None:
     gateway = GitHubSourceOperations(
         credentials_provider=OnyxStaticCredentialsProvider(
@@ -454,7 +442,34 @@ def test_an_unsafe_credential_url_fails_on_the_first_call() -> None:
             },
         )
     )
-    with patch("onyx.connectors.github.utils.get_security_settings") as settings:
+    with patch("onyx.connectors.outbound_http.get_security_settings") as settings:
         settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
         with pytest.raises(ConnectorValidationError):
             gateway.get_token_info()
+
+
+def test_a_credential_server_gets_the_guard_on_every_request() -> None:
+    gateway = GitHubSourceOperations(
+        credentials_provider=OnyxStaticCredentialsProvider(
+            None,
+            "github",
+            {
+                "github_access_token": _CLASSIC_TOKEN,
+                "github_base_url": "https://github.example.com/api/v3",
+            },
+        )
+    )
+    with (
+        patch("onyx.connectors.outbound_http.get_security_settings") as settings,
+        patch(
+            "onyx.utils.url.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", ("93.184.215.14", 443))],
+        ),
+    ):
+        settings.return_value.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
+        connection = gateway._client().requester._Requester__createConnection()  # ty: ignore[unresolved-attribute]
+
+    assert isinstance(
+        connection.session.get_adapter("https://github.example.com/"),
+        _SSRFGuardAdapter,
+    )

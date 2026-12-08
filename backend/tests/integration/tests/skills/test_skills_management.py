@@ -20,7 +20,7 @@ from tests.integration.common_utils.test_models import DATestUser
 
 def _assert_skill_hidden(skill_id: object, user: DATestUser) -> None:
     response = client.get(
-        f"{API_SERVER_URL}/skills/{skill_id}",
+        f"{API_SERVER_URL}/plugins/{skill_id}",
         headers=user.headers,
     )
     assert response.status_code == 404
@@ -28,7 +28,7 @@ def _assert_skill_hidden(skill_id: object, user: DATestUser) -> None:
 
 def _assert_edit_hidden(skill_id: object, user: DATestUser) -> None:
     response = client.get(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}/edit",
+        f"{API_SERVER_URL}/plugins/{skill_id}/edit",
         headers=user.headers,
     )
     assert response.status_code == 404
@@ -279,7 +279,6 @@ def test_published_skill_cannot_be_made_private(
     SkillManager.share(skill, basic_user, is_public=True)
     assert SkillManager.get_for_user(str(skill_id), unshared_user).id == skill_id
 
-    # Publishing is one-way. The whole request is refused, shares included.
     with pytest.raises(httpx.HTTPStatusError) as exc_info:
         SkillManager.share(
             skill,
@@ -388,7 +387,7 @@ def test_transfer_rejects_missing_and_inactive_targets(
     skill_id = _skill_id(skill)
 
     missing_response = client.post(
-        f"{API_SERVER_URL}/skills/custom/{skill_id}/transfer-ownership",
+        f"{API_SERVER_URL}/plugins/{skill_id}/transfer-ownership",
         json={"new_owner_user_id": str(uuid4())},
         headers=basic_user.headers,
     )

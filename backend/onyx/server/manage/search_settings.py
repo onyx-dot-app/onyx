@@ -1,7 +1,7 @@
 import json
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -47,11 +47,7 @@ from onyx.db.enums import (
     VectorQuantization,
 )
 from onyx.db.index_attempt import create_synthetic_seed_attempt, expire_index_attempts
-from onyx.db.llm import (
-    fetch_default_model,
-    update_default_contextual_model,
-    update_no_default_contextual_rag_provider,
-)
+from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
 from onyx.db.models import IndexModelStatus, SearchSettings, User
 from onyx.db.port_attempt import (
@@ -110,6 +106,7 @@ from onyx.server.manage.models import (
     VectorQuantizationSupport,
 )
 from onyx.server.models import IdReturn
+from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
 from onyx.server.utils_vector_db import require_vector_db
 from onyx.utils.audit import (
@@ -135,8 +132,35 @@ from shared_configs.embedding_models import (
 from shared_configs.enums import EmbeddingProvider
 from shared_configs.utils import clean_model_name
 
-router = APIRouter(prefix="/search-settings")
+router = APIRouter(
+    prefix="/search-settings",
+    dependencies=[
+        Depends(restrict_in_playground(PlaygroundRestrictedFeature.EMBEDDING))
+    ],
+)
 logger = setup_logger()
+
+
+def _inherit_contextual_rag_model(
+    search_settings_new: SearchSettingsCreationRequest, current: SearchSettings
+) -> SearchSettingsCreationRequest:
+    """A new index that names no Contextual Retrieval model keeps the current
+    one; after the swap, the current index is the new one."""
+    if (
+        not search_settings_new.enable_contextual_rag
+        or search_settings_new.contextual_rag_model_configuration_id is not None
+    ):
+        return search_settings_new
+    inherited = current.contextual_rag_model_configuration_id
+    if inherited is None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Contextual Retrieval is enabled but no Contextual Retrieval "
+            "model is configured, and the current index has none.",
+        )
+    return search_settings_new.model_copy(
+        update={"contextual_rag_model_configuration_id": inherited}
+    )
 
 
 @router.post("/set-new-search-settings", dependencies=[Depends(require_vector_db)])
@@ -159,7 +183,6 @@ def set_new_search_settings(
     if search_settings_new.index_name:
         logger.warning("Index name was specified by request, this is not suggested")
 
-    # Disallow contextual RAG for cloud deployments.
     if MULTI_TENANT and search_settings_new.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Contextual RAG disabled in Onyx Cloud"
@@ -173,14 +196,11 @@ def set_new_search_settings(
         if spec is not None and spec.status == EmbeddingModelStatus.SELECTABLE
         else None
     )
-    # A selectable model gets its canonical name: the probe, the model server and
-    # the tokenizer match it exactly.
     if selectable_spec is not None:
         search_settings_new = search_settings_new.model_copy(
             update={"model_name": selectable_spec.model_name}
         )
 
-    # Validate cloud provider exists or create new LiteLLM provider.
     if search_settings_new.provider_type is not None:
         cloud_provider = get_embedding_provider_from_provider_type(
             db_session, provider_type=search_settings_new.provider_type
@@ -213,6 +233,10 @@ def set_new_search_settings(
     # pass the no-FUTURE guard below and the loser trips the FUTURE unique index (raw 500).
     search_settings = get_current_search_settings(db_session, for_update=True)
 
+    search_settings_new = _inherit_contextual_rag_model(
+        search_settings_new, search_settings
+    )
+
     # An INSTANT backfill targets the PRESENT (not a secondary), so a new reindex would
     # abandon it — live index left short its un-ported docs, PAST source stuck
     # undeletable. Block until it drains (same condition _resolve_port_target_settings
@@ -228,8 +252,6 @@ def set_new_search_settings(
             "finish before starting another reindex.",
         )
 
-    # One re-index at a time: refuse a new one while a secondary FUTURE is still in flight
-    # (no supersede). Reuse of a retired index's name is handled by _guard_index_name_reuse.
     if get_secondary_search_settings(db_session) is not None:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -313,7 +335,6 @@ def set_new_search_settings(
         embedding_dim=search_settings.final_embedding_dim,
     )
 
-    # Pause index attempts for the currently in-use index to preserve resources.
     if DISABLE_INDEX_UPDATE_ON_SWAP:
         expire_index_attempts(
             search_settings_id=search_settings.id,
@@ -357,7 +378,6 @@ def set_new_search_settings(
                 poll_range_end=poll_range_end,
             )
 
-    # Atomic: FUTURE row, its seeds, and the reclaim intent become visible together.
     db_session.commit()
     return IdReturn(id=new_search_settings.id)
 
@@ -805,7 +825,7 @@ def delete_search_settings_endpoint(
             search_settings_id=deletion_request.search_settings_id,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
 
 
 @router.get("/vector-quantization-support", dependencies=[Depends(require_vector_db)])
@@ -1005,7 +1025,6 @@ def update_cc_pair_access_mode(
     effect only once the cc_pair_ids backfill is complete, so it is refused
     before then."""
     if MULTI_TENANT:
-        # The flags are shared by every tenant of a multi-tenant deployment.
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "The search access mode is operator-controlled in multi-tenant "
@@ -1164,7 +1183,6 @@ def update_saved_search_settings(
     with a model, a new model, or off. Only documents indexed from now on take
     the change; the rest keep the context they have until they are updated or
     re-indexed."""
-    # Disallow contextual RAG for cloud deployments
     if MULTI_TENANT and search_settings.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1204,15 +1222,12 @@ def update_saved_search_settings(
     update_current_search_settings(
         search_settings=search_settings,
         db_session=db_session,
-        # The flag is normally fixed for the life of an index. This endpoint
-        # is the one writer that changes it on PRESENT.
         preserved_fields=[
             field
             for field in PRESERVED_SEARCH_FIELDS
             if field != "enable_contextual_rag"
         ],
     )
-    _sync_default_contextual_model(db_session)
 
     logger.info(
         "Updated current contextual retrieval: enabled=%s model %s -> %s",
@@ -1271,19 +1286,20 @@ def validate_contextual_rag_model(
     enable_contextual_rag: bool = False,
 ) -> None:
     if model_configuration_id is None:
+        # The current index keeps its model while the feature is off, and a
+        # request that names none inherits it.
+        current = get_current_search_settings(db_session)
         if (
             enable_contextual_rag
-            and fetch_default_model(db_session, LLMModelFlowType.CONTEXTUAL_RAG) is None
+            and current.contextual_rag_model_configuration_id is None
         ):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 "Contextual Retrieval is enabled but no Contextual Retrieval "
-                "model is configured, and no tenant default exists.",
+                "model is configured, and the current index has none.",
             )
         return
-    from onyx.db.models import ModelConfiguration
-
-    model = db_session.get(ModelConfiguration, model_configuration_id)
+    model = fetch_model_configuration_by_id(db_session, model_configuration_id)
     if model is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1293,24 +1309,4 @@ def validate_contextual_rag_model(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Contextual Retrieval requires a chat model",
-        )
-
-
-def _sync_default_contextual_model(db_session: Session) -> None:
-    """Syncs the default CONTEXTUAL_RAG flow to match the PRESENT search settings."""
-    primary = get_current_search_settings(db_session)
-
-    try:
-        update_default_contextual_model(
-            db_session=db_session,
-            enable_contextual_rag=primary.enable_contextual_rag,
-            model_configuration_id=primary.contextual_rag_model_configuration_id,
-        )
-    except ValueError as e:
-        logger.error(
-            "Error syncing default contextual model, defaulting to no contextual model: %s",
-            e,
-        )
-        update_no_default_contextual_rag_provider(
-            db_session=db_session,
         )

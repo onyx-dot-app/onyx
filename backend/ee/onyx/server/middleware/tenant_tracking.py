@@ -3,7 +3,7 @@ import logging
 import sys
 from contextvars import Token
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -157,7 +157,6 @@ async def _get_tenant_id_from_request(
     if mcp_tenant is not None:
         return mcp_tenant
 
-    # Check for API key or PAT in Authorization header
     tenant_id = extract_tenant_from_auth_header(request)
     if tenant_id is not None:
         return tenant_id
@@ -182,9 +181,8 @@ async def _get_tenant_id_from_request(
             )
 
             if tenant_id and not is_valid_schema_name(tenant_id):
-                raise HTTPException(status_code=400, detail="Invalid tenant ID format")
+                raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format")
 
-        # Check for anonymous user cookie
         anonymous_user_cookie = request.cookies.get(ANONYMOUS_USER_COOKIE_NAME)
         if anonymous_user_cookie:
             try:
@@ -196,15 +194,14 @@ async def _get_tenant_id_from_request(
                 )
 
                 if not tenant_id or not is_valid_schema_name(tenant_id):
-                    raise HTTPException(
-                        status_code=400, detail="Invalid tenant ID format"
+                    raise OnyxError(
+                        OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format"
                     )
 
                 return tenant_id
 
             except Exception as e:
                 logger.error("Error decoding anonymous user cookie: %s", str(e))
-                # Continue and attempt to authenticate
 
         logger.debug(
             "Token data not found or expired in Redis, defaulting to POSTGRES_DEFAULT_SCHEMA"
@@ -215,9 +212,11 @@ async def _get_tenant_id_from_request(
         # so we maintain consistency by returning it here when no valid tenant is found.
         return POSTGRES_DEFAULT_SCHEMA
 
+    except OnyxError:
+        raise
     except Exception as e:
         logger.error("Unexpected error in _get_tenant_id_from_request: %s", str(e))
-        raise HTTPException(status_code=500, detail="Internal server error")
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Internal server error")
 
     finally:
         # Don't `return` while an exception is propagating — it would swallow it

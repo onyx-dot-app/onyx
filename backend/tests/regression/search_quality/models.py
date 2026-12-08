@@ -60,7 +60,6 @@ class SearchMetrics(BaseModel):
     total_queries: int
     found_count: int
 
-    # for found results
     best_rank: int
     worst_rank: int
     average_rank: float

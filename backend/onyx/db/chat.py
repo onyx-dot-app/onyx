@@ -1,28 +1,39 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime, timedelta, timezone
-from typing import Tuple
-from uuid import UUID
+from io import BytesIO
+from typing import IO, Literal, NoReturn, Tuple
+from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
 from sqlalchemy import (
     Integer,
     Row,
+    String,
+    Text,
+    and_,
     any_,
     bindparam,
+    case,
+    cast,
     delete,
     desc,
+    event,
+    exists,
+    false,
     func,
     literal,
     nullsfirst,
     or_,
     select,
+    true,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.orm import Session, aliased, joinedload, load_only, selectinload
 from sqlalchemy.sql.expression import ColumnElement
-from sqlalchemy.sql.selectable import CTE, Select
+from sqlalchemy.sql.selectable import CTE, LateralFromClause, Select
 
 from onyx.agents.models import (
     CompactionCheckpoint,
@@ -40,18 +51,28 @@ from onyx.chat.models import (
     PresentationMode,
     ResponseAncestry,
     SessionAncestor,
+    read_message_rendering,
 )
-from onyx.chat.response import message_thinking
 from onyx.configs.chat_configs import HARD_DELETE_CHATS
-from onyx.configs.constants import ANONYMOUS_USER_UUID, MessageType
+from onyx.configs.constants import (
+    ANONYMOUS_USER_UUID,
+    CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS,
+    FileOrigin,
+    MessageType,
+)
 from onyx.context.search.models import InferenceSection, SavedSearchDoc
 from onyx.context.search.models import SearchDoc as ServerSearchDoc
 from onyx.db.document_set import require_document_set_access
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    ChatArtifactIndexStatus,
     IncognitoRecordMode,
+    UserFileStatus,
     record_mode_persists_content,
 )
 from onyx.db.models import (
+    ChatArtifact,
+    ChatArtifactVersion,
     ChatInput,
     ChatMessage,
     ChatMessage__SearchDoc,
@@ -59,24 +80,56 @@ from onyx.db.models import (
     ChatSessionSharedStatus,
     FileRecord,
     Persona,
+    ScheduledTaskRun,
     ToolCall,
     User,
+    UserFile,
 )
 from onyx.db.models import SearchDoc as DBSearchDoc
 from onyx.db.persona import get_best_persona_id_for_user
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.constants import AGENT_CHECKPOINT_FILE_PREFIX
-from onyx.file_store.file_store import get_default_file_store
+from onyx.file_processing.file_types import PDF_MIME_TYPE
+from onyx.file_store.constants import (
+    AGENT_CHECKPOINT_FILE_PREFIX,
+    ARTIFACT_TEXT_FILE_PREFIX,
+)
+from onyx.file_store.file_store import (
+    FILE_SIZE_MISSING_SENTINEL,
+    get_default_file_store,
+)
 from onyx.file_store.models import FileDescriptor
-from onyx.llm.models import GenerationRequestParams
+from onyx.file_store.staging import delete_files_best_effort
+from onyx.indexing.models import ChatArtifactIndexInput
+from onyx.llm.models import GenerationRequestParams, TextContent, ThinkingContent
 from onyx.llm.override_models import LLMOverride, PromptOverride
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     ChatMessageDetail,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingError
-from onyx.tools.models import ChatToolSelection
+from onyx.tools.models import IntegrationEntry, ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import (
+    ARTIFACT_CURSOR,
+    ARTIFACT_TYPE_EXTENSIONS,
+    ArtifactAtPath,
+    ArtifactById,
+    ArtifactCursor,
+    ArtifactNotFound,
+    ArtifactSort,
+    ArtifactTarget,
+    ArtifactVersionConflict,
+    KeptTitle,
+    LibraryListFilters,
+    ListedArtifact,
+    PublishedFile,
+    PublishedFileView,
+    SortOrder,
+    artifact_type,
+    artifact_url,
+    published_display_path,
+    shown_artifact,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
 
@@ -176,6 +229,19 @@ def get_owned_chat_session(
     )
 
 
+def get_chat_session_for_user(
+    db_session: Session, chat_session_id: UUID, user_id: UUID
+) -> ChatSession | None:
+    """The chat when it is the user's and is not deleted."""
+    return db_session.scalar(
+        select(ChatSession).where(
+            ChatSession.id == chat_session_id,
+            ChatSession.user_id == user_id,
+            ChatSession.deleted.is_(False),
+        )
+    )
+
+
 def get_chat_sessions_by_slack_thread_id(
     slack_thread_id: str,
     user_id: UUID | None,
@@ -217,6 +283,12 @@ def content_persisting_sessions_filter() -> ColumnElement[bool]:
 
 # Retrieves chat sessions by user
 # Chat sessions do not include onyxbot flows
+def not_a_scheduled_run_chat() -> ColumnElement[bool]:
+    """Excludes the hidden chat that a scheduled task run made. The history
+    list, chat search and delete-all leave those chats out."""
+    return ~exists().where(ScheduledTaskRun.chat_session_id == ChatSession.id)
+
+
 def get_chat_sessions_by_user(
     user_id: UUID | None,
     deleted: bool | None,
@@ -234,6 +306,7 @@ def get_chat_sessions_by_user(
         .where(ChatSession.user_id == user_id)
         .where(ChatSession.spawned_by_message_id.is_(None))
         .where(ChatSession.onyxbot_flow.is_(False))
+        .where(not_a_scheduled_run_chat())
         .order_by(desc(ChatSession.time_updated))
     )
 
@@ -307,9 +380,108 @@ def delete_orphaned_search_docs(db_session: Session) -> None:
     db_session.commit()
 
 
+def lock_chat_artifact_version_files(
+    db_session: Session, *conditions: ColumnElement[bool]
+) -> list[tuple[str, str | None, str | None]]:
+    """(file_id, thumbnail_file_id, preview_file_id) of the artifact versions
+    that match `conditions` (on ChatArtifactVersion and ChatArtifact), in
+    version order. The version rows stay locked until the transaction ends.
+    A delete reads a version's files with this in the transaction that
+    removes the version, so a concurrent link_chat_file_preview waits, then
+    finds no version and deletes its own copy."""
+    return list(
+        db_session.execute(
+            select(
+                ChatArtifactVersion.file_id,
+                ChatArtifactVersion.thumbnail_file_id,
+                ChatArtifactVersion.preview_file_id,
+            )
+            .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+            .where(*conditions)
+            .order_by(ChatArtifactVersion.artifact_id, ChatArtifactVersion.version)
+            .with_for_update(of=ChatArtifactVersion)
+        ).tuples()
+    )
+
+
+def delete_chat_artifact_files(file_ids: Sequence[str]) -> None:
+    """Delete the published files `file_ids` (ChatArtifactVersion.file_id),
+    each with its version's thumbnail and preview PDF and its cached text,
+    the file last: its delete cascades to its version, which links the
+    others. The file's delete runs in the transaction that locked its version
+    and found no linked file left (lock_chat_artifact_version_files), so a
+    preview that an open links meanwhile is deleted too, or never linked. A
+    failed delete keeps the file and version, so a later hard chat delete
+    retries them all. Raises the first failure after it tries every file.
+
+    This is the cleanup of one version. The search index holds one document
+    for each artifact, not each version, so the callers that remove artifact
+    rows delete them from the index after their commit
+    (indexing/chat_artifact_index.py:delete_chat_artifacts_from_index)."""
+    file_store = get_default_file_store()
+    failures: list[Exception] = []
+    for file_id in file_ids:
+        try:
+            tried: set[str] = set()
+            while True:
+                with get_session_with_current_tenant() as db_session:
+                    linked = [
+                        linked_file_id
+                        for _, *linked_file_ids in lock_chat_artifact_version_files(
+                            db_session, ChatArtifactVersion.file_id == file_id
+                        )
+                        for linked_file_id in linked_file_ids
+                        if linked_file_id is not None
+                    ]
+                    kept = tried.intersection(linked)
+                    if kept:
+                        raise RuntimeError(
+                            f"The file store kept the linked files {sorted(kept)}"
+                        )
+                    if not linked:
+                        file_store.delete_file(
+                            file_id=f"{ARTIFACT_TEXT_FILE_PREFIX}{file_id}",
+                            error_on_missing=False,
+                        )
+                        file_store.delete_file(
+                            file_id=file_id,
+                            error_on_missing=False,
+                            db_session=db_session,
+                        )
+                        break
+                # Their deletes clear the version's links, so they run after
+                # the lock ends.
+                for linked_file_id in linked:
+                    tried.add(linked_file_id)
+                    file_store.delete_file(
+                        file_id=linked_file_id, error_on_missing=False
+                    )
+        except Exception as e:
+            logger.warning(
+                "Could not delete published file %s or its thumbnail or preview",
+                file_id,
+                exc_info=True,
+            )
+            failures.append(e)
+    if failures:
+        raise failures[0]
+
+
 def delete_messages_and_files_from_chat_session(
     chat_session_id: UUID, db_session: Session
 ) -> None:
+    # The chat's published files, thumbnails and previews go before the
+    # message files: a saved message lists a published file, whose delete
+    # would drop the links to its thumbnail and preview. A failure stops the
+    # delete, so the next hard delete finds what is left.
+    delete_chat_artifact_files(
+        db_session.scalars(
+            select(ChatArtifactVersion.file_id)
+            .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+            .where(ChatArtifact.chat_session_id == chat_session_id)
+        ).all()
+    )
+
     descendants = session_descendants(chat_session_id)
     messages_with_files = (
         db_session.execute(
@@ -322,12 +494,33 @@ def delete_messages_and_files_from_chat_session(
     )
 
     file_store = get_default_file_store()
-    for _, files in messages_with_files:
-        for file_info in files or []:
-            if file_info.get("user_file_id"):
-                # user files are managed by the user file lifecycle
-                continue
-            file_store.delete_file(file_id=file_info["id"], error_on_missing=False)
+    for batch in messages_with_files.partitions():
+        file_ids = [
+            file_info["id"]
+            for _, files in batch
+            for file_info in files or []
+            if not file_info.get("user_file_id")
+        ]
+        # This chat's artifacts are gone, so a file that is still a version
+        # or thumbnail belongs to another chat's artifact, which a replace
+        # from this chat versioned; that chat's delete deletes it.
+        kept = {
+            file_id
+            for row in db_session.execute(
+                select(
+                    ChatArtifactVersion.file_id, ChatArtifactVersion.thumbnail_file_id
+                ).where(
+                    or_(
+                        ChatArtifactVersion.file_id.in_(file_ids),
+                        ChatArtifactVersion.thumbnail_file_id.in_(file_ids),
+                    )
+                )
+            )
+            for file_id in row
+        }
+        for file_id in file_ids:
+            if file_id not in kept:
+                file_store.delete_file(file_id=file_id, error_on_missing=False)
 
     checkpoint_files = db_session.scalars(
         select(FileRecord.file_id)
@@ -353,7 +546,7 @@ def delete_messages_and_files_from_chat_session(
     delete_orphaned_search_docs(db_session)
 
 
-def create_chat_session(
+def create_chat_session__no_commit(
     db_session: Session,
     description: str | None,
     user_id: UUID | None,
@@ -366,6 +559,7 @@ def create_chat_session(
     incognito_record_mode: IncognitoRecordMode | None = None,
     session_id: UUID | None = None,
 ) -> ChatSession:
+    """A chat session flushed into the caller's transaction."""
     chat_session = ChatSession(
         # Caller-supplied only for incognito, where uploads name the session
         # before it exists so the server can verify them.
@@ -380,10 +574,38 @@ def create_chat_session(
         project_id=project_id,
         incognito_record_mode=incognito_record_mode,
     )
-
     db_session.add(chat_session)
-    db_session.commit()
+    db_session.flush()
+    return chat_session
 
+
+def create_chat_session(
+    db_session: Session,
+    description: str | None,
+    user_id: UUID | None,
+    persona_id: int | None,  # Can be none if temporary persona is used
+    llm_override: LLMOverride | None = None,
+    prompt_override: PromptOverride | None = None,
+    onyxbot_flow: bool = False,
+    slack_thread_id: str | None = None,
+    project_id: int | None = None,
+    incognito_record_mode: IncognitoRecordMode | None = None,
+    session_id: UUID | None = None,
+) -> ChatSession:
+    chat_session = create_chat_session__no_commit(
+        db_session,
+        description,
+        user_id,
+        persona_id,
+        llm_override=llm_override,
+        prompt_override=prompt_override,
+        onyxbot_flow=onyxbot_flow,
+        slack_thread_id=slack_thread_id,
+        project_id=project_id,
+        incognito_record_mode=incognito_record_mode,
+        session_id=session_id,
+    )
+    db_session.commit()
     return chat_session
 
 
@@ -407,8 +629,6 @@ def duplicate_chat_session_for_user_from_slack(
         )
     except ValueError:
         chat_session = None
-    # Slack answers are owned by the mapped user (DMs, ephemeral replies) or by
-    # the anonymous user (public channel replies). Any other owner is private.
     if chat_session is None or chat_session.user_id not in (
         None,
         user.id,
@@ -420,7 +640,6 @@ def duplicate_chat_session_for_user_from_slack(
     if chat_session.incognito_record_mode is not None:
         raise ValueError("Incognito chat sessions cannot be duplicated")
 
-    # This enforces permissions and sets a default
     new_persona_id = get_best_persona_id_for_user(
         db_session=db_session,
         user=user,
@@ -437,7 +656,6 @@ def duplicate_chat_session_for_user_from_slack(
         prompt_override=chat_session.prompt_override,
         # Chat is in UI now so this is false
         onyxbot_flow=False,
-        # Maybe we want this in the future to track if it was created from Slack
         slack_thread_id=None,
     )
 
@@ -471,10 +689,45 @@ def update_chat_session(
     return chat_session
 
 
+def save_generated_chat_session_name(
+    db_session: Session,
+    user_id: UUID | None,
+    chat_session_id: UUID,
+    expected_name: str | None,
+    name: str,
+) -> bool:
+    """Save a generated name only while the chat still has `expected_name`
+    (None means no name yet), so a rename made during generation wins.
+    Returns whether the name was saved."""
+    if expected_name:
+        name_unchanged = ChatSession.description == expected_name
+    else:
+        name_unchanged = or_(
+            ChatSession.description.is_(None), ChatSession.description == ""
+        )
+    statement = (
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_session_id,
+            ChatSession.deleted.is_(False),
+            name_unchanged,
+        )
+        .values(description=name)
+        .returning(ChatSession.id)
+    )
+    if user_id is not None:
+        statement = statement.where(ChatSession.user_id == user_id)
+    saved_id = db_session.execute(statement).scalar_one_or_none()
+    db_session.commit()
+    return saved_id is not None
+
+
 def delete_all_chat_sessions_for_user(
     user: User, db_session: Session, hard_delete: bool = HARD_DELETE_CHATS
-) -> list[UUID]:
-    """Returns the ids of the chat sessions that were not deleted before."""
+) -> tuple[list[UUID], list[UUID]]:
+    """Returns the ids of the chat sessions that were not deleted before, and
+    the ids of the artifacts of every deleted chat, which the caller deletes
+    from the search index after this commits."""
     user_id = user.id
 
     chat_sessions = (
@@ -482,6 +735,7 @@ def delete_all_chat_sessions_for_user(
         .filter(
             ChatSession.user_id == user_id,
             ChatSession.onyxbot_flow.is_(False),
+            not_a_scheduled_run_chat(),
             ChatSession.spawned_by_message_id.is_(None),
         )
         .all()
@@ -494,12 +748,21 @@ def delete_all_chat_sessions_for_user(
     # Only the sessions read above: one that a concurrent request creates now
     # stays, instead of going without its cleanup.
     if hard_delete:
+        artifact_ids: list[UUID] = []
         for chat_session_id in chat_session_ids:
+            # Each cleanup commits, so a chat's artifacts stop indexing with
+            # its own cleanup: a failed cleanup leaves the later chats indexed.
+            artifact_ids += stop_indexing_chat_artifacts__no_commit(
+                db_session, [chat_session_id]
+            )
             delete_messages_and_files_from_chat_session(chat_session_id, db_session)
         db_session.execute(
             delete(ChatSession).where(ChatSession.id.in_(chat_session_ids))
         )
     else:
+        artifact_ids = stop_indexing_chat_artifacts__no_commit(
+            db_session, chat_session_ids
+        )
         db_session.execute(
             update(ChatSession)
             .where(ChatSession.id.in_(chat_session_ids))
@@ -507,7 +770,7 @@ def delete_all_chat_sessions_for_user(
         )
 
     db_session.commit()
-    return newly_deleted_ids
+    return newly_deleted_ids, artifact_ids
 
 
 def delete_chat_session(
@@ -516,7 +779,9 @@ def delete_chat_session(
     db_session: Session,
     include_deleted: bool = False,
     hard_delete: bool = HARD_DELETE_CHATS,
-) -> None:
+) -> list[UUID]:
+    """Returns the ids of the chat's artifacts, which the caller deletes from
+    the search index after this commits."""
     chat_session = get_chat_session_by_id(
         chat_session_id=chat_session_id,
         user_id=user_id,
@@ -527,6 +792,9 @@ def delete_chat_session(
     if chat_session.deleted and not include_deleted:
         raise ValueError("Cannot delete an already deleted chat session")
 
+    artifact_ids = stop_indexing_chat_artifacts__no_commit(
+        db_session, [chat_session_id]
+    )
     if hard_delete:
         delete_messages_and_files_from_chat_session(chat_session_id, db_session)
         db_session.execute(delete(ChatSession).where(ChatSession.id == chat_session_id))
@@ -537,6 +805,26 @@ def delete_chat_session(
         chat_session.deleted = True
 
     db_session.commit()
+    return artifact_ids
+
+
+def stop_indexing_chat_artifacts__no_commit(
+    db_session: Session, chat_session_ids: Sequence[UUID]
+) -> list[UUID]:
+    """Mark the artifacts of chats being deleted REMOVED, since the caller
+    deletes their documents from the index after the commit, and return their
+    ids. The update waits for an indexing task that is writing one of them
+    (it holds the row), so the index delete comes after that write."""
+    if not chat_session_ids:
+        return []
+    return list(
+        db_session.scalars(
+            update(ChatArtifact)
+            .where(ChatArtifact.chat_session_id.in_(chat_session_ids))
+            .values(index_status=ChatArtifactIndexStatus.REMOVED, index_attempts=0)
+            .returning(ChatArtifact.id)
+        )
+    )
 
 
 def get_chat_sessions_older_than(
@@ -579,7 +867,6 @@ def get_chat_sessions_older_than(
         stmt
     ).fetchall()
 
-    # convert old_sessions to a conventional list of tuples
     returned_sessions: list[tuple[UUID | None, UUID]] = [
         (user_id, session_id) for user_id, session_id in old_sessions
     ]
@@ -772,6 +1059,7 @@ def get_chat_messages_by_session(
     prefetch_tool_call_search_docs: bool = False,
     # Load only these messages (one page of the session); None loads all.
     message_ids: Collection[int] | None = None,
+    agent_session: bool = False,
 ) -> list[ChatMessage]:
     if not skip_permission_check:
         # bug if we ever call this expecting the permission check to not be skipped
@@ -782,12 +1070,12 @@ def get_chat_messages_by_session(
     stmt = (
         select(ChatMessage)
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
-        .where(
-            ChatSession.spawned_by_message_id.is_(None), visible_chat_messages_filter()
-        )
+        .where(visible_chat_messages_filter())
         .where(ChatMessage.chat_session_id == chat_session_id)
         .order_by(nullsfirst(ChatMessage.parent_message_id))
     )
+    if not agent_session:
+        stmt = stmt.where(ChatSession.spawned_by_message_id.is_(None))
     if message_ids is not None:
         stmt = stmt.where(ChatMessage.id.in_(message_ids))
 
@@ -798,11 +1086,7 @@ def get_chat_messages_by_session(
             selectinload(ChatMessage.search_docs),
         )
 
-    # This should handle both the top level tool calls and deep research
-    # If there are future nested agents, this can be extended.
     if prefetch_top_two_level_tool_calls:
-        # Load tool_calls and their direct children (one level deep), and on
-        # request their search docs
         tool_call_loads = [selectinload(ToolCall.tool_call_children)]
         if prefetch_tool_call_search_docs:
             tool_call_loads.append(selectinload(ToolCall.search_docs))
@@ -890,6 +1174,1089 @@ def get_chat_message_page_ids(
     return page_ids, start > 0
 
 
+# The artifacts that a write may change: those whose chat is not deleted.
+_ARTIFACT_CHAT_NOT_DELETED = ChatArtifact.chat_session_id.in_(
+    select(ChatSession.id).where(ChatSession.deleted.is_(False))
+)
+# An artifact's updated_at after a change: a change that waited on the row
+# lock can have started before the one it waited for, so it never moves the
+# time back.
+_ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
+_INDEX_PENDING = {"index_status": ChatArtifactIndexStatus.PENDING, "index_attempts": 0}
+
+
+def _delete_versionless_artifacts(
+    db_session: Session, *where: ColumnElement[bool]
+) -> list[UUID]:
+    """Delete the artifacts matching `where` that have no version, and return
+    their ids. The lock waits for a concurrent publish of an artifact to
+    commit, and the delete's new snapshot then sees its version."""
+    db_session.execute(
+        select(ChatArtifact.id)
+        .where(*where)
+        .order_by(ChatArtifact.id)
+        .with_for_update()
+    )
+    return list(
+        db_session.scalars(
+            delete(ChatArtifact)
+            .where(
+                *where,
+                ~select(ChatArtifactVersion.artifact_id)
+                .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
+                .exists(),
+            )
+            .returning(ChatArtifact.id)
+        )
+    )
+
+
+def save_chat_artifact(
+    content: bytes,
+    *,
+    name: str,
+    mime_type: str,
+    title: str | None | KeptTitle,
+    thumbnail: bytes | None,
+    preview_pdf: IO[bytes] | None,
+    target: ArtifactTarget,
+    expected_version: int | None = None,
+    version_reason: str | None = None,
+    rename: bool = False,
+) -> PublishedFile:
+    """Save a file that the model published as the next version of the
+    artifact `target`: the root chat's artifact at a path, or an existing
+    artifact, whose path stays, and which `rename` gives the name `name`.
+    With `expected_version`, the save raises ArtifactVersionConflict, and
+    keeps nothing, unless that is the artifact's newest available version
+    (`_newest_available_version`) when the save holds the artifact's row
+    lock; the new version is still the highest number plus one.
+    An artifact that is gone, or whose chat is deleted, raises
+    ArtifactNotFound. KeptTitle.NEWEST takes the title of that newest
+    available version. `thumbnail` is a JPEG of the file's first page, and
+    `preview_pdf` the PDF of a PowerPoint or Word file, which its preview
+    serves. The file and its thumbnail get the artifact chat's access and
+    file list, and its hard delete, as does the preview, which is served only
+    through the file; a new artifact gets the chat's owner. An artifact row without a
+    version is a deleted one: a save at its path replaces it with a new
+    artifact and deletes its document from the search index after the
+    commit, and a save by its ID raises ArtifactNotFound. A thumbnail or a
+    preview that fails to save is left out. `name` is the file's name; the result has the
+    artifact's name, which a rename sets. The artifact becomes PENDING for
+    the search index; the caller sends its indexing task after this returns
+    (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks)."""
+    from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+
+    file_store = get_default_file_store()
+    file_id = str(uuid4())
+
+    def save_rendered(kind: str, save: Callable[[], str]) -> str | None:
+        try:
+            return save()
+        except Exception:
+            logger.warning(
+                "Could not save the %s of published file %s",
+                kind,
+                file_id,
+                exc_info=True,
+            )
+            return None
+
+    thumbnail_file_id = (
+        None
+        if thumbnail is None
+        else save_rendered(
+            "thumbnail",
+            lambda: file_store.save_file(
+                content=BytesIO(thumbnail),
+                display_name=f"{name} thumbnail",
+                file_origin=FileOrigin.CHAT_ARTIFACT_THUMBNAIL,
+                file_type="image/jpeg",
+            ),
+        )
+    )
+    preview_file_id = (
+        None
+        if preview_pdf is None
+        else save_rendered("preview", lambda: save_chat_file_preview(preview_pdf, name))
+    )
+    saved: list[tuple[UUID, UUID, str, str | None, int, str | None]] = []
+    stale_ids: list[UUID] = []
+
+    def add_version(db_session: Session) -> None:
+        # The upsert or update locks the artifact's row until the commit, so
+        # concurrent publishes of one artifact take turns, and the next
+        # statements read the versions they committed.
+        locked: Row[tuple[UUID, UUID, str, str | None]] | None
+        if isinstance(target, ArtifactAtPath):
+            # A row without a version is what a delete that stopped after its
+            # files leaves (delete_chat_artifact). The publish takes a new
+            # artifact ID, so no link of the deleted artifact opens the new
+            # file.
+            stale_ids.extend(
+                _delete_versionless_artifacts(
+                    db_session,
+                    ChatArtifact.chat_session_id == target.chat_session_id,
+                    ChatArtifact.path == target.path,
+                )
+            )
+            locked = db_session.execute(
+                postgresql.insert(ChatArtifact)
+                .values(
+                    chat_session_id=target.chat_session_id,
+                    user_id=select(ChatSession.user_id)
+                    .where(ChatSession.id == target.chat_session_id)
+                    .scalar_subquery(),
+                    path=target.path,
+                )
+                .on_conflict_do_update(
+                    index_elements=[ChatArtifact.chat_session_id, ChatArtifact.path],
+                    set_={"updated_at": _ARTIFACT_CHANGED_AT, **_INDEX_PENDING},
+                )
+                .returning(
+                    ChatArtifact.id,
+                    ChatArtifact.chat_session_id,
+                    ChatArtifact.path,
+                    ChatArtifact.name,
+                )
+            ).one()
+        else:
+            locked = db_session.execute(
+                update(ChatArtifact)
+                .where(
+                    ChatArtifact.id == target.artifact_id,
+                    _ARTIFACT_CHAT_NOT_DELETED,
+                    # A row without a version is a deleted artifact (as above).
+                    select(ChatArtifactVersion.artifact_id)
+                    .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
+                    .exists(),
+                )
+                .values(
+                    updated_at=_ARTIFACT_CHANGED_AT,
+                    **_INDEX_PENDING,
+                    **({"name": name} if rename else {}),
+                )
+                .returning(
+                    ChatArtifact.id,
+                    ChatArtifact.chat_session_id,
+                    ChatArtifact.path,
+                    ChatArtifact.name,
+                )
+            ).one_or_none()
+            if locked is None:
+                raise ArtifactNotFound(target.artifact_id)
+        newest = _newest_available_version()
+        if expected_version is not None:
+            current = db_session.scalar(
+                select(newest.c.version)
+                .select_from(ChatArtifact)
+                .join(newest, true())
+                .where(ChatArtifact.id == locked.id)
+            )
+            if current != expected_version:
+                raise ArtifactVersionConflict(current or 0)
+        version = db_session.execute(
+            postgresql.insert(ChatArtifactVersion)
+            .from_select(
+                [
+                    "artifact_id",
+                    "version",
+                    "file_id",
+                    "title",
+                    "thumbnail_file_id",
+                    "preview_file_id",
+                    "version_reason",
+                ],
+                select(
+                    literal(locked.id),
+                    func.coalesce(func.max(ChatArtifactVersion.version), 0) + 1,
+                    literal(file_id),
+                    select(newest.c.title)
+                    .select_from(ChatArtifact)
+                    .join(newest, true())
+                    .where(ChatArtifact.id == locked.id)
+                    .scalar_subquery()
+                    if title is KeptTitle.NEWEST
+                    else literal(title, Text()),
+                    literal(thumbnail_file_id, String()),
+                    literal(preview_file_id, String()),
+                    literal(version_reason, Text()),
+                ).where(ChatArtifactVersion.artifact_id == locked.id),
+            )
+            .returning(ChatArtifactVersion.version, ChatArtifactVersion.title)
+        ).one()
+        saved.append(
+            (
+                locked.id,
+                locked.chat_session_id,
+                locked.path,
+                locked.name,
+                version.version,
+                version.title,
+            )
+        )
+
+    try:
+        with get_session_with_current_tenant() as db_session:
+            # save_file commits the session once, after it writes the file
+            # record. The rows go in that transaction after the record, so
+            # the upload holds no lock.
+            event.listen(db_session, "before_commit", add_version, once=True)
+            file_store.save_file(
+                content=BytesIO(content),
+                display_name=name,
+                file_origin=FileOrigin.CHAT_ARTIFACT,
+                file_type=mime_type,
+                file_id=file_id,
+                db_session=db_session,
+            )
+        if not saved:
+            raise RuntimeError(
+                f"save_file did not commit the session for published file {file_id}"
+            )
+    except BaseException:
+        delete_files_best_effort(
+            [
+                rendered_file_id
+                for rendered_file_id in (thumbnail_file_id, preview_file_id)
+                if rendered_file_id is not None
+            ],
+            "unpublished thumbnail and preview",
+        )
+        raise
+    delete_chat_artifacts_from_index(stale_ids)
+    [(saved_artifact_id, chat_id, saved_path, saved_name, version, saved_title)] = saved
+    return PublishedFile(
+        file_id=file_id,
+        artifact_id=saved_artifact_id,
+        version=version,
+        chat_id=chat_id,
+        name=saved_name or name,
+        title=saved_title,
+        path=saved_path,
+        size=len(content),
+        mime_type=mime_type,
+        thumbnail_file_id=thumbnail_file_id,
+    )
+
+
+def append_copied_artifact_version(
+    source: ListedArtifact,
+    *,
+    artifact_id: UUID,
+    name: str,
+    rename: bool,
+    title: str | None | KeptTitle,
+    expected_version: int | None,
+    version_reason: str | None,
+) -> PublishedFile:
+    """Copy the published file `source`, and its thumbnail and preview when
+    it has them, into new file records, saved as the next version of the
+    artifact `artifact_id` (save_chat_artifact, with its version check and
+    its clean-up when the save fails). The file store has no copy, so the
+    copy holds the file and its thumbnail in memory, as a publish does, and
+    reads the preview through a temporary file. A thumbnail or a preview
+    that fails to read is left out. The caller checks the user's access to
+    the file."""
+    file_store = get_default_file_store()
+    with get_session_with_current_tenant() as db_session:
+        rendered_file_ids = db_session.execute(
+            select(
+                ChatArtifactVersion.thumbnail_file_id,
+                ChatArtifactVersion.preview_file_id,
+            ).where(ChatArtifactVersion.file_id == source.file_id)
+        ).one_or_none()
+
+    def read_rendered(rendered_file_id: str | None) -> IO[bytes] | None:
+        if rendered_file_id is None:
+            return None
+        try:
+            return file_store.read_file(rendered_file_id, mode="b", use_tempfile=True)
+        except Exception:
+            logger.warning(
+                "Could not read the file %s rendered from published file %s",
+                rendered_file_id,
+                source.file_id,
+                exc_info=True,
+            )
+            return None
+
+    thumbnail_file_id, preview_file_id = rendered_file_ids or (None, None)
+    thumbnail = read_rendered(thumbnail_file_id)
+    preview = read_rendered(preview_file_id)
+    try:
+        return save_chat_artifact(
+            file_store.read_file(source.file_id).read(),
+            name=name,
+            mime_type=source.mime_type,
+            title=title,
+            thumbnail=None if thumbnail is None else thumbnail.read(),
+            preview_pdf=preview,
+            target=ArtifactById(artifact_id=artifact_id),
+            expected_version=expected_version,
+            version_reason=version_reason,
+            rename=rename,
+        )
+    finally:
+        for rendered in (thumbnail, preview):
+            if rendered is not None:
+                rendered.close()
+
+
+def delete_unpublished_chat_artifacts(
+    published: Sequence[PublishedFile],
+) -> list[UUID]:
+    """Delete the files, thumbnails and previews of a publish that failed
+    (delete_chat_artifact_files), then the artifacts that they leave without a
+    version, so a failed publish sets no artifact's first publish or version
+    numbers. Returns the ids of the deleted artifacts, which the caller
+    deletes from the search index."""
+    try:
+        delete_chat_artifact_files([file.file_id for file in published])
+    except Exception:
+        # A kept file keeps its version, so its artifact stays below and a
+        # hard chat delete retries it.
+        logger.warning(
+            "Kept unpublished files whose delete failed: %s",
+            [file.file_id for file in published],
+        )
+    artifact_ids = sorted({file.artifact_id for file in published if file.artifact_id})
+    if not artifact_ids:
+        return []
+    with get_session_with_current_tenant() as db_session:
+        deleted = _delete_versionless_artifacts(
+            db_session, ChatArtifact.id.in_(artifact_ids)
+        )
+        # An artifact that keeps versions may have been indexed with a
+        # deleted one; the beat indexes it again.
+        db_session.execute(
+            update(ChatArtifact)
+            .where(ChatArtifact.id.in_(artifact_ids))
+            .values(**_INDEX_PENDING)
+        )
+        db_session.commit()
+    return sorted(deleted)
+
+
+def delete_chat_artifact(artifact_id: UUID) -> int:
+    """Hard-delete the artifact `artifact_id`: each version's thumbnail,
+    preview and file, oldest first (delete_chat_artifact_files, the cleanup of one
+    version; a file's delete removes its version row), then the artifact
+    row, and return the number of versions deleted (0 when the artifact is
+    gone). It holds the artifact's row lock throughout, so a concurrent
+    publish of the artifact waits, and then makes a new artifact at its
+    path: no link of the deleted artifact opens other content. Raises the
+    first failed file delete and stops there, so the newest version stays
+    with the artifact and a later publish never reuses a deleted version's
+    number. Cleanup of the whole artifact, which is not a version's, runs
+    after this removes the row. The caller checks the user's access."""
+    with get_session_with_current_tenant() as db_session:
+        if (
+            db_session.scalar(
+                select(ChatArtifact.id)
+                .where(ChatArtifact.id == artifact_id)
+                .with_for_update()
+            )
+            is None
+        ):
+            return 0
+        versions = db_session.scalars(
+            select(ChatArtifactVersion.file_id)
+            .where(ChatArtifactVersion.artifact_id == artifact_id)
+            .order_by(ChatArtifactVersion.version)
+        ).all()
+        for version_file_id in versions:
+            delete_chat_artifact_files([version_file_id])
+        db_session.execute(delete(ChatArtifact).where(ChatArtifact.id == artifact_id))
+        db_session.commit()
+    return len(versions)
+
+
+def save_chat_file_preview(pdf: IO[bytes], file_name: str) -> str:
+    """Save `pdf`, the preview PDF of the chat file named `file_name`, as a
+    new file record, and return its ID. The caller links it to the file's
+    row (save_chat_artifact, link_chat_file_preview)."""
+    return get_default_file_store().save_file(
+        content=pdf,
+        display_name=f"{file_name} preview",
+        file_origin=FileOrigin.CHAT_FILE_PREVIEW,
+        file_type=PDF_MIME_TYPE,
+    )
+
+
+def get_chat_file_preview_row(
+    db_session: Session, file_id: str
+) -> tuple[ChatArtifactVersion | UserFile, UUID] | None:
+    """The row whose preview PDF link serves the chat file `file_id` (its
+    preview row), and the ID of the user who owns the file: its artifact version and the
+    artifact's user, else the oldest of its user files that is not being
+    deleted (several user files can share one file) and that file's user.
+    None when no row owns the file, or the row has no user."""
+    version = db_session.execute(
+        select(ChatArtifactVersion, ChatArtifact.user_id)
+        .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+        .where(ChatArtifactVersion.file_id == file_id)
+    ).first()
+    if version is not None:
+        return version[0], version[1]
+    user_file = db_session.scalars(
+        select(UserFile)
+        .where(
+            UserFile.file_id == file_id,
+            UserFile.status != UserFileStatus.DELETING,
+        )
+        .order_by(UserFile.id)
+        .limit(1)
+    ).first()
+    if user_file is None or user_file.user_id is None:
+        return None
+    return user_file, user_file.user_id
+
+
+def link_chat_file_preview(
+    db_session: Session,
+    preview_row: ChatArtifactVersion | UserFile,
+    preview_file_id: str,
+) -> bool:
+    """Link the preview PDF `preview_file_id` to the row `preview_row`
+    (get_chat_file_preview_row), unless the row has one. False when it has
+    one, or it is gone, or the user file is being deleted: the user file's
+    delete reads the link before it deletes the files, and a version's
+    delete holds its row lock (lock_chat_artifact_version_files), for which
+    this waits. Commits."""
+    if isinstance(preview_row, ChatArtifactVersion):
+        statement = (
+            update(ChatArtifactVersion)
+            .where(
+                ChatArtifactVersion.artifact_id == preview_row.artifact_id,
+                ChatArtifactVersion.version == preview_row.version,
+                ChatArtifactVersion.preview_file_id.is_(None),
+            )
+            .values(preview_file_id=preview_file_id)
+            .returning(ChatArtifactVersion.file_id)
+        )
+    else:
+        statement = (
+            update(UserFile)
+            .where(
+                UserFile.id == preview_row.id,
+                UserFile.preview_file_id.is_(None),
+                UserFile.status != UserFileStatus.DELETING,
+            )
+            .values(preview_file_id=preview_file_id)
+            .returning(UserFile.file_id)
+        )
+    linked = db_session.execute(statement).first() is not None
+    db_session.commit()
+    return linked
+
+
+def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> None:
+    """Give the artifact `artifact_id` the name `name`, which every read of
+    its name uses (_newest_available_version), and bump its updated_at as a
+    publish does, which makes it PENDING for the search index. Its file
+    records keep their names. An artifact that is gone, or whose chat is
+    deleted, raises ArtifactNotFound. The caller checks the user's access
+    and the name, commits, and sends its indexing task.
+
+    A version title that is the artifact's old effective name only repeats
+    the file name, so the rename clears it and the label shows the new
+    name. It locks the artifact before its versions, as a delete does."""
+    old = db_session.execute(
+        select(ChatArtifact.name)
+        .where(ChatArtifact.id == artifact_id, _ARTIFACT_CHAT_NOT_DELETED)
+        .with_for_update()
+    ).one_or_none()
+    if old is None:
+        raise ArtifactNotFound(artifact_id)
+    db_session.execute(
+        update(ChatArtifactVersion)
+        .where(
+            ChatArtifactVersion.artifact_id == artifact_id,
+            ChatArtifactVersion.title
+            == (
+                old.name
+                if old.name is not None
+                else select(FileRecord.display_name)
+                .where(FileRecord.file_id == ChatArtifactVersion.file_id)
+                .scalar_subquery()
+            ),
+        )
+        .values(title=None)
+        .execution_options(synchronize_session=False)
+    )
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == artifact_id)
+        .values(name=name, updated_at=_ARTIFACT_CHANGED_AT, **_INDEX_PENDING)
+    )
+
+
+def _newest_available_version(
+    version: int | None = None, *, file_id: str | None = None, alias: str = "newest"
+) -> LateralFromClause:
+    """The newest version of the ChatArtifact row in the enclosing query
+    whose object is not missing and whose record is a published file, or
+    the version `version` or `file_id` when it is one, with its file record,
+    as a LATERAL subquery named `alias` (one row, or none). Its `name` is
+    the artifact's effective name, which every read of an artifact's name
+    uses: the name that a rename gave the artifact, else the version's file
+    name."""
+    return (
+        select(
+            ChatArtifactVersion.version,
+            ChatArtifactVersion.file_id,
+            ChatArtifactVersion.title,
+            ChatArtifactVersion.thumbnail_file_id,
+            func.coalesce(
+                ChatArtifact.name, FileRecord.display_name, ChatArtifactVersion.file_id
+            ).label("name"),
+            FileRecord.file_type,
+            FileRecord.file_size,
+        )
+        .join(FileRecord, FileRecord.file_id == ChatArtifactVersion.file_id)
+        .where(
+            ChatArtifactVersion.artifact_id == ChatArtifact.id,
+            FileRecord.file_origin == FileOrigin.CHAT_ARTIFACT,
+            FileRecord.file_size.is_distinct_from(FILE_SIZE_MISSING_SENTINEL),
+            true() if version is None else ChatArtifactVersion.version == version,
+            true() if file_id is None else ChatArtifactVersion.file_id == file_id,
+        )
+        .order_by(ChatArtifactVersion.version.desc())
+        .limit(1)
+        .lateral(alias)
+    )
+
+
+def get_chat_published_files(
+    chat_session_id: UUID, db_session: Session
+) -> list[PublishedFileView]:
+    """The artifacts that a chat owns, its subagents' artifacts included: the
+    latest version of each, by the artifact's first publish. The list follows
+    the owning chat, so it holds the versions that other chats add to these
+    artifacts and leaves out the versions that this chat adds to other chats'
+    artifacts. Versions whose object is missing are left out."""
+    newest = _newest_available_version()
+    rows = db_session.execute(
+        select(ChatArtifact.id, ChatArtifact.chat_session_id, ChatArtifact.path, newest)
+        .join(newest, true())
+        .where(ChatArtifact.chat_session_id == chat_session_id)
+        .order_by(ChatArtifact.created_at, ChatArtifact.id)
+    ).all()
+    return [_published_file_view(row) for row in rows]
+
+
+def _published_file_view(row: Row) -> PublishedFileView:
+    return PublishedFileView(
+        file_id=row.file_id,
+        artifact_id=row.id,
+        version=row.version,
+        chat_id=row.chat_session_id,
+        name=row.name,
+        title=row.title,
+        path=row.path,
+        # A file without a recorded size shows as 0.
+        size=row.file_size or 0,
+        mime_type=row.file_type,
+        thumbnail_file_id=row.thumbnail_file_id,
+    )
+
+
+def get_chat_artifact_file(
+    db_session: Session, artifact_id: UUID, version: int | None
+) -> tuple[ChatSession, PublishedFileView] | None:
+    """The chat that owns the artifact `artifact_id`, and the artifact's
+    `version`, by default its newest available one, when the chat is not
+    deleted and the version's object is not missing; else None. The caller
+    checks that the user may open it."""
+    newest = _newest_available_version(version)
+    row = db_session.execute(
+        select(
+            ChatSession,
+            ChatArtifact.id,
+            ChatArtifact.chat_session_id,
+            ChatArtifact.path,
+            newest,
+        )
+        .join(ChatArtifact, ChatArtifact.chat_session_id == ChatSession.id)
+        .join(newest, true())
+        .where(ChatArtifact.id == artifact_id, ChatSession.deleted.is_(False))
+    ).one_or_none()
+    return None if row is None else (row.ChatSession, _published_file_view(row))
+
+
+def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
+    """The chats whose published files the artifact tools reach: the user's
+    own root chats that are not deleted. Never another user's chat, also not
+    a public one; the owner's exact match leaves out chats without one."""
+    return and_(
+        ChatSession.user_id == user_id,
+        ChatSession.deleted.is_(False),
+        ChatSession.spawned_by_message_id.is_(None),
+    )
+
+
+def _listed_artifact(row: Row) -> ListedArtifact:
+    return ListedArtifact(
+        library_file_id=row.id,
+        file_id=row.file_id,
+        version_number=row.version,
+        file_name=row.name,
+        title=row.title,
+        artifact_type=artifact_type(row.name),
+        mime_type=row.file_type,
+        # A file without a recorded size shows as 0.
+        file_size_bytes=row.file_size or 0,
+        created_at=row.created_at,
+        modified_at=row.updated_at,
+        chat_id=row.chat_session_id,
+        chat_title=row.description,
+        path=published_display_path(row.path),
+        url=artifact_url(row.id, row.version),
+    )
+
+
+def _user_published_files(
+    db_session: Session,
+    user_id: UUID,
+    *,
+    chat_session_id: UUID | None,
+    filters: LibraryListFilters,
+) -> tuple[Select, LateralFromClause] | None:
+    """The files that the model published in the user's listable chats
+    (`_listable_chat`), only `chat_session_id`'s when set, that pass
+    `filters`: one row for each artifact with its chat's title and its
+    newest available version, the lateral `newest`, whose name (the
+    artifact's effective name) the type filters use. None when
+    `chat_session_id` is not a listable chat of the user."""
+    listable = _listable_chat(user_id)
+    if (
+        chat_session_id is not None
+        and db_session.scalar(
+            select(ChatSession.id).where(ChatSession.id == chat_session_id, listable)
+        )
+        is None
+    ):
+        return None
+    newest = _newest_available_version()
+    # The text after the last dot of the name, as artifact_type reads it;
+    # NULL without one.
+    extension = func.lower(func.substring(newest.c.name, r"\.([^.]*)$"))
+    statement = (
+        select(
+            ChatArtifact.id,
+            ChatArtifact.path,
+            ChatArtifact.created_at,
+            ChatArtifact.updated_at,
+            ChatArtifact.chat_session_id,
+            ChatArtifact.index_status,
+            ChatSession.description,
+            newest,
+        )
+        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .join(newest, true())
+        .where(ChatArtifact.user_id == user_id, listable)
+    )
+    if chat_session_id is not None:
+        statement = statement.where(ChatArtifact.chat_session_id == chat_session_id)
+    if filters.created_after is not None:
+        statement = statement.where(ChatArtifact.created_at >= filters.created_after)
+    if filters.created_before is not None:
+        statement = statement.where(ChatArtifact.created_at < filters.created_before)
+    if filters.modified_after is not None:
+        statement = statement.where(ChatArtifact.updated_at >= filters.modified_after)
+    if filters.modified_before is not None:
+        statement = statement.where(ChatArtifact.updated_at < filters.modified_before)
+    if filters.include_file_types:
+        statement = statement.where(extension.in_(filters.include_file_types))
+    if filters.exclude_file_types:
+        statement = statement.where(
+            or_(extension.is_(None), extension.not_in(filters.exclude_file_types))
+        )
+    if filters.category == "other":
+        statement = statement.where(
+            or_(
+                extension.is_(None),
+                extension.not_in(
+                    [ext for exts in ARTIFACT_TYPE_EXTENSIONS.values() for ext in exts]
+                ),
+            )
+        )
+    elif filters.category is not None:
+        statement = statement.where(
+            extension.in_(ARTIFACT_TYPE_EXTENSIONS[filters.category])
+        )
+    return statement, newest
+
+
+def get_user_published_files(
+    db_session: Session,
+    user_id: UUID,
+    *,
+    chat_session_id: UUID | None,
+    filters: LibraryListFilters,
+    sort: ArtifactSort,
+    sort_order: SortOrder,
+    limit: int,
+    cursor: ArtifactCursor | None,
+) -> list[tuple[ListedArtifact, ArtifactCursor]] | None:
+    """Up to `limit` + 1 of the user's published files
+    (`_user_published_files`), as a page shows them (`shown_artifact`), each
+    with the cursor that starts after it, in `sort` order with the artifact
+    ID as the tie-break. `modified_at` reads
+    ix_chat_artifact_user_id_updated_at in order and stops at the limit; the
+    other sorts read and sort all of the user's matching artifacts. An
+    artifact that changes its sort key while the caller pages can move past
+    the cursor or behind it. `name` and `size` use the newest available
+    version. None when `chat_session_id` is not a listable chat of the
+    user."""
+    found = _user_published_files(
+        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+    )
+    if found is None:
+        return None
+    statement, newest = found
+    key = {
+        "created_at": ChatArtifact.created_at,
+        "modified_at": ChatArtifact.updated_at,
+        "name": newest.c.name,
+        "size": func.coalesce(newest.c.file_size, 0),
+    }[sort]
+    descending = sort_order == "desc"
+    statement = (
+        statement.add_columns(key.label("sort_key"))
+        .order_by(
+            *(
+                (key.desc(), ChatArtifact.id.desc())
+                if descending
+                else (key.asc(), ChatArtifact.id.asc())
+            )
+        )
+        .limit(limit + 1)
+    )
+    if cursor is not None:
+        position = tuple_(key, ChatArtifact.id)
+        after = tuple_(literal(cursor.key), literal(cursor.artifact_id))
+        statement = statement.where(
+            position < after if descending else position > after
+        )
+    return [
+        (
+            shown_artifact(_listed_artifact(row)),
+            ARTIFACT_CURSOR.validate_python(
+                {
+                    "sort": sort,
+                    "sort_order": sort_order,
+                    "key": row.sort_key,
+                    "artifact_id": row.id,
+                }
+            ),
+        )
+        for row in db_session.execute(statement)
+    ]
+
+
+def get_user_artifact_search_candidates(
+    db_session: Session,
+    user_id: UUID,
+    *,
+    chat_session_id: UUID | None,
+    filters: LibraryListFilters,
+    artifact_ids: Collection[UUID] | None,
+    term_sets: Sequence[Sequence[str]],
+    limit: int,
+) -> list[tuple[UUID, tuple[bool, ...]]] | None:
+    """Up to `limit` of the user's published files that a search reaches
+    (`_user_published_files`), only `artifact_ids` when set, latest change
+    (publish or rename) first from ix_chat_artifact_user_id_updated_at: the ID of each, and for
+    each of `term_sets` whether every term is in the file's name, its title
+    or its chat's title, in any case; an empty term set matches no file.
+    None when `chat_session_id` is not a listable chat of the user."""
+    found = _user_published_files(
+        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+    )
+    if found is None:
+        return None
+    statement, newest = found
+    statement = (
+        statement.with_only_columns(
+            ChatArtifact.id,
+            *(
+                (
+                    and_(
+                        *(
+                            or_(
+                                newest.c.name.icontains(term, autoescape=True),
+                                newest.c.title.icontains(term, autoescape=True),
+                                ChatSession.description.icontains(
+                                    term, autoescape=True
+                                ),
+                            )
+                            for term in terms
+                        )
+                    )
+                    if terms
+                    else false()
+                ).label(f"terms_{index}")
+                for index, terms in enumerate(term_sets)
+            ),
+        )
+        .order_by(ChatArtifact.updated_at.desc(), ChatArtifact.id.desc())
+        .limit(limit)
+    )
+    if artifact_ids is not None:
+        statement = statement.where(ChatArtifact.id.in_(artifact_ids))
+    return [
+        (row[0], tuple(bool(matched) for matched in row[1:]))
+        for row in db_session.execute(statement)
+    ]
+
+
+def get_user_published_files_by_id(
+    db_session: Session,
+    user_id: UUID,
+    artifact_ids: Collection[UUID],
+    *,
+    chat_session_id: UUID | None,
+    filters: LibraryListFilters,
+) -> dict[UUID, tuple[ListedArtifact, bool]]:
+    """The files of `artifact_ids` that are still among the user's
+    published files (`_user_published_files`), as a page shows them
+    (`shown_artifact`), each with whether its newest version is in the
+    search index (`ChatArtifactIndexStatus.INDEXED`)."""
+    found = _user_published_files(
+        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+    )
+    if found is None or not artifact_ids:
+        return {}
+    statement, _ = found
+    return {
+        row.id: (
+            shown_artifact(_listed_artifact(row)),
+            row.index_status == ChatArtifactIndexStatus.INDEXED,
+        )
+        for row in db_session.execute(
+            statement.where(ChatArtifact.id.in_(artifact_ids))
+        )
+    }
+
+
+def get_user_published_file(
+    db_session: Session,
+    user_id: UUID,
+    *,
+    file_id: str | None = None,
+    artifact_id: UUID | None = None,
+    version: int | None = None,
+) -> ListedArtifact | None:
+    """The published file `file_id`, any version of its artifact, or else
+    the artifact `artifact_id`'s `version`, by default its newest available
+    one, when it is in a listable chat of the user (`_listable_chat`) and its
+    object is not missing; else None. Any other file, such as a thumbnail or
+    an upload, is None. Its name, path and chat title are not cut
+    (shown_artifact cuts them for a result). It has
+    the artifact's latest_version_number, its newest available version."""
+    newest = _newest_available_version(
+        version, file_id=file_id if artifact_id is None else None
+    )
+    latest = _newest_available_version(alias="latest")
+    row = db_session.execute(
+        select(
+            ChatArtifact.id,
+            ChatArtifact.path,
+            ChatArtifact.created_at,
+            ChatArtifact.updated_at,
+            ChatArtifact.chat_session_id,
+            ChatSession.description,
+            newest,
+            latest.c.version.label("latest_version"),
+        )
+        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .join(newest, true())
+        .join(latest, true())
+        .where(
+            ChatArtifact.id
+            == (
+                select(ChatArtifactVersion.artifact_id)
+                .where(ChatArtifactVersion.file_id == file_id)
+                .scalar_subquery()
+                if artifact_id is None
+                else artifact_id
+            ),
+            ChatArtifact.user_id == user_id,
+            _listable_chat(user_id),
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    artifact = _listed_artifact(row)
+    artifact.latest_version_number = row.latest_version
+    return artifact
+
+
+def start_chat_artifact_indexing(
+    db_session: Session, artifact_id: UUID
+) -> ChatArtifactIndexInput | Literal["remove", "skip"]:
+    """The indexing task's pickup of the artifact, committed before the slow
+    work, as consume_user_file_processing_attempt counts a user file's:
+    - "skip": it is not PENDING, or this pickup is past
+      CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS and marked it FAILED.
+    - "remove": it is gone, or it has nothing to index: its chat is deleted
+      (a publish raced the delete; it becomes REMOVED), or no version is
+      available (the beat retries it until it is FAILED). The pickup stays
+      counted, and the caller deletes it from the index.
+    - Otherwise one pickup is counted, and the input to index comes back."""
+    # The update locks the row first, so the read below and the pickup see
+    # the same publish.
+    picked = db_session.execute(
+        update(ChatArtifact)
+        .where(
+            ChatArtifact.id == artifact_id,
+            ChatArtifact.index_status == ChatArtifactIndexStatus.PENDING,
+        )
+        .values(
+            index_attempts=ChatArtifact.index_attempts + 1,
+            index_status=case(
+                (
+                    ChatArtifact.index_attempts + 1 > CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS,
+                    ChatArtifactIndexStatus.FAILED,
+                ),
+                else_=ChatArtifact.index_status,
+            ),
+        )
+        .returning(
+            ChatArtifact.index_status,
+            ChatArtifact.index_attempts,
+            ChatArtifact.updated_at,
+        )
+    ).one_or_none()
+    if picked is None:
+        exists_now = db_session.scalar(
+            select(ChatArtifact.id).where(ChatArtifact.id == artifact_id)
+        )
+        db_session.rollback()
+        return "skip" if exists_now is not None else "remove"
+    if picked.index_status == ChatArtifactIndexStatus.FAILED:
+        db_session.commit()
+        return "skip"
+    newest = _newest_available_version()
+    row = db_session.execute(
+        select(
+            ChatArtifact.created_at,
+            ChatSession.deleted,
+            User.__table__.c.email,
+            newest,
+        )
+        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .join(User, ChatArtifact.user_id == User.id)
+        .outerjoin(newest, true())
+        .where(ChatArtifact.id == artifact_id)
+    ).one()
+    if row.deleted:
+        db_session.execute(
+            update(ChatArtifact)
+            .where(ChatArtifact.id == artifact_id)
+            .values(index_status=ChatArtifactIndexStatus.REMOVED)
+        )
+    db_session.commit()
+    if row.deleted or row.file_id is None:
+        return "remove"
+    return ChatArtifactIndexInput(
+        artifact_id=artifact_id,
+        updated_at=picked.updated_at,
+        index_attempts=picked.index_attempts,
+        created_at=row.created_at,
+        owner_email=row.email,
+        link=artifact_url(artifact_id, row.version),
+        file_id=row.file_id,
+        file_name=row.name,
+        file_size=row.file_size or 0,
+        title=row.title,
+    )
+
+
+def lock_chat_artifact_for_indexing_nowait(
+    db_session: Session, indexed: ChatArtifactIndexInput
+) -> bool:
+    """Lock the artifact's row while the indexing task writes its document,
+    so a delete of the artifact or its chat waits for the write. False when
+    the artifact is gone, its chat is deleted, or a publish or a newer pickup
+    changed it since this pickup (the newer one writes). Raises
+    OperationalError when another transaction holds the row."""
+    return (
+        db_session.execute(
+            select(ChatArtifact.id)
+            .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+            .where(
+                ChatArtifact.id == indexed.artifact_id,
+                ChatArtifact.updated_at == indexed.updated_at,
+                ChatArtifact.index_attempts == indexed.index_attempts,
+                ChatSession.deleted.is_(False),
+            )
+            .with_for_update(of=ChatArtifact, nowait=True)
+        ).first()
+        is not None
+    )
+
+
+def mark_chat_artifact_indexed__no_commit(
+    db_session: Session, indexed: ChatArtifactIndexInput
+) -> None:
+    """Mark the artifact INDEXED. The caller holds the row lock of
+    lock_chat_artifact_for_indexing_nowait, which found the row unchanged
+    since the pickup."""
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == indexed.artifact_id)
+        .values(index_status=ChatArtifactIndexStatus.INDEXED)
+    )
+
+
+def fetch_pending_chat_artifact_ids(db_session: Session, limit: int) -> list[UUID]:
+    """At most `limit` PENDING artifacts, from ix_chat_artifact_index_pending."""
+    return list(
+        db_session.scalars(
+            select(ChatArtifact.id)
+            .where(ChatArtifact.index_status == ChatArtifactIndexStatus.PENDING)
+            .order_by(ChatArtifact.id)
+            .limit(limit)
+        )
+    )
+
+
+def check_indexed_chat_artifacts_exist(db_session: Session) -> bool:
+    """Whether any published file has a search document, so internal search
+    has something to find without connectors or user files."""
+    return bool(
+        db_session.scalar(
+            select(
+                exists().where(
+                    ChatArtifact.index_status == ChatArtifactIndexStatus.INDEXED
+                )
+            )
+        )
+    )
+
+
+def flag_chat_artifacts_for_reindex__no_commit(db_session: Session) -> None:
+    """Make every artifact that is not REMOVED PENDING with no attempts, so
+    the indexing beat writes each into the index that an embedding model swap
+    made PRESENT. The reset attempts also stop a task that picked the
+    artifact up for the old index from writing it
+    (lock_chat_artifact_for_indexing_nowait)."""
+    db_session.execute(
+        update(ChatArtifact)
+        .where(
+            ChatArtifact.index_status != ChatArtifactIndexStatus.REMOVED,
+            or_(
+                ChatArtifact.index_status != ChatArtifactIndexStatus.PENDING,
+                ChatArtifact.index_attempts != 0,
+            ),
+        )
+        .values(**_INDEX_PENDING)
+    )
+
+
 def get_or_create_root_message(
     chat_session_id: UUID,
     db_session: Session,
@@ -951,10 +2318,12 @@ def reserve_chat_response_ids(
     chat_session_id: UUID,
     parent_message_id: int,
     model_display_names: list[str],
+    deep_research: bool = False,
 ) -> list[int]:
     """Reserve assistant responses and select the last response as the active branch.
 
     Pending sends without a target were submitted while this turn prepared.
+    ``deep_research`` marks the answers of a deep research turn.
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
@@ -965,7 +2334,6 @@ def reserve_chat_response_ids(
         .where(ChatSession.id == chat_session_id)
         .with_for_update(key_share=True)
     )
-    # A new turn resumes a queue that Stop paused.
     db_session.execute(
         update(ChatSession)
         .where(
@@ -984,6 +2352,8 @@ def reserve_chat_response_ids(
             token_count=15,
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
+            is_deep_research=deep_research,
+            is_multi_model_response=len(model_display_names) >= 2,
         )
         db_session.add(msg)
         reserved.append(msg)
@@ -991,7 +2361,6 @@ def reserve_chat_response_ids(
     # Flush to assign IDs without committing yet
     db_session.flush()
 
-    # Point parent's latest_child to the last reserved message
     parent = (
         db_session.query(ChatMessage)
         .filter(ChatMessage.id == parent_message_id)
@@ -1000,7 +2369,6 @@ def reserve_chat_response_ids(
     if parent:
         parent.latest_child_message_id = reserved[-1].id
 
-    # Sends that arrived while this turn prepared go to its selected response.
     db_session.execute(
         update(ChatInput)
         .where(
@@ -1028,22 +2396,29 @@ def set_response_model_names__no_commit(
         )
 
 
-# A selection is user input stored on the chat and loaded with it, so its size
-# is bounded before anything reads or stores it.
-MAX_TOOL_SELECTION_ITEMS = 1000
-MAX_TOOL_SELECTION_BYTES = 64 * 1024
+# Tool options are user input stored on the chat and loaded with it, so their
+# size is bounded before anything reads or stores them.
+MAX_TOOL_OPTIONS_ITEMS = 1000
+MAX_TOOL_OPTIONS_BYTES = 64 * 1024
 
 
-def set_chat_session_tool_selection__no_commit(
+def _raise_tool_options_too_large() -> NoReturn:
+    raise OnyxError(
+        OnyxErrorCode.PAYLOAD_TOO_LARGE,
+        "The tool options are too large to save",
+    )
+
+
+def set_chat_session_tool_options__no_commit(
     db_session: Session,
     chat_session_id: UUID,
-    tool_selection: ChatToolSelection,
+    tool_options: ToolOptions,
     user: User,
-) -> ChatToolSelection | None:
-    """Save the fields set on `tool_selection`; unset fields keep their saved values.
+) -> ToolOptions | None:
+    """Save the fields set on `tool_options`; unset fields keep their saved values.
 
-    A chat that keeps no content stores no selection, because search filters
-    carry user choices such as tag values. Returns the stored selection, or
+    A chat that keeps no content stores no options, because search filters
+    carry user choices such as tag values. Returns the stored options, or
     None when the chat stores none.
     """
     chat_session = db_session.get(ChatSession, chat_session_id)
@@ -1051,38 +2426,38 @@ def set_chat_session_tool_selection__no_commit(
         chat_session.incognito_record_mode
     ):
         return None
-    filters = tool_selection.internal_search_filters
+    filters = tool_options.internal_search_filters
     item_lists = [
-        tool_selection.allowed_tool_ids,
+        tool_options.allowed,
+        *(
+            entry.actions
+            for entry in tool_options.allowed or []
+            if isinstance(entry, IntegrationEntry)
+        ),
         filters.source_type if filters else None,
         filters.document_set if filters else None,
         filters.tags if filters else None,
     ]
-    if (
-        any(len(items) > MAX_TOOL_SELECTION_ITEMS for items in item_lists if items)
-        or len(tool_selection.model_dump_json().encode()) > MAX_TOOL_SELECTION_BYTES
-    ):
-        raise OnyxError(
-            OnyxErrorCode.PAYLOAD_TOO_LARGE,
-            "The tool selection is too large to save",
-        )
+    if any(len(items) > MAX_TOOL_OPTIONS_ITEMS for items in item_lists if items):
+        _raise_tool_options_too_large()
     require_document_set_access(
         db_session, filters.document_set if filters else None, user
     )
-    changes = tool_selection.model_dump(include=tool_selection.model_fields_set)
-    saved = chat_session.tool_selection
+    changes = tool_options.model_dump(include=tool_options.model_fields_set)
+    saved = chat_session.tool_options
     if (
         saved is not None
-        and ChatToolSelection.model_validate(saved.model_dump() | changes) == saved
+        and ToolOptions.model_validate(saved.model_dump() | changes) == saved
     ):
         return saved
     # Merge under the row lock, so a concurrent save keeps the fields it set.
     db_session.refresh(chat_session, with_for_update=True)
-    current = chat_session.tool_selection or ChatToolSelection()
-    chat_session.tool_selection = ChatToolSelection.model_validate(
-        current.model_dump() | changes
-    )
-    return chat_session.tool_selection
+    current = chat_session.tool_options or ToolOptions()
+    merged = ToolOptions.model_validate(current.model_dump() | changes)
+    if len(merged.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:
+        _raise_tool_options_too_large()
+    chat_session.tool_options = merged
+    return chat_session.tool_options
 
 
 def set_preferred_response(
@@ -1156,7 +2531,6 @@ def create_new_chat_message(
     reasoning_tokens: str | None = None,
 ) -> ChatMessage:
     if reserved_message_id is not None:
-        # Edit existing message
         existing_message = db_session.query(ChatMessage).get(reserved_message_id)
         if existing_message is None:
             raise ValueError(f"No message found with id {reserved_message_id}")
@@ -1173,7 +2547,6 @@ def create_new_chat_message(
         existing_message.reasoning_tokens = reasoning_tokens
         new_chat_message = existing_message
     else:
-        # Create new message
         new_chat_message = ChatMessage(
             chat_session_id=chat_session_id,
             parent_message_id=parent_message.id,
@@ -1189,7 +2562,6 @@ def create_new_chat_message(
         )
         db_session.add(new_chat_message)
 
-    # Flush the session to get an ID for the new chat message
     db_session.flush()
 
     parent_message.latest_child_message_id = new_chat_message.id
@@ -1197,6 +2569,52 @@ def create_new_chat_message(
         db_session.commit()
 
     return new_chat_message
+
+
+_UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
+
+def get_chat_session_user_files(
+    chat_session_id: UUID, db_session: Session
+) -> list[UserFile]:
+    """The user files that the chat's user messages attached, on every
+    branch, in the order of their first message. Only file descriptors whose
+    `user_file_id` is the UUID of an existing user file count."""
+    descriptor = (
+        func.jsonb_array_elements(
+            case(
+                (func.jsonb_typeof(ChatMessage.files) == "array", ChatMessage.files),
+                else_=cast(literal("[]"), postgresql.JSONB),
+            )
+        )
+        .table_valued("value")
+        .lateral("descriptor")
+    )
+    raw_id = descriptor.c.value.op("->>", return_type=String)("user_file_id")
+    user_file_id = case(
+        (raw_id.op("~*")(_UUID_PATTERN), cast(raw_id, postgresql.UUID(as_uuid=True)))
+    )
+    first_messages = (
+        select(
+            user_file_id.label("user_file_id"),
+            func.min(ChatMessage.id).label("message_id"),
+        )
+        .select_from(ChatMessage)
+        .join(descriptor, true())
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.message_type == MessageType.USER,
+        )
+        .group_by(user_file_id)
+        .subquery()
+    )
+    return list(
+        db_session.scalars(
+            select(UserFile)
+            .join(first_messages, first_messages.c.user_file_id == UserFile.id)
+            .order_by(first_messages.c.message_id, UserFile.id)
+        )
+    )
 
 
 def set_as_latest_chat_message(
@@ -1261,6 +2679,7 @@ def create_db_search_doc(
             else None
         ),
         is_internet=server_search_doc.is_internet,
+        file_id=server_search_doc.file_id,
     )
 
     db_session.add(db_search_doc)
@@ -1316,6 +2735,7 @@ def translate_db_search_doc_to_saved_search_doc(
             db_search_doc.secondary_owners if not remove_doc_content else []
         ),
         is_internet=db_search_doc.is_internet,
+        file_id=db_search_doc.file_id,
     )
 
 
@@ -1332,17 +2752,20 @@ def get_chat_message_reasoning(chat_message: ChatMessage) -> str | None:
         if chat_message.response_status == RunStatus.COMPLETE and not item.is_answer:
             continue
         rendering = (
-            MessageRendering.model_validate(item.rendering)
+            read_message_rendering(item.rendering)
             if item.rendering is not None
             else MessageRendering()
         )
-        if rendering.mode != PresentationMode.ANSWER:
+        if rendering.mode not in (PresentationMode.ANSWER, PresentationMode.RESEARCH):
             continue
-        return message_thinking(
-            item.message,
-            rendering.think_tool,
-            text_as_thinking=rendering.text_as_thinking,
-        )
+        message = item.message
+        if rendering.mode == PresentationMode.RESEARCH:
+            return "".join(
+                block.text
+                for block in message.content
+                if isinstance(block, (TextContent, ThinkingContent))
+            )
+        return message.thinking
     return None
 
 
@@ -1350,17 +2773,14 @@ def translate_db_message_to_chat_message_detail(
     chat_message: ChatMessage,
     remove_doc_content: bool = False,
 ) -> ChatMessageDetail:
-    # Get current feedback if any
     current_feedback = None
     if chat_message.chat_message_feedbacks:
         latest_feedback = chat_message.chat_message_feedbacks[-1]
         if latest_feedback.is_positive is not None:
             current_feedback = "like" if latest_feedback.is_positive else "dislike"
 
-    # Convert citations from {citation_num: db_doc_id} to {citation_num: document_id}
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
-        # Build lookup map: db_doc_id -> document_id
         db_doc_id_to_document_id = {
             doc.id: doc.document_id for doc in chat_message.search_docs
         }
@@ -1387,14 +2807,19 @@ def translate_db_message_to_chat_message_detail(
         if chat_message.request_params is not None
         else None
     )
-    deadline_cancelled = (
+    stopped = (
         chat_message.response_status == RunStatus.CANCELLED
         and chat_message.response_failure is not None
-        and chat_message.response_failure.kind == RunFailureKind.DEADLINE
+        and chat_message.response_failure.kind
+        in (
+            RunFailureKind.DEADLINE,
+            RunFailureKind.STOPPED_BY_USER,
+            RunFailureKind.APPROVAL_EXPIRED,
+        )
     )
     error_info = (
         None
-        if deadline_cancelled
+        if stopped
         else chat_error(chat_message.response_failure)
         if chat_message.response_failure is not None
         else StreamingError(error=chat_message.error)
@@ -1428,6 +2853,7 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
+        is_multi_model_response=chat_message.is_multi_model_response,
     )
 
     return chat_msg_detail
@@ -1447,7 +2873,6 @@ def update_chat_session_updated_at_timestamp(
         .where(ChatSession.id == chat_session_id)
         .values(time_updated=func.now())
     )
-    # No commit - the caller is responsible for committing the transaction
 
 
 def create_search_doc_from_inference_section(
@@ -1508,9 +2933,7 @@ def create_search_doc_from_saved_search_doc(
         source_type=saved_search_doc.source_type,
         boost=saved_search_doc.boost,
         hidden=saved_search_doc.hidden,
-        # Map metadata -> doc_metadata (DB column name)
         doc_metadata=saved_search_doc.metadata,
-        # SavedSearchDoc.score exists and defaults to 0.0
         score=saved_search_doc.score or 0.0,
         match_highlights=saved_search_doc.match_highlights,
         updated_at=saved_search_doc.updated_at,
@@ -1576,18 +2999,11 @@ def update_db_session_with_messages(
     return chat_message
 
 
-# =============================================================================
-# CHAT HISTORY
-# Reads the linear message chain of a chat session.
-# =============================================================================
-
-
 def create_chat_history_chain(
     chat_session_id: UUID,
     db_session: Session,
     prefetch_top_two_level_tool_calls: bool = True,
     prefetch_message_details: bool = False,
-    # Optional id at which we finish processing
     stop_at_message_id: int | None = None,
 ) -> list[ChatMessage]:
     """Build the linear chain of messages without including the root message"""
@@ -1726,8 +3142,6 @@ def load_message_branch(
                 selectinload(ChatMessage.tool_calls),
             )
         ).all()
-    # History gives the model the skill messages of picked skills, which
-    # other reads of a chat leave unloaded.
     picking_ids = [message.id for message in history if message.mentions]
     if picking_ids:
         db_session.scalars(
@@ -1787,6 +3201,29 @@ def find_summary_for_branch(
         chat_history[0].chat_session_id,
         [message.id for message in reversed(chat_history)],
     )
+
+
+def latest_chat_response(
+    db_session: Session, chat_session_id: UUID, response_id: int
+) -> ChatMessage | None:
+    """The response while it ends the selected branch of a live session that
+    has no newer message other than summaries; None otherwise."""
+    _, branch = get_selected_branch(db_session, chat_session_id)
+    if not branch.message_ids or branch.message_ids[0] != response_id:
+        return None
+    newer = db_session.scalar(
+        select(ChatMessage.id)
+        .where(
+            ChatMessage.chat_session_id == chat_session_id,
+            ChatMessage.id > response_id,
+            ChatMessage.message_type != MessageType.SUMMARY,
+        )
+        .limit(1)
+    )
+    response = db_session.get(ChatMessage, response_id)
+    if newer is not None or response is None or response.chat_session.deleted:
+        return None
+    return response
 
 
 def get_selected_branch(
@@ -1959,6 +3396,32 @@ def agent_session_path(db_session: Session, agent: ChatSession) -> str:
     )
 
 
+def agent_subtree_ids(
+    db_session: Session, chat_session_id: UUID, agent_id: UUID
+) -> set[UUID]:
+    """The agent and the agents below it, or empty when the agent is not one
+    of the chat's agents below its root."""
+    ancestors = session_ancestors(db_session, [agent_id])
+    try:
+        chain = agent_ancestor_chain(agent_id, ancestors)
+    except ValueError:
+        return set()
+    if len(chain) < 2 or chain[-1].id != chat_session_id:
+        return set()
+    subtree = (
+        select(ChatSession.id)
+        .where(ChatSession.id == agent_id)
+        .cte("agent_subtree", recursive=True)
+    )
+    # UNION stops traversal if corrupt ancestry repeats a row.
+    subtree = subtree.union(
+        select(ChatSession.id)
+        .join(ChatMessage, ChatMessage.id == ChatSession.spawned_by_message_id)
+        .join(subtree, ChatMessage.chat_session_id == subtree.c.id)
+    )
+    return set(db_session.scalars(select(subtree.c.id)))
+
+
 def response_invocation(response: ChatMessage) -> ToolCall | None:
     """The tool call that started a child response; its question records it."""
     question = response.parent_message
@@ -2092,3 +3555,7 @@ def parent_session_id(db_session: Session, session: ChatSession) -> UUID | None:
     if parent_id is None:
         raise ValueError("Agent creation message is unavailable")
     return parent_id
+
+
+def add_chat_session__no_commit(db_session: Session, row: ChatSession) -> None:
+    db_session.add(row)

@@ -21,7 +21,6 @@ const costOverrides: CostOverride[] = [
     updated_at: null,
   },
   {
-    // The mocked Anthropic provider's "shared-model" configuration.
     model_configuration_id: 1,
     model_name: "shared-model",
     model_display_name: "Shared Model",
@@ -83,6 +82,14 @@ jest.mock("@/lib/languageModels/hooks", () => ({
         ],
       },
     ],
+    modelPaging: {
+      hasMore: false,
+      isLoading: false,
+      loadMore: async () => false,
+      search: async () => true,
+      searchHasMore: false,
+      loadMoreSearch: async () => {},
+    },
   }),
 }));
 

@@ -1,10 +1,6 @@
 import { type AuthTypeMetadata, SessionEndReason } from "@/lib/auth/types";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 
-// ---------------------------------------------------------------------------
-// Session rejection
-// ---------------------------------------------------------------------------
-
 function isSessionEndReason(errorCode: string): errorCode is SessionEndReason {
   return Object.values(SessionEndReason).some((reason) => reason === errorCode);
 }
@@ -26,10 +22,6 @@ export function isSessionEndedResponse(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Auth URL helpers
-// ---------------------------------------------------------------------------
-
 export function getAuthUrl(
   multiTenant: boolean,
   nextUrl: string | null
@@ -39,10 +31,6 @@ export function getAuthUrl(
 
   return multiTenant ? `/api/auth/oauth/authorize?${params}` : null;
 }
-
-// ---------------------------------------------------------------------------
-// Password predicate functions
-// ---------------------------------------------------------------------------
 
 export function passwordMeetsLengthRequirements(
   password: string,
@@ -68,8 +56,6 @@ export function passwordHasDigit(password: string): boolean {
 export function passwordHasSpecialChar(password: string): boolean {
   return /[!@#$%^&*()_+\-=[\]{}|;:,.<>?]/.test(password);
 }
-
-// ---------------------------------------------------------------------------
 
 /**
  * Validates a redirect URL to prevent Open Redirect vulnerabilities.
@@ -121,10 +107,6 @@ export function validateInternalRedirect(
   return trimmedUrl;
 }
 
-// ---------------------------------------------------------------------------
-// SSO auto-start
-// ---------------------------------------------------------------------------
-
 /** True when the login page should start SSO on load: single-tenant, password
  * login off, exactly one provider, and the `autoRedirectToSso` flag not off. */
 export function shouldAutoStartSso(
@@ -143,8 +125,6 @@ export function shouldAutoStartSso(
 // Stale SSO state restart
 // ---------------------------------------------------------------------------
 
-// Callback errors a fresh login clears: a saved or shared IdP link, a login
-// tab left open past the state's lifetime, or a second tab's flow.
 const STALE_SSO_STATE_ERRORS: ReadonlySet<string> = new Set([
   "ACCESS_TOKEN_DECODE_ERROR",
   "ACCESS_TOKEN_ALREADY_EXPIRED",

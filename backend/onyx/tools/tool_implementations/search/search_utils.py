@@ -12,10 +12,8 @@ from onyx.context.search.models import (
 from onyx.context.search.utils import inference_section_from_chunks
 from onyx.db.models import User
 from onyx.document_index.interfaces import DocumentIndex, DocumentSectionRequest
-from onyx.llm.decisions.client import DecisionClient
 from onyx.llm.interfaces import LLM
 from onyx.prompts.prompt_utils import clean_up_source
-from onyx.secondary_llm_flows.decision_rerank_expansion import decide_context_expansion
 from onyx.secondary_llm_flows.document_filter import classify_section_relevance
 from onyx.tools.tool_implementations.search.constants import (
     FULL_DOC_NUM_CHUNKS_AROUND,
@@ -35,6 +33,22 @@ def weighted_reciprocal_rank_fusion(
     id_extractor: Callable[[T], str],
     k: int = RRF_K_VALUE,
 ) -> list[T]:
+    """The items of `weighted_reciprocal_rank_fusion_with_scores`, without
+    their scores."""
+    return [
+        item
+        for item, _ in weighted_reciprocal_rank_fusion_with_scores(
+            ranked_results, weights, id_extractor, k
+        )
+    ]
+
+
+def weighted_reciprocal_rank_fusion_with_scores(
+    ranked_results: list[list[T]],
+    weights: list[float],
+    id_extractor: Callable[[T], str],
+    k: int = RRF_K_VALUE,
+) -> list[tuple[T, float]]:
     """
     Merge multiple ranked result lists using weighted Reciprocal Rank Fusion (RRF).
 
@@ -56,14 +70,15 @@ def weighted_reciprocal_rank_fusion(
            Typical values are 50-60. Lower values give more weight to top results.
 
     Returns:
-        List of items sorted by their weighted RRF score in descending order.
-        Each unique item appears only once, even if it was in multiple input lists.
+        List of items with their weighted RRF scores, sorted by score in
+        descending order. Each unique item appears only once, even if it was
+        in multiple input lists.
 
     Example:
         >>> results1 = [doc_a, doc_b, doc_c]  # Semantic search results
         >>> results2 = [doc_c, doc_a, doc_d]  # Keyword search results
         >>> weights = [1.2, 1.0]  # Semantic query weighted higher
-        >>> merged = weighted_reciprocal_rank_fusion(
+        >>> merged = weighted_reciprocal_rank_fusion_with_scores(
         ...     [results1, results2],
         ...     weights,
         ...     lambda doc: doc.document_id
@@ -75,35 +90,26 @@ def weighted_reciprocal_rank_fusion(
             f"Number of ranked results ({len(ranked_results)}) must match number of weights ({len(weights)})"
         )
 
-    # Track RRF scores for each unique item (identified by ID)
     rrf_scores: dict[str, float] = defaultdict(float)
     # Track the actual item object for each ID (use first occurrence)
     id_to_item: dict[str, T] = {}
     # Track which result list each item first appeared in (for tiebreaking)
     id_to_source_index: dict[str, int] = {}
-    # Track the position within the source list (for tiebreaking)
     id_to_source_rank: dict[str, int] = {}
 
-    # Compute weighted RRF scores
     for source_idx, (result_list, weight) in enumerate(
         zip(ranked_results, weights, strict=True)
     ):
         for rank, item in enumerate(result_list, start=1):
             item_id = id_extractor(item)
 
-            # Add weighted RRF score: weight / (k + rank)
             rrf_scores[item_id] += weight / (k + rank)
 
-            # Store the item object and source info (if not already stored)
             if item_id not in id_to_item:
                 id_to_item[item_id] = item
                 id_to_source_index[item_id] = source_idx
                 id_to_source_rank[item_id] = rank
 
-    # Sort items by:
-    # 1. RRF score (descending - higher is better)
-    # 2. Source index modulo (for round-robin across queries)
-    # 3. Rank within source (ascending - lower rank is better)
     sorted_ids = sorted(
         rrf_scores.keys(),
         key=lambda id: (
@@ -114,7 +120,7 @@ def weighted_reciprocal_rank_fusion(
             id_to_source_index[id],  # Tertiary: round-robin by cycling through sources
         ),
     )
-    return [id_to_item[item_id] for item_id in sorted_ids]
+    return [(id_to_item[item_id], rrf_scores[item_id]) for item_id in sorted_ids]
 
 
 def section_to_dict(section: InferenceSection, section_num: int) -> dict:
@@ -151,13 +157,10 @@ def _retrieve_adjacent_chunks(
     Returns:
         Tuple of (chunks_above, chunks_below)
     """
-    # Get the document_id and chunk range from the section
     document_id = section.center_chunk.document_id
 
-    # Chunks share their document's ACL, which the section's search already enforced.
     filters = IndexFilters(access_control_list=None)
 
-    # Find the min and max chunk_id in the section
     chunk_ids = [chunk.chunk_id for chunk in section.chunks]
     min_chunk_id = min(chunk_ids)
     max_chunk_id = max(chunk_ids)
@@ -165,7 +168,6 @@ def _retrieve_adjacent_chunks(
     chunks_above: list[InferenceChunk] = []
     chunks_below: list[InferenceChunk] = []
 
-    # Retrieve chunks above (if any)
     if num_chunks_above > 0 and min_chunk_id > 0:
         above_min = max(0, min_chunk_id - num_chunks_above)
         above_max = min_chunk_id - 1
@@ -187,7 +189,6 @@ def _retrieve_adjacent_chunks(
         except Exception as e:
             logger.warning("Failed to retrieve chunks above section: %s", e)
 
-    # Retrieve chunks below (if any)
     if num_chunks_below > 0:
         below_min = max_chunk_id + 1
         below_max = max_chunk_id + num_chunks_below
@@ -235,26 +236,21 @@ def merge_overlapping_sections(
     if not sections:
         return []
 
-    # Create a mapping from section to its original index for ordering
     section_to_original_index: dict[tuple[str, int], int] = {}
     for idx, section in enumerate(sections):
         section_id = (section.center_chunk.document_id, section.center_chunk.chunk_id)
         section_to_original_index[section_id] = idx
 
-    # Group sections by document_id
     doc_sections: dict[str, list[InferenceSection]] = defaultdict(list)
     for section in sections:
         doc_sections[section.center_chunk.document_id].append(section)
 
-    # Track which sections have been merged into a result section
     merged_sections: dict[tuple[str, int], InferenceSection] = {}
 
-    # Process each document's sections
     for doc_section_list in doc_sections.values():
         if not doc_section_list:
             continue
 
-        # Sort sections by their minimum chunk_id
         doc_section_list.sort(key=lambda s: min(c.chunk_id for c in s.chunks))
 
         # Track merged groups - start with first section
@@ -265,11 +261,9 @@ def merge_overlapping_sections(
             current_section = doc_section_list[i]
             current_section_chunks = set(current_section.chunks)
 
-            # Get chunk_id ranges
             merged_chunk_ids = {c.chunk_id for c in current_merged_chunks}
             current_chunk_ids = {c.chunk_id for c in current_section_chunks}
 
-            # Check if adjacent or overlapping
             min_merged = min(merged_chunk_ids)
             max_merged = max(merged_chunk_ids)
             min_current = min(current_chunk_ids)
@@ -281,7 +275,6 @@ def merge_overlapping_sections(
             is_overlapping = bool(merged_chunk_ids & current_chunk_ids)
 
             if is_adjacent or is_overlapping:
-                # Merge into current group
                 current_merged_chunks.update(current_section_chunks)
                 sections_in_current_group.append(current_section)
             else:
@@ -295,7 +288,6 @@ def merge_overlapping_sections(
                     ),
                 )
 
-                # Create merged section with all chunks
                 all_chunks = sorted(current_merged_chunks, key=lambda c: c.chunk_id)
                 merged_section = inference_section_from_chunks(
                     center_chunk=first_section.center_chunk,
@@ -303,7 +295,6 @@ def merge_overlapping_sections(
                 )
 
                 if merged_section:
-                    # Store the merged section for all sections in this group
                     for section in sections_in_current_group:
                         section_id = (
                             section.center_chunk.document_id,
@@ -311,11 +302,9 @@ def merge_overlapping_sections(
                         )
                         merged_sections[section_id] = merged_section
 
-                # Start new group
                 current_merged_chunks = current_section_chunks
                 sections_in_current_group = [current_section]
 
-        # Finalize the last group
         if sections_in_current_group:
             first_section = min(
                 sections_in_current_group,
@@ -347,7 +336,6 @@ def merge_overlapping_sections(
         section_id = (section.center_chunk.document_id, section.center_chunk.chunk_id)
         merged_section = merged_sections.get(section_id, section)
 
-        # Use merged section's center_chunk as identifier
         merged_section_id = (
             merged_section.center_chunk.document_id,
             merged_section.center_chunk.chunk_id,
@@ -394,8 +382,6 @@ def expand_section_with_context(
     user: User,
     expand_override: bool = False,
     enforce_llm_input_budget: bool = False,
-    decision_client: DecisionClient | None = None,
-    llm_fallback: bool = True,
 ) -> InferenceSection | None:
     """Use LLM to classify section relevance and return expanded section with appropriate context.
 
@@ -412,10 +398,6 @@ def expand_section_with_context(
         document_index: Document index for retrieving adjacent chunks
         user: The user the adjacent chunks are censored for
         expand_override: If True, skip LLM classification and use FULL_DOCUMENT expansion
-        decision_client: If set, the decision model classifies first; the LLM
-            classifies only when that call fails
-        llm_fallback: If False, a failed decision call raises instead of
-            falling back to the LLM
 
     Returns:
         Expanded InferenceSection with appropriate context, or None if NOT_RELEVANT
@@ -423,12 +405,10 @@ def expand_section_with_context(
     chunks_above_for_prompt: list[InferenceChunk] = []
     chunks_below_for_prompt: list[InferenceChunk] = []
 
-    # If expand_override is True, skip LLM classification and use FULL_DOCUMENT
     if expand_override:
         classification = ContextExpansionType.FULL_DOCUMENT
         # These are not used, but need to be defined to avoid type errors
     else:
-        # Retrieve 2 chunks above and below for the LLM classification prompt
         chunks_above_for_prompt, chunks_below_for_prompt = _retrieve_adjacent_chunks(
             section=section,
             document_index=document_index,
@@ -437,7 +417,6 @@ def expand_section_with_context(
             num_chunks_below=2,
         )
 
-        # Format the section content for the prompt
         section_above_text = (
             " ".join([c.content for c in chunks_above_for_prompt])
             if chunks_above_for_prompt
@@ -449,40 +428,17 @@ def expand_section_with_context(
             else None
         )
 
-        decided: ContextExpansionType | None = None
-        if decision_client is not None:
-            try:
-                decided = decide_context_expansion(
-                    document_title=section.center_chunk.semantic_identifier,
-                    section_text=section.combined_content,
-                    user_query=user_query,
-                    client=decision_client,
-                    section_above_text=section_above_text,
-                    section_below_text=section_below_text,
-                )
-            except Exception:
-                if not llm_fallback:
-                    raise
-                logger.warning(
-                    "Decision expansion failed, using the LLM", exc_info=True
-                )
-        classification = (
-            decided
-            if decided is not None
-            else classify_section_relevance(
-                document_title=section.center_chunk.semantic_identifier,
-                section_text=section.combined_content,
-                user_query=user_query,
-                llm=llm,
-                section_above_text=section_above_text,
-                section_below_text=section_below_text,
-                enforce_llm_input_budget=enforce_llm_input_budget,
-            )
+        classification = classify_section_relevance(
+            document_title=section.center_chunk.semantic_identifier,
+            section_text=section.combined_content,
+            user_query=user_query,
+            llm=llm,
+            section_above_text=section_above_text,
+            section_below_text=section_below_text,
+            enforce_llm_input_budget=enforce_llm_input_budget,
         )
 
-    # Now build the expanded section based on classification
     if classification == ContextExpansionType.NOT_RELEVANT:
-        # Filter out this section
         logger.debug(
             "LLM classified section as NOT_RELEVANT: %s",
             section.center_chunk.semantic_identifier,
@@ -490,7 +446,6 @@ def expand_section_with_context(
         return None
 
     elif classification == ContextExpansionType.MAIN_SECTION_ONLY:
-        # Return original section unchanged
         logger.debug(
             "LLM classified section as MAIN_SECTION_ONLY: %s",
             section.center_chunk.semantic_identifier,
@@ -498,7 +453,6 @@ def expand_section_with_context(
         return section
 
     elif classification == ContextExpansionType.INCLUDE_ADJACENT_SECTIONS:
-        # Use the 2 chunks we already retrieved for the prompt
         logger.debug(
             "LLM classified section as INCLUDE_ADJACENT_SECTIONS: %s",
             section.center_chunk.semantic_identifier,
@@ -508,7 +462,6 @@ def expand_section_with_context(
         if not all_chunks:
             return section
 
-        # Create new InferenceSection with expanded chunks
         expanded_section = inference_section_from_chunks(
             center_chunk=section.center_chunk,
             chunks=all_chunks,
@@ -517,7 +470,6 @@ def expand_section_with_context(
         return expanded_section or section
 
     elif classification == ContextExpansionType.FULL_DOCUMENT:
-        # Fetch 5 chunks above and below (optimal single retrieval)
         if expand_override:
             logger.debug(
                 "Section marked for FULL_DOCUMENT expansion (override): %s",
@@ -537,7 +489,6 @@ def expand_section_with_context(
         )
 
     else:
-        # Unknown classification - default to returning original section
         logger.warning(
             "Unknown context classification %s, returning original section",
             classification,

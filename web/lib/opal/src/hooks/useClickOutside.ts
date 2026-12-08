@@ -81,10 +81,8 @@ export function useClickOutside<T extends HTMLElement>(
     const handleClickOutside = (event: Event) => {
       const target = event.target as Node;
 
-      // Normalize to array for consistent handling
       const refs = Array.isArray(ref) ? ref : [ref];
 
-      // Check if click is outside all provided refs
       const isOutside = refs.every(
         (r) => !r?.current || !r.current.contains(target)
       );

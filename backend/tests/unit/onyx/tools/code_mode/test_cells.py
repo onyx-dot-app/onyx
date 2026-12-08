@@ -3,6 +3,7 @@
 import threading
 import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -27,13 +28,13 @@ from onyx.tools.tool_implementations.code_mode.cells import (
     CodeCells,
 )
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
-    DEFAULT_EXECUTE_YIELD_MS,
     CodeModeTool,
     WaitCodeTool,
 )
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeCallFinished,
+    CodeModeCallProgress,
     CodeModeCallStarted,
     CodeModeExecutionResult,
     CodeModeStdout,
@@ -42,6 +43,11 @@ from onyx.tools.tool_implementations.code_mode.models import (
     SandboxResult,
 )
 from onyx.tools.tool_implementations.code_mode.sandbox import BUSY_MESSAGE
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    DEFAULT_EXECUTE_YIELD_MS,
+    OPENAI_CODE_MODE,
+)
+from onyx.tools.tool_implementations.sandbox.models import CommandApprovalRequest
 from onyx.utils.threadpool_concurrency import start_thread_future
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.unit.onyx.tools.code_mode.fakes import (
@@ -60,8 +66,7 @@ class Response:
     def __init__(
         self, history: Sequence[Message] = (), limits: SandboxLimits = LIMITS
     ) -> None:
-        self.cells = CodeCells()
-        # `gate(value=...)` returns once the test opens the gate.
+        self.cells = CodeCells(OPENAI_CODE_MODE)
         self.gate = threading.Event()
 
         def gate(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -193,8 +198,8 @@ def test_yield_returns_output_so_far_and_wait_returns_only_new_output() -> None:
     assert not first.is_error
     assert first.content.startswith("Execution running in cell 1 after 1.")
     assert first.content.endswith(
-        "Cell 1 continues. Call wait_code(cell_id=1) for more output, or "
-        "wait_code(cell_id=1, terminate=true) to stop it."
+        "Cell 1 continues. Call wait(cell_id=1) for more output, or "
+        "wait(cell_id=1, terminate=true) to stop it."
     )
 
     response.gate.set()
@@ -215,7 +220,6 @@ def test_yield_control_ends_the_observation_at_once() -> None:
     result = response.run(
         "print('a')\nyield_control()\nawait tools.gate(value='x')\nprint('b')\n"
     )
-    # Far less than the default yield time.
     assert time.monotonic() - started < DEFAULT_EXECUTE_YIELD_MS / 2000
     assert (_details(result).status, _details(result).stdout) == ("running", "a\n")
     response.gate.set()
@@ -247,7 +251,6 @@ def test_events_between_observations_go_to_the_next_one() -> None:
         for event in events
         if isinstance(event, (CodeModeCallStarted, CodeModeCallFinished))
     ]
-    # The carried call is announced again, then the buffered events follow.
     assert kinds == [
         ("CodeModeCallStarted", 0),
         ("CodeModeCallFinished", 0),
@@ -255,6 +258,40 @@ def test_events_between_observations_go_to_the_next_one() -> None:
         ("CodeModeCallFinished", 1),
     ]
     assert "".join(e.text for e in events if isinstance(e, CodeModeStdout)) == "x\n"
+
+
+def test_an_approval_card_between_observations_is_kept_past_the_progress_cap() -> None:
+    """A command approval card shows once, so a full progress buffer between
+    observations does not drop it."""
+    card = CommandApprovalRequest(
+        approval_id="a1",
+        app_name="Tracker",
+        action_type="issues.create",
+        display_name="Create an issue",
+        arguments={},
+        can_approve_for_command=True,
+        expires_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+
+    def noisy(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
+        for _ in range(cells_module.MAX_BUFFERED_PROGRESS_EVENTS):
+            invocation.update(ToolProgress(details=CodeModeStdout(text="x")))
+        invocation.update(ToolProgress(details=card))
+        return ToolResult(content='"done"')
+
+    response = Response()
+    response.execute = CodeModeTool(
+        [FakeTool("noisy", noisy)], cells=response.cells, limits=LIMITS
+    )
+    response.wait_tool = WaitCodeTool(response.cells, response.execute.program)
+    response.run("yield_control()\nawait tools.noisy(value='x')\n")
+    until(lambda: response.ended(1))
+    response.wait(1)
+
+    assert any(
+        isinstance(event, CodeModeCallProgress) and event.details == card
+        for event in response.last_events()
+    )
 
 
 def test_terminate_stops_the_cell() -> None:
@@ -271,7 +308,6 @@ def test_terminate_stops_the_cell() -> None:
     assert details.status == "terminated"
     assert not result.is_error
     assert result.content.startswith("Execution terminated in cell 1 after ")
-    # A stopped program does not commit.
     assert details.commit is None
     assert result.content.endswith(
         "Store writes discarded because the program was stopped before it ended: a."
@@ -309,7 +345,7 @@ def test_one_active_wait_per_cell() -> None:
     until(lambda: response.cell(1)._observer is not None)
     busy = response.wait(1)
     assert busy.is_error
-    assert busy.content == "Cell 1 already has an active wait_code call."
+    assert busy.content == "Cell 1 already has an active wait call."
     assert _details(waiting.result(10)).status == "running"
     assert _details(response.wait(1, terminate=True)).status == "terminated"
 
@@ -375,6 +411,23 @@ def test_running_cell_limit_is_process_wide(monkeypatch: pytest.MonkeyPatch) -> 
     assert _details(Response().run("1\n")).status == "completed"
 
 
+def test_a_continuing_program_takes_the_next_slot_before_new_cells() -> None:
+    running = cells_module._RunningCells(1)
+    assert running.acquire("tenant")
+    cancellation = CancellationSignal()
+    continued = start_thread_future(
+        lambda: running.acquire("tenant", wait=cancellation), name="continued"
+    )
+    until(lambda: running._waiting == 1)
+    assert not running.acquire("tenant")
+
+    running.release("tenant", 0.0)
+    assert not running.acquire("tenant")
+    assert continued.result(timeout=10)
+    running.release("tenant", 0.0)
+    assert running.acquire("tenant")
+
+
 def test_a_cell_whose_driver_cannot_start_ends_and_frees_its_slot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -392,8 +445,28 @@ def test_a_cell_whose_driver_cannot_start_ends_and_frees_its_slot(
     started = time.monotonic()
     assert response.finish() == {}
     assert time.monotonic() - started < 1
-    # The failed cell gave its slot back.
     assert _details(Response().run("1\n")).status == "completed"
+
+
+def test_a_cell_gives_its_slot_back_to_the_budget_it_took_it_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    taken = cells_module._RunningCells(1)
+    monkeypatch.setattr(cells_module, "_running_cells", taken)
+    response = Response()
+    running = response.run("await tools.gate(value='x')\n", yield_time_ms=100)
+    assert _details(running).status == "running"
+    replacement = cells_module._RunningCells(1)
+    monkeypatch.setattr(cells_module, "_running_cells", replacement)
+    assert replacement.acquire("tenant")
+    # The slots set the process-wide CELLS_RUNNING gauge; later tests expect 0.
+    try:
+        response.gate.set()
+        until(lambda: taken.acquire("tenant"))
+        taken.release("tenant", 0.0)
+        assert not replacement.acquire("tenant")
+    finally:
+        replacement.release("tenant", 0.0)
 
 
 def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_store() -> (
@@ -424,7 +497,7 @@ def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_stor
 def test_same_step_execute_and_wait_fold_to_the_live_store() -> None:
     response = Response()
     response.run("yield_control()\nawait tools.gate(value='x')\nstore('k', 'a')\n")
-    # One step calls execute_code and wait_code; both see the same history. The
+    # One step calls exec and wait; both see the same history. The
     # calls run one after the other so that A's commit lands before B's, but the
     # model's order saves B's result first.
     wait_invocation = response.invocation({"cell_id": 1, "yield_time_ms": 30_000})
@@ -533,7 +606,6 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
         "Cell 1 completed after this output, before the response ended.\n\n"
         "Output:\nafter\n\nStored: done."
     )
-    # The closing record commits for later turns.
     later = Response(
         history=[
             ToolResultMessage(
@@ -545,6 +617,25 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
         ]
     )
     assert _details(later.run("load('done')\n")).result == "True"
+
+
+def test_a_closing_record_keeps_the_observation_budget_and_its_full_output() -> None:
+    response = Response()
+    invocation = response.invocation(
+        {"code": "yield_control()\nprint('z' * 1_500)\n", "max_output_tokens": 75}
+    )
+    outcome = response.execute.run(invocation, ToolContext())
+    assert isinstance(outcome, ToolResult)
+    response.record(invocation, outcome)
+    until(lambda: response.ended(1))
+
+    amended = response.finish()["call_1"]
+
+    closing = _details(amended).closing
+    assert closing is not None and len(closing.stdout) < 400
+    assert "z" * 1_500 not in amended.content
+    assert isinstance(amended.full_value, str)
+    assert "z" * 1_500 in amended.full_value
 
 
 def test_a_failed_program_lists_the_calls_of_every_observation() -> None:
@@ -879,7 +970,6 @@ def test_a_cell_rejected_as_busy_leaves_the_dropped_writes_note_to_the_next(
 
     crashed = Response(history=response.recorded)
     with monkeypatch.context() as patched:
-        # Every running-cell slot is taken.
         patched.setattr(
             cells_module._running_cells, "acquire", lambda _tenant_id: False
         )
@@ -926,7 +1016,6 @@ def test_tenant_counters_follow_one_program_and_one_rejection(
         after - start for after, start in zip(samples(), before, strict=True)
     )
     assert (programs, rejections) == (1, 1)
-    # The cell held its slot from its start to its program's end.
     assert 0.3 <= cell_seconds < 10, cell_seconds
     assert 0 < worker_seconds <= cell_seconds
 
@@ -959,8 +1048,6 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     assert closing["call_1"].content.endswith("Cell 1 stopped when the run paused.")
     release.set()
     until(lambda: response.ended(1))
-    # A later cell of the response does not build on a commit that no saved
-    # record reports.
     assert _details(response.run("store('b', 2)\n")).commit is not None
     saved = [
         message.model_copy(

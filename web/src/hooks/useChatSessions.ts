@@ -16,6 +16,8 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { useAgents } from "@/lib/agents/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
+import { useUnseenRuns } from "@/lib/chat/runStatus";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 const PAGE_SIZE = 50;
 const MIN_LOADING_DURATION_MS = 500;
@@ -104,10 +106,6 @@ function usePendingSessions(): ChatSession[] {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Helper hooks
-// ---------------------------------------------------------------------------
-
 function useFindAgentForCurrentChatSession(
   currentChatSession: ChatSession | null
 ): MinimalAgent | null {
@@ -119,15 +117,9 @@ function useFindAgentForCurrentChatSession(
   // This could be an alreaady existing chat session.
   if (currentChatSession) {
     agentIdToFind = currentChatSession.persona_id;
-  }
-
-  // This could be a new chat-session. Therefore, `currentChatSession` is false, but there could still be some agent.
-  else if (appPosition.isNewSession()) {
+  } else if (appPosition.isNewSession()) {
     agentIdToFind = DEFAULT_AGENT_ID;
-  }
-
-  // Or this could be a new chat-session with an agent.
-  else {
+  } else {
     const agentId = appPosition.agent();
     if (agentId !== null) agentIdToFind = agentId;
   }
@@ -135,16 +127,11 @@ function useFindAgentForCurrentChatSession(
   return agents.find((agent) => agent.id === agentIdToFind) ?? null;
 }
 
-// ---------------------------------------------------------------------------
-// Main hook
-// ---------------------------------------------------------------------------
-
 export default function useChatSessions(): UseChatSessionsOutput {
   const getKey = (
     pageIndex: number,
     previousPageData: ChatSessionsResponse | null
   ): string | null => {
-    // No more pages
     if (previousPageData && !previousPageData.has_more) return null;
 
     // First page — no cursor
@@ -152,7 +139,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
       return `${SWR_KEYS.chatSessions}?page_size=${PAGE_SIZE}`;
     }
 
-    // Subsequent pages — cursor from the last session of the previous page
     const lastSession =
       previousPageData!.sessions[previousPageData!.sessions.length - 1];
     if (!lastSession) return null;
@@ -180,13 +166,11 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const activeProject = useActiveProject();
   const pendingSessions = usePendingSessions();
 
-  // Flatten all pages into a single session list
   const allFetchedSessions = useMemo(
     () => (data ? data.flatMap((page) => page.sessions) : []),
     [data]
   );
 
-  // hasMore: check the last loaded page
   const hasMore = useMemo(() => {
     if (!data || data.length === 0) return false;
     const lastPage = data[data.length - 1];
@@ -218,8 +202,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
     }
   }, [isLoadingMore, hasMore, setSize]);
 
-  // Clean up pending sessions that now appear in fetched data
-  // (they now have messages and the server returns them)
   useEffect(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
     pendingSessions.forEach((pending) => {
@@ -234,7 +216,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const chatSessions = useMemo(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
 
-    // Get pending sessions that are not yet in fetched data
     const remainingPending = pendingSessions.filter(
       (pending) => !fetchedIds.has(pending.id)
     );
@@ -265,8 +246,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const agentForCurrentChatSession =
     useFindAgentForCurrentChatSession(currentChatSession);
 
-  // Add a pending chat session that will persist across SWR revalidations.
-  // The session will be automatically removed once it appears in the server response.
   const addPendingChatSession = useCallback(
     ({ chatSessionId, personaId, projectId }: PendingChatSessionParams) => {
       // Don't add sessions that belong to a project
@@ -278,7 +257,7 @@ export default function useChatSessions(): UseChatSessionsOutput {
       const now = new Date().toISOString();
       pendingSessionsStore.add({
         id: chatSessionId,
-        name: "", // Empty name will display as "New Chat" via UNNAMED_CHAT constant
+        name: "",
         persona_id: personaId,
         time_created: now,
         time_updated: now,
@@ -295,7 +274,8 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const removeSession = useCallback(
     (sessionId: string) => {
       pendingSessionsStore.remove(sessionId);
-      // Optimistically remove from all loaded pages
+      useChatSessionStore.getState().suppressRunMarkers(sessionId);
+      useUnseenRuns.getState().markSeen(sessionId);
       mutate(
         (pages) =>
           pages?.map((page) => ({

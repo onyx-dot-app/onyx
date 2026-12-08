@@ -71,7 +71,6 @@ def test_bitbucket_checkpointed_load(
         assert "title" in doc.metadata
         assert "updated_on" in doc.metadata
 
-        # Basic section checks
         assert len(doc.sections) >= 1
         section = doc.sections[0]
         assert isinstance(section.link, str)

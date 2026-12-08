@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type PointerEvent, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   Button,
@@ -75,7 +68,7 @@ import {
   type DocumentTypeSlice,
   type TypeColorsByPair,
 } from "@/views/admin/connectors/ConnectorDetailPage/documentTypes";
-import { formatBytes } from "@/lib/utils";
+import { byteSizeFormat, useFormatBytes } from "@/hooks/useFormatBytes";
 
 // Statuses a pair keeps until its first index succeeds, a failed first run included.
 const FIRST_RUN_STATUSES = new Set<ConnectorCredentialPairStatus>([
@@ -202,28 +195,6 @@ function HintButton({ icon, label, onClick }: HintButtonProps) {
   );
 }
 
-interface SizeParts {
-  value: string;
-  unit: string;
-}
-
-/** A size as its number in the admin's locale and its unit: `formatBytes` picks the unit, the card sets the two in separate fonts. */
-function useSizeParts(): (bytes: number) => SizeParts {
-  const t = useTranslations("admin.connector.statusCard.types");
-  const format = useFormatter();
-  return (bytes) => {
-    const formatted = formatBytes(bytes, 1);
-    const space = formatted.lastIndexOf(" ");
-    const unit = formatted.slice(space + 1);
-    return {
-      value: format.number(parseFloat(formatted.slice(0, space)), {
-        maximumFractionDigits: 1,
-      }),
-      unit: unit === "Bytes" ? t("bytes") : unit,
-    };
-  };
-}
-
 interface SummaryLineProps {
   value: string | RichStr;
   unit: string | RichStr;
@@ -258,8 +229,19 @@ interface TypesSummaryProps {
 function TypesSummary({ typeCount, sizeBytes }: TypesSummaryProps) {
   const t = useTranslations("admin.connector.statusCard.types");
   const format = useFormatter();
-  const sizeParts = useSizeParts();
-  const size = sizeBytes === null ? null : sizeParts(sizeBytes);
+  const locale = useLocale();
+  let size: { value: string; unit: string } | null = null;
+  if (sizeBytes !== null) {
+    const { value, options } = byteSizeFormat(sizeBytes);
+    const parts = new Intl.NumberFormat(locale, options).formatToParts(value);
+    const join = (unit: boolean) =>
+      parts
+        .filter((part) => (part.type === "unit") === unit)
+        .map((part) => part.value)
+        .join("")
+        .trim();
+    size = { value: join(false), unit: join(true) };
+  }
   return (
     <Section alignItems="end" gap={0} width="fit" height="fit">
       <SummaryLine
@@ -377,11 +359,9 @@ interface TypesTableProps {
 function TypesTable({ slices, hover, onFold }: TypesTableProps) {
   const t = useTranslations("admin.connector.statusCard");
   const format = useFormatter();
-  const sizeParts = useSizeParts();
+  const formatBytes = useFormatBytes();
   function size(slice: DocumentTypeSlice): string {
-    if (slice.sizeBytes === null) return "";
-    const { value, unit } = sizeParts(slice.sizeBytes);
-    return t("types.sizeValue", { value, unit });
+    return slice.sizeBytes === null ? "" : formatBytes(slice.sizeBytes);
   }
   function column(
     header: string,
@@ -563,7 +543,7 @@ function IndexingCard({
   const [expanded, setExpanded] = useState(false);
   const [hoveredType, setHoveredType] = useState<string | null>(null);
   // Type colors stick per pair for the card's life, so a refresh that reorders the types never repaints them.
-  const typeColors = useRef<TypeColorsByPair>(new Map());
+  const [typeColors] = useState<TypeColorsByPair>(() => new Map());
   // A timed-out breakdown is unknown rather than empty, so it shows nothing, as a source without types does.
   const types =
     breakdown === undefined || breakdown.timed_out || typesLoadFailed
@@ -572,11 +552,7 @@ function IndexingCard({
   // Untyped documents would leave the breakdown short of the indexed count, so it neither unfolds nor sums a size.
   const fullyTyped = types.length > 0 && breakdown?.untyped_count === 0;
   const open = expanded && fullyTyped;
-  const slices = useMemo(
-    () =>
-      open ? documentTypeSlices(typeColors.current, ccPair.id, types) : [],
-    [open, ccPair.id, types]
-  );
+  const slices = open ? documentTypeSlices(typeColors, ccPair.id, types) : [];
   // A hovered type that left the slices (a refresh moved it into Other) fires no leave, so only a shown type mutes the rest.
   const hovered = slices.some((slice) => slice.key === hoveredType)
     ? hoveredType
@@ -601,13 +577,11 @@ function IndexingCard({
   const paused = ccPair.status === ConnectorCredentialPairStatus.PAUSED;
   const indexing =
     !paused && hold === null && latestAttempt?.status === "in_progress";
-  // A run that ends while its stages are open takes the popover with its trigger.
   if (stagesOpen && !indexing) setStagesOpen(false);
   const lastIndexed = t("statusCard.lastIndexed.value", {
     when: ago(ccPair.last_indexed, locale),
   });
   const deletionStartedAt = ccPair.latest_deletion_attempt?.started_at ?? null;
-  // Scheduled and Deleting read the last index time while the API has no queue place or deletion start.
   function detail(): string {
     if (status.labelKey === "deleting" && deletionStartedAt !== null) {
       return t("statusCard.deletionStarted.value", {
@@ -702,7 +676,6 @@ function IndexingCard({
                 }
                 detail={detail()}
               >
-                {/* A run in flight ends on its own. The other holds wait for the admin. */}
                 {hold !== null &&
                   hold.reason !== "checks_running" &&
                   onStartIndexing !== null && (
@@ -763,7 +736,6 @@ function IndexingCard({
               )
             }
             d={
-              // The panel button at the top, and the expand button 16 px under it at the line's foot.
               <Section
                 alignItems="end"
                 gap={4}
@@ -983,7 +955,6 @@ export default function StatusCard(props: StatusCardProps) {
     ccPair.in_repeated_error_state,
     latestAttempt?.status
   );
-  // The feed lists every kind the pair runs, whatever kind it was asked for.
   const pairKinds = docSync.data?.kinds ?? [];
   // Without the feed the card cannot tell whether the source syncs, so a failed load still shows it rather than dropping it unexplained.
   const syncLoadFailed =

@@ -32,7 +32,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       `actions-popover-test-${Date.now()}`
     );
 
-    // Create providers for web search and image generation (best-effort)
     try {
       webSearchProviderId = await apiClient.createWebSearchProvider(
         "exa",
@@ -122,7 +121,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       timeout: 10000,
     });
 
-    // Soft-check other tools (depend on provider setup success)
     const webVisible = await toolOption(page, TOOL_NAMES.webSearch)
       .isVisible()
       .catch(() => false);
@@ -201,8 +199,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await page.locator('button[aria-label="Back"]').click();
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible();
 
-    // The tool state and the source selection are separate axes: switching
-    // the tool off neither clears the sources nor parks them for later.
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
     await openSourceManagement(page);
     expect(await countEnabledSources(page)).toBe(enabledBefore);
@@ -213,8 +209,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     expect(await countEnabledSources(page)).toBe(enabledBefore);
   });
 
-  // Internal search: the connector from `beforeAll` guarantees it is offered.
-  // The other tools depend on best-effort provider setup.
   const CONFIGURED_TOOL = TOOL_NAMES.internalSearch;
 
   /** The slash button reads "Disable" while the tool is on, "Enable" once off. */

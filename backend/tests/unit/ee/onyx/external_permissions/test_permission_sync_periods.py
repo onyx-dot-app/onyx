@@ -36,7 +36,6 @@ def test_periods_follow_each_source_sync_config() -> None:
         external_group_sync_seconds(drive, _ACTIVE)
         == GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY
     )
-    # Slack has no group sync, and the web connector no permission sync at all.
     assert (
         doc_permission_sync_seconds(DocumentSource.SLACK, _ACTIVE, indexed=True)
         == SLACK_PERMISSION_DOC_SYNC_FREQUENCY

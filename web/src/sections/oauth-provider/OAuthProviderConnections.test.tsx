@@ -40,7 +40,11 @@ test("server rendering shows loading without fetching or formatting grant dates"
   const fetchMock = jest.spyOn(global, "fetch");
   const html: string = renderToString(
     <SWRConfig value={{ provider: () => new Map() }}>
-      <NextIntlClientProvider locale="en" messages={englishMessages}>
+      <NextIntlClientProvider
+        timeZone="UTC"
+        locale="en"
+        messages={englishMessages}
+      >
         <OAuthProviderConnections />
       </NextIntlClientProvider>
     </SWRConfig>

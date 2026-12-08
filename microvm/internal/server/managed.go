@@ -89,7 +89,6 @@ func guestErr(err error) error {
 	}
 }
 
-// guestReason is the ErrorInfo reason of a guest daemon status, or "".
 func guestReason(err error) string {
 	st, ok := status.FromError(err)
 	if !ok || err == nil {
@@ -192,7 +191,6 @@ func (s *Service) gcManaged() []string {
 	return removed
 }
 
-// bundleReader reads the data parts of a PutManagedImage stream.
 type bundleReader struct {
 	stream pb.HostAgent_PutManagedImageServer
 	buf    []byte

@@ -16,8 +16,6 @@ from pydantic import SecretStr
 
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.cache.interface import CacheBackend
-from onyx.configs.constants import FileOrigin
-from onyx.file_store.file_store import get_default_file_store
 from onyx.microvm import placement, registry
 from onyx.microvm.configs import SANDBOX_FC_IDLE_TIMEOUT_SECONDS
 from onyx.microvm.daemon_client import (
@@ -39,21 +37,20 @@ from onyx.microvm.registry import (
     is_node_draining,
     set_node_draining,
 )
-from onyx.server.features.build.sandbox import harness_factory
-from onyx.server.features.build.sandbox.firecracker import (
-    harness_sandbox,
+from onyx.server.features.sandbox import daemon_harness, harness_factory
+from onyx.server.features.sandbox.firecracker import (
     harness_state,
     session_saves,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.models import ExecSessionRecord
-from onyx.server.features.build.sandbox.firecracker.session_saves import (
+from onyx.server.features.sandbox.firecracker.models import ExecSessionRecord
+from onyx.server.features.sandbox.firecracker.session_saves import (
     BackgroundIdleStop,
     SessionArchiveStore,
 )
-from onyx.server.features.build.sandbox.harness_base import (
+from onyx.server.features.sandbox.harness_base import (
     ExecCapReachedError,
     ExecSessionEndedError,
     HarnessSandboxError,
@@ -170,7 +167,6 @@ def ref(
         harness_state.SESSION_INSTANCES_PREFIX,
         harness_state.LAST_ATTEMPT_PREFIX,
         harness_state.SAVED_SESSIONS_PREFIX,
-        harness_state.ARTIFACTS_PREFIX,
         harness_state.WANTED_PREFIX,
         harness_state.PURGED_SANDBOX_PREFIX,
     ):
@@ -235,6 +231,8 @@ def test_sleep_saves_the_session_and_the_next_use_restores_it(
     sandbox.write_file(ref, "node_modules/x/index.js", b"dependency")
     sandbox.write_file(ref, ".pytest_cache/v/cache", b"cache")
     sandbox.write_file(ref, "env-3.12/pyvenv.cfg", b"home = /usr/bin\n")
+    # Chat files are copied again after a restart.
+    sandbox.write_file(ref, "attachments/q3.csv", b"a,b\n")
     result = collect_exec_result(
         sandbox.exec_command(ref, "sleep 60", yield_time_ms=250)
     )
@@ -248,7 +246,6 @@ def test_sleep_saves_the_session_and_the_next_use_restores_it(
     assert get_sandbox_placement(tenant_cache, ref.sandbox_id) is None
     assert _session_files(node, ref) == {}
 
-    # Another pod uses the session again: a new VM, the files come back.
     other_pod = make_sandbox()
     assert other_pod.read_file(ref, "src/app.py", max_bytes=100) == b"print(1)\n"
     assert _session_files(node, ref) == {
@@ -258,7 +255,6 @@ def test_sleep_saves_the_session_and_the_next_use_restores_it(
     }
     assert node.agent.create_calls == 2
     assert store.downloads == 1
-    # Restored once per VM instance, on any pod.
     sandbox.read_file(ref, "out/report.md", max_bytes=100)
     collect_exec_result(sandbox.exec_command(ref, "echo hi"))
     assert store.downloads == 1
@@ -271,7 +267,6 @@ def test_a_save_keeps_the_top_level_files_that_an_older_daemon_restored(
     ref: HarnessSandboxRef,
 ) -> None:
     sandbox = make_sandbox()
-    # An older daemon restores the saved top-level files into .onyx-top-level.
     sandbox.write_file(ref, ".onyx-top-level/report.py", b"print(2)\n")
     sandbox.write_file(ref, "src/a.txt", b"one")
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
@@ -329,7 +324,6 @@ def test_a_busy_sandbox_is_not_saved_or_stopped(
     assert node.agent.captures == {} and node.agent.objects == {}
     assert node.agent.stop_calls == []
 
-    # Idle now: the save runs and the command's session ends with the VM.
     assert result.session_id is not None
     collect_exec_result(sandbox.write_stdin(ref, result.session_id, "\x03"))
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
@@ -350,7 +344,6 @@ def test_a_failed_save_keeps_the_vm_and_the_old_save(
     store.fail_next_presign = True
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.KEPT_NO_CHECKPOINT
     assert harness_state.get_session_save(tenant_cache, ref.session_id) == first
-    # The VM still runs with its files.
     assert get_sandbox_placement(tenant_cache, ref.sandbox_id) is not None
     assert sandbox.read_file(ref, "src/a.txt", max_bytes=10) == b"two"
 
@@ -457,14 +450,13 @@ def test_a_session_is_not_recorded_on_a_vm_that_stopped_during_its_setup(
 ) -> None:
     sandbox = make_sandbox()
     sandbox.ensure_running(ref)
-    real_restore = harness_sandbox.restore_session
+    real_restore = daemon_harness.restore_session
 
     def stopped_meanwhile(*args: object, **kwargs: object) -> None:  # noqa: ARG001
-        # An idle stop saved and stopped the VM during the restore.
         node.agent.vms[str(ref.sandbox_id)].state = hostagent_pb2.VM_STATE_EXITED
         registry.clear_sandbox_placement(tenant_cache, ref.sandbox_id)
 
-    monkeypatch.setattr(harness_sandbox, "restore_session", stopped_meanwhile)
+    monkeypatch.setattr(daemon_harness, "restore_session", stopped_meanwhile)
     with pytest.raises(HarnessSandboxError, match="stopped while this session"):
         sandbox.read_file(ref, "a.txt", max_bytes=10)
     assert (
@@ -472,8 +464,7 @@ def test_a_session_is_not_recorded_on_a_vm_that_stopped_during_its_setup(
         == []
     )
 
-    # The next call wakes a new VM and sets the session up there.
-    monkeypatch.setattr(harness_sandbox, "restore_session", real_restore)
+    monkeypatch.setattr(daemon_harness, "restore_session", real_restore)
     sandbox.write_file(ref, "a.txt", b"x")
     placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
     assert placement is not None
@@ -481,7 +472,6 @@ def test_a_session_is_not_recorded_on_a_vm_that_stopped_during_its_setup(
     assert harness_state.sessions_on_instance(
         tenant_cache, ref.sandbox_id, instance
     ) == [ref.session_id]
-    # The setup takes no command slot.
     assert node.agent.executions.get(str(ref.sandbox_id), {}) == {}
 
 
@@ -523,7 +513,6 @@ def test_a_session_without_a_directory_saves_nothing_and_keeps_its_save(
     saved = harness_state.get_session_save(tenant_cache, ref.session_id)
     assert saved is not None and saved.file_id is not None
 
-    # The next VM has no directory for the session: the save stays.
     with pytest.raises(SandboxFileNotFoundError):
         sandbox.read_file(ref, "missing.txt", max_bytes=10)
     monkeypatch.setattr(SandboxDaemonClient, "list_files", no_directory)
@@ -629,16 +618,14 @@ def test_a_wake_after_sleep_starts_past_the_stopped_attempt(
 ) -> None:
     sandbox = make_sandbox()
     sandbox.write_file(ref, "src/a.txt", b"x")
-    # The sandbox's VMs have reached attempt 3.
     harness_state.record_attempt(tenant_cache, ref.sandbox_id, 3)
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
 
-    # The agent will not create a stopped attempt again.
     assert sandbox.read_file(ref, "src/a.txt", max_bytes=10) == b"x"
     placement = get_sandbox_placement(tenant_cache, ref.sandbox_id)
     assert placement is not None and placement.attempt == 4
     result = collect_exec_result(sandbox.exec_command(ref, "echo ok"))
-    assert result.output == "ok\n"
+    assert (result.head, result.tail) == ("ok\n", "")
 
 
 def test_a_save_runs_in_the_sandbox_tenant(
@@ -654,7 +641,6 @@ def test_a_save_runs_in_the_sandbox_tenant(
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
     assert store.presign_tenants == [TENANT_ID]
-    # The restore signs in the sandbox tenant too.
     token = CURRENT_TENANT_ID_CONTEXTVAR.set("tenant_other")
     try:
         assert sandbox.read_file(ref, "src/a.txt", max_bytes=10) == b"x"
@@ -796,11 +782,6 @@ def _wait(running: dict[UUID, Future[None]], key: UUID) -> None:
         pending.result(timeout=30)
 
 
-def _has_artifact(file_id: str) -> bool:
-    return get_default_file_store().has_file(file_id, FileOrigin.OTHER, "text/plain")
-
-
-@pytest.mark.usefixtures("db_session", "initialize_file_store")
 def test_session_purge_deletes_its_save_and_directory_and_keeps_the_rest(
     tenant_cache: CacheBackend,
     make_sandbox: MakeSandbox,
@@ -811,43 +792,35 @@ def test_session_purge_deletes_its_save_and_directory_and_keeps_the_rest(
 ) -> None:
     sandbox = make_sandbox()
     sandbox.write_file(ref, "src/a.py", b"a")
-    sandbox.write_file(ref, "out/report.txt", b"report")
     sandbox.write_file(other_ref, "src/b.py", b"b")
-    artifact = sandbox.publish_artifact(ref, "out/report.txt")
-    try:
-        assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
-        saved = harness_state.get_session_save(tenant_cache, ref.session_id)
-        assert saved is not None and saved.file_id is not None
-        assert sorted(
-            harness_state.get_ids(
-                tenant_cache, harness_state.SAVED_SESSIONS_PREFIX, ref.sandbox_id
-            )
-        ) == sorted([str(ref.session_id), str(other_ref.session_id)])
-        # Restore both sessions on a new VM, then delete one.
-        sandbox.read_file(ref, "src/a.py", max_bytes=10)
-        sandbox.read_file(other_ref, "src/b.py", max_bytes=10)
-
-        sandbox.purge_session(
-            tenant_id=TENANT_ID, sandbox_id=ref.sandbox_id, session_id=ref.session_id
-        )
-
-        assert harness_state.get_session_save(tenant_cache, ref.session_id) is None
-        assert saved.file_id in store.deleted
-        assert saved.file_id not in node.agent.objects
-        assert _session_files(node, ref) == {}
-        assert _session_files(node, other_ref) == {"src/b.py": b"b"}
-        assert _has_artifact(artifact)
-        assert harness_state.get_session_save(tenant_cache, other_ref.session_id)
-        assert harness_state.get_ids(
+    assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
+    saved = harness_state.get_session_save(tenant_cache, ref.session_id)
+    assert saved is not None and saved.file_id is not None
+    assert sorted(
+        harness_state.get_ids(
             tenant_cache, harness_state.SAVED_SESSIONS_PREFIX, ref.sandbox_id
-        ) == [str(other_ref.session_id)]
+        )
+    ) == sorted([str(ref.session_id), str(other_ref.session_id)])
+    # Restore both sessions on a new VM, then delete one.
+    sandbox.read_file(ref, "src/a.py", max_bytes=10)
+    sandbox.read_file(other_ref, "src/b.py", max_bytes=10)
 
-    finally:
-        get_default_file_store().delete_file(artifact, error_on_missing=False)
+    sandbox.purge_session(
+        tenant_id=TENANT_ID, sandbox_id=ref.sandbox_id, session_id=ref.session_id
+    )
+
+    assert harness_state.get_session_save(tenant_cache, ref.session_id) is None
+    assert saved.file_id in store.deleted
+    assert saved.file_id not in node.agent.objects
+    assert _session_files(node, ref) == {}
+    assert _session_files(node, other_ref) == {"src/b.py": b"b"}
+    assert harness_state.get_session_save(tenant_cache, other_ref.session_id)
+    assert harness_state.get_ids(
+        tenant_cache, harness_state.SAVED_SESSIONS_PREFIX, ref.sandbox_id
+    ) == [str(other_ref.session_id)]
 
 
-@pytest.mark.usefixtures("db_session", "initialize_file_store")
-def test_sandbox_purge_stops_the_vm_and_deletes_every_save_and_artifact(
+def test_sandbox_purge_stops_the_vm_and_deletes_every_save(
     tenant_cache: CacheBackend,
     make_sandbox: MakeSandbox,
     node: RunningFakeAgent,
@@ -863,10 +836,7 @@ def test_sandbox_purge_stops_the_vm_and_deletes_every_save_and_artifact(
         harness_state.get_session_save(tenant_cache, r.session_id)
         for r in (ref, other_ref)
     ]
-    # A running VM again, with an artifact.
     sandbox.write_file(ref, "out/report.txt", b"report")
-    artifact = sandbox.publish_artifact(ref, "out/report.txt")
-    assert _has_artifact(artifact)
     placed = get_sandbox_placement(tenant_cache, ref.sandbox_id)
     assert placed is not None
 
@@ -881,10 +851,8 @@ def test_sandbox_purge_stops_the_vm_and_deletes_every_save_and_artifact(
         assert save is not None and save.file_id in store.deleted
     for r in (ref, other_ref):
         assert harness_state.get_session_save(tenant_cache, r.session_id) is None
-    assert not _has_artifact(artifact)
     for prefix in (
         harness_state.SAVED_SESSIONS_PREFIX,
-        harness_state.ARTIFACTS_PREFIX,
         *harness_state.SANDBOX_STATE_PREFIXES,
     ):
         assert tenant_cache.get(prefix + str(ref.sandbox_id)) is None
@@ -934,7 +902,6 @@ def test_a_call_cancels_a_stop_that_saves_and_runs_at_once(
         target=lambda: outcome.append(_sleep(sandbox, ref.sandbox_id))
     )
     stop.start()
-    # The stop holds the sandbox lock while its capture runs.
     assert node.agent.capture_started.wait(timeout=10)
     started = time.monotonic()
     assert sandbox.read_file(ref, "src/a.py", max_bytes=10) == b"a"
@@ -963,7 +930,6 @@ def test_turn_end_saves_the_session_once_per_interval(
     # The VM keeps running.
     assert node.agent.stop_calls == []
 
-    # Within the interval: no new save.
     sandbox.write_file(ref, "src/a.py", b"changed")
     sandbox.end_turn(ref)
     _wait(sandbox.turn_save.running, ref.session_id)
@@ -1000,7 +966,6 @@ def test_a_draining_node_saves_and_stops_a_vm_that_is_not_idle(
         ],
     )
 
-    # Active node, recent activity: the VM stays.
     reconcile_node_report(shared_cache, client_factory, report, now=int(time.time()))
     _wait(sandbox.idle_stop.running, ref.sandbox_id)
     assert node.agent.stop_calls == []
@@ -1019,7 +984,6 @@ def test_a_draining_node_saves_and_stops_a_vm_that_is_not_idle(
     finally:
         node.agent.drain_state = hostagent_pb2.DRAIN_STATE_ACTIVE
         set_node_draining(shared_cache, placed.node_id, False)
-    # The next use restores the session (on any node that is not draining).
     assert sandbox.read_file(ref, "src/a.py", max_bytes=10) == b"a"
 
 
@@ -1035,7 +999,6 @@ def test_purges_reach_records_and_saves_that_the_indexes_miss(
     sandbox.write_file(ref, "src/a.py", b"a")
     sandbox.write_file(other_ref, "src/b.py", b"b")
     assert _sleep(sandbox, ref.sandbox_id) is VmStopOutcome.STOPPED
-    # Exec records of a stopped VM instance, one per session.
     for exec_id, session in (("e1", ref.session_id), ("e2", other_ref.session_id)):
         harness_state.put_exec_session(
             tenant_cache,
@@ -1044,6 +1007,7 @@ def test_purges_reach_records_and_saves_that_the_indexes_miss(
                 exec_session_id=exec_id,
                 chat_session_id=str(session),
                 execution_id=f"x-{exec_id}",
+                command_id=uuid4(),
                 attempt=1,
                 generation=1,
                 last_used=time.time(),
@@ -1071,35 +1035,3 @@ def test_purges_reach_records_and_saves_that_the_indexes_miss(
     )
     assert other.file_id in store.deleted
     assert harness_state.get_session_save(tenant_cache, other_ref.session_id) is None
-
-
-@pytest.mark.usefixtures("db_session", "initialize_file_store", "node")
-def test_an_artifact_published_during_a_sandbox_purge_is_deleted(
-    tenant_cache: CacheBackend,
-    make_sandbox: MakeSandbox,
-    ref: HarnessSandboxRef,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    sandbox = make_sandbox()
-    sandbox.write_file(ref, "out/report.txt", b"report")
-    indexed: list[str] = []
-    real_add_id = harness_state.add_id
-
-    def add_id_then_purge(
-        cache: CacheBackend, prefix: str, sandbox_id: UUID, item: str
-    ) -> None:
-        real_add_id(cache, prefix, sandbox_id, item)
-        indexed.append(item)
-        # The purge read the artifact index before this publish ended.
-        harness_state.mark_purged(tenant_cache, sandbox_id=ref.sandbox_id)
-
-    monkeypatch.setattr(harness_sandbox, "add_id", add_id_then_purge)
-    with pytest.raises(HarnessSandboxError):
-        sandbox.publish_artifact(ref, "out/report.txt")
-    assert indexed and not _has_artifact(indexed[0])
-    assert (
-        harness_state.get_ids(
-            tenant_cache, harness_state.ARTIFACTS_PREFIX, ref.sandbox_id
-        )
-        == []
-    )

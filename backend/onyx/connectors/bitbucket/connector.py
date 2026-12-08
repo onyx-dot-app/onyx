@@ -199,7 +199,6 @@ class BitbucketConnector(
         new_checkpoint = copy.deepcopy(checkpoint)
 
         with self._client() as client:
-            # Materialize target repositories once
             if not new_checkpoint.repos_queue:
                 # Preserve explicit order; otherwise ensure deterministic ordering
                 repos_list = list(self._iter_target_repositories(client))
@@ -253,7 +252,6 @@ class BitbucketConnector(
                         exception=e,
                     )
 
-            # Advance to next repository (if any) and set has_more accordingly
             new_checkpoint.current_repo_index += 1
             new_checkpoint.next_url = None
             new_checkpoint.has_more = new_checkpoint.current_repo_index < len(repos)
@@ -295,7 +293,6 @@ class BitbucketConnector(
                     batch.append(
                         SlimDocument(
                             id=doc_id,
-                            # NOTE: doc_created_at population not yet verified against live data
                             doc_created_at=parse_bitbucket_datetime(
                                 pr.get("created_on")
                             ),
@@ -306,7 +303,6 @@ class BitbucketConnector(
                         batch = []
                         if callback:
                             if callback.should_stop():
-                                # Note: this is not actually used for permission sync yet, just pruning
                                 raise RuntimeError(
                                     "bitbucket_pr_sync: Stop signal detected"
                                 )
@@ -343,7 +339,6 @@ class BitbucketConnector(
                         f"Unexpected Bitbucket error (status={resp.status_code})."
                     )
         except Exception as e:
-            # Network or other unexpected errors
             if isinstance(
                 e,
                 (

@@ -1,0 +1,7 @@
+::highlight(onyx-chat-find) {
+  background-color: var(--highlight-match);
+}
+
+::highlight(onyx-chat-find-active) {
+  background-color: var(--highlight-active);
+}

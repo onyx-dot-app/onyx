@@ -29,7 +29,6 @@ ARG BASE_IMAGE_REGISTRY=docker.io
 ARG ARTIFACTS_TAG=6.18.62-127.179-fc1.17.0
 ARG ARTIFACTS_IMAGE=${BASE_IMAGE_REGISTRY}/onyxdotapp/craft-fc-artifacts:${ARTIFACTS_TAG}
 
-# A named build context "artifacts" (a local Dockerfile.artifacts build) replaces this stage.
 FROM ${ARTIFACTS_IMAGE} AS artifacts
 
 FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_REGISTRY}/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
@@ -42,7 +41,7 @@ ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/host-agent ./cmd/host-agent
 
-FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS xfsprogs
+FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS xfsprogs
 ARG DEBIAN_FRONTEND=noninteractive
 # /out gets mkfs.xfs, the libraries it links that the base image does not have,
 # and the dpkg records (status.d, as distroless images do) and copyright files
@@ -68,10 +67,8 @@ RUN set -eu; \
       cp "/usr/share/doc/${pkg}/copyright" "/out/usr/share/doc/${pkg}/"; \
     done
 
-FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG DEBIAN_FRONTEND=noninteractive
-# ca-certificates: the node key registration calls the api_server (--api-server-url).
-# e2fsprogs: mkfs.ext4 -d for the managed drive images.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates e2fsprogs util-linux \
     && rm -rf /var/lib/apt/lists/*

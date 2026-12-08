@@ -1,6 +1,3 @@
-// Paced "typewriter" reveal: decouples what's shown from how bursty tokens actually arrive by
-// revealing `target` a few chars per frame. Platform swap from web: AppState (RN) replaces
-// document.visibilitychange for the return-to-foreground snap.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
@@ -12,7 +9,6 @@ const CATCHUP_FRAMES = 30;
 
 export interface UseTypewriterResult {
   displayed: string;
-  // True while the post-finish adaptive drain runs (callers can pause auto-scroll).
   isDraining: boolean;
 }
 
@@ -49,7 +45,6 @@ export function useTypewriter(
   );
   const displayedLengthRef = useRef(displayedLength);
 
-  // Clamp (not reset) on target shrink — preserves already-revealed chars across cancel/regenerate.
   const prevTargetLengthRef = useRef(target.length);
   useEffect(() => {
     if (target.length < prevTargetLengthRef.current) {
@@ -103,7 +98,6 @@ export function useTypewriter(
 
     const start = () => {
       if (runningRef.current) return;
-      // Animation disabled — snap to full and stay idle (history/hydrated messages).
       if (!enabledRef.current) {
         const targetLen = targetRef.current.length;
         if (displayedLengthRef.current !== targetLen) {

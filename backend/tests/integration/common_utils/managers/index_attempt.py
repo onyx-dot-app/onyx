@@ -31,7 +31,6 @@ class IndexAttemptManager:
 
         attempts = []
         with get_session_with_current_tenant() as db_session:
-            # Get the current search settings
             search_settings = get_current_search_settings(db_session)
             if (
                 not search_settings
@@ -203,7 +202,7 @@ class IndexAttemptManager:
             print(
                 f"Waiting for IndexAttempt {index_attempt_id} to complete. elapsed={elapsed:.2f} timeout={timeout}"
             )
-            time.sleep(5)
+            time.sleep(1)
 
     @staticmethod
     def get_all_index_attempts(

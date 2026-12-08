@@ -9,8 +9,6 @@ import (
 	"text/template"
 )
 
-// craftFCFakeKubectl answers "get pods" with $ODS_TEST_PODS, copies the stdin
-// of "exec" to $ODS_TEST_STDIN, prints a report and exits $ODS_TEST_EXIT.
 const craftFCFakeKubectl = `for a in "$@"; do
   case "$a" in
     get) printf '%s' "$ODS_TEST_PODS"; exit 0 ;;
@@ -156,14 +154,5 @@ func TestCraftFCSmoke_podTemplateSkipsTerminatingAndUnreadyPods(t *testing.T) {
 	}
 	if out.String() != "ready\n" {
 		t.Fatalf("expected only the ready pod, got %q", out.String())
-	}
-}
-
-func TestCraftFCSmoke_needsTheContextFlag(t *testing.T) {
-	cmd := NewCraftFCCommand()
-	cmd.SetArgs([]string{"smoke"})
-	cmd.SilenceUsage, cmd.SilenceErrors = true, true
-	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "context") {
-		t.Fatalf("expected a required-flag error, got %v", err)
 	}
 }

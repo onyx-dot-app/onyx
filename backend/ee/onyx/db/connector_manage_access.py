@@ -25,7 +25,6 @@ from onyx.db.users import lock_group_membership
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# (user_group_id, cc_pair_id)
 ManageRowKey = tuple[int, int]
 
 

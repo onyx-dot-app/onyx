@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { loginPath, signupPath } from "@/lib/auth/paths";
+import { MagicLinkRefusal } from "@/lib/auth/types";
 import { isStaleSsoStateError } from "@/lib/auth/utils";
 
 // Raw IdP/OAuth error codes that map to a friendlier translated message.
@@ -26,12 +27,15 @@ const KNOWN_ERROR_CODES = [
   "server_error",
   "temporarily_unavailable",
   "PLAYGROUND_EMAIL_USED",
+  "PLAYGROUND_FREE_MAIL",
   "PLAYGROUND_LIMIT_REACHED",
   "PLAYGROUND_ACTIVE_TENANT",
   "PLAYGROUND_CHECK_FAILED",
+  "MAGIC_LINK_INVALID",
+  "MAGIC_LINK_WRONG_EMAIL",
+  "MAGIC_LINK_USE_SSO",
 ] as const;
 
-// A team from the domain has a running trial: join it, or start a new one.
 const TEAM_CHOICE_CODE = "PLAYGROUND_ACTIVE_TENANT";
 
 type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];
@@ -57,7 +61,6 @@ interface AuthErrorContentProps {
 function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   const t = useTranslations("auth");
   const navigation = useNavigation();
-  // "Join your team" swaps the question for its next step.
   const [joinChosen, setJoinChosen] = useState(false);
   const errorCodeMessages = {
     OAUTH_USER_ALREADY_EXISTS: t("error.code.oauthUserAlreadyExists"),
@@ -70,13 +73,16 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
     server_error: t("error.code.serverError"),
     temporarily_unavailable: t("error.code.temporarilyUnavailable"),
     PLAYGROUND_EMAIL_USED: t("error.code.playgroundEmailUsed"),
+    PLAYGROUND_FREE_MAIL: t("error.code.playgroundFreeMail"),
     PLAYGROUND_LIMIT_REACHED: t("error.code.playgroundLimitReached"),
     PLAYGROUND_ACTIVE_TENANT: t("error.code.playgroundActiveTenant"),
     PLAYGROUND_CHECK_FAILED: t("error.code.playgroundCheckFailed"),
+    MAGIC_LINK_INVALID: t("error.code.magicLinkInvalid"),
+    MAGIC_LINK_WRONG_EMAIL: t("error.code.magicLinkWrongEmail"),
+    MAGIC_LINK_USE_SSO: t("magicLink.useSso.error"),
   } satisfies Record<KnownErrorCode, string>;
   const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
   const isTeamChoice = rawMessage === TEAM_CHOICE_CODE && !joinChosen;
-  // Every other playground page points to sales.
   const isContactSales = isPlayground && rawMessage !== TEAM_CHOICE_CODE;
 
   let message: string | null;
@@ -101,7 +107,6 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
             {t("error.heading.description")}
           </Text>
         )}
-        {/* TODO: Error card component */}
         <div
           className={cn(
             "w-full rounded-12 border p-4",
@@ -169,6 +174,19 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
               {t("error.returnToLoginButton.label")}
             </Button>
           </>
+        ) : rawMessage === MagicLinkRefusal.INVALID ||
+          rawMessage === MagicLinkRefusal.WRONG_EMAIL ? (
+          <Button
+            {...navigation.linkTo(loginPath({ autoRedirectToSso: false }))}
+            width="full"
+          >
+            {t("error.newLinkButton.label")}
+          </Button>
+        ) : rawMessage === MagicLinkRefusal.USE_SSO ? (
+          /* SSO is the way in here, so the login page may start it at once. */
+          <Button {...navigation.linkTo(loginPath())} width="full">
+            {t("login.ssoSignInButton.label")}
+          </Button>
         ) : (
           /* Held on the button: the IdP just failed, so no bounce back to it. */
           <Button

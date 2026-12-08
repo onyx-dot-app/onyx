@@ -16,14 +16,12 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// streamChunkBytes is the data size of one zip or capture message.
 const streamChunkBytes = 1 << 20
 
 // listMaxBytes caps the encoded size of a ListFiles response. It stays below
 // the node agent pass-through's 16 MiB message limit.
 var listMaxBytes = 12 << 20
 
-// fileError maps a files error to a gRPC status.
 func fileError(err error) error {
 	switch {
 	case err == nil:
@@ -42,7 +40,6 @@ func fileError(err error) error {
 		return apiError(pb.ErrorReason_ARCHIVE_INVALID, "%v", err)
 	}
 	if _, ok := status.FromError(err); ok {
-		// Already a status, for example from the client stream.
 		return err
 	}
 	return apiError(pb.ErrorReason_INTERNAL, "%v", err)
@@ -66,7 +63,6 @@ func toLimits(l *pb.ArchiveLimits) files.Limits {
 	return files.Limits{StoredBytes: l.GetMaxStoredBytes(), ExpandedBytes: l.GetMaxExpandedBytes(), Entries: l.GetMaxEntries()}
 }
 
-// sendWriter turns writes into data messages of at most streamChunkBytes.
 type sendWriter func([]byte) error
 
 func (f sendWriter) Write(p []byte) (int, error) {
@@ -78,11 +74,9 @@ func (f sendWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// dataReader reads the data messages that follow a header.
 type dataReader struct {
 	recv func() ([]byte, bool, error)
 	buf  []byte
-	// wait is the time spent waiting for messages.
 	wait time.Duration
 }
 
@@ -183,7 +177,6 @@ func (s *Server) ListFiles(ctx context.Context, r *pb.ListFilesRequest) (*pb.Lis
 	size := 0
 	for _, e := range ents {
 		fi := toFileInfo(e)
-		// The entry's field tag and length prefix.
 		n := proto.Size(fi)
 		n += 1 + protowire.SizeVarint(uint64(n))
 		if size+n > listMaxBytes {
@@ -306,5 +299,41 @@ func (s *Server) RestoreSession(stream pb.Sandboxd_RestoreSessionServer) error {
 		"roots", sum.Roots, "ms", time.Since(start).Milliseconds(), "recv_wait_ms", data.wait.Milliseconds())
 	return stream.SendAndClose(&pb.RestoreSessionResponse{
 		Files: sum.Files, Directories: sum.Directories, ExpandedBytes: sum.ExpandedBytes, Roots: sum.Roots,
+	})
+}
+
+// InstallSkill implements pb.SandboxdServer.
+func (s *Server) InstallSkill(stream pb.Sandboxd_InstallSkillServer) error {
+	first, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	h := first.GetHeader()
+	if h == nil {
+		return apiError(pb.ErrorReason_INVALID_ARGUMENT, "the first message must be the header")
+	}
+	data := &dataReader{recv: func() ([]byte, bool, error) {
+		m, err := stream.Recv()
+		if err != nil {
+			return nil, false, err
+		}
+		_, isData := m.GetPart().(*pb.InstallSkillRequest_Data)
+		return m.GetData(), isData, nil
+	}}
+	start := time.Now()
+	sum, err := s.files.InstallSkill(stream.Context(), files.SkillSpec{
+		Name: h.GetName(), Version: h.GetVersion(), Size: h.GetSizeBytes(), SHA256: h.GetSha256(),
+		Limits: toLimits(h.GetLimits()),
+	}, io.Reader(data))
+	if err != nil {
+		s.cfg.Log.Warn("install skill failed", "name", h.GetName(), "err", err)
+		return fileError(err)
+	}
+	if sum.Installed {
+		s.cfg.Log.Info("install skill", "name", h.GetName(), "files", sum.Files, "expanded_bytes", sum.ExpandedBytes,
+			"ms", time.Since(start).Milliseconds())
+	}
+	return stream.SendAndClose(&pb.InstallSkillResponse{
+		Installed: sum.Installed, Files: sum.Files, ExpandedBytes: sum.ExpandedBytes,
 	})
 }

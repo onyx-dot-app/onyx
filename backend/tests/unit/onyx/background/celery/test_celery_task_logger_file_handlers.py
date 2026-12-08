@@ -132,7 +132,6 @@ def test_task_prefix_added_once_per_handler(
         exc_info=None,
     )
 
-    # One record formatted by several handlers, as with stdout plus file handlers.
     outputs = [formatter.format(record) for _ in range(3)]
 
     for output in outputs:

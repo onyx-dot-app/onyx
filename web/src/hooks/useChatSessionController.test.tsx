@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ReadonlyURLSearchParams } from "next/navigation";
 import useChatSessionController from "@/hooks/useChatSessionController";
@@ -14,6 +15,7 @@ import { deferred } from "@tests/setup/test-utils";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ChatSessionStatus } from "@/lib/chat/types";
+import { RIGHT_PANEL_SOURCES_TAB } from "@/lib/chat/rightPanel";
 
 jest.mock("next-intl", () => ({
   ...jest.requireActual("next-intl"),
@@ -27,9 +29,6 @@ jest.mock("@/providers/IncognitoProvider", () => ({
     setIncognitoEnabled: jest.fn(),
     setIncognitoSessionId: jest.fn(),
   }),
-}));
-jest.mock("@/lib/projects/svc", () => ({
-  getProjectFilesForSession: async () => [],
 }));
 jest.mock("@/app/app/services/lib", () => ({
   processRawChatHistory: jest.fn(),
@@ -84,21 +83,22 @@ function serveSession(session: BackendChatSession) {
   });
 }
 
-function mountController() {
-  return renderHook(() =>
-    useChatSessionController({
-      existingChatSessionId: "session",
-      searchParams: new ReadonlyURLSearchParams(),
-      setSelectedDocuments: jest.fn(),
-      setCurrentMessageFiles: jest.fn(),
-      chatSessionIdRef: { current: null },
-      loadedIdSessionRef: { current: null },
-      chatInputBarRef: { current: null },
-      isInitialLoad: { current: true },
-      submitOnLoadPerformed: { current: false },
-      refreshChatSessions: jest.fn(),
-      onSubmit: jest.fn(),
-    })
+function mountController(wrapper?: typeof StrictMode) {
+  return renderHook(
+    ({ sessionId }: { sessionId: string }) =>
+      useChatSessionController({
+        existingChatSessionId: sessionId,
+        searchParams: new ReadonlyURLSearchParams(),
+        setCurrentMessageFiles: jest.fn(),
+        chatSessionIdRef: { current: null },
+        loadedIdSessionRef: { current: null },
+        chatInputBarRef: { current: null },
+        isInitialLoad: { current: true },
+        submitOnLoadPerformed: { current: false },
+        refreshChatSessions: jest.fn(),
+        onSubmit: jest.fn(),
+      }),
+    { initialProps: { sessionId: "session" }, wrapper }
   );
 }
 
@@ -113,6 +113,69 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.clearAllMocks();
+});
+
+/** Holds each history load open; the test resolves them in any order. */
+function holdHistoryLoads() {
+  const loads: {
+    signal: AbortSignal | undefined;
+    response: ReturnType<typeof deferred<Response>>;
+  }[] = [];
+  jest.mocked(global.fetch).mockImplementation(async (url, init) => {
+    if (!String(url).startsWith("/api/chat/get-chat-session/"))
+      return new Response(JSON.stringify(null));
+    const response = deferred<Response>();
+    loads.push({ signal: init?.signal ?? undefined, response });
+    return response.promise;
+  });
+  return loads;
+}
+
+test("a StrictMode remount cancels the first history load and applies one", async () => {
+  const loads = holdHistoryLoads();
+  mountController(StrictMode);
+  await waitFor(() => expect(loads).toHaveLength(2));
+  expect(loads[0]!.signal?.aborted).toBe(true);
+  expect(loads[1]!.signal?.aborted).toBe(false);
+  await act(async () => {
+    for (const load of loads)
+      load.response.resolve(
+        new Response(JSON.stringify(backendSession(false)))
+      );
+  });
+  await waitFor(() =>
+    expect(
+      useChatSessionStore.getState().sessions.get("session")
+        ?.isFetchingChatMessages
+    ).toBe(false)
+  );
+  expect(processRawChatHistory).toHaveBeenCalledTimes(1);
+});
+
+test("opening a chat requests only its history", async () => {
+  mountController();
+  await waitFor(() =>
+    expect(
+      useChatSessionStore.getState().sessions.get("session")
+        ?.isFetchingChatMessages
+    ).toBe(false)
+  );
+  await act(async () => {});
+  expect(
+    jest
+      .mocked(global.fetch)
+      .mock.calls.filter(([url]) => String(url).includes("/projects/"))
+  ).toEqual([]);
+});
+
+test("switching chats cancels the earlier history load", async () => {
+  const loads = holdHistoryLoads();
+  const view = mountController();
+  await waitFor(() => expect(loads).toHaveLength(1));
+  view.rerender({ sessionId: "other" });
+  await waitFor(() => expect(loads).toHaveLength(2));
+  expect(loads[0]!.signal?.aborted).toBe(true);
+  expect(loads[1]!.signal?.aborted).toBe(false);
 });
 
 test("reloaded setup stays busy until execution and history are settled", async () => {
@@ -301,7 +364,6 @@ test("a reload replays the current stream into the rows it names, from its start
   jest
     .mocked(processRawChatHistory)
     .mockImplementation(() => new Map([[42, { ...answer }]]));
-  // A cursor of the stream that paused the answer does not apply to this one.
   const store = useChatSessionStore.getState();
   store.createSession("session");
   store.updateSessionData("session", {
@@ -321,7 +383,6 @@ test("a reload replays the current stream into the rows it names, from its start
       ],
     ]),
   });
-  // A continuation stream ID is not a message ID.
   serveSession({
     ...backendSession(true),
     current_stream: { stream_id: 900, response_ids: [42] },
@@ -353,6 +414,70 @@ test("a reload replays the current stream into the rows it names, from its start
     );
   } finally {
     await act(async () => finish.resolve());
+    mounted.unmount();
+  }
+});
+
+test("a reload keeps the Sources on the answer they showed", async () => {
+  window.sessionStorage.clear();
+  const answer = (
+    nodeId: number,
+    parentNodeId: number | null,
+    childNodeId: number | null = null
+  ): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type: "assistant",
+    message: "",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId,
+    childrenNodeIds: childNodeId === null ? [] : [childNodeId],
+    latestChildNodeId: childNodeId,
+  });
+  jest.mocked(processRawChatHistory).mockImplementation(
+    () =>
+      new Map([
+        [1, answer(1, null, 2)],
+        [2, answer(2, 1)],
+      ])
+  );
+  const store = useChatSessionStore.getState();
+  store.createSession("session", { incognito: false });
+  store.setCurrentSession("session");
+  // An answer from this tab keeps its temporary node ID
+  store.updateSessionData("session", {
+    messageTree: new Map([[-5, { ...answer(-5, null), messageId: 1 }]]),
+  });
+  store.updateCurrentSelectedNodeForDocDisplay(-5);
+  store.updateCurrentRightPanel({
+    type: "showTab",
+    tabId: RIGHT_PANEL_SOURCES_TAB,
+  });
+  serveSession(backendSession(false));
+
+  // Each reload starts with an empty store
+  for (const _reload of [1, 2]) {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    const mounted = mountController();
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("session")?.messageTree.size
+      ).toBe(2)
+    );
+    await waitFor(() =>
+      expect(
+        useChatSessionStore.getState().sessions.get("session")
+          ?.isFetchingChatMessages
+      ).toBe(false)
+    );
+    const session = useChatSessionStore.getState().sessions.get("session");
+    expect(session?.rightPanel.activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
+    expect(session?.selectedNodeIdForDocDisplay).toBe(1);
     mounted.unmount();
   }
 });
@@ -755,7 +880,10 @@ test("Stop targets a reloaded multi-model stream without replay", async () => {
   mountController();
   await waitFor(() => expect(waitForChatResponseEnd).toHaveBeenCalled());
   expect(resumeStream).not.toHaveBeenCalled();
-  const stopping = stopChatSession("session", "Check failed");
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
+  act(() => {
+    stopping = stopChatSession("session", "Check failed");
+  });
   await waitFor(() =>
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop-chat-session/session",
@@ -808,7 +936,10 @@ test("Stop targets the replay response and waits for its incognito tail", async 
   jest.mocked(waitForChatResponseEnd).mockResolvedValue(null);
   mountController();
   await waitFor(() => expect(resumeStream).toHaveBeenCalled());
-  const stopping = stopChatSession("session", "Check failed");
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
+  act(() => {
+    stopping = stopChatSession("session", "Check failed");
+  });
   await waitFor(() =>
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/chat/stop-chat-session/session",

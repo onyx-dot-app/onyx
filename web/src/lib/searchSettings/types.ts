@@ -8,12 +8,7 @@ export type IndexSettingsTranslator = ReturnType<
 >;
 export type IndexSettingsMessageKey = Parameters<IndexSettingsTranslator>[0];
 
-// ---------------------------------------------------------------------------
-// Enums
-// ---------------------------------------------------------------------------
-
 export enum EmbeddingProviderName {
-  // Cloud-based
   OPENAI = "openai",
   COHERE = "cohere",
   VOYAGE = "voyage",
@@ -93,7 +88,6 @@ export interface EmbeddingModel {
   normalize: boolean;
   queryPrefix?: string | null;
   passagePrefix?: string | null;
-  // Absent for custom models, which have no registry description.
   descriptionKey?: IndexSettingsMessageKey;
   /**
    * Kept only so existing deployments still display and re-index correctly.
@@ -286,6 +280,3 @@ export interface ReindexErrorRow {
   error_msg: string | null;
   paused: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Image processing

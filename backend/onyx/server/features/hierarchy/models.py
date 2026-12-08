@@ -31,6 +31,9 @@ class HierarchyNodeSummary(BaseModel):
     title: str
     link: str | None
     parent_id: int | None
+    # True when the node's parent is not in the list, so the list puts the
+    # node under the source root instead.
+    parent_hidden: bool = False
 
 
 class HierarchyNodesResponse(BaseModel):
@@ -38,10 +41,8 @@ class HierarchyNodesResponse(BaseModel):
 
 
 class DocumentPageCursor(BaseModel):
-    # Fields for last_updated sorting
     last_modified: datetime | None = None
     last_synced: datetime | None = None
-    # Field for name sorting
     name: str | None = None
     # Document ID for tie-breaking (always required when cursor is set)
     document_id: str
@@ -57,7 +58,6 @@ class DocumentPageCursor(BaseModel):
                 name=document.title,
                 document_id=document.id,
             )
-        # Default: LAST_UPDATED
         return cls(
             last_modified=document.last_modified,
             last_synced=document.last_synced,

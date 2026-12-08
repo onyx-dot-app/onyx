@@ -180,7 +180,6 @@ class TestValidateAndResolveUrl:
         with pytest.raises(SSRFException, match="internal/private IP"):
             _validate_and_resolve_url("http://127.0.0.1:8080/metrics")
 
-        # Public IP with custom port should be allowed
         with patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo:
             mock_getaddrinfo.return_value = [(2, 1, 6, "", ("93.184.216.34", 8080))]
             ip, hostname, port = _validate_and_resolve_url("http://example.com:8080/")
@@ -248,11 +247,9 @@ class TestSsrfSafeGet:
 
                 response = ssrf_safe_get("http://example.com/path")
 
-                # Verify the request was made to the IP, not the hostname
                 mock_get.assert_called_once()
                 call_args = mock_get.call_args
                 assert "93.184.216.34" in call_args[0][1]
-                # Verify Host header is set
                 assert call_args[1]["headers"]["Host"] == "example.com"
                 assert response == mock_response
 
@@ -326,7 +323,6 @@ class TestSsrfSafeGetAllowPrivateNetwork:
 
             response = ssrf_safe_get("http://192.168.1.1/", allow_private_network=True)
 
-            # Request goes out to the original URL, not pinned to an IP
             mock_get.assert_called_once()
             assert mock_get.call_args[0][1] == "http://192.168.1.1/"
             assert response == mock_response

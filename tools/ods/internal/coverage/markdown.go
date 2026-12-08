@@ -103,13 +103,10 @@ func markdownTotalRow(result Result) string {
 		result.Percent, result.Reference, result.Percent-result.Reference)
 }
 
-// comparedAgainstBase reports whether the report compares against a base
-// commit's snapshot rather than the committed floors.
 func comparedAgainstBase(report *Report) bool {
 	return report.Reference != nil && report.Reference.Kind == ReferenceBase
 }
 
-// referenceColumn is the header of the column holding the reference values.
 func referenceColumn(report *Report) string {
 	if comparedAgainstBase(report) {
 		return "Base"

@@ -1,6 +1,8 @@
 import json
 import os
 
+from onyx.configs.app_configs import _int_env
+
 #####
 # Auto Permission Sync
 #####
@@ -79,6 +81,14 @@ BOX_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
     os.environ.get("GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY") or 5 * 60
 )
+
+
+#####
+# Gmail
+#####
+
+# In seconds. A removed reader keeps the group's mail until the next sync.
+GMAIL_PERMISSION_GROUP_SYNC_FREQUENCY = 5 * 60
 
 
 #####
@@ -193,6 +203,20 @@ EGNYTE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
 )
 
 #####
+# Zendesk
+#####
+# In seconds, default 6 hours. A run reads the ticket export (1,000 tickets per
+# request) or every article, plus each ticket's comments with grant_end_users.
+ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY = int(
+    os.environ.get("ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY") or 6 * 60 * 60
+)
+# In seconds, default 6 hours. A run reads every user (100 per request) and
+# every group and organization membership.
+ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY = int(
+    os.environ.get("ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY") or 6 * 60 * 60
+)
+
+#####
 # Azure Data Lake Storage
 #####
 
@@ -204,6 +228,21 @@ AZURE_DATALAKE_PERMISSION_DOC_SYNC_FREQUENCY = int(
 # In seconds, default 30 minutes. Each run reads every Entra group's members.
 AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
     os.environ.get("AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY") or 30 * 60
+)
+
+#####
+# Windows file share (SMB)
+#####
+
+# In seconds, default 1 hour. Each run reads the access list of every file
+# and folder in scope.
+SMB_PERMISSION_DOC_SYNC_FREQUENCY = max(
+    1, _int_env("SMB_PERMISSION_DOC_SYNC_FREQUENCY", 60 * 60) or 60 * 60
+)
+# In seconds, default 30 minutes. Each run reads the members of every
+# security group of the domain.
+SMB_PERMISSION_GROUP_SYNC_FREQUENCY = max(
+    1, _int_env("SMB_PERMISSION_GROUP_SYNC_FREQUENCY", 30 * 60) or 30 * 60
 )
 
 #####
@@ -264,6 +303,10 @@ MARKETING_POSTHOG_API_KEY = os.environ.get("MARKETING_POSTHOG_API_KEY")
 HUBSPOT_TRACKING_URL = os.environ.get("HUBSPOT_TRACKING_URL")
 
 GATED_TENANTS_KEY = "gated_tenants"
+
+# Cloud deletes a gated tenant only when its last chat message or Craft session
+# is older than this many days, or it has never had one.
+TENANT_DECOMMISSION_IDLE_DAYS = 60
 
 # Cloud data plane URL - self-hosted instances call this to reach cloud proxy endpoints
 # Used when MULTI_TENANT=false (self-hosted mode)

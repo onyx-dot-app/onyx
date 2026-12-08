@@ -36,13 +36,13 @@ locals {
     "monitoring.googleapis.com",
     "logging.googleapis.com",
     "iam.googleapis.com",
-    # Project IAM grants for the node service account go through this API.
     "cloudresourcemanager.googleapis.com",
     ],
     var.enable_l7_ingress ? ["certificatemanager.googleapis.com"] : [],
     var.enable_sandbox_archive_bucket ? ["cloudkms.googleapis.com"] : [],
     # GCS signed URLs without a key file sign through the IAM Credentials API.
-    var.enable_sandbox_node_pool && var.craft_sandbox_runtime == "firecracker" ? ["iamcredentials.googleapis.com"] : [],
+    # The gke module's "auto" picks Firecracker on its default n2 machine type.
+    var.enable_sandbox_node_pool && var.craft_sandbox_runtime != "pod" ? ["iamcredentials.googleapis.com"] : [],
   ) : toset([])
 
   # T-shirt size defaults, chosen so each tier lands on the GCP machine closest
@@ -83,7 +83,6 @@ locals {
   }
   sizing = local.size_defaults[var.size]
 
-  # An explicitly set variable always wins over its tier default.
   main_node_machine_type  = coalesce(var.main_node_machine_type, local.sizing.main_node_machine_type)
   main_node_min_count     = coalesce(var.main_node_min_count, local.sizing.main_node_min_count)
   main_node_max_count     = coalesce(var.main_node_max_count, local.sizing.main_node_max_count)
@@ -232,7 +231,7 @@ module "gcs" {
   object_admin_members = local.bucket_object_admin_members
 }
 
-# Craft sandbox session archives, encrypted with a key of their own. No
+# chat sandbox session archives, encrypted with a key of their own. No
 # workload identity gets access: the api_server will hand out signed URLs.
 # The archive's expiry rules must never land on the file store bucket.
 resource "terraform_data" "sandbox_archive_bucket_name_check" {

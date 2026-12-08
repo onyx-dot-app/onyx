@@ -87,7 +87,7 @@ class AsanaConnector(LoadConnector, PollConnector):
         start: SecondsSinceUnixEpoch,
         end: SecondsSinceUnixEpoch | None,  # noqa: ARG002
     ) -> GenerateDocumentsOutput:
-        start_time = datetime.datetime.fromtimestamp(start).isoformat()
+        start_time = datetime.datetime.fromtimestamp(start, tz=datetime.UTC).isoformat()
         logger.info("Starting Asana poll from %s", start_time)
         asana = asana_api.AsanaAPI(
             ops=self.ops,
@@ -122,7 +122,6 @@ class AsanaConnector(LoadConnector, PollConnector):
             id=task.id,
             sections=[TextSection(link=task.link, text=task.text)],
             doc_updated_at=task.last_modified,
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=task.created_at,
             source=DocumentSource.ASANA,
             semantic_identifier=task.title,

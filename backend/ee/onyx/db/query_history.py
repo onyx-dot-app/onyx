@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session, contains_eager, joinedload
 from sqlalchemy.sql import case, func, select
 from sqlalchemy.sql.expression import UnaryExpression, literal
 
-from ee.onyx.background.task_name_builders import QUERY_HISTORY_TASK_NAME_PREFIX
-from onyx.configs.constants import QAFeedbackType
+from onyx.configs.constants import QUERY_HISTORY_TASK_NAME_PREFIX, QAFeedbackType
 from onyx.db.chat import (
     content_persisting_sessions_filter,
     visible_chat_messages_filter,
@@ -165,8 +164,6 @@ def fetch_chat_sessions_eagerly_by_time(
     asc_time_order: UnaryExpression = asc(ChatSession.time_created)
     message_order: UnaryExpression = asc(ChatMessage.id)
 
-    # Unfiltered on record mode: this backs the usage report, which carries
-    # token counts and no message content. Child runs also meter attributed usage.
     filters: list[ColumnElement | BinaryExpression] = [
         ChatSession.time_created.between(start, end),
     ]

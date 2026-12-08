@@ -9,8 +9,10 @@ import {
 } from "@zip.js/zip.js";
 import type { FileWithPath } from "react-dropzone";
 import {
+  mergeSkillFilesUploads,
   prepareSkillBundleUpload,
   prepareSkillFilesUpload,
+  SkillUnsupportedFileError,
 } from "./bundleUpload";
 
 function fileAt(path: string, content: string): FileWithPath {
@@ -29,6 +31,44 @@ async function zipFile(entries: Record<string, string>): Promise<FileWithPath> {
   }
   const blob = await writer.close();
   return new File([blob], "files.zip", {
+    type: "application/zip",
+  }) as FileWithPath;
+}
+
+/** A stored ZIP of empty files, written directly: building thousands of
+ * entries through ZipWriter one at a time takes seconds. */
+function emptyFilesZip(names: readonly string[]): FileWithPath {
+  const encoded = names.map((name) => new TextEncoder().encode(name));
+  const nameBytes = encoded.reduce((sum, name) => sum + name.length, 0);
+  const centralSize = 46 * names.length + nameBytes;
+  const centralOffset = 30 * names.length + nameBytes;
+  const bytes = new Uint8Array(centralOffset + centralSize + 22);
+  const view = new DataView(bytes.buffer);
+  const dosDate = (1 << 5) | 1;
+  let local = 0;
+  let central = centralOffset;
+  for (const name of encoded) {
+    view.setUint32(local, 0x04034b50, true);
+    view.setUint16(local + 4, 20, true);
+    view.setUint16(local + 12, dosDate, true);
+    view.setUint16(local + 26, name.length, true);
+    bytes.set(name, local + 30);
+    view.setUint32(central, 0x02014b50, true);
+    view.setUint16(central + 4, 20, true);
+    view.setUint16(central + 6, 20, true);
+    view.setUint16(central + 14, dosDate, true);
+    view.setUint16(central + 28, name.length, true);
+    view.setUint32(central + 42, local, true);
+    bytes.set(name, central + 46);
+    local += 30 + name.length;
+    central += 46 + name.length;
+  }
+  view.setUint32(central, 0x06054b50, true);
+  view.setUint16(central + 8, names.length, true);
+  view.setUint16(central + 10, names.length, true);
+  view.setUint32(central + 12, centralSize, true);
+  view.setUint32(central + 16, centralOffset, true);
+  return new File([bytes], "files.zip", {
     type: "application/zip",
   }) as FileWithPath;
 }
@@ -87,6 +127,41 @@ describe("skill bundle upload preparation", () => {
         fileAt("/example/nested/SKILL.md", "instructions"),
       ])
     ).rejects.toThrow("must contain SKILL.md at its top level");
+  });
+
+  it("packages a plugin folder only when plugins are allowed", async () => {
+    const files = [
+      fileAt("/kit/.claude-plugin/plugin.json", "{}"),
+      fileAt("/kit/skills/review/SKILL.md", "instructions"),
+    ];
+    await expect(prepareSkillBundleUpload(files)).rejects.toThrow(
+      "must contain SKILL.md at its top level"
+    );
+
+    const prepared = await prepareSkillBundleUpload(files, {
+      allowPlugin: true,
+    });
+    expect(prepared.source).toBe("folder");
+    const reader = new ZipReader(new BlobReader(prepared.file));
+    expect((await reader.getEntries()).map((entry) => entry.filename)).toEqual([
+      ".claude-plugin/plugin.json",
+      "skills/review/SKILL.md",
+    ]);
+    await reader.close();
+  });
+
+  it("rejects a folder with neither SKILL.md nor a plugin manifest", async () => {
+    await expect(
+      prepareSkillBundleUpload([fileAt("/kit/skills/review/SKILL.md", "x")], {
+        allowPlugin: true,
+      })
+    ).rejects.toThrow("SKILL.md or a plugin.json manifest");
+  });
+
+  it("names a single file that is not a ZIP or SKILL.md", async () => {
+    await expect(
+      prepareSkillBundleUpload([fileAt("./helper.py", "print(1)")])
+    ).rejects.toThrow(new SkillUnsupportedFileError("helper.py"));
   });
 
   it("rejects files from multiple roots", async () => {
@@ -163,5 +238,71 @@ describe("skill file upload preparation", () => {
         fileAt("./notes.md", "notes"),
       ])
     ).rejects.toThrow("Upload ZIP files separately");
+  });
+});
+
+describe("merging skill file uploads", () => {
+  async function contents(
+    file: File | undefined
+  ): Promise<Record<string, string>> {
+    if (!file) return {};
+    const reader = new ZipReader(new BlobReader(file));
+    const out: Record<string, string> = {};
+    for (const entry of await reader.getEntries()) {
+      if (entry.directory) continue;
+      out[entry.filename] = await (entry as FileEntry).getData(
+        new TextWriter()
+      );
+    }
+    await reader.close();
+    return out;
+  }
+
+  it("joins files, ZIPs and a bundle, with the bundle's SKILL.md at the root", async () => {
+    const bundle = await zipFile({
+      "my-skill/SKILL.md": "---\nname: my-skill\n---",
+      "my-skill/references/guide.md": "guide",
+      "my-skill/template.md": "old template",
+    });
+    const merged = await mergeSkillFilesUploads(
+      [
+        {
+          file: bundle,
+          displayName: "my-skill.zip",
+          entries: [
+            { path: "references/guide.md", size: 5 },
+            { path: "template.md", size: 12 },
+          ],
+          containsSkillMd: true,
+        },
+        await prepareSkillFilesUpload([fileAt("template.md", "new template")]),
+        await prepareSkillFilesUpload([
+          await zipFile({ "scripts/run.sh": "run", "notes.md": "notes" }),
+        ]),
+      ],
+      new Set(["notes.md"])
+    );
+
+    expect(await contents(merged)).toEqual({
+      "SKILL.md": "---\nname: my-skill\n---",
+      "references/guide.md": "guide",
+      "scripts/run.sh": "run",
+      "template.md": "new template",
+    });
+  });
+
+  it("stops before unpacking a ZIP past the server's file limit", async () => {
+    const names = Array.from({ length: 5_001 }, (_, index) => `f${index}.md`);
+    const upload = await prepareSkillFilesUpload([emptyFilesZip(names)]);
+    await expect(
+      mergeSkillFilesUploads([upload], new Set())
+    ).rejects.toMatchObject({ limit: "files", max: 5_000 });
+  });
+
+  it("gives no upload when every file was removed", async () => {
+    const upload = await prepareSkillFilesUpload([fileAt("a.md", "a")]);
+    expect(await mergeSkillFilesUploads([upload], new Set(["a.md"]))).toBe(
+      undefined
+    );
   });
 });

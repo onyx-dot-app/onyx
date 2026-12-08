@@ -84,7 +84,6 @@ export function useSourceSelection(
   const initialized = availableSources.length > 0 && state.key === availableKey;
 
   if (availableSources.length > 0 && state.key !== availableKey) {
-    // Not written back: filling in defaults gives the same answer next launch.
     setState({
       key: availableKey,
       selected: mergeSourcePreferences(

@@ -21,7 +21,6 @@ interface ProviderSsoButtonProps {
 export function ProviderSsoButton({ provider }: ProviderSsoButtonProps) {
   const mutation = useBrowserLogin();
 
-  // A cancel isn't a failure — stay quiet on it.
   const showError =
     mutation.isError && !(mutation.error instanceof BrowserSsoCancelledError);
 

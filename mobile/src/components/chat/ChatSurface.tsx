@@ -59,7 +59,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     ? sessions.find((chatSession) => chatSession.id === sessionId)
     : undefined;
 
-  // Landing: agent from the route param. Existing session: its creation-time persona wins.
   const parsedAgentId = agentIdParam != null ? Number(agentIdParam) : NaN;
   // Only a non-negative integer id is honored; a bogus deep-link param (Infinity/float/negative)
   // falls back to the default persona.
@@ -81,6 +80,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     chatState,
     submit,
     stop,
+    answersQuestions,
     isHydrating,
     conversationPersonaId,
   } = useChatController(sessionId, personaId, projectId);
@@ -95,7 +95,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // one a new session would be created with.
   const isDefaultAgent =
     (liveAgent?.id ?? selectedAgentId ?? DEFAULT_AGENT_ID) === DEFAULT_AGENT_ID;
-  // re-attaches to an in-flight run when opened cold
   useChatSessionController(sessionId);
 
   // Per-conversation draft, keyed so navigation restores it and it can't leak across the
@@ -137,7 +136,7 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
   // (consumeAttachments), a send clears both.
   const sendWithAttachments = (message?: string) => {
-    if (draft.hasBlockingFiles) return;
+    if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
     const clearDraft =
       message == null ? draft.consume : draft.consumeAttachments;
     // Captured before the create await: picking a different agent while it is in flight must not
@@ -161,6 +160,10 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
         onStop={stop}
         chatState={chatState}
         attachments={draft}
+        answersQuestions={answersQuestions}
+        toolsReady={composerTools.toolOptionsReady}
+        toolsFailed={composerTools.toolOptionsFailed}
+        onRetryTools={composerTools.retryToolOptions}
       />
     </Animated.View>
   );

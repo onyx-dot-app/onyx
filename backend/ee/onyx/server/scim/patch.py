@@ -16,10 +16,9 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SkipValidation, ValidationError
 
 from ee.onyx.server.scim.models import (
     SCIM_ENTERPRISE_USER_SCHEMA,
@@ -35,30 +34,18 @@ logger = logging.getLogger(__name__)
 
 _ResourceT = TypeVar("_ResourceT", bound=BaseModel)
 
-# Lowercased enterprise extension URN for case-insensitive matching
 _ENTERPRISE_URN_LOWER = SCIM_ENTERPRISE_USER_SCHEMA.lower()
 
-# Pattern for email filter paths, e.g.:
-#   emails[primary eq true].value  (Okta)
-#   emails[type eq "work"].value   (Azure AD / Entra ID)
 _EMAIL_FILTER_RE = re.compile(
     r'^emails\[(\w+)\s+eq\s+"?([^"\]]+)"?\]\.value$',
     re.IGNORECASE,
 )
 
-# Pattern for member removal path: members[value eq "user-id"]
 _MEMBER_FILTER_RE = re.compile(
     r'^members\[value\s+eq\s+"([^"]+)"\]$',
     re.IGNORECASE,
 )
 
-# ---------------------------------------------------------------------------
-# Dispatch tables for user PATCH paths
-#
-# Maps lowercased SCIM path → (camelCase key, target dict name).
-# "data" writes to the top-level resource dict, "name" writes to the
-# name sub-object dict. This replaces the elif chains for simple fields.
-# ---------------------------------------------------------------------------
 
 _USER_REPLACE_PATHS: dict[str, tuple[str, str]] = {
     "active": ("active", "data"),
@@ -104,18 +91,14 @@ def _validate_patched(model: type[_ResourceT], data: dict[str, Any]) -> _Resourc
         raise ScimPatchError(f"Invalid PATCH value: {e.errors()[0]['msg']}") from e
 
 
-@dataclass
-class _UserPatchCtx:
+class _UserPatchCtx(BaseModel):
     """Bundles the mutable state for user PATCH operations."""
 
-    data: dict[str, Any]
-    name_data: dict[str, Any]
-    ent_data: dict[str, str | None] = field(default_factory=dict)
+    model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
-
-# ---------------------------------------------------------------------------
-# User PATCH
-# ---------------------------------------------------------------------------
+    data: SkipValidation[dict[str, Any]]
+    name_data: SkipValidation[dict[str, Any]]
+    ent_data: dict[str, str | None] = Field(default_factory=dict)
 
 
 def apply_user_patch(
@@ -164,7 +147,6 @@ def _apply_user_replace(
     path = (op.path or "").lower()
 
     if not path:
-        # No path — value is a resource dict of top-level attributes to set.
         if isinstance(op.value, ScimPatchResourceValue):
             for key, val in op.value.model_dump(exclude_unset=True).items():
                 _set_user_field(key.lower(), val, ctx, ignored_paths, strict=False)
@@ -215,7 +197,6 @@ def _set_user_field(
     if path in ignored_paths:
         return
 
-    # Simple field writes handled by the dispatch table
     entry = _USER_REPLACE_PATHS.get(path)
     if entry:
         key, target = entry
@@ -223,7 +204,6 @@ def _set_user_field(
         target_dict[key] = value
         return
 
-    # displayName sets both the top-level field and the name.formatted sub-field
     if path == "displayname":
         ctx.data["displayName"] = value
         ctx.name_data["formatted"] = value
@@ -300,8 +280,6 @@ def _set_enterprise_field(
     ent_data: dict[str, str | None],
 ) -> None:
     """Handle enterprise extension URN paths or value dicts."""
-    # Full URN as key with dict value (path-less PATCH)
-    # e.g. key="urn:...:user", value={"department": "Eng", "manager": {...}}
     if path == _ENTERPRISE_URN_LOWER:
         d = _to_dict(value)
         if d is not None:
@@ -313,7 +291,6 @@ def _set_enterprise_field(
                     ent_data["manager"] = _ent_str(mgr.get("value"), "manager")
         return
 
-    # Dotted URN path, e.g. "urn:...:user:department"
     suffix = path[len(_ENTERPRISE_URN_LOWER) :].lstrip(":").lower()
     if suffix == "department":
         ent_data["department"] = str(value) if value is not None else None
@@ -327,11 +304,6 @@ def _set_enterprise_field(
         # Unknown enterprise attributes are silently ignored rather than
         # rejected — IdPs may send attributes we don't model yet.
         logger.warning("Ignoring unknown enterprise extension attribute '%s'", suffix)
-
-
-# ---------------------------------------------------------------------------
-# Group PATCH
-# ---------------------------------------------------------------------------
 
 
 def apply_group_patch(

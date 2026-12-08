@@ -12,13 +12,13 @@ from onyx.connectors.google_drive.doc_conversion import (
 )
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveHttpError,
+    GoogleDriveRefreshError,
     GoogleDriveSourceOperations,
 )
 from onyx.connectors.models import ConnectorFailure, Document
 
 _LISTER = "lister@example.com"
 _OWNER = "owner@example.com"
-# A type with no branch of its own, read by its extension.
 _MARKDOWN_FILE = {
     "id": "file_1",
     "name": "notes.md",
@@ -80,6 +80,20 @@ def test_a_download_the_lister_is_denied_goes_to_the_next_user() -> None:
     ]
 
 
+def test_a_user_that_cannot_be_impersonated_goes_to_the_next_user() -> None:
+    with patch.object(doc_conversion, "extract_file_text", return_value="body"):
+        result, ops = _convert(
+            [GoogleDriveRefreshError("cannot impersonate"), b"# Title"],
+            _MARKDOWN_FILE,
+        )
+
+    assert isinstance(result, Document)
+    assert [call.kwargs["user_email"] for call in ops.download_file.call_args_list] == [
+        _LISTER,
+        _OWNER,
+    ]
+
+
 def test_a_failed_image_download_is_a_failure() -> None:
     result, _ = _convert(_http_error(500), _IMAGE_FILE, allow_images=True)
 
@@ -93,3 +107,17 @@ def test_a_file_that_cannot_be_parsed_is_still_skipped() -> None:
         result, _ = _convert([b"\x00\x01"], _MARKDOWN_FILE)
 
     assert result is None
+
+
+@pytest.mark.parametrize(
+    "download",
+    [_http_error(500), [_http_error(404), _http_error(404)]],
+    ids=["server-error", "every-user-denied"],
+)
+def test_a_failure_names_the_users_that_listed_the_file(download: object) -> None:
+    """A later re-index reads the file as these users."""
+    result, _ = _convert(download, _MARKDOWN_FILE)
+
+    assert isinstance(result, ConnectorFailure)
+    assert result.failed_document is not None
+    assert result.failed_document.reader_hints == [_LISTER, _OWNER]

@@ -11,7 +11,7 @@ export class CurrentMessageFIFO {
   private stack: PacketType[] = [];
   isComplete: boolean = false;
   error: string | null = null;
-  /** The server refused the send because the chat waits for a tool approval. */
+  /** The server refused the send because the chat waits for the user. */
   approvalPending = false;
   private resolveAdmission: (value: ChatStream | null) => void = () => {};
   private rejectAdmission: (reason: Error) => void = () => {};
@@ -29,8 +29,6 @@ export class CurrentMessageFIFO {
 
   push(packetBunch: PacketType) {
     this.stack.push(packetBunch);
-    // A sent turn streams under its response, or under the question of a
-    // multi-model turn.
     if ("reserved_assistant_message_id" in packetBunch) {
       const responseId = packetBunch.reserved_assistant_message_id;
       this.resolveAdmission({

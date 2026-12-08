@@ -29,7 +29,5 @@ class DeepResearchUser(OnyxChatUser):
         "ONYX_DR_MODEL", "mock-profile-research-v1-agents2"
     )
 
-    # DR turns run minutes, not seconds: think longer between turns and
-    # tolerate longer inter-chunk silence (heartbeats should still arrive).
     wait_time = constant(env_float("ONYX_DR_WAIT_SECONDS", 30.0))
     stream_read_timeout: float = env_float("ONYX_DR_STREAM_READ_TIMEOUT", 300.0)

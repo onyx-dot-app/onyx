@@ -23,6 +23,7 @@ from onyx.db.enums import AccountType
 from onyx.db.models import ApiKey, User
 from onyx.db.permissions import recompute_user_permissions__no_commit
 from onyx.db.users import (
+    UserDeleteCleanup,
     batch_get_user_groups,
     delete_user_from_db,
     delete_user_from_db__no_commit,
@@ -125,7 +126,6 @@ async def fetch_api_key_auth_result(
             await async_db_session.execute(
                 select(ApiKey)
                 .join(ApiKey.user)
-                # a lazy row.user under an AsyncSession raises MissingGreenlet
                 .options(contains_eager(ApiKey.user))
                 .where(ApiKey.hashed_api_key == hashed_api_key)
             )
@@ -158,7 +158,6 @@ def insert_api_key(
 ) -> ApiKeyDescriptor:
     std_password_helper = PasswordHelper()
 
-    # Get tenant_id from context var (will be default schema for single tenant)
     tenant_id = get_current_tenant_id()
 
     api_key = generate_api_key(tenant_id)
@@ -168,7 +167,6 @@ def insert_api_key(
     api_key_user_row = User(
         id=api_key_user_id,
         email=get_api_key_fake_email(display_name, str(api_key_user_id)),
-        # a random password for the "user"
         hashed_password=std_password_helper.hash(std_password_helper.generate()),
         is_active=True,
         is_superuser=False,
@@ -186,7 +184,6 @@ def insert_api_key(
     )
     db_session.add(api_key_row)
 
-    # Assign the service account to the specified groups
     set_user_groups__no_commit(db_session, api_key_user_id, api_key_args.group_ids)
 
     db_session.commit()
@@ -256,7 +253,6 @@ def regenerate_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor
     if api_key_user is None:
         raise RuntimeError("API Key does not have associated user.")
 
-    # Get tenant_id from context var (will be default schema for single tenant)
     tenant_id = get_current_tenant_id()
 
     new_api_key = generate_api_key(tenant_id)
@@ -302,15 +298,15 @@ def remove_api_key(db_session: Session, api_key_id: int) -> None:
     delete_user_from_db(user_associated_with_key, db_session)
 
 
-def remove_all_api_keys__no_commit(db_session: Session) -> None:
+def remove_all_api_keys__no_commit(db_session: Session) -> UserDeleteCleanup:
     """Removes every API key an admin manages, with the synthetic user behind
     it. The Discord bot's service key stays: the bot holds it in memory and
-    would keep sending a dead key."""
+    would keep sending a dead key. The caller runs `finish_user_delete` on the
+    result after the commit."""
     api_keys: Sequence[ApiKey] = (
         db_session.scalars(
             select(ApiKey)
             .options(joinedload(ApiKey.user))
-            # The bot's key has no owner. An admin's key with the same name has one.
             .where(
                 or_(
                     ApiKey.name.is_distinct_from(DISCORD_SERVICE_API_KEY_NAME),
@@ -325,5 +321,9 @@ def remove_all_api_keys__no_commit(db_session: Session) -> None:
     # Keys before users: a key made through another key is owned by that key's user.
     for api_key in api_keys:
         db_session.delete(api_key)
+    cleanup = UserDeleteCleanup()
     for key_user in key_users:
-        delete_user_from_db__no_commit(key_user, db_session)
+        user_cleanup = delete_user_from_db__no_commit(key_user, db_session)
+        cleanup.file_ids += user_cleanup.file_ids
+        cleanup.chat_artifact_ids += user_cleanup.chat_artifact_ids
+    return cleanup

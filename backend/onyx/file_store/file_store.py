@@ -50,6 +50,7 @@ from onyx.db.file_record import (
     get_filerecord_by_file_id_for_update,
     get_filerecord_by_file_id_optional,
     get_filerecord_by_prefix,
+    get_object_keys_with_records,
     rename_filerecord,
     upsert_filerecord,
 )
@@ -91,6 +92,63 @@ def content_byte_size(file_content: object) -> int | None:
     if isinstance(file_content, str):
         return len(file_content.encode("utf-8"))
     return None
+
+
+def record_uploaded_object(
+    *,
+    file_id: str,
+    display_name: str | None,
+    file_origin: FileOrigin,
+    file_type: str,
+    file_metadata: dict[str, Any] | None,
+    file_size: int | None,
+    bucket_name: str,
+    object_key: str,
+    db_session: Session | None,
+    delete_object: Callable[[], None],
+) -> None:
+    """Writes and commits the record of an object that save_file uploaded.
+    When the write or commit fails, calls delete_object unless a committed
+    record points at the object, then raises the original error. Such a record
+    can be an earlier save of the same file ID, a renamed record or another ID
+    that sanitizes to the same key. A failed write or commit rolls back the
+    caller's `db_session`, and the cleanup lookup runs on it."""
+    try:
+        with get_session_with_current_tenant_if_none(db_session) as session:
+            upsert_filerecord(
+                file_id=file_id,
+                display_name=display_name or file_id,
+                file_origin=file_origin,
+                file_type=file_type,
+                bucket_name=bucket_name,
+                object_key=object_key,
+                db_session=session,
+                file_metadata=file_metadata,
+                file_size=file_size,
+            )
+            session.commit()
+    except Exception:
+        try:
+            # The caller's session can stay bound to its connection after the
+            # rollback, so the lookup reuses it instead of waiting on the pool.
+            if db_session is not None:
+                db_session.rollback()
+            with get_session_with_current_tenant_if_none(db_session) as cleanup_session:
+                referenced = get_object_keys_with_records(
+                    bucket_name, [object_key], cleanup_session
+                )
+            if not referenced:
+                delete_object()
+        except Exception:
+            logger.warning(
+                "Failed to delete orphaned object %s/%s after the record "
+                "write for file %s failed",
+                bucket_name,
+                object_key,
+                file_id,
+                exc_info=True,
+            )
+        raise
 
 
 _T = TypeVar("_T")
@@ -296,7 +354,6 @@ def ensure_bucket(s3_client: "S3Client", bucket_name: str) -> None:
         s3_client.create_bucket(
             Bucket=bucket_name,
             CreateBucketConfiguration={
-                # The stub wants the region Literal, and meta.region_name is a str.
                 "LocationConstraint": cast("BucketLocationConstraintType", region)
             },
         )
@@ -347,6 +404,7 @@ class FileStore(ABC):
         file_type: str,
         file_metadata: dict[str, Any] | None = None,
         file_id: str | None = None,
+        db_session: Session | None = None,
     ) -> str:
         """
         Save a file to the blob store
@@ -359,6 +417,10 @@ class FileStore(ABC):
         - file_metadata: Additional metadata for the file
         - file_id: Unique ID of the file to save. If not provided, a random UUID will be generated.
                    It is generally NOT recommended to provide this.
+        - db_session: Session that writes the file record. save_file commits
+                      it exactly once, after the record is written, so a
+                      `before_commit` hook on it runs in the record's
+                      transaction. If not provided, a new session is used.
 
         Returns:
             The unique ID of the file that was saved.
@@ -383,9 +445,12 @@ class FileStore(ABC):
         """
 
     @abstractmethod
-    def read_file_record(self, file_id: str) -> FileStoreModel:
+    def read_file_record(
+        self, file_id: str, db_session: Session | None = None
+    ) -> FileStoreModel:
         """
-        Read the file record by the ID
+        Read the file record by the ID. Uses `db_session` when given, else a
+        new session.
         """
 
     @abstractmethod
@@ -398,7 +463,12 @@ class FileStore(ABC):
         """
 
     @abstractmethod
-    def delete_file(self, file_id: str, error_on_missing: bool = True) -> None:
+    def delete_file(
+        self,
+        file_id: str,
+        error_on_missing: bool = True,
+        db_session: Session | None = None,
+    ) -> None:
         """
         Delete a file by its ID.
 
@@ -406,6 +476,8 @@ class FileStore(ABC):
         - file_id: ID of file to delete
         - error_on_missing: If False, silently return when the file record
           does not exist instead of raising.
+        - db_session: The session whose transaction deletes the record; the
+          delete commits it. A new session when None.
         """
 
     @abstractmethod
@@ -440,7 +512,6 @@ class FileStore(ABC):
         return False
 
 
-# HTTP statuses of an object store that throttled or failed for a moment.
 TRANSIENT_STORAGE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -450,7 +521,6 @@ class PresignableFileStore(FileStore):
     presigned URLs. The hooks take the bucket, so a store for another bucket can
     reuse the signer."""
 
-    # The largest object one presigned PUT can write.
     _presign_max_upload_bytes = FILE_STORE_PRESIGN_MAX_UPLOAD_BYTES
 
     @abstractmethod
@@ -914,8 +984,6 @@ class S3BackedFileStore(PresignableFileStore):
         else:
             file_content = content
 
-        # Upload to S3
-
         s3_client.put_object(
             Bucket=bucket_name,
             Key=s3_key,
@@ -925,20 +993,22 @@ class S3BackedFileStore(PresignableFileStore):
         )
         self._put_legacy_object(bucket_name, s3_key, file_content, file_type, kwargs)
 
-        with get_session_with_current_tenant_if_none(db_session) as db_session:
-            # Save metadata to database
-            upsert_filerecord(
-                file_id=file_id,
-                display_name=display_name or file_id,
-                file_origin=file_origin,
-                file_type=file_type,
-                bucket_name=bucket_name,
-                object_key=s3_key,
-                db_session=db_session,
-                file_metadata=file_metadata,
-                file_size=content_byte_size(file_content),
-            )
-            db_session.commit()
+        def delete_upload() -> None:
+            self._delete_legacy_object(bucket_name, s3_key)
+            s3_client.delete_object(Bucket=bucket_name, Key=s3_key)
+
+        record_uploaded_object(
+            file_id=file_id,
+            display_name=display_name,
+            file_origin=file_origin,
+            file_type=file_type,
+            file_metadata=file_metadata,
+            file_size=content_byte_size(file_content),
+            bucket_name=bucket_name,
+            object_key=s3_key,
+            db_session=db_session,
+            delete_object=delete_upload,
+        )
 
         return file_id
 
@@ -969,7 +1039,6 @@ class S3BackedFileStore(PresignableFileStore):
         if use_tempfile:
             # Stream directly to temp file to avoid holding entire file in memory
             temp_file = tempfile.NamedTemporaryFile(mode="w+b", delete=True)
-            # Stream in 8MB chunks to reduce memory footprint
             for chunk in response["Body"].iter_chunks(chunk_size=8 * 1024 * 1024):
                 temp_file.write(chunk)
             temp_file.seek(0)
@@ -1194,7 +1263,6 @@ class S3BackedFileStore(PresignableFileStore):
                 return None
             raise
         checksum = head.get("ChecksumSHA256")
-        # A multipart checksum ends in "-<parts>" and is not the content hash.
         sha256 = (
             base64.b64decode(checksum).hex()
             if checksum is not None and "-" not in checksum
@@ -1234,7 +1302,6 @@ def get_s3_file_store() -> S3BackedFileStore:
     Returns the S3 file store implementation.
     """
 
-    # Get bucket name - this is required
     bucket_name = S3_FILE_STORE_BUCKET_NAME
     if not bucket_name:
         raise RuntimeError(

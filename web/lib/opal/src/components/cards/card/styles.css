@@ -1,9 +1,5 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   Plain Card
-============================================================================ */
-
 .opal-card {
   @apply w-full overflow-clip;
 }
@@ -12,7 +8,6 @@
   @apply h-full min-h-0 flex flex-col;
 }
 
-/* Surface colors — one rule per token, names match the palette */
 .opal-card[data-color="transparent"] {
   @apply bg-transparent;
 }
@@ -53,24 +48,11 @@
   @apply bg-theme-purple-01;
 }
 
-/* Disabled — visual only. The card dims and takes a not-allowed cursor, but
-   its children stay interactive: a card is a container, and suppressing what
-   it holds is a stronger claim than dimming it. Compose `Disabled` from
-   `@opal/core` when clicks should be blocked as well.
-
-   Deliberately keyed off `data-disabled`, not the `data-opal-disabled` that
-   `Disabled` sets, so the two can stack without fighting over the cascade. */
-/* Expandable mode dims from the outer wrapper, not the header: the header and
-   the expanded body are siblings, so dimming the header alone would leave the
-   body at full opacity. The wrapper carries no styling of its own, so one
-   opacity layer covers both without compounding. */
 .opal-card[data-disabled],
 .opal-card-expandable[data-disabled] {
   @apply cursor-not-allowed opacity-50;
 }
 
-/* Border variants. Border *color* lives in `cards/shared.css` and is keyed
-   off the `data-opal-status-border` attribute. */
 .opal-card[data-border="none"] {
   border: none;
 }
@@ -83,20 +65,9 @@
   @apply border;
 }
 
-/* ============================================================================
-   Expandable Card
-
-   Structure:
-     .opal-card-expandable                 (flex-col wrapper, no styling)
-       .opal-card-expandable-header        (bg + border + padding + rounding)
-       .opal-fold                          (the shared fold; see cards/fold/)
-============================================================================ */
-
 .opal-card-expandable {
   @apply w-full flex flex-col;
 }
-
-/* ── Header ──────────────────────────────────────────────────────────── */
 
 .opal-card-expandable-header {
   @apply w-full overflow-clip;
@@ -104,10 +75,6 @@
   transition: border-radius 150ms ease-out 100ms;
 }
 
-/* While the fold is open, the header's bottom corners are square so it
-   joins the fold. The corners move with the fold's height (see
-   `components/fold/styles.css`): they square as it expands, and round as it
-   collapses, after the content fades out. */
 .opal-card-expandable-header:has(+ .opal-fold[data-open="true"]) {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
@@ -166,17 +133,9 @@
   @apply border;
 }
 
-/* When expanded, the header's bottom border acts as a separator between
-   header and body. It should always remain the default border color,
-   regardless of any status borderColor applied to the card. */
-
 .opal-card-expandable-header:has(+ .opal-fold[data-visible="true"]) {
   @apply border-b-border-01;
 }
-
-/* ============================================================================
-   Shadow variants — shared across plain and expandable cards
-============================================================================ */
 
 .opal-card[data-shadow="none"],
 .opal-card-expandable[data-shadow="none"] {

@@ -17,7 +17,6 @@ _REPO = Path("/nonexistent/repo")  # never read: `_git` is stubbed
 
 
 def _load_hook() -> ModuleType:
-    # The hook imports its sibling `agent_hook_io`, as it does when run as a script.
     if str(_HOOK.parent) not in sys.path:
         sys.path.insert(0, str(_HOOK.parent))
     spec = importlib.util.spec_from_file_location("ensure_latest_main", _HOOK)
@@ -32,7 +31,6 @@ def test_ssh_command_extends_the_configured_one(
 ) -> None:
     hook = _load_hook()
     configured: dict[str, str | None] = {"core.sshCommand": None}
-    # No git process runs: `_git` answers the one `git config` lookup from a dict.
     monkeypatch.setattr(
         hook, "_git", lambda _repo, *args: configured.get(args[-1]), raising=True
     )

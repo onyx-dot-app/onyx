@@ -16,25 +16,26 @@ from kubernetes import client, watch
 from kubernetes.client.rest import ApiException
 from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
+from onyx.configs.sandbox_configs import SANDBOX_NAMESPACE
 from onyx.sandbox_proxy.sandbox_identity.models import SandboxIdentity
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIPLookup
-from onyx.server.features.build.configs import SANDBOX_NAMESPACE
-from onyx.server.features.build.sandbox.kubernetes.k8s_client import build_core_v1_api
-from onyx.server.features.build.sandbox.labels import (
+from onyx.server.features.sandbox.kubernetes.k8s_client import build_core_v1_api
+from onyx.server.features.sandbox.labels import (
     LABEL_K8S_COMPONENT,
     LABEL_K8S_COMPONENT_SANDBOX,
     LABEL_K8S_MANAGED_BY,
     LABEL_K8S_MANAGED_BY_ONYX,
     LABEL_SANDBOX_ID,
+    LABEL_SANDBOX_KIND,
     LABEL_TENANT_ID,
+    SANDBOX_KIND_HARNESS,
+    is_harness_resource,
 )
 from onyx.utils.logger import setup_logger
 
 _RECONNECT_INITIAL_SECONDS = 1.0
 _RECONNECT_MAX_SECONDS = 30.0
 _WATCH_TIMEOUT_SECONDS = 300
-# Connect deadline for the long-lived watch. A half-open reconnect fails fast
-# into the backoff loop.
 _WATCH_CONNECT_TIMEOUT_S = 15.0
 # Read deadline for the long-lived watch. An idle watch can read nothing until
 # the server ends it after `_WATCH_TIMEOUT_SECONDS`, so the deadline must be
@@ -52,6 +53,8 @@ _SANDBOX_POD_SELECTOR = ",".join(
     [
         f"{LABEL_K8S_COMPONENT}={LABEL_K8S_COMPONENT_SANDBOX}",
         f"{LABEL_K8S_MANAGED_BY}={LABEL_K8S_MANAGED_BY_ONYX}",
+        # Pods without it are leftover Craft sandboxes: no egress identity.
+        f"{LABEL_SANDBOX_KIND}={SANDBOX_KIND_HARNESS}",
     ]
 )
 
@@ -71,6 +74,8 @@ def _identity_from_pod(pod: client.V1Pod) -> SandboxIdentity | None:
     # Re-check managed-by even though the selector filters it, so loosening the
     # selector later can't enable label spoofing.
     if labels.get(LABEL_K8S_MANAGED_BY) != LABEL_K8S_MANAGED_BY_ONYX:
+        return None
+    if not is_harness_resource(labels):
         return None
     sandbox_id_raw = labels.get(LABEL_SANDBOX_ID)
     tenant_id = labels.get(LABEL_TENANT_ID)
@@ -172,10 +177,6 @@ class K8sInformerLookup(SandboxIPLookup):
                     backoff,
                 )
             finally:
-                # The K8s API server closes the watch every
-                # _WATCH_TIMEOUT_SECONDS, returning the iterator cleanly. Clear
-                # here so /healthz reports not-ready during the reconnect
-                # window.
                 self._synced.clear()
 
             # Wait on the stop event so shutdown is prompt.
@@ -209,7 +210,6 @@ class K8sInformerLookup(SandboxIPLookup):
 
         logger.info("Informer initial sync: %d sandbox pods cached.", len(new_cache))
 
-        # Typed Optional by the client though K8s always sets it on a list.
         list_metadata = listing.metadata
         if list_metadata is None or not list_metadata.resource_version:
             raise RuntimeError(
@@ -256,7 +256,6 @@ class K8sInformerLookup(SandboxIPLookup):
             return
 
         with self._cache_lock:
-            # Evict any prior IP for this pod (CNI reassigns on restart).
             stale_ips = [
                 cached_ip
                 for cached_ip, cached_identity in self._cache.items()

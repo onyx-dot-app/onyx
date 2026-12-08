@@ -5,8 +5,6 @@ from collections.abc import Iterable
 import pytest
 
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
 from onyx.connectors.microsoft_utils.graph_auth import MicrosoftAuthMethod
 from onyx.connectors.models import (
     ConnectorFailure,
@@ -41,7 +39,6 @@ pytestmark = [
     ),
 ]
 
-# Well-formed OneDrive item id that no drive contains.
 BOGUS_ITEM_ID = "01VDPSAMAAAAAAAAAAAAAAAAAAAAAAAAAA"
 UNPARSEABLE_ITEM_ID = "not a drive item/../id?"
 
@@ -176,7 +173,6 @@ def test_reindex_multiple_files_across_drives(
     assert failures == []
     assert sorted(doc.id for doc in docs) == sorted(item.id for item in targets)
     node_ids = [node.raw_node_id for node in nodes]
-    # Shared ancestors are emitted once per call.
     assert len(node_ids) == len(set(node_ids))
     assert drive_root_id(state.drive.id) in node_ids
     assert drive_root_id(state.second_drive.id) in node_ids
@@ -253,9 +249,7 @@ def test_reindex_with_permissions(
         assert docs_by_id[state.files[path].id].external_access == access
     group_access = docs_by_id[group_target.id].external_access
     assert group_access is not None
-    assert group_access.external_user_group_ids == {
-        build_ext_group_name_for_onyx(state.visible_group.id, DocumentSource.ONEDRIVE)
-    }
+    assert group_access.external_user_group_ids == {state.visible_group.id}
     nodes_by_id = {node.raw_node_id: node for node in nodes}
     assert (
         nodes_by_id[drive_root_id(state.drive.id)].external_access

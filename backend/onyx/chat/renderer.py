@@ -1,6 +1,8 @@
 """Translate shared messages and tool results into chat browser packets."""
 
 from collections.abc import Mapping
+from time import monotonic
+from typing import Literal, NamedTuple, TypeGuard
 
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from typing_extensions import override
@@ -12,29 +14,24 @@ from onyx.agents.events import (
     ToolStartEvent,
     ToolUpdateEvent,
 )
-from onyx.agents.tools import HumanToolAnswer, InputDecision
+from onyx.agents.tools import HumanToolAnswer, InputDecision, InputMode
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.models import (
     CitationMode,
     MessageRendering,
     PresentationMode,
+    RunDocuments,
     ToolApprovalDenial,
 )
-from onyx.chat.response import thinking_tool_text, tool_arguments_for_display
-from onyx.coding_agent.models import CodingAgentCallResult
-from onyx.coding_agent.tool_definitions import (
-    BASH_TOOL_NAME,
-    CODING_AGENT_TOOL_NAME,
-    GENERATE_ANSWER_TOOL_NAME,
-)
+from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
-from onyx.context.search.models import SearchDoc, SearchDocsResponse
+from onyx.context.search.models import SearchDocsResponse
+from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.deep_research.tool_definitions import (
     GENERATE_PLAN_TOOL_NAME,
     GENERATE_REPORT_TOOL_NAME,
     RESEARCH_AGENT_TOOL_NAME,
-    THINK_TOOL_NAME,
 )
 from onyx.llm.models import (
     AssistantMessage,
@@ -44,32 +41,30 @@ from onyx.llm.models import (
     ThinkingContent,
     ThinkingDeltaEvent,
     ToolCall,
-    ToolCallDeltaEvent,
+    ToolCallEndEvent,
     ToolCallStartEvent,
-    ToolResult,
+    ToolResultFields,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecOutputDelta as SandboxOutputDelta,
 )
 from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.placement import Placement
-from onyx.tools.constants import (
-    CODE_MODE_TOOL_NAME,
-    WAIT_CODE_TOOL_NAME,
-)
-from onyx.tools.interface import parse_tool_arguments
+from onyx.tools.constants import PYTHON_TOOL_NAME, WRITE_STDIN_TOOL_NAME
+from onyx.tools.interface import UNEXPECTED_FAILURE_PREFIX, parse_tool_arguments
 from onyx.tools.models import (
+    CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
     CustomToolCallSummary,
     CustomToolUserFileSnapshot,
     FileReadResult,
-    LlmBashExecutionResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
-    PythonExecutionDelta,
+    MemoryResult,
     ToolCallException,
     ToolExecutionError,
     ToolExecutionException,
 )
+from onyx.tools.tool_implementations.api_app.openapi_parsing import REQUEST_BODY
 from onyx.tools.tool_implementations.code_mode.models import (
     CellWindow,
     CodeModeCall,
@@ -79,27 +74,55 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeExecutionResult,
     CodeModeStdout,
 )
-from onyx.tools.tool_implementations.custom.openapi_parsing import REQUEST_BODY
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    CODE_MODE_TOOL_NAMES,
+    RUN_TOOL_NAMES,
+    WAIT_TOOL_NAMES,
+)
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
-from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
-from onyx.tools.tool_implementations.python.python_tool import PythonTool
-from onyx.tools.tool_implementations.sandbox.models import (
-    ApplyPatchResult,
-    SandboxExecResult,
-    WriteStdinArguments,
+from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
+from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
+from onyx.tools.tool_implementations.question.models import (
+    QuestionToolDetails,
+    ToolQuestion,
 )
-from onyx.tools.tool_implementations.sandbox.patch import display_patch
+from onyx.tools.tool_implementations.question.shapes import (
+    QUESTION_SHAPES_BY_NAME,
+    QUESTION_TOOL_NAMES,
+)
+from onyx.tools.tool_implementations.sandbox.models import (
+    ARTIFACT_PUBLISH_PATHS,
+    ApplyPatchResult,
+    CommandApprovalRequest,
+    CommandApprovalResolved,
+    FileToolName,
+    PublishedFiles,
+    PublishedFileView,
+    PublishFileArgument,
+    SandboxExecResult,
+    SpilledOutput,
+)
+from onyx.tools.tool_implementations.sandbox.patch import (
+    HUNK_HEADER_MARKERS,
+    display_patch,
+)
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ApplyPatchTool,
+    ArtifactTool,
     EditTool,
-    ExecCommandTool,
-    WriteStdinTool,
+    LibraryCreateLibraryFileTool,
+    LibraryReplaceLibraryFileTool,
     WriteTool,
+)
+from onyx.tools.tool_implementations.sandbox.shapes import (
+    SHELL_SHAPES_BY_NAME,
+    SHELL_TOOL_NAMES,
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
@@ -110,25 +133,199 @@ HIDDEN_TOOLS = frozenset(
     {
         GENERATE_PLAN_TOOL_NAME,
         GENERATE_REPORT_TOOL_NAME,
-        GENERATE_ANSWER_TOOL_NAME,
-        THINK_TOOL_NAME,
     }
 )
 
+SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
-CODE_ARGUMENT_TOOLS = frozenset({PythonTool.NAME, CODE_MODE_TOOL_NAME})
-# Tools whose calls observe a code mode cell; each call renders as one code mode card.
-CODE_MODE_TOOL_NAMES = frozenset({CODE_MODE_TOOL_NAME, WAIT_CODE_TOOL_NAME})
-# Tools whose calls end with exec_end.
-EXEC_TOOL_NAMES = frozenset({ExecCommandTool.NAME, WriteStdinTool.NAME})
-# Tools whose calls render as a patch card and end with apply_patch_end.
-PATCH_TOOL_NAMES = frozenset({ApplyPatchTool.NAME, EditTool.NAME, WriteTool.NAME})
+CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
+# Tools whose prompt argument streams to the browser while the model writes it.
+PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
+
+
+class FileToolArguments(NamedTuple):
+    text: str
+    # The argument that names the file; None when the text names the files.
+    path: str | None
+
+
+FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
+    ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
+    EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
+    WriteTool.NAME: FileToolArguments(text="content", path="file_path"),
+}
+OwnEndPacket = (
+    type[packets.ExecEnd] | type[packets.ApplyPatchEnd] | type[packets.PublishFilesEnd]
+)
+# Tools whose calls end with their own end packet, and its type; a failed call
+# ends with that packet's error. Each call of these tools sends its own start
+# packet too, so the end never lands on a generic card. A call with the publish
+# card (publish_card_files) ends with PublishFilesEnd.
+OWN_END_PACKETS: dict[str, OwnEndPacket] = {
+    **dict.fromkeys(SHELL_TOOL_NAMES, packets.ExecEnd),
+    WRITE_STDIN_TOOL_NAME: packets.ExecEnd,
+    **dict.fromkeys(FILE_TOOL_ARGUMENTS, packets.ApplyPatchEnd),
+}
+_PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
+    LibraryCreateLibraryFileTool.NAME: ("file", "files"),
+    LibraryReplaceLibraryFileTool.NAME: ("file", None),
+    ArtifactTool.NAME: ARTIFACT_PUBLISH_PATHS,
+}
+# The shortest time between two reports of a call's streamed arguments.
+# Between reports the renderer only collects fragments, so it parses the
+# arguments at most this often, not once per fragment.
+ARGUMENT_REPORT_INTERVAL_SECONDS = 0.25
 
 _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
+# The name of the earlier single-entry memory tool, in saved chats.
+_LEGACY_MEMORY_TOOL_NAME = "add_memory"
 _INT = TypeAdapter(int)
 _STRINGS = TypeAdapter(list[str])
 logger = setup_logger()
+
+
+def publish_card_files(
+    name: str, args: dict[str, JsonValue]
+) -> list[PublishFileArgument] | None:
+    """The files that a call of tool `name` asks to publish, as the model
+    wrote them, when the call shows the publish card; None for any other
+    call. Raises ValidationError when the arguments do not fit the card."""
+    keys = _PUBLISH_PATH_ARGUMENTS.get(name)
+    if keys is None or (
+        name == ArtifactTool.NAME
+        and (
+            args.get("action") not in (None, "publish") or args.get("path") is not None
+        )
+    ):
+        return None
+    one, several = keys
+    path = args.get(one)
+    title = _OPTIONAL_STRING.validate_python(args.get("title"))
+    return [
+        PublishFileArgument(path=path, title=title)
+        for path in _STRINGS.validate_python(
+            [path] if path is not None else (several and args.get(several)) or []
+        )
+    ]
+
+
+def _spilled_card_text(spilled: SpilledOutput) -> str:
+    """What the user's card shows of a spilled result: the head, a plain
+    note, and the tail; never the model's instructions."""
+    return f"{spilled.head}\n\n[{SPILLED_OUTPUT_NOTE}]\n\n{spilled.tail}"
+
+
+def _string_argument(arguments: Mapping[str, JsonValue], key: str) -> str:
+    """A string argument; a missing or wrong-typed value reads as empty."""
+    value = arguments.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def is_file_tool(name: str) -> TypeGuard[FileToolName]:
+    return name in FILE_TOOL_ARGUMENTS
+
+
+def file_tool_progress(
+    tool_name: FileToolName, arguments: dict[str, JsonValue], complete: bool
+) -> packets.FileToolProgress:
+    """The files a file tool call's arguments name, parsed so far or `complete`.
+
+    A partial parse can cut off its last string, so a patch header counts once
+    its line ends, and the path argument once a later key follows it.
+    """
+    text_key, path_key = FILE_TOOL_ARGUMENTS[tool_name]
+    if path_key is None:
+        lines = _string_argument(arguments, text_key).split("\n")
+        headers = (line.strip() for line in (lines if complete else lines[:-1]))
+        paths = list(
+            dict.fromkeys(
+                header[len(marker) :].strip()
+                for header in headers
+                for marker in HUNK_HEADER_MARKERS
+                if header.startswith(marker)
+            )
+        )
+    else:
+        path = _string_argument(arguments, path_key)
+        whole = complete or next(reversed(arguments), None) != path_key
+        paths = [path] if path and whole else []
+    return packets.FileToolProgress(tool_name=tool_name, paths=paths)
+
+
+class _ArgumentStream:
+    """A tool call whose arguments the browser sees while the model writes them.
+
+    It holds the fragments between reports and reports at most once per
+    ARGUMENT_REPORT_INTERVAL_SECONDS. A report is what changed since the last
+    one: the appended text of each string argument, or the files that a file
+    tool call names, once they change.
+    """
+
+    def __init__(
+        self,
+        call_id: str,
+        name: str,
+        report: Literal["text"] | FileToolName,
+    ) -> None:
+        self.id = call_id
+        self.name = name
+        self.report = report
+        self.reported = ""
+        self.arguments: dict[str, JsonValue] = {}
+        # The fragments that arrived after the last report.
+        self.held: list[str] = []
+        self.reported_at = float("-inf")
+        # The last progress a file tool call sent; it sends a new one only
+        # when its files change.
+        self.progress: packets.FileToolProgress | None = None
+        # Set when the arguments cannot be the start of a JSON object.
+        self.stopped = False
+
+    def add(self, fragment: str) -> dict[str, str] | packets.FileToolProgress | None:
+        """Hold a fragment; report the held fragments once the interval passed."""
+        if self.stopped:
+            return None
+        self.held.append(fragment)
+        if monotonic() - self.reported_at < ARGUMENT_REPORT_INTERVAL_SECONDS:
+            return None
+        return self.flush()
+
+    def flush(self) -> dict[str, str] | packets.FileToolProgress | None:
+        """Report the arguments streamed so far."""
+        if self.stopped:
+            return None
+        self.reported_at = monotonic()
+        self.reported += "".join(self.held)
+        self.held.clear()
+        try:
+            arguments = parse_partial_object(self.reported)
+        except ValueError:
+            logger.debug("Tool arguments cannot be parsed incrementally", exc_info=True)
+            self.stopped = True
+            return None
+        return self._update(arguments, complete=False)
+
+    def end(self, call: ToolCall) -> dict[str, str] | packets.FileToolProgress | None:
+        """Report the call's final arguments. An invalid call's final arguments
+        are empty, so it reports what streamed."""
+        if call.argument_error is not None:
+            return self.flush()
+        if self.stopped:
+            return None
+        return self._update(call.arguments, complete=True)
+
+    def _update(
+        self, arguments: dict[str, JsonValue], complete: bool
+    ) -> dict[str, str] | packets.FileToolProgress | None:
+        previous, self.arguments = self.arguments, arguments
+        if is_file_tool(self.report):
+            progress = file_tool_progress(self.report, arguments, complete)
+            if progress == self.progress:
+                return None
+            self.progress = progress
+            return progress
+        return appended_text(previous, arguments) or None
 
 
 class ResponseLayout:
@@ -155,19 +352,19 @@ class MessageRenderer:
     def __init__(
         self,
         settings: MessageRendering,
-        documents: Mapping[str, SearchDoc],
+        documents: RunDocuments,
         layout: ResponseLayout,
         parent: Placement | None = None,
     ) -> None:
+        """`documents` are those of the message's run up to and including
+        the message's step."""
         self.settings = settings
         self.layout = layout
         self.parent = parent
         self.answer = ""
         self.reasoning = ""
         self.citations: list[packets.CitationInfo] = []
-        self.documents = [
-            documents[key] for key in settings.document_ids if key in documents
-        ]
+        self.documents = list(documents.shown.values())
         self._answer_placement: Placement | None = None
         self._reasoning_placement: Placement | None = None
         self._raw_text = ""
@@ -175,20 +372,16 @@ class MessageRenderer:
         self._finished = False
         self.tool_placements: dict[str, Placement] = {}
         self._last_tool_placement: Placement | None = None
-        self._argument_streams: dict[int, ToolCall] = {}
+        self._argument_streams: dict[int, _ArgumentStream] = {}
+        # The content blocks that the message's events have reached.
+        self._block_count = 0
         self.citation_processor = (
             DynamicCitationProcessor(citation_mode=settings.citation_mode)
             if settings.citation_mode is not None
             else None
         )
         if self.citation_processor:
-            self.citation_processor.update_citation_mapping(
-                {
-                    number: documents[key]
-                    for number, key in settings.citation_documents.items()
-                    if key in documents
-                }
-            )
+            self.citation_processor.update_citation_mapping(documents.citations)
 
     @property
     def answer_started(self) -> bool:
@@ -199,23 +392,6 @@ class MessageRenderer:
             return []
         # Tool tabs cannot span an intervening text or reasoning section.
         self._last_tool_placement = None
-        if self.settings.mode == PresentationMode.CODING_THINKING or (
-            thinking and self.settings.mode == PresentationMode.CODING_ANSWER
-        ):
-            if self.parent is None:
-                raise ValueError("Coding output requires a parent tool placement")
-            if thinking:
-                self.reasoning += text
-            else:
-                self.answer += text
-            if self._answer_placement is None:
-                self._answer_placement = self.layout.next_section(self.parent)
-            return [
-                packets.Packet(
-                    placement=self._answer_placement,
-                    obj=packets.CodingAgentThinkingDelta(content=text),
-                )
-            ]
         if thinking:
             self.reasoning += text
             result = []
@@ -235,14 +411,10 @@ class MessageRenderer:
                 )
             )
             return result
-        if self.settings.mode == PresentationMode.CODING_ANSWER:
-            # The parent tool publishes the final answer in CodingAgentFinal.
-            return []
         self.answer += text
         result = []
         if self._answer_placement is None:
             result.extend(self._close_reasoning())
-            # Research reports belong to the parent card, not a nested tool section.
             self._answer_placement = (
                 self.parent
                 if self.settings.mode == PresentationMode.REPORT
@@ -269,7 +441,7 @@ class MessageRenderer:
         return result
 
     def _content(self, text: str | None) -> list[packets.Packet]:
-        if self.settings.text_as_thinking:
+        if self.settings.mode == PresentationMode.RESEARCH:
             return self._append(text or "", thinking=True)
         if self.citation_processor is None:
             return self._append(text or "")
@@ -302,81 +474,84 @@ class MessageRenderer:
         return self.tool_placements[call_id]
 
     def consume(self, event: GenerationContentEvent) -> list[packets.Packet]:
+        # A new content block: the held fragments of the open calls report
+        # before it, so live sections come in the replay order.
+        result = self._report_held() if event.content_index >= self._block_count else []
+        self._block_count = max(self._block_count, event.content_index + 1)
         if isinstance(event, TextDeltaEvent):
             self._raw_text += event.text
-            return self._content(event.text)
+            return result + self._content(event.text)
         if isinstance(event, ThinkingDeltaEvent):
             self._raw_thinking += event.text
-            return self._append(event.text, thinking=True)
+            return result + self._append(event.text, thinking=True)
         if isinstance(event, ToolCallStartEvent):
-            if (
-                event.tool_name in CODE_ARGUMENT_TOOLS
-                or event.tool_name == self.settings.think_tool
-            ):
-                self._argument_streams[event.content_index] = ToolCall(
-                    id=event.tool_call_id,
-                    name=event.tool_name,
-                    arguments={},
-                    raw_arguments="",
-                    arguments_complete=False,
+            report: Literal["text"] | FileToolName | None = (
+                "text"
+                if event.tool_name in CODE_ARGUMENT_TOOLS
+                or event.tool_name in PROMPT_ARGUMENT_TOOLS
+                else event.tool_name
+                if is_file_tool(event.tool_name)
+                else None
+            )
+            if report is not None:
+                self._argument_streams[event.content_index] = _ArgumentStream(
+                    event.tool_call_id, event.tool_name, report
                 )
-            if (
-                event.tool_name == self.settings.think_tool
-                or event.tool_name in HIDDEN_TOOLS
-            ):
-                return []
-            result = self._close_answer()
+            if event.tool_name in HIDDEN_TOOLS:
+                return result
+            result.extend(self._close_answer())
             result.extend(self._close_reasoning())
             self.tool_placement(event.tool_call_id)
             return result
-        call = self._argument_streams.get(event.content_index)
-        if call is None:
+        stream = self._argument_streams.get(event.content_index)
+        if stream is None:
             return []
-        if isinstance(event, ToolCallDeltaEvent):
-            call.raw_arguments = (call.raw_arguments or "") + event.arguments_delta
-            try:
-                arguments = parse_partial_object(call.raw_arguments)
-            except ValueError:
-                logger.debug(
-                    "Tool arguments cannot be parsed incrementally", exc_info=True
-                )
-                del self._argument_streams[event.content_index]
-                return []
-        else:
+        if isinstance(event, ToolCallEndEvent):
             del self._argument_streams[event.content_index]
-            arguments = event.tool_call.arguments
-        deltas = appended_text(call.arguments, arguments)
-        call.arguments = arguments
-        if call.name == self.settings.think_tool:
-            text = deltas.get("reasoning", "")
-            self._raw_thinking += text
-            return self._append(text, thinking=True)
-        if not deltas:
+            return self._report(stream, stream.end(event.tool_call))
+        return self._report(stream, stream.add(event.arguments_delta))
+
+    def _report(
+        self,
+        stream: _ArgumentStream,
+        report: dict[str, str] | packets.FileToolProgress | None,
+    ) -> list[packets.Packet]:
+        """The packets that show a report of a call's streamed arguments."""
+        obj: packets.PacketObj
+        if report is None:
             return []
-        return [
-            packets.Packet(
-                placement=self.tool_placement(call.id),
-                obj=packets.ToolCallArgumentDelta(
-                    tool_type=call.name, argument_deltas=deltas
-                ),
+        if isinstance(report, packets.FileToolProgress):
+            obj = report
+        else:
+            obj = packets.ToolCallArgumentDelta(
+                tool_type=stream.name, argument_deltas=report
             )
+        return [packets.Packet(placement=self.tool_placement(stream.id), obj=obj)]
+
+    def _report_held(self) -> list[packets.Packet]:
+        """Report the fragments that each open stream holds."""
+        return [
+            packet
+            for stream in list(self._argument_streams.values())
+            if stream.held
+            for packet in self._report(stream, stream.flush())
         ]
+
+    def _flush_arguments(self) -> list[packets.Packet]:
+        """Report the fragments that each open stream holds and close the
+        streams: an interrupted call has no end event."""
+        result = self._report_held()
+        self._argument_streams.clear()
+        return result
 
     def complete(self, message: AssistantMessage) -> list[packets.Packet]:
         if self._finished:
             return []
-        # Nonstreaming providers and interrupted streams can deliver a final suffix.
         text = "".join(
             block.text for block in message.content if isinstance(block, TextContent)
         )
-        thinking_by_index: dict[int, str] = {}
-        for index, block in enumerate(message.content):
-            if isinstance(block, ThinkingContent):
-                thinking_by_index[index] = block.text
-            elif isinstance(block, ToolCall) and block.name == self.settings.think_tool:
-                thinking_by_index[index] = thinking_tool_text(block)
-        thinking = "".join(thinking_by_index.values())
-        result = []
+        thinking = message.thinking
+        result = self._flush_arguments()
         text_chars_to_skip = (
             len(self._raw_text) if text.startswith(self._raw_text) else len(text)
         )
@@ -400,13 +575,13 @@ class MessageRenderer:
             )
 
         # Batch adjacent output without moving it across thinking or tool boundaries.
-        for index, block in enumerate(message.content):
+        for block in message.content:
             if isinstance(block, TextContent):
                 content = block.text[text_chars_to_skip:]
                 text_chars_to_skip = max(0, text_chars_to_skip - len(block.text))
                 is_thinking = False
-            elif index in thinking_by_index:
-                thinking_text = thinking_by_index[index]
+            elif isinstance(block, ThinkingContent):
+                thinking_text = block.text
                 content = thinking_text[thinking_chars_to_skip:]
                 thinking_chars_to_skip = max(
                     0, thinking_chars_to_skip - len(thinking_text)
@@ -474,7 +649,8 @@ class MessageRenderer:
         if self._finished:
             return []
         self._finished = True
-        result = self._content(None)
+        result = self._flush_arguments()
+        result.extend(self._content(None))
         result.extend(self._close_reasoning())
         if self._answer_placement is not None:
             if self.settings.mode == PresentationMode.REPORT:
@@ -511,6 +687,35 @@ def approval_outcome(answer: HumanToolAnswer | None) -> packets.ToolApprovalOutc
     return denial.outcome if isinstance(denial, ToolApprovalDenial) else "rejected"
 
 
+_ANSWERED_VIA: dict[QuestionAnsweredVia, Literal["card", "message"]] = {
+    QuestionAnsweredVia.CARD: "card",
+    QuestionAnsweredVia.MESSAGE: "message",
+}
+
+
+def question_resolved(
+    request_id: str, answer: HumanToolAnswer | None
+) -> packets.ToolQuestionResolved:
+    """How a question ended, from the result its answer gave the call; a
+    question without an answer stopped waiting."""
+    details = answer.result.details if answer and answer.result else None
+    if (
+        not isinstance(details, QuestionToolDetails)
+        or details.outcome != QuestionOutcome.ANSWERED
+        or details.answered_via is None
+    ):
+        return packets.ToolQuestionResolved(
+            question_request_id=request_id, outcome="cancelled"
+        )
+    return packets.ToolQuestionResolved(
+        question_request_id=request_id,
+        outcome="answered",
+        answered_via=_ANSWERED_VIA[details.answered_via],
+        answers=details.answers,
+        message=details.message,
+    )
+
+
 class ToolRenderer:
     """Project tool progress and final results without sending private tool state."""
 
@@ -529,11 +734,18 @@ class ToolRenderer:
         self._queries: set[str] = set()
         self._documents: set[str] = set()
         self._last_details: BaseModel | None = None
+        # The content of a result without details that the card shows.
+        self._last_content: str | None = None
         self.has_child_output = False
-        self._has_python_output = False
         self._files: set[str] = set()
         self._started = False
         self._finished = False
+        self._own_end: OwnEndPacket | None = None
+        self._generic_display = False
+        # An approval request of the call ended without an approval, so its
+        # error result is that decision, not a failure.
+        self._not_approved = False
+        self._open_command_approvals: dict[str, None] = {}
 
     def consume(
         self,
@@ -550,27 +762,57 @@ class ToolRenderer:
             return self.update(event.progress.details, event.progress.content)
         if isinstance(event, ToolEndEvent):
             return self.complete(event.result)
-        # Only the requests of the chat's tool approvals have cards
-        # (onyx/chat/tool_approvals.py).
         if not event.request.approval:
-            return []
+            return self._connect_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
-            # A program's call waits inside this call's card.
             call = event.nested_call or self.call
             obj = packets.ToolApprovalRequest(
                 approval_id=event.request.request_id,
                 tool_call_id=call.id,
                 tool_name=call.name,
                 display_name=event.request.display_name or call.name,
-                arguments=tool_arguments_for_display(call),
+                arguments=event.request.display_arguments
+                if event.request.display_arguments is not None
+                else tool_arguments_for_display(call),
+                can_approve_for_chat=event.request.can_approve_for_chat,
+                app_name=event.request.app_name,
             )
         else:
-            obj = packets.ToolApprovalResolved(
-                approval_id=event.request.request_id,
-                outcome=approval_outcome(event.answer),
+            obj = self.approval_resolved(
+                event.request.request_id, approval_outcome(event.answer)
             )
         return [packets.Packet(placement=self.placement, obj=obj)]
+
+    def _connect_request(
+        self, event: InputRequiredEvent | InputEndedEvent
+    ) -> list[packets.Packet]:
+        """The card of a call that waits for the user to connect its
+        integration (tool_questions.py:open_connect_request), which carries
+        its question. No other request of a tool's own has a card."""
+        shown = event.request.display_arguments
+        if event.request.mode != InputMode.RESULT or shown is None:
+            return []
+        obj: packets.ToolQuestionRequest | packets.ToolQuestionResolved
+        if isinstance(event, InputRequiredEvent):
+            obj = packets.ToolQuestionRequest(
+                question_request_id=event.request.request_id,
+                tool_call_id=self.call.id,
+                questions=TypeAdapter(list[ToolQuestion]).validate_python(
+                    shown["questions"]
+                ),
+            )
+        else:
+            obj = question_resolved(event.request.request_id, event.answer)
+        return [packets.Packet(placement=self.placement, obj=obj)]
+
+    def approval_resolved(
+        self, approval_id: str, outcome: packets.ToolApprovalOutcome
+    ) -> packets.ToolApprovalResolved:
+        """The end of one of the call's approval requests, live or saved."""
+        if outcome not in ("approved", "approved_for_chat"):
+            self._not_approved = True
+        return packets.ToolApprovalResolved(approval_id=approval_id, outcome=outcome)
 
     def start(self) -> list[packets.Packet]:
         if self._started:
@@ -582,11 +824,23 @@ class ToolRenderer:
         try:
             objects = self._start_objects(args)
         except (ValidationError, ToolCallException):
-            objects = []
             logger.debug(
                 "Tool arguments cannot use the specialized display", exc_info=True
             )
+            # A tool with its own end packet keeps its own card, which then
+            # shows empty arguments; the end packet carries the error.
+            objects = (
+                self._start_objects({})
+                if name in OWN_END_PACKETS or publish_card_files(name, {}) is not None
+                else []
+            )
+        self._own_end = (
+            packets.PublishFilesEnd
+            if any(isinstance(obj, packets.PublishFilesStart) for obj in objects)
+            else OWN_END_PACKETS.get(name)
+        )
         if not objects:
+            self._generic_display = True
             objects = [
                 packets.CustomToolStart(
                     tool_name=name,
@@ -628,74 +882,87 @@ class ToolRenderer:
             queries = _STRINGS.validate_python(args.get("queries", []))
             self._queries.update(queries)
             objects.append(packets.SearchToolQueriesDelta(queries=queries))
-        elif name == OpenURLTool.NAME:
+        elif name in OPEN_URL_TOOL_NAMES:
             objects = [
                 packets.OpenUrlStart(),
                 packets.OpenUrlUrls(
                     urls=_STRINGS.validate_python(args.get("urls", []))
                 ),
             ]
-        elif name == PythonTool.NAME:
+        elif name == PYTHON_TOOL_NAME:
             objects = [
                 packets.PythonToolStart(
                     code=_STRING.validate_python(args.get("code", ""))
                 )
             ]
-        elif name == BASH_TOOL_NAME:
-            objects = [
-                packets.BashToolStart(cmd=_STRING.validate_python(args.get("cmd", "")))
-            ]
-        elif name == ExecCommandTool.NAME:
+        elif name in SHELL_TOOL_NAMES:
+            shell = SHELL_SHAPES_BY_NAME[name]
             objects = [
                 packets.ExecCommandStart(
-                    cmd=_STRING.validate_python(args.get("cmd", "")),
-                    workdir=_OPTIONAL_STRING.validate_python(args.get("workdir")),
-                )
-            ]
-        elif name == WriteStdinTool.NAME:
-            # Interrupted arguments can lack the session ID.
-            write = parse_tool_arguments(
-                WriteStdinArguments, {"session_id": "", **args}
-            )
-            objects = [
-                packets.WriteStdinStart(session_id=write.session_id, chars=write.chars)
-            ]
-        elif name == ApplyPatchTool.NAME:
-            objects = [
-                packets.ApplyPatchStart(
-                    patch=_STRING.validate_python(args.get("input", "")),
-                    tool_name=ApplyPatchTool.NAME,
-                )
-            ]
-        elif name == EditTool.NAME:
-            # An empty old_string creates the file.
-            old = _STRING.validate_python(args.get("old_string", ""))
-            objects = [
-                packets.ApplyPatchStart(
-                    patch=display_patch(
-                        _STRING.validate_python(args.get("file_path", "")),
-                        old or None,
-                        _STRING.validate_python(args.get("new_string", "")),
+                    cmd=_STRING.validate_python(args.get(shell.command_argument, "")),
+                    workdir=None
+                    if shell.workdir_argument is None
+                    else _OPTIONAL_STRING.validate_python(
+                        args.get(shell.workdir_argument)
                     ),
-                    tool_name=EditTool.NAME,
                 )
             ]
-        elif name == WriteTool.NAME:
-            # The end packet tells an added file from an updated one.
+        elif name == WRITE_STDIN_TOOL_NAME:
+            # Every shape names the session ID and the characters alike; the
+            # card reads only those. Interrupted arguments can lack them,
+            # null selects the default as the tool reads it, and models may
+            # send the session ID as a number.
+            session_id = args.get("session_id")
             objects = [
-                packets.ApplyPatchStart(
-                    patch=display_patch(
-                        _STRING.validate_python(args.get("file_path", "")),
-                        None,
-                        _STRING.validate_python(args.get("content", "")),
+                packets.WriteStdinStart(
+                    session_id=_OPTIONAL_STRING.validate_python(
+                        str(session_id) if isinstance(session_id, int) else session_id
+                    )
+                    or "",
+                    chars=_OPTIONAL_STRING.validate_python(args.get("chars")) or "",
+                )
+            ]
+        elif is_file_tool(name):
+            text_key, path_key = FILE_TOOL_ARGUMENTS[name]
+            patch = _STRING.validate_python(args.get(text_key, ""))
+            if path_key is not None:
+                path = _STRING.validate_python(args.get(path_key, ""))
+                # An edit with an empty old_string creates the file; write's
+                # end packet tells an added file from an updated one.
+                old = (
+                    _STRING.validate_python(args.get("old_string", ""))
+                    if name == EditTool.NAME
+                    else ""
+                )
+                # Without a file path the text is not a patch, so the card
+                # starts empty.
+                patch = display_patch(path, old or None, patch) if path else ""
+            objects = [packets.ApplyPatchStart(patch=patch, tool_name=name)]
+        elif (files := publish_card_files(name, args)) is not None:
+            objects = [
+                packets.PublishFilesStart(
+                    files=files,
+                    description=_OPTIONAL_STRING.validate_python(
+                        args.get("description")
                     ),
-                    tool_name=WriteTool.NAME,
                 )
             ]
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
         elif name == MemoryTool.NAME:
-            objects = [packets.MemoryToolStart()]
+            command, path = memory_step(args) or (None, None)
+            objects = [packets.MemoryToolStart(command=command, path=path)]
+        elif name == _LEGACY_MEMORY_TOOL_NAME:
+            objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
+        elif name == SearchChatsTool.NAME:
+            objects = [
+                packets.MemoryToolStart(
+                    command="search_chats",
+                    query=_OPTIONAL_STRING.validate_python(args.get("query")),
+                )
+            ]
+        elif name == PostgresTool.NAME:
+            objects = [packets.PostgresToolStart(query=args)]
         elif name == ImageGenerationTool.NAME:
             objects = [packets.ImageGenerationToolStart()]
         elif name == RESEARCH_AGENT_TOOL_NAME:
@@ -704,13 +971,42 @@ class ToolRenderer:
                     research_task=_STRING.validate_python(args.get("task", ""))
                 )
             ]
-        elif name == CODING_AGENT_TOOL_NAME:
-            objects = [
-                packets.CodingAgentStart(
-                    query=_STRING.validate_python(args.get("query", "")),
-                    repo=_STRING.validate_python(args.get("github_repo", "")),
-                )
-            ]
+        return objects
+
+    def _search_docs_objects(
+        self, details: SearchDocsResponse
+    ) -> list[packets.PacketObj]:
+        docs = (
+            details.displayed_docs
+            if details.displayed_docs is not None
+            else details.search_docs
+        )
+        new_docs = [doc for doc in docs if doc.document_id not in self._documents]
+        self._documents.update(doc.document_id for doc in docs)
+        if self.call.name in OPEN_URL_TOOL_NAMES:
+            return (
+                [packets.OpenUrlDocuments(documents=new_docs, urls=details.opened_urls)]
+                if new_docs
+                else []
+            )
+        if self.call.name == PostgresTool.NAME:
+            return (
+                [packets.PostgresToolDocuments(documents=new_docs)] if new_docs else []
+            )
+        objects: list[packets.PacketObj] = []
+        queries = [query for query in details.queries if query not in self._queries]
+        self._queries.update(queries)
+        if queries:
+            objects.append(packets.SearchToolQueriesDelta(queries=queries))
+        objects.append(
+            packets.SearchToolFilterDelta(
+                sources=details.sources,
+                time_filter_start=details.time_filter_start,
+                time_filter_end=details.time_filter_end,
+            )
+        )
+        if new_docs:
+            objects.append(packets.SearchToolDocumentsDelta(documents=new_docs))
         return objects
 
     def update(
@@ -726,47 +1022,41 @@ class ToolRenderer:
     ) -> list[packets.Packet]:
         """Render result details; content already rendered is skipped."""
         objects: list[packets.PacketObj] = []
-        if isinstance(
-            details, (SandboxOutputDelta, SandboxExecResult, ApplyPatchResult)
-        ):
-            return self._sandbox_packets(details)
-        if isinstance(details, PythonExecutionDelta):
-            self._has_python_output = True
+        if isinstance(details, CommandApprovalRequest):
+            self._open_command_approvals[details.approval_id] = None
             return [
                 packets.Packet(
                     placement=self.placement,
-                    obj=packets.PythonToolDelta(
-                        stdout=details.stdout, stderr=details.stderr
+                    obj=packets.ToolApprovalRequest(
+                        approval_id=details.approval_id,
+                        tool_call_id=self.call.id,
+                        tool_name=details.action_type,
+                        display_name=details.display_name,
+                        arguments=details.arguments,
+                        can_approve_for_chat=False,
+                        can_approve_for_command=details.can_approve_for_command,
+                        app_name=details.app_name,
+                        expires_at=details.expires_at,
                     ),
                 )
             ]
-        if isinstance(details, SearchDocsResponse):
-            docs = (
-                details.displayed_docs
-                if details.displayed_docs is not None
-                else details.search_docs
-            )
-            new_docs = [doc for doc in docs if doc.document_id not in self._documents]
-            self._documents.update(doc.document_id for doc in docs)
-            if self.call.name == OpenURLTool.NAME:
-                if new_docs:
-                    objects.append(packets.OpenUrlDocuments(documents=new_docs))
-            else:
-                queries = [
-                    query for query in details.queries if query not in self._queries
-                ]
-                self._queries.update(queries)
-                if queries:
-                    objects.append(packets.SearchToolQueriesDelta(queries=queries))
-                objects.append(
-                    packets.SearchToolFilterDelta(
-                        sources=details.sources,
-                        time_filter_start=details.time_filter_start,
-                        time_filter_end=details.time_filter_end,
-                    )
+        if isinstance(details, CommandApprovalResolved):
+            self._open_command_approvals.pop(details.approval_id, None)
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.ToolApprovalResolved(
+                        approval_id=details.approval_id, outcome=details.outcome
+                    ),
                 )
-                if new_docs:
-                    objects.append(packets.SearchToolDocumentsDelta(documents=new_docs))
+            ]
+        if isinstance(
+            details,
+            (SandboxOutputDelta, SandboxExecResult, ApplyPatchResult, PublishedFiles),
+        ):
+            return self._sandbox_packets(details)
+        if isinstance(details, SearchDocsResponse):
+            objects.extend(self._search_docs_objects(details))
         elif details is not None and details == self._last_details:
             return []
         elif isinstance(details, FileReadResult):
@@ -781,41 +1071,25 @@ class ToolRenderer:
                     preview_end=details.preview_end,
                 )
             )
-        elif isinstance(details, MemoryUpdated):
-            objects.append(
-                packets.MemoryToolDelta(
-                    memory_text=details.memory_text,
-                    operation=details.operation.value,
-                    memory_id=details.memory_id,
-                    index=details.index,
-                )
-            )
+        elif isinstance(details, (MemoryResult, LegacyMemoryResult)):
+            objects.append(packets.MemoryToolDelta.from_details(details))
         elif isinstance(details, LlmPythonExecutionResult):
-            stderr = "" if self._has_python_output else details.stderr
+            stderr = details.stderr
             if details.exit_code == -1 and details.error:
                 stderr = details.error
             objects.append(
                 packets.PythonToolDelta(
-                    # Live output is complete; the saved result may be truncated.
-                    stdout="" if self._has_python_output else details.stdout,
+                    stdout=details.stdout,
                     stderr=stderr,
                     file_ids=[
                         file.file_link.rsplit("/", 1)[-1]
                         for file in details.generated_files
                         if file.file_link not in self._files
                     ],
+                    exit_code=details.exit_code,
                 )
             )
             self._files.update(file.file_link for file in details.generated_files)
-        elif isinstance(details, LlmBashExecutionResult):
-            objects.append(
-                packets.BashToolDelta(
-                    stdout=details.stdout,
-                    stderr=details.stderr,
-                    exit_code=details.exit_code,
-                    timed_out=details.timed_out,
-                )
-            )
         elif isinstance(details, FinalImageGenerationResponse):
             objects.append(
                 packets.ImageGenerationFinal(
@@ -836,16 +1110,18 @@ class ToolRenderer:
                 if isinstance(details.tool_result, CustomToolUserFileSnapshot)
                 else None
             )
-            data: JsonValue = (
-                None
-                if isinstance(details.tool_result, CustomToolUserFileSnapshot)
-                else details.tool_result
-            )
+            spilled = details.spilled
+            data: JsonValue = None
+            if spilled is not None:
+                data = _spilled_card_text(spilled)
+            elif not isinstance(details.tool_result, CustomToolUserFileSnapshot):
+                data = details.tool_result
             error = details.error
             objects.append(
                 packets.CustomToolDelta(
                     tool_name=details.tool_name,
                     tool_id=self.tool_id,
+                    integration_id=details.integration_id,
                     response_type=details.response_type,
                     data=data,
                     file_ids=files.file_ids if files else None,
@@ -859,9 +1135,6 @@ class ToolRenderer:
                     else None,
                 )
             )
-        elif isinstance(details, CodingAgentCallResult):
-            # Child message events carry thinking; completion carries the final answer.
-            return []
         elif isinstance(details, ResearchAgentCallResult):
             if not self.has_child_output:
                 objects.extend(
@@ -875,13 +1148,21 @@ class ToolRenderer:
                         ),
                     ]
                 )
-        elif content and self.call.name not in {
-            SearchTool.NAME,
-            WebSearchTool.NAME,
-            OpenURLTool.NAME,
-            ImageGenerationTool.NAME,
-            MemoryTool.NAME,
-        }:
+        elif (
+            content
+            and content != self._last_content
+            and self.call.name
+            not in {
+                SearchTool.NAME,
+                WebSearchTool.NAME,
+                *OPEN_URL_TOOL_NAMES,
+                ImageGenerationTool.NAME,
+                MemoryTool.NAME,
+                _LEGACY_MEMORY_TOOL_NAME,
+                SearchChatsTool.NAME,
+                PostgresTool.NAME,
+            }
+        ):
             objects.append(
                 packets.CustomToolDelta(
                     tool_name=self.call.name,
@@ -890,11 +1171,16 @@ class ToolRenderer:
                     data=content,
                 )
             )
+            self._last_content = content
         self._last_details = details
         return [packets.Packet(placement=self.placement, obj=obj) for obj in objects]
 
     def _sandbox_packets(
-        self, details: SandboxOutputDelta | SandboxExecResult | ApplyPatchResult
+        self,
+        details: SandboxOutputDelta
+        | SandboxExecResult
+        | ApplyPatchResult
+        | PublishedFiles,
     ) -> list[packets.Packet]:
         """Every output delta renders; a result renders once."""
         if isinstance(details, SandboxOutputDelta):
@@ -904,10 +1190,20 @@ class ToolRenderer:
         elif isinstance(details, ApplyPatchResult):
             self._last_details = details
             obj = packets.ApplyPatchEnd(files=details.files)
+        elif isinstance(details, PublishedFiles):
+            self._last_details = details
+            obj = packets.PublishFilesEnd(
+                files=[
+                    PublishedFileView.model_validate(file.model_dump())
+                    for file in details.files
+                ]
+            )
         else:
             self._last_details = details
             obj = packets.ExecEnd(
-                output=details.output,
+                output=details.output
+                if details.spilled is None
+                else _spilled_card_text(details.spilled),
                 exit_code=details.exit_code,
                 completion=details.completion,
                 session_id=details.session_id,
@@ -916,7 +1212,7 @@ class ToolRenderer:
             )
         return [packets.Packet(placement=self.placement, obj=obj)]
 
-    def complete(self, result: ToolResult | None) -> list[packets.Packet]:
+    def complete(self, result: ToolResultFields | None) -> list[packets.Packet]:
         """Render the result and end the call's section.
 
         The part of the result that an amendment added follows the section end,
@@ -927,6 +1223,17 @@ class ToolRenderer:
         output = self.start()
         output.extend(self._result_packets(result))
         self._finished = True
+        # A stopped call reports no more progress, so its open cards close here.
+        output.extend(
+            packets.Packet(
+                placement=self.placement,
+                obj=packets.ToolApprovalResolved(
+                    approval_id=approval_id, outcome="cancelled"
+                ),
+            )
+            for approval_id in self._open_command_approvals
+        )
+        self._open_command_approvals.clear()
         if result is not None and isinstance(result.details, ToolExecutionError):
             output.append(
                 packets.Packet(
@@ -943,42 +1250,61 @@ class ToolRenderer:
             output.extend(self._amendment_packets(result))
         return output
 
-    def _result_packets(self, result: ToolResult | None) -> list[packets.Packet]:
+    def _result_packets(self, result: ToolResultFields | None) -> list[packets.Packet]:
         """The packets of a final result of the call, before its section end."""
-        if result is not None and isinstance(result.details, CodingAgentCallResult):
-            return [
-                packets.Packet(
-                    placement=self.placement,
-                    obj=packets.CodingAgentFinal(answer=result.details.answer),
-                )
-            ]
+        end = self._own_end
         if (
-            result is not None
+            end is not None
+            and result is not None
             and result.is_error
             and not isinstance(result.details, (SandboxExecResult, ApplyPatchResult))
         ):
-            # A failed sandbox call has no process result or file changes.
-            if self.call.name in EXEC_TOOL_NAMES:
-                return [
-                    packets.Packet(
-                        placement=self.placement,
-                        obj=packets.ExecEnd(error=result.text),
-                    )
-                ]
-            if self.call.name in PATCH_TOOL_NAMES:
-                return [
-                    packets.Packet(
-                        placement=self.placement,
-                        obj=packets.ApplyPatchEnd(error=result.text),
-                    )
-                ]
-        if result is not None:
-            return self._detail_packets(
-                result.details, "" if result.is_error else result.text
-            )
-        return []
+            return [
+                packets.Packet(placement=self.placement, obj=end(error=result.text))
+            ]
+        if result is None:
+            return []
+        if (
+            self.call.name == PostgresTool.NAME
+            and result.is_error
+            and result.details is None
+            and not self._not_approved
+        ):
+            # Without it a failed query reads as one with no rows. Only the
+            # tool's own rejection is shown: other failures are raw exceptions.
+            rejection = not result.text.startswith(UNEXPECTED_FAILURE_PREFIX)
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.PostgresToolDocuments(
+                        documents=[], error=result.text if rejection else ""
+                    ),
+                )
+            ]
+        if (
+            self._generic_display
+            and result.is_error
+            and result.details is None
+            and not self._not_approved
+        ):
+            # A rejected call (ToolCallException) has no public error details.
+            # Its text goes to the model and can be private, so the card gets
+            # only the failure. An error packet would end the widget's stream.
+            return [
+                packets.Packet(
+                    placement=self.placement,
+                    obj=packets.CustomToolDelta(
+                        tool_name=self.call.name,
+                        tool_id=self.tool_id,
+                        response_type=CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
+                    ),
+                )
+            ]
+        return self._detail_packets(
+            result.details, "" if result.is_error else result.text
+        )
 
-    def amend(self, result: ToolResult) -> list[packets.Packet]:
+    def amend(self, result: ToolResultFields) -> list[packets.Packet]:
         """Render the result that a release hook set for the call.
 
         An ended call renders only what the amendment added. Any other call
@@ -988,13 +1314,62 @@ class ToolRenderer:
             return self.complete(result)
         return self._amendment_packets(result)
 
-    def _amendment_packets(self, result: ToolResult) -> list[packets.Packet]:  # noqa: ARG002
+    def _amendment_packets(self, result: ToolResultFields) -> list[packets.Packet]:  # noqa: ARG002
         """What a release hook added to the result after the call ended.
 
         The generic display cannot tell an amendment apart from the result it
         replaces, so it adds nothing; the saved result shows on replay.
         """
         return []
+
+
+class QuestionToolRenderer(ToolRenderer):
+    """A question call shows only its card: its questions, then how they
+    ended."""
+
+    @override
+    def consume(
+        self,
+        event: ToolStartEvent
+        | ToolUpdateEvent
+        | ToolEndEvent
+        | InputRequiredEvent
+        | InputEndedEvent,
+    ) -> list[packets.Packet]:
+        obj: packets.ToolQuestionRequest | packets.ToolQuestionResolved
+        if isinstance(event, InputRequiredEvent):
+            # The tool opened the request after it validated the arguments.
+            obj = packets.ToolQuestionRequest(
+                question_request_id=event.request.request_id,
+                tool_call_id=self.call.id,
+                questions=parse_tool_arguments(
+                    QUESTION_SHAPES_BY_NAME[self.call.name].arguments,
+                    tool_arguments_for_display(self.call),
+                ).request(),
+            )
+        elif isinstance(event, InputEndedEvent):
+            obj = question_resolved(event.request.request_id, event.answer)
+        else:
+            return super().consume(event)
+        return [packets.Packet(placement=self.placement, obj=obj)]
+
+    @override
+    def start(self) -> list[packets.Packet]:
+        self._started = True
+        return []
+
+    @override
+    def update(
+        self, details: BaseModel | None, content: str = ""
+    ) -> list[packets.Packet]:
+        return []
+
+    @override
+    def complete(self, result: ToolResultFields | None) -> list[packets.Packet]:
+        if self._finished:
+            return []
+        self._finished = True
+        return [packets.Packet(placement=self.placement, obj=packets.SectionEnd())]
 
 
 def _stored_keys(window: CellWindow) -> list[str] | None:
@@ -1012,8 +1387,8 @@ class CodeModeRenderer(ToolRenderer):
     the call ends, so one call can stream its start packet several times, under
     the placement of each observation. Clients identify a call by its cell and
     its `sub_turn_index`, and show the latest report. The cell id is on
-    `CodeModeStart.cell_id` (wait_code) or on the final `CodeModeDelta.cell_id`
-    (execute_code). The cell's closing record follows the section end of its
+    `CodeModeStart.cell_id` (a wait call) or on the final
+    `CodeModeDelta.cell_id` (a run call). The cell's closing record follows the section end of its
     last observation, under the same placement.
     """
 
@@ -1029,7 +1404,7 @@ class CodeModeRenderer(ToolRenderer):
         self._stdout = ""
 
     def _start_objects(self, args: dict[str, JsonValue]) -> list[packets.PacketObj]:
-        if self.call.name == WAIT_CODE_TOOL_NAME:
+        if self.call.name in WAIT_TOOL_NAMES:
             return [
                 packets.CodeModeStart(
                     code="",
@@ -1082,8 +1457,6 @@ class CodeModeRenderer(ToolRenderer):
 
     def _complete_child(self, call: CodeModeCall) -> list[packets.Packet]:
         if call.state == "unfinished":
-            # Stopped with its cell: no end packet, as a stopped top-level
-            # call has none.
             return self._child(call).complete(None)
         return self._child(call).complete(call.as_result())
 
@@ -1094,7 +1467,7 @@ class CodeModeRenderer(ToolRenderer):
             for packet in self._children[index].complete(None)
         ]
 
-    def _result_packets(self, result: ToolResult | None) -> list[packets.Packet]:
+    def _result_packets(self, result: ToolResultFields | None) -> list[packets.Packet]:
         """Close nested calls, then send the program output and the final status.
 
         Replay has no progress events, so the saved calls render here.
@@ -1134,12 +1507,17 @@ class CodeModeRenderer(ToolRenderer):
         )
         # Live output stops at the output limit; the saved output keeps the start
         # and the end. The final delta makes live output match replay.
-        replace = bool(self._stdout) and self._stdout != execution.stdout
+        stdout = (
+            execution.stdout
+            if execution.spilled is None
+            else _spilled_card_text(execution.spilled)
+        )
+        replace = bool(self._stdout) and self._stdout != stdout
         output.append(
             packets.Packet(
                 placement=self.placement,
                 obj=packets.CodeModeDelta(
-                    stdout=execution.stdout if replace or not self._stdout else "",
+                    stdout=stdout if replace or not self._stdout else "",
                     replace_stdout=replace,
                     result=execution.result,
                     error=execution.error,
@@ -1155,7 +1533,7 @@ class CodeModeRenderer(ToolRenderer):
         return output
 
     @override
-    def _amendment_packets(self, result: ToolResult) -> list[packets.Packet]:
+    def _amendment_packets(self, result: ToolResultFields) -> list[packets.Packet]:
         """The cell's closing record: what the cell did after the observation, up
         to the end of the response."""
         details = result.details
@@ -1197,6 +1575,13 @@ def tool_renderer(
     tool_id: int | None = None,
     display_name: str | None = None,
 ) -> ToolRenderer:
-    """The renderer of a tool call: a code mode card, or the generic tool display."""
-    renderer = CodeModeRenderer if call.name in CODE_MODE_TOOL_NAMES else ToolRenderer
+    """The renderer of a tool call: a code mode card, a question card, or the
+    generic tool display."""
+    renderer = (
+        CodeModeRenderer
+        if call.name in CODE_MODE_TOOL_NAMES
+        else QuestionToolRenderer
+        if call.name in QUESTION_TOOL_NAMES
+        else ToolRenderer
+    )
     return renderer(call, placement, tool_id, display_name)

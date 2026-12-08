@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
+from onyx.background.celery.tasks.beat_schedule import BEAT_EXPIRES_DEFAULT
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.background.indexing.models import IndexAttemptErrorPydantic
 from onyx.configs.app_configs import GENERATIVE_MODEL_ACCESS_CHECK_FREQ
 from onyx.configs.constants import (
     KV_GEN_AI_KEY_CHECK_TIME,
     PUBLIC_API_TAGS,
-    DocumentSource,
     OnyxCeleryPriority,
     OnyxCeleryTask,
 )
@@ -38,7 +38,6 @@ from onyx.db.index_attempt import (
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.factory import get_default_llm
@@ -76,7 +75,6 @@ def get_most_boosted_docs(
         BoostDoc(
             document_id=doc.id,
             semantic_id=doc.semantic_id,
-            # source=doc.source,
             link=doc.link or "",
             boost=doc.boost,
             hidden=doc.hidden,
@@ -142,7 +140,6 @@ def validate_existing_genai_api_key(
     if error:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, error)
 
-    # Mark check as successful
     curr_time = datetime.now(tz=timezone.utc)
     kv_store.store(KV_GEN_AI_KEY_CHECK_TIME, curr_time.timestamp())
 
@@ -179,12 +176,10 @@ def create_deletion_attempt_for_connector_id(
     if cc_pair.status != ConnectorCredentialPairStatus.DELETING:
         RedisConnector(tenant_id, cc_pair.id).stop.clear_timeout()
 
-    # Cancel any scheduled indexing attempts
     cancel_indexing_attempts_for_ccpair(
         cc_pair_id=cc_pair.id, db_session=db_session, include_secondary_index=True
     )
 
-    # mark as deleting
     update_connector_credential_pair_from_id(
         db_session=db_session,
         cc_pair_id=cc_pair.id,
@@ -193,23 +188,17 @@ def create_deletion_attempt_for_connector_id(
 
     db_session.commit()
 
-    # run the beat task to pick up this deletion from the db immediately
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION,
         priority=OnyxCeleryPriority.HIGH,
         kwargs={"tenant_id": tenant_id},
+        expires=BEAT_EXPIRES_DEFAULT,
     )
 
     logger.info(
         "create_deletion_attempt_for_connector_id - running check_for_connector_deletion: cc_pair=%s",
         cc_pair.id,
     )
-
-    if cc_pair.connector.source == DocumentSource.FILE:
-        connector = cc_pair.connector
-        file_store = get_default_file_store()
-        for file_id in connector.connector_specific_config.get("file_locations", []):
-            file_store.delete_file(file_id)
 
 
 @router.get("/admin/indexing/failed-documents")

@@ -15,7 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/state"
 )
 
-// installFixture runs a real (fake-backed) fresh install and returns the root.
 func installFixture(t *testing.T, runner *fakeRunner, tag string) string {
 	t.Helper()
 	isolateEnv(t)
@@ -34,7 +33,6 @@ func TestUpgradeRewritesOnlyImageTag(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0")
 
-	// Simulate user configuration between install and upgrade.
 	envPath := filepath.Join(root, "deployment", ".env")
 	env, err := os.ReadFile(envPath)
 	if err != nil {
@@ -70,7 +68,6 @@ func TestUpgradeRewritesOnlyImageTag(t *testing.T) {
 		t.Error("USER_AUTH_SECRET changed on upgrade")
 	}
 
-	// Managed files refreshed to the target ref.
 	compose, _ := os.ReadFile(filepath.Join(root, "deployment", "docker-compose.yml"))
 	if string(compose) != upstream {
 		t.Errorf("compose not refreshed: %q", compose)
@@ -191,7 +188,6 @@ func TestUpgradeRefusesDowngradeNonInteractively(t *testing.T) {
 		t.Fatalf("err = %v, want downgrade refusal", err)
 	}
 
-	// Nothing changed.
 	env, _ := os.ReadFile(filepath.Join(root, "deployment", ".env"))
 	if Var(string(env), "IMAGE_TAG") != "v4.2.0" {
 		t.Errorf("IMAGE_TAG modified by refused downgrade: %q", Var(string(env), "IMAGE_TAG"))
@@ -245,7 +241,6 @@ func TestUpgradeRecreatesWithoutStopping(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0")
 
-	// Give the fixture a non-default recorded port, as a user might have.
 	envPath := filepath.Join(root, "deployment", ".env")
 	env, err := os.ReadFile(envPath)
 	if err != nil {
@@ -470,7 +465,6 @@ func TestUpgradeConfigFailureLeavesVersionAlone(t *testing.T) {
 	if m.InstalledTag != "v4.0.0" {
 		t.Errorf("manifest tag = %q after a failed config refresh, want v4.0.0", m.InstalledTag)
 	}
-	// Nothing should have been deployed either.
 	for _, c := range upgradeRunner.calls {
 		if line := argv(c); strings.Contains(line, " pull") || strings.Contains(line, "up -d") {
 			t.Errorf("deployed despite the failure: %s", line)

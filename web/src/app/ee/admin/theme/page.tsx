@@ -255,7 +255,6 @@ export default function ThemePage() {
       onSubmit={async (values, formikHelpers) => {
         let logoUploaded = false;
 
-        // Handle logo upload if a new logo was selected
         if (selectedLogo) {
           const formData = new FormData();
           formData.append("file", selectedLogo);
@@ -275,7 +274,6 @@ export default function ThemePage() {
           values.use_custom_logo = true;
         }
 
-        // Update enterprise settings
         const success = await updateEnterpriseSettings({
           application_name: values.application_name || null,
           use_custom_logo: values.use_custom_logo,

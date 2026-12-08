@@ -88,7 +88,6 @@ def project_groups(
         access: ProjectReaders = grants.project_readers(project.id, members)
         readers: set[str] = access.readers - customers
         allowed_by_project[project.id] = None if project.is_helpdesk else readers
-        # Bare ids: the source prefix is added when the groups are stored.
         yield ExternalUserGroup(
             id=project_group_id(instance, project.id),
             # Never public: guest reads also need a server-wide setting the

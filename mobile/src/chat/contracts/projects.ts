@@ -33,8 +33,6 @@ export interface RejectedFile {
   reason: string;
 }
 
-// An upload can partially succeed: some files land in rejected_files while others land in
-// user_files, in the same response.
 export interface CategorizedFiles {
   user_files: ProjectFile[];
   rejected_files: RejectedFile[];
@@ -76,8 +74,6 @@ export interface Project {
   chat_sessions: ChatSessionSummary[];
 }
 
-// Returned by `GET /user/projects/{id}/details`. `persona_id_to_is_featured` decides whether a
-// chat row renders that agent's avatar or a plain bubble.
 export interface ProjectDetails {
   project: Project;
   files: ProjectFile[] | null;

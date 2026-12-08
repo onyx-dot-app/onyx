@@ -11,18 +11,10 @@ import { test as base, expect, Page } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 import type { ScimTokenResponse } from "@/views/admin/ScimPage/types";
 
-// ---------------------------------------------------------------------------
-// Fixture control interface
-// ---------------------------------------------------------------------------
-
 interface MockTokenControl {
   /** Pre-seed the mock so GET returns an existing token (200). */
   seedToken: () => ScimTokenResponse;
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 async function authenticateAdmin(page: Page): Promise<void> {
   await page.context().clearCookies();
@@ -36,10 +28,6 @@ function jsonResponse(data: unknown, status = 200) {
     body: JSON.stringify(data),
   };
 }
-
-// ---------------------------------------------------------------------------
-// Extended test fixture
-// ---------------------------------------------------------------------------
 
 export const test = base.extend<{
   adminPage: Page;
@@ -97,10 +85,6 @@ export const test = base.extend<{
 });
 
 export { expect };
-
-// ---------------------------------------------------------------------------
-// Navigation helper
-// ---------------------------------------------------------------------------
 
 export async function gotoScimPage(adminPage: Page): Promise<void> {
   await adminPage.goto("/admin/scim");

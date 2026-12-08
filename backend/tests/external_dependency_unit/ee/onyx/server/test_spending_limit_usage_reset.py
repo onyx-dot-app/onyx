@@ -207,7 +207,6 @@ def test_pool_counts_only_usage_after_reset(
     _spend(db_session, manager, 40)
     assert _pool_used(db_session, group_id) == 100
     assert _blocked(by_group, manager.id)
-    # Usage rows stay for history and exports.
     assert (
         db_session.scalar(
             select(UserUsage.cost_cents).where(UserUsage.user_id == manager.id)
@@ -229,7 +228,6 @@ def test_pool_still_counts_after_a_member_leaves(
         group_id=group_id, limit_id=limit_id, user=manager, db_session=db_session
     )
 
-    # The leaver's usage and baseline both leave the pool.
     db_session.execute(
         delete(User__UserGroup).where(
             User__UserGroup.user_id == leaver.id,
@@ -262,7 +260,6 @@ def test_deleting_usage_drops_the_users_baselines(
     db_session.commit()
     assert _baselines(db_session, limit_id) == {}
 
-    # The deleted usage is not subtracted a second time from new usage.
     _spend(db_session, member, 100)
     assert _blocked(per_user, member.id)
 
@@ -358,7 +355,6 @@ def test_group_route_resets_only_the_managed_pool(
     member_limit_id = _limit(db_session, created, _MEMBER, group_id)
     other_pool_id = _limit(db_session, created, _POOL, other_group_id)
 
-    # A per-member row is not part of the pool, even in the manager's group.
     with pytest.raises(OnyxError) as exc_info:
         reset_group_pool_limit_usage(
             group_id=group_id,

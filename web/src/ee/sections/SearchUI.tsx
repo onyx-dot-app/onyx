@@ -24,18 +24,10 @@ import { SvgClock, SvgTag } from "@opal/icons";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { cn } from "@opal/utils";
 
-// ============================================================================
-// Types
-// ============================================================================
-
 export interface SearchResultsProps {
   /** Callback when a document is clicked */
   onDocumentClick: (doc: MinimalOnyxDocument) => void;
 }
-
-// ============================================================================
-// Constants
-// ============================================================================
 
 const RESULTS_PER_PAGE = 20;
 
@@ -50,7 +42,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
     { value: "year", label: t("timeFilter.year.label") },
   ];
 
-  // Available tags from backend
   const { tags: availableTags } = useTags();
   const {
     state,
@@ -62,7 +53,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
 
   const prevErrorRef = useRef<string | null>(null);
 
-  // Show a toast notification when a new error occurs
   useEffect(() => {
     if (error && error !== prevErrorRef.current) {
       toast.error(error);
@@ -70,21 +60,18 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
     prevErrorRef.current = error;
   }, [error]);
 
-  // Filter state
   const [selectedSources, setSelectedSources] = useState<ValidSources[]>([]);
   const [timeFilter, setTimeFilter] = useState<TimeFilter | null>(null);
   const [timeFilterOpen, setTimeFilterOpen] = useState(false);
   const [selectedTags, setSelectedTags] = useState<Tag[]>([]);
   const [tagFilterOpen, setTagFilterOpen] = useState(false);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
 
   // JSON, so a key or value holding "=" cannot collide with another pair.
   const tagKey = (tag: Tag) => JSON.stringify([tag.tag_key, tag.tag_value]);
   const selectedTagKeys = new Set(selectedTags.map(tagKey));
 
-  // Build the combined server-side filters from current state
   const buildFilters = (
     overrides: { time?: TimeFilter | null; tags?: Tag[] } = {}
   ): BaseFilters => {
@@ -102,19 +89,16 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
     };
   };
 
-  // Reset source filter and pagination when results change
   useEffect(() => {
     setSelectedSources([]);
     setCurrentPage(1);
   }, [results]);
 
-  // Create a set for fast lookup of LLM-selected docs
   const llmSelectedSet = useMemo(
     () => new Set(llmSelectedDocIds ?? []),
     [llmSelectedDocIds]
   );
 
-  // Filter and sort results
   const filteredAndSortedResults = useMemo(() => {
     const filtered = results.filter((doc) =>
       documentMatchesAnySource(doc, selectedSources)
@@ -132,7 +116,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
     });
   }, [results, selectedSources, llmSelectedSet]);
 
-  // Pagination
   const totalPages = Math.max(
     1,
     Math.ceil(filteredAndSortedResults.length / RESULTS_PER_PAGE)
@@ -142,7 +125,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
     return filteredAndSortedResults.slice(start, start + RESULTS_PER_PAGE);
   }, [filteredAndSortedResults, currentPage]);
 
-  // Extract unique sources with metadata for the source filter
   const sourcesWithMeta = useMemo(() => {
     return Array.from(countDocumentsBySource(results).entries())
       .map(([source, count]) => ({
@@ -175,7 +157,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col gap-3">
-      {/* ── Top row: Filters + Result count ── */}
       <div className="shrink-0 flex flex-row gap-x-4">
         <div
           className={cn(
@@ -184,7 +165,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
           )}
         >
           <div className="flex flex-row gap-2">
-            {/* Time filter */}
             <Dropdown open={timeFilterOpen} onOpenChange={setTimeFilterOpen}>
               <Dropdown.Trigger asChild>
                 <SelectButton
@@ -222,7 +202,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
               />
             </Dropdown>
 
-            {/* Tag filter */}
             <Dropdown open={tagFilterOpen} onOpenChange={setTagFilterOpen}>
               <Dropdown.Trigger asChild>
                 <SelectButton
@@ -291,7 +270,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
         )}
       </div>
 
-      {/* ── Middle row: Results + Source filter ── */}
       <div className="flex-1 min-h-0 flex flex-row gap-x-4">
         <div
           className={cn(
@@ -355,7 +333,6 @@ export default function SearchUI({ onDocumentClick }: SearchResultsProps) {
         )}
       </div>
 
-      {/* ── Bottom row: Pagination ── */}
       {!showEmpty && (
         <Section height="fit">
           <Pagination

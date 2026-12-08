@@ -67,7 +67,6 @@ Use --agent to target specific agents (can be repeated).`,
 				return fsutil.WriteFileNoFollow(base, dest, data, 0o644)
 			}
 
-			// Write the canonical copy.
 			canonicalSkillDir := filepath.Join(base, canonicalDir, skillName)
 			dest := filepath.Join(canonicalSkillDir, "SKILL.md")
 			content := []byte(embedded.SkillMD)
@@ -89,7 +88,6 @@ Use --agent to target specific agents (can be repeated).`,
 				fmt.Fprintf(ios.Out, "Installed %s\n", dest)
 			}
 
-			// Determine which agents to link.
 			targets := agentSkillDirs
 			if len(agents) > 0 {
 				targets = make(map[string]string)
@@ -107,7 +105,6 @@ Use --agent to target specific agents (can be repeated).`,
 				}
 			}
 
-			// Create symlinks (or copies) from agent-specific dirs to canonical.
 			for name, skillsDir := range targets {
 				agentSkillDir := filepath.Join(base, skillsDir, skillName)
 				// The link and copy steps below follow links in the parents,
@@ -118,9 +115,6 @@ Use --agent to target specific agents (can be repeated).`,
 					}
 				}
 
-				// A committed link such as .claude/skills -> ../.agents/skills
-				// already makes the agent dir the canonical one. --copy still
-				// replaces a leaf link to the canonical dir with a real copy.
 				if sameDir(agentSkillDir, canonicalSkillDir) && (!copyMode || !isSymlink(agentSkillDir)) {
 					fmt.Fprintf(ios.Out, "Up to date %s\n", agentSkillDir)
 					continue
@@ -138,8 +132,6 @@ Use --agent to target specific agents (can be repeated).`,
 					continue
 				}
 
-				// Compute relative symlink target. Symlinks resolve relative to
-				// the parent directory of the link, not the link itself.
 				rel, err := filepath.Rel(filepath.Dir(agentSkillDir), canonicalSkillDir)
 				if err != nil {
 					return fmt.Errorf("could not compute relative path for %s: %w", name, err)

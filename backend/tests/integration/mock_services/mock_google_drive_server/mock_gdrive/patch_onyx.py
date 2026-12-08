@@ -29,7 +29,6 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-# Module name -> a function that gives the attributes to set on that module.
 type _ModulePatch = Callable[[ModuleType], dict[str, object]]
 
 

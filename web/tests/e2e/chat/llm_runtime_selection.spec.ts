@@ -1,12 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { loginAs, loginAsWorkerUser } from "@tests/e2e/utils/auth";
-import {
-  selectModelFromInputPopover,
-  sendMessage,
-  startNewChat,
-  verifyCurrentModel,
-} from "@tests/e2e/utils/chatActions";
+import { sendMessage, startNewChat } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 type SendChatMessagePayload = {
@@ -203,7 +198,7 @@ test.describe("LLM Runtime Selection", () => {
     await loginWithCleanCookies(page, "admin");
 
     const persistenceProviderName = uniqueName("PW Runtime Persist Provider");
-    const persistenceModelName = `persist-runtime-model-${Date.now()}`;
+    const persistenceModelName = uniqueName("persist-runtime-model");
     const persistenceProviderId = await createLlmProvider(page, {
       name: persistenceProviderName,
       provider: "openai",
@@ -216,7 +211,8 @@ test.describe("LLM Runtime Selection", () => {
     ]);
 
     await loginWithCleanCookies(page, testInfo.workerIndex);
-    await new ChatPage(page).goto();
+    const chat = new ChatPage(page);
+    await chat.goto();
 
     let turn = 0;
     await page.route("**/api/chat/send-chat-message", async (route) => {
@@ -228,10 +224,7 @@ test.describe("LLM Runtime Selection", () => {
       });
     });
 
-    const selectedModelDisplay = await selectModelFromInputPopover(page, [
-      persistenceModelName,
-    ]);
-    await verifyCurrentModel(page, selectedModelDisplay);
+    const selectedModelDisplay = await chat.switchModel(persistenceModelName);
 
     const firstPayload = await sendMessageAndCapturePayload(
       page,
@@ -246,10 +239,7 @@ test.describe("LLM Runtime Selection", () => {
     expect(page.url()).toContain("chatId=");
 
     await page.reload();
-    await page.waitForLoadState("networkidle");
-    await page.waitForSelector("#onyx-chat-input-textbox", { timeout: 15000 });
-
-    await verifyCurrentModel(page, selectedModelDisplay);
+    await chat.expectModelPill(selectedModelDisplay);
 
     const secondPayload = await sendMessageAndCapturePayload(
       page,
@@ -260,10 +250,27 @@ test.describe("LLM Runtime Selection", () => {
     expect(secondPayload.llm_override?.model_provider).toBe(firstModelProvider);
   });
 
-  test("regenerate with alternate model preserves version history semantics", async ({
+  test("regenerate uses the model selected in the input bar", async ({
     page,
-  }) => {
-    await new ChatPage(page).goto();
+  }, testInfo) => {
+    await loginWithCleanCookies(page, "admin");
+
+    const regenerateProviderName = uniqueName("PW Runtime Regenerate Provider");
+    const regenerateModelName = uniqueName("regenerate-runtime-model");
+    const regenerateProviderId = await createLlmProvider(page, {
+      name: regenerateProviderName,
+      provider: "openai",
+      defaultModelName: regenerateModelName,
+      isPublic: true,
+    });
+    providersToCleanup.push(regenerateProviderId);
+    await waitForModelOnProvider(page, regenerateModelName, [
+      regenerateProviderName,
+    ]);
+
+    await loginWithCleanCookies(page, testInfo.workerIndex);
+    const chatPage = new ChatPage(page);
+    await chatPage.goto();
 
     let turn = 0;
     await page.route("**/api/chat/send-chat-message", async (route) => {
@@ -275,57 +282,33 @@ test.describe("LLM Runtime Selection", () => {
       });
     });
 
-    // Keep this aligned with the existing stable regenerate flow test.
-    const initialModelDisplay = await selectModelFromInputPopover(page, [
-      "GPT-6 Luna",
-    ]);
-    await verifyCurrentModel(page, initialModelDisplay);
-
     const initialPayload = await sendMessageAndCapturePayload(
       page,
       "Generate a short sentence for regeneration."
     );
-    const initialModelVersion = initialPayload.llm_override?.model_version;
-
-    const aiMessage = page.locator('[data-testid="onyx-ai-message"]').first();
-    await aiMessage.hover();
-
-    const regenerateControl = aiMessage.getByTestId("AgentMessage/regenerate");
-    await regenerateControl.click();
-    await page.waitForSelector('[role="dialog"]', {
-      state: "visible",
-      timeout: 10000,
-    });
-
-    const regenerateDialog = page.locator('[role="dialog"]');
-    const alternateModelOption = regenerateDialog
-      .locator('[data-interactive-state="empty"]')
-      .first();
-
-    test.skip(
-      (await regenerateDialog
-        .locator('[data-interactive-state="empty"]')
-        .count()) === 0,
-      "Regenerate model picker requires at least two runtime model options"
+    expect(initialPayload.llm_override?.model_version).not.toBe(
+      regenerateModelName
     );
+
+    await chatPage.switchModel(regenerateModelName);
 
     const regenerateRequestPromise = page.waitForRequest(
       (request) =>
         request.url().includes("/api/chat/send-chat-message") &&
         request.method() === "POST"
     );
-
-    await expect(alternateModelOption).toBeVisible({ timeout: 15000 });
-    await alternateModelOption.click();
+    await chatPage.regenerateAnswer();
 
     const regeneratePayload = (await regenerateRequestPromise.then((request) =>
       request.postDataJSON()
     )) as SendChatMessagePayload;
 
-    await page.waitForSelector('[data-testid="AgentMessage/regenerate"]', {
-      state: "visible",
-      timeout: 20000,
-    });
+    expect(regeneratePayload.llm_override?.model_version).toBe(
+      regenerateModelName
+    );
+    expect(regeneratePayload.llm_override?.model_provider).toBe(
+      regenerateProviderName
+    );
 
     const messageSwitcher = page
       .getByTestId("MessageSwitcher/container")
@@ -333,27 +316,8 @@ test.describe("LLM Runtime Selection", () => {
     await expect(messageSwitcher).toBeVisible({ timeout: 10000 });
     await expect(messageSwitcher).toContainText("2/2");
 
-    await messageSwitcher
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chatPage.selectPreviousVersion();
     await expect(messageSwitcher).toContainText("1/2");
-
-    await messageSwitcher
-      .locator("..")
-      .locator("svg")
-      .last()
-      .locator("..")
-      .click();
-    await expect(messageSwitcher).toContainText("2/2");
-
-    expect(regeneratePayload.llm_override?.model_version).toBeTruthy();
-    expect(regeneratePayload.llm_override?.model_provider).toBeTruthy();
-    expect(regeneratePayload.llm_override?.model_version).not.toBe(
-      initialModelVersion
-    );
   });
 
   test("same model name across providers resolves to provider-specific runtime payloads", async ({
@@ -361,7 +325,7 @@ test.describe("LLM Runtime Selection", () => {
   }, testInfo) => {
     await loginWithCleanCookies(page, "admin");
 
-    const sharedModelName = `shared-runtime-model-${Date.now()}`;
+    const sharedModelName = uniqueName("shared-runtime-model");
     const openAiProviderName = uniqueName("PW Runtime OpenAI");
     const anthropicProviderName = uniqueName("PW Runtime Anthropic");
 
@@ -431,7 +395,6 @@ test.describe("LLM Runtime Selection", () => {
     await chatPage.chooseModelOption(anthropicModelOption);
 
     await chatPage.openModelList();
-    // Verify the Anthropic option (index 0) is selected.
     await expect(chatPage.selectedModelOptions).toHaveCount(1);
     await chatPage.closeModelPicker();
 
@@ -459,7 +422,7 @@ test.describe("LLM Runtime Selection", () => {
 
     const client = new OnyxApiClient(page.request);
     const restrictedGroupName = uniqueName("PW Runtime Restricted Group");
-    const restrictedModelName = `restricted-runtime-model-${Date.now()}`;
+    const restrictedModelName = uniqueName("restricted-runtime-model");
     const restrictedProviderName = uniqueName("PW Runtime Restricted Provider");
 
     let groupId: number;

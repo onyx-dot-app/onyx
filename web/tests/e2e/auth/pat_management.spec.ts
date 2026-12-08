@@ -4,12 +4,11 @@
  */
 import { test, expect } from "@playwright/test";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
-import { PATManagementPage } from "@tests/e2e/pages/PATManagementPage";
+import { SettingsThirdPartyAccessPage } from "@tests/e2e/pages/SettingsThirdPartyAccessPage";
 
 const ME_URL = "http://localhost:3000/api/me";
 
 test("PAT Complete Workflow", async ({ page }, testInfo) => {
-  // Skip in admin project - we test with fresh user auth
   test.skip(
     testInfo.project.name === "admin",
     "Test requires clean user auth state"
@@ -21,7 +20,7 @@ test("PAT Complete Workflow", async ({ page }, testInfo) => {
   await page.goto("/app");
   await page.waitForLoadState("networkidle");
 
-  const pat = new PATManagementPage(page);
+  const pat = new SettingsThirdPartyAccessPage(page);
   await pat.goto();
 
   const tokenName = `E2E Test Token ${Date.now()}`;
@@ -44,7 +43,6 @@ test("PAT Complete Workflow", async ({ page }, testInfo) => {
   await pat.close();
   await pat.expectListed(tokenName);
 
-  // The token authenticates as its owner (fresh context, no session cookies).
   const testContext = await page.context().browser()!.newContext();
   const apiResponse = await testContext.request.get(ME_URL, {
     headers: { Authorization: `Bearer ${tokenValue}` },
@@ -65,7 +63,6 @@ test("PAT Complete Workflow", async ({ page }, testInfo) => {
 });
 
 test("PAT Multiple Tokens Management", async ({ page }, testInfo) => {
-  // Skip in admin project - we test with fresh user auth
   test.skip(
     testInfo.project.name === "admin",
     "Test requires clean user auth state"
@@ -77,7 +74,7 @@ test("PAT Multiple Tokens Management", async ({ page }, testInfo) => {
   await page.goto("/app");
   await page.waitForLoadState("networkidle");
 
-  const pat = new PATManagementPage(page);
+  const pat = new SettingsThirdPartyAccessPage(page);
   await pat.goto();
 
   const tokens = [
@@ -118,7 +115,7 @@ test("PAT Scoped Token (limited access)", async ({ page }, testInfo) => {
   await page.goto("/app");
   await page.waitForLoadState("networkidle");
 
-  const pat = new PATManagementPage(page);
+  const pat = new SettingsThirdPartyAccessPage(page);
   await pat.goto();
 
   const tokenName = `Scoped Token ${Date.now()}`;
@@ -133,8 +130,6 @@ test("PAT Scoped Token (limited access)", async ({ page }, testInfo) => {
 
   await pat.expectRowText(/Created today.*Read search/);
 
-  // The scoped token reaches the scope-exempt /me but is denied on a
-  // BASIC_ACCESS route, proving the UI actually scoped it (not full access).
   const ctx = await page.context().browser()!.newContext();
   const meResponse = await ctx.request.get(ME_URL, {
     headers: { Authorization: `Bearer ${tokenValue}` },

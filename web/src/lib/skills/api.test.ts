@@ -1,10 +1,27 @@
+import { FetchError } from "@/lib/fetcher";
 import {
   bulkUpdateSkills,
-  createCustomSkillFromEditor,
-  importGitHubSkills,
-  isSkillNameConflict,
+  deletePlugin,
+  isSkillVersionStale,
+  patchPlugin,
+  setSkillEnabled,
 } from "@/lib/skills/api";
-import type { GitHubSkillsPreview } from "@/lib/skills/types";
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("Expected the request to fail");
+}
 
 describe("skills API", () => {
   const fetchMock = jest.fn();
@@ -19,84 +36,71 @@ describe("skills API", () => {
     global.fetch = fetchMock;
   });
 
-  it("sends the confirmed disabled state through editor creation", async () => {
-    await createCustomSkillFromEditor({
-      name: "report-writer",
-      description: "Writes reports",
-      instructions_markdown: "Write the report.",
-      auto_enable: false,
-    });
+  it("sends only the enabled state", async () => {
+    await setSkillEnabled("skill-1", true);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/skills/custom/editor");
-    expect(
-      (fetchMock.mock.calls[0]![1]!.body as FormData).get("auto_enable")
-    ).toBe("false");
-    expect(
-      (fetchMock.mock.calls[0]![1]!.body as FormData).get("external_app_id")
-    ).toBeNull();
-  });
-
-  it("sends app context for app-launched skill creation", async () => {
-    await createCustomSkillFromEditor({
-      name: "acme-lookup",
-      description: "Looks up Acme records",
-      instructions_markdown: "Use the Acme API.",
-      auto_enable: false,
-      external_app_id: 17,
-    });
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = fetchMock.mock.calls[0]![1]!.body as FormData;
-    expect(body.get("external_app_id")).toBe("17");
-    expect(body.get("auto_enable")).toBe("false");
-  });
-
-  it("sends only the pinned repository identity and selected paths when importing", async () => {
-    const preview: GitHubSkillsPreview = {
-      repository: "anthropics/skills",
-      revision: "a".repeat(40),
-      subpath: "skills",
-      skills: [
-        {
-          path: "skills/research",
-          name: "research",
-          description: "Research a topic.",
-          unavailable_reason: null,
-        },
-      ],
-    };
-
-    await importGitHubSkills(preview, ["skills/research"]);
-
-    expect(fetchMock).toHaveBeenCalledWith("/api/skills/github/import", {
-      method: "POST",
+    expect(fetchMock).toHaveBeenCalledWith("/api/plugins/skill-1/enabled", {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        repository: "anthropics/skills",
-        revision: "a".repeat(40),
-        subpath: "skills",
-        paths: ["skills/research"],
-      }),
+      body: JSON.stringify({ enabled: true }),
     });
   });
 
-  it("recognizes only the dedicated skill-name conflict", () => {
-    expect(
-      isSkillNameConflict(
-        Object.assign(new Error("Conflict"), {
-          errorCode: "SKILL_NAME_CONFLICT",
-        })
-      )
-    ).toBe(true);
-    expect(
-      isSkillNameConflict(
-        Object.assign(new Error("Different conflict"), {
-          errorCode: "DUPLICATE_RESOURCE",
-        })
-      )
-    ).toBe(false);
-    expect(isSkillNameConflict(new Error("No structured code"))).toBe(false);
+  it("reads a stale version from the server error", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(409, {
+        error_code: "PLUGIN_VERSION_STALE",
+        detail: "A newer version was saved.",
+      })
+    );
+
+    const error = await rejection(
+      patchPlugin("skill-1", { description: "New", base_version_id: "v1" })
+    );
+
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/plugins/skill-1");
+    expect(isSkillVersionStale(error)).toBe(true);
+  });
+
+  it("keeps a FetchError when the error body is not JSON", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("<html>Bad Gateway</html>", { status: 502 })
+    );
+
+    const error = await rejection(deletePlugin("skill-1"));
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/plugins/skill-1", {
+      method: "DELETE",
+    });
+    expect(error).toBeInstanceOf(FetchError);
+    expect((error as FetchError).status).toBe(502);
+    expect((error as FetchError).info).toBeNull();
+  });
+
+  it("reports a validation error message for each failed bulk skill", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(422, { detail: [{ msg: "Invalid sharing policy." }] })
+    );
+
+    const result = await bulkUpdateSkills({
+      action: "share",
+      skill_ids: ["skill-1", "skill-2"],
+      sharing: { public_permission: "VIEWER" },
+    });
+
+    expect(result).toEqual({
+      succeeded: [],
+      failed: [
+        { skill_id: "skill-1", detail: "Invalid sharing policy." },
+        { skill_id: "skill-2", detail: "Invalid sharing policy." },
+      ],
+    });
+  });
+
+  it("accepts an empty response to a delete", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await expect(deletePlugin("skill-1")).resolves.toBeUndefined();
   });
 
   it("keeps successful changes when a later batch fails", async () => {
@@ -123,7 +127,7 @@ describe("skills API", () => {
       failed: [{ skill_id: "skill-500", detail: "Connection lost" }],
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/skills/bulk", {
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/plugins/bulk", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

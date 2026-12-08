@@ -19,11 +19,14 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.users import current_user
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.configs.constants import KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import SSOProvider
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, register_onyx_exception_handlers
+from onyx.key_value_store.factory import get_kv_store
+from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.server.manage.sso.api import admin_router
 from onyx.utils.encryption import is_masked_credential
 
@@ -69,6 +72,11 @@ def provider_names(db_session: Session) -> Generator[list[str], None, None]:
     if names:
         db_session.execute(delete(SSOProvider).where(SSOProvider.name.in_(names)))
     db_session.commit()
+    # Creating the first provider arms the default password lockdown.
+    try:
+        get_kv_store().delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
+    except KvKeyNotFoundError:
+        pass
 
 
 @pytest.fixture()
@@ -313,8 +321,6 @@ def test_create_saml_provider(
     provider_names.append(name)
     body = response.json()
     assert body["provider_type"] == SSOProviderType.SAML.value
-    # Single issuer-resolved ACS for every SAML row, no /api prefix (the
-    # AuthnRequest advertises this exact URL).
     assert body["redirect_uri"] == f"{WEB_DOMAIN}/auth/saml/callback"
     assert is_masked_credential(body["config"]["sp_private_key"]) is True
     assert body["config"]["idp_sso_url"] == "https://idp.example.com/sso"

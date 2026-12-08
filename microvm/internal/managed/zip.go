@@ -197,6 +197,5 @@ func writeEntry(f *zip.File, dst string, perm os.FileMode, left int64) (int64, e
 	if n > left {
 		return 0, bundleErr("the files are larger than the limit")
 	}
-	// The umask can clear bits that OpenFile set.
 	return n, os.Chmod(dst, perm)
 }

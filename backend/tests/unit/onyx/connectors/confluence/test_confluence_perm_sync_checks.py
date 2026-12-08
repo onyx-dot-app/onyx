@@ -177,9 +177,6 @@ def _variants(gateway: MagicMock) -> list[ConfluenceSpacePermissionsVariant]:
     ]
 
 
-# Applicability
-
-
 @pytest.mark.parametrize("is_cloud", [True, False], ids=["cloud", "dc"])
 def test_full_runs_pass_and_select_the_deployment(is_cloud: bool) -> None:
     gateway = _gateway()
@@ -244,9 +241,6 @@ def test_checks_apply_only_to_perm_synced_access(
     results = run_capability_checks(_DPS_CHECKS + _EGS_CHECKS, context)
 
     assert any(result.applicable for result in results) == applicable
-
-
-# confluence_page_restrictions_read / confluence_restrictions_batch_read
 
 
 def test_restrictions_read_probes_page_attachment_and_per_page_lookup() -> None:
@@ -348,9 +342,6 @@ def test_confcloud_77618_passes_with_a_caveat() -> None:
     )
 
 
-# confluence_space_permissions_read (Cloud)
-
-
 def test_cloud_space_permissions_probe_the_configured_space() -> None:
     gateway = _gateway()
 
@@ -390,9 +381,6 @@ def test_cloud_space_permissions_hidden_space_fails() -> None:
 
     with pytest.raises(ConnectorValidationError, match="not visible"):
         _run("confluence_space_permissions_read", _context(gateway))
-
-
-# confluence_space_permissions_read_dc_rest / _dc_jsonrpc
 
 
 def test_dc_rest_500_means_not_admin() -> None:
@@ -519,9 +507,6 @@ def test_dc_jsonrpc_empty_result_needs_admin() -> None:
         )
 
 
-# confluence_permission_user_emails / _dc
-
-
 def test_cloud_hidden_permission_emails_fail() -> None:
     gateway = _gateway()
     gateway.get_space_permissions.side_effect = None
@@ -638,9 +623,6 @@ def test_dc_permission_emails_wait_for_readable_permissions() -> None:
         )
 
 
-# confluence_anonymous_space_access
-
-
 def test_anonymous_access_500_means_not_admin() -> None:
     gateway = _gateway()
     gateway.get_anonymous_space_permissions.side_effect = InsufficientPermissionsError(
@@ -711,9 +693,6 @@ def test_anonymous_access_before_91_reads_the_jsonrpc_permissions(
     assert output is not None
     assert output.summary == f"KB anonymous access: {state}"
     gateway.get_anonymous_space_permissions.assert_not_called()
-
-
-# Group sync
 
 
 @pytest.mark.parametrize(

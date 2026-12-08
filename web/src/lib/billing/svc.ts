@@ -187,7 +187,6 @@ export async function uploadLicense(
     throw new Error("License upload is only available for self-hosted");
   }
 
-  // Create a file from the license key string
   const blob = new Blob([licenseKey], { type: "text/plain" });
   const formData = new FormData();
   formData.append("license_file", blob, "license.txt");

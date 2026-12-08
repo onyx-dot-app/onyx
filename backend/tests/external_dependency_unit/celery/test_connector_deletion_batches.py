@@ -148,7 +148,6 @@ def test_deletion_runs_in_bounded_batches_then_finalizes(
             celery_app, seeded.cc_pair_id, db_session, MagicMock(), TENANT_ID
         )
         assert generated == PASS_SIZE
-        # The whole pass fits in one cleanup task.
         assert celery_app.send_task.call_count == 1
         assert len(_queued_doc_ids(celery_app)) == PASS_SIZE
         assert redis_connector.delete.get_remaining() == 1
@@ -169,7 +168,6 @@ def test_deletion_runs_in_bounded_batches_then_finalizes(
         assert len(_queued_doc_ids(celery_app)) == DOC_COUNT
         _assert_fence(seeded, num_docs_queued=DOC_COUNT, docs_remaining=1)
 
-        # The last pass drains with nothing linked: the deletion finalizes.
         _drain_batch(db_session, seeded, 1)
         _run_monitor(seeded, celery_app)
 
@@ -238,3 +236,26 @@ def test_a_batch_that_does_not_lower_the_linked_count_fails_the_deletion(
 
     assert len(_queued_doc_ids(celery_app)) == PASS_SIZE
     assert not RedisConnector(TENANT_ID, seeded.cc_pair_id).delete.fenced
+
+
+def test_finalize_deletes_the_file_connectors_uploads(
+    db_session: Session, deleting_pair: SeededPair
+) -> None:
+    seeded = deleting_pair
+    connector = db_session.get(Connector, seeded.connector_id)
+    assert connector is not None
+    connector.connector_specific_config = {"file_locations": ["upload-1"]}
+    db_session.commit()
+    celery_app = MagicMock()
+
+    with (
+        patch.object(deletion_tasks, "DOCUMENT_INDEX_SYNC_MAX_TASKS", DOC_COUNT),
+        patch.object(deletion_tasks, "delete_files_best_effort") as delete_files,
+    ):
+        deletion_tasks.try_generate_document_cc_pair_cleanup_tasks(
+            celery_app, seeded.cc_pair_id, db_session, MagicMock(), TENANT_ID
+        )
+        _drain_batch(db_session, seeded, DOC_COUNT)
+        _run_monitor(seeded, celery_app)
+
+    delete_files.assert_called_once_with(["upload-1"], context="connector deletion")

@@ -8,10 +8,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { SvgHandle } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { Interactive } from "@opal/core";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 /** A body row's surface: `"primary"` on `tint-00`, `"secondary"` on `tint-01`. */
 export type TableProminence = "primary" | "secondary";
@@ -29,20 +26,19 @@ export interface TableRowProps extends WithoutStyles<
   selected?: boolean;
   /** Disables interaction and applies disabled styling */
   disabled?: boolean;
+  /** Keeps the resting surface but drops hover and pressed states. */
+  passive?: boolean;
   /** When provided, makes this row sortable via @dnd-kit */
   sortableId?: string;
   /** Show drag handle overlay. Defaults to true when sortableId is set. */
   showDragHandle?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Internal: the interactive surface
-// ---------------------------------------------------------------------------
-
 interface RowSurfaceProps {
   prominence?: TableProminence;
   selected?: boolean;
   disabled?: boolean;
+  passive?: boolean;
   onClick?: React.MouseEventHandler<HTMLTableRowElement>;
   children: React.ReactElement;
 }
@@ -52,6 +48,7 @@ function RowSurface({
   prominence,
   selected,
   disabled,
+  passive,
   onClick,
   children,
 }: RowSurfaceProps) {
@@ -62,6 +59,7 @@ function RowSurface({
       prominence={prominence}
       state={selected ? "selected" : "empty"}
       disabled={disabled}
+      passive={passive}
       onClick={onClick}
     >
       {children}
@@ -69,21 +67,19 @@ function RowSurface({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Internal: sortable row
-// ---------------------------------------------------------------------------
-
 function SortableTableRow({
   sortableId,
   showDragHandle = true,
   prominence,
   selected,
   disabled,
+  passive,
   onClick,
   ref: _externalRef,
   children,
   ...props
 }: TableRowProps) {
+  const ancestorDims = useAncestorDims();
   const resolvedSize = useTableSize();
   const strings = useOpalStrings();
 
@@ -107,6 +103,7 @@ function SortableTableRow({
       prominence={prominence}
       selected={selected}
       disabled={disabled}
+      passive={passive}
       onClick={onClick}
     >
       <tr
@@ -116,7 +113,7 @@ function SortableTableRow({
         data-prominence={prominence}
         data-drag-handle={showDragHandle || undefined}
         data-selected={selected || undefined}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
         onClick={prominence === undefined ? onClick : undefined}
         {...attributes}
         {...props}
@@ -154,20 +151,18 @@ function SortableTableRow({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main component
-// ---------------------------------------------------------------------------
-
 export default function TableRow({
   sortableId,
   showDragHandle,
   prominence,
   selected,
   disabled,
+  passive,
   onClick,
   ref,
   ...props
 }: TableRowProps) {
+  const ancestorDims = useAncestorDims();
   if (sortableId) {
     return (
       <SortableTableRow
@@ -176,6 +171,7 @@ export default function TableRow({
         prominence={prominence}
         selected={selected}
         disabled={disabled}
+        passive={passive}
         onClick={onClick}
         ref={ref}
         {...props}
@@ -188,6 +184,7 @@ export default function TableRow({
       prominence={prominence}
       selected={selected}
       disabled={disabled}
+      passive={passive}
       onClick={onClick}
     >
       <tr
@@ -195,7 +192,7 @@ export default function TableRow({
         className="tbl-row group/row"
         data-prominence={prominence}
         data-selected={selected || undefined}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
         onClick={prominence === undefined ? onClick : undefined}
         {...props}
       />

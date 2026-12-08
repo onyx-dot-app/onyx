@@ -77,7 +77,6 @@ def test_group_restricted_provider_scoped_by_membership(
 
     provider_id = _make_group_restricted_anthropic_provider(db_session, group.id)
     try:
-        # Group member and admin (admins bypass group restrictions) can use it.
         assert _has_provider(db_session, member, provider_id)
         assert _has_provider(db_session, admin, provider_id)
         # A non-member must NOT get it — otherwise their sandbox would be keyed

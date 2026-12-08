@@ -7,6 +7,7 @@ import type {
   CredentialJsonOf,
   CredentialMethodDescription,
   CredentialMethodLabel,
+  CredentialSelectOption,
   CredentialSpec,
   CredentialSpecFields,
   CredentialTextKind,
@@ -27,10 +28,6 @@ function defineCredentialSpec<
   // SAFETY: an omitted `methods` leaves TMethods at its `undefined` default.
   return { ...spec, methods: spec.methods as TMethods };
 }
-
-// ---------------------------------------------------------------------------
-// Field builders
-// ---------------------------------------------------------------------------
 
 function textField<
   const TKind extends CredentialTextKind,
@@ -74,6 +71,24 @@ function jsonFile<const TOptions extends CredentialFieldOptions = {}>(
   return textField("jsonFile", displayName, options);
 }
 
+function textArea<const TOptions extends CredentialFieldOptions = {}>(
+  displayName: CredentialDisplayName,
+  options?: TOptions
+) {
+  return textField("textArea", displayName, options);
+}
+
+function select<const TOptions extends CredentialFieldOptions = {}>(
+  displayName: CredentialDisplayName,
+  choices: readonly CredentialSelectOption[],
+  options?: TOptions
+) {
+  return Object.assign(
+    { kind: "select" as const, displayName, options: choices },
+    options
+  );
+}
+
 function toggle(displayName: CredentialDisplayName) {
   return { kind: "toggle", displayName } as const;
 }
@@ -95,10 +110,6 @@ function file<const TOptions extends CredentialFieldOptions = {}>(
     options
   );
 }
-
-// ---------------------------------------------------------------------------
-// Family factories
-// ---------------------------------------------------------------------------
 
 type MicrosoftAppFields<TPrefix extends string> = {
   [K in `${TPrefix}_client_id` | `${TPrefix}_directory_id`]: ReturnType<
@@ -149,7 +160,6 @@ function microsoftAppSpec<const TPrefix extends string>(
     [key("private_key")]: file(
       options.privateKeyDisplayName,
       options.fileType,
-      // Every Microsoft source takes the same .pfx certificate.
       { hint: { key: "pfxFile" } }
     ),
   } as MicrosoftAppFields<TPrefix>;
@@ -217,6 +227,82 @@ const AZURE_DATALAKE_SPEC = defineCredentialSpec({
   ],
 });
 
+// The directory fields of a Windows file share account. They serve
+// permission sync only, so each is optional.
+const SMB_DIRECTORY_FIELDS = [
+  "ldap_host",
+  "ldap_tls",
+  "ldap_port",
+  "ldap_ca_cert",
+] as const;
+
+/**
+ * A Windows file share: a service account that signs in with NTLM or with
+ * Kerberos. A stored account that names no method uses NTLM.
+ */
+const SMB_SPEC = defineCredentialSpec({
+  brandName: "Windows File Share",
+  fields: {
+    smb_domain: text("accountDomain", {
+      optional: true,
+      hint: { key: "smbDomain" },
+    }),
+    smb_username: text("username"),
+    smb_password: secret("password"),
+    kerberos_realm: text("kerberosRealm", {
+      hint: { key: "smbKerberosRealm" },
+    }),
+    kerberos_kdc: text("kerberosKdc", {
+      optional: true,
+      hint: { key: "smbKerberosKdc" },
+    }),
+    ldap_host: text("ldapHost", {
+      optional: true,
+      hint: { key: "smbLdapHost" },
+    }),
+    ldap_tls: select(
+      "ldapTls",
+      [
+        { value: "ldaps", label: "ldaps" },
+        { value: "starttls", label: "startTls" },
+      ],
+      { optional: true, hint: { key: "smbLdapTls" }, defaultValue: "ldaps" }
+    ),
+    ldap_port: text("ldapPort", {
+      optional: true,
+      hint: { key: "smbLdapPort" },
+    }),
+    ldap_ca_cert: textArea("ldapCaCert", {
+      optional: true,
+      hint: { key: "smbLdapCaCert" },
+    }),
+  },
+  methods: [
+    {
+      value: "ntlm",
+      label: "ntlm",
+      fields: [
+        "smb_domain",
+        "smb_username",
+        "smb_password",
+        ...SMB_DIRECTORY_FIELDS,
+      ],
+    },
+    {
+      value: "kerberos",
+      label: "kerberos",
+      // No domain: the realm names it.
+      fields: [
+        "smb_username",
+        "smb_password",
+        "kerberos_realm",
+        "kerberos_kdc",
+        ...SMB_DIRECTORY_FIELDS,
+      ],
+    },
+  ],
+});
+
 /**
  * A Google account (Gmail, Google Drive): a service account typed in, or an
  * OAuth sign-in, which saves the account itself.
@@ -231,7 +317,6 @@ const GOOGLE_ACCOUNT_SPEC = defineCredentialSpec({
   },
   methods: [
     {
-      // The stored value for an uploaded key.
       value: "uploaded",
       label: "serviceAccount",
       fields: ["google_primary_admin", "google_service_account_key"],
@@ -316,7 +401,6 @@ export const CREDENTIAL_SPECS = {
       confluence_username: email("accountEmail"),
       confluence_access_token: secret("apiToken"),
     },
-    // Data Center signs in with a personal access token alone.
     formVariants: [
       {
         when: { is_cloud: false },
@@ -450,7 +534,6 @@ export const CREDENTIAL_SPECS = {
     brandName: "Asana",
     fields: { asana_api_token_secret: secret("apiToken") },
   }),
-  // The same PFX rules apply to every Microsoft app registration.
   teams: microsoftAppSpec("teams", {
     brandName: "Microsoft Teams",
     fileType: FileTypeCategory.SHAREPOINT_PFX_FILE,
@@ -472,6 +555,7 @@ export const CREDENTIAL_SPECS = {
     },
   }),
   azure_datalake: AZURE_DATALAKE_SPEC,
+  smb: SMB_SPEC,
   zendesk: defineCredentialSpec({
     brandName: "Zendesk",
     fields: {
@@ -599,6 +683,7 @@ export const CREDENTIAL_SPECS = {
   google_sites: null,
   file: null,
   user_file: null,
+  chat_artifact: null, // Files published in chat - no credential
   craft_file: null, // User Library - managed through dedicated UI
   wikipedia: null,
   mediawiki: null,

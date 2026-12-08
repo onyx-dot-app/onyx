@@ -144,18 +144,16 @@ func TestFetchFileRetriesServerErrors(t *testing.T) {
 
 func TestConfigRef(t *testing.T) {
 	cases := map[string]string{
-		"edge":   "main",
-		"latest": "main",
-		"v4.4.6": "v4.4.6",
-		"main":   "main",
-		// -dev twins ship their config files at the plain tag's ref.
+		"edge":               "main",
+		"latest":             "main",
+		"v4.4.6":             "v4.4.6",
+		"main":               "main",
 		"v4.7.1-dev":         "v4.7.1",
 		"v4.7.0-cloud.3-dev": "v4.7.0-cloud.3",
 		"edge-dev":           "main",
 		"latest-dev":         "main",
-		// An unrelated ref that happens to end in -dev is not a twin.
-		"sandbox-dev":  "sandbox-dev",
-		"v4.7.1.2-dev": "v4.7.1.2-dev",
+		"sandbox-dev":        "sandbox-dev",
+		"v4.7.1.2-dev":       "v4.7.1.2-dev",
 	}
 	for tag, want := range cases {
 		if got := ConfigRef(tag); got != want {
@@ -232,7 +230,6 @@ func TestRefExists(t *testing.T) {
 		}
 		switch {
 		case strings.Contains(r.URL.Path, "/v4.2.0/"):
-			// 200 by default
 		case strings.Contains(r.URL.Path, "/v9.9.9/"):
 			http.NotFound(w, r)
 		default:
@@ -273,8 +270,6 @@ func TestNormalizeVersionTag(t *testing.T) {
 		{"edge-dev", "edge-dev", false},
 		{"sandbox-dev", "sandbox-dev", false},
 		{"v4.7.1.2-dev", "v4.7.1.2-dev", false},
-		// A bare pre-release is pullable but not looked up (hand-built tags
-		// share its shape).
 		{"v4.7.0-cloud.3", "v4.7.0-cloud.3", false},
 		{"beta", "beta", false},
 		{"v4.4", "v4.4", false},

@@ -40,9 +40,6 @@ def _restore_app_configs() -> Generator[None, None, None]:
     importlib.reload(celery_base)
 
 
-# --- connection wiring ----------------------------------------------------
-
-
 def test_sync_pool_forwards_client_cert() -> None:
     """The sync pool must hand the client cert/key to redis-py — today only the
     CA + cert_reqs are passed."""
@@ -156,9 +153,6 @@ def test_celery_urls_parse_disabled_hostname_check_as_bool() -> None:
         )
         connparams = cast(dict, backend.connparams)  # ty: ignore[unresolved-attribute]
         assert connparams["ssl_check_hostname"] is False
-
-
-# --- config validation ----------------------------------------------------
 
 
 def test_certfile_without_keyfile_raises(tmp_path: Path) -> None:

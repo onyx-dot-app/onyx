@@ -5,10 +5,12 @@ import { getAuthTypeMetadataSS, getAuthUrlSS } from "@/lib/auth/svcSS";
 import { START_NEW_TEAM_PARAM } from "@/lib/auth/paths";
 import { AuthTypeMetadata } from "@/lib/auth/types";
 import { EmailPasswordForm, SignInButton } from "@/lib/auth/components";
+import MagicLinkSignIn from "@/app/auth/login/MagicLinkSignIn";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import ReferralSourceSelector from "./ReferralSourceSelector";
 import AuthErrorDisplay from "@/components/auth/AuthErrorDisplay";
 import { Text } from "@opal/components";
+import { AuthLayouts } from "@opal/layouts";
 import { cn } from "@opal/utils";
 import { getTranslations } from "next-intl/server";
 import { fetchAppName } from "@/lib/app/svcSS";
@@ -26,7 +28,6 @@ const Page = async (props: {
     ? searchParams?.email[0]
     : searchParams?.email || null;
 
-  // Playground: set by the "start a new team" choice on /auth/error.
   const startNewTeam = searchParams?.[START_NEW_TEAM_PARAM] === "true";
 
   // catch cases where the backend is completely unreachable here
@@ -43,7 +44,6 @@ const Page = async (props: {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     if (!authTypeMetadata?.requiresVerification || currentUser.is_verified) {
       return redirect("/app");
@@ -51,13 +51,12 @@ const Page = async (props: {
     return redirect("/auth/waiting-on-verification");
   }
   const cloud = authTypeMetadata?.multiTenant === true;
+  const magicLinkEnabled = authTypeMetadata?.magicLinkEnabled === true;
 
-  // No auth metadata (backend unreachable), nothing to render here.
   if (authTypeMetadata?.multiTenant !== false && !cloud) {
     return redirect("/app");
   }
 
-  // Kill switch off: signup is refused by the backend, bounce to login.
   if (!cloud && authTypeMetadata?.passwordAuthEnabled === false) {
     return redirect("/auth/login");
   }
@@ -117,12 +116,29 @@ const Page = async (props: {
             </>
           )}
 
-          <EmailPasswordForm
-            label="create"
-            shouldVerify={authTypeMetadata?.requiresVerification}
-            nextUrl={nextUrl}
-            defaultEmail={defaultEmail}
-          />
+          {cloud && magicLinkEnabled ? (
+            <MagicLinkSignIn
+              nextUrl={nextUrl ?? null}
+              startNewTeam={startNewTeam}
+              defaultEmail={defaultEmail}
+            />
+          ) : (
+            <EmailPasswordForm
+              label="create"
+              shouldVerify={authTypeMetadata?.requiresVerification}
+              nextUrl={nextUrl}
+              defaultEmail={defaultEmail}
+            />
+          )}
+          {!cloud && magicLinkEnabled && (
+            <>
+              <AuthLayouts.OrSeparator title={t("signup.orDivider.text")} />
+              <MagicLinkSignIn
+                nextUrl={nextUrl ?? null}
+                defaultEmail={defaultEmail}
+              />
+            </>
+          )}
         </div>
       </>
     </AuthFlowContainer>

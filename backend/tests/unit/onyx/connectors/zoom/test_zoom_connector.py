@@ -373,7 +373,6 @@ class TestZoomConnectorValidateSettings:
             parse_session_types(value, True)
 
     def test_connectors_saved_before_the_link_access_box_have_it_on(self) -> None:
-        # Off leaves nearly every transcript readable by its owner alone.
         assert parse_treat_link_access_as_public(None) is True
         assert parse_treat_link_access_as_public(False) is False
 
@@ -396,7 +395,6 @@ class TestZoomConnectorValidateSettings:
         assert "meetings, webinars, or both" in str(exc.value)
 
     def test_id_lists_do_not_need_a_type_ticked(self) -> None:
-        # An ID list already says which type each ID is.
         connector, _ = _with_client(
             meeting_ids=["111"], include_meetings=False, include_webinars=False
         )
@@ -471,7 +469,6 @@ class TestZoomConnectorValidateSettings:
         client.list_past_webinar_occurrences.assert_called_once_with("85796093688")
 
     def test_a_malformed_meeting_id_is_rejected_at_setup(self) -> None:
-        # Zoom answers a non-numeric id with a 400, not a 404.
         connector, client = _with_client(meeting_ids=["not-a-meeting"])
         client.list_past_meeting_occurrences.side_effect = http_error(400, 300)
 
@@ -751,7 +748,6 @@ class TestZoomConnectorProbeRecordingAccessPermissions:
         connector.probe_recording_access_permissions()
 
         client.get_recording_settings.assert_called_once_with("rec-1")
-        # One registrant is enough to see the scope.
         client.list_recording_registrants.assert_called_once_with(
             "rec-1", status="approved", limit=1
         )
@@ -803,7 +799,6 @@ class TestZoomConnectorProbeRecordingAccessPermissions:
         client.get_recording_settings.assert_not_called()
         client.list_recording_registrants.assert_not_called()
         client.get_recording_authentication_rules.assert_called_once_with("u1")
-        # And it does not go looking for a sample a second time.
         assert client.list_user_recordings.call_count == sampled
 
     def test_an_id_only_connector_with_no_recording_finds_a_user_for_the_rules(
@@ -892,7 +887,6 @@ class TestZoomConnectorCheckpoint:
             if isinstance(item, Document)
         ]
 
-        # One invocation to discover the occurrence, one to process it.
         assert len(outputs) == 2
         assert len(docs) == 1
         doc = docs[0]
@@ -1042,7 +1036,6 @@ class TestZoomConnectorCheckpoint:
             connector, _POLL_START, _FULL_HISTORY_END
         )
 
-        # Discover and process each of the two ids in turn.
         assert len(outputs) == 4
         assert outputs[-1].next_checkpoint.has_more is False
 
@@ -1250,8 +1243,6 @@ class TestSessionSourceTypes:
         mock_client.list_past_webinar_occurrences.assert_called_once_with("222")
 
     def test_the_same_id_in_both_fields_is_indexed_as_two_documents(self) -> None:
-        # The same number can be a meeting id and a webinar id, and those are
-        # two different sessions.
         connector, mock_client = _make_connector(
             meeting_ids=["111"], webinar_ids=["111"]
         )
@@ -1302,8 +1293,6 @@ def _recording(
     topic: str = "Weekly Sync",
     recording_type: str = "2",
 ) -> ZoomRecordingEntry:
-    # The poll window is measured off the same clock as _FULL_HISTORY_END, so
-    # these timestamps have to be relative rather than a pinned date.
     return recording_entry(
         uuid=uuid,
         id=session_id,

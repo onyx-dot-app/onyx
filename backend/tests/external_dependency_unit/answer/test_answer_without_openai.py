@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from uuid import uuid4
 
 import pytest
@@ -9,11 +8,11 @@ from sqlalchemy.orm import Session
 from onyx.chat.models import AnswerStreamPart
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.db.chat import create_chat_session
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_existing_llm_providers,
     remove_llm_provider,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.llm.constants import LlmProviderNames
@@ -33,11 +32,11 @@ def test_answer_with_only_anthropic_provider(
     db_session: Session,
     full_deployment_setup: None,  # noqa: ARG001
     mock_external_deps: None,  # noqa: ARG001
+    test_secrets: dict[TestSecret, str],
 ) -> None:
     """Ensure chat still streams answers when only an Anthropic provider is configured."""
 
-    anthropic_api_key = os.environ.get("ANTHROPIC_API_KEY")
-    assert anthropic_api_key, "ANTHROPIC_API_KEY environment variable must be set"
+    anthropic_api_key = test_secrets[TestSecret.ANTHROPIC_API_KEY]
 
     # Drop any existing providers so that only Anthropic is available.
     for provider in fetch_existing_llm_providers(db_session, [LLMModelFlowType.CHAT]):
@@ -62,11 +61,11 @@ def test_answer_with_only_anthropic_provider(
     )
 
     try:
-        update_default_model(
-            provider_id=anthropic_provider.id,
-            model=anthropic_model,
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=anthropic_provider.id,
+            model_name=anthropic_model,
         )
 
         test_user = create_test_user(db_session, email_prefix="anthropic_only")

@@ -16,6 +16,7 @@ from onyx.configs.app_configs import (
     REQUEST_TIMEOUT_SECONDS,
 )
 from onyx.configs.constants import FileOrigin
+from onyx.connectors.outbound_http import connector_http_session
 from onyx.file_processing.extract_file_text import extract_file_text
 from onyx.file_processing.file_types import OnyxMimeTypes, is_indexable_file_type
 from onyx.file_processing.html_utils import format_document_soup
@@ -23,6 +24,7 @@ from onyx.file_processing.image_utils import store_image_and_create_section
 from onyx.utils.datetime import datetime_to_utc
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
+from onyx.utils.url import SSRFException
 
 if TYPE_CHECKING:
     from onyx.connectors.confluence.source_operations import (
@@ -51,11 +53,8 @@ def validate_attachment_filetype(
     Validates if the attachment is a supported file type.
     """
     media_type = attachment.get("metadata", {}).get("mediaType", "")
-    # An image media type wins over the title. The match is case-sensitive,
-    # as in process_attachment, which routes on the same prefix.
     if media_type.startswith("image/"):
         return media_type in OnyxMimeTypes.IMAGE_MIME_TYPES
-    # allow_images is applied by the callers.
     return is_indexable_file_type(attachment.get("title", ""), None, allow_images=True)
 
 
@@ -83,9 +82,7 @@ def process_attachment(
     or if it's an image, stores it for later analysis. Returns a structured result.
     """
     try:
-        # Get the media type from the attachment metadata
         media_type: str = attachment.get("metadata", {}).get("mediaType", "")
-        # Validate the attachment type
         if not validate_attachment_filetype(attachment):
             return AttachmentProcessingResult(
                 text=None,
@@ -124,18 +121,15 @@ def process_attachment(
                 text=None, file_name=None, error="attachment.content is None"
             )
 
-        # Process image attachments
         if media_type.startswith("image/"):
             return _process_image_attachment(attachment, raw_bytes, media_type)
 
-        # Process document attachments
         try:
             text = extract_file_text(
                 file=BytesIO(raw_bytes),
                 file_name=attachment["title"],
             )
 
-            # Skip if the text is too long
             if len(text) > CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD:
                 return AttachmentProcessingResult(
                     text=None,
@@ -149,6 +143,8 @@ def process_attachment(
                 text=None, file_name=None, error=f"Failed to extract text: {e}"
             )
 
+    except SSRFException:
+        raise
     except Exception as e:
         return AttachmentProcessingResult(
             text=None, file_name=None, error=f"Failed to process attachment: {e}"
@@ -162,7 +158,6 @@ def _process_image_attachment(
 ) -> AttachmentProcessingResult:
     """Process an image attachment by saving it without generating a summary."""
     try:
-        # Use the standardized image storage and section creation
         section, file_name = store_image_and_create_section(
             image_data=raw_bytes,
             file_id=Path(attachment["id"]).name,
@@ -193,7 +188,6 @@ def convert_attachment_to_content(
       3. Returns (content_text, stored_file_name) or None if we should skip it
     """
     media_type = attachment.get("metadata", {}).get("mediaType", "")
-    # Quick check for unsupported types:
     if media_type.startswith("video/") or media_type == "application/gliffy+json":
         logger.warning(
             "Skipping unsupported attachment type: '%s' for %s",
@@ -209,7 +203,6 @@ def convert_attachment_to_content(
         )
         return None
 
-    # Return the text and the file name
     return result.text, result.file_name
 
 
@@ -253,7 +246,7 @@ def confluence_refresh_tokens(
     # Note that access tokens are only good for an hour in confluence cloud,
     # so we're going to have problems if the connector runs for longer
     # https://developer.atlassian.com/cloud/confluence/oauth-2-3lo-apps/#use-a-refresh-token-to-get-another-access-token-and-refresh-token-pair
-    response = requests.post(
+    response = connector_http_session().post(
         CONFLUENCE_OAUTH_TOKEN_URL,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         data={
@@ -425,7 +418,6 @@ def extract_text_from_confluence_html(
                 user.attrs,
             )
             continue
-        # Include @ sign for tagging, more clear for LLM
         user.replaceWith("@" + source_operations.get_user_display_name(user_id=user_id))
 
     for html_page_reference in soup.findAll("ac:structured-macro"):
@@ -460,6 +452,8 @@ def extract_text_from_confluence_html(
         # Wrap this in a try-except because there are some pages that might not exist
         try:
             page_contents = source_operations.find_page_by_title(title=page_title)
+        except SSRFException:
+            raise
         except Exception as e:
             logger.warning(
                 "Error getting page contents for object %s: %s",

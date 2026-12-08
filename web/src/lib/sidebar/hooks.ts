@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import useSWRInfinite from "swr/infinite";
 import { useSettings } from "@/lib/settings/hooks";
 import useChatSessions from "@/hooks/useChatSessions";
@@ -9,10 +16,137 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import { ChatSearchResponse } from "@/app/app/types";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import type { Route } from "next";
+import {
+  isAppRoute,
+  type LinkProps,
+  useNavigation,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
+import { useUser } from "@/providers/UserProvider";
+import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
+import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
+import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import { useResetNewSession } from "@/lib/shortcuts/hooks";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { sidebarWindow, type SidebarWindow } from "@/lib/sidebar/utils";
+import {
+  forgetWindowPlace,
+  getServerWindowPlaces,
+  getWindowPlaces,
+  rememberWindowPlace,
+  subscribeWindowPlaces,
+} from "@/lib/sidebar/windowPlaces";
+import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
+import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
 
-// ---------------------------------------------------------------------------
-// useShowLogoWhenFolded
-// ---------------------------------------------------------------------------
+/**
+ * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
+ * before its first message) is that agent's page in the Agents window; once
+ * the first message makes a chat, the chat is in Chats. A scheduled run's
+ * chat is in the Scheduled window.
+ */
+export function useSidebarWindow(): SidebarWindow {
+  const pathname = usePathname();
+  const appPosition = useAppPosition();
+  const runTaskId = useScheduledRunTaskId();
+  if (pathname === "/app" && appPosition.isAgent()) return "agents";
+  if (pathname === "/app" && runTaskId) return "scheduled";
+  return sidebarWindow(pathname);
+}
+
+/**
+ * Each window's home: where its rail tab goes while the window is shown, and
+ * where the sidebar's logo and the New Session tab go. Chats' home is a new
+ * session; on a new session, it clears the query shown.
+ */
+export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
+  const navigation = useNavigation();
+  const appPosition = useAppPosition();
+  const resetNewSession = useResetNewSession();
+  const { adminCapabilities } = useUser();
+  const page = (path: Route) => navigation.linkTo(path, { scroll: false });
+  const newSession = appPosition.linkToNewSession();
+  return {
+    chat: {
+      href: newSession.href,
+      onClick: (event) => {
+        const handledBefore = event.defaultPrevented;
+        newSession.onClick(event);
+        if (!handledBefore && event.defaultPrevented) resetNewSession();
+      },
+    },
+    agents: page("/app/agents"),
+    scheduled: page(SCHEDULED_TASKS_PATH),
+    customize: page(CUSTOMIZE_PATH),
+    settings: page("/app/settings"),
+    admin: page(getFirstPermittedAdminRoute(adminCapabilities)),
+  };
+}
+
+/**
+ * Records the page shown now as its rail window's last page in this browser
+ * tab, so the window's tab returns there. It skips an incognito chat, which
+ * ends once left, and a shared chat, which is not the user's. A chat is
+ * recorded once its load and run lookup tell its kind and window. The place
+ * drops the page's one-shot params. The rail mounts it, so pages without the
+ * rail record nothing.
+ */
+export function useRecordWindowPlace(): void {
+  const activeWindow = useSidebarWindow();
+  const pathname = usePathname();
+  const query = new URLSearchParams(useSearchParams());
+  for (const name of ONE_SHOT_SEARCH_PARAMS) query.delete(name);
+  const search = query.toString();
+  const appPosition = useAppPosition();
+  const chatId = appPosition.chat();
+  // Undefined until the chat's load sets it.
+  const incognito = useChatSessionStore((state) =>
+    chatId === null ? false : state.sessions.get(chatId)?.incognito
+  );
+  const { isLoading: runLoading } = useScheduledRunOfChat(chatId);
+  const href = search ? `${pathname}?${search}` : pathname;
+  const known = incognito !== undefined && !runLoading;
+  const kept = incognito === false && !appPosition.isSharedChat();
+  useEffect(() => {
+    if (!known) return;
+    if (kept) rememberWindowPlace(activeWindow, href);
+    else forgetWindowPlace(activeWindow, href);
+  }, [activeWindow, href, known, kept]);
+}
+
+/**
+ * The task of the scheduled run whose chat is open, or null. The URL names it
+ * when the app opened the run, so the window switches at once; any other way
+ * in (a reload, a copied link) waits for the run lookup the banner makes.
+ */
+export function useScheduledRunTaskId(): string | null {
+  const appPosition = useAppPosition();
+  const { data: run } = useScheduledRunOfChat(appPosition.chat());
+  return appPosition.scheduledRunTask() ?? run?.task_id ?? null;
+}
+
+/**
+ * Whether the output panel shown belongs to the user's current chat, which
+ * the panel shortcut toggles: an open chat of the user's own. A new session
+ * or a project has no panel, and a shared chat's panel is its own, while the
+ * store can still name the last private chat.
+ */
+export function useChatPanelShown(): boolean {
+  const appPosition = useAppPosition();
+  // The store selects a new chat only after the route does; until then its
+  // current session is the previous chat, whose panel is not on screen.
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  return (
+    appPosition.isChat() &&
+    !appPosition.isSharedChat() &&
+    currentSessionId === appPosition.chat()
+  );
+}
 
 /**
  * Returns whether the app logo should remain visible in the sidebar when it
@@ -25,10 +159,6 @@ export function useShowLogoWhenFolded(): boolean {
   const settings = useSettings();
   return settings.enterprise?.logo_display_style !== "name_only";
 }
-
-// ---------------------------------------------------------------------------
-// useChatSearchOptimistic
-// ---------------------------------------------------------------------------
 
 interface FilterableChat {
   id: string;
@@ -218,5 +348,26 @@ export default function useChatSearchOptimistic(
     fetchMore,
     isLoadingMore,
     sentinelRef,
+  };
+}
+
+/**
+ * Where a window's rail tab goes: the page the user last had in that window,
+ * or the window's home while it is shown or has no such page.
+ */
+export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
+  const navigation = useNavigation();
+  const activeWindow = useSidebarWindow();
+  const homes = useWindowHomes();
+  const places = useSyncExternalStore(
+    subscribeWindowPlaces,
+    getWindowPlaces,
+    getServerWindowPlaces
+  );
+  return (windowName) => {
+    const place = places[windowName];
+    return activeWindow === windowName || !place || !isAppRoute(place)
+      ? homes[windowName]
+      : navigation.linkTo(place, { scroll: false });
   };
 }

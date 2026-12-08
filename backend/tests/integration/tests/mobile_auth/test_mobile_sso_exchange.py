@@ -51,6 +51,5 @@ def test_mobile_sso_exchange_round_trip(admin_user: DATestUser) -> None:
     assert me.json()["email"] == admin_user.email
     client.cookies.clear()
 
-    # Single-use: replaying the same code now fails with a generic 401.
     replay = _exchange(code, verifier)
     assert replay.status_code == 401

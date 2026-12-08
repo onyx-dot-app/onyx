@@ -1,0 +1,214 @@
+@keyframes onyx-math-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .streaming-katex .katex {
+    animation: onyx-math-appear 120ms ease-out;
+  }
+}
+
+.prose-onyx {
+  --tw-prose-body: var(--text-04);
+  --tw-prose-headings: var(--text-04);
+  --tw-prose-lead: var(--text-04);
+  --tw-prose-links: var(--text-04);
+  --tw-prose-bold: var(--text-05);
+  --tw-prose-counters: var(--text-03);
+  --tw-prose-bullets: var(--text-03);
+  --tw-prose-hr: var(--border-02);
+  --tw-prose-quotes: var(--text-04);
+  --tw-prose-quote-borders: var(--border-02);
+  --tw-prose-captions: var(--text-03);
+  --tw-prose-code: var(--text-05);
+  --tw-prose-pre-code: var(--text-04);
+  --tw-prose-pre-bg: var(--background-code-01);
+  --tw-prose-th-borders: var(--border-02);
+  --tw-prose-td-borders: var(--border-01);
+}
+
+pre[class*="language-"] {
+  padding: 0px; /* Override padding */
+  margin: 0px;
+  border: none;
+}
+
+.prose :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  padding: 0px; /* Override padding */
+  margin: 0px;
+
+  ::-webkit-scrollbar {
+    width: 8px; /* Vertical scrollbar width */
+    height: 8px; /* Horizontal scrollbar height */
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #e5e7eb; /* Light track background color */
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #c9cdd1; /* Light handle color - subtle */
+    border-radius: 10px;
+    transition: background 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280; /* Light handle color on hover */
+  }
+
+  scrollbar-width: thin;
+  scrollbar-color: #c9cdd1 #e5e7eb; /* thumb and track colors for light mode */
+}
+
+.prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  ::-webkit-scrollbar-thumb {
+    background: #9ca3af; /* More visible on code block hover */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280;
+  }
+
+  scrollbar-color: #9ca3af #e5e7eb;
+}
+
+.dark
+  .prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
+  ::-webkit-scrollbar-track {
+    background: #1f2937; /* Dark track background color */
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #374151; /* Dark handle color - subtle */
+    transition: background 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280; /* Dark handle color on hover */
+    box-shadow: 0 0 10px #6b7280; /* Light up effect on hover */
+  }
+
+  scrollbar-color: #374151 #1f2937; /* thumb and track colors for dark mode */
+}
+
+.dark
+  .prose
+  :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
+  ::-webkit-scrollbar-thumb {
+    background: #4b5563; /* More visible on code block hover */
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #6b7280;
+    box-shadow: 0 0 10px #6b7280;
+  }
+
+  scrollbar-color: #4b5563 #1f2937;
+}
+
+.markdown-table-card {
+  position: relative;
+  background: var(--background-neutral-01);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0;
+}
+
+.markdown-table-breakout {
+  overflow-x: auto;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+}
+.markdown-table-breakout::-webkit-scrollbar {
+  height: 6px;
+}
+.markdown-table-breakout::-webkit-scrollbar-track {
+  background: transparent;
+}
+.markdown-table-breakout::-webkit-scrollbar-thumb {
+  background: var(--border-03);
+  border-radius: 3px;
+}
+
+.markdown-table-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 2rem;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--background-neutral-01)
+  );
+  border-radius: 0 0.5rem 0.5rem 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.markdown-table-card:dir(rtl)::after {
+  background: linear-gradient(
+    to left,
+    transparent,
+    var(--background-neutral-01)
+  );
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+.markdown-table-card[data-overflows="true"]::after {
+  opacity: 1;
+}
+
+.markdown-table-breakout th:first-child,
+.markdown-table-breakout td:first-child {
+  padding-inline-start: 0.75rem;
+}
+.markdown-table-breakout th:last-child,
+.markdown-table-breakout td:last-child {
+  padding-inline-end: 0.75rem;
+}
+/* A table with a copy button keeps the last header clear of it: the button
+   (1.75rem, 0.25rem from the corner) shows on hover over that header, and
+   would cover its end, most of all a right-aligned number column's label. */
+.markdown-table-card:has(.markdown-table-copy)
+  .markdown-table-breakout
+  thead
+  th:last-child {
+  padding-inline-end: 2.5rem;
+}
+
+.markdown-table-breakout table {
+  width: max-content;
+  min-width: 100%;
+}
+.markdown-table-breakout :is(th, td) {
+  max-width: 16rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.markdown-table-breakout :is(th, td):has(.katex) {
+  max-width: none;
+}
+
+.markdown-table-copy {
+  position: absolute;
+  top: 0.25rem;
+  inset-inline-end: 0.25rem;
+  z-index: 3;
+  pointer-events: none;
+}
+.markdown-table-copy > * {
+  pointer-events: auto;
+}
+.markdown-table-copy-surface {
+  border-radius: 0.5rem;
+  background: var(--background-neutral-01);
+}

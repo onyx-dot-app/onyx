@@ -65,8 +65,7 @@ func NewClient(cfg config.OnyxCliConfig) *Client {
 			Timeout:   5 * time.Minute,
 			Transport: transport,
 		},
-		streamHTTPClient: &http.Client{Transport: transport},
-		// The server sends a heartbeat every 15 seconds while a turn has no output.
+		streamHTTPClient:  &http.Client{Transport: transport},
 		streamIdleTimeout: 2 * time.Minute,
 		// Must exceed the server's 5-minute image-generation stream ceiling,
 		// or the client gives up before the server's timeout envelope arrives.
@@ -217,7 +216,6 @@ func (c *Client) GenerateImage(ctx context.Context, req models.ImageGenerationRe
 // TestConnection checks if the server is reachable and credentials are valid.
 // Returns nil on success, or an error with a descriptive message on failure.
 func (c *Client) TestConnection(ctx context.Context) error {
-	// Step 1: Basic reachability
 	req, err := c.newRequest(ctx, "GET", "/", nil)
 	if err != nil {
 		return fmt.Errorf("cannot connect to %s: %w", c.baseURL, err)
@@ -238,7 +236,6 @@ func (c *Client) TestConnection(ctx context.Context) error {
 		return &AuthError{Message: "HTTP 403 on base URL — the server is blocking all traffic.\n  This is likely a firewall, WAF, or IP allowlist restriction"}
 	}
 
-	// Step 2: Authenticated check
 	req2, err := c.newRequest(ctx, "GET", "/me", nil)
 	if err != nil {
 		return fmt.Errorf("server reachable but API error: %w", err)
@@ -425,12 +422,21 @@ func (c *Client) StopChatSession(ctx context.Context, sessionID string, streamID
 }
 
 // DecideApproval answers a tool approval request and returns the decision the
-// server saved. An error for which IsApprovalNoLongerWaiting is true means the
+// server saved. An error for which IsNoLongerWaiting is true means the
 // request no longer waits.
 func (c *Client) DecideApproval(ctx context.Context, approvalID string, decision models.ApprovalDecision) (models.ApprovalDecisionResult, error) {
 	body := map[string]models.ApprovalDecision{"decision": decision}
 	var result models.ApprovalDecisionResult
 	err := c.doJSON(ctx, "POST", "/chat/approvals/"+url.PathEscape(approvalID)+"/decision", body, &result)
+	return result, err
+}
+
+// AnswerQuestions answers a question request and returns the stream that
+// continues its response, if any. An error for which IsNoLongerWaiting is true
+// means the questions no longer wait; IsApprovalPending refuses a message.
+func (c *Client) AnswerQuestions(ctx context.Context, questionRequestID string, answers models.QuestionAnswers) (models.QuestionAnswersResult, error) {
+	var result models.QuestionAnswersResult
+	err := c.doJSON(ctx, "POST", "/chat/question-requests/"+url.PathEscape(questionRequestID)+"/answers", answers, &result)
 	return result, err
 }
 
@@ -534,6 +540,7 @@ type ClientAPI interface {
 	StopChatSession(ctx context.Context, sessionID string, streamID int)
 	ChatSessionStatus(ctx context.Context, sessionID string) (models.ChatSessionStatus, error)
 	DecideApproval(ctx context.Context, approvalID string, decision models.ApprovalDecision) (models.ApprovalDecisionResult, error)
+	AnswerQuestions(ctx context.Context, questionRequestID string, answers models.QuestionAnswers) (models.QuestionAnswersResult, error)
 	SendMessageStream(ctx context.Context, message string, chatSessionID *string, agentID int, parentMessageID *int, fileDescriptors []models.FileDescriptorPayload, llmOverride *models.LLMOverride) <-chan models.StreamEvent
 	ResumeChatStream(ctx context.Context, sessionID string, streamID *int, cursor int) <-chan models.StreamEvent
 	Search(ctx context.Context, req models.SearchRequest) (*models.SearchResponse, error)

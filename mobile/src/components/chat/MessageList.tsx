@@ -17,7 +17,6 @@ import SvgChevronDown from "@/icons/chevron-down";
 
 interface MessageListProps {
   messages: Message[];
-  // for the assistant-message avatar
   agent: MinimalAgent | null;
 }
 

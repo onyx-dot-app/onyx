@@ -14,6 +14,7 @@ import requests
 from onyx.configs.app_configs import (
     POSTGRES_API_SERVER_POOL_OVERFLOW,
     POSTGRES_API_SERVER_POOL_SIZE,
+    REQUEST_TIMEOUT_SECONDS,
 )
 from onyx.configs.constants import POSTGRES_WEB_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
@@ -45,7 +46,6 @@ def configure_logging_for_evals(verbose: bool) -> None:
     if verbose:
         return
 
-    # Set environment variable for any future logger creation
     os.environ["LOG_LEVEL"] = "WARNING"
 
     # Force WARNING level for root logger and its handlers
@@ -108,7 +108,6 @@ def run_local(
         no_send_logs=no_send_logs,
     )
 
-    # Get the appropriate provider
     provider = get_provider(local_only=local_only)
 
     if remote_dataset_name:
@@ -164,7 +163,9 @@ def run_remote(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    response = requests.post(url, headers=headers, json=payload)
+    response = requests.post(
+        url, headers=headers, json=payload, timeout=REQUEST_TIMEOUT_SECONDS
+    )
 
     response.raise_for_status()
     return response.json()
@@ -197,7 +198,6 @@ def main() -> None:
 
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
 
-    # Remote eval arguments
     parser.add_argument(
         "--base-url",
         type=str,

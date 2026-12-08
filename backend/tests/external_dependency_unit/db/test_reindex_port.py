@@ -195,7 +195,6 @@ def test_port_attempt_active_unique_constraint(
         db_session.commit()
     db_session.rollback()
 
-    # a terminal attempt for the same pair is allowed (outside the predicate)
     db_session.add(
         PortAttempt(
             cc_pair_id=cc_pair.id,
@@ -228,17 +227,15 @@ def test_mark_secondary_pending_then_synced_clears_it(
     )
     db_session.commit()
     try:
-        mark_document_as_modified(doc_id, db_session)  # needs-sync
+        mark_document_as_modified(doc_id, db_session)
 
-        # PRESENT synced but FUTURE missing -> defer
         mark_document_synced_secondary_pending(doc_id, db_session)
         db_session.expire_all()
         row = db_session.query(DbDocument).filter(DbDocument.id == doc_id).one()
         assert row.last_synced is not None and row.last_modified is not None
-        assert row.last_synced >= row.last_modified  # needs-sync cleared
+        assert row.last_synced >= row.last_modified
         assert row.secondary_only_sync_pending is True
 
-        # a later full sync reaches FUTURE -> flag flips back to False
         mark_document_as_synced(doc_id, db_session)
         db_session.expire_all()
         row = db_session.query(DbDocument).filter(DbDocument.id == doc_id).one()
@@ -282,7 +279,6 @@ def test_port_attempt_lifecycle_helpers(
     assert row.docs_ported == 50
     assert row.time_started is not None and row.last_progress_time is not None
 
-    # a second cursor commit advances the (absolute) cumulative counter
     commit_port_cursor(
         db_session, attempt_id, last_processed_doc_id="doc-80", docs_ported=80
     )
@@ -297,7 +293,6 @@ def test_port_attempt_lifecycle_helpers(
     assert row is not None
     assert row.status == PortAttemptStatus.SUCCESS
     assert row.time_completed is not None
-    # terminal attempts are no longer "active"
     assert get_active_port_attempt(db_session, cc_pair.id, ss.id) is None
 
 
@@ -313,9 +308,7 @@ def test_port_attempt_terminal_is_first_write_wins(
     mark_port_terminal(
         db_session, attempt.id, PortAttemptStatus.FAILED, error_msg="stalled"
     )
-    mark_port_terminal(
-        db_session, attempt.id, PortAttemptStatus.SUCCESS
-    )  # no-op: already terminal
+    mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)
 
     db_session.expire_all()
     row = db_session.get(PortAttempt, attempt.id)
@@ -394,7 +387,6 @@ def test_use_port_flow_default_and_round_trip(
         assert default_fresh is not None and default_fresh.use_port_flow is False
         true_fresh = db_session.get(SearchSettings, true_id)
         assert true_fresh is not None and true_fresh.use_port_flow is True
-        # Rehydrate through the pydantic mapper the port flow reads through.
         assert SavedSearchSettings.from_db_model(true_fresh).use_port_flow is True
     finally:
         for row_id in (default_id, true_id):
@@ -452,7 +444,6 @@ def test_seed_excluded_from_latest_and_counts(
         is None
     )
 
-    # a real SUCCESS attempt IS counted and returned
     real_id = mock_successful_index_attempt(
         cc_pair.id, future_id, docs_indexed=5, db_session=db_session
     )
@@ -481,7 +472,6 @@ def test_seed_primes_poll_cursor(
         cc_pair.id, future_id, poll_range_end=seed_cursor, db_session=db_session
     )
     db_session.expire_all()
-    # resume from the seed cursor, not the earliest_index arg (42.0)
     assert (
         get_last_successful_attempt_poll_range_end(
             cc_pair.id, 42.0, future_ss, db_session
@@ -489,7 +479,6 @@ def test_seed_primes_poll_cursor(
         == seed_cursor
     )
 
-    # a real SUCCESS attempt with a later cursor supersedes the seed
     later_cursor = seed_cursor + 5000.0
     real_id = mock_successful_index_attempt(
         cc_pair.id, future_id, docs_indexed=5, db_session=db_session
@@ -511,9 +500,7 @@ def test_should_index_future_gated_on_port_flow(
     db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
 ) -> None:
     cc_pair, future_id = cc_pair_and_future
-    # make the connector pollable on the continuous path
     cc_pair.connector.refresh_freq = 60
-    # a real SUCCESS attempt, old enough to be re-pollable
     old = datetime.now(timezone.utc) - timedelta(hours=1)
     db_session.add(
         IndexAttempt(
@@ -539,7 +526,6 @@ def test_should_index_future_gated_on_port_flow(
         is False
     )
 
-    # port flow (flag on): polls continuously -> index again
     future_ss.use_port_flow = True
     db_session.commit()
     assert (
@@ -562,7 +548,6 @@ def test_get_document_ids_for_cc_pair_batch(
     )
     assert first == doc_ids[:2]
 
-    # resume past the last id of the prior page
     second = get_document_ids_for_cc_pair_batch(
         db_session, cc_pair.id, after_doc_id=first[-1], limit=2
     )
@@ -599,7 +584,6 @@ def test_get_document_ids_for_cc_pair_batch_up_to_doc_id(
         )
         == doc_ids[:3]
     )
-    # exclusive lower + inclusive upper together
     assert (
         get_document_ids_for_cc_pair_batch(
             db_session,
@@ -656,7 +640,6 @@ def test_filter_existing_cc_pair_document_ids(
 
     assert filter_existing_cc_pair_document_ids(db_session, cc_pair.id, []) == set()
 
-    # unlink the middle doc from this cc_pair
     db_session.query(DocumentByConnectorCredentialPair).filter(
         DocumentByConnectorCredentialPair.id == doc_ids[1],
         DocumentByConnectorCredentialPair.connector_id == cc_pair.connector_id,
@@ -687,7 +670,6 @@ def test_copy_present_chunks_to_future_orchestration() -> None:
     future_index = MagicMock()
     strategy = cast(ReembedStrategy, MagicMock())
     embedder = MagicMock()
-    # two pages out of the PIT scan
     present_client.iter_chunks_for_doc_ids.return_value = iter([["c1", "c2"], ["c3"]])
 
     # frozen like DocumentChunk, so the port must mark via model_copy (not mutation)
@@ -718,7 +700,6 @@ def test_copy_present_chunks_to_future_orchestration() -> None:
     present_client.iter_chunks_for_doc_ids.assert_called_once_with(
         ["d1", "d2"], tenant_state=TenantState(tenant_id="public", multitenant=False)
     )
-    # re-embed once per page, with that page's chunks + prebuilt strategy/embedder
     assert mock_reembed.call_count == 2
     assert mock_reembed.call_args_list[0].args == (["c1", "c2"], strategy, embedder)
     # FUTURE write once per page, always create-only (the port never overwrites)
@@ -743,7 +724,6 @@ def test_run_port_attempt_happy_path(
     with patch.object(port_task, "PortCopier", return_value=mock_copier):
         run_port_attempt(attempt_id)
 
-    # two batches: a full INDEX_BATCH_SIZE then the remaining 4
     assert mock_copier.copy_doc_batch.call_count == 2
     assert (
         mock_copier.copy_doc_batch.call_args_list[0].args[0]
@@ -777,7 +757,7 @@ def test_run_port_attempt_batch_retry_then_failed(
     mock_copier.copy_doc_batch.side_effect = RuntimeError("opensearch down")
     with (
         patch.object(port_task, "PortCopier", return_value=mock_copier),
-        patch.object(port_task.time, "sleep"),  # don't sleep between retries
+        patch.object(port_task.time, "sleep"),
     ):
         run_port_attempt(attempt_id)
 
@@ -787,7 +767,7 @@ def test_run_port_attempt_batch_retry_then_failed(
     assert row is not None
     assert row.status == PortAttemptStatus.FAILED
     assert row.error_msg == "opensearch down"
-    assert row.last_processed_doc_id is None  # cursor never advanced
+    assert row.last_processed_doc_id is None
     assert row.docs_ported == 0
     assert row.time_completed is not None
 
@@ -817,7 +797,7 @@ def test_run_port_attempt_resumes_from_cursor(
     assert row is not None
     assert row.status == PortAttemptStatus.SUCCESS
     assert row.last_processed_doc_id == doc_ids[-1]
-    assert row.docs_ported == 3  # this attempt ports the 3 docs after the cursor
+    assert row.docs_ported == 3
 
 
 def test_run_port_attempt_stops_when_canceled(
@@ -832,9 +812,7 @@ def test_run_port_attempt_stops_when_canceled(
     attempt_id = create_port_attempt(db_session, cc_pair.id, future_id).id
 
     def copy_then_cancel(ids: list[str], **_: object) -> tuple[int, bool]:
-        mark_port_terminal(
-            db_session, attempt_id, PortAttemptStatus.CANCELED
-        )  # operator cancels after batch 1
+        mark_port_terminal(db_session, attempt_id, PortAttemptStatus.CANCELED)
         return len(ids), False
 
     mock_copier = MagicMock()
@@ -848,7 +826,6 @@ def test_run_port_attempt_stops_when_canceled(
     row = db_session.get(PortAttempt, attempt_id)
     assert row is not None
     assert row.status == PortAttemptStatus.CANCELED
-    # cursor/progress NOT advanced onto the terminal row (the commit_port_cursor guard)
     assert row.last_processed_doc_id is None
     assert row.docs_ported == 0
 
@@ -931,7 +908,6 @@ def test_cancel_active_port_attempts_on_supersede(
     db_session.expire_all()
     active_row = db_session.get(PortAttempt, active.id)
     assert active_row is not None
-    # flagged, not terminalized: status stays IN_PROGRESS with no completion stamp
     assert active_row.status == PortAttemptStatus.IN_PROGRESS
     assert active_row.cancel_requested is True
     assert active_row.time_completed is None
@@ -967,7 +943,6 @@ def test_cancel_active_port_attempts_terminalizes_not_started(
     assert row.time_completed is not None
     assert row.error_msg is not None
 
-    # nothing active remains -> no-op, returns 0
     assert cancel_active_port_attempts(db_session, search_settings_id=future_id) == 0
 
 
@@ -1007,7 +982,7 @@ def test_run_port_attempt_soft_time_limit_yields(
     mock_copier = MagicMock()
     with (
         patch.object(port_task, "PortCopier", return_value=mock_copier),
-        patch.object(port_task, "_PORT_SOFT_TIME_LIMIT", -1),  # already "expired"
+        patch.object(port_task, "_PORT_SOFT_TIME_LIMIT", -1),
     ):
         run_port_attempt(attempt_id)
 
@@ -1015,7 +990,7 @@ def test_run_port_attempt_soft_time_limit_yields(
     db_session.expire_all()
     row = db_session.get(PortAttempt, attempt_id)
     assert row is not None
-    assert row.status == PortAttemptStatus.FAILED  # reschedulable; resumes from cursor
+    assert row.status == PortAttemptStatus.FAILED
 
 
 def test_check_for_port_creates_and_enqueues(
@@ -1192,8 +1167,8 @@ def test_port_backfill_pending_work_settled_statuses(
             db_session.commit()
             cleanup_cc_pair(db_session, pair)
 
-    assert _pending_for(None) is True  # just promoted, no attempt yet
-    assert _pending_for(PortAttemptStatus.FAILED) is True  # retryable
+    assert _pending_for(None) is True
+    assert _pending_for(PortAttemptStatus.FAILED) is True
     assert _pending_for(PortAttemptStatus.SUCCESS) is False
     assert _pending_for(PortAttemptStatus.CANCELED) is False  # settled -> no deadlock
 
@@ -1242,7 +1217,7 @@ def test_resolve_clears_backfill_source_when_drained(
         ):
             target = port_task._resolve_port_target_settings(db_session)
 
-        assert target is None  # drained -> not a target
+        assert target is None
         db_session.expire_all()
         refreshed = db_session.get(SearchSettings, present_id)
         assert refreshed is not None
@@ -1259,7 +1234,7 @@ def test_check_for_port_gated_off_when_not_port_flow(
     db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
 ) -> None:
     """A legacy FUTURE (use_port_flow=False) is a no-op -> nothing created/enqueued."""
-    cc_pair, future_id = cc_pair_and_future  # use_port_flow stays False (default)
+    cc_pair, future_id = cc_pair_and_future
 
     result, celery_app = _run_check_for_port(cc_pair, future_id)
 
@@ -1305,7 +1280,7 @@ def test_check_for_port_resumes_failed_cursor(
         .all()
     )
     assert len(fresh) == 1
-    assert fresh[0].last_processed_doc_id == "portdoc-042"  # resumed cursor
+    assert fresh[0].last_processed_doc_id == "portdoc-042"
 
 
 def test_check_for_port_fails_stale_in_progress(
@@ -1321,7 +1296,6 @@ def test_check_for_port_fails_stale_in_progress(
 
     stale = create_port_attempt(db_session, cc_pair.id, future_id)
     mark_port_in_progress(db_session, stale.id)
-    # force last_progress_time well past the stall threshold
     old = datetime.now(timezone.utc) - timedelta(hours=1)
     db_session.query(PortAttempt).filter(PortAttempt.id == stale.id).update(
         {PortAttempt.last_progress_time: old}
@@ -1333,7 +1307,7 @@ def test_check_for_port_fails_stale_in_progress(
     db_session.expire_all()
     stale_row = db_session.get(PortAttempt, stale.id)
     assert stale_row is not None
-    assert stale_row.status == PortAttemptStatus.FAILED  # watchdog failed the stall
+    assert stale_row.status == PortAttemptStatus.FAILED
     fresh = (
         db_session.query(PortAttempt)
         .filter(
@@ -1359,7 +1333,7 @@ def test_check_for_port_fails_stale_attempt_on_superseded_settings(
 
     stale = create_port_attempt(db_session, cc_pair.id, future_id)
     mark_port_in_progress(db_session, stale.id)
-    request_port_cancel(db_session, stale.id)  # flag only; worker "dies" before acking
+    request_port_cancel(db_session, stale.id)
     old = datetime.now(timezone.utc) - timedelta(hours=1)
     db_session.query(PortAttempt).filter(PortAttempt.id == stale.id).update(
         {PortAttempt.last_progress_time: old}
@@ -1368,11 +1342,11 @@ def test_check_for_port_fails_stale_attempt_on_superseded_settings(
 
     result, _ = _run_check_for_port(cc_pair, future_id)
 
-    assert result is None  # no current port-flow target to enqueue against
+    assert result is None
     db_session.expire_all()
     row = db_session.get(PortAttempt, stale.id)
     assert row is not None
-    assert row.status == PortAttemptStatus.FAILED  # global sweep terminalized it
+    assert row.status == PortAttemptStatus.FAILED
 
 
 def test_check_for_port_leaves_active_in_progress(
@@ -1386,7 +1360,7 @@ def test_check_for_port_leaves_active_in_progress(
     db_session.commit()
 
     active = create_port_attempt(db_session, cc_pair.id, future_id)
-    mark_port_in_progress(db_session, active.id)  # recent last_progress_time
+    mark_port_in_progress(db_session, active.id)
 
     result, celery_app = _run_check_for_port(cc_pair, future_id)
 
@@ -1395,7 +1369,7 @@ def test_check_for_port_leaves_active_in_progress(
     db_session.expire_all()
     row = db_session.get(PortAttempt, active.id)
     assert row is not None
-    assert row.status == PortAttemptStatus.IN_PROGRESS  # untouched
+    assert row.status == PortAttemptStatus.IN_PROGRESS
     assert (
         db_session.query(PortAttempt)
         .filter(PortAttempt.cc_pair_id == cc_pair.id)
@@ -1430,7 +1404,6 @@ def test_check_for_port_reissues_stale_not_started(
     assert (
         celery_app.send_task.call_args.kwargs["kwargs"]["port_attempt_id"] == stale.id
     )
-    # re-issued in place: still the same single attempt, still NOT_STARTED
     db_session.expire_all()
     rows = (
         db_session.query(PortAttempt).filter(PortAttempt.cc_pair_id == cc_pair.id).all()
@@ -1455,7 +1428,7 @@ def test_check_for_port_leaves_fresh_not_started(
     future_ss.use_port_flow = True
     db_session.commit()
 
-    fresh = create_port_attempt(db_session, cc_pair.id, future_id)  # time_updated = now
+    fresh = create_port_attempt(db_session, cc_pair.id, future_id)
 
     result, celery_app = _run_check_for_port(cc_pair, future_id)
 
@@ -1492,7 +1465,7 @@ def test_check_for_port_fails_attempt_when_enqueue_raises(
         db_session.query(PortAttempt).filter(PortAttempt.cc_pair_id == cc_pair.id).all()
     )
     assert len(attempts) == 1
-    assert attempts[0].status == PortAttemptStatus.FAILED  # not orphaned NOT_STARTED
+    assert attempts[0].status == PortAttemptStatus.FAILED
     assert attempts[0].error_msg == "enqueue failed"
 
 
@@ -1525,7 +1498,7 @@ def test_check_for_port_survives_create_failure(
     ):
         result = run_check_for_port(get_current_tenant_id(), celery_app)
 
-    assert result == 0  # tick completed; the failed create was skipped
+    assert result == 0
     celery_app.send_task.assert_not_called()
     db_session.expire_all()
     assert (
@@ -1541,11 +1514,11 @@ def test_port_retry_delay_backoff() -> None:
     delay = port_task._port_retry_delay_seconds
     base = port_task._PORT_RETRY_BACKOFF_BASE_S
     assert delay(0) == 0.0
-    assert delay(1) == 0.0  # first failure: retry now (likely transient)
-    assert delay(2) == base  # second same-cursor failure: start backing off
+    assert delay(1) == 0.0
+    assert delay(2) == base
     assert delay(3) == base * 2
     assert delay(4) == base * 4
-    assert delay(1000) == port_task._PORT_RETRY_BACKOFF_MAX_S  # capped
+    assert delay(1000) == port_task._PORT_RETRY_BACKOFF_MAX_S
 
 
 def _fail_port_at(
@@ -1572,7 +1545,6 @@ def test_consecutive_failed_no_progress_streak(
     _fail_port_at(db_session, cc_pair.id, future_id, "doc-5")
     _fail_port_at(db_session, cc_pair.id, future_id, "doc-5")
     assert streak(db_session, cc_pair.id, future_id) == 2
-    # an advanced cursor means progress was made -> streak resets to 1
     _fail_port_at(db_session, cc_pair.id, future_id, "doc-9")
     assert streak(db_session, cc_pair.id, future_id) == 1
     # a SUCCESS latest attempt breaks the streak entirely
@@ -1595,16 +1567,13 @@ def test_check_for_port_backs_off_repeated_failures(
     future_ss.use_port_flow = True
     db_session.commit()
 
-    # two same-cursor failures -> streak 2 -> backoff = BASE seconds
     _fail_port_at(db_session, cc_pair.id, future_id, "doc-1")
     _fail_port_at(db_session, cc_pair.id, future_id, "doc-1")
 
-    # latest failure just happened -> still within backoff -> not recreated
     result, celery_app = _run_check_for_port(cc_pair, future_id)
     assert result == 0
     celery_app.send_task.assert_not_called()
 
-    # backdate the latest failure past the backoff -> recreated
     latest = get_latest_port_attempt(db_session, cc_pair.id, future_id)
     assert latest is not None
     latest.time_completed = datetime.now(timezone.utc) - timedelta(
@@ -1640,7 +1609,6 @@ def test_port_swap_ready_scoped_to_required_cc_pairs(
     future_ss = db_session.get(SearchSettings, future_id)
     assert future_ss is not None
 
-    # required pair's port is done (SUCCESS, none active)
     attempt = create_port_attempt(db_session, required_pair.id, future_id)
     mark_port_in_progress(db_session, attempt.id)
     mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)
@@ -1679,7 +1647,6 @@ def test_document_has_indexable_cc_pair(
         [doc_invalid] = _seed_cc_pair_documents(
             db_session, pair_invalid, 1, unique=True
         )
-        # doc_shared is owned by both the ACTIVE and the INVALID pair
         [doc_shared] = _seed_cc_pair_documents(db_session, pair_active, 1, unique=True)
         db_session.add(
             DocumentByConnectorCredentialPair(
@@ -1698,9 +1665,6 @@ def test_document_has_indexable_cc_pair(
         assert document_has_indexable_cc_pair(db_session, "no-such-doc") is False
     finally:
         _cleanup_pairs(db_session, pair_active, pair_invalid)
-
-
-# ---- Port orphan-candidate sweep (deleted-doc resurrection fix) ----
 
 
 def test_port_target_settings_id() -> None:
@@ -1954,9 +1918,7 @@ def test_clear_for_live_doc_clears_live_but_keeps_removed(
     """Clears a still-linked doc's candidate (scoped to this cc_pair) but keeps a doc with no
     surviving link — it's being deleted, so the sweep still needs the candidate."""
     ss = get_current_search_settings(db_session)
-    mock_target.return_value = (
-        ss.id
-    )  # stand in for an active port on the current settings
+    mock_target.return_value = ss.id
     other = make_cc_pair(db_session)
     (live_doc,) = _seed_cc_pair_documents(db_session, cc_pair, 1, unique=True)
     try:
@@ -1976,7 +1938,6 @@ def test_clear_for_live_doc_clears_live_but_keeps_removed(
         this_cc = get_port_orphan_candidate_doc_ids(db_session, ss.id, cc_pair.id)
         assert live_doc not in this_cc
         assert "removed-doc" in this_cc
-        # scoped: the live doc's candidate under another cc_pair is untouched
         assert get_port_orphan_candidate_doc_ids(db_session, ss.id, other.id) == [
             live_doc
         ]
@@ -2016,10 +1977,9 @@ def test_pause_port_attempt_from_failed_preserves_cursor_and_error(
     assert row.last_processed_doc_id == "portdoc-007"
     assert row.error_msg == "embedding key over quota"
     assert row.time_completed is not None
-    # PAUSED is not active -> no collision with a resume's fresh NOT_STARTED
     assert get_active_port_attempt(db_session, cc_pair.id, future_id) is None
 
-    assert pause_port_attempt(db_session, failed.id) is False  # idempotent
+    assert pause_port_attempt(db_session, failed.id) is False
 
 
 @pytest.mark.parametrize(
@@ -2051,7 +2011,7 @@ def test_pause_port_attempt_noop_from_non_failed(
         db_session.expire_all()
         row = db_session.get(PortAttempt, attempt.id)
         assert row is not None
-        assert row.status == status  # unchanged
+        assert row.status == status
     finally:
         db_session.rollback()
         db_session.query(PortAttempt).filter(PortAttempt.cc_pair_id == pair.id).delete(
@@ -2088,7 +2048,7 @@ def test_commit_port_cursor_stops_on_paused(
     row = db_session.get(PortAttempt, attempt.id)
     assert row is not None
     assert row.status == PortAttemptStatus.PAUSED
-    assert row.last_processed_doc_id == "portdoc-003"  # cursor not advanced
+    assert row.last_processed_doc_id == "portdoc-003"
     assert row.docs_ported == 3
 
 
@@ -2126,7 +2086,7 @@ def test_check_for_port_auto_pauses_after_threshold(
     with patch.object(port_task, "fetch_port_scope_user_ids", lambda *_: []):
         result, celery_app = _run_check_for_port(cc_pair, future_id)
 
-    assert result == 0  # paused, not retried -> nothing created/enqueued
+    assert result == 0
     celery_app.send_task.assert_not_called()
     db_session.expire_all()
     latest = get_latest_port_attempt(db_session, cc_pair.id, future_id)
@@ -2165,7 +2125,7 @@ def test_check_for_port_does_not_pause_below_threshold(
     with patch.object(port_task, "fetch_port_scope_user_ids", lambda *_: []):
         result, _ = _run_check_for_port(cc_pair, future_id)
 
-    assert result == 1  # retried, not paused
+    assert result == 1
     db_session.expire_all()
     assert (
         db_session.query(PortAttempt)
@@ -2207,7 +2167,7 @@ def test_resume_paused_port_attempt_from_cursor_and_streak_reset(
         )
     assert resumed is not None
     assert resumed.status == PortAttemptStatus.NOT_STARTED
-    assert resumed.last_processed_doc_id == "doc-5"  # resumes from the paused cursor
+    assert resumed.last_processed_doc_id == "doc-5"
     assert (
         count_consecutive_failed_port_attempts_no_progress(
             db_session, cc_pair.id, future_id
@@ -2219,7 +2179,6 @@ def test_resume_paused_port_attempt_from_cursor_and_streak_reset(
     mark_port_terminal(
         db_session, resumed.id, PortAttemptStatus.FAILED, error_msg="again"
     )
-    # one fresh failure -> streak 1 (the PAUSED history row broke the prior run)
     assert (
         count_consecutive_failed_port_attempts_no_progress(
             db_session, cc_pair.id, future_id
@@ -2327,9 +2286,7 @@ def test_mark_port_terminal_refuses_paused_attempt(
     cc_pair, future_id = cc_pair_and_future
     paused_id = _paused_unit(db_session, cc_pair.id, future_id, "doc-7")
 
-    mark_port_terminal(
-        db_session, paused_id, PortAttemptStatus.SUCCESS
-    )  # wedged worker's late success
+    mark_port_terminal(db_session, paused_id, PortAttemptStatus.SUCCESS)
     db_session.expire_all()
     row = db_session.get(PortAttempt, paused_id)
     assert row is not None and row.status == PortAttemptStatus.PAUSED
@@ -2389,9 +2346,7 @@ def test_resume_paused_port_unit_reports_dispatch_failure(
     db_session.expire_all()
     latest = get_latest_port_attempt(db_session, cc_pair.id, future_id)
     assert latest is not None
-    assert (
-        latest.status == PortAttemptStatus.NOT_STARTED
-    )  # committed; self-heals via TTL
+    assert latest.status == PortAttemptStatus.NOT_STARTED
 
 
 def test_resume_paused_port_unit_not_paused(
@@ -2439,9 +2394,6 @@ def test_streak_counts_beyond_default_cap_when_limit_allows(
         )
 
 
-# --- finalizing phase: FUTURE attempts first ---------------------------------------
-
-
 def test_port_task_enqueued_at_highest_priority() -> None:
     """The port queue shares its worker with docprocessing, which kombu drains first
     at the same priority; HIGHEST keeps a port task from expiring unread."""
@@ -2467,7 +2419,6 @@ def test_reindex_finalizing_needs_every_connector_port_success(
         lambda *_, **__: [cc_pair.id],
     ):
         assert reindex_finalizing(db_session, None) is False
-        # no port attempt yet
         assert reindex_finalizing(db_session, future) is False
 
         attempt = create_port_attempt(db_session, cc_pair.id, future_id)
@@ -2512,7 +2463,6 @@ def test_docfetching_priority_finalizing(
             == OnyxCeleryPriority.HIGH
         )
 
-        # port still running: refreshes on both settings share the queue
         cc_pair.last_successful_index_time = datetime.now(timezone.utc)
         db_session.commit()
         assert (
@@ -2524,7 +2474,6 @@ def test_docfetching_priority_finalizing(
             == OnyxCeleryPriority.MEDIUM
         )
 
-        # finalizing with nothing pending for FUTURE: still ahead of PRESENT
         attempt = create_port_attempt(db_session, cc_pair.id, future_id)
         mark_port_in_progress(db_session, attempt.id)
         mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)

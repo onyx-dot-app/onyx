@@ -2,12 +2,12 @@ from pathlib import Path
 
 from onyx.tools.tool_implementations.open_url.models import WebContent
 from onyx.tools.tool_implementations.web_search.utils import (
+    extract_site_operators,
     inference_section_from_internet_page_scrape,
 )
 
 CONTENT_FILE = Path(__file__).parent / "data" / "tartan.txt"
 
-# inference_section_from_internet_page_scrape will cull the content to 15000 characters
 MAX_NUM_CHARS_WEB_CONTENT = 15000
 TRUNCATED_CONTENT_SUFFIX = " [...truncated]"
 TRUNCATED_CONTENT_PREFIX = "[...truncated] "
@@ -38,7 +38,6 @@ def test_no_snippet_provided() -> None:
 
     section = inference_section_from_internet_page_scrape(web_content, "")
 
-    # Section will be of length min(MAX_NUM_CHARS_WEB_CONTENT, len(tartan_text))
     assert len(section.combined_content) == MAX_NUM_CHARS_WEB_CONTENT + len(
         TRUNCATED_CONTENT_SUFFIX
     )
@@ -94,7 +93,6 @@ def test_snippet_provided_after_limit() -> None:
     )
 
     no_prefix = section.combined_content[len(TRUNCATED_CONTENT_PREFIX) :]
-    # We should get the last 15000 characters of the tartan text
     index = len(tartan_text) - MAX_NUM_CHARS_WEB_CONTENT
 
     assert no_prefix == tartan_text[index:]
@@ -118,7 +116,6 @@ def test_snippet_provided_in_middle() -> None:
     no_prefix = section.combined_content[len(TRUNCATED_CONTENT_PREFIX) :]
     no_affix = no_prefix[:MAX_NUM_CHARS_WEB_CONTENT]
 
-    # expected start index of the snippet
     expected_start_idx = SNIPPET_START_LOCATION_IN_TEXT
     expected_end_idx = expected_start_idx + len(snippet) - 1
 
@@ -146,10 +143,8 @@ def test_bad_snippet() -> None:
     web_content = create_web_content_object(tartan_text)
 
     snippet = "This is a bad snippet"
-    # We expect the fallback (from top) to occur
     section = inference_section_from_internet_page_scrape(web_content, snippet)
 
-    # Section will be of length min(MAX_NUM_CHARS_WEB_CONTENT, len(tartan_text))
     assert len(section.combined_content) == MAX_NUM_CHARS_WEB_CONTENT + len(
         TRUNCATED_CONTENT_SUFFIX
     )
@@ -186,7 +181,6 @@ def test_similar_snippet_in_middle_fuzzy_match() -> None:
     no_prefix = section.combined_content[len(TRUNCATED_CONTENT_PREFIX) :]
     no_affix = no_prefix[:MAX_NUM_CHARS_WEB_CONTENT]
 
-    # expected start index of the snippet
     expected_start_idx = SNIPPET_START_LOCATION_IN_TEXT
     expected_end_idx = expected_start_idx + len(snippet) - 1
 
@@ -207,3 +201,21 @@ def test_similar_snippet_in_middle_fuzzy_match() -> None:
         ]
         + TRUNCATED_CONTENT_SUFFIX
     )
+
+
+def test_extract_site_operators_splits_include_and_exclude() -> None:
+    result = extract_site_operators(
+        "release notes site:onyx.app/blog -site:spam.example.com SITE:docs.onyx.app"
+    )
+
+    assert result.query == "release notes"
+    assert result.include_domains == ["onyx.app/blog", "docs.onyx.app"]
+    assert result.exclude_domains == ["spam.example.com"]
+
+
+def test_extract_site_operators_uses_domain_when_query_is_empty() -> None:
+    result = extract_site_operators("site:onyx.app")
+
+    assert result.query == "onyx.app"
+    assert result.include_domains == ["onyx.app"]
+    assert result.exclude_domains == []

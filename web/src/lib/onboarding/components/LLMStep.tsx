@@ -43,7 +43,7 @@ const LLMStep = memo(
     const providerNames = useProviderNames();
     const { appName } = useSettings();
     const navigation = useNavigation();
-    const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.LLM_MODELS.path);
+    const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path);
     const { llmProviderOptions, isLoading } = useLLMProviderOptions();
     // The onboarding subset, in its order; the rest are in the admin panel.
     const onboardingProviders = ONBOARDING_LLM_PROVIDERS.flatMap((name) => {
@@ -53,7 +53,7 @@ const LLMStep = memo(
       return descriptor ? [descriptor] : [];
     });
     const openAdminPanel = () => {
-      navigation.go(ADMIN_ROUTES.LLM_MODELS.path);
+      navigation.go(ADMIN_ROUTES.AI_PROVIDERS.path);
     };
 
     // A connected provider's settings open the same modal as Connect, on this
@@ -136,7 +136,6 @@ const LLMStep = memo(
           onClick={() => setProvidersOpen((open) => !open)}
           expandedContent={
             <div className="p-1">
-              {/* Render the selected provider form */}
               <setupModal.Provider>
                 <ProviderSetupModal
                   providerKey={selectedProvider ? providerName : null}
@@ -192,8 +191,6 @@ const LLMStep = memo(
                           actionLabel={t("llmStep.providerCard.connect.label")}
                           actionIcon={SvgArrowExchange}
                           isConnected={isConnected}
-                          // Connected: the card and its settings button both
-                          // open the provider's modal in edit mode.
                           onClick={() =>
                             isConnected
                               ? void openProviderSettings(llmDescriptor.name)
@@ -234,7 +231,6 @@ const LLMStep = memo(
                 prominence="internal"
                 rightIcon={SvgExternalLink}
                 href={adminPanelLink.href}
-                // The link opens the admin page, not the card's provider list.
                 onClick={(event) => {
                   event.stopPropagation();
                   adminPanelLink.onClick(event);

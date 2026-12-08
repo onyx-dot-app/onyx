@@ -28,7 +28,11 @@ const params = {
   message: "Question",
   parentMessageId: null,
   chatSessionId: "session",
-  filters: null,
+  toolOptions: {
+    allowed: null,
+    preferred: null,
+    internal_search_filters: null,
+  },
 };
 const errorMessage = "Cannot confirm completion";
 const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
@@ -145,6 +149,9 @@ test("a connection failure before admission cannot release input through either 
   const controller = useChatSessionStore
     .getState()
     .sessions.get("session")!.abortController;
+  const consoleError = jest
+    .spyOn(console, "error")
+    .mockImplementation(() => {});
   const sending = dispatch();
   const stopping = stopChatSession("session", errorMessage);
   const rejectedStop = expect(stopping).rejects.toThrow("Connection lost");
@@ -162,6 +169,11 @@ test("a connection failure before admission cannot release input through either 
   expect(useChatSessionStore.getState().sessions.get("session")).toMatchObject({
     chatState: "unconfirmed",
   });
+  expect(consoleError).toHaveBeenCalledWith(
+    "Could not confirm chat completion",
+    expect.any(TypeError)
+  );
+  consoleError.mockRestore();
 });
 
 test("late admission cannot stop or clear a newer request", async () => {
@@ -241,8 +253,6 @@ test("Stop after the accepted stream ended stops the queued turn that followed i
 });
 
 test("Stop reaches a server turn that has not published its stream", async () => {
-  // A refresh found the server preparing a queued turn: no local send and no
-  // stream yet.
   useChatSessionStore.getState().updateSessionData("session", {
     chatState: "streaming",
     sendAcknowledged: undefined,

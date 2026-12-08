@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session
 import onyx.configs.slack_configs as slack_configs
 import onyx.external_apps.providers.slack as slack_provider
 from onyx.db.enums import ExternalAppType
-from onyx.db.models import Skill
 from onyx.skills.built_in import BUILT_IN_SKILLS
 from onyx.skills.rendering import render_external_app_files
 
@@ -68,7 +67,6 @@ def test_govslack_provider_resolves_every_host(cloud: Cloud) -> None:
         provider.spec.oauth.authorize_url == "https://slack-gov.com/oauth/v2/authorize"
     )
     assert provider.spec.oauth.token_url == "https://slack-gov.com/api/oauth.v2.access"
-    # The setup form pre-fills egress from the descriptor.
     assert provider.spec.descriptor.upstream_url_patterns == [
         "https://slack\\-gov\\.com/api/.*",
         "https://files\\.slack\\-gov\\.com/upload/v1/.*",
@@ -77,7 +75,7 @@ def test_govslack_provider_resolves_every_host(cloud: Cloud) -> None:
         "api_url": "https://slack-gov.com/api/",
         "files_host": "files.slack-gov.com",
     }
-    assert "api.slack-gov.com/apps" in provider.spec.descriptor.setup_instructions
+    assert provider.spec.descriptor.setup_url == "https://api.slack-gov.com/apps"
 
 
 def test_commercial_provider_is_unchanged(cloud: Cloud) -> None:
@@ -98,18 +96,23 @@ def test_rendered_cloud_file_names_the_configured_cloud(
     class _App:
         id = 1
         app_type = ExternalAppType.SLACK
-        organization_credentials = SimpleNamespace(get_value=lambda **_: {})
 
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_external_app_by_skill_id", lambda *_: _App()
+        "onyx.skills.rendering.get_external_app_by_id", lambda *_: _App()
+    )
+    monkeypatch.setattr("onyx.skills.rendering.admin_blocked_actions", lambda *_: set())
+    monkeypatch.setattr(
+        "onyx.skills.rendering.get_integration_by_kind_row",
+        lambda *_: SimpleNamespace(id=1),
     )
     monkeypatch.setattr(
-        "onyx.skills.rendering.get_workspace_action_policies", lambda *_: {}
+        "onyx.skills.rendering.preset_organization_values",
+        lambda *_: {},
     )
 
     rendered = render_external_app_files(
         cast(Session, None),
-        cast(Skill, SimpleNamespace(id=uuid4())),
+        1,
         ExternalAppType.SLACK,
         _SLACK_DIR,
     )

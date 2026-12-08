@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 from collections.abc import Awaitable, Callable
+from contextlib import ExitStack
 from typing import Any
 
 import pytest
@@ -18,16 +19,18 @@ from onyx.db.enums import AccessType, Permission
 from tests.integration.common_utils.constants import MCP_SERVER_URL
 from tests.integration.common_utils.managers.api_key import APIKeyManager
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
-from tests.integration.common_utils.managers.document import DocumentManager
+from tests.integration.common_utils.managers.document import (
+    DocumentManager,
+    IngestionManager,
+)
 from tests.integration.common_utils.managers.document_set import DocumentSetManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
-from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 
-# Constants
 MCP_SEARCH_TOOL = "search_indexed_documents"
 INDEXED_SOURCES_RESOURCE_URI = "resource://indexed_sources"
 DOCUMENT_SETS_RESOURCE_URI = "resource://document_sets"
@@ -35,7 +38,7 @@ AGENTS_RESOURCE_URI = "resource://agents"
 STREAMABLE_HTTP_URL = f"{MCP_SERVER_URL.rstrip('/')}/?transportType=streamable-http"
 
 
-def _run_with_mcp_session(
+def run_with_mcp_session(
     headers: dict[str, str],
     action: Callable[[ClientSession], Awaitable[Any]],
 ) -> Any:
@@ -69,6 +72,14 @@ def _extract_tool_payload(result: CallToolResult) -> dict[str, Any]:
     return json.loads(text_blocks[-1])
 
 
+def _extract_error_payload(result: CallToolResult) -> dict[str, Any]:
+    """Extract the JSON error body of a failed MCP tool call."""
+    assert result.isError, result
+    (block,) = result.content
+    assert isinstance(block, TextContent)
+    return json.loads(block.text)
+
+
 def _call_search_tool(
     headers: dict[str, str],
     query: str,
@@ -86,10 +97,10 @@ def _call_search_tool(
             arguments["agent"] = agent
         return await session.call_tool(MCP_SEARCH_TOOL, arguments)
 
-    return _run_with_mcp_session(headers, _action)
+    return run_with_mcp_session(headers, _action)
 
 
-def _auth_headers(
+def auth_headers(
     user: DATestUser,
     name: str,
     scopes: list[Permission] | None = None,
@@ -108,7 +119,6 @@ def test_mcp_document_search_flow(
     admin_user: DATestUser,
 ) -> None:
     """Test the complete MCP search flow: initialization, resources, tools, and search."""
-    # LLM provider is required for the document-search endpoint
     LLMProviderManager.create(user_performing_action=admin_user)
 
     api_key = APIKeyManager.create(user_performing_action=admin_user)
@@ -117,7 +127,7 @@ def test_mcp_document_search_flow(
     doc_text = "MCP happy path search document"
     DocumentManager.seed_doc_with_content(cc_pair, doc_text, api_key)
 
-    headers = _auth_headers(admin_user, name="mcp-search-flow")
+    headers = auth_headers(admin_user, name="mcp-search-flow")
 
     async def _full_flow(session: ClientSession) -> Any:
         await session.initialize()
@@ -129,25 +139,21 @@ def test_mcp_document_search_flow(
         )
         return resources, tools, search_result
 
-    resources_result, tools_result, search_result = _run_with_mcp_session(
+    resources_result, tools_result, search_result = run_with_mcp_session(
         headers, _full_flow
     )
 
-    # Verify resources are available
     resource_uris = {str(resource.uri) for resource in resources_result.resources}
     assert INDEXED_SOURCES_RESOURCE_URI in resource_uris
 
-    # Verify tools are available
     tool_names = {tool.name for tool in tools_result.tools}
     assert MCP_SEARCH_TOOL in tool_names
 
-    # Verify search results
     payload = _extract_tool_payload(search_result)
     assert isinstance(payload["results"], list)
     assert len(payload["results"]) > 0
     assert any(doc_text in (doc.get("content") or "") for doc in payload["results"])
 
-    # Verify document structure
     for doc in payload["results"]:
         assert isinstance(doc, dict)
         # Verify expected fields exist (may be None)
@@ -164,7 +170,6 @@ def test_mcp_search_respects_acl_filters(
     admin_user: DATestUser,
 ) -> None:
     """Test that search respects ACL filters - privileged users can access, others cannot."""
-    # LLM provider is required for the document-search endpoint
     LLMProviderManager.create(user_performing_action=admin_user)
 
     user_without_access = UserManager.create(name="mcp-acl-user-a")
@@ -199,10 +204,9 @@ def test_mcp_search_respects_acl_filters(
         public_cc_pair, "MCP unrelated public document", api_key
     )
 
-    privileged_headers = _auth_headers(privileged_user, "mcp-acl-allowed")
-    restricted_headers = _auth_headers(user_without_access, "mcp-acl-blocked")
+    privileged_headers = auth_headers(privileged_user, "mcp-acl-allowed")
+    restricted_headers = auth_headers(user_without_access, "mcp-acl-blocked")
 
-    # Privileged user should find the document
     allowed_result = _call_search_tool(privileged_headers, restricted_doc_content)
     allowed_payload = _extract_tool_payload(allowed_result)
     assert len(allowed_payload["results"]) >= 1
@@ -251,7 +255,7 @@ def test_mcp_search_filters_by_document_set(
         document_sets_to_check=[doc_set],
     )
 
-    headers = _auth_headers(admin_user, name="mcp-doc-set-filter")
+    headers = auth_headers(admin_user, name="mcp-doc-set-filter")
 
     # The document_sets resource should surface the newly created set so MCP
     # clients can discover which values to pass to document_set_names.
@@ -261,9 +265,7 @@ def test_mcp_search_filters_by_document_set(
         contents = await session.read_resource(AnyUrl(DOCUMENT_SETS_RESOURCE_URI))
         return resources, contents
 
-    resources_result, doc_sets_contents = _run_with_mcp_session(
-        headers, _list_resources
-    )
+    resources_result, doc_sets_contents = run_with_mcp_session(headers, _list_resources)
     resource_uris = {str(resource.uri) for resource in resources_result.resources}
     assert DOCUMENT_SETS_RESOURCE_URI in resource_uris
     doc_sets_payload = json.loads(doc_sets_contents.contents[0].text)
@@ -297,7 +299,7 @@ def test_mcp_search_filters_by_document_set(
 
     # A name that does not resolve must fail with a usable hint rather than be
     # dropped, which would return a wider result set that looks scoped.
-    unknown_payload = _extract_tool_payload(
+    unknown_payload = _extract_error_payload(
         _call_search_tool(
             headers,
             shared_phrase,
@@ -360,7 +362,7 @@ def test_mcp_search_scopes_to_agent(
         document_set_ids=[doc_set.id],
     )
 
-    headers = _auth_headers(admin_user, name="mcp-agent-scope")
+    headers = auth_headers(admin_user, name="mcp-agent-scope")
 
     # The agents resource should surface the new agent so clients can browse
     # the names accepted by the `agent` filter.
@@ -370,7 +372,7 @@ def test_mcp_search_scopes_to_agent(
         contents = await session.read_resource(AnyUrl(AGENTS_RESOURCE_URI))
         return resources, contents
 
-    resources_result, agents_contents = _run_with_mcp_session(headers, _read_agents)
+    resources_result, agents_contents = run_with_mcp_session(headers, _read_agents)
     resource_uris = {str(resource.uri) for resource in resources_result.resources}
     assert AGENTS_RESOURCE_URI in resource_uris
     agents_payload = json.loads(agents_contents.contents[0].text)
@@ -398,7 +400,7 @@ def test_mcp_search_scopes_to_agent(
 
     # An unresolvable agent must fail loudly and name the valid options, rather
     # than silently falling back to an unscoped search.
-    unknown_payload = _extract_tool_payload(
+    unknown_payload = _extract_error_payload(
         _call_search_tool(headers, shared_phrase, agent="no-such-agent")
     )
     assert unknown_payload["results"] == []
@@ -408,7 +410,7 @@ def test_mcp_search_scopes_to_agent(
     # A scoped PAT must resolve the agent name and search. READ_SEARCH is the
     # whole token: it covers /search, the filter listings the tool validates
     # against, and /persona via its scope_exempt marker.
-    scoped_pat_headers = _auth_headers(
+    scoped_pat_headers = auth_headers(
         admin_user,
         name="mcp-agent-scope-scoped-pat",
         scopes=[Permission.READ_SEARCH],
@@ -420,4 +422,74 @@ def test_mcp_search_scopes_to_agent(
     assert any(
         in_scope_content in (doc.get("content") or "")
         for doc in scoped_pat_payload["results"]
+    )
+
+
+def _pat_headers_with_cleanup(
+    cleanup: ExitStack,
+    user: DATestUser,
+    name: str,
+    scopes: list[Permission] | None = None,
+) -> dict[str, str]:
+    pat = PATManager.create(
+        name=name, expiration_days=7, user_performing_action=user, scopes=scopes
+    )
+    cleanup.callback(PATManager.revoke, pat.id, user)
+    return {"Authorization": f"Bearer {pat.token}"}
+
+
+def _cc_pair_cleanup(cc_pair: DATestCCPair, user: DATestUser) -> None:
+    CCPairManager.pause_cc_pair(cc_pair=cc_pair, user_performing_action=user)
+    CCPairManager.delete(cc_pair=cc_pair, user_performing_action=user)
+
+
+def test_mcp_query_metadata_counts_and_lists_documents(
+    admin_user: DATestUser,
+) -> None:
+    """The metadata tool reaches the Postgres query layer through the API."""
+    with ExitStack() as cleanup:
+        _query_metadata_counts_and_lists_documents(admin_user, cleanup)
+
+
+def _query_metadata_counts_and_lists_documents(
+    admin_user: DATestUser, cleanup: ExitStack
+) -> None:
+    api_key = APIKeyManager.create(user_performing_action=admin_user)
+    cleanup.callback(APIKeyManager.delete, api_key, admin_user)
+    cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
+    cleanup.callback(_cc_pair_cleanup, cc_pair, admin_user)
+    tag = os.urandom(4).hex()
+    doc = DocumentManager.seed_doc_with_content(
+        cc_pair, f"metadata query {tag}", api_key, document_id=f"mcp-meta-{tag}"
+    )
+    cleanup.callback(IngestionManager.delete, doc.id, api_key)
+    headers = _pat_headers_with_cleanup(cleanup, admin_user, "mcp-query-metadata")
+
+    async def _action(session: ClientSession) -> list[CallToolResult]:
+        await session.initialize()
+        tools = await session.list_tools()
+        assert "query_metadata" in {tool.name for tool in tools.tools}
+        return [
+            await session.call_tool(
+                "query_metadata",
+                {"table": "document", "title_contains": [doc.id], "count": True},
+            ),
+            await session.call_tool(
+                "query_metadata", {"table": "document", "title_contains": [doc.id]}
+            ),
+            await session.call_tool(
+                "query_metadata",
+                {"table": "document", "count": True, "order_by": "title_asc"},
+            ),
+        ]
+
+    count_result, listing_result, rejected_result = run_with_mcp_session(
+        headers, _action
+    )
+    assert _extract_tool_payload(count_result)["result"].startswith(
+        "1 matching documents"
+    )
+    assert f"Test Document {doc.id}" in _extract_tool_payload(listing_result)["result"]
+    assert (
+        "only to document listings" in _extract_error_payload(rejected_result)["error"]
     )

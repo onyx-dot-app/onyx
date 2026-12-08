@@ -5,10 +5,6 @@ import { Text } from "@opal/components";
 import { Interactive } from "@opal/core";
 import type { IconProps } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface ButtonTileProps {
   title?: string;
   description?: string;
@@ -16,10 +12,6 @@ interface ButtonTileProps {
   onClick?: () => void;
   disabled?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// ButtonTile
-// ---------------------------------------------------------------------------
 
 export default function ButtonTile({
   title,

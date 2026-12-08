@@ -2,11 +2,12 @@ import { Page } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { expect } from "@playwright/test";
 import { verifyAgentIsChosen } from "./chatActions";
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 export type AgentParams = {
   name: string;
   description?: string;
-  instructions?: string; // system_prompt
+  instructions?: string;
 };
 
 // Create an assistant via the UI from the app page and wait until it is active
@@ -19,21 +20,17 @@ export async function createAgent(page: Page, params: AgentParams) {
     await page.goto("/app");
   }
 
-  // Open Assistants modal/list
-  await page.getByTestId("AppSidebar/more-agents").click();
+  await new AppShellPage(page).clickRailTab("agents");
   await page.getByLabel("AgentsPage/new-agent-button").click();
 
-  // Fill required fields
   await page.locator('input[name="name"]').fill(name);
   if (description) {
     await page.locator('textarea[name="description"]').fill(description);
   }
   await page.locator('textarea[name="instructions"]').fill(instructions);
 
-  // Submit create
   await page.getByRole("button", { name: "Create" }).click();
 
-  // Verify it is selected in chat (placeholder contains assistant name)
   await verifyAgentIsChosen(page, name);
 }
 
@@ -60,9 +57,7 @@ export async function pinAgentByName(
 
   try {
     await expect(pinTooltip.or(unpinTooltip)).toBeVisible({ timeout: 2000 });
-  } catch {
-    // Tooltip may fail to appear in CI; continue optimistically
-  }
+  } catch {}
 
   if (await pinTooltip.isVisible().catch(() => false)) {
     await button.click();
@@ -78,12 +73,9 @@ export async function pinAgentByName(
  * inside the "Actions & Tools" collapsible section (open by default).
  */
 export async function ensureImageGenerationEnabled(page: Page): Promise<void> {
-  // Navigate to the chat preferences page
   await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
   await page.waitForLoadState("networkidle");
 
-  // The "Actions & Tools" collapsible is open by default.
-  // Find the Image Generation tool switch via its label container.
   const imageGenSwitch = page
     .locator("label")
     .filter({ has: page.getByText("Image Generation", { exact: true }) })
@@ -92,7 +84,6 @@ export async function ensureImageGenerationEnabled(page: Page): Promise<void> {
 
   await expect(imageGenSwitch).toBeVisible({ timeout: 10000 });
 
-  // Check if it's already enabled
   const currentState = await imageGenSwitch.getAttribute("aria-checked");
 
   if (currentState !== "true") {
@@ -106,7 +97,6 @@ export async function ensureImageGenerationEnabled(page: Page): Promise<void> {
     await imageGenSwitch.click();
     expect((await saved).ok()).toBeTruthy();
 
-    // Verify it's now enabled
     const newState = await imageGenSwitch.getAttribute("aria-checked");
     if (newState !== "true") {
       throw new Error("Failed to enable Image Generation tool");

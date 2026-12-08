@@ -1,5 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
+import { FilePreviewPanelPage } from "@tests/e2e/pages/FilePreviewPanelPage";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { sendMessage } from "@tests/e2e/utils/chatActions";
 import {
@@ -80,6 +81,21 @@ const TABLE_COPY_AI_RESPONSE = `Here is a table:
 | --- | --- |
 | [Onyx](https://onyx.app) | Available |
 | Search | Beta |`;
+
+const LONG_CELL =
+  "Whether the scan results were taken off the security tab on purpose, even though the recent runs reported issues";
+
+const WIDE_TABLES_AI_RESPONSE = `A short table with one long cell:
+
+| Date | Question |
+| --- | --- |
+| Jun 12 | ${LONG_CELL} |
+
+A table with many long columns:
+
+| One | Two | Three | Four | Five | Six |
+| --- | --- | --- | --- | --- | --- |
+| ${Array(6).fill(LONG_CELL).join(" | ")} |`;
 
 const MARKDOWN_AI_RESPONSE = `Here's a quick overview with various formatting:
 
@@ -280,6 +296,17 @@ for (const theme of THEMES) {
         );
       });
 
+      test("wide tables wrap and scroll inside the answer column", async ({
+        page,
+      }) => {
+        await chat.goto();
+        await mockChatEndpoint(page, buildMockStream(WIDE_TABLES_AI_RESPONSE));
+
+        await sendMessage(page, "Show me wide tables");
+        await chat.expectAnswerTableWraps(0);
+        await chat.expectAnswerTableScrolls(1);
+      });
+
       test("AI response with LaTeX math renders correctly", async ({
         page,
       }) => {
@@ -298,7 +325,7 @@ for (const theme of THEMES) {
         );
         await expect(aiMessage.locator(".katex")).toHaveCount(2);
         await expect(aiMessage.locator(".katex-display")).toBeVisible();
-        await expect(aiMessage.getByRole("code")).toContainText(
+        await expect(aiMessage.getByTestId("answer-code-block")).toContainText(
           "\\int_0^1 x^2 \\, dx = \\frac{1}{3}"
         );
       });
@@ -404,13 +431,12 @@ for (const theme of THEMES) {
           });
         }
 
-        // LLMPopover trigger is only rendered when the regenerate action is
-        // available (requires onRegenerate + parentMessage + llmManager props).
-        const llmTrigger = aiMessage.getByTestId("llm-popover-trigger");
-        if (await llmTrigger.isVisible()) {
-          await llmTrigger.hover();
+        // Regenerate renders only where the answer has a question to resend.
+        const regenerateButton = chat.regenerateButton();
+        if (await regenerateButton.isVisible()) {
+          await regenerateButton.hover();
           await expectElementScreenshot(toolbar, {
-            name: `${namePrefix}-toolbar-llm-popover-hover-${theme}`,
+            name: `${namePrefix}-toolbar-regenerate-hover-${theme}`,
           });
         }
       }
@@ -517,6 +543,14 @@ Key advantages include:
               "Onyx platform architecture document covering microservices, data flow, and deployment topology.",
             is_internet: false,
           },
+          {
+            document_id: "file-doc-1",
+            semantic_identifier: "Team notes.md",
+            link: "",
+            source_type: "file",
+            blurb: "Notes from the Q3 planning meeting.",
+            is_internet: false,
+          },
         ];
 
         const internalResponse = `Based on your company's internal documents, here is the engineering roadmap:
@@ -542,6 +576,7 @@ The platform architecture document provides additional context on how these impr
               citations: {
                 1: "confluence-doc-1",
                 2: "gdrive-doc-1",
+                3: "file-doc-1",
               },
               isInternetSearch: false,
             }),
@@ -561,6 +596,18 @@ The platform architecture document provides additional context on how these impr
         );
 
         await screenshotToolbarButtonHoverStates(page, "chat-internal-search");
+
+        await chat.openSources();
+        const sources = chat.sourcesPanel();
+        await expect(sources).toContainText("Cited");
+        await expect(sources).toContainText("Q3 2025 Engineering Roadmap");
+        await expect(sources).toContainText(
+          "Platform Architecture Overview.pdf"
+        );
+
+        // A cited document without a link opens its preview as a panel tab
+        await chat.openSource("Team notes.md");
+        await new FilePreviewPanelPage(page, "Team notes.md").expectOpen();
       });
     });
 

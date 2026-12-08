@@ -1,7 +1,7 @@
 # Agent runtime
 
-`onyx/agents` runs tool-using LLM agents. Chat, deep research, and the coding agent are all
-built on it. A feature brings a system prompt, a set of tools, and an optional next-step decision. The runtime
+`onyx/agents` runs tool-using LLM agents for chat and deep research.
+A feature brings a system prompt, a set of tools, and an optional next-step decision. The runtime
 handles the rest: the generation loop, tool execution, subagents, context compaction,
 streaming events, cancellation, and record-keeping.
 
@@ -148,6 +148,20 @@ Initial execution and resumption use the same thread-launch path. `Run` owns sta
 terminal output, and cleanup. The coordinator resolves child results by run ID; a `Run` represents local execution.
 The coordinator calls its `RunStore` to save output after the result becomes available.
 
+## Features and hooks
+
+An agent's application state and step decisions live in its feature, an `AgentFeature` (`Agent(feature=...)`).
+`bind()` returns the `RunHooks` of each run when it starts: its tools and its hooks.
+`RunHooks` is the only place hooks are declared. A hook that is `None` is absent, which differs from one that changes nothing:
+without `prepare_step` the run uses its defaults, and without `before_tool_call` it can merge calls.
+A feature decides at `bind()` which hooks a run has, for example `prepare_tool_result` only with a sandbox turn.
+`RunHooks.bind()` returns itself, so an agent without feature state passes `feature=RunHooks(...)`.
+The run holds one `RunConfig` for its execution: the model, the default step, the tools and phases, the hooks and `on_drained`.
+It releases the configuration when a finished run's work drains or when the run hands off.
+A suspended run keeps it, because `Run.resume()` continues with it.
+A feature never holds its Agent or a Run, and an agent holds no callable bound to itself.
+A finished agent, its runs and its feature are therefore freed by reference counting, without a garbage collection pass.
+
 ## Preparing and completing steps
 
 `prepare_step(StepInput)` returns a `PreparedStep` for an allowed model call.
@@ -159,10 +173,14 @@ Preserve each input's identity, provenance, and order. The runtime records accep
 Each input needs `InputMessageMetadata`; the runtime rejects untagged input, because compaction keeps the latest untagged user message as the task.
 `InputMessageMetadata.content_metadata` reaches preparation only; accepted history keeps the source and source run.
 Acceptance belongs to `RunOwnership.accept_inputs`; if it declines, the runtime prepares the step again.
-The input is detached from runtime state. `previous` references the matching messages within that input.
+The input holds the run's recorded messages, not copies. A frozen model holds them in tuples.
+A hook that replaces a field or changes a sequence gets an error, and the run fails.
+The messages are not frozen: read them and their nested data, and do not change them.
+`previous` references the matching messages within that input.
 Without this callback, the agent uses its configured instructions, tools, and model options.
 A custom callback supplies the step's instructions and generation options; the runtime does not merge those defaults into it.
 Pass executable tools to `Agent(tools=...)`. Construction snapshots their definitions and fixes their order.
+A feature's tools (`RunHooks.tools`) follow them; they are bound to the feature's live state for each run. `Agent.start` checks the names of the combined tools and the phases.
 `Agent.tools` returns detached inspection copies; changing those copies cannot change the configured tools.
 `PreparedStep.allowed_tool_names` restricts execution without changing the advertised definitions.
 `None` allows every tool in the active phase; an empty set disables tool execution.
@@ -175,9 +193,17 @@ The LLM adapter handles provider exceptions that require narrower advertised def
 Saved steps retain both advertised declarations and execution permissions. Restoration validates the declarations before using those permissions.
 
 `after_step(StepResult)` processes each completed step, including the last allowed step.
+`StepResult` holds the recorded step under the same rules as `StepInput`.
 Return `True` to continue or `False` to finish. Without this callback, the agent continues after tool calls
 unless all results request termination. It stops after a final answer.
 A continuation request at the step limit produces `LIMIT`; it does not prepare or execute another step.
+The runtime decides the outcome of a step that declares tools and allows none; `after_step` still runs for it.
+A call on that step does not run. It gets the error result `NO_TOOL_CAN_RUN_RESULT`, which asks for the final answer, and shows as a tool error.
+If the step has calls, with or without text, the run takes one extra step.
+The runtime resets the step limit so that the extra step is the run's last step.
+Agents that answer on their last step therefore prepare it the same way.
+This can go past `max_steps`, or lower the limit when the step came before it. A run takes at most one extra step.
+A step without calls ends the run `COMPLETE` with its text as the answer. A step without calls or non-blank text fails the run.
 Raise from `after_step` when output validation fails. The run retains the completed output and records the failure.
 
 Both callbacks run on the execution thread. Request assembly and compaction use that thread too.
@@ -186,7 +212,8 @@ Callbacks must use bounded I/O and check cancellation during long operations.
 Cancellation waits for a synchronous callback or model read to return before execution can finish.
 `PreparedStep.assemble_messages` must be pure and repeatable: compaction can call it again with shorter history.
 It borrows a read-only `Sequence[Message]`. Do not modify its messages or nested data; return replacements for changes.
-The sequence is a tuple, but nested objects are not immutable. The SDK detaches the returned messages before model execution.
+The sequence is a tuple, but nested objects are not immutable. The model request shares the returned messages, the tool definitions and the options,
+except a shallow copy of each assistant message with its replayable content; the model adapter does not change them.
 Capture instructions and other step decisions during preparation. Assemble them around the history supplied by the runtime.
 Do not fetch settings, advance feature state, or capture the original history inside the assembler.
 
@@ -198,7 +225,7 @@ Each model call receives a separate context copy. Compaction applies its own tra
 `PreparedStep.stall_timeout_s` overrides the stream's idle timeout; `None` uses the agent's setting.
 Generation options remain part of `PreparedStep`, since tool choice and token limits can change between steps.
 The executor enforces step permissions, `NONE`, and `NamedToolChoice` before tool approval or execution.
-Other tool definitions can remain in the request for cache reuse.
+Other tool definitions remain in the request for cache reuse; the LLM adapter sends `AUTO` where a provider cannot take `NONE`.
 Explicit calls recovered from model text follow the same permission checks as native calls.
 A forbidden call returns a tool error so the model can retry; generation alone does not authorize execution.
 
@@ -214,25 +241,38 @@ A cancelled run (Stop or deadline) stays cancelled; the hook's error is only log
 A hook that fails otherwise or stops for cancellation is logged; the run keeps its outcome and recorded results.
 An amended result inside the compaction checkpoint drops the checkpoint, so the next request summarizes the new result.
 `on_suspend(results)` has the same contract; it runs when the run suspends, before the run captures its state.
-Chat code mode uses these hooks to stop open cells and save what they did, also for a call that Stop interrupted.
-`on_drained()` runs after each finish or suspension, once the run's work has drained:
+Chat code mode uses these hooks to close its cells and save what they did, also for a call that Stop interrupted.
+`on_drained()`, an `Agent` argument rather than a feature hook, runs after each finish or suspension, once the run's work has drained:
 its tool threads, including calls that ignored a Stop, and the work of its foreground children.
 Background children do not hold it back.
 A suspension calls the hook only when no foreground child waits or works; otherwise the run's later end calls it.
 A run that hands off in that state calls no hook: an early call could end state that a child still uses. The owner that restores the run calls the hook at the run's end.
 It runs on the thread that ended that work, so it must be short. It returns nothing and cannot change results.
 Errors, including `AgentCancelled`, are logged; the run still becomes idle and reusable.
-Chat's root agent gets it from `create_chat_agent` to end per-run tool state; subagents share the root's tools and install no `on_drained` hook.
+Chat's root agent gets it from `create_chat_agent`, or from `bind_run_store` when it is restored, to end per-run tool state; subagents share the root's tools and install no `on_drained` hook.
 The sandbox tools end their sandbox turn there, which starts the session save.
 
-Two optional tool callbacks cover interception and enrichment:
+Optional tool callbacks cover interception and enrichment:
 
 | Callback | Contract |
 | --- | --- |
 | `before_tool_call` | Return a `ToolResult` to skip execution, `PendingToolInput` to await input, or `None` to proceed. |
 | `after_tool_call` | Enrich an already accepted result. Failure preserves that result and fails the run. |
+| `prepare_tool_result` | Replace a completed result before the run records and streams it. Failure fails the run. An amendment's preparation runs under the run's cancellation signal; when it fails or stops, the amendment applies as the release hook made it. |
+| `unknown_tool_hint` | Give the result of a call of a tool that the agent does not offer; `None` keeps the default result. Chat agents say how to call a code mode function from a program, and name the tool that they offer for another tool family's name. |
 
-Callbacks receive copies. Required transformations belong inside the tool, before it returns a valid result.
+Tool callbacks receive the run's objects, not copies, since history and results can be large. `ToolCallContext` is frozen.
+It holds the recorded call and the step's options. Its history is the step's model-view tuple, which the step's tools also get.
+`after_tool_call` gets a new `ToolResult` whose content and details are the recorded ones. `ToolResultContext`, like
+`ToolInvocation.recorded_results`, references the recorded results. Hooks must not change these objects: they return a
+new result instead, for example with `model_copy(update=...)`.
+`Run.record_tool_results` calls it for every result, one at a time in the order the calls complete, with the results of the step that the run recorded before.
+Its result is what the live `tool_update` event, the saved history and the model get. `ToolResult.full_value` reaches the hook; the recorded `ToolResultMessage` has no such field (both share `ToolResultFields`).
+The amendments of the finish and suspend hooks go through it too, with `amended=True`.
+A batch that completes after the run closed reaches neither the hook nor the record.
+It runs under the run's result lock: while it works, the run's other results, and Stop handling on the execution thread, wait for it.
+Chat uses it to save large results to a file in the sandbox VM (`tools/tool_implementations/sandbox/spill.py`).
+Transformations of a tool's own meaning belong inside the tool, before it returns a valid result.
 A tool that calls other tools for the model, such as a code mode program, gets `ToolInvocation.nested_calls`, a `NestedCallGate`.
 `NestedCallGate.decide` applies `before_tool_call`, then the approval gate below, to each of those calls.
 A decision that waits for input is an open `NestedInputRequest`: the run publishes `input_required` at once, with the outer call as `tool_call` and the waiting call as `nested_call`.
@@ -242,7 +282,13 @@ When every request has an answer, the runtime calls `AgentTool.resume_with_input
 An approved request runs its call; a denied one gives the call the answer's result.
 The continuation returns a result, or another `NestedInputWait`.
 A tool that stops waiting, for example because its program ended, ends the request with `NestedCallGate.withdraw`.
-A request that no `NestedInputWait` saved ends when the run suspends or ends.
+A request that no `NestedInputWait` holds stays open: the run saves it in `RunProgress.open_inputs`, also while it suspends.
+Its answer goes to `AgentTool.continue_open_input` of the tool that made the call, such as for a program that waits in the background.
+The tool returns the requests that it took; the run ends those, and offers the others again at its next wake.
+The run offers one call's answered requests together, so a tool keeps all requests that one task waits for under one call.
+For example, a code cell opens all of its requests under the call that started it, also while a wait call observes it.
+The `before_tool_call` hook then sees the step of that call; for a cell rebuilt from a saved run, it sees the step in which the cell continued.
+Open requests end with the run.
 A hook that raises fails the run, as for a direct call: `decide` raises `BeforeToolCallFailed`, which the tool lets leave `execute`.
 A code mode program stops at the failure; the observation that reports its end raises it.
 When no observation reports that end, the cells' finish or suspend hook raises `ReleaseFailed`.
@@ -251,15 +297,15 @@ For example, deep research normalizes a child report's citations before returnin
 Approval is separate from the callbacks. An `AgentTool` lists the call names that need the user's approval in `approval_required`: its own name, or the names of calls it makes for the model.
 The runtime gates those calls through the coordinator's `ToolApprovals` (`AgentCoordinator(approvals=...)`).
 A call whose `before_tool_call` request the user approves runs without asking `ToolApprovals`.
-`ToolApprovals.request_approval(run, tool_call, nested_call)` returns a `PendingToolInput` to wait for, a `ToolResult` for a call that cannot wait, or `None` when a standing grant approves the call. `tool_call` is the call of the run's step; `nested_call` is the call that its tool makes for the model, or `None` for a direct call.
-`ToolApprovals.withdraw_approval(request_id)` ends the request of a call that a tool made for the model when that call stops waiting while the run goes on: its program ended, its park was refused, or the run suspended before any wait saved it.
+`ToolApprovals.request_approval(run, tool_call, nested_call)` returns a `PendingToolInput` to wait for, a `ToolResult` for a call that cannot wait, or `None` when a standing grant approves the call or the call needs no approval. `tool_call` is the call of the run's step; `nested_call` is the call that its tool makes for the model, or `None` for a direct call.
+`ToolApprovals.withdraw_approval(request_id)` ends the request of a call that a tool made for the model when that call stops waiting while the run goes on: its program ended or its park was refused.
 The runtime logs a `withdraw_approval` that raises, so the waiting call still ends.
 The requests of a run that ends are the application's to close; the run store does it when it releases the run.
 Answers live in `RunProgress.human_tool_answers`. A request ends with the answer recorded there, or none, and the run reports it in `input_ended`.
 To stop a run with answers, such as the user's rejection on Stop, submit them and cancel while holding `Run.execution_lock`; the run applies them only after it sees the cancellation.
-A direct call that an answer denies keeps the denial as its result, so the model sees it in later runs.
+A direct call whose answer denies it or supplies its result keeps that result, so the model sees it in later runs.
 The runtime sets `PendingToolInput.approval` on the requests that `ToolApprovals` opens. That owner answers and withdraws only those requests; hook and question-tool requests do not have it.
-`PendingToolInput.display_name` carries the application's name for the action to the card that shows the request.
+`PendingToolInput.display_name` and `display_arguments` carry the application's name for the action and what it shows of the call to the card that shows the request.
 Without `ToolApprovals`, such a call returns an error result.
 
 The runtime records a tool's raw result before calling `after_tool_call`.
@@ -273,16 +319,20 @@ An `AgentTool` pairs a `ToolDefinition` with a synchronous `execute` function. E
 The `ToolInvocation` argument provides everything the tool needs:
 
 - `arguments` — the parsed JSON arguments.
-- `call_id`, `call_index`, `messages` — the call's identity and logical working history.
+- `call_id`, `call_index`, `messages` — the call's identity and logical working history: one tuple that all calls
+  of the step share, of the run's messages, tool results with their details. Read only.
 - `recorded_results` — every recorded tool result before the call, with details and without
   compaction: earlier steps, then this step's completed results in call order. Read only.
 - `cancellation` — a `CancellationSignal`; long-running tools should call `check()` often.
 - `update(ToolProgress(...))` — the current partial output and typed result details.
   The details type defines snapshot or delta semantics. Return the complete value in `ToolResult`.
+  The run publishes the object as is: do not change it after the call, and send a new one for each update.
 - `agents` — the subagent coordinator (next section).
 - `run_work` — the run's work. A tool that starts work which outlives the call, such as a code mode
-  program's driver and tool call threads, adds it with `run_work.track_operation(future)`. The run
-  drains, calls `on_drained` and becomes idle only after that work.
+  program's driver, adds it with `run_work.track_operation(future)`, which holds the tool phase and
+  the drain. Its end wakes the tool phase, which then offers open answers again, for example to a
+  program that parked. `run_work.track_detached(future)` holds only the drain, for work such as a tool call that
+  a program left running when it ended.
 
 Tool calls run in parallel by default. `SEQUENTIAL` orders calls to the same registered tool name
 within one step. Sequential tools with the same `sequence_group`, such as the sandbox file tools,
@@ -351,8 +401,8 @@ A successful completion callback marks those child failures as handled.
 
 Spawning returns an `agent_id` for later messages and a `run_id` for that execution.
 Agents nest at most `MAX_CHILD_DEPTH` levels below the root: the root, its children, and their children.
-An agent at that depth is built without `spawn_agent`; it keeps the tools that reach existing agents.
-An active background agent is an unfinished run (running or suspended) with a result row; only `spawn_agent` runs have one.
+An agent at that depth is built without the spawn tool; it keeps the tools that reach existing agents.
+An active background agent is an unfinished run (running or suspended) with a result row; only the spawn tool's runs have one.
 Chat runs at most `MAX_RUNNING_AGENTS` active background agents on a branch; a spawn beyond that is a tool error,
 and inbox work for an idle agent waits until a run finishes.
 Every run checks the chat owner's token rate limits: a user's turn when it is sent or leaves the queue,
@@ -360,10 +410,15 @@ and a run that an agent starts when the run store reserves it. Inbox work checks
 work over the limit becomes a failed run that its sender sees.
 `POST /chat/chat-session/{session_id}/stop-subagents` takes the chat lock, drops pending work for agents below the root,
 and stops every active background agent on the selected branch. The root turn and its foreground workers keep running.
-A parent's Stop blocks its later spawns. A stopped run records `RunFailureKind.STOPPED_BY_USER`:
+A body `{"agent_id": ...}` limits the drop and the stop to that agent and the agents below it.
+A parent's Stop blocks its later spawns. A stopped run records `RunFailureKind.STOPPED_BY_USER`,
+also when it finishes or reaches its deadline after Stop returns and before its owner's control poll reads the Stop,
+because its terminal save reads the Stop too:
 `list_agents` shows "stopped by the user", and its result wakes no agent; the root reads it as a notice at its next step.
 Return `ChildRunWait` to wait for results without holding a tool thread.
-Paths are readable labels and may repeat.
+An agent's path is its parent's path plus its name, and it names one agent on the branch:
+`register_child` refuses a name whose path a visible agent holds, finished agents included.
+Chat's agent tools address agents by that path, or by `..` for the caller's parent; models never see agent IDs.
 
 Foreground children are the default. The parent waits for their terminal results and cancels them on failure or cancellation.
 Failed child cancellation records an error without skipping sibling cancellation or releasing locally owned work before it drains.
@@ -400,21 +455,18 @@ A subagent waits for those results before finishing, or before its last step, an
 this releases its execution thread until it can incorporate the results.
 The root can finish its response while background children continue.
 
-Chat's root can also end its turn with `wait_agents` and get one follow-up for those children;
+Chat's root can also end its turn with its wait tool (`wait_agent`; the Claude tool shape has none, so its root answers each result as its agent finishes) and get one follow-up for those children. Each result names the agents that still run.
 `.agents/feature-map/components/chat-persistence.md` describes the wait rule.
 Foreground tools retain their `ChildRunWait` result path.
 
-Use `add_completion_cleanup(run_id, callback)` for resources that must survive suspension, such as a coding workspace.
-Register cleanup immediately after spawning the child. It runs after local execution finishes or releases ownership, once its workers drain.
-Its returned future reports cleanup failures. Foreground parent cleanup and coordinator shutdown both retain this work.
 Application integration uses `Run.add_idle_callback` and `Run.wait_for_idle` to observe when local work has drained.
-A suspended run can be idle without being complete. Tool authors use `add_completion_cleanup` for resource cleanup.
+A suspended run can be idle without being complete.
 A terminal run permits agent reuse only after its owned work drains and ownership is released.
 Coordinator shutdown waits for these workers too, including those from earlier runs.
 
 Subscribe to a run for progress. Foreground child events also reach its ancestors; background runs require their own subscription.
 `completion(run_id)` returns a future for terminal handling and preserves storage failures.
-Resource cleanup has its own future and can finish later. `run(run_id)` retains the logical control handle after execution ends.
+`run(run_id)` retains the logical control handle after execution ends.
 These interfaces work even when the spawning parent no longer observes the child.
 
 Reuse a coordinator to retain children across root runs. Create a fresh `view` when parent resources or branch bindings change.
@@ -429,7 +481,7 @@ It cannot replace a running or suspended child with another owner.
 
 Call `Run.handoff` after suspension to release local execution. Resume the saved state with a new `Agent`.
 Resumption creates a new `Run` object with the same ID, accepted input, and remaining step budget.
-Parent dependencies use run IDs and completion records. Local resource cleanup waits for workers after execution is released.
+Parent dependencies use run IDs and completion records.
 A coordinator rejects competing local owners, including while ownership release is in progress.
 The application uses an atomic storage claim to exclude other API pods.
 A new coordinator can load terminal child states through `read_run`.
@@ -437,7 +489,7 @@ A parent transfers while each pending foreground child executes elsewhere, for e
 A foreground child that still executes locally blocks transfer. Rejected transfers leave the local owner intact.
 A released parent stops observing the runs it waited for, unless another local run waits for them.
 
-`close()` cancels all owned runs and waits for execution, terminal handling, and resource cleanup.
+`close()` cancels all owned runs and waits for execution and terminal handling.
 A timeout leaves unfinished work owned. The coordinator is process-local; storage and cross-pod control belong to the application.
 
 Chat creates coordination per response. Its directory rebuilds saved children from their feature configuration,
@@ -457,10 +509,10 @@ Observers must not wait for their own run to become idle.
 Delivery is best-effort. Chat shares one dispatcher across a turn. Each event enters its queue once.
 Foreground child events reach both child and ancestor listeners. Background runs have separate delivery.
 Each run tracks its accepted events until delivery finishes. Listener failures affect that subscription channel, not execution or storage.
-Text, thinking-text, and tool-argument deltas are shared between listeners when they contain no mutable attachments.
-Other events are copied before publication returns and remain isolated between listeners.
-Request settings, thinking blocks, and custom event subclasses use this snapshot path.
-Producers may change their local data after publishing it.
+Published events are immutable. Every listener gets the published object, with no copy.
+A producer must not change an event or its payload after it publishes it: a tool sends a new `ToolProgress` value for each update.
+Events can hold the run's recorded objects, such as the message of `message_end` and the tool call of tool events.
+Listeners only read events and must not change them.
 
 The event queue is unbounded. Slow listeners or replay writes can increase retained memory.
 Pending-event tracking includes queued events, active delivery, and buffered output awaiting its flush.
@@ -503,7 +555,7 @@ Changing this list does not add or remove recorded messages. Its message objects
 Use `run.snapshot()` to inspect an isolated copy while execution continues.
 `AgentStep` supplies the current index and limit to callbacks; `StepRecord` stores what happened during that step.
 
-Message content and execution status change under the run lock. Event listeners cannot change recorded data.
+Message content and execution status change under the run lock. Events hold recorded objects: listeners must not change them.
 Child records are collected when the parent finishes; a parent snapshot is not a live view of every child.
 Chat saves the same step structure in a detached `ResponseRecord`.
 It removes transient metadata and stores search documents through database relations.
@@ -521,6 +573,14 @@ The runtime finishes in-flight tools and callbacks before releasing its workers.
 It can suspend during the tool phase with unanswered calls, or before the next step after its feature hooks finish.
 Snapshots taken during provider I/O or arbitrary callbacks support inspection only.
 
+The tool phase suspends only when no call of the step runs and no `run_work.track_operation` work runs (see `run_work` in [Tools](#tools)).
+An answer, Stop, or the end of a call or held work wakes the wait.
+A code cell's lifetime bounds its program; a tool call that the program left running does not hold the phase.
+`OPERATION_TIMEOUT_SECONDS` bounds the wait as a backstop. The runtime does not stop work to suspend.
+An answer that arrives first is applied in the same execution, without a suspension.
+Foreground children are separate runs: suspension does not stop them, and the application keeps a suspended
+parent resident while its children execute locally.
+
 `before_tool_call` or `ToolApprovals` can return `PendingToolInput(mode=InputMode.EXECUTE)` to gate an action.
 A question tool returns `PendingToolInput(mode=InputMode.RESULT)` to request its result from the caller.
 Each request has a unique `request_id` within its run.
@@ -529,7 +589,7 @@ A request takes answers once the run saves it, a direct call's request or one in
 A `standing` approval also approves later calls of the same action; the application that answers applies it to those calls.
 Approval executes the exact pending call. A result answer completes the question without repeating its tool code.
 The run publishes `input_ended` with the call and its answer when it applies the answer.
-Repeated identical answers do not repeat actions; conflicting answers fail.
+Repeated identical answers do not repeat actions; conflicting answers fail. An answer that only makes the recorded approval `standing` replaces it; one that only drops `standing` repeats it.
 
 `run.wait_until_settled(timeout=...)` waits for suspension or terminal output.
 `run.result()` remains terminal-only, so use the settled wait when the run can request input.
@@ -559,9 +619,9 @@ Feature state is a JSON object. Chat's feature discriminator selects the schema 
 `run.result()` raises `RunReleased` after release; input must target a resumed execution.
 The storage adapter uses `save` and `expected_revision` to save matching state before ownership is released.
 If saving fails, the local execution remains owned and can accept input or retry the save.
-Features with private state supply `RestorableFeature` from `runtime.py`.
+A feature with private state saves it with `RunHooks.capture_state`, after the `on_suspend` amendments.
 `capture_state()` returns a Pydantic model. Its nested values may borrow feature state until the runtime immediately serializes it.
-`restore_state()` borrows that JSON data as a read-only mapping, including its nested values.
+`Agent.resume` calls the feature's `restore_state()` before the run starts. It borrows that JSON data as a read-only mapping, including its nested values.
 Validate it with the feature's model before retaining or changing the data.
 The fields survive a direct `ExecutionCheckpoint` JSON round trip without a feature-type registry in the SDK.
 
@@ -575,6 +635,7 @@ A new execution owner can register the same run ID once ownership is released.
 Pass executable tools to `Agent(tools=...)`; the runtime restores the saved step's declarations and execution permissions against them.
 A saved call runs only when the agent still has its tool with the same `parameters` schema; descriptions, other tools, their order and phases can differ.
 An approved call whose tool is gone or changed gets `UNAVAILABLE_CALL_MESSAGE` instead, and later steps use the current tools.
+A call that already started, then waited for nested input or child runs or lost its owner, and whose tool is gone gets `STOPPED_CALL_MESSAGE`: it may have had effects.
 `Agent.resume(..., deadline_at=...)` replaces the saved deadline.
 Onyx tools receive application context when invoked. Chat and research derive it from feature state,
 which changes after the tool phase.
@@ -595,8 +656,6 @@ The shared Onyx factory reconstructs feature configuration from these saved valu
 | Research child | Selected configuration, citation mappings, and search-tool decisions. |
 
 Keep callbacks, credentials, and clients out of feature payload schemas. Application code reconstructs live resources.
-Coding runs use temporary sandboxes and do not support checkpoint reconstruction.
-The live coding task retains its sandbox until its workers finish after completion or cancellation.
 
 ### Chat archive
 
@@ -649,13 +708,37 @@ Root attachments use the existing user-message file associations.
 ## Compaction
 
 Features never manage the context window; the runtime compacts on its own.
-Summary batches share one time budget: the smaller of the caller's total timeout and 180 seconds.
-If this budget expires, context fitting uses its truncation fallback.
 The working budget is `max_input_tokens × (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN)`.
 Compaction triggers when a request reaches 85% of that budget. The runtime summarizes the oldest completed history into a
 `CompactionCheckpoint` and keeps a recent tail of roughly 20% of the budget. Recorded
 messages never change — a checkpoint only changes what the model sees: the retained system
 messages, the summary, the latest user message, and the tail.
+
+The summary request is the cacheable prefix of the step's request with one instruction message appended.
+It keeps the system prompt, tools, tool choice, reasoning settings and output limit,
+so the provider reads the prefix that earlier steps cached.
+The uncached tail, such as request-only context, file notices and reminders, stays out of the summary.
+The model summarizes the conversation messages in that prefix, including the previous summary, so the summary can repeat part of the kept tail.
+The instruction states the summary target, `ContextBudget.summary` tokens.
+The runtime summarizes the history in transcript batches instead when one of these applies:
+
+- The cacheable prefix does not hold every summarized message.
+- The step request cannot hold the instruction and the summary output within the input limit.
+- The step has a required or named tool choice, or a response format.
+- The runtime retries after the provider rejected the request for size.
+- The model uses Anthropic budget thinking, such as Claude Haiku 4.5, and the step request has an assistant message with thinking blocks between its last user message and its last message.
+  The appended instruction makes the provider drop that thinking, so the cache misses from there.
+  A step request that ends with a user message, such as a chat reminder, already drops it, so its cache still applies.
+  A final answer that ends the request was never sent, so dropping its thinking changes no cached bytes.
+- The request raises an error, or the reply has tool calls, no text, or an error, aborted or length stop reason.
+- The reply is longer than 1.5 times the summary target, or the summary does not make the context smaller.
+
+A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
+Chat compaction before the prompt cache expires does this (`onyx/chat/COMPRESSION.md`).
+
+All summary requests of one compaction share a time budget: the smaller of the caller's total timeout and 180 seconds.
+If this budget expires, context fitting sends the request unchanged when it still fits the input limit.
+Otherwise it uses its truncation fallback.
 
 Trailing user messages stay together until an assistant response follows them.
 This protects attachment text, request context, and the question during summarization and fallback truncation.
@@ -669,7 +752,8 @@ if its cutoff message is absent. Changes to message content do not invalidate th
 A summary records what the agent knew when it was created. It does not refresh when a
 previously pending file becomes available; rereading requires an available file-access tool.
 
-Applications can attach `CompactionMetadata` to a message to provide replacement `compaction_text` for summarization.
+Applications can attach `CompactionMetadata` to a message to provide replacement `compaction_text` for batch summaries.
+The summary request that extends the step's cacheable prefix sees the content as the model does.
 Generation and recorded history keep the original content. Chat uses this for attachment names and IDs instead of full file text.
 Set `allow_compaction_cutoff=False` for messages that disappear when history is reloaded.
 Compaction can include them in a summary, but selects another message as its cutoff.
@@ -689,7 +773,7 @@ streamed. Instructions that cannot fit after compaction fail the run. Public wai
 
 The SDK owns synchronous execution, typed events, safe suspension, and resumption.
 Tools return a result or a pending request. They do not manage checkpoint storage or ownership.
-Chat applies the MCP action policy through `approval_required` and `ChatRunStore.request_approval` (`onyx/chat/tool_approvals.py`); question forms are future product work.
+Chat applies the MCP action policy through `approval_required` and `ChatRunStore.request_approval` (`onyx/chat/tool_approvals.py`). The root chat agent's question tool returns a `RESULT` request that parks the run the same way (`onyx/chat/tool_questions.py`).
 The SDK accepts new user messages between model steps through `RunOwnership.receive_inputs`; the feature decides how each step uses them.
 
 A chat request follows this path:
@@ -697,7 +781,7 @@ A chat request follows this path:
 1. The API checks the request and selects streaming or complete output.
 2. `prepare_chat_turn` loads authorized history, selects models, and creates response records.
 3. `ChatTurnExecution` starts a response worker for each selected model.
-4. Each worker creates a `ChatAgent` or `DeepResearchAgent` and calls `start(background=False)`.
+4. Each worker builds the agent of a `ChatFeature` or `DeepResearchFeature` and calls `start(background=False)`.
 5. `Run` advances model and tool steps. The model step calls `LLM.stream`.
 6. The LLM adapter calls the configured provider and returns typed generation updates.
 
@@ -707,10 +791,9 @@ A suspended run can release its response worker without finishing the response.
 `Agent` supplies configuration and history. `Run` owns each execution's state and controls.
 The response worker executes the run directly; these objects do not each create a thread.
 
-`ChatAgent`, `ResearchAgent`, `DeepResearchAgent`, and `CodingAgent` extend `Agent`.
-Their constructors register feature callbacks; callers use `start()`, `resume()`, and `state` directly.
-Restorable features also register their state capture and restoration capability.
-`application_tools` contains application tool objects; inherited `tools` contains bound SDK tools.
+`ChatFeature`, `ResearchFeature`, and `DeepResearchFeature` are features. Each `agent()` method builds the `Agent` that runs the feature with its model;
+callers use the agent's `start()`, `resume()`, and `state`.
+`application_tools` contains a feature's application tool objects; the agent's `tools` contains the bound SDK tools of a run that starts now.
 `chat/prompt_utils.py` builds instructions and assembles history, reminders, and file context.
 Its `build_chat_prompt` function selects chat instructions and reminders before assembly.
 `chat/prompt_formatting.py` resolves attachments, reminder tags, and cache markers for model input.
@@ -754,8 +837,8 @@ Admission is claimed before loading history. Another tab or pod cannot start a t
 The browser checks session readiness after stream errors and reloads; stream closure alone does not confirm completion.
 Execution leases remain separate and retain ownership until work drains or is explicitly transferred.
 
-`AgentCoordinator` keeps each run's execution handle, coordination, completion, cleanup work, and remote observer in one internal record.
-Handoff releases the local execution while retaining completion and cleanup tracking. Branch permissions remain separate from that record.
+`AgentCoordinator` keeps each run's execution handle, coordination, completion, and remote observer in one internal record.
+Handoff releases the local execution while retaining completion tracking. Branch permissions remain separate from that record.
 
 Its application interfaces provide access to saved data and execution ownership:
 
@@ -813,15 +896,14 @@ Completion removes the checkpoint while preserving chat history.
 
 Live inspection snapshots are not transferable checkpoints. An in-flight tool must finish before ownership transfers.
 The application must supply matching input history and supported feature reconstruction; snapshotting a Python client is not supported.
-Coding's temporary sandbox has no cross-process reconstruction factory.
 
 ### Delivery and failure boundaries
 
 There is no durable generic control ledger. Human messages sent to a running response are stored in `chat_input`, as described above.
-Tool approval decisions are saved in `approval_request` before the decision API returns, which then dispatches.
-A run that waits for them has handed off, so the resumed run reads the saved decisions; requests have no deadline.
+Tool approval decisions are saved in `approval_request`, and answers to questions in `question_request`, before their API returns, which then dispatches.
+A run that waits for them has handed off, so the resumed run reads the saved decisions and answers; requests have no deadline.
 When a run ends, the run store closes its open requests as it releases the run; a program's call that stops waiting while its run goes on ends its request through `withdraw_approval`.
-The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, then gives each of those runs its answers through `Run.submit` and cancels it, under the run's execution lock, so the requests end rejected, as with Reject.
+The user's Stop first saves the user's rejection of the requests that the root run and its foreground descendants wait on, and the cancellation of the root's questions, then gives each of those runs its answers through `Run.submit` and cancels it, under the run's execution lock, so the requests end rejected, as with Reject, and each question call has a result.
 The existing chat Stop route keeps its cache signal; child Stop requests also use tenant-scoped cache state.
 An expired owner is reported as interrupted when its response is inspected. Uncertain external work is never automatically replayed.
 

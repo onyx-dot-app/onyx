@@ -102,7 +102,6 @@ func TestInstallSkillCmd_UpToDate(t *testing.T) {
 		t.Fatalf("first install failed: %v", err)
 	}
 
-	// Second install should report "Up to date".
 	ios2, out2, _ := testutil.TestIOStreams()
 	cmd2 := newInstallSkillCmd(ios2)
 	cmd2.SilenceErrors = true
@@ -142,7 +141,6 @@ func TestInstallSkillCmd_CopyMode(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Verify canonical copy exists.
 	canonicalPath := filepath.Join(tmpDir, ".agents", "skills", "onyx-cli", "SKILL.md")
 	content, err := os.ReadFile(canonicalPath)
 	if err != nil {
@@ -152,7 +150,6 @@ func TestInstallSkillCmd_CopyMode(t *testing.T) {
 		t.Fatalf("canonical file content does not match embedded SKILL.md")
 	}
 
-	// Verify claude-code agent copy exists and is a real file, not a symlink.
 	claudePath := filepath.Join(tmpDir, ".claude", "skills", "onyx-cli", "SKILL.md")
 	info, err := os.Lstat(claudePath)
 	if err != nil {
@@ -243,7 +240,6 @@ func TestInstallSkillCmd_CommittedAgentDirLink(t *testing.T) {
 }
 
 func testCommittedAgentDirLink(t *testing.T, args []string) {
-	// The Onyx repo commits .claude/skills -> ../.agents/skills.
 	base := t.TempDir()
 	t.Chdir(base)
 	if err := os.MkdirAll(filepath.Join(base, ".agents", "skills"), 0o755); err != nil {

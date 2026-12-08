@@ -11,18 +11,8 @@ import type { IconFunctionComponent } from "@opal/types";
 import { AccountType, UserStatus } from "@/lib/types";
 import type { ApiKeyDescriptor, MemberRow } from "./types";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 export const PAGE_SIZE = 10;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// Translated copy threaded in by the calling component, matching
-// MemberColumnLabels below.
 export interface ApiKeyMemberRowLabels {
   serviceAccountEmail: string;
   unnamedKey: string;
@@ -40,8 +30,8 @@ export function apiKeyToMemberRow(
     status: UserStatus.ACTIVE,
     is_active: true,
     is_scim_synced: false,
-    craft_enabled: null,
     personal_name: key.api_key_name ?? labels.unnamedKey,
+    profile_image_file_id: null,
     created_at: null,
     updated_at: null,
     last_active: null,
@@ -50,10 +40,6 @@ export function apiKeyToMemberRow(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Account type icon mapping
-// ---------------------------------------------------------------------------
-
 const ACCOUNT_TYPE_ICONS: Partial<Record<AccountType, IconFunctionComponent>> =
   {
     [AccountType.STANDARD]: SvgUser,
@@ -61,10 +47,6 @@ const ACCOUNT_TYPE_ICONS: Partial<Record<AccountType, IconFunctionComponent>> =
     [AccountType.EXT_PERM_USER]: SvgGlobe,
     [AccountType.SERVICE_ACCOUNT]: SvgUserManage,
   };
-
-// ---------------------------------------------------------------------------
-// Column renderers
-// ---------------------------------------------------------------------------
 
 function AccountTypeCell({ row }: { row: MemberRow }) {
   const t = useTranslations("admin.users.accountType");
@@ -92,10 +74,6 @@ function AccountTypeCell({ row }: { row: MemberRow }) {
 function renderAccountTypeColumn(_value: unknown, row: MemberRow) {
   return <AccountTypeCell row={row} />;
 }
-
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
 
 /** Translated copy for the member table. Columns are built outside React, so
  *  the calling component threads the strings in. */

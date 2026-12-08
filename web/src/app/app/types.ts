@@ -3,10 +3,14 @@ import {
   SearchOnyxDocument,
   StreamStopReason,
 } from "@/lib/search/types";
-import { Packet } from "./services/streamingModels";
+import { Packet, type PublishedFile } from "./services/streamingModels";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
-import type { ChatToolSelection } from "@/lib/tools/types";
-import type { ComposedMention, RecordedMention } from "@/lib/chat/types";
+import type { ChatToolOptions } from "@/lib/tools/types";
+import type {
+  ComposedMention,
+  RecordedMention,
+  RunStatus,
+} from "@/lib/chat/types";
 
 export type FeedbackType = "like" | "dislike";
 
@@ -17,7 +21,6 @@ export interface QueuedMessage {
 
 /**
  * Maximum number of messages that can be queued while a response streams.
- * Shared by both the main chat and Craft input bars / stores.
  */
 export const MAX_QUEUED_MESSAGES = 5;
 
@@ -78,10 +81,8 @@ export interface ChatSearchResponse {
   next_page: number | null;
 }
 
-// The number of messages to buffer on the client side.
 export const BUFFER_COUNT = 35;
 
-// Citation number -> Document ID (allows O(1) lookup when rendering citations)
 export type CitationMap = { [citation_num: number]: string };
 
 export enum ChatFileType {
@@ -152,19 +153,11 @@ export interface SearchSession {
 
 export interface Message {
   // Null means no saved SDK outcome; absent means an older API.
-  responseStatus?:
-    | "running"
-    | "suspended"
-    | "complete"
-    | "limit"
-    | "cancelled"
-    | "error"
-    | null;
+  responseStatus?: RunStatus | null;
   is_generating?: boolean;
   messageId?: number;
   nodeId: number; // Unique identifier for tree structure (can be negative for temp messages)
   message: string;
-  // agent_results is the hidden question node of an automatic follow-up response.
   type: "user" | "assistant" | "agent_results" | "system" | "error"; // TODO: rename "assistant" to "agent" — https://linear.app/onyx-app/issue/ENG-3766
   retrievalType?: RetrievalType;
   researchType?: ResearchType;
@@ -174,7 +167,6 @@ export interface Message {
   // recorded mentions replace them.
   mentions?: ComposedMention[];
   toolCall: ToolCallMetadata | null;
-  // for rebuilding the message tree - these now use nodeId
   parentNodeId: number | null;
   childrenNodeIds?: number[];
   latestChildNodeId?: number | null;
@@ -187,11 +179,11 @@ export interface Message {
   overridden_model?: string;
   stopReason?: StreamStopReason | null;
 
-  // Multi-model answer generation
   preferredResponseId?: number | null;
   modelDisplayName?: string | null;
+  /** One answer of a multi-model turn. A regeneration is never one. */
+  isMultiModelResponse?: boolean;
 
-  // new gen
   packets: Packet[];
   packetCount?: number; // Tracks packet count for React memo comparison (avoids reading from mutated array)
 
@@ -206,11 +198,13 @@ export interface Message {
   documents?: OnyxDocument[] | null;
   citations?: CitationMap;
 
-  // feedback state
   currentFeedback?: FeedbackType | null;
 
   // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
+
+  // ISO timestamp; set by the client until the saved message loads.
+  timeSent?: string;
 }
 
 /** A live stream and the response rows it writes. A multi-model turn lists
@@ -235,16 +229,18 @@ export interface BackendChatSession {
 
   owner_name: string | null;
   packets: Packet[][];
-  // Set while a run is in flight and resumable via the resume-stream endpoint
   current_stream?: ChatStream | null;
   is_processing?: boolean;
   // True for sessions pinned to an incognito record mode.
   incognito?: boolean;
   // Set on a paged load when the current branch has messages before the page.
   has_older_messages?: boolean;
+  // The files published in the chat, also by its subagents: the newest
+  // version of each artifact, by the artifact's first publish. Set on a
+  // latest-page load and on a shared chat's load.
+  published_files?: PublishedFile[] | null;
   // The owner's saved tools and search filters; null means the agent's tools.
-  tool_selection?: ChatToolSelection | null;
-  // The status route's `approvals_version` for the requests this load shows.
+  tool_options?: ChatToolOptions | null;
   approvals_version?: string;
 }
 
@@ -273,7 +269,6 @@ export interface BackendMessage {
   latest_child_message: number | null;
   message: string;
   rephrased_query: string | null;
-  // Backend sends context_docs as a flat array of documents
   context_docs: OnyxDocument[] | null;
   time_sent: string;
   overridden_model: string;
@@ -281,7 +276,6 @@ export interface BackendMessage {
   chat_session_id: string;
   citations: CitationMap | null;
   files: FileDescriptor[];
-  // Absent from older servers.
   mentions?: RecordedMention[];
   tool_call: ToolCallFinalResult | null;
   current_feedback: string | null;
@@ -289,15 +283,13 @@ export interface BackendMessage {
   processing_duration_seconds?: number;
 
   sub_questions: SubQuestionDetail[];
-  // Keeping existing properties
   comments: any;
   parentMessageId: number | null;
   refined_answer_improvement: boolean | null;
   is_agentic: boolean | null;
-  // Multi-model answer generation
   preferred_response_id: number | null;
   model_display_name: string | null;
-  // Non-null when the model errored during generation
+  is_multi_model_response: boolean;
   error: string | null;
   error_info?: StreamingError | null;
 }
@@ -305,8 +297,13 @@ export interface BackendMessage {
 export interface MessageResponseIDInfo {
   user_message_id: number | null;
   reserved_assistant_message_id: number; // TODO: rename to agent — https://linear.app/onyx-app/issue/ENG-3766
-  // Absent from older servers.
   mentions?: RecordedMention[];
+}
+
+/** The name the server gave a new chat, sent on the turn's stream once saved. */
+export interface ChatSessionNameInfo {
+  chat_session_id: string;
+  chat_session_name: string;
 }
 
 export interface ModelResponseSlot {
@@ -346,7 +343,7 @@ export interface StreamingError {
 // error_code emitted by the backend usage rate-limiter (429). Branch on this to
 // show the dedicated usage-limit banner instead of the generic chat error.
 export const RATE_LIMITED_ERROR_CODE = "RATE_LIMITED";
-// The chat waits for an approval, so it cannot start a new turn.
+// The chat waits for an approval or answers, so it cannot start a new turn.
 export const APPROVAL_PENDING_ERROR_CODE = "APPROVAL_PENDING";
 
 // Shape of StreamingError.details for a RATE_LIMITED error — mirrors the 429
@@ -357,7 +354,14 @@ export interface RateLimitDetails {
   retry_after_seconds?: number;
   // Set when the budget that ran out limits one model; other models still run.
   model?: string;
+  // Which limit refused (such as llm_cost_cents) and whose plan it is in. A
+  // tenant usage limit sends them; a token budget does not.
+  limit_type?: string;
+  policy?: string;
 }
+
+// The plan whose refusals say so and link to sales.
+export const PLAYGROUND_LIMIT_POLICY = "playground";
 
 export interface InputPrompt {
   id: number;

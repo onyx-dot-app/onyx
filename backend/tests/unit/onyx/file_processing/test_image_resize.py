@@ -7,7 +7,6 @@ from PIL import Image
 from onyx.file_processing.image_summarization import _resize_image_if_needed
 
 _SIDE = 2000
-# The top-left quarter of every transparent fixture is fully transparent.
 _TRANSPARENT_BLOCK = _SIDE // 2
 _TRANSPARENT_PALETTE_INDEX = 0
 
@@ -89,7 +88,6 @@ def test_transparent_regions_become_white(mode: str) -> None:
 
 
 def test_exif_rotation_is_applied_before_the_tag_is_dropped() -> None:
-    # Stored landscape, but the tag says a viewer should show it portrait.
     landscape = _noise_rgb(_SIDE).resize((3000, 2000))
     exif = Image.Exif()
     exif[_EXIF_ORIENTATION_TAG] = _ROTATE_90_CLOCKWISE

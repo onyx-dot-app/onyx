@@ -56,8 +56,6 @@ def test_basic_group_pat_toggle(new_admin_user: DATestUser) -> None:
     )
     assert restored.token is not None
 
-    # add:agents is allowlisted on Basic but off by default. An admin can switch it on
-    # next to the token grant, and it is removed again when left out of the next PUT.
     assert AGENTS_PERMISSION not in UserGroupManager.get_permissions_by_id(
         basic.id, new_admin_user
     )

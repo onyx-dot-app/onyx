@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 interface UsePreferredToolsArgs {
   chatSessionId: string | null;
-  // undefined = unresolved (agents loading, or a new session missing from the sessions list).
   agentId: number | undefined;
   projectId: number | null;
 }
@@ -28,7 +27,6 @@ export function usePreferredTools({
   const previousAgentId = useRef<number | undefined>(agentId);
   const previousProjectId = useRef<number | null>(projectId);
 
-  // Preserve across null→new-session: that transition *is* the send.
   useEffect(() => {
     const previousId = previousChatSessionId.current;
     previousChatSessionId.current = chatSessionId;

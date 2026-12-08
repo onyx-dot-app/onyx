@@ -37,5 +37,4 @@ def test_skipped_spreadsheet_is_not_parsed() -> None:
     assert documents[0].sections == [
         TextSection(text=CONTENT_SKIPPED_PLACEHOLDER, link="Budget.xlsx")
     ]
-    # The original file stays readable by the Python tool.
     assert documents[0].file_id == "file-1"

@@ -21,15 +21,18 @@ class TestSecret(StrEnum):
     __test__ = False
 
     OPENAI_API_KEY = "OPENAI_API_KEY"
-    ANTHROPIC_API_KEY = "ANTHROPIC_API_KEY"
+    ANTHROPIC_API_KEY = "anthropic-api-key"
     COHERE_API_KEY = "COHERE_API_KEY"
     AZURE_API_KEY = "AZURE_API_KEY"
     AZURE_API_URL = "AZURE_API_URL"
+    AZURE_AI_CLAUDE_API_KEY = "azure-ai-claude-api-key"
+    AZURE_AI_CLAUDE_API_BASE = "azure-ai-claude-api-base"
     LITELLM_API_KEY = "LITELLM_API_KEY"
     LITELLM_API_URL = "LITELLM_API_URL"
     OLLAMA_API_KEY = "OLLAMA_API_KEY"
     VERCEL_AI_GATEWAY_API_KEY = "VERCEL_AI_GATEWAY_API_KEY"
     BEDROCK_API_KEY = "bedrock-api-key"
+    VERTEX_AI_SERVICE_ACCOUNT_JSON = "nightly-llm-vertex-ai-custom-config-json"
     ONYX_DEV_LICENSE = "onyx-dev-license"
 
     # Connector test secrets. Member names match the CI env var; values match

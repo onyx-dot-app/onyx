@@ -9,7 +9,10 @@ from onyx.connectors.field_policy import (
     ScopeOpaque,
     ScopeToggle,
 )
-from onyx.connectors.microsoft_utils.config import MicrosoftCloudBinding
+from onyx.connectors.microsoft_utils.config import (
+    MicrosoftCloudBinding,
+    MicrosoftRateBudget,
+)
 from onyx.connectors.planning_rule import ConnectorChangeOverride
 
 MAX_WORKERS = 10
@@ -24,20 +27,18 @@ EXPORT_MESSAGES_CAP = 100_000
 CHANNEL_BATCH_PER_WORKER = 4
 
 _MEETING_ORGANIZERS = "meeting_organizers"
-# Files, transcripts and meeting chats are documents of their own.
 _DOCUMENT_TYPE_TOGGLE = FieldPolicy(
     FieldClass.SCOPE, scope=ScopeToggle(widens_when=True)
 )
 
 
-class TeamsConnectorConfig(MicrosoftCloudBinding, ConnectorConfig):
+class TeamsConnectorConfig(MicrosoftCloudBinding, MicrosoftRateBudget, ConnectorConfig):
     teams: Annotated[
         list[str] | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),
     ] = None
     max_workers: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = MAX_WORKERS
     include_attachments: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = False
-    # Adds image sections to thread and meeting chat documents.
     include_inline_images: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = False
     include_meeting_transcripts: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = False
     meeting_organizers: Annotated[

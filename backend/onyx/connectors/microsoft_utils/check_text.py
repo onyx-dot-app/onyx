@@ -53,7 +53,6 @@ def unexpected_answer_row(request: str) -> CheckRowText:
     )
 
 
-# Sign in to Microsoft: the same row for every Microsoft connector.
 UNKNOWN_SIGN_IN_METHOD_ROW = CheckRowText(
     summary="Unknown sign-in method on the account",
     description=(

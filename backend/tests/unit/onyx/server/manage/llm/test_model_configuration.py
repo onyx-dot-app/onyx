@@ -14,13 +14,10 @@ from onyx.server.manage.llm.models import (
     ModelConfigurationView,
 )
 
-# ModelConfigurationView.from_model — dynamic provider branch
-
 
 class TestModelConfigurationViewFromModelDynamic:
     """Tests for the dynamic/custom-config branch of ModelConfigurationView.from_model."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     DYNAMIC_PROVIDER = "lm_studio"
 
     def test_supports_reasoning_from_stored_flow(self) -> None:
@@ -78,15 +75,10 @@ class TestModelConfigurationViewFromModelDynamic:
         assert view.supports_reasoning is True
 
 
-# ModelConfigurationView.from_model — vision fallback (custom-config providers)
-
-
 class TestModelConfigurationViewVisionFallback:
     """supports_image_input resolution in the dynamic/custom-config branch."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     STRICT_DYNAMIC_PROVIDER = "lm_studio"
-    # NOT in DYNAMIC_LLM_PROVIDERS — reached via use_stored_display_name
     CUSTOM_CONFIG_PROVIDER = "litellm_proxy"
 
     def _view(
@@ -186,14 +178,10 @@ class TestModelConfigurationViewVisionFallback:
         assert view.supports_image_input is True
 
 
-# ModelConfigurationView.from_model — reasoning fallback (dynamic providers)
-
-
 class TestModelConfigurationViewReasoningFallback:
     """supports_reasoning resolution in the dynamic/custom-config branch:
     stored flow → LiteLLM cost map → name-substring heuristic."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     DYNAMIC_PROVIDER = "bifrost"
 
     def _view(self, mc: MagicMock, litellm_reasoning: bool) -> ModelConfigurationView:
@@ -286,13 +274,9 @@ class TestModelConfigurationViewReasoningFallback:
         assert view.supports_reasoning is True
 
 
-# ModelConfigurationView.from_model — static provider branch
-
-
 class TestModelConfigurationViewFromModelStatic:
     """Tests for the static provider branch of ModelConfigurationView.from_model."""
 
-    # NOT in DYNAMIC_LLM_PROVIDERS
     STATIC_PROVIDER = "openai"
 
     def test_distinguishes_persisted_limit_from_capability_enrichment(self) -> None:
@@ -321,7 +305,6 @@ class TestModelConfigurationViewFromModelStatic:
         """Stored REASONING flow → True even when model_is_reasoning_model returns False."""
         mc = _make_model_config(
             name="o3",
-            # No display_name forces static branch
             display_name=None,
             flow_types=[
                 LLMModelFlowType.CHAT,
@@ -671,3 +654,28 @@ def _make_model_config(
         flow_types if flow_types is not None else [LLMModelFlowType.CHAT]
     )
     return mc
+
+
+# ModelConfigurationView.from_model: TrueFoundry labels and limits
+
+
+class TestModelConfigurationViewTrueFoundry:
+    """A fabricated limit would be echoed back by the edit form and frozen, so
+    a missing one must stay unset."""
+
+    def test_stored_label_kept_and_missing_limit_stays_unset(self) -> None:
+        mc = _make_model_config(
+            name="openai-backup/gpt-4o-mini",
+            display_name="openai-backup/gpt-4o-mini",
+            max_input_tokens=None,
+        )
+        with patch(
+            "onyx.server.manage.llm.models.get_max_input_tokens",
+            return_value=128_000,
+        ) as catalog_lookup:
+            view = ModelConfigurationView.from_model(mc, "truefoundry")
+
+        assert view.display_name == "openai-backup/gpt-4o-mini"
+        assert view.max_input_tokens is None
+        assert view.configured_max_input_tokens is None
+        catalog_lookup.assert_not_called()

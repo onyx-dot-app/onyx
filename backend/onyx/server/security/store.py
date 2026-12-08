@@ -12,6 +12,7 @@ from onyx.configs import app_configs as _cfg
 from onyx.configs.constants import (
     KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY,
     KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY,
+    KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY,
     KV_PASSWORD_AUTH_ENABLED_KEY,
     OnyxRedisLocks,
 )
@@ -32,7 +33,13 @@ from onyx.server.security.models import (
     SecuritySettingsOverrides,
     SSRFProtectionLevel,
 )
-from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_event
+from onyx.utils.audit import (
+    DEFAULT_AUDIT_EVENT_CATEGORIES,
+    AuditAction,
+    AuditActor,
+    AuditOutcome,
+    emit_audit_event,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -108,6 +115,8 @@ def _build_env_defaults() -> SecuritySettings:
         allow_connector_group_restrictions=False,
         # No env knob on purpose: on until an admin turns it off.
         allow_connector_check_findings=True,
+        audit_event_categories=DEFAULT_AUDIT_EVENT_CATEGORIES,
+        audit_include_query_text=False,
         ssrf_protection_level=_derive_ssrf_level_from_env(),
         mask_credential_prefix=_cfg.MASK_CREDENTIAL_PREFIX,
         llm_custom_config_env_injection=not MULTI_TENANT,
@@ -151,9 +160,10 @@ def merge_with_env(overrides: SecuritySettingsOverrides) -> SecuritySettings:
     # multi-tenant no matter what any stored or env-derived value says.
     if MULTI_TENANT:
         merged["llm_custom_config_env_injection"] = False
-    # SecuritySettings types valid_email_domains as tuple; overrides as list.
-    if isinstance(merged["valid_email_domains"], list):
-        merged["valid_email_domains"] = tuple(merged["valid_email_domains"])
+    # SecuritySettings types these as tuples; overrides as lists.
+    for name in ("valid_email_domains", "audit_event_categories"):
+        if isinstance(merged[name], list):
+            merged[name] = tuple(merged[name])
     return SecuritySettings(**merged)
 
 
@@ -355,6 +365,52 @@ def apply_patch(
         _store_overrides_unlocked(merged)
         _audit_settings_change(existing, merged, present_keys, actor)
         return effective
+
+
+def arm_default_password_lockdown() -> None:
+    """Call when the first SSO provider is created. The first admin sign-in
+    through SSO then turns password login off, unless an admin sets password
+    login before that sign-in. Deployments that had SSO before this default
+    are never armed."""
+    if MULTI_TENANT:
+        return
+    get_kv_store().store(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY, True)
+
+
+def disarm_default_password_lockdown() -> None:
+    """Undo an arm whose first-provider create failed. Without this, a provider
+    created later by another path (the legacy SAML seed) would still apply the
+    default."""
+    if MULTI_TENANT:
+        return
+    try:
+        get_kv_store().delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
+    except KvKeyNotFoundError:
+        pass
+
+
+def apply_default_password_lockdown(actor: AuditActor | None) -> None:
+    """An admin signed in through SSO, so SSO works. Turn password login off
+    when it is armed and no one has set password login yet."""
+    if MULTI_TENANT:
+        return
+    kv_store = get_kv_store()
+    # Most SSO sign-ins find nothing armed, so check before taking the lock.
+    if not _load_kv_bool_override(kv_store, KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY):
+        return
+    with security_settings_write_lock():
+        if not _load_kv_bool_override(
+            kv_store, KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY
+        ):
+            return
+        existing = _load_raw_overrides_unlocked()
+        if existing.password_auth_enabled is None:
+            merged = existing.model_copy(update={"password_auth_enabled": False})
+            _assert_login_path_survives(merge_with_env(merged))
+            _store_overrides_unlocked(merged)
+            _audit_settings_change(existing, merged, {"password_auth_enabled"}, actor)
+            logger.notice("Turned off password login after the first admin SSO sign-in")
+        kv_store.delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
 
 
 def _current_tenant_id_or_default() -> str:

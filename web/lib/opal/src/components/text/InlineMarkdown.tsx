@@ -7,10 +7,6 @@ import type { Route } from "next";
 
 import type { RichStr } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// InlineMarkdown
-// ---------------------------------------------------------------------------
-
 const sanitizeSchema = {
   ...defaultSchema,
   protocols: {
@@ -76,7 +72,10 @@ const INLINE_COMPONENTS = {
     );
   },
   code: ({ children }: { children?: ReactNode }) => (
-    <code className="[font-family:var(--font-dm-mono)] bg-background-tint-02 rounded-sm px-1 py-0.5">
+    <code
+      dir="ltr"
+      className="[font-family:var(--font-dm-mono)] bg-background-tint-02 rounded-sm px-1 py-0.5"
+    >
       {children}
     </code>
   ),
@@ -104,10 +103,6 @@ export default function InlineMarkdown({ content }: InlineMarkdownProps) {
     </ReactMarkdown>
   );
 }
-
-// ---------------------------------------------------------------------------
-// RichStr helpers
-// ---------------------------------------------------------------------------
 
 export function isRichStr(value: unknown): value is RichStr {
   return (

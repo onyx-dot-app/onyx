@@ -93,7 +93,10 @@ only implementer ([[google-drive]]).
 
 **Permission fetching.** Two interfaces return `external_access` for EE
 permission sync ([[permission-sync]]). `SlimConnectorWithPermSync` lists every
-id with its access. Doc sync needs it
+id with its access. An id listed only to protect documents from pruning has
+`external_access=None`, and the source's doc sync skips it: Gmail lists a
+thread that holds only group mail this way, because indexing builds the group
+documents and no document for the thread. Doc sync needs the interface
 (`ee/onyx/external_permissions/utils.py:generic_doc_sync`), and prune uses it
 when the connector has no plain slim listing.
 `CheckpointedConnectorWithPermSync` fetches documents with their access.
@@ -101,6 +104,10 @@ Docfetching asks for it on a perm-synced pair's first index or a run from the
 beginning, when the source's doc sync config sets `initial_index_should_sync`.
 `connectors/connector_runner.py:ConnectorRunner` then raises when the connector
 does not implement it.
+A run that does not read permissions gives `external_access=None` on its
+hierarchy nodes, never an invented public or empty access.
+`onyx/db/hierarchy.py:upsert_hierarchy_node` then keeps the stored node
+access. A new node is private, or public on a PUBLIC pair.
 
 **Checkpoints.** `background/indexing/run_docfetching.py` loops while `checkpoint.has_more`. It
 starts from `build_dummy_checkpoint` for a run from the beginning, a backfill,
@@ -236,7 +243,9 @@ downloaded file with
    is visible to no user, for the same reason.
 2. `slim-and-index-same-ids` **The slim listing must return the same id set as
    the indexing pass.** An id the slim pass omits is pruned. An id the main
-   pass never indexes leaves a row with `chunk_count IS NULL`. This applies to
+   pass never indexes leaves a row with `chunk_count IS NULL`, unless the
+   listing gives it no access and the source's doc sync skips it (Permission
+   fetching). This applies to
    `include_attachments` too: gate both passes on the flag
    (`backend/onyx/connectors/README.md`). The flag defaults to `False`, except
    on a connector that indexed attachments before it had the flag: its stored
@@ -268,7 +277,12 @@ downloaded file with
    (`connectors/interfaces.py:prune_listing_honors_indexing_start`). A dated
    listing omits unchanged folders, so
    `background/celery/tasks/pruning/tasks.py:_get_live_hierarchy_node_ids` keeps the hierarchy nodes
-   above each kept document.
+   above each kept document. A source filter with only day precision must
+   filter exact times on the client. IMAP `SEARCH SINCE/BEFORE` compares
+   only the date of `INTERNALDATE`, in the server's timezone.
+   `connectors/imap/connector.py:_fetch_email_ids_in_mailbox` searches one
+   extra day on each side, then keeps messages whose `INTERNALDATE` is in
+   `[start, end)`.
 7. `one-credential-path` **Pick one credential path.**
    `connectors/factory.py:instantiate_connector` calls `set_credentials_provider` for a `CredentialsConnector` and
    `load_credentials` for the others. A connector that implements the provider
@@ -340,7 +354,10 @@ downloaded file with
   `ConnectorMissingException` when a pair first runs, not at import.
 - **Stored configs that fail validation still run.** Rows written before typed
   configs may not conform, so `build_connector_kwargs` logs a warning and passes
-  them through. An upgrade does not break running pairs.
+  them through. An upgrade does not break running pairs. The exception is a
+  playground limit: a stored web pair in recursive mode, or with a sitemap
+  over the playground's page limit, stops at `WebConnector.__init__`
+  ([[rate-and-usage-limits]]).
 
 ---
 

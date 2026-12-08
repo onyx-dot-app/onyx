@@ -48,10 +48,8 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/transfer"
 )
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
-// The longest in-chroot socket name the agent uses (the egress relay socket).
 const longestSock = "/v.sock_65535"
 
 type flags struct {
@@ -64,6 +62,7 @@ type flags struct {
 	uidBase        uint
 	uidCount       uint
 	minFreeMemMiB  uint64
+	startingMemDiv uint
 	maxVMs         int
 	minFreeDiskGB  uint64
 	maxScratchGiB  uint
@@ -138,7 +137,8 @@ func main() {
 	flag.BoolVar(&f.hostMountNS, "host-mount-ns", true, "start VMs in the host mount namespace (nsenter -t 1 -m); needs hostPID")
 	flag.UintVar(&f.uidBase, "uid-base", 1000000, "first jailer UID/GID")
 	flag.UintVar(&f.uidCount, "uid-count", 65536, "number of jailer UIDs")
-	flag.Uint64Var(&f.minFreeMemMiB, "min-free-mem-mib", 2048, "memory reserve: Create needs MemAvailable >= mem_mib + this")
+	flag.Uint64Var(&f.minFreeMemMiB, "min-free-mem-mib", 2048, "memory reserve: Create needs available memory >= charge of the starting VMs + charge of the new VM + this")
+	flag.UintVar(&f.startingMemDiv, "starting-mem-divisor", 2, "the admission charge of a starting VM is its guest memory divided by this (1 to 16; 1: full size)")
 	flag.Uint64Var(&f.minFreeDiskGB, "min-free-disk-gib", 10, "Create needs this much free space on the data disk")
 	flag.UintVar(&f.maxScratchGiB, "max-scratch-gib", 100, "largest scratch disk")
 	flag.IntVar(&f.maxVMs, "max-vms", 0, "most VMs on the node, template build VMs included; Create refuses over it with CAPACITY_VM_SLOTS (0 = no cap)")
@@ -161,7 +161,7 @@ func main() {
 	flag.StringVar(&f.tlsCert, "tls-cert", "", "server certificate file (PEM) for --listen")
 	flag.StringVar(&f.tlsKey, "tls-key", "", "server key file (PEM) for --listen")
 	flag.StringVar(&f.clientCA, "client-ca", "", "api_server client CA file (PEM); only clients it signed are accepted")
-	flag.StringVar(&f.dialPorts, "dial-ports", "3010", "guest vsock ports that Dial allows (never --daemon-port)")
+	flag.StringVar(&f.dialPorts, "dial-ports", formatPorts(server.DefaultDialPorts), "guest vsock ports that Dial allows (never --daemon-port)")
 	flag.StringVar(&f.clientSANs, "client-allowed-sans", "", "comma-separated DNS or URI SANs; a client cert must have one (empty: any cert from --client-ca)")
 	flag.IntVar(&f.dialMax, "dial-max-streams", server.DefaultMaxDialsPerVM, "most open Dial streams per VM")
 	flag.UintVar(&f.daemonPort, "daemon-port", server.DefaultDaemonPort, "guest vsock port of the guest daemon (craft.sandboxd.v1.Sandboxd pass-through)")
@@ -169,7 +169,7 @@ func main() {
 	flag.StringVar(&f.egressCA, "egress-ca", "", "egress CA certificate file (PEM) of this deployment, read at each Create (cached 30s) and sent to the guest daemon, which installs it at Init. A root drive with another built-in CA is refused")
 	flag.StringVar(&f.egressCACM, "egress-ca-configmap", "", "like --egress-ca, but read from <namespace>/<name>[:<key>] (default key ca.crt) through the Kubernetes API; needs RBAC get on that ConfigMap")
 	flag.UintVar(&f.tplVCPUs, "template-vcpus", 2, "vCPUs of the built template (Create must ask for the same)")
-	flag.UintVar(&f.tplMemMiB, "template-mem-mib", 4096, "memory of the built template in MiB (Create must ask for the same)")
+	flag.UintVar(&f.tplMemMiB, "template-mem-mib", 8192, "memory of the built template in MiB (Create must ask for the same)")
 	flag.UintVar(&f.tplScratchGiB, "template-scratch-gib", 1, "scratch disk of the built template in GiB (Create can grow it)")
 	flag.IntVar(&f.tplKeep, "template-keep", 2, "templates to keep; older ones are removed unless a VM uses them")
 	flag.DurationVar(&f.tplTimeout, "template-build-timeout", 5*time.Minute, "limit for one template build")
@@ -224,7 +224,9 @@ func run(f flags, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("preflight: %w", err)
 	}
-	stats := hostinfo.Stats{DataDir: f.dataDir}
+	// The host cgroup tree through PID 1's root (hostPID): the agent's own
+	// cgroup mount can show only the pod's subtree.
+	stats := hostinfo.Stats{DataDir: f.dataDir, SliceDir: hostinfo.SliceCgroupDir("/proc/1/root/sys/fs/cgroup", f.slice)}
 	if ls != nil {
 		stats.NodeDir = ls.NodeDir
 	}
@@ -240,8 +242,12 @@ func run(f flags, log *slog.Logger) error {
 	if err := checkSystemdRun(cmd); err != nil {
 		return err
 	}
-	if err := capVMSlice(cmd, f.slicePercent, stats, log); err != nil {
+	if stats.SliceLimitBytes, err = capVMSlice(cmd, f.slicePercent, stats, log); err != nil {
 		return err
+	}
+	if _, err := os.Stat(stats.SliceDir); stats.SliceLimitBytes > 0 && err != nil {
+		log.Warn("VM slice cgroup not found; admission uses the slice limit as its room until the first VM starts",
+			"dir", stats.SliceDir, "err", err)
 	}
 	kernel, err := binaries.InstallKernel(filepath.Join(f.artifactsDir, "vmlinux"), filepath.Join(f.dataDir, "kernel"))
 	if err != nil {
@@ -286,14 +292,15 @@ func run(f flags, log *slog.Logger) error {
 		NoEgressCASource: caSrc == nil,
 	}
 	m := agent.NewManager(agent.Config{
-		MinFreeMemMiB:    f.minFreeMemMiB,
-		MinFreeDiskBytes: f.minFreeDiskGB * uint64(scratch.GiB),
-		MaxScratchGiB:    uint32(f.maxScratchGiB),
-		MaxVMs:           f.maxVMs,
-		StartTimeout:     f.startTimeout,
-		StopTimeout:      f.stopTimeout,
-		TombstoneTTL:     24 * time.Hour,
-		EndedRetention:   f.endedRetention,
+		MinFreeMemMiB:      f.minFreeMemMiB,
+		StartingMemDivisor: uint32(f.startingMemDiv),
+		MinFreeDiskBytes:   f.minFreeDiskGB * uint64(scratch.GiB),
+		MaxScratchGiB:      uint32(f.maxScratchGiB),
+		MaxVMs:             f.maxVMs,
+		StartTimeout:       f.startTimeout,
+		StopTimeout:        f.stopTimeout,
+		TombstoneTTL:       24 * time.Hour,
+		EndedRetention:     f.endedRetention,
 	},
 		store,
 		launcher,
@@ -415,7 +422,6 @@ func run(f flags, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// Both listeners serve the HostAgent API and the daemon pass-through.
 	servers := []*grpc.Server{server.NewServer(svc, append(pt.ServerOptions(), obs.serverOptions()...)...)}
 	listeners := []net.Listener{ln}
 	if f.listen != "" {
@@ -459,12 +465,9 @@ func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string) (
 	if err != nil {
 		return tplbuild.Result{}, err
 	}
-	// A build goes on when its caller goes away.
 	return b.Build(context.WithoutCancel(ctx), rf)
 }
 
-// templateResult is the metrics result of a build. A build that made a
-// template but then failed its GC still gave a usable template.
 func templateResult(r tplbuild.Result, err error) string {
 	switch {
 	case r.Template == nil:
@@ -561,11 +564,8 @@ func templateKind(store *template.Store, inUse func() map[string]bool, current *
 // new VMs after at most this long.
 const egressCACacheTTL = 30 * time.Second
 
-// egressCAMaxAge is how long Create uses the last good CA while reads fail.
 const egressCAMaxAge = time.Hour
 
-// egressCASource returns the --egress-ca or --egress-ca-configmap source, or
-// nil if neither is set.
 func egressCASource(f flags) (egressca.Source, error) {
 	switch {
 	case f.egressCA != "" && f.egressCACM != "":
@@ -584,6 +584,14 @@ func egressCASource(f flags) (egressca.Source, error) {
 		return egressca.ConfigMap{Getter: c, Namespace: ns, Name: name, Key: key}, nil
 	}
 	return nil, nil
+}
+
+func formatPorts(ports []uint32) string {
+	s := make([]string, len(ports))
+	for i, p := range ports {
+		s[i] = strconv.FormatUint(uint64(p), 10)
+	}
+	return strings.Join(s, ",")
 }
 
 func parsePorts(s string) ([]uint32, error) {
@@ -632,7 +640,6 @@ func startDrainWatch(ctx context.Context, f flags, m *agent.Manager, log *slog.L
 	return w, nil
 }
 
-// scaleDownGuardInterval is how often --scale-down-guard counts the VMs.
 const scaleDownGuardInterval = 10 * time.Second
 
 // newScaleDownGuard returns the guard that keeps the cluster autoscaler from
@@ -647,7 +654,6 @@ func newScaleDownGuard(f flags, m *agent.Manager, log *slog.Logger) (*nodewatch.
 		return nil, fmt.Errorf("--scale-down-guard: %w", err)
 	}
 	g := &nodewatch.ScaleDownGuard{Node: c, VMs: m.ScaleDownHolds, Grace: f.guardGrace, Interval: scaleDownGuardInterval, Log: log}
-	// A new VM is guarded at once, not at the next tick.
 	m.OnAdmit(g.Kick)
 	return g, nil
 }
@@ -781,7 +787,6 @@ func setupEgress(f flags, m *agent.Manager, log *slog.Logger) (pushers, error) {
 	return p, nil
 }
 
-// reportVMs converts the Manager's List for the node state report.
 func reportVMs(vms []agent.VM) []nodereport.VM {
 	out := make([]nodereport.VM, 0, len(vms))
 	for _, vm := range vms {
@@ -799,7 +804,6 @@ func reportVMs(vms []agent.VM) []nodereport.VM {
 	return out
 }
 
-// reportEnded converts the Manager's ended list for the node state report.
 func reportEnded(ended []agent.EndedVM) []nodereport.EndedVM {
 	out := make([]nodereport.EndedVM, 0, len(ended))
 	for _, e := range ended {
@@ -825,7 +829,6 @@ func preflight(f flags, lay jailer.Layout, log *slog.Logger) (*loopstore.Store, 
 	if err != nil {
 		return nil, err
 	}
-	// The agent reads the host view of the data dir under /proc/1/root.
 	if !filepath.IsAbs(f.dataDir) {
 		return nil, fmt.Errorf("--data-dir %q must be an absolute path", f.dataDir)
 	}
@@ -882,8 +885,6 @@ func trimLoop(ctx context.Context, dir string, log *slog.Logger) {
 	}
 }
 
-// loopStoreEnv applies $CRAFT_FC_LOOP_STORE and $CRAFT_FC_LOOP_STORE_GIB to
-// the loop store flags that the command line does not set.
 func loopStoreEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
 	set := map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
@@ -927,6 +928,9 @@ func checkRanges(f flags) error {
 	}
 	if f.slicePercent != 0 && (f.slicePercent < 10 || f.slicePercent > 100) {
 		return fmt.Errorf("--slice-memory-percent %d must be 0 or 10 to 100", f.slicePercent)
+	}
+	if f.startingMemDiv < 1 || f.startingMemDiv > 16 {
+		return fmt.Errorf("--starting-mem-divisor %d must be 1 to 16", f.startingMemDiv)
 	}
 	if f.memOverhead < 16 || f.memOverhead > 4096 {
 		return fmt.Errorf("--vm-mem-overhead-mib %d must be 16 to 4096", f.memOverhead)
@@ -1023,8 +1027,6 @@ func advertiseAddress(f flags, podIP string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// canonicalPort reports a port in 1-65535 in plain decimal, the form the
-// api_server accepts in agent_address.
 func canonicalPort(port string) bool {
 	n, err := strconv.ParseUint(port, 10, 16)
 	return err == nil && n != 0 && strconv.FormatUint(n, 10) == port
@@ -1040,30 +1042,30 @@ func splitList(s string) []string {
 	return out
 }
 
-// capVMSlice sets MemoryMax of the VM slice to percent of MemTotal.
-// kubelet does not see VM memory, so without the cap an overcommitted node
-// runs out of memory outside the slice. percent 0 removes a limit of an
-// earlier start; a failure then only logs, so 0 also works where systemctl
-// set-property does not.
-func capVMSlice(c jailer.Command, percent uint, stats hostinfo.Stats, log *slog.Logger) error {
+// capVMSlice sets MemoryMax of the VM slice to percent of MemTotal and
+// returns it (0: no limit). kubelet does not see VM memory, so without the
+// cap an overcommitted node runs out of memory outside the slice. percent 0
+// removes a limit of an earlier start; a failure then only logs, so 0 also
+// works where systemctl set-property does not.
+func capVMSlice(c jailer.Command, percent uint, stats hostinfo.Stats, log *slog.Logger) (uint64, error) {
 	if percent == 0 {
 		argv := c.SliceMemoryMaxArgv(0)
 		if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
 			log.Warn("VM slice memory limit not removed", "slice", c.Slice, "err", err, "output", strings.TrimSpace(string(out)))
 		}
-		return nil
+		return 0, nil
 	}
 	total, _, err := stats.MemInfo()
 	if err != nil {
-		return fmt.Errorf("slice memory cap: %w", err)
+		return 0, fmt.Errorf("slice memory cap: %w", err)
 	}
 	limit := jailer.SliceMemoryMax(total, percent)
 	argv := c.SliceMemoryMaxArgv(limit)
 	if out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput(); err != nil {
-		return fmt.Errorf("%s: %w: %s", strings.Join(argv, " "), err, strings.TrimSpace(string(out)))
+		return 0, fmt.Errorf("%s: %w: %s", strings.Join(argv, " "), err, strings.TrimSpace(string(out)))
 	}
 	log.Info("VM slice memory cap", "slice", c.Slice, "memory_max_bytes", limit, "percent", percent, "mem_total_mib", total)
-	return nil
+	return limit, nil
 }
 
 func checkSystemdRun(c jailer.Command) error {

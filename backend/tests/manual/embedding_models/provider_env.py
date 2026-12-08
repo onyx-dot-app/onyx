@@ -11,7 +11,6 @@ KEY_ENV_BY_PROVIDER: dict[EmbeddingProvider, str] = {
     EmbeddingProvider.COHERE: "COHERE_API_KEY",
     EmbeddingProvider.OPENAI: "OPENAI_API_KEY",
     EmbeddingProvider.VOYAGE: "VOYAGE_API_KEY",
-    # The path to a Google service-account JSON file.
     EmbeddingProvider.GOOGLE: "VERTEX_CREDENTIALS",
 }
 
@@ -23,6 +22,5 @@ def provider_api_key(provider: EmbeddingProvider) -> str:
     if not value:
         pytest.skip(f"{env_name} is not set.")
     if provider == EmbeddingProvider.GOOGLE:
-        # Onyx stores the service-account JSON itself as the Google api_key.
         return Path(value).expanduser().read_text()
     return value

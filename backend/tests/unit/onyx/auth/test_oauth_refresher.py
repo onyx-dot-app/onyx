@@ -1,4 +1,7 @@
-from collections.abc import Callable
+import asyncio
+import gc
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,6 +19,7 @@ from onyx.auth.oauth_refresher import (
     get_oauth_accounts_requiring_refresh_token,
     refresh_oauth_token,
 )
+from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.db.enums import SSOProviderType
 from onyx.db.models import OAuthAccount
 from onyx.utils.sensitive import make_mock_sensitive_value
@@ -59,7 +63,6 @@ async def test_refresh_oauth_token_success(
     mock_db_session: AsyncSession,
 ) -> None:
     """Test successful OAuth token refresh."""
-    # Mock HTTP client and response
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {
@@ -68,33 +71,24 @@ async def test_refresh_oauth_token_success(
         "expires_in": 3600,
     }
 
-    # Create async mock for the client post method
     mock_client = AsyncMock()
     mock_client.post.return_value = mock_response
 
-    # Use fixture values but ensure refresh token exists
-    mock_oauth_account.oauth_name = (
-        "google"  # Ensure it's google to match the refresh endpoint
-    )
+    mock_oauth_account.oauth_name = "google"
     mock_oauth_account.refresh_token = "old_refresh_token"
 
-    # Patch at the module level where it's actually being used
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
-        # Configure the context manager
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_instance = mock_client
         client_class_mock.return_value.__aenter__.return_value = client_instance
 
-        # Call the function under test
         result = await refresh_oauth_token(
             mock_user, mock_oauth_account, mock_db_session, mock_user_manager
         )
 
-    # Assertions
     assert result is True
     mock_client.post.assert_called_once()
     mock_user_manager.user_db.update_oauth_account.assert_called_once()
 
-    # Verify token data was updated correctly
     update_data = mock_user_manager.user_db.update_oauth_account.call_args[0][2]
     assert update_data["access_token"] == "new_token"
     assert update_data["refresh_token"] == "new_refresh_token"
@@ -110,11 +104,9 @@ async def test_refresh_oauth_token_failure(
     mock_db_session: AsyncSession,
 ) -> bool:
     """Test OAuth token refresh failure due to HTTP error."""
-    # Mock HTTP client with error response
     mock_response = MagicMock()
-    mock_response.status_code = 400  # Simulate error
+    mock_response.status_code = 400
 
-    # Create async mock for the client post method
     mock_client = AsyncMock()
     mock_client.post.return_value = mock_response
 
@@ -122,17 +114,13 @@ async def test_refresh_oauth_token_failure(
     mock_oauth_account.oauth_name = "google"
     mock_oauth_account.refresh_token = "old_refresh_token"
 
-    # Patch at the module level where it's actually being used
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
-        # Configure the context manager
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
 
-        # Call the function under test
         result = await refresh_oauth_token(
             mock_user, mock_oauth_account, mock_db_session, mock_user_manager
         )
 
-    # Assertions
     assert result is False
     mock_client.post.assert_called_once()
     mock_user_manager.user_db.update_oauth_account.assert_not_called()
@@ -147,7 +135,6 @@ async def test_refresh_oauth_token_no_refresh_token(
     mock_db_session: AsyncSession,
 ) -> None:
     """Test OAuth token refresh when no refresh token is available."""
-    # Set refresh token to None
     mock_oauth_account.refresh_token = None
     mock_oauth_account.oauth_name = "google"
 
@@ -156,7 +143,6 @@ async def test_refresh_oauth_token_no_refresh_token(
         mock_user, mock_oauth_account, mock_db_session, mock_user_manager
     )
 
-    # Assertions
     assert result is False
 
 
@@ -167,44 +153,36 @@ async def test_check_and_refresh_oauth_tokens(
     mock_db_session: AsyncSession,
 ) -> None:
     """Test checking and refreshing multiple OAuth tokens."""
-    # Create mock user with OAuth accounts
     now_timestamp = datetime.now(timezone.utc).timestamp()
 
     # Create an account that needs refreshing (expiring soon)
     expiring_account = MagicMock(spec=OAuthAccount)
     expiring_account.oauth_name = "google"
     expiring_account.refresh_token = "refresh_token_1"
-    expiring_account.expires_at = now_timestamp + 60  # Expires in 1 minute
+    expiring_account.expires_at = now_timestamp + 60
 
     # Create an account that doesn't need refreshing (expires later)
     valid_account = MagicMock(spec=OAuthAccount)
     valid_account.oauth_name = "google"
     valid_account.refresh_token = "refresh_token_2"
-    valid_account.expires_at = now_timestamp + 3600  # Expires in 1 hour
+    valid_account.expires_at = now_timestamp + 3600
 
     # Create an account without a refresh token
     no_refresh_account = MagicMock(spec=OAuthAccount)
     no_refresh_account.oauth_name = "google"
     no_refresh_account.refresh_token = None
-    no_refresh_account.expires_at = (
-        now_timestamp + 60
-    )  # Expiring soon but no refresh token
+    no_refresh_account.expires_at = now_timestamp + 60
 
-    # Set oauth_accounts on the mock user
     mock_user.oauth_accounts = [expiring_account, valid_account, no_refresh_account]
 
-    # Mock refresh_oauth_token function
     with patch(
         "onyx.auth.oauth_refresher.refresh_oauth_token", AsyncMock(return_value=True)
     ) as mock_refresh:
-        # Call the function under test
         await check_and_refresh_oauth_tokens(
             mock_user, mock_db_session, mock_user_manager
         )
 
-    # Assertions
-    assert mock_refresh.call_count == 1  # Should only refresh the expiring account
-    # Check it was called with the expiring account
+    assert mock_refresh.call_count == 1
     mock_refresh.assert_called_once_with(
         mock_user, expiring_account, mock_db_session, mock_user_manager
     )
@@ -215,15 +193,12 @@ async def _run_coalesced_refreshes(
     db_session: MagicMock,
     user_manager: MagicMock,
     on_refresh: Callable[[MagicMock, MagicMock], None],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncMock:
     """Runs check_and_refresh_oauth_tokens for both users so the second reaches
-    the per-user lock while the first is parked inside refresh_oauth_token.
+    the user lock while the first is parked inside refresh_oauth_token.
     `on_refresh(user, account)` models what a completed refresh persists."""
     import asyncio as _asyncio
 
-    monkeypatch.setattr(oauth_refresher, "_USER_REFRESH_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_USER_REFRESH_LOCKS_GUARD", None)
     refresh_started = _asyncio.Event()
     release_refresh = _asyncio.Event()
 
@@ -256,7 +231,6 @@ async def _run_coalesced_refreshes(
 @pytest.mark.asyncio
 async def test_check_and_refresh_oauth_tokens_coalesces_concurrent_refresh(
     mock_user_manager: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Two concurrent refreshes for the same user trigger only one IdP POST.
 
@@ -268,7 +242,7 @@ async def test_check_and_refresh_oauth_tokens_coalesces_concurrent_refresh(
     account = MagicMock(spec=OAuthAccount)
     account.oauth_name = "openid"
     account.refresh_token = "rt"
-    account.expires_at = now_timestamp + 60  # within renewal buffer
+    account.expires_at = now_timestamp + 60
 
     user = MagicMock()
     user.id = "concurrent-test-user"
@@ -282,7 +256,7 @@ async def test_check_and_refresh_oauth_tokens_coalesces_concurrent_refresh(
         refreshed_account.expires_at = now_timestamp + 3600
 
     mock_refresh = await _run_coalesced_refreshes(
-        (user, user), db_session, mock_user_manager, refreshed, monkeypatch
+        (user, user), db_session, mock_user_manager, refreshed
     )
     assert mock_refresh.call_count == 1
 
@@ -290,7 +264,6 @@ async def test_check_and_refresh_oauth_tokens_coalesces_concurrent_refresh(
 @pytest.mark.asyncio
 async def test_coalesced_refresh_updates_stale_oidc_expiry(
     mock_user_manager: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The coroutine that skips its refresh still leaves with a live oidc_expiry.
 
@@ -336,7 +309,7 @@ async def test_coalesced_refresh_updates_stale_oidc_expiry(
 
     first_user, second_user = _request_user(), _request_user()
     mock_refresh = await _run_coalesced_refreshes(
-        (first_user, second_user), db_session, mock_user_manager, refreshed, monkeypatch
+        (first_user, second_user), db_session, mock_user_manager, refreshed
     )
     assert mock_refresh.call_count == 1
     assert first_user.oidc_expiry == second_user.oidc_expiry
@@ -381,6 +354,47 @@ async def test_failed_oidc_expiry_reload_is_logged_not_raised(
 
 
 @pytest.mark.asyncio
+async def test_lock_wait_timeout_reloads_oidc_expiry(
+    mock_user_manager: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request that cannot get the refresh lock still re-reads oidc_expiry,
+    which the holder of the lock may have renewed."""
+    now_timestamp = datetime.now(timezone.utc).timestamp()
+    renewed = datetime.fromtimestamp(now_timestamp + 3600, tz=timezone.utc)
+    account = MagicMock(spec=OAuthAccount)
+    account.oauth_name = "openid"
+    account.refresh_token = "rt"
+    account.expires_at = now_timestamp - 30
+    user = MagicMock()
+    user.id = "lock-timeout-user"
+    user.email = "lock-timeout@example.com"
+    user.oauth_accounts = [account]
+    user.oidc_expiry = datetime.fromtimestamp(now_timestamp - 30, tz=timezone.utc)
+
+    @asynccontextmanager
+    async def _contended(*_args: Any, **_kwargs: Any) -> AsyncIterator[None]:
+        raise CacheLockAcquisitionError("held elsewhere")
+        yield
+
+    async def reread(obj: MagicMock, attribute_names: list[str] | None = None) -> None:
+        if attribute_names == ["oidc_expiry"]:
+            obj.oidc_expiry = renewed
+
+    monkeypatch.setattr(oauth_refresher, "async_cache_shared_lock", _contended)
+    db_session = MagicMock()
+    db_session.refresh = AsyncMock(side_effect=reread)
+
+    with patch(
+        "onyx.auth.oauth_refresher.refresh_oauth_token", AsyncMock()
+    ) as mock_refresh:
+        await check_and_refresh_oauth_tokens(user, db_session, mock_user_manager)
+
+    mock_refresh.assert_not_called()
+    assert user.oidc_expiry == renewed
+
+
+@pytest.mark.asyncio
 async def test_get_oauth_accounts_requiring_refresh_token(mock_user: MagicMock) -> None:
     """Test identifying OAuth accounts that need refresh tokens."""
     # Create accounts with and without refresh tokens
@@ -394,23 +408,18 @@ async def test_get_oauth_accounts_requiring_refresh_token(mock_user: MagicMock) 
 
     second_account_without_token = MagicMock(spec=OAuthAccount)
     second_account_without_token.oauth_name = "github"
-    second_account_without_token.refresh_token = (
-        ""  # Empty string should also be treated as missing
-    )
+    second_account_without_token.refresh_token = ""
 
-    # Set accounts on user
     mock_user.oauth_accounts = [
         account_with_token,
         account_without_token,
         second_account_without_token,
     ]
 
-    # Call the function under test
     accounts_needing_refresh = await get_oauth_accounts_requiring_refresh_token(
         mock_user
     )
 
-    # Assertions
     assert len(accounts_needing_refresh) == 2
     assert account_without_token in accounts_needing_refresh
     assert second_account_without_token in accounts_needing_refresh
@@ -422,14 +431,12 @@ async def test_check_oauth_account_has_refresh_token(
     mock_user: MagicMock, mock_oauth_account: MagicMock
 ) -> None:
     """Test checking if an OAuth account has a refresh token."""
-    # Test with refresh token
     mock_oauth_account.refresh_token = "refresh_token"
     has_token = await check_oauth_account_has_refresh_token(
         mock_user, mock_oauth_account
     )
     assert has_token is True
 
-    # Test with None refresh token
     mock_oauth_account.refresh_token = None
     has_token = await check_oauth_account_has_refresh_token(
         mock_user, mock_oauth_account
@@ -461,10 +468,6 @@ async def test_resolve_token_endpoint_openid_via_discovery(
 ) -> None:
     """For OIDC ("openid"), the token endpoint is read from the discovery doc."""
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    # Reset the locks so they get created in the current test's event loop;
-    # without this, a prior test's lock could be bound to a different loop.
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -481,7 +484,7 @@ async def test_resolve_token_endpoint_openid_via_discovery(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -507,8 +510,6 @@ async def test_resolve_token_endpoint_openid_cache_ttl_expiry(
     """An expired cache entry triggers a fresh discovery fetch."""
     import time as _time
 
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -538,7 +539,7 @@ async def test_resolve_token_endpoint_openid_cache_ttl_expiry(
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -574,8 +575,6 @@ async def test_resolve_token_endpoint_openid_invalid_json(
 ) -> None:
     """A non-JSON discovery body degrades to None instead of crashing."""
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -585,13 +584,12 @@ async def test_resolve_token_endpoint_openid_invalid_json(
     discovery_response = MagicMock()
     discovery_response.status_code = 200
     discovery_response.raise_for_status.return_value = None
-    # Simulate an HTML error page or any non-JSON body.
     discovery_response.json.side_effect = ValueError("not valid JSON")
 
     mock_client = AsyncMock()
     mock_client.get.return_value = discovery_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         endpoint = await _resolve_token_endpoint("openid")
 
@@ -616,8 +614,6 @@ async def test_resolve_token_endpoint_openid_concurrent_fetches_coalesce(
     import asyncio as _asyncio
 
     monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS", {})
-    monkeypatch.setattr(oauth_refresher, "_OIDC_DISCOVERY_LOCKS_GUARD", None)
     monkeypatch.setattr(
         oauth_refresher,
         "OPENID_CONFIG_URL",
@@ -644,7 +640,7 @@ async def test_resolve_token_endpoint_openid_concurrent_fetches_coalesce(
     mock_client = AsyncMock()
     mock_client.get.side_effect = slow_get
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
 
         first = _asyncio.create_task(_resolve_token_endpoint("openid"))
@@ -702,7 +698,7 @@ async def test_refresh_oauth_token_openid_provider(
     mock_client = AsyncMock()
     mock_client.post.return_value = token_response
 
-    with patch("onyx.auth.oauth_refresher.httpx.AsyncClient") as client_class_mock:
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
         client_class_mock.return_value.__aenter__.return_value = mock_client
         result = await refresh_oauth_token(
             mock_user, mock_oauth_account, mock_db_session, mock_user_manager
@@ -723,12 +719,10 @@ async def test_expire_oauth_token(
     mock_db_session: AsyncSession,
 ) -> None:
     """Tests the testing utility function for token expiration."""
-    # Set up the mock account
     mock_oauth_account.oauth_name = "google"
     mock_oauth_account.refresh_token = "test_refresh_token"
     mock_oauth_account.access_token = "test_access_token"
 
-    # Call the function under test
     result = await _test_expire_oauth_token(
         mock_user,
         mock_oauth_account,
@@ -737,18 +731,15 @@ async def test_expire_oauth_token(
         expire_in_seconds=10,
     )
 
-    # Assertions
     assert result is True
     mock_user_manager.user_db.update_oauth_account.assert_called_once()
 
-    # Verify the expiration time was set correctly
     update_data = mock_user_manager.user_db.update_oauth_account.call_args[0][2]
     assert "expires_at" in update_data
 
-    # Now should be within 10-11 seconds of the set expiration
     now = datetime.now(timezone.utc).timestamp()
-    assert update_data["expires_at"] - now >= 8.8  # Allow ~1 second for test execution
-    assert update_data["expires_at"] - now <= 11.2  # Allow ~1 second for test execution
+    assert update_data["expires_at"] - now >= 8.8
+    assert update_data["expires_at"] - now <= 11.2
 
 
 @pytest.mark.asyncio
@@ -910,3 +901,42 @@ async def test_resolve_context_null_row_config_returns_none(
 
     context = await _resolve_refresh_context(MagicMock(), "keycloak")
     assert context is None
+
+
+def test_discovery_under_contention_works_on_each_new_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config_url = "https://idp.example.com/.well-known/openid-configuration"
+
+    async def slow_get(*_args: Any, **_kwargs: Any) -> MagicMock:
+        await asyncio.sleep(0.01)  # test-flakes: allow keep the lock held
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"token_endpoint": "https://idp.example.com/t"}
+        return response
+
+    mock_client = AsyncMock()
+    mock_client.get.side_effect = slow_get
+
+    async def two_concurrent_discoveries() -> list[str | None]:
+        oauth_refresher._OIDC_TOKEN_ENDPOINT_CACHE.pop(config_url, None)
+        return list(
+            await asyncio.gather(
+                oauth_refresher._get_oidc_token_endpoint(config_url),
+                oauth_refresher._get_oidc_token_endpoint(config_url),
+            )
+        )
+
+    monkeypatch.setattr(oauth_refresher, "_OIDC_TOKEN_ENDPOINT_CACHE", {})
+    with patch("onyx.auth.oauth_refresher.SSRFGuardAsyncClient") as client_class_mock:
+        client_class_mock.return_value.__aenter__.return_value = mock_client
+        for _ in range(2):
+            assert asyncio.run(two_concurrent_discoveries()) == [
+                "https://idp.example.com/t",
+                "https://idp.example.com/t",
+            ]
+    # A used lock refers to its loop; a lock kept here would keep the loop.
+    gc.collect()
+    assert all(
+        len(locks) == 0 for locks in oauth_refresher._OIDC_DISCOVERY_LOCKS.values()
+    )

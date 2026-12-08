@@ -21,7 +21,6 @@ test.describe("Login flow", () => {
     await expect(page.getByTestId("password")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
 
-    // Capture the login page UI
     await expectScreenshot(page, { name: "login-page-initial" });
   });
 
@@ -37,7 +36,6 @@ test.describe("Login flow", () => {
 
     await expect(page).toHaveURL(/\/app/);
 
-    // Verify the session is valid
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(true);
     const body = await me.json();
@@ -57,13 +55,10 @@ test.describe("Login flow", () => {
       page.getByText("Invalid email or password", { exact: true })
     ).toBeVisible();
 
-    // Capture the error state
     await expectScreenshot(page, { name: "login-invalid-password-error" });
 
-    // Should stay on the login page
     await expect(page).toHaveURL(/\/auth\/login/);
 
-    // Should not be authenticated
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(false);
   });
@@ -107,10 +102,8 @@ test.describe("Login flow", () => {
       page.getByText("Invalid email or password", { exact: true })
     ).toBeVisible();
 
-    // Capture the error state
     await expectScreenshot(page, { name: "login-nonexistent-user-error" });
 
-    // Should stay on the login page
     await expect(page).toHaveURL(/\/auth\/login/);
   });
 });

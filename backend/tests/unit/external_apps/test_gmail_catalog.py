@@ -30,23 +30,19 @@ def _matching_actions(method: str, path: str) -> set[str]:
 @pytest.mark.parametrize(
     "method, path, expected",
     [
-        # Drafts — collection, item, and the /send action stay distinct.
         ("GET", "/gmail/v1/users/me/drafts", {GmailAction.DRAFTS_READ}),
         ("GET", "/gmail/v1/users/me/drafts/r123", {GmailAction.DRAFTS_READ}),
         ("POST", "/gmail/v1/users/me/drafts", {GmailAction.DRAFTS_CREATE}),
         ("PUT", "/gmail/v1/users/me/drafts/r123", {GmailAction.DRAFTS_UPDATE}),
         ("DELETE", "/gmail/v1/users/me/drafts/r123", {GmailAction.DRAFTS_DELETE}),
         ("POST", "/gmail/v1/users/me/drafts/send", {GmailAction.DRAFTS_SEND}),
-        # Threads — collection and item.
         ("GET", "/gmail/v1/users/me/threads", {GmailAction.THREADS_READ}),
         ("GET", "/gmail/v1/users/me/threads/t1", {GmailAction.THREADS_READ}),
-        # Attachments.
         (
             "GET",
             "/gmail/v1/users/me/messages/m1/attachments/a1",
             {GmailAction.ATTACHMENTS_READ},
         ),
-        # The pre-existing message routes still resolve unchanged.
         ("POST", "/gmail/v1/users/me/messages/send", {GmailAction.MESSAGES_SEND}),
         ("GET", "/gmail/v1/users/me/messages/m1", {GmailAction.MESSAGES_READ}),
     ],

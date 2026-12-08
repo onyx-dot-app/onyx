@@ -68,7 +68,6 @@ HUBSPOT_BASE_URL = "https://app.hubspot.com"
 
 AVAILABLE_OBJECT_TYPES = {object_type.value for object_type in HubSpotObjectType}
 
-# HubSpot Search API rejects cursors beyond this offset.
 HUBSPOT_SEARCH_LIMIT = 10_000
 _SEARCH_PAGES = HUBSPOT_SEARCH_LIMIT // HUBSPOT_PAGE_SIZE + 1
 # Ten million records, far past any portal, so a stuck cursor cannot spin.
@@ -116,7 +115,6 @@ INDEXED_PROPERTIES: dict[HubSpotObjectType, list[str]] = {
         "lastmodifieddate",
     ],
 }
-# Properties read for a record folded into another record's document.
 ASSOC_PROPERTIES: dict[str, list[str]] = {
     HubSpotObjectType.CONTACTS.value: [
         "firstname",
@@ -164,7 +162,6 @@ ASSOCIATED_TYPES: dict[HubSpotObjectType, list[HubSpotObjectType]] = {
         HubSpotObjectType.TICKETS,
     ],
 }
-# The cheapest property to request. Every record carries it.
 HS_OBJECT_ID_PROPERTY = "hs_object_id"
 _SLIM_BATCH_SIZE = 1000
 _SLIM_DOC_SYNC_LABEL = "hubspot_slim_doc_sync"
@@ -425,7 +422,6 @@ class HubSpotConnector(
     CredentialsConnector,
     Resolver,
 ):
-    # The slim listings filter on the same modified date as poll_source.
     slim_listing_honors_indexing_start = True
 
     def __init__(
@@ -437,13 +433,11 @@ class HubSpotConnector(
         self._ops: HubSpotSourceOperations | None = None
         self._portal_id: str | None = None
 
-        # Set object types to fetch, default to all available types
         if object_types is None:
             self.object_types = AVAILABLE_OBJECT_TYPES.copy()
         else:
             object_types_set = set(object_types)
 
-            # Validate provided object types
             invalid_types = object_types_set - AVAILABLE_OBJECT_TYPES
             if invalid_types:
                 raise ValueError(
@@ -737,7 +731,6 @@ class HubSpotConnector(
                 linked_ids.update(
                     self._association_ids(object_type, unlisted, to_variant)
                 )
-            # A record linked to several records in the batch is read once.
             to_read: list[str] = list(
                 dict.fromkeys(i for ids in linked_ids.values() for i in ids)
             )
@@ -977,7 +970,6 @@ class HubSpotConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         """Re-reads each failed record by id with the batch-read API. The crawl
         yields no entity failures, so entity targets are skipped."""
-        # Object type to record id to the input document id.
         targets: dict[HubSpotObjectType, dict[str, str]] = {}
         for error in errors:
             if error.failed_document is None:

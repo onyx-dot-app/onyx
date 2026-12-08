@@ -21,9 +21,10 @@ providers.
 | `onyx_connector` | Connector definitions (`/manage/admin/connector`) | numeric id |
 | `onyx_cc_pair` | Connector-credential pairs (`/manage/connector/.../credential/...`) | numeric id |
 | `onyx_document_set` | Document sets (`/manage/admin/document-set`) | numeric id |
-| `onyx_custom_tool` | Custom actions (`/admin/tool/custom`) | numeric id |
+| `onyx_integration` | Integrations: MCP servers and OpenAPI apps (`/admin/integrations`) | numeric id |
+| `onyx_custom_tool` | **Deprecated**, use `onyx_integration`. Custom actions (`/admin/tool/custom`) | numeric id |
 | `onyx_agent` | Agents / assistants (`/persona`) | numeric id |
-| `onyx_mcp_server` | MCP servers Onyx connects to (`/admin/mcp`) | numeric id |
+| `onyx_mcp_server` | **Deprecated**, use `onyx_integration`. MCP servers (`/admin/mcp`) | numeric id |
 | `onyx_user_group` | User groups: roster, managers, permission grants (**EE only**) | numeric id |
 | `data.onyx_llm_providers` | Read-only list of providers + defaults | — |
 | `data.onyx_embedding_providers` | Read-only list of embedding providers | — |
@@ -85,6 +86,7 @@ configuration and never reaches a state file. Prefer the twin.
 | `onyx_credential` | `credential_json` | `credential_json_wo` |
 | `onyx_mcp_server` | `api_token`, `admin_credentials` | `api_token_wo`, `admin_credentials_wo` |
 | `onyx_custom_tool` | `custom_headers` | `custom_headers_wo` |
+| `onyx_integration` | — | `organization_credentials_wo` |
 
 Set one or the other, never both. `onyx_credential` needs exactly one of the two, because
 the payload is mandatory.
@@ -259,13 +261,14 @@ released Onyx yet, so the provider keeps its workaround and the limitation still
 - **Only servers needing no interactive sign-in are managed.** `NONE` and `API_TOKEN` work;
   `OAUTH` and `PT_OAUTH` need a browser round-trip and are refused at plan time.
 - **Which tools a server exposes is not managed.** Onyx learns them by calling the server and
-  rejects a tool selection or Craft policy naming one it has never seen, so a server Terraform
-  just created has none to name.
+  rejects a tool selection naming one it has never seen, so a server Terraform just created
+  has none to name.
 - **An omitted `description` is cleared, not kept**, because Onyx reads a missing one as
   "leave alone" and the provider therefore always sends the field. The same rule applies to
   `groups` and `users`: removing either from the configuration clears it on the server,
-  including entries added from the admin panel. `available_in_craft` lives on another
-  endpoint, so setting it costs a second call.
+  including entries added from the admin panel.
+- **`available_in_craft` is deprecated and has no effect.** Onyx Craft was removed. The provider
+  sends nothing for it and keeps the configured value in state.
 - **A server added from the admin panel but never configured imports with empty strings.**
   `auth_type` and `transport` are unset there, so the first plan after import moves them to
   the schema defaults. It settles in one apply.
@@ -343,13 +346,14 @@ container name follows your compose project, so adjust it if yours differs):
 docker exec onyx-relational_db-1 psql -U postgres -c "CREATE DATABASE onyx_tf_acc;"
 cd backend && POSTGRES_DB=onyx_tf_acc uv run alembic upgrade head
 POSTGRES_DB=onyx_tf_acc uv run python -m scripts.seed_dev_license
-POSTGRES_DB=onyx_tf_acc AUTH_TYPE=basic \
+POSTGRES_DB=onyx_tf_acc AUTH_TYPE=basic INTEGRATION_TESTS_MODE=true \
   USER_AUTH_SECRET="$(openssl rand -hex 32)" \
   uv run uvicorn onyx.main:app --port 8081
 ```
 
 Each step earns its place. `AUTH_TYPE=basic` gives the harness a login to bootstrap its
-key with. The seed step installs the license in `ONYX_DEV_LICENSE`: without one, API key
+key with. `INTEGRATION_TESTS_MODE=true` registers the `mock_connector` test fixture that the
+pair tests use. The seed step installs the license in `ONYX_DEV_LICENSE`: without one, API key
 creation answers 402 and so do the user-group routes, which the harness reads to find the
 Admin group its key needs.
 
@@ -364,10 +368,9 @@ source /path/to/the/same/env   # the variables above
 export PYTHONPATH=/path/to/onyx/backend
 celery -A onyx.background.celery.versioned_apps.beat beat --loglevel=INFO &
 celery -A onyx.background.celery.versioned_apps.primary worker \
-  --pool=threads --concurrency=4 --loglevel=INFO --hostname=tfacc-primary@%n -Q celery &
+  --pool=threads --concurrency=4 --loglevel=INFO --hostname=tfacc-primary@%n &
 celery -A onyx.background.celery.versioned_apps.light worker \
-  --pool=threads --concurrency=8 --loglevel=INFO --hostname=tfacc-light@%n \
-  -Q vespa_metadata_sync,connector_deletion,doc_permissions_upsert,checkpoint_cleanup,index_attempt_cleanup &
+  --pool=threads --concurrency=8 --loglevel=INFO --hostname=tfacc-light@%n &
 ```
 
 The primary worker picks up the deletion checks the API server dispatches; the light
@@ -379,10 +382,10 @@ beat-scheduled `check-for-vespa-sync` (every 20 seconds) clears that state. The 
 alone never run it, so without beat every group rename, membership change and destroy
 waits until it times out.
 
-The pair tests use the `mock_connector` source on purpose. Creating a pair runs the
-connector's real `validate_connector_settings`, which reaches the source system; Onyx
-short-circuits that check for `mock_connector` and `ingestion_api`, so the tests cover the
-whole lifecycle without any live source or credentials.
+The pair tests use the `mock_connector` source on purpose. Outside test mode, creating a
+pair runs the connector's real `validate_connector_settings`, which reaches the source
+system. Test mode skips that check, so the tests cover the whole lifecycle without any live
+source or credentials.
 
 ### Docs
 

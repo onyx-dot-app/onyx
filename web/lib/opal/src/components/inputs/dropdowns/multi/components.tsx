@@ -18,10 +18,7 @@ import {
   toDropdownItems,
 } from "@opal/components/inputs/dropdowns/utils";
 import type { MultiSelectFieldProps } from "../types";
-
-// ---------------------------------------------------------------------------
-// MultiSelectField
-// ---------------------------------------------------------------------------
+import { useInputDisabled } from "@opal/components/inputs/disabled";
 
 /**
  * MultiSelectField — the multi-arity implementation behind the family's two
@@ -36,14 +33,18 @@ import type { MultiSelectFieldProps } from "../types";
  *
  * The `TagField` renders its own input, out of `Dropdown.Trigger`'s reach,
  * so this engine wires the trigger through the dropdown's context.
+ *
+ * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
+ * `disabledTooltip` apply to it too. `TagField` shows `tooltip`.
  */
 function MultiSelectField(props: MultiSelectFieldProps) {
   const autoId = useId();
   const fieldId = `multi-select-${autoId}`;
+  const disabled = useInputDisabled(props.disabled);
   return (
     // Tab walks the rows from either trigger: the field keeps focus.
-    <Dropdown id={fieldId} disabled={props.disabled ?? false} tabKey="walk">
-      <MultiSelectFieldInner {...props} />
+    <Dropdown id={fieldId} disabled={disabled} tabKey="walk">
+      <MultiSelectFieldInner {...props} disabled={disabled} />
     </Dropdown>
   );
 }
@@ -57,6 +58,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     placeholder,
     variant = "primary",
     disabled = false,
+    tooltip,
     icon,
     onClear,
     minRows,
@@ -85,8 +87,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     getTriggerProps,
   } = useDropdownContext();
 
-  // A button trigger has no input: its combobox element takes the focus
-  // and the keyboard.
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -180,7 +180,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
           onSelectOption(real);
         }
       } else if (selectedValues.has(option.value)) {
-        // A free-form tag's own row: toggle it off.
         onRemoveTag(option.value);
       }
       // Stay open for further picks; reset the filter.
@@ -197,7 +196,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     ]
   );
 
-  // The create row: commit the raw text as a free-form tag.
   const handleCreate = useCallback(
     (text: string) => {
       const trimmed = text.trim();
@@ -230,6 +228,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
       placeholder={placeholder}
       variant={hasInvalidTag ? "error" : variant}
       disabled={disabled}
+      tooltip={tooltip}
       icon={icon}
       onClear={onClear}
       minRows={minRows}

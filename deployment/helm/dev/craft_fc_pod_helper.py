@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 if TYPE_CHECKING:
     from onyx.microvm.agent_client import HostAgentClientFactory
     from onyx.microvm.models import PlacedVm
-    from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+    from onyx.server.features.sandbox.firecracker.harness_sandbox import (
         FirecrackerHarnessSandbox,
     )
 
@@ -61,8 +61,8 @@ class Target:
     def __init__(self, email: str, tenant_id: str | None) -> None:
         from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
         from onyx.db.engine.sql_engine import get_session_with_tenant
+        from onyx.db.sandbox import get_sandbox_by_user_id
         from onyx.db.users import get_user_by_email
-        from onyx.server.features.build.db.sandbox import get_sandbox_by_user_id
 
         self.email = email
         self.tenant_id = _tenant_for(email, tenant_id)
@@ -85,12 +85,12 @@ class Target:
         self._factory: "HostAgentClientFactory | None" = None
 
     def harness(self) -> "FirecrackerHarnessSandbox":
-        from onyx.server.features.build.sandbox.harness_factory import (
+        from onyx.server.features.sandbox.harness_factory import (
             get_harness_sandbox,
         )
 
         sandbox = get_harness_sandbox()
-        from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+        from onyx.server.features.sandbox.firecracker.harness_sandbox import (
             FirecrackerHarnessSandbox,
         )
 
@@ -108,7 +108,7 @@ class Target:
         return self._factory
 
     def wake(self) -> None:
-        from onyx.server.features.build.sandbox.models import HarnessSandboxRef
+        from onyx.server.features.sandbox.models import HarnessSandboxRef
 
         self.harness().ensure_running(
             HarnessSandboxRef(
@@ -123,7 +123,7 @@ class Target:
         """Placement record joined with the agent's view of the VM."""
         from onyx.microvm.placement import find_vm
         from onyx.microvm.registry import get_registered_node, get_sandbox_placement
-        from onyx.server.features.build.sandbox.firecracker.harness_state import (
+        from onyx.server.features.sandbox.firecracker.harness_state import (
             has_marks,
         )
 

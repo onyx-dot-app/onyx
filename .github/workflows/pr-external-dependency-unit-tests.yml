@@ -1,20 +1,14 @@
 name: External Dependency Unit Tests
 concurrency:
-  group: External-Dependency-Unit-Tests-${{ github.workflow }}-${{ github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
+  group: External-Dependency-Unit-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
 on:
   pull_request:
-    paths:
-      - "backend/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".github/workflows/pr-external-dependency-unit-tests.yml"
-      - ".github/actions/setup-python-and-install-dependencies/**"
-      - ".github/actions/login-ecr-pullthrough-cache/**"
-      - "deployment/docker_compose/docker-compose.yml"
-      - "deployment/docker_compose/docker-compose.dev.yml"
-      - "deployment/helm/**"
+    # No `paths:` filter: a stacked tip must see every change in its stack, so
+    # the `relevant` filter in discover-test-dirs decides. A draft skips the
+    # slow suites, so they run again when the draft state changes.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     tags:
       - "v*.*.*"
@@ -25,7 +19,8 @@ permissions:
 env:
   SANDBOX_BACKEND: "docker"
 
-  # AWS credentials for S3-specific test
+  # AWS credentials for S3-specific test. Other test secrets come from AWS
+  # Secrets Manager through the `secrets` marker (tests/utils/pytest_secrets.py).
   S3_AWS_ACCESS_KEY_ID_FOR_TEST: ${{ secrets.S3_AWS_ACCESS_KEY_ID }}
   S3_AWS_SECRET_ACCESS_KEY_FOR_TEST: ${{ secrets.S3_AWS_SECRET_ACCESS_KEY }}
 
@@ -38,26 +33,17 @@ env:
   # Confluence
   CONFLUENCE_TEST_SPACE_URL: ${{ vars.CONFLUENCE_TEST_SPACE_URL }}
   CONFLUENCE_TEST_SPACE: ${{ vars.CONFLUENCE_TEST_SPACE }}
-  CONFLUENCE_TEST_PAGE_ID: ${{ secrets.CONFLUENCE_TEST_PAGE_ID }}
   CONFLUENCE_USER_NAME: ${{ vars.CONFLUENCE_USER_NAME }}
-  CONFLUENCE_ACCESS_TOKEN: ${{ secrets.CONFLUENCE_ACCESS_TOKEN }}
-  CONFLUENCE_ACCESS_TOKEN_SCOPED: ${{ secrets.CONFLUENCE_ACCESS_TOKEN_SCOPED }}
-
-  # Jira
-  JIRA_USER_EMAIL: ${{ secrets.JIRA_USER_EMAIL }}
-  JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
-
-  # LLMs
-  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-  VERTEX_CREDENTIALS: ${{ secrets.VERTEX_CREDENTIALS }}
-  VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
-
-  # Code Interpreter
-  # TODO: debug why this is failing and enable
-  CODE_INTERPRETER_BASE_URL: http://localhost:8000
 
 jobs:
+  cancel-superseded:
+    # Keeps only the newest run for a same-repo PR (see the called workflow).
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
+
   discover-test-dirs:
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
     runs-on: ubuntu-slim
@@ -67,26 +53,48 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      # A draft PR, or a PR with an open, ready child PR, skips the tests (see
+      # .github/actions/stack-position).
+      skip_reason: ${{ steps.stack.outputs.skip_reason }}
+      relevant: ${{ steps.filter.outputs.relevant || 'true' }}
       test-dirs: ${{ steps.set-matrix.outputs.test-dirs }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Find the PR's place in a stack
+        id: stack
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/stack-position
 
       - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706
         id: filter
         if: github.event_name == 'pull_request'
         with:
-          list-files: json
+          # A stacked PR diffs against the base of its whole stack: without a
+          # token, paths-filter runs git diff from `base`. See stack-position.
+          token: ${{ steps.stack.outputs.stack_base == '' && github.token || '' }}
+          base: ${{ steps.stack.outputs.stack_base }}
           filters: |
-            changed:
-              - '**'
+            relevant:
+              - 'backend/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/pr-external-dependency-unit-tests.yml'
+              - '.github/actions/setup-python-and-install-dependencies/**'
+              - '.github/actions/stack-position/**'
+              - '.github/actions/login-ecr-pullthrough-cache/**'
+              - 'deployment/docker_compose/docker-compose.yml'
+              - 'deployment/docker_compose/docker-compose.dev.yml'
+              - 'deployment/helm/**'
 
       - name: Discover test directories
         id: set-matrix
         env:
-          CHANGED_FILES: ${{ steps.filter.outputs.changed_files || '[]' }}
+          BASE_SHA: ${{ steps.stack.outputs.stack_base || github.event.pull_request.base.sha }}
         run: |
           root=backend/tests/external_dependency_unit
           all=$(find "$root" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
@@ -97,9 +105,12 @@ jobs:
           # runs every directory.
           selected=""
           scope_all=false
-          [ "$(jq length <<<"$CHANGED_FILES")" -gt 0 ] || scope_all=true
-          while IFS= read -r f; do
-            [ -n "$f" ] || continue
+          changed=$(mktemp)
+          if [[ -n "$BASE_SHA" ]]; then
+            git diff --name-only --no-renames -z "$BASE_SHA" "$GITHUB_SHA" > "$changed"
+          fi
+          [[ -s "$changed" ]] || scope_all=true
+          while IFS= read -r -d '' f; do
             if [[ "$f" == deployment/helm/* ]]; then
               selected+="craft_helm"$'\n'
             elif [[ "$f" =~ ^$root/([^/]+)/(.+)\.py$ ]]; then
@@ -120,8 +131,10 @@ jobs:
               done
             else
               scope_all=true
+              break
             fi
-          done < <(jq -r '.[]' <<<"$CHANGED_FILES")
+          done < "$changed"
+          rm -f "$changed"
           if [ "$scope_all" = true ]; then
             selected="$all"
           else
@@ -129,12 +142,53 @@ jobs:
             # A PR that only deletes test directories still needs a matrix.
             [ -n "$selected" ] || selected="$all"
           fi
-          dirs=$(echo "$selected" | jq -R -s -c 'split("\n") | map(select(length > 0))')
-          echo "Test directories: $dirs"
+          # These directories need their own job setup, so each runs alone:
+          # auth starts the mock OIDC server, craft_helm needs Helm, utils
+          # needs Chromium, and smb (connectors/smb) needs Samba. The other directories run as one pool, which
+          # pytest-split cuts into jobs of equal duration with
+          # backend/tests/external_dependency_unit/.test_durations.
+          solo_dirs="auth craft_helm utils"
+          declare -A splits=([craft_helm]=3)
+          pool_jobs=22
+
+          jobs=""
+          pool_paths=""
+          pool_dirs=0
+          # Args: job name, setup directory, pytest paths, job count.
+          add_jobs() {
+            for group in $(seq 1 "$4"); do
+              name="$1"
+              [ "$4" -eq 1 ] || name="$1-$group"
+              jobs="$jobs{\"name\":\"$name\",\"dir\":\"$2\",\"paths\":\"$3\",\"splits\":$4,\"group\":$group},"
+            done
+          }
+          for dir in $selected; do
+            if [[ " $solo_dirs " == *" $dir "* ]]; then
+              add_jobs "$dir" "$dir" "$root/$dir" "${splits[$dir]:-1}"
+            else
+              pool_paths="$pool_paths $root/$dir"
+              pool_dirs=$((pool_dirs + 1))
+            fi
+            # The Windows file share tests need the Samba domain controller,
+            # so they run alone and the pool skips them.
+            if [ "$dir" = connectors ]; then
+              add_jobs smb smb "$root/connectors/smb" 1
+              pool_paths="$pool_paths --ignore=$root/connectors/smb"
+            fi
+          done
+          if [ "$pool_dirs" -gt 0 ]; then
+            # A PR that runs only a few directories does not need the whole pool.
+            [ "$pool_dirs" -ge "$pool_jobs" ] || pool_jobs=$pool_dirs
+            add_jobs pool "" "${pool_paths# }" "$pool_jobs"
+          fi
+          dirs="[${jobs%,}]"
+          echo "Test jobs: $(jq -c 'map(.name)' <<<"$dirs")"
           echo "test-dirs=$dirs" >> "$GITHUB_OUTPUT"
 
   external-dependency-unit-tests:
+    name: external-dependency-unit-tests (${{ matrix.test-dir.name }})
     needs: discover-test-dirs
+    if: needs.discover-test-dirs.outputs.skip_reason == '' && needs.discover-test-dirs.outputs.relevant == 'true'
     # Use larger runner with more resources for OpenSearch
     runs-on:
       - runs-on
@@ -142,6 +196,11 @@ jobs:
       - ${{ format('run-id={0}-external-dependency-unit-tests-job-{1}', github.run_id, strategy['job-index']) }}
       - extras=s3-cache
     timeout-minutes: 15
+    # id-token scoped to this job only -- it exchanges OIDC for AWS credentials
+    # to fetch test secrets from AWS Secrets Manager.
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -169,17 +228,17 @@ jobs:
             backend/requirements/ee.txt
 
       - name: Install Chromium for browser request tests
-        if: matrix.test-dir == 'utils'
+        if: matrix.test-dir.dir == 'utils'
         run: python -m playwright install --with-deps chromium
 
       - name: Setup Helm
-        if: matrix.test-dir == 'craft_helm'
+        if: matrix.test-dir.dir == 'craft_helm'
         uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # ratchet:azure/setup-helm@v5.0.1
         with:
           version: v3.19.0
 
       - name: Build Helm chart dependencies
-        if: matrix.test-dir == 'craft_helm'
+        if: matrix.test-dir.dir == 'craft_helm'
         run: |
           # Register every repo the lockfile pins, then vendor the deps the
           # pod-spec tests need to render the chart (charts/*.tgz is gitignored).
@@ -190,6 +249,12 @@ jobs:
               helm repo add "dep-$((i+=1))" "$repo"
             done
           helm dependency build deployment/helm/charts/onyx
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # ratchet:aws-actions/configure-aws-credentials@v6.2.3
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: us-east-2
 
       - name: Log in to ECR pull-through cache
         uses: ./.github/actions/login-ecr-pullthrough-cache
@@ -214,18 +279,23 @@ jobs:
             minio \
             relational_db \
             cache \
-            opensearch \
-            code-interpreter
+            opensearch
 
       - name: Run migrations
         working-directory: backend
+        env:
+          # With no AUTH_TYPE, a migration installs a trigger that fires on
+          # the first user insert and then drops itself. An insert of two
+          # users fails on it, so a job passed only when a test with a
+          # one-user insert ran first.
+          AUTH_TYPE: basic
         run: |
           alembic upgrade head
 
       # A real OIDC server for the live multi-provider login test. Auth leg only.
       # Fail if it never becomes ready, otherwise the live tests would silently skip.
       - name: Start mock OIDC server
-        if: matrix.test-dir == 'auth'
+        if: matrix.test-dir.dir == 'auth'
         run: |
           docker run -d --name mock-oidc -p 8086:8080 \
             ghcr.io/navikt/mock-oauth2-server:2.1.10
@@ -237,18 +307,64 @@ jobs:
           curl -sf "$ready" >/dev/null \
             || { echo "mock OIDC server never became ready"; exit 1; }
 
-      - name: Run Tests for ${{ matrix.test-dir }}
+      # A file server and an Active Directory domain for the Windows file
+      # share connector tests. Fail if it never becomes ready, otherwise the
+      # tests would fail for a reason that is not theirs.
+      - name: Start Samba domain controller
+        if: matrix.test-dir.dir == 'smb'
+        working-directory: backend/tests/external_dependency_unit/connectors/smb
+        run: |
+          echo "127.0.0.1 dc1.onyx.test" | sudo tee -a /etc/hosts
+          mkdir -p .certs
+          docker compose up -d --build --wait --wait-timeout 300
+          # The Kerberos libraries compile against these headers. Only this
+          # test directory needs them. They go into the environment that
+          # runs the tests, not into the runner's own Python.
+          sudo apt-get update && sudo apt-get install -y libkrb5-dev
+          uv pip install --python "${RUNNER_TEMP}/venv/bin/python" \
+            --no-config --no-deps --require-hashes \
+            -r "${GITHUB_WORKSPACE}/backend/requirements/kerberos.txt"
+
+      - name: Run Tests for ${{ matrix.test-dir.name }}
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
         env:
-          TEST_DIR: ${{ matrix.test-dir }}
+          TEST_PATHS: ${{ matrix.test-dir.paths }}
+          SPLITS: ${{ matrix.test-dir.splits }}
+          GROUP: ${{ matrix.test-dir.group }}
         run: |
+          # `--durations-path=` with the equals sign: a separate path argument
+          # would move the pytest rootdir, and the test ids with it.
+          STATUS=0
+          # shellcheck disable=SC2086
           py.test \
             --durations=8 \
             -o junit_family=xunit2 \
             -xv \
             --ff \
             -m "not nightly" \
-            backend/tests/external_dependency_unit/${TEST_DIR}
+            --splits "$SPLITS" --group "$GROUP" \
+            --durations-path=backend/tests/external_dependency_unit/.test_durations \
+            --store-durations --clean-durations \
+            $TEST_PATHS || STATUS=$?
+          # pytest-split can leave the last groups empty, and pytest exits 5
+          # when it collects no tests. Group 1 always has tests.
+          if [ "$STATUS" -eq 5 ] && [ "$GROUP" != "1" ]; then
+            echo "No tests in this group."
+            STATUS=0
+          fi
+          exit "$STATUS"
+
+      # Merge these files to refresh the committed .test_durations. A failed
+      # job still uploads the tests it ran.
+      - name: Upload test durations
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-durations-${{ matrix.test-dir.name }}
+          path: backend/tests/external_dependency_unit/.test_durations
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Collect Docker logs on failure
         if: failure()
@@ -267,12 +383,26 @@ jobs:
           done
 
           cd ../..
+
+          # The Samba harness is a separate Compose project. Include stopped
+          # containers, because a failed start can leave it exited.
+          if [ -f backend/tests/external_dependency_unit/connectors/smb/docker-compose.yml ]; then
+            smb_containers=$(docker compose \
+              -f backend/tests/external_dependency_unit/connectors/smb/docker-compose.yml \
+              ps -aq)
+            for container in $smb_containers; do
+              container_name=$(docker inspect --format='{{.Name}}' "$container" | sed 's/^\///')
+              echo "Collecting logs from $container_name..."
+              docker logs "$container" > "docker-logs/${container_name}.log" 2>&1
+            done
+          fi
+
           echo "Docker logs collected in docker-logs directory"
 
       - name: Upload Docker logs
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: docker-logs-${{ matrix.test-dir }}
+          name: docker-logs-${{ matrix.test-dir.name }}
           path: docker-logs/
           retention-days: 7

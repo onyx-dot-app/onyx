@@ -199,9 +199,6 @@ def test_replace_sends_no_metadata_and_targets_file(
     assert captured["content_type"] == "application/octet-stream"
 
 
-# --- Google Docs API commands ---
-
-
 def test_docs_base_targets_docs_host() -> None:
     """Docs commands must hit docs.googleapis.com, not the Drive host."""
     assert gdrive._DOCS_BASE == "https://docs.googleapis.com/v1/"
@@ -287,7 +284,6 @@ def test_append_text_computes_end_index_from_get_doc(monkeypatch: Any) -> None:
         if path.endswith(":batchUpdate"):
             captured.update(path=path, method=method, body=body)
             return {"documentId": "D1"}
-        # get-doc response: last structural element endIndex is 42
         return {
             "body": {
                 "content": [
@@ -303,7 +299,6 @@ def test_append_text_computes_end_index_from_get_doc(monkeypatch: Any) -> None:
     args = gdrive._build_parser().parse_args(["append-text", "D1", "--text", "more"])
     result = gdrive._dispatch(args)
 
-    # end index 42 -> insert at 41 to stay in range
     assert result["index"] == 41
     assert captured["body"] == {
         "requests": [{"insertText": {"location": {"index": 41}, "text": "more"}}]
@@ -402,9 +397,6 @@ def test_create_doc_posts_title(monkeypatch: Any) -> None:
     assert result["document"]["documentId"] == "NEW"
 
 
-# --- id arguments and get-doc flags ---
-
-
 @pytest.mark.parametrize(
     "value,expected",
     [
@@ -416,7 +408,6 @@ def test_create_doc_posts_title(monkeypatch: Any) -> None:
             "https://drive.google.com/drive/folders/0ATestFolderId9Uk9PVA",
             "0ATestFolderId9Uk9PVA",
         ),
-        # Query-param share form and the multi-account path form.
         ("https://drive.google.com/open?id=1TestDocId_-abc123", "1TestDocId_-abc123"),
         (
             "https://drive.google.com/uc?export=download&id=1TestDocId_-abc123",

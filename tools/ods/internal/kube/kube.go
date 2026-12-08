@@ -19,7 +19,6 @@ type Cluster struct {
 // EnsureContext makes sure the cluster exists in kubeconfig, calling
 // aws eks update-kubeconfig only if the context is missing.
 func (c *Cluster) EnsureContext() error {
-	// Check if context already exists in kubeconfig
 	cmd := exec.Command("kubectl", "config", "get-contexts", c.Name, "--no-headers")
 	if err := cmd.Run(); err == nil {
 		log.Debugf("Context %s already exists, skipping aws eks update-kubeconfig", c.Name)

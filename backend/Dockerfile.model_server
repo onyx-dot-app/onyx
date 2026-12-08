@@ -7,8 +7,8 @@ ARG BASE_IMAGE_REGISTRY=docker.io
 # extra registry access. CI overrides both with the matching Docker Hardened Images from
 # dhi.io, which need a Docker account with DHI catalog access.
 # Refresh a digest with: docker buildx imagetools inspect <image reference>
-ARG PYTHON_BUILDER_IMAGE=${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
-ARG PYTHON_RUNTIME_IMAGE=${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+ARG PYTHON_BUILDER_IMAGE=${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+ARG PYTHON_RUNTIME_IMAGE=${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Build stage. Needs a root user plus a shell and build tooling to install the wheels,
 # which both the default slim image and the DHI "-dev" variant provide.
@@ -105,26 +105,20 @@ COPY --from=builder --chown=1001:1001 /var/log/onyx /var/log/onyx
 # in at startup without overwriting files, so a volume keeps its models (e.g. nomic).
 COPY --chown=1001:1001 --from=embedding-models /app/.cache/huggingface /app/.cache/temp_huggingface
 
-# Utils used by model server
 COPY --chown=1001:1001 ./onyx/utils/logger.py /app/onyx/utils/logger.py
 COPY --chown=1001:1001 ./onyx/utils/platform_utils.py /app/onyx/utils/platform_utils.py
 COPY --chown=1001:1001 ./onyx/utils/middleware.py /app/onyx/utils/middleware.py
 COPY --chown=1001:1001 ./onyx/utils/tenant.py /app/onyx/utils/tenant.py
 
-# Sentry configuration (used when SENTRY_DSN is set)
 COPY --chown=1001:1001 ./onyx/configs/__init__.py /app/onyx/configs/__init__.py
 COPY --chown=1001:1001 ./onyx/configs/sentry.py /app/onyx/configs/sentry.py
 
-# Place to fetch version information
 COPY --chown=1001:1001 ./onyx/__init__.py /app/onyx/__init__.py
 
-# Shared between Onyx Backend and Model Server
 COPY --chown=1001:1001 ./shared_configs /app/shared_configs
 
-# Model Server main code
 COPY --chown=1001:1001 ./model_server /app/model_server
 
-# Default ONYX_VERSION, typically overriden during builds by GitHub Actions.
 ARG ONYX_VERSION=0.0.0-dev
 ENV ONYX_VERSION=${ONYX_VERSION}
 

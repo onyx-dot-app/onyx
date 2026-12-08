@@ -45,7 +45,6 @@ from onyx.db.models import (
     SearchSettings,
 )
 from onyx.redis.redis_docprocessing import RedisDocprocessing
-from onyx.redis.redis_pool import get_redis_client
 from onyx.server.documents.models import ConnectorCredentialPairIdentifier
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -70,7 +69,6 @@ def get_last_attempt_for_cc_pair(
     )
     if ignore_targeted_reindex:
         query = query.filter(IndexAttempt.targeted_reindex_job_id.is_(None))
-    # A backfill does not move the pair's refresh schedule.
     query = query.filter(IndexAttempt.is_backfill.is_(False))
     return query.order_by(IndexAttempt.time_created.desc()).first()
 
@@ -489,7 +487,7 @@ def mark_attempt_succeeded(
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
         # skips attempts that are already in a terminal state before reading Redis.
         try:
-            RedisDocprocessing(index_attempt_id, get_redis_client()).cleanup()
+            RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
             logger.debug(
                 "Failed to clean up docprocessing counters for attempt %s",
@@ -521,7 +519,7 @@ def mark_attempt_partially_succeeded(
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
         # skips attempts that are already in a terminal state before reading Redis.
         try:
-            RedisDocprocessing(index_attempt_id, get_redis_client()).cleanup()
+            RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
             logger.debug(
                 "Failed to clean up docprocessing counters for attempt %s",
@@ -563,7 +561,7 @@ def mark_attempt_canceled(
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
         # skips attempts that are already in a terminal state before reading Redis.
         try:
-            RedisDocprocessing(index_attempt_id, get_redis_client()).cleanup()
+            RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
             logger.debug(
                 "Failed to clean up docprocessing counters for attempt %s",
@@ -607,7 +605,7 @@ def mark_attempt_failed(
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
         # skips attempts that are already in a terminal state before reading Redis.
         try:
-            RedisDocprocessing(index_attempt_id, get_redis_client()).cleanup()
+            RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
             logger.debug(
                 "Failed to clean up docprocessing counters for attempt %s",
@@ -651,7 +649,7 @@ def mark_attempt_interrupted(
         # Stale counter keys left by a failed cleanup() are harmless: the monitor
         # skips attempts that are already in a terminal state before reading Redis.
         try:
-            RedisDocprocessing(index_attempt_id, get_redis_client()).cleanup()
+            RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
             logger.debug(
                 "Failed to clean up docprocessing counters for attempt %s",
@@ -968,7 +966,6 @@ def count_index_attempts_for_cc_pair(
         stmt = stmt.join(SearchSettings).where(
             SearchSettings.status == IndexModelStatus.PRESENT
         )
-    # Count total items for pagination
     count_stmt = stmt.with_only_columns(func.count()).order_by(None)
     total_count = db_session.execute(count_stmt).scalar_one()
     return total_count
@@ -993,7 +990,6 @@ def get_error_counts_for_index_attempts(
 
 
 class OpenErrorCounts(NamedTuple):
-    # Whole entities (a drive, a channel) included.
     total: int = 0
     # Only these can be re-fetched by a targeted reindex.
     docs: int = 0
@@ -1056,7 +1052,6 @@ def get_paginated_index_attempts_for_cc_pair_id(
 
     stmt = stmt.order_by(IndexAttempt.time_started.desc())
 
-    # Apply pagination
     stmt = stmt.offset(page * page_size).limit(page_size)
 
     return list(db_session.execute(stmt).scalars().unique().all())
@@ -1304,6 +1299,9 @@ def _index_attempt_error(
         failure_message=cap_failure_message(failure.failure_message),
         is_resolved=False,
         error_type=type(exc).__name__ if exc else None,
+        reader_hints=(
+            failure.failed_document.reader_hints if failure.failed_document else None
+        ),
     )
 
 
@@ -1315,7 +1313,6 @@ def _lock_document_errors(
     same document at once, and unserialized both close-older updates can run
     before either insert, leaving both new errors open."""
     key = f"{_DOCUMENT_ERROR_LOCK_NAMESPACE}:{get_current_tenant_id()}:{cc_pair_id}:{document_id}"
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     lock_id = struct.unpack("q", hashlib.sha256(key.encode()).digest()[:8])[0]
     db_session.execute(select(func.pg_advisory_xact_lock(lock_id)))
 
@@ -1745,3 +1742,187 @@ def cc_pair_has_successful_index_attempt(db_session: Session, cc_pair_id: int) -
             )
         )
     )
+
+
+def increment_heartbeat_counter__no_commit(
+    db_session: Session, index_attempt_id: int
+) -> None:
+    db_session.execute(
+        update(IndexAttempt)
+        .where(IndexAttempt.id == index_attempt_id)
+        .values(heartbeat_counter=IndexAttempt.heartbeat_counter + 1)
+    )
+
+
+def get_unfinished_index_attempts_for_cc_pair(
+    db_session: Session, cc_pair_id: int
+) -> Sequence[IndexAttempt]:
+    """The pair's attempts that are NOT_STARTED or IN_PROGRESS."""
+    return (
+        db_session.execute(
+            select(IndexAttempt).where(
+                IndexAttempt.connector_credential_pair_id == cc_pair_id,
+                IndexAttempt.status.in_(
+                    [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
+                ),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def get_in_progress_index_attempts_with_task(
+    db_session: Session,
+) -> Sequence[IndexAttempt]:
+    """IN_PROGRESS full-run attempts that have a Celery task id."""
+    return (
+        db_session.execute(
+            select(IndexAttempt).where(
+                IndexAttempt.status.in_([IndexingStatus.IN_PROGRESS]),
+                IndexAttempt.celery_task_id.isnot(None),
+                # Synthetic attempts spawned by the targeted-reindex flow
+                # have their own lifecycle owner and do not increment
+                # the docprocessing heartbeat counter.
+                IndexAttempt.targeted_reindex_job_id.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def get_active_index_attempts(db_session: Session) -> Sequence[IndexAttempt]:
+    """Full-run attempts that are NOT_STARTED or IN_PROGRESS."""
+    return (
+        db_session.execute(
+            select(IndexAttempt).where(
+                IndexAttempt.status.in_(
+                    [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
+                ),
+                IndexAttempt.targeted_reindex_job_id.is_(None),
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def has_active_index_attempt(
+    db_session: Session, cc_pair_id: int, search_settings_id: int
+) -> bool:
+    """True when the pair has a NOT_STARTED or IN_PROGRESS attempt for these
+    search settings."""
+    return bool(
+        db_session.execute(
+            select(
+                exists().where(
+                    IndexAttempt.connector_credential_pair_id == cc_pair_id,
+                    IndexAttempt.search_settings_id == search_settings_id,
+                    IndexAttempt.status.in_(
+                        [
+                            IndexingStatus.NOT_STARTED,
+                            IndexingStatus.IN_PROGRESS,
+                        ]
+                    ),
+                )
+            )
+        ).scalar()
+    )
+
+
+def get_oldest_index_attempt_time_created(db_session: Session) -> datetime | None:
+    return db_session.query(func.min(IndexAttempt.time_created)).scalar()
+
+
+def get_index_attempts_with_checkpoint_created_before(
+    db_session: Session, cutoff_date: datetime
+) -> list[IndexAttempt]:
+    """Attempts that hold a checkpoint and were created before `cutoff_date`."""
+    return (
+        db_session.query(IndexAttempt)
+        .filter(
+            and_(
+                IndexAttempt.checkpoint_pointer.isnot(None),
+                IndexAttempt.time_created < cutoff_date,
+            )
+        )
+        .all()
+    )
+
+
+def get_index_attempt_ids_past_retention(
+    db_session: Session, cutoff_date: datetime, num_recent_to_keep: int
+) -> list[int]:
+    """Ids of attempts created before `cutoff_date`, except the latest
+    `num_recent_to_keep` of each connector/search settings pair."""
+    ranked_attempts = (
+        db_session.query(
+            IndexAttempt.id.label("attempt_id"),
+            IndexAttempt.time_created.label("time_created"),
+            func.row_number()
+            .over(
+                partition_by=(
+                    IndexAttempt.connector_credential_pair_id,
+                    IndexAttempt.search_settings_id,
+                ),
+                order_by=IndexAttempt.time_created.desc(),
+            )
+            .label("attempt_rank"),
+        )
+    ).subquery()
+
+    rows = (
+        db_session.query(IndexAttempt.id)
+        .join(
+            ranked_attempts,
+            IndexAttempt.id == ranked_attempts.c.attempt_id,
+        )
+        .filter(
+            ranked_attempts.c.time_created < cutoff_date,
+            ranked_attempts.c.attempt_rank > num_recent_to_keep,
+        )
+        .all()
+    )
+    return [row[0] for row in rows]
+
+
+def delete_index_attempts_by_ids__no_commit(
+    db_session: Session, index_attempt_ids: list[int]
+) -> None:
+    """Deletes the attempts and their error rows."""
+    db_session.query(IndexAttemptError).filter(
+        IndexAttemptError.index_attempt_id.in_(index_attempt_ids)
+    ).delete(synchronize_session=False)
+
+    db_session.query(IndexAttempt).filter(
+        IndexAttempt.id.in_(index_attempt_ids)
+    ).delete(synchronize_session=False)
+
+
+def add_index_attempt__no_commit(db_session: Session, row: IndexAttempt) -> None:
+    db_session.add(row)
+
+
+def get_document_ids_failed_by_indexing(
+    db_session: Session,
+    cc_pair_id: int,
+    document_ids: Collection[str],
+) -> set[str]:
+    """Of `document_ids`, those that a normal indexing run of the cc-pair
+    failed on at some time, resolved or not. A targeted reindex attempt does
+    not count: it can be asked to fetch any document id, so its errors say
+    nothing about the connector's scope."""
+    if not document_ids:
+        return set()
+    stmt = (
+        select(IndexAttemptError.document_id)
+        .join(IndexAttempt, IndexAttempt.id == IndexAttemptError.index_attempt_id)
+        .where(
+            IndexAttemptError.connector_credential_pair_id == cc_pair_id,
+            IndexAttemptError.document_id.in_(list(document_ids)),
+            IndexAttempt.targeted_reindex_job_id.is_(None),
+        )
+        .distinct()
+    )
+    return {doc_id for doc_id in db_session.execute(stmt).scalars() if doc_id}

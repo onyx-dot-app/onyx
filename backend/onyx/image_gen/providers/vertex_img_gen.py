@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from datetime import datetime
+import time
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -31,7 +31,6 @@ VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
 
 class VertexCredentials(BaseModel):
-    # None when authenticating via Workload Identity (ambient GKE credentials).
     vertex_credentials: str | None
     vertex_location: str
     project_id: str
@@ -76,7 +75,6 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # Gemini image editing supports up to 14 input images.
         return 14
 
     def generate_image(
@@ -218,7 +216,7 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
             raise RuntimeError("No image data returned from Vertex AI.")
 
         return ImageResponse(
-            created=int(datetime.now().timestamp()),
+            created=int(time.time()),
             data=generated_data,
         )
 

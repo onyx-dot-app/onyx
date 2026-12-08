@@ -6,7 +6,6 @@ from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeInclude
 
 
 class LoopioConnectorConfig(ConnectorConfig):
-    # None fetches every stack.
     loopio_stack_name: Annotated[
         str | None,
         FieldPolicy(

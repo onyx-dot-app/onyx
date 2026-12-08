@@ -107,17 +107,68 @@ task keeps the pool full
 (`ee/onyx/background/celery/tasks/tenant_provisioning/tasks.py:check_available_tenants`).
 `ee/onyx/server/tenants/schema_management.py:build_tenant_schema` clones a
 stored SQL dump of the shard's template schema at the code's Alembic head
-(`ee/onyx/db/tenant_snapshot.py:apply_snapshot`). It runs the migration chain
+(`ee/onyx/db/tenant_snapshot.py:apply_snapshot`). The dump carries the
+template's ciphertext, so key rotation re-stores it
+(`ee/onyx/db/tenant_snapshot.py:refresh_template_snapshot`) after every clean
+execute pass over the template, whether or not a row changed. It runs the migration chain
 instead when no snapshot exists at that head, or when the schema already has
 tables from a failed build. On the playground (`IS_PLAYGROUND`),
-`ee/onyx/server/tenants/provisioning.py:check_playground_sign_up` first asks the control plane
-(`POST /sign-up-domain`) and refuses with a `PLAYGROUND_*` code when the address
+`ee/onyx/server/tenants/provisioning.py:check_playground_sign_up` refuses with a
+`PLAYGROUND_*` code. It first checks the address itself, without the control
+plane: a free-mail domain (gmail, proton and the like) gets
+`PLAYGROUND_FREE_MAIL`
+(`onyx/auth/free_mail_email_validator.py:is_free_mail_email`). The list is a
+curated set in the code plus HubSpot's free-mail provider list, downloaded
+through `onyx/auth/domain_blocklist.py:RemoteDomainBlocklist` (the same cache
+the disposable-domain check in `onyx/auth/disposable_email_validator.py` uses:
+hourly refresh in a background thread, conditional requests, SSRF-guarded fetch
+with a 5 MB cap). The curated set answers while the first download runs. Then
+it asks the control plane (`POST /sign-up-domain`) and refuses when the address
 or its domain has used its access, or when a team from the domain has a running
 trial and the person did not choose "start a new team" (`start_new_team`, a
 value in the signed OAuth state; the playground has no password form). The web
 shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
+
+**Decommission (Cloud).** The control plane selects idle gated tenants and
+calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
+`tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
+refuses a tenant with no schema, a tenant not in the `gated_tenants` set (read
+from the cache primary, not the replica), or a tenant with a user chat message
+or Craft session in the last `TENANT_DECOMMISSION_IDLE_DAYS`. Connectors do not
+block deletion. `dry_run` only reports and does not touch the search index.
+Otherwise
+`ee/onyx/background/celery/tasks/tenant_decommission/tasks.py:decommission_tenant`
+runs on the monitoring queue. It checks again, and checks gating again before
+each destructive step. First it deletes the tenant's chunks from every index
+its `search_settings` rows name (`delete_tenant_index_data`, which calls
+`onyx/document_index/opensearch/index_reclaim.py:reclaim_index_data` with a
+multitenant `TenantState`, for 60 s per run). While chunks remain, the schema
+stays and the task runs again in 30 s, for 1000 runs or 3 days at most. Then it
+drops the schema on every shard (with a lock timeout), which removes the
+connector and document rows without the per-document deletion path. It deletes
+the `user_tenant_mapping` and `tenant_shard` rows, and calls the control plane
+`DELETE /tenants/delete`. A failed step runs the task again in 10 minutes, for
+3 days at most; a run after the schema drop continues from the catalog rows.
+The tenant's cache keys and file store objects stay. A restored tenant must
+index its connectors again. Chat retention can delete old messages, so a tenant that once used the
+product can look never-used. This is accepted because a gated tenant cannot
+make new activity. The manual scripts in `backend/scripts/tenant_cleanup` use
+the same functions.
+
+**Magic link on the playground.** The playground has no password form, so it
+signs people in with Google or with a link sent by email. The link itself is in
+[[auth-and-identity]] (`onyx/server/auth/magic_link_api.py`). Two playground
+rules ride along through EE hooks in `ee/onyx/server/tenants/provisioning.py`.
+`check_playground_address` refuses a free-mail address before any email goes
+out, since that is a fact about the domain, not about anyone's account. For
+every other eligible address the answer does not show whether it has an account;
+the sign-up rules above run when the link is redeemed, through
+`get_or_provision_tenant`. `is_team_choice_refusal` names the one refusal with a
+question, a running trial from the domain: the redeem route answers
+`team_choice` with a fresh token that carries "start a new team", so the
+question costs no second email.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`
@@ -175,8 +226,7 @@ migrates only the catalog tables (`PublicBase`) in `public`.
    tenant; a cross-tenant key uses the shared client.**
    `redis/redis_pool.py:get_redis_client` returns a `TenantRedisClient` that
    prefixes every key (`redis/tenant_redis_client.py:_prefix_key`).
-   `redis/redis_pool.py:get_shared_redis_client` and
-   `cache/factory.py:get_shared_cache_backend` are cross-tenant;
+   `cache/factory.py:get_shared_cache_backend` is cross-tenant;
    use them only for data or coordination that spans tenants, such as the
    locks in `cache/locks.py`. A module-level
    `lru_cache` or dict that holds tenant data must include the tenant in its
@@ -198,7 +248,7 @@ migrates only the catalog tables (`PublicBase`) in `public`.
    and rows, not the migration chain. A migration whose effect is outside its
    own schema, such as Redis keys, files or catalog rows, does not reach
    tenants built from a snapshot. Rows a migration inserts must be the same on
-   every schema (`backend/AGENTS.md`).
+   every schema.
    `ee/onyx/db/tenant_snapshot.py:check_snapshot_parity` compares a snapshot
    with a migrated schema.
 10. `shard-routing-fails-closed` **Shard routing fails closed.**

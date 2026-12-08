@@ -21,7 +21,6 @@ export interface TimelineRendererComponentProps {
   stopReason?: StopReason;
   defaultExpanded?: boolean;
   isLastStep?: boolean;
-  // Override the derived type (else FULL expanded / COMPACT collapsed).
   renderTypeOverride?: RenderType;
   children: (result: TimelineRendererResult[]) => ReactElement;
 }

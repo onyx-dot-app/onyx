@@ -24,5 +24,4 @@ def test_large_model_list_saves_every_model(new_admin_user: DATestUser) -> None:
     response.raise_for_status()
     models = response.json()["model_configurations"]
     assert {mc["name"] for mc in models} == {"bulk-default", *model_names}
-    # The manager marks every model as accepting images, which is a flow row.
     assert all(mc["supports_image_input"] for mc in models)

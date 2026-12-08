@@ -20,15 +20,13 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/testutil"
 )
 
-// approvalRun is what the fake server saw during one ask run.
 type approvalRun struct {
-	// decisions receives "id:decision" for each decision.
 	decisions chan string
-	// stops receives the stream_id of each Stop.
-	stops chan string
-	// sent closes when the server finished the stream of the message.
-	sent chan struct{}
-	// decideElsewhere decides a request as another client does.
+	stops     chan string
+	sent      chan struct{}
+	// statusRead closes at ask's first status read. A prompt reads the
+	// status only after ask received the whole stream, with its stop.
+	statusRead      chan struct{}
 	decideElsewhere func(id, outcome string)
 }
 
@@ -45,9 +43,7 @@ func within[T any](t *testing.T, ch <-chan T) T {
 	}
 }
 
-// approvalServerOptions changes how the fake server answers.
 type approvalServerOptions struct {
-	// The decision endpoint's status.
 	decisionStatus int
 	// The tool is disabled by a policy, so an approval rejects it.
 	disabled bool
@@ -56,9 +52,7 @@ type approvalServerOptions struct {
 	// A foreground child also asks, as c1, before the search starts. The
 	// continuation replays c1's outcome, since the child does not wait.
 	childRequest bool
-	// The server has no buffer for the continuation, and the saved session
-	// shows the finished answer.
-	unbuffered bool
+	unbuffered   bool
 	// The continuation fails after its replay, before the run starts.
 	resumeFails bool
 	// The continuation writes more text, then asks again, as a9. The
@@ -89,7 +83,8 @@ func newApprovalServer(t *testing.T, opts approvalServerOptions) *approvalRun {
 	if len(opts.requests) == 0 {
 		opts.requests = []string{"a1"}
 	}
-	run := &approvalRun{decisions: make(chan string, 8), stops: make(chan string, 8), sent: make(chan struct{})}
+	run := &approvalRun{decisions: make(chan string, 8), stops: make(chan string, 8), sent: make(chan struct{}), statusRead: make(chan struct{})}
+	var statusReadOnce sync.Once
 	requests := make([]map[string]any, len(opts.requests))
 	for i, id := range opts.requests {
 		requests[i] = requestEvent(id)
@@ -102,7 +97,6 @@ func newApprovalServer(t *testing.T, opts approvalServerOptions) *approvalRun {
 		all = append([]map[string]any{child}, requests...)
 	}
 	var mu sync.Mutex
-	// The outcome of each decided request, by approval id.
 	outcomes := map[string]string{}
 	continuing := false
 	run.decideElsewhere = func(id, outcome string) {
@@ -124,7 +118,7 @@ func newApprovalServer(t *testing.T, opts approvalServerOptions) *approvalRun {
 		for _, request := range requests {
 			fmt.Fprintln(w, streamLine("tool_approval_request", request))
 		}
-		fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_approval"}))
+		fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_user"}))
 	})
 	mux.HandleFunc("POST /api/chat/approvals/{id}/decision", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -162,6 +156,7 @@ func newApprovalServer(t *testing.T, opts approvalServerOptions) *approvalRun {
 		fmt.Fprintf(w, `{"approval_id":%q,"decision":%q,"decided_via":%q,"continuation":%s}`, id, decision, decidedVia, continuation)
 	})
 	mux.HandleFunc("/api/chat/chat-session/"+testSessionID+"/status", func(w http.ResponseWriter, r *http.Request) {
+		statusReadOnce.Do(func() { close(run.statusRead) })
 		mu.Lock()
 		defer mu.Unlock()
 		// Only another client's decision leaves the stream to the status.
@@ -226,7 +221,7 @@ func newApprovalServer(t *testing.T, opts approvalServerOptions) *approvalRun {
 		if opts.asksAgain {
 			fmt.Fprintln(w, streamLine("message_delta", map[string]any{"content": "Done"}))
 			fmt.Fprintln(w, streamLine("tool_approval_request", requestEvent("a9")))
-			fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_approval"}))
+			fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_user"}))
 			fmt.Fprintf(w, "{\"stream_id\":3,\"next_cursor\":%d,\"replay_complete\":true}\n", 9+2*len(all)+len(requests))
 			continuing = false
 			return
@@ -308,7 +303,6 @@ func pipedIOS() (*iostreams.IOStreams, *bytes.Buffer, *bytes.Buffer) {
 	return &iostreams.IOStreams{In: &bytes.Buffer{}, Out: out, ErrOut: errOut, IsStdinTTY: true}, out, errOut
 }
 
-// noDecision fails when the server got a decision.
 func noDecision(t *testing.T, run *approvalRun) {
 	t.Helper()
 	select {
@@ -318,7 +312,6 @@ func noDecision(t *testing.T, run *approvalRun) {
 	}
 }
 
-// noStop fails when the server got a Stop.
 func noStop(t *testing.T, run *approvalRun) {
 	t.Helper()
 	select {
@@ -395,7 +388,7 @@ func TestAsk_ApproveFlagAnswersAndFollowsTheContinuation(t *testing.T) {
 	}{
 		{"reject", "a1:reject", "Not approved: Create issue"},
 		{"once", "a1:approve_once", "Approved: Create issue"},
-		{"session", "a1:approve_session", "Approved for this session: Create issue"},
+		{"session", "a1:approve_session", "Approved for this chat: Create issue"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.flag, func(t *testing.T) {
@@ -408,7 +401,6 @@ func TestAsk_ApproveFlagAnswersAndFollowsTheContinuation(t *testing.T) {
 			if got := within(t, run.decisions); got != tt.decision {
 				t.Errorf("decision = %q, want %q", got, tt.decision)
 			}
-			// The continuation replays the response, which shows once.
 			if out.String() != "Filing. done\n" {
 				t.Errorf("stdout = %q, want the answer once", out.String())
 			}
@@ -476,8 +468,6 @@ func TestAsk_SavedAnswerAfterAContinuationShowsOnlyItsRest(t *testing.T) {
 	if err := runApprovalAsk(t, ios, "--approve=once"); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	// The replay's text differs from the live text, and the saved session
-	// renders the response as the replay does.
 	if out.String() != "Filing. Done filed.\n" {
 		t.Errorf("stdout = %q, want each part of the answer once", out.String())
 	}
@@ -640,8 +630,7 @@ func TestAsk_InterruptedPromptLeavesTheRequestWaiting(t *testing.T) {
 	}()
 
 	waitForPrompts(t, errOut, 1)
-	// The stream stops for the decision before the interrupt.
-	within(t, run.sent)
+	within(t, run.statusRead)
 	cancel()
 
 	err := within(t, done)
@@ -667,7 +656,7 @@ func TestAsk_InterruptedPromptShowsNoFurtherRequest(t *testing.T) {
 	}()
 
 	waitForPrompts(t, errOut, 1)
-	within(t, run.sent)
+	within(t, run.statusRead)
 	cancel()
 	if code := exitCode(within(t, done)); code != exitcodes.ApprovalPending {
 		t.Fatalf("exit code = %d, want %d", code, exitcodes.ApprovalPending)
@@ -714,7 +703,7 @@ func newSavedParkServer(t *testing.T) chan string {
 		fmt.Fprintln(w, `{"user_message_id":1,"reserved_assistant_message_id":2}`)
 		fmt.Fprintln(w, streamLine("message_delta", map[string]any{"content": "Filing. "}))
 		fmt.Fprintln(w, streamLine("tool_approval_request", requestEvent("a1")))
-		fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_approval"}))
+		fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_user"}))
 	})
 	mux.HandleFunc("POST /api/chat/approvals/{id}/decision", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -744,7 +733,7 @@ func newSavedParkServer(t *testing.T) chan string {
 			packets = append(packets, resolved("a2"), streamLine("message_delta", map[string]any{"content": "done"}), streamLine("stop", map[string]any{"stop_reason": "finished"}))
 			text += "done"
 		} else {
-			packets = append(packets, streamLine("stop", map[string]any{"stop_reason": "awaiting_approval"}))
+			packets = append(packets, streamLine("stop", map[string]any{"stop_reason": "awaiting_user"}))
 		}
 		message, _ := json.Marshal(text)
 		fmt.Fprintf(w, `{"chat_session_id":%q,"messages":[{"message_id":1,"message":"file a ticket","message_type":"user"},{"message_id":2,"message":%s,"message_type":"assistant"}],"packets":[[%s]]}`,
@@ -795,7 +784,6 @@ func TestAsk_RejectsUnknownApproveValue(t *testing.T) {
 	}
 }
 
-// syncBuffer is an output buffer that a test reads while ask writes to it.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -813,15 +801,21 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-const askPrompt = "[y] approve once / [a] approve for session / [d] show all arguments / [N] reject"
+const askPrompt = "[y] approve once / [a] approve for this chat / [d] show all arguments / [N] reject"
 
-// waitForPrompts waits until stderr shows n prompts.
+// waitForPrompts waits until stderr shows n approval prompts.
 func waitForPrompts(t *testing.T, errOut *syncBuffer, n int) {
 	t.Helper()
+	waitForText(t, errOut, askPrompt, n)
+}
+
+// waitForText waits until stderr shows text n times.
+func waitForText(t *testing.T, errOut *syncBuffer, text string, n int) {
+	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for strings.Count(errOut.String(), askPrompt) < n {
+	for strings.Count(errOut.String(), text) < n {
 		if time.Now().After(deadline) {
-			t.Fatalf("stderr does not show %d prompts: %q", n, errOut.String())
+			t.Fatalf("stderr does not show %q %d times: %q", text, n, errOut.String())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -885,7 +879,6 @@ func requestEvent(id string) map[string]any {
 	return map[string]any{"approval_id": id, "tool_call_id": "call-" + id, "tool_name": "tool_" + id, "display_name": "Tool " + id}
 }
 
-// interactiveIOS is a terminal whose answers the test types.
 func interactiveIOS(t *testing.T) (*iostreams.IOStreams, *io.PipeWriter, *syncBuffer) {
 	t.Helper()
 	answers, typed := io.Pipe()
@@ -899,7 +892,6 @@ func TestAsk_LateAnswerDoesNotDecideTheNextRequest(t *testing.T) {
 	run := newParallelApprovalServer(t, func(send func(string, map[string]any), decisions <-chan string) {
 		send("tool_approval_request", requestEvent("a1"))
 		await(aShown)
-		// a1 ends while the user types its answer.
 		send("tool_approval_resolved", map[string]any{"approval_id": "a1", "outcome": "cancelled"})
 		send("tool_approval_request", requestEvent("a2"))
 		await(decisions)
@@ -1002,7 +994,6 @@ func TestAsk_NoDecisionForARequestResolvedWhileAnotherWaited(t *testing.T) {
 	run := newParallelApprovalServer(t, func(send func(string, map[string]any), decisions <-chan string) {
 		send("tool_approval_request", requestEvent("a1"))
 		await(aShown)
-		// Another client decides a2 while a1's prompt waits.
 		send("tool_approval_request", requestEvent("a2"))
 		send("tool_approval_resolved", map[string]any{"approval_id": "a2", "outcome": "approved"})
 		close(bQueued)
@@ -1041,18 +1032,34 @@ func TestAsk_NoDecisionForARequestResolvedWhileAnotherWaited(t *testing.T) {
 
 func TestAsk_DecisionFailureStopsTheResponseBeforeExit(t *testing.T) {
 	for _, args := range [][]string{{"--approve=once"}, {"--approve=once", "--json"}} {
-		// A running stream's owner stops it; a waiting response cannot be
-		// stopped and keeps its request.
-		for _, waiting := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/waiting=%t", strings.Join(args, " "), waiting), func(t *testing.T) {
+		// A running stream's owner stops it. A waiting response keeps its
+		// request whether or not ask stops it: ask stops it when the failed
+		// decision cancels the stream before the reader reaches the stop line,
+		// and the server sends no line that could end that race. Such a stop
+		// changes nothing on the server, because the waiting response has
+		// already ended its stream and its continuation gets a new stream id.
+		// "waiting-late" sends the stop line only after that cancel.
+		for _, mode := range []string{"running", "waiting", "waiting-late"} {
+			waiting := mode != "running"
+			t.Run(fmt.Sprintf("%s/%s", strings.Join(args, " "), mode), func(t *testing.T) {
 				stopped := make(chan string, 1)
+				stopSeen := make(chan struct{})
+				var stopOnce sync.Once
 				mux := http.NewServeMux()
 				mux.HandleFunc("/api/chat/send-chat-message", func(w http.ResponseWriter, r *http.Request) {
 					fmt.Fprintf(w, "{\"chat_session_id\":%q}\n", testSessionID)
 					fmt.Fprintln(w, `{"user_message_id":1,"reserved_assistant_message_id":2}`)
 					fmt.Fprintln(w, streamLine("tool_approval_request", requestEvent("a1")))
+					if mode == "waiting-late" {
+						w.(http.Flusher).Flush()
+						select {
+						case <-stopSeen:
+						case <-r.Context().Done():
+							return
+						}
+					}
 					if waiting {
-						fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_approval"}))
+						fmt.Fprintln(w, streamLine("stop", map[string]any{"stop_reason": "awaiting_user"}))
 						return
 					}
 					w.(http.Flusher).Flush()
@@ -1063,6 +1070,7 @@ func TestAsk_DecisionFailureStopsTheResponseBeforeExit(t *testing.T) {
 				})
 				mux.HandleFunc("/api/chat/stop-chat-session/"+testSessionID, func(w http.ResponseWriter, r *http.Request) {
 					stopped <- r.URL.Query().Get("stream_id")
+					stopOnce.Do(func() { close(stopSeen) })
 				})
 				srv := httptest.NewServer(mux)
 				t.Cleanup(srv.Close)
@@ -1075,8 +1083,8 @@ func TestAsk_DecisionFailureStopsTheResponseBeforeExit(t *testing.T) {
 				}
 				select {
 				case id := <-stopped:
-					if waiting || id != "2" {
-						t.Fatalf("Stop stream_id = %q; want 2 only for a running stream", id)
+					if id != "2" {
+						t.Fatalf("Stop stream_id = %q; want 2", id)
 					}
 				default:
 					if !waiting {

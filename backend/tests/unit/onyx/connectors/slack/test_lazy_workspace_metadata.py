@@ -223,7 +223,6 @@ class TestLazyGridResolution:
 
         connector.validate_connector_settings()
 
-        # The gateway paginator supplies the cursor argument.
         fast_client.users_list.assert_called_once_with(
             cursor=None, limit=1, team_id="T1"
         )

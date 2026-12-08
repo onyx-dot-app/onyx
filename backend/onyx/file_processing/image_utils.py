@@ -77,7 +77,6 @@ def store_image_and_create_section(
         - ImageSection object with image reference
         - The file_id in FileStore or None if storage failed
     """
-    # Storage logic
     try:
         file_store = get_default_file_store()
         file_id = file_store.save_file(

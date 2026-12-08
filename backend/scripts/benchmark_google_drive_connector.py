@@ -208,7 +208,6 @@ def run_benchmark(
                 break
         if next_checkpoint is None:
             break
-        # Docfetching stores the checkpoint as JSON between connector calls.
         checkpoint = connector.validate_checkpoint_json(
             next_checkpoint.model_dump_json()
         )
@@ -254,8 +253,6 @@ def run_benchmark(
         "hierarchy_nodes": hierarchy_nodes,
         "connector_calls": connector_calls,
         "conversion_workers": drive_connector.DRIVE_CONVERSION_WORKERS,
-        # CPU seconds of this process (its threads share one GIL) and of the
-        # PDF subprocesses, over the run.
         "process_cpu_seconds": round(process_cpu, 1),
         "subprocess_cpu_seconds": round(children_cpu, 1),
         "stopped_at_max_docs": max_docs is not None and len(retrieved) >= max_docs,

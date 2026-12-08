@@ -31,7 +31,6 @@ services:
       - MULTI_TENANT=true
       - AUTH_TYPE=cloud
       - REQUIRE_EMAIL_VERIFICATION=false
-      # Relaxes the multi-tenant user-management restrictions for local work.
       - DEV_MODE=true
 
   background:

@@ -10,10 +10,10 @@ from mitmproxy import http
 from mitmproxy.options import Options
 from mitmproxy.tools.dump import DumpMaster
 
+from onyx.configs import sandbox_configs as configs
 from onyx.sandbox_proxy import server
 from onyx.sandbox_proxy.destination_policy import resolve_destination
 from onyx.sandbox_proxy.models import DestinationPolicyConfig
-from onyx.server.features.build import configs
 from tests.unit.sandbox_proxy.conftest import wait_for_proxy_listener
 
 
@@ -100,7 +100,6 @@ class _LocalResponse:
 def test_proxy_port_accepts_configured_address_family(
     monkeypatch: pytest.MonkeyPatch, host: str, allow_global: bool
 ) -> None:
-    # Exercise mitmproxy's real listener, not just its Options object.
     async def exercise() -> None:
         connect_host: str = "::1" if ":" in host else "127.0.0.1"
         with tempfile.TemporaryDirectory() as confdir:

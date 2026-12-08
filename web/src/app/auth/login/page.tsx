@@ -38,8 +38,6 @@ export default async function Page(props: PageProps) {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if there are no users, send self-hosted deployments to signup for
-  // initial setup
   if (
     authTypeMetadata &&
     !authTypeMetadata.hasUsers &&
@@ -49,7 +47,6 @@ export default async function Page(props: PageProps) {
     return redirect("/auth/signup");
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     console.log("Login page: User is logged in, redirecting to chat", {
       userId: currentUser.id,
@@ -68,7 +65,6 @@ export default async function Page(props: PageProps) {
     return redirect((validatedNextUrl ?? "/app?from=login") as Route);
   }
 
-  // get where to send the user to authenticate
   let authUrl: string | null = null;
   if (authTypeMetadata) {
     try {

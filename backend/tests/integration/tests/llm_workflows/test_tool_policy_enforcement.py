@@ -6,6 +6,7 @@ from onyx.configs import app_configs
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DocumentSource
 from onyx.tools.constants import SEARCH_TOOL_ID
+from onyx.tools.models import CapabilityEntry, ToolOptions
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
@@ -96,14 +97,13 @@ def test_preferred_tool_executes_when_available(
         chat_session_id=chat_session.id,
         message="prefer the search tool",
         user_performing_action=admin_user,
-        preferred_tool_id=search_tool_id,
+        tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert any(
         tool.tool_name == ToolName.INTERNAL_SEARCH for tool in response.used_tools
     )
-    # Code mode also reports the `execute_code` call that ran the search.
     [search] = [
         entry
         for entry in response.tool_call_debug
@@ -148,8 +148,10 @@ def test_search_preference_uses_inline_project_files(
         chat_session_id=chat_session.id,
         message="What is the project access code?",
         user_performing_action=admin_user,
-        preferred_tool_id=search_tool_id,
-        allowed_tool_ids=None if allow_search else [],
+        tool_options=ToolOptions(
+            allowed=None if allow_search else [],
+            preferred=CapabilityEntry(tool_id=search_tool_id),
+        ),
     )
 
     if not allow_search:
@@ -165,8 +167,6 @@ def test_search_preference_uses_inline_project_files(
     assert response.full_message == "The code is HARBOR-5729."
     assert not response.used_tools
     [request] = mock_llm.requests_in("inline-project")
-    # In code mode, an offered search is a function in the execute_code
-    # description rather than a tool of its own.
     assert "internal_search" not in json.dumps(request.body.get("tools", []))
     assert "The user selected these operations" not in request.prompt_text
 
@@ -188,7 +188,7 @@ def test_preferred_tool_rejected_when_not_in_persona_tools(
         chat_session_id=chat_session.id,
         message="prefer a missing tool",
         user_performing_action=admin_user,
-        preferred_tool_id=search_tool_id,
+        tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
     )
 
     assert response.error is not None
@@ -196,7 +196,7 @@ def test_preferred_tool_rejected_when_not_in_persona_tools(
     assert response.used_tools == []
 
 
-def test_allowed_tool_ids_excludes_tools_outside_allowlist(
+def test_allowed_tool_options_exclude_tools_outside_allowlist(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     _assert_integration_mode_enabled()
@@ -222,7 +222,7 @@ def test_allowed_tool_ids_excludes_tools_outside_allowlist(
         chat_session_id=chat_session.id,
         message="attempt tool use with empty allowlist",
         user_performing_action=admin_user,
-        allowed_tool_ids=[],
+        tool_options=ToolOptions(allowed=[]),
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
@@ -251,8 +251,9 @@ def test_preferred_and_allowlist_conflict_returns_validation_error(
         chat_session_id=chat_session.id,
         message="prefer a tool blocked by allowlist",
         user_performing_action=admin_user,
-        allowed_tool_ids=[],
-        preferred_tool_id=search_tool_id,
+        tool_options=ToolOptions(
+            allowed=[], preferred=CapabilityEntry(tool_id=search_tool_id)
+        ),
     )
 
     assert response.error is not None
@@ -285,7 +286,7 @@ def test_preference_is_optional_and_does_not_leak_into_followup(
         chat_session_id=chat_session.id,
         message="Hello",
         user_performing_action=admin_user,
-        preferred_tool_id=search_tool_id,
+        tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
     )
     second = ChatSessionManager.send_message(
         chat_session_id=chat_session.id,
@@ -295,7 +296,6 @@ def test_preference_is_optional_and_does_not_leak_into_followup(
     assert first.error is second.error is None
     assert first.used_tools == second.used_tools == []
     first_request, second_request = mock_llm.requests_in("chat")
-    # Code mode names the search as a function of execute_code programs.
     operation = "tools.internal_search" if CODE_MODE_ENABLED else "internal_search"
     assert f"The user selected these operations for this request: {operation}" in str(
         first_request.body["messages"]
@@ -346,7 +346,7 @@ def test_parallel_tool_calls_each_get_a_debug_entry(
         chat_session_id=chat_session.id,
         message="run the search tool twice",
         user_performing_action=admin_user,
-        preferred_tool_id=search_tool_id,
+        tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
@@ -396,7 +396,7 @@ def test_preferred_tool_call_written_as_xml_executes(
         chat_session_id=chat_session.id,
         message="use the search tool",
         user_performing_action=admin_user,
-        preferred_tool_id=search_tool_id,
+        tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"

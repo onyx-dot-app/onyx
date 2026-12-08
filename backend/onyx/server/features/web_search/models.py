@@ -29,7 +29,6 @@ class WebSearchToolRequest(BaseModel):
     @field_validator("max_results")
     @classmethod
     def _default_and_validate_max_results(cls, max_results: int | None) -> int:
-        # Default to 10 when not provided
         max_results = 10 if max_results is None else max_results
         if max_results < 1:
             raise ValueError("max_results must be at least 1")

@@ -114,6 +114,9 @@ def search_chunks(
             source_types=list(source_filters) if source_filters else None,
             document_set_names=query_request.filters.document_set,
         )
+    # Federated sources cannot apply tag filters.
+    if query_request.filters.tags:
+        federated_retrieval_infos = []
 
     federated_sources = {
         federated_retrieval_info.source.to_non_federated_source()
@@ -161,7 +164,6 @@ def search_chunks(
     return top_chunks
 
 
-# TODO: This is unused code.
 def inference_sections_from_ids(
     doc_identifiers: list[tuple[str, int]],
     document_index: DocumentIndex,
@@ -184,7 +186,6 @@ def inference_sections_from_ids(
     if not retrieved_chunks:
         return []
 
-    # Group chunks by document ID
     chunks_by_doc_id: dict[str, list[InferenceChunk]] = {}
     for chunk in retrieved_chunks:
         chunks_by_doc_id.setdefault(chunk.document_id, []).append(chunk)

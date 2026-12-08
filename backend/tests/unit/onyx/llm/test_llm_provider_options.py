@@ -177,7 +177,11 @@ def test_model_configurations_non_vertex_preserve_provider_order(
         OPENAI_PROVIDER_NAME, recommendations
     )
 
-    assert [model.name for model in model_configurations] == [
+    assert [
+        model.name
+        for model in model_configurations
+        if not (model.supports_stt or model.supports_tts)
+    ] == [
         "model-b",
         "model-a",
         "model-c",

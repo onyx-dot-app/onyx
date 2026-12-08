@@ -41,10 +41,15 @@ from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_tenant
 from onyx.db.enums import AccountType
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.sandbox import (
+    create_sandbox__no_commit,
+    get_sandbox_by_user_id,
+)
 from onyx.db.users import (
     batch_add_ext_perm_user_if_not_exists,
     delete_user_from_db__no_commit,
     fetch_user_by_id,
+    finish_user_delete,
     get_all_users,
 )
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
@@ -54,24 +59,22 @@ from onyx.microvm.configs import FIRECRACKER_ENABLED, SANDBOX_FC_TEMPLATE
 from onyx.microvm.lifecycle import VmStopOutcome, stop_sandbox_vm
 from onyx.microvm.placement import PLACEMENT_LOCK_WAIT_SECONDS
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.db.sandbox import (
-    create_sandbox__no_commit,
-    get_sandbox_by_user_id,
-)
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     get_session_save,
 )
-from onyx.server.features.build.sandbox.harness_base import collect_exec_result
-from onyx.server.features.build.sandbox.harness_factory import (
+from onyx.server.features.sandbox.harness_base import collect_exec_result
+from onyx.server.features.sandbox.harness_factory import (
     get_firecracker_sandbox,
 )
-from onyx.server.features.build.sandbox.models import (
+from onyx.server.features.sandbox.models import (
     ExecCommandResult,
     HarnessSandboxRef,
 )
+from onyx.utils.encryption import validate_encryption_configuration
+from onyx.utils.variable_functionality import set_is_ee_if_available
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -210,6 +213,11 @@ def wait_for_idle() -> None:
     time.sleep(wait)
 
 
+def _output(result: ExecCommandResult) -> str:
+    """The output of a smoke command, which is short enough to keep whole."""
+    return result.head + result.tail
+
+
 class FirecrackerSmoke:
     """The steps, in order, on one test user and one chat session."""
 
@@ -275,10 +283,11 @@ class FirecrackerSmoke:
 
     def exec_uid(self) -> str:
         result = self._exec("id -u; id -un")
-        lines = result.output.split()
+        output = _output(result)
+        lines = output.split()
         require(
             result.exit_code == 0 and lines[:1] == [str(SANDBOX_UID)],
-            f"exit={result.exit_code} output={result.output.strip()!r}",
+            f"exit={result.exit_code} output={output.strip()!r}",
         )
         return f"uid={lines[0]} user={' '.join(lines[1:2])}"
 
@@ -289,8 +298,9 @@ class FirecrackerSmoke:
             f"sha256sum {DATA_PATH} && stat -c %u {DATA_PATH} "
             f"&& printf %s {NOTE_TEXT} > {NOTE_PATH}"
         )
-        require(result.exit_code == 0, f"exit={result.exit_code} {result.output}")
-        fields = result.output.split()
+        output = _output(result)
+        require(result.exit_code == 0, f"exit={result.exit_code} {output}")
+        fields = output.split()
         require(fields[:1] == [want], f"sha256 in the VM {fields[:1]} != {want}")
         require(fields[2:3] == [str(SANDBOX_UID)], f"file owner {fields[2:3]}")
         got = self.sandbox.read_file(self.ref, DATA_PATH, max_bytes=2 * PAYLOAD_BYTES)
@@ -304,10 +314,11 @@ class FirecrackerSmoke:
             "curl -sS -o /dev/null --max-time 20 -w '%{http_code}' "
             f"{shlex.quote(url)} 2>&1 || true"
         )
-        code = parse_http_code(result.output)
+        output = _output(result)
+        code = parse_http_code(output)
         require(
             code is not None and 200 <= code < 400,
-            f"{url}: {' '.join(result.output.split())}",
+            f"{url}: {' '.join(output.split())}",
         )
         return f"{url} http={code}"
 
@@ -342,8 +353,8 @@ class FirecrackerSmoke:
             sha256_hex(got) == sha256_hex(self.payload),
             f"{DATA_PATH} after resume: {len(got)} bytes, sha256 differs",
         )
-        note = self._exec(f"cat {NOTE_PATH}")
-        require(note.output.strip() == NOTE_TEXT, f"{NOTE_PATH}: {note.output!r}")
+        note = _output(self._exec(f"cat {NOTE_PATH}"))
+        require(note.strip() == NOTE_TEXT, f"{NOTE_PATH}: {note!r}")
         placement = get_sandbox_placement(self.tenant_cache, self.ref.sandbox_id)
         node = placement.node_id if placement else ""
         return f"files intact node={node}"
@@ -385,7 +396,6 @@ class FirecrackerSmoke:
             except Exception as e:
                 problems.append(f"sandbox purge: {type(e).__name__}: {e}")
         if problems:
-            # --cleanup-leaked finds the sandbox through its user.
             raise StepFailedError(
                 "; ".join(problems) + "; test user kept, run with --cleanup-leaked"
             )
@@ -397,8 +407,9 @@ def delete_smoke_user(tenant_id: str, user_id: UUID) -> None:
     with get_session_with_tenant(tenant_id=tenant_id) as db:
         user = fetch_user_by_id(db, user_id)
         if user is not None:
-            delete_user_from_db__no_commit(user, db)
+            cleanup = delete_user_from_db__no_commit(user, db)
             db.commit()
+            finish_user_delete(cleanup)
 
 
 def cleanup_leaked(tenant_id: str) -> str:
@@ -465,6 +476,10 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
     if not args.verbose:
         logging.disable(logging.INFO)
+    # Before any secret is read or written: the sandbox daemon key is sealed
+    # with the edition's encryption, as in the api-server.
+    set_is_ee_if_available()
+    validate_encryption_configuration()
     tenant_id = resolve_tenant(args.tenant_id)
     CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     SqlEngine.init_engine(pool_size=2, max_overflow=2)

@@ -16,19 +16,21 @@ import pytest
 from mcp.types import CallToolResult, TextContent
 
 from onyx.agents.tools import ToolInvocation
-from onyx.db.enums import MCPAuthenticationType, MCPOAuthProviderMode
-from onyx.db.models import MCPServer
+from onyx.integrations.call_credentials import CallCredentials
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.tools.interface import Tool
 from onyx.tools.models import CodeModeExposure, ToolContext
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
+from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
+from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
-from onyx.tools.tool_implementations.custom.custom_tool import CustomTool
-from onyx.tools.tool_implementations.custom.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.mcp.mcp_tool import (
     MCPTool,
     _normalize_parameters_schema,
 )
+from tests.unit.fakes import NO_CREDENTIALS
 
 
 class TestNormalizeParametersSchema:
@@ -45,8 +47,6 @@ class TestNormalizeParametersSchema:
         }
 
     def test_object_without_properties_gets_seeded(self) -> None:
-        # This is the AWS Knowledge MCP case: aws___list_regions returns
-        # `{"type": "object"}` for a zero-arg tool.
         assert _normalize_parameters_schema({"type": "object"}) == {
             "type": "object",
             "properties": {},
@@ -70,8 +70,6 @@ class TestNormalizeParametersSchema:
         }
 
     def test_non_object_schema_is_left_alone(self) -> None:
-        # A non-object root schema (rare but valid JSON Schema) shouldn't
-        # have `properties` forced onto it.
         schema = {"type": "string"}
         assert _normalize_parameters_schema(schema) == schema
 
@@ -81,6 +79,8 @@ class TestNormalizeParametersSchema:
 
 
 class _StaticTool(Tool):
+    rank = ToolRank.INTEGRATION
+
     def __init__(self, name: str) -> None:
         self._name = name
 
@@ -123,32 +123,25 @@ def _make_tool(
     tool_name: str = "aws___list_regions",
     server_name: str = "aws-knowledge",
     server_id: int = 1,
-    auth_type: MCPAuthenticationType | None = MCPAuthenticationType.NONE,
 ) -> MCPTool:
-    mcp_server = MCPServer(
-        id=server_id,
-        name=server_name,
-        server_url="http://mcp.example",
-        auth_type=auth_type,
-        transport=None,
-        oauth_provider_mode=MCPOAuthProviderMode.AUTO_DISCOVERY,
-        oauth_cimd_enabled=True,
-        oauth_authorization_endpoint=None,
-        oauth_token_endpoint=None,
-    )
     return MCPTool(
-        tool_id=1,
-        mcp_server=mcp_server,
+        integration_id=server_id,
+        integration_name=server_name,
+        integration_description=None,
+        server_url="http://mcp.example",
+        transport=None,
         tool_name=tool_name,
         tool_description="List AWS regions",
         tool_definition=input_schema,
+        acting_user_id=None,
+        credentials=CallCredentials(
+            integration_id=server_id,
+            auth_method=None,
+            connection_id=None,
+            connection_user_id=None,
+            headers={},
+        ),
     )
-
-
-def test_server_without_auth_type_builds_tool() -> None:
-    tool = _make_tool({"type": "object"}, auth_type=None)
-
-    assert tool.mcp_server.auth_type is None
 
 
 class TestMCPToolDefinition:
@@ -203,7 +196,15 @@ class TestMCPToolLLMNames:
             spec={},
         )
         custom_tools = [
-            CustomTool(id=id, method_spec=method, base_url="https://example.com")
+            RestTool(
+                integration_id=id,
+                method_spec=method,
+                base_url="https://example.com",
+                headers={},
+                approval=None,
+                action_key=method.raw_name,
+                credentials=NO_CREDENTIALS,
+            )
             for id in (1, 2)
         ]
         mcp_tools = [
@@ -223,7 +224,7 @@ class TestMCPToolLLMNames:
         assert all(tool.display_name == "shared" for tool in tools)
         assert method.name == "shared"
         assert method.raw_name == "shared"
-        stubs = build_tool_stubs(tools)
+        stubs = build_tool_stubs(OPENAI_CODE_MODE, tools)
         assert set(stubs.functions) == set(names)
         assert all(
             function.tool.name == name for name, function in stubs.functions.items()
@@ -245,8 +246,14 @@ class TestMCPToolLLMNames:
             )
             tools.extend(
                 [
-                    CustomTool(
-                        id=1, method_spec=method, base_url="https://example.com"
+                    RestTool(
+                        integration_id=1,
+                        method_spec=method,
+                        base_url="https://example.com",
+                        headers={},
+                        approval=None,
+                        action_key=method.raw_name,
+                        credentials=NO_CREDENTIALS,
                     ),
                     _make_tool({}, tool_name=name, server_name="server" * 20),
                 ]
@@ -261,12 +268,14 @@ class TestMCPToolLLMNames:
     def test_disambiguated_mcp_tool_calls_server_with_original_name(self) -> None:
         mcp_tool = _make_tool({"type": "object"}, tool_name="shared")
 
-        with patch(
-            "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
-            return_value=CallToolResult(
-                content=[TextContent(type="text", text='{"ok": true}')]
-            ),
-        ) as mock_call_mcp_tool:
+        with (
+            patch(
+                "onyx.tools.tool_implementations.mcp.mcp_tool.call_mcp_tool",
+                return_value=CallToolResult(
+                    content=[TextContent(type="text", text='{"ok": true}')]
+                ),
+            ) as mock_call_mcp_tool,
+        ):
             mcp_tool.run(
                 ToolInvocation(
                     call_id="test",

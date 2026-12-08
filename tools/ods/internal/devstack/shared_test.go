@@ -309,8 +309,6 @@ func TestProjectAliasesUseOneInfrastructureIdentity(t *testing.T) {
 	}
 }
 
-// stoppedLegacyStack starts an isolated stack in root and stops it the way
-// an older ODS did: the processes end and the leases stay.
 func stoppedLegacyStack(t *testing.T, root, project string, registry *Registry, services []ServiceRecord) (*Stack, map[string]int) {
 	t.Helper()
 	legacy, err := Open(root, project, Isolated)

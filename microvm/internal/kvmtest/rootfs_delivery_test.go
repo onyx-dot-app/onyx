@@ -22,14 +22,15 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// Guest checks through the egress relay (HTTPS_PROXY=127.0.0.1:3128 from guest.env).
 const (
 	rdCurl = `curl -sS --max-time 30 https://example.com/ 2>&1; echo "rc=$?"`
 	rdPy   = `for p in /opt/onyx/python/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do [ -x $p ] && exec $p -c 'import urllib.request; print(urllib.request.urlopen("https://pypi.org/", timeout=30).read().decode().strip())' 2>&1; done; echo no python`
 	rdNode = `node -e 'fetch("https://registry.npmjs.org/").then(r=>r.text()).then(t=>console.log(t.trim())).catch(e=>{console.log(String(e.cause||e));process.exit(1)})' 2>&1; echo "rc=$?"`
 	rdNSS  = `certutil -L -d sql:/home/sandbox/.pki/nssdb 2>&1 | grep -c craft-egress-ca; stat -c 'owner=%U' /home/sandbox/.pki/nssdb/cert9.db`
-	// The default root drive runs commands as the sandbox user, not root.
-	rdUser = `echo "uid=$(id -u) gid=$(id -g) home=$HOME user=$USER"; touch ws-probe && echo ws-ok; touch /tmp/probe && echo tmp-ok; touch /usr/local/share/ca-certificates/probe 2>/dev/null || echo ca-store-denied; pwd`
+	rdUser = `echo "uid=$(id -u) gid=$(id -g) home=$HOME user=$USER"; touch ws-probe && echo ws-ok; touch /tmp/probe && echo tmp-ok; touch /usr/local/share/ca-certificates/probe 2>/dev/null || echo ca-store-denied; pwd
+grep ' /tmp ' /proc/mounts | cut -d' ' -f3
+stat -c '%u:%g %a' /tmp/onyx /tmp/onyx/tool-results /tmp/onyx/artifacts | sort | uniq -c | sed 's/^ *//'
+for d in tool-results artifacts; do touch /tmp/onyx/$d/p && rm /tmp/onyx/$d/p && echo $d-ok; done`
 )
 
 // TestRootfsDeliveryKVM checks rootfs delivery through the agent binary: the root
@@ -69,7 +70,6 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. The init container step: copy, then nothing on a second run.
 	install := func() string {
 		out, err := exec.Command("docker", "run", "--rm", "-v", e.DataDir+":"+e.DataDir, image, rootfsDir).CombinedOutput()
 		if err != nil {
@@ -95,7 +95,6 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	}
 	t.Logf("root drive: source %s, sha256 %s", rf.Manifest.SourceImage.Pinned, rf.Manifest.Output.SHA256[:16])
 
-	// 2. A TLS-intercepting proxy, like sandbox-proxy, as the agent's --egress-proxy.
 	ca1, err := testcerts.NewCA("deployment-one")
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +186,8 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 		t.Fatalf("command user: %v", err)
 	}
 	ur, err := ptCollect(r)
-	want := fmt.Sprintf("uid=1000 gid=1000 home=/home/sandbox user=sandbox\nws-ok\ntmp-ok\nca-store-denied\n/home/onyx/workspaces/%s\n", sessionID)
+	want := fmt.Sprintf("uid=1000 gid=1000 home=/home/sandbox user=sandbox\nws-ok\ntmp-ok\nca-store-denied\n/home/onyx/workspaces/%s\n"+
+		"tmpfs\n3 1000:1000 755\ntool-results-ok\nartifacts-ok\n", sessionID)
 	if err != nil || ur.stdout != want {
 		t.Errorf("command user: got %q %v, want %q (stderr %q)", ur.stdout, err, want, ur.stderr)
 	}

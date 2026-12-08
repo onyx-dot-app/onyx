@@ -18,7 +18,6 @@ export default function UsageIcon({ percent }: UsageIconProps) {
       gap={0}
       width={1.25}
       height={1.25}
-      // The ring fills its 18px with a 1px inset, as in the mock.
       padding={atLimit ? 0.5 : 0.25}
       className={atLimit ? "text-status-error-05" : undefined}
     >

@@ -48,7 +48,6 @@ def test_create_image_generation_config(
     assert config.model_name == "gpt-image-2.5-flare"
     assert config.is_default is False
 
-    # Verify it exists in the list
     ImageGenerationConfigManager.verify(
         config=config,
         user_performing_action=admin_user,
@@ -70,7 +69,6 @@ def test_create_duplicate_config_fails(
         user_performing_action=admin_user,
     )
 
-    # Try to create another with the same image_provider_id
     response = client.post(
         f"{API_SERVER_URL}/admin/image-generation/config",
         json={
@@ -92,7 +90,6 @@ def test_get_all_configs(
     """Test getting all image generation configs."""
     admin_user = setup_image_generation_tests
 
-    # Create multiple configs
     config1 = ImageGenerationConfigManager.create(
         image_provider_id="config-1",
         model_name="gpt-image-2.5-flare",
@@ -108,7 +105,6 @@ def test_get_all_configs(
         user_performing_action=admin_user,
     )
 
-    # Get all configs
     all_configs = ImageGenerationConfigManager.get_all(
         user_performing_action=admin_user
     )
@@ -134,7 +130,6 @@ def test_get_config_credentials(
         user_performing_action=admin_user,
     )
 
-    # Get credentials
     credentials = ImageGenerationConfigManager.get_credentials(
         image_provider_id=config.image_provider_id,
         user_performing_action=admin_user,
@@ -167,7 +162,6 @@ def test_update_config_direct_key_entry(
     """Test updating an image generation config with new direct credentials."""
     admin_user = setup_image_generation_tests
 
-    # Create initial config
     config = ImageGenerationConfigManager.create(
         image_provider_id="update-direct-test",
         model_name="gpt-image-2.5-flare",
@@ -178,7 +172,6 @@ def test_update_config_direct_key_entry(
 
     assert config.model_name == "gpt-image-2.5-flare"
 
-    # Update with new credentials and model
     new_api_key = "sk-updated-key-12345"
     updated_config = ImageGenerationConfigManager.update(
         image_provider_id=config.image_provider_id,
@@ -205,7 +198,6 @@ def test_delete_config(
     """Test deleting an image generation config."""
     admin_user = setup_image_generation_tests
 
-    # Create a config
     config = ImageGenerationConfigManager.create(
         image_provider_id="delete-test",
         model_name="gpt-image-2.5-flare",
@@ -214,7 +206,6 @@ def test_delete_config(
         user_performing_action=admin_user,
     )
 
-    # Verify it exists
     ImageGenerationConfigManager.verify(
         config=config,
         user_performing_action=admin_user,
@@ -226,7 +217,6 @@ def test_delete_config(
         user_performing_action=admin_user,
     )
 
-    # Verify it's deleted
     ImageGenerationConfigManager.verify(
         config=config,
         verify_deleted=True,
@@ -254,7 +244,6 @@ def test_set_default_config(
     """Test setting a config as the default."""
     admin_user = setup_image_generation_tests
 
-    # Create a config that is not default
     config = ImageGenerationConfigManager.create(
         image_provider_id="default-test",
         model_name="gpt-image-2.5-flare",
@@ -266,13 +255,11 @@ def test_set_default_config(
 
     assert config.is_default is False
 
-    # Set it as default
     ImageGenerationConfigManager.set_default(
         image_provider_id=config.image_provider_id,
         user_performing_action=admin_user,
     )
 
-    # Verify it's now default
     all_configs = ImageGenerationConfigManager.get_all(
         user_performing_action=admin_user
     )
@@ -298,7 +285,6 @@ def test_set_default_clears_previous(
         user_performing_action=admin_user,
     )
 
-    # Create second config not as default
     config2 = ImageGenerationConfigManager.create(
         image_provider_id="second-default",
         model_name="gpt-image-2.5-flare",
@@ -321,7 +307,6 @@ def test_set_default_clears_previous(
     assert first.is_default is True
     assert second.is_default is False
 
-    # Set second as default
     ImageGenerationConfigManager.set_default(
         image_provider_id=config2.image_provider_id,
         user_performing_action=admin_user,

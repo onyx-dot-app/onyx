@@ -44,6 +44,7 @@ from onyx.redis.redis_document_set import RedisDocumentSet
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.redis_usergroup import RedisUserGroup
 from onyx.tracing.setup import setup_tracing
+from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.fleet_telemetry import start_telemetry
 from onyx.utils.logger import (
     ColoredFormatter,
@@ -73,10 +74,12 @@ task_logger = get_task_logger(__name__)
 
 if SENTRY_DSN:
     from onyx.configs.sentry import init_sentry
+    from onyx.utils.telemetry import get_or_generate_uuid
 
     init_sentry(
         traces_sample_rate=SENTRY_CELERY_TRACES_SAMPLE_RATE,
         integrations=[CeleryIntegration()],
+        instance_id_resolver=get_or_generate_uuid,
     )
 else:
     logger.debug("Sentry DSN not provided, skipping Sentry initialization")
@@ -267,10 +270,18 @@ def on_task_revoked(
 
 def on_celeryd_init(
     sender: str,  # noqa: ARG001
-    conf: Any = None,  # noqa: ARG001
-    **kwargs: Any,  # noqa: ARG001
+    conf: Any = None,
+    **kwargs: Any,
 ) -> None:
     """The first signal sent on celery worker startup"""
+
+    # Without -Q, Celery consumes every queue in its table, and a send to a new
+    # queue adds it to that table. Selecting the configured queues keeps the
+    # worker on them. Celery applies an explicit -Q after this signal.
+    if not kwargs["options"].get("queues"):
+        kwargs["instance"].app.amqp.queues.select(
+            [queue.name for queue in conf.task_queues]
+        )
 
     # NOTE(rkuo): start method "fork" is unsafe and we really need it to be "spawn"
     # But something is blocking set_start_method from working in the cloud unless
@@ -298,8 +309,20 @@ def on_celeryd_init(
         "Multiprocessing selected start method: %s", multiprocessing.get_start_method()
     )
 
+    validate_encryption_configuration_or_exit()
+
     # Initialize tracing in workers if credentials are available.
     setup_tracing()
+
+
+def validate_encryption_configuration_or_exit() -> None:
+    """Celery catches an exception raised in a signal handler and starts anyway,
+    so unusable encryption settings must stop the process here."""
+    try:
+        validate_encryption_configuration()
+    except RuntimeError as e:
+        logger.critical("Encryption settings are unusable, stopping: %s", e)
+        raise SystemExit(1) from e
 
 
 def wait_for_redis(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
@@ -357,6 +380,7 @@ def wait_for_db(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
     while True:
         try:
             with Session(get_sqlalchemy_engine()) as db_session:
+                # db-ops-outside-db: allow database readiness probe
                 result = db_session.execute(text("SELECT NOW()")).scalar()
                 if result:
                     ready = True
@@ -389,7 +413,7 @@ def on_secondary_worker_init(sender: Any, **kwargs: Any) -> None:  # noqa: ARG00
     logger.info("Running as a secondary celery worker: pid=%s", os.getpid())
 
     # Set up variables for waiting on primary worker
-    WAIT_INTERVAL = 5
+    WAIT_INTERVAL = 1
     WAIT_LIMIT = 60
     r = get_redis_client(tenant_id=POSTGRES_DEFAULT_SCHEMA)
     time_start = time.monotonic()
@@ -428,6 +452,24 @@ def on_worker_ready(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
     path = make_probe_path("readiness", hostname)
     path.touch()
     logger.info("Readiness signal touched at %s.", path)
+
+    # Only a worker command that passes -Q or -X can differ from its configuration.
+    configured: set[str] = {queue.name for queue in sender.app.conf.task_queues}
+    consumed: set[str] = set(sender.app.amqp.queues.consume_from)
+    if missing := sorted(configured - consumed):
+        logger.error(
+            "Worker %s does not consume %s. Tasks sent there stay in the broker. "
+            "Make -Q equal %s, or remove -Q.",
+            hostname,
+            ",".join(missing),
+            ",".join(queue.name for queue in sender.app.conf.task_queues),
+        )
+    if extra := sorted(consumed - configured):
+        logger.warning(
+            "Worker %s consumes %s, which CELERY_WORKER_QUEUES does not give it.",
+            hostname,
+            ",".join(extra),
+        )
 
 
 def on_worker_shutdown(sender: Any, **kwargs: Any) -> None:  # noqa: ARG001
@@ -709,15 +751,19 @@ def get_bootsteps() -> list[type]:
 # Task modules that require a vector DB (OpenSearch).
 # When DISABLE_VECTOR_DB is True these are excluded from autodiscover lists.
 _VECTOR_DB_TASK_MODULES: set[str] = {
+    # Its runs read chunks from and search the document index.
+    "onyx.background.celery.tasks.suggested_questions",
     "onyx.background.celery.tasks.connector_deletion",
     "onyx.background.celery.tasks.docprocessing",
     "onyx.background.celery.tasks.docfetching",
+    "onyx.background.celery.tasks.docconversion",
     "onyx.background.celery.tasks.pruning",
     "onyx.background.celery.tasks.vespa",
     "onyx.background.celery.tasks.cc_pair_ids_backfill",
     "onyx.background.celery.tasks.tabular_rechunk",
     "onyx.background.celery.tasks.doc_permission_syncing",
     "onyx.background.celery.tasks.hierarchyfetching",
+    "onyx.background.celery.tasks.chat_artifact_indexing",
     # EE modules that are vector-DB-dependent
     "ee.onyx.background.celery.tasks.doc_permission_syncing",
     "ee.onyx.background.celery.tasks.external_group_syncing",

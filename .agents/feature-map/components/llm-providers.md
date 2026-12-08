@@ -13,18 +13,22 @@ restricting a provider to groups needs EE.
 
 ## User experience
 
-- **An admin** adds a provider at Admin > Language Models (OpenAI, Anthropic,
-  Bedrock, Ollama, an OpenAI-compatible endpoint and others), enters
-  credentials, and picks which models users can see. They choose the default
-  chat model and, optionally, a router model for Auto mode. They set the task
-  models for chat naming and search on Chat Preferences, and the
-  image captioning (vision) model on Index Settings.
+- **An admin** adds a provider on AI Providers (`/admin/ai-providers`:
+  OpenAI, Anthropic, Bedrock, Ollama, an OpenAI-compatible endpoint and
+  others), enters credentials, and picks which models users can see. On AI
+  Models (`/admin/default-models`) they choose the default chat model, the chat
+  naming and search selection models, the default image model and,
+  optionally, a router model for Auto mode. They set the image captioning
+  (vision) model on Index Settings.
   When they create a provider or change its key, the page runs a test call
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.
-- **An admin** sets up decision providers at Admin > Decision Models and may
-  select one decision model. It starts unset and never inherits the chat model.
-  When it is set, internal search ranks and expands sections with it.
+- **An admin** connects decision providers from the Decisions group of Add
+  Provider on AI Providers. No product feature uses a decision model yet.
+- **Each AI Providers section has its own providers.** A chat provider, a
+  decision provider and a voice provider of one vendor (for example OpenAI)
+  are separate rows, each with its own name, key, access and delete. The admin
+  enters the key once in each section.
 - **A user** picks a model per chat, or keeps the agent's model, or the
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.
@@ -53,7 +57,7 @@ Its neighbours own:
 - [[llm-gateway]]: exposing these providers as an external API.
 - [[chat-preferences]]: the task-model selectors on the Chat Preferences page
   and the personal default model setting.
-- [[voice]]: the Zoom credential that Zoom Decisions sign with.
+- [[voice]]: the voice runtime that reads the STT and TTS defaults.
 - [[image-generation]]: the hidden provider rows that image-generation
   configs own.
 
@@ -81,7 +85,12 @@ provider. MANAGE_LLMS bypasses the group check, never the agent check.
 | groups only | every user | group members and MANAGE_LLMS holders |
 | groups and agents | every user, only with a listed agent | group check and agent check |
 
-**Building the client.** `llm/factory.py:llm_from_provider` resolves
+**Building the client.** The factories and the public search API build the
+`LLMProviderView` from the chosen model's saved configuration only. That
+configuration applies even to a dated variant that provider listings hide.
+`ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
+view reads flows in one query per batch of models, not one per model.
+`llm/factory.py:llm_from_provider` resolves
 `max_input_tokens` (configured value, else the model catalog) and temperature
 (session, then model default, then user default, then `GEN_AI_TEMPERATURE`). It
 rejects a model without CHAT capability. It calls `policy_fn` with the
@@ -89,33 +98,58 @@ resolved provider to get the `LlmRequestPolicy`. `llm/factory.py:get_llm`
 merges the request and env headers, then the provider headers
 (`_build_provider_extra_headers`), then the policy headers and model kwargs.
 
-**Model flows.** `LLMModelFlow` rows join a `ModelConfiguration` to an
-`LLMModelFlowType`, with an `is_default` flag. A row without the flag is a
-capability (the model supports chat, vision or decisions). The default row is
-the designation for that task. The partial unique index
-`ix_one_default_per_llm_model_flow` allows at most one default per flow type
-across all providers.
+**Purpose.** `llm_provider.purpose` (`LLMProviderPurpose`: chat, decision or
+voice) is the one section of AI Providers a row serves.
+`db/llm.py:PURPOSE_FLOW_TYPES` lists the capabilities each purpose's models may
+carry: chat rows hold chat, vision, reasoning and image models; decision rows
+only DECISION models; voice rows only STT and TTS models.
+`db/llm.py:provider_purposes` lists the purposes each type can serve.
+`PUT /admin/llm/provider` saves chat and voice rows
+(`resolve_upsert_purpose`); `PUT /admin/llm/decision-provider` saves decision
+rows. Each refuses a row of another purpose and a model with another section's
+capability, so no API save mixes sections. Lookups by provider type for an LLM
+call (`fetch_first_llm_provider`, the name and type lookups) read chat rows
+only (`chat_provider_clause`). Revision `a466739e2e2a` split the older mixed
+rows.
 
-| Factory | When no default exists |
+**Capabilities and roles.** `LLMModelFlow` rows join a `ModelConfiguration`
+to an `LLMModelFlowType`: a capability (chat, vision, reasoning, decisions,
+image generation). A role (`ModelRole`) is a job the deployment gives one
+model. `model_role` (`ModelRoleAssignment`) has one row per role; no row, or a
+null model, leaves the role empty. `db/llm.py:ROLE_REQUIREMENTS` lists the
+capabilities each role needs. Contextual RAG is not a role: its model is on
+the search settings ([[document-index]]).
+
+| Factory | When the role is empty |
 |---|---|
 | `get_default_llm` (CHAT) | raises `ValueError` |
-| `get_default_llm_with_vision` | returns `None`; image summarization is off |
-| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION) | returns `None`; caller uses its own model |
+| `get_default_llm_with_vision` (IMAGE_PROCESSING) | returns `None`; image summarization is off |
+| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION, MEMORY_DREAMING) | returns `None`; caller uses its own model |
 | `get_search_selection_llm` | returns the caller's `fallback`, never the naming model |
-| `get_contextual_rag_llm_for_search_settings` (CONTEXTUAL_RAG) | returns `None` when the search settings name no model either |
-| `get_decision_client` | returns `None` |
+| `get_contextual_rag_llm_for_search_settings` | not a role; returns `None` when neither these nor the PRESENT search settings name a model |
 
-`get_default_utility_llm` and `get_decision_client` run the managed-key cost
-check themselves and skip the user access check. An admin designation applies
+`get_default_utility_llm` runs the managed-key cost check itself and skips the
+user access check. An admin designation applies
 to every user.
 
-**Setting a default.** `db/llm.py:update_default_model` clears the old default
-and sets the new one in one transaction. CHAT_NAMING, SEARCH_SELECTION and
-CRAFT are pointer flows: `db/llm.py:update_default_pointer_model` requires a
-CHAT-capable model and creates the flow row if it is missing. Setting a default
-makes the model visible, except for the flows in `_HIDDEN_DEFAULT_FLOW_TYPES`.
-So a hidden model can be the naming, selection or decision model and stay out
-of the chat picker.
+**Setting a role.** `db/llm.py:set_role_model` upserts the role's row after
+`model_can_hold_role` checks the model's capabilities; `clear_role` deletes it.
+Holding CHAT or IMAGE_PROCESSING makes the model visible. The other
+roles do not, so a hidden model can be the naming or selection model and stay
+out of the chat picker. A provider edit cannot remove, hide (for the
+visible roles) or strip a capability from a model that holds a role
+(`_validate_provider_model_defaults`), or remove a model that Contextual
+Retrieval uses.
+
+**One save.** `PUT /admin/llm/provider` also carries `default_changes` (roles
+to move or clear; a model with no `provider_id` is on the provider being saved)
+and `image_models` (connect, disconnect or rename, by name). `upsert_llm_provider`
+applies them in the provider's transaction, so a save never half-applies. When
+the save leaves no image default and connects an image model, the first one
+connected takes the role, unless `default_changes` clears it.
+`chat_default_candidate` names a model to make the chat default only if it can
+serve chat: a first provider's typed model, whose capabilities the client does
+not know.
 
 **The wrapper.** `llm/multi_llm.py:LitellmLLM` has two layers. `invoke_raw` and
 `stream_raw` return provider chunks (`ModelResponseStream`). `invoke` and
@@ -135,9 +169,10 @@ before retry handling; removing cache options prevents later attempts from addin
 markers again. When a provider 400 names a
 reasoning, temperature, or explicit-cache kwarg, `_completion` retries without it
 (`_retry_attempts`). A cache fallback also removes the breakpoint markers. It
-never drops tools, tool choice or messages during that retry. Separately, final-answer
-requests omit tool definitions for native Bedrock and Ollama adapters that cannot
-enforce `NONE`. Prior tool evidence stays in the messages. `_track_llm_cost` counts
+never drops tools, tool choice or messages during that retry; the one message
+edit is the removal of rejected `reasoning_items`
+([[#openai-reasoning-items-replay]]). Typed requests with tool choice `NONE`
+keep their tool definitions ([[#none-tool-choice-keeps-tools]]). `_track_llm_cost` counts
 cost only when usage limits are on and the key is Onyx-managed. Per-user usage comes from
 spans, not from this call.
 
@@ -158,6 +193,28 @@ capabilities. It fetches each provider's `price_table/<provider>.json` from the
 `main` branch on GitHub, with a TTL and a negative cache. The vendored copy is
 the floor when the fetch fails or `ONYX_AIRGAPPED` is set.
 
+**Playground models.** On the playground (`IS_PLAYGROUND`), every tenant runs on
+Onyx's keys, so `llm/playground_models.py` bounds the models by price, not by
+name. A model is offered when it is recommended, has a catalog price, and costs
+at most `PLAYGROUND_MAX_OUTPUT_COST_PER_MTOK` per million output tokens. A
+provider's default is its recommended default if that costs at most
+`PLAYGROUND_DEFAULT_MAX_OUTPUT_COST_PER_MTOK`, else the most expensive offered
+model under it. Both limits are env settings in `shared_configs/configs.py`,
+read at startup. Tenant provisioning
+(`ee/onyx/server/tenants/provisioning.py:configure_default_api_keys`) shows only
+offered models and picks that default, for Vertex too: on the playground, Onyx's
+Vertex credentials count as Onyx-managed ([[rate-and-usage-limits]]), so its
+spend lands on the ceiling like the key-based providers'. On every auto-update
+sync, the playground re-applies
+the rule to each provider's models
+(`backend/onyx/llm/well_known_providers/auto_update_service.py:_offered_on_playground`):
+a model hidden on release appears once it qualifies, and a retired one stays
+hidden. OpenRouter has no lab catalog, so the sync judges its saved models
+without one (`PLAYGROUND_RULE_ONLY_PROVIDERS`). A chat default that stops qualifying is then replaced by the first
+provider's playground default (`_replace_unoffered_chat_default`). Craft's fallback
+uses the same default, and `llm/factory.py:llm_from_provider` refuses a model on Onyx's
+keys the rule does not offer. Cloud is unchanged.
+
 **Router models.** A `ModelConfiguration` with `is_router` (for example
 `openrouter/auto`) has no price. `LitellmLLM._routed_model` reads the model the
 router served, and `_track_llm_cost` prices that model. An admin cost override
@@ -167,13 +224,36 @@ on the router row still wins.
 choice, score) with probabilities, through
 `llm/decisions/client.py:DecisionClient`, not through LiteLLM. Decision
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
-through `db/llm.py:upsert_decision_provider`. Of the flow rows, it adds or
-removes only DECISION rows. It keeps chat settings, defaults, visibility and
-access, and adds new models hidden. The selection is the DECISION default row.
-It is opt-in and never chosen by discovery or provider creation. Internal
-search is the product caller of `get_decision_client`
-([[internal-search#decision-path-gate]]); the admin and Zoom test endpoints
-build their own clients.
+through `db/llm.py:upsert_decision_provider`, which creates or edits only
+decision rows. It stores the selected models with only the DECISION
+capability, hidden, with their admin names (`custom_display_names`), and
+removes a deselected model, except one with a cost override, which keeps its
+row without the capability. It applies the save's `default_changes` in the same
+transaction. On the web,
+`web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
+standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
+selects models with `is_visible`, and `submitProvider` sends the selection
+to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
+AI Gateway it lists the decision models from the vendor's catalog
+(`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
+(`sync_model_configurations`) writes to chat rows only and never adds a
+decision-only model to one. There is no decision role: no product
+feature uses a decision model yet, so none is selected. Only the admin test
+endpoints build decision clients, to check credentials. A Zoom provider signs
+each decision request with a fresh token from its own key and secret
+(`llm/decisions/factory.py:build_decision_client`).
+
+**Voice models.** A voice model is a `model_configuration` with an `STT` or
+`TTS` flow on a voice row. An admin selects it with `is_visible` in the voice
+modal, and the STT and TTS defaults are `model_role` rows that
+`/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
+each type's voice models for the well-known descriptors. `azure_speech` and
+`elevenlabs` serve only voice. The admin listing shows voice rows, and
+`db/llm.py:voice_provider_clause` keeps them out of every other listing.
+`server/manage/llm/utils.py:filter_model_configurations` keeps voice models out
+of every view except the admin ones. A `zoom_ai` row holds a key and an
+encrypted `api_secret`: a decision row holds the Zoom Decisions models, and a
+voice row holds the Scribe model.
 
 ---
 
@@ -226,37 +306,34 @@ build their own clients.
    each agent's default model) and the Community downgrade. Search for
    `invalidate_provider_listing_cache` to find every caller.
 9. `personal-default-string-format` **Deleting a provider clears personal
-   defaults by string match.** `User.default_model` stores
+   defaults by string match.** `UserPreferences.default_model` stores
    `<display name>__<provider type>__<model>`. `db/llm.py:remove_llm_provider`
    clears matching values, and for a nameless provider it matches both the
    empty name and the provider id. A new writer of that string must use the
    same format.
-10. `selected-decision-blocks-delete` **A selected decision model blocks
-    deletion.** `server/manage/llm/api.py:delete_llm_provider` and
-    `db/voice.py:delete_voice_provider` refuse while the selection is on that
-    provider. `db/llm.py:upsert_decision_provider` refuses to drop the selected model. Clear the
-    selection first.
-11. `image-gen-rows-hidden-from-list` **Image-generation configs own hidden
-    provider rows.** Each config has its own `LLMProvider` named
-    `Image Gen - <image_provider_id>`. The provider list hides these rows unless
-    the caller passes `include_image_gen=true`. A client that syncs providers,
+10. `image-gen-rows-hidden-from-list` **Image-generation configs own hidden
+    provider rows.** Each config made with its own credentials has its own
+    `LLMProvider` named `Image Gen - <image_provider_id>`. The provider list
+    hides these rows, and every provider's image-only models, unless the caller
+    passes `include_image_gen=true` (also on `GET /provider/{id}`); image models
+    then carry `supports_image_generation`. A client that syncs providers,
     such as the Terraform provider, must pass it, or it reads those rows as
     deleted. [[image-generation]] explains why its writes do not use the
     provider upsert.
-12. `env-lock-every-litellm-call` **Every LiteLLM call goes through the env
+11. `env-lock-every-litellm-call` **Every LiteLLM call goes through the env
     lock.** A new path that calls LiteLLM outside
     `llm/multi_llm.py:LitellmLLM._completion`
     skips `temporary_env_and_lock`. On a single-tenant deployment with
     injection on, it can then read another provider's injected secrets. Keep
     `llm_custom_config_env_injection_enabled` false on multi-tenant
     ([[multi-tenancy]]).
-13. `agent-cancelled-base-exception` **`AgentCancelled` is a `BaseException`.**
+12. `agent-cancelled-base-exception` **`AgentCancelled` is a `BaseException`.**
     `llm/cancellation.py:AgentCancelled` bypasses `except Exception`, so a Stop
     is not handled as a model or tool error. Catch it on purpose. A broad
     `except BaseException` swallows a Stop. On cancellation, `LitellmLLM.stream`
     emits a `GenerationErrorEvent` with `stop_reason="aborted"` and records the
     partial content and usage.
-14. `claude-thinking-tool-loop` **Claude thinking stays on for the whole tool
+13. `claude-thinking-tool-loop` **Claude thinking stays on for the whole tool
     loop.** For the Anthropic reasoning styles, `_completion` sends thinking on
     every request, so the effort setting holds across tool turns.
     `llm/litellm_singleton/monkey_patches.py:_patch_anthropic_keeps_requested_thinking`
@@ -264,8 +341,8 @@ build their own clients.
     cleanup. Claude behind an OpenAI-style gateway is the exception:
     `llm/multi_llm.py:_prompt_in_tool_loop` skips reasoning there, because the
     signed thinking block cannot always be replayed.
-15. `flow-rows-not-deprecated-columns` **Read defaults from the `LLMModelFlow`
-    rows, not the deprecated columns.** `LLMProvider.default_model_name`,
+14. `flow-rows-not-deprecated-columns` **Read defaults from `model_role`
+    (`fetch_role_model`), not the deprecated columns.** `LLMProvider.default_model_name`,
     `is_default_provider`, `is_default_vision_provider` and
     `default_vision_model` are not kept in step and can hold stale values.
     `ModelConfiguration.supports_image_input` is deprecated for default
@@ -275,14 +352,60 @@ build their own clients.
     model that the catalog does not know, but never turn it off. Chat image
     replay (`chat/prompt_formatting.py:prepare_model_messages`) reads the resolved
     `LLMConfig.supports_images`. Do not remove that read.
+15. `openai-reasoning-items-replay` **OpenAI reasoning items are replayable
+    thinking state.** A Responses API `reasoning` item (id, encrypted content,
+    summary) is kept as `llm/models.py:ReasoningItemBlock` inside the message's
+    `ThinkingContent.blocks`.
+    `llm/model_request.py:format_provider_message` replays it as
+    `reasoning_items`, which LiteLLM's responses bridge turns back into the
+    item. `llm/multi_llm.py` keeps `reasoning_items` only on responses routes
+    (OpenAI and Azure registry models, the `openai_responses` surface, the
+    GPT-5.4+ tool-turn bridge), strips it elsewhere, and sends
+    `include: ["reasoning.encrypted_content"]` with `reasoning` so replay does
+    not depend on server-side storage; an item without encrypted content is
+    not kept. Only the key, deployment and model that issued an item can read
+    it, so when the provider rejects replayed reasoning, `_completion` retries
+    the attempt once with `reasoning_items` removed from the messages.
+    `agents/execution_records.py:messages_for_model` drops an item whose text
+    or tool call did not survive, because the API rejects a lone item. The
+    Anthropic `thinking_blocks` rule is separate: a block type needs the route
+    that can read it.
+16. `none-tool-choice-keeps-tools` **A typed `NONE` request keeps its tools.**
+    `LitellmLLM._prepare_tools` sends the request's tool definitions with a
+    `NONE` choice. (A named choice on Claude, Qwen or GLM sends only the named
+    tool.) `llm/model_capabilities.py:model_supports_none_tool_choice`
+    says whether the provider and model can take `NONE`: Bedrock, Bedrock
+    Converse, Ollama and Ollama Chat cannot (`PROVIDERS_WITHOUT_NONE_TOOL_CHOICE`),
+    and Qwen and GLM deployments can reject it. Those requests send `AUTO`. The
+    agent runtime denies any call that comes back ([[core-chat-loop#stopping-tools]]).
+    Decoding follows the choice that was sent (`llm/model_response.py:_provider_may_call`):
+    after `AUTO`, a call written as text is recovered so the runtime can deny it,
+    and call-like text that names no declared tool stays part of the answer;
+    after `NONE`, all call-like text stays part of the answer.
+    Only the providers that receive `AUTO` reuse the whole cached prefix on a
+    final step. Claude through Anthropic, Vertex, Azure AI Foundry, OpenRouter or a proxy receives
+    `NONE`, and its prompt cache counts a changed tool choice as a change to the
+    messages, so the message history misses on that step. Raw calls
+    (`invoke_raw`, `stream_raw`, used by the gateway) do not send `AUTO` for
+    `NONE`: `_completion` omits the schemas of a `NONE` request to the providers
+    in `PROVIDERS_WITHOUT_NONE_TOOL_CHOICE` and sends `NONE` to other models.
+17. `one-purpose-per-row` **A provider row serves one section.** A save that
+    gives a model a capability outside `PURPOSE_FLOW_TYPES[purpose]` fails with
+    `VALIDATION_ERROR`, and the purpose never changes after creation. A new
+    write path that adds flows must check the row's purpose, or it makes a
+    mixed row that the AI Providers page cannot open in one modal.
 
 ---
 
 ## Decisions
 
-- **Designations live in `LLMModelFlow`, not on the provider.** One table
-  carries both capability and default for each task. A new task needs no new
-  columns, and the partial index guards the one-default rule.
+- **One row per section.** Chat, decision and voice providers are separate
+  rows, even for one vendor and one key, so each section has its own name,
+  key, access and delete. Key sharing between sections is not built.
+- **Roles live in `model_role`, capabilities in `LLMModelFlow`.** `model_role`
+  has one row per role, keyed by the role, so a role has at most one model.
+  `LLMModelFlow` says only what a model can do, and `ROLE_REQUIREMENTS` checks
+  that a role's model can do the job. A new role needs no new columns.
 - **Utility designations bypass picker access.** Chat naming and search
   selection are workspace settings that run for every user. Document ACLs,
   tenant policy and the cost cap still apply.
@@ -295,9 +418,9 @@ build their own clients.
 ## Known issues
 
 - **Unverified column width for new flow types.** The `llm_model_flow_type`
-  column is `Enum(native_enum=False)` with no CHECK constraint. The migration
-  that created it imports the live enum, so the VARCHAR length depends on when
-  it ran. Check the column width before you add a flow type with a longer name.
+  column is `Enum(native_enum=False)` with no CHECK constraint, and its
+  VARCHAR length depends on when the creating migration ran. Check the column
+  width before you add a flow type with a longer name.
 - **Cancellation is cooperative.** The wrapper checks the signal between
   reads, so a stalled provider holds the turn until the stall timeout.
 
@@ -308,7 +431,7 @@ build their own clients.
 - [[observability]]: generation spans and `LLMFlow` tags.
 - [[rate-and-usage-limits]]: the managed-key cost check and counter.
 - [[authorization]]: `MANAGE_LLMS` for the group-check bypass.
-- [[voice]]: the Zoom credential for Zoom Decisions.
+- [[voice]]: the voice clients that test voice providers and list their voices.
 - [[multi-tenancy]]: env injection stays off on multi-tenant deployments.
 
 ---
@@ -324,10 +447,13 @@ build their own clients.
   if it can list models. Copy `web/src/sections/modals/languageModels/OpenRouterModal.tsx` for the admin
   modal; list
   the modals with `ls web/src/sections/modals/languageModels/`.
-- `new-task-designation` **A task designation.** Add the `LLMModelFlowType` value (see Known issues).
-  Write the factory with an explicit no-default behaviour, and add the value to
-  `_HIDDEN_DEFAULT_FLOW_TYPES` if the model must stay out of the picker. Copy
-  CHAT_NAMING: `git grep -n CHAT_NAMING backend/onyx` lists its writer, factory
+- `new-task-designation` **A model role.** Add the `ModelRole` value and its
+  `ROLE_REQUIREMENTS` entry. If the name is longer than the `model_role.role`
+  column, add a new migration that widens it; never edit a migration that has
+  shipped. Write the factory with an explicit
+  empty-role behaviour, and add the role to `_VISIBLE_ROLES` only if the model
+  must show in the chat picker. Copy CHAT_NAMING:
+  `git grep -n ModelRole.CHAT_NAMING backend/onyx` lists its writer, factory
   and admin route.
 - `new-call-site` **An LLM call site.** Copy a `get_default_utility_llm` caller; list them with
   `git grep -n get_default_utility_llm backend/onyx`. Set

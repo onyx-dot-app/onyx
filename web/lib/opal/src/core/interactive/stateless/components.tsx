@@ -10,10 +10,7 @@ import type {
   InteractiveVariant,
   InteractiveProminence,
 } from "@onyx-ai/shared/contracts";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // `variant`/`prominence`/`disabled` come from the shared InteractiveContract. Opal
 // re-exports the unions under its `InteractiveStateless*` names so web code imports
@@ -77,11 +74,13 @@ interface InteractiveStatelessProps
    * Link target (e.g. `"_blank"`). Only used when `href` is provided.
    */
   target?: string;
-}
 
-// ---------------------------------------------------------------------------
-// InteractiveStateless
-// ---------------------------------------------------------------------------
+  /**
+   * Saves the `href` target as a file instead of opening it: a file name, or
+   * `true` to keep the server's name. Only used when `href` is provided.
+   */
+  download?: string | true;
+}
 
 /**
  * Stateless interactive surface primitive.
@@ -102,10 +101,12 @@ function InteractiveStateless({
   type,
   href,
   target,
+  download,
   disabled,
   passive,
   ...props
 }: InteractiveStatelessProps) {
+  const ancestorDims = useAncestorDims();
   const isDisabled = !!disabled;
 
   // onClick/href are always passed directly — Stateless is the outermost Slot,
@@ -122,7 +123,7 @@ function InteractiveStateless({
     "data-interactive-prominence": prominence,
     "data-passive": passive ? "true" : undefined,
     "data-interaction": interaction !== "rest" ? interaction : undefined,
-    "data-disabled": isDisabled ? "true" : undefined,
+    "data-disabled": isDisabled && !ancestorDims ? "true" : undefined,
     "aria-disabled": isDisabled || undefined,
   };
 
@@ -131,6 +132,7 @@ function InteractiveStateless({
   const linkAttrs = href
     ? {
         href: isDisabled ? undefined : href,
+        download: isDisabled ? undefined : download,
         target,
         rel: target === "_blank" ? "noopener noreferrer" : undefined,
       }

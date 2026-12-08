@@ -1,6 +1,7 @@
 "use client";
 
 import { useNavigation } from "@opal/navigation";
+import { useNowMinute } from "@opal/hooks";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { markdown, richNodes } from "@opal/utils";
@@ -45,22 +46,14 @@ import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
 import useUsers from "@/hooks/useUsers";
 
-// ----------------------------------------------------------------------------
-// Constants
-// ----------------------------------------------------------------------------
-
 const GRACE_PERIOD_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
 
 /** How many days of a trial are left. Rounds up so a partial day still counts
  *  as a whole day; the caller reads a non-positive result as "today". */
-function trialDaysRemaining(trialEnd: Date, now: number = Date.now()): number {
+function trialDaysRemaining(trialEnd: Date, now: number): number {
   return Math.ceil((trialEnd.getTime() - now) / MS_PER_DAY);
 }
-
-// ----------------------------------------------------------------------------
-// Helpers
-// ----------------------------------------------------------------------------
 
 function getExpirationState(
   billing: BillingInformation,
@@ -69,7 +62,6 @@ function getExpirationState(
 ) {
   const isAnnualBilling = billing.billing_period === "annual";
 
-  // Check license expiration for self-hosted
   if (license?.expires_at) {
     const expiresAt = new Date(license.expires_at);
     const now = new Date();
@@ -156,10 +148,6 @@ function getExpirationState(
   return null;
 }
 
-// ----------------------------------------------------------------------------
-// SubscriptionCard
-// ----------------------------------------------------------------------------
-
 function SubscriptionCard({
   billing,
   license,
@@ -180,6 +168,7 @@ function SubscriptionCard({
   const t = useTranslations("admin.billing");
   const locale = useLocale();
   const navigation = useNavigation();
+  const now = useNowMinute();
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [isEndingTrial, setIsEndingTrial] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -205,7 +194,7 @@ function SubscriptionCard({
   // The license is the entitlement, so a Stripe snapshot that disagrees with it
   // would describe a trial this instance is not actually on.
   const trialEnd = license?.trial_end ? new Date(license.trial_end) : null;
-  const isOnTrial = trialEnd !== null && trialEnd.getTime() > Date.now();
+  const isOnTrial = trialEnd !== null && trialEnd.getTime() > now;
   let subtitle: string;
   if (isExpired) {
     subtitle = t("subscription.expired.subtitle", { date: formattedDate });
@@ -215,7 +204,7 @@ function SubscriptionCard({
     // The trial ending and the first charge are one event, so both halves of
     // this line have to come from the same date.
     const trialDate = formatDateShort(license?.trial_end, locale);
-    const daysLeft = trialDaysRemaining(trialEnd);
+    const daysLeft = trialDaysRemaining(trialEnd, now);
     subtitle =
       daysLeft <= 0
         ? t("subscription.trialToday.subtitle", { date: trialDate })
@@ -382,9 +371,6 @@ function SubscriptionCard({
                     : t("subscription.upgradeNow.label")}
                 </Button>
               )}
-              {/* Cloud has no local license to pull. Self-hosted refreshes
-                  itself only inside LICENSE_RECLAIM_WINDOW, so a change made
-                  earlier in the period needs a manual pull. */}
               {!NEXT_PUBLIC_CLOUD_ENABLED && (
                 <Button
                   disabled={isSyncing}
@@ -413,10 +399,6 @@ function SubscriptionCard({
     </Card>
   );
 }
-
-// ----------------------------------------------------------------------------
-// SeatsCard
-// ----------------------------------------------------------------------------
 
 function SeatsCard({
   billing,
@@ -675,10 +657,6 @@ function SeatsCard({
   );
 }
 
-// ----------------------------------------------------------------------------
-// PaymentSection
-// ----------------------------------------------------------------------------
-
 function PaymentSection({ billing }: { billing: BillingInformation }) {
   const t = useTranslations("admin.billing");
   const locale = useLocale();
@@ -757,10 +735,6 @@ function PaymentSection({ billing }: { billing: BillingInformation }) {
   );
 }
 
-// ----------------------------------------------------------------------------
-// BillingDetailsView
-// ----------------------------------------------------------------------------
-
 interface BillingDetailsViewProps {
   billing?: BillingInformation;
   license?: LicenseStatus;
@@ -799,7 +773,6 @@ export default function BillingDetailsView({
       {isGraceSyncing && (
         <MessageCard variant="info" title={t("banners.graceSync.title")} />
       )}
-      {/* Stripe connection error banner */}
       {hasStripeError && (
         <MessageCard
           variant="warning"
@@ -808,7 +781,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Air-gapped mode info banner */}
       {isAirGapped && !hasStripeError && !isManualLicenseOnly && (
         <MessageCard
           variant="info"
@@ -817,7 +789,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Expiration banner */}
       {expirationState && (
         <MessageCard
           variant={expirationState.variant}
@@ -846,7 +817,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Subscription card */}
       {(billing || license?.has_license) && (
         <SubscriptionCard
           billing={billing}
@@ -859,10 +829,8 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* License card (inline for manual license users) */}
       {licenseCard}
 
-      {/* Seats card */}
       <SeatsCard
         billing={billing}
         license={license}
@@ -870,10 +838,6 @@ export default function BillingDetailsView({
         disabled={disableBillingActions}
         hideUpdateSeats={isManualLicenseOnly}
       />
-
-      {/* Payment section */}
-      {/* TODO: Re-enable payment section when APIs for fetching payment details are implemented */}
-      {/* {billing?.payment_method_enabled && !isAirGapped && <PaymentSection billing={billing} />} */}
     </Section>
   );
 }

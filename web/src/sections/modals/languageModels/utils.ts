@@ -1,5 +1,6 @@
 import {
   LLMProviderName,
+  type LLMProviderPurpose,
   type LLMProviderView,
   type WellKnownLLMProviderDescriptor,
   type ModelConfiguration,
@@ -20,10 +21,54 @@ export type LlmModalsTranslator = ReturnType<
   typeof useTranslations<"admin.languageModels.modals">
 >;
 
-// ─── useInitialValues ─────────────────────────────────────────────────────
+function isVoiceModel(model: ModelConfiguration): boolean {
+  return model.supports_stt === true || model.supports_tts === true;
+}
 
-/** Builds the merged model list from existing + well-known, deduped by name. */
+/**
+ * The models a provider row of `purpose` lists: a voice row its speech models,
+ * a decision row its decision models, a chat row the rest. A row's models
+ * carry only its section's capabilities: a chat row's lose the decision flag,
+ * and a decision row's serve only decisions. Decision models are opt-in, so
+ * none comes selected.
+ */
+export function modelsForPurpose<T extends ModelConfiguration>(
+  models: T[],
+  purpose: LLMProviderPurpose
+): T[] {
+  switch (purpose) {
+    case "voice":
+      return models.filter(isVoiceModel);
+    case "decision":
+      return models
+        .filter((model) => model.supports_decisions === true)
+        .map((model) => ({
+          ...model,
+          is_visible: false,
+          supports_chat: false,
+          supports_image_input: false,
+        }));
+    case "chat":
+      return models
+        .filter(
+          (model) =>
+            !isVoiceModel(model) &&
+            !(
+              model.supports_decisions === true && model.supports_chat === false
+            )
+        )
+        .map((model) =>
+          model.supports_decisions
+            ? { ...model, supports_decisions: false }
+            : model
+        );
+  }
+}
+
+/** Builds the merged model list from existing + well-known, deduped by name,
+ *  keeping the models of the row's section. */
 function buildModelConfigurations(
+  purpose: LLMProviderPurpose,
   existingLlmProvider?: LLMProviderView,
   wellKnownLLMProvider?: WellKnownLLMProviderDescriptor
 ): ModelConfiguration[] {
@@ -32,20 +77,38 @@ function buildModelConfigurations(
 
   const modelMap = new Map<string, ModelConfiguration>();
   wellKnownModels.forEach((m) => modelMap.set(m.name, m));
-  existingModels.forEach((m) => modelMap.set(m.name, m));
+  // A decision row's saved model without the decision flag (from a shared
+  // chat connection) leaves the catalog's decision model in place.
+  existingModels
+    .filter((m) => purpose !== "decision" || m.supports_decisions)
+    .forEach((m) => modelMap.set(m.name, m));
+  // A decision row stores only its selected models, so its saved ones are
+  // the selected ones.
+  const savedDecisionModels = new Set(
+    existingModels.filter((m) => m.supports_decisions).map((m) => m.name)
+  );
 
-  return Array.from(modelMap.values()).map(clampModelSettings);
+  return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
+    clampModelSettings(
+      purpose === "decision" && savedDecisionModels.has(m.name)
+        ? { ...m, is_visible: true }
+        : m
+    )
+  );
 }
 
-/** Shared initial values for all LLM provider forms (both onboarding and admin). */
+/** Shared initial values for all LLM provider forms (both onboarding and
+ *  admin). `purpose` picks the section whose models the form lists. */
 export function useInitialValues(
   isOnboarding: boolean,
   providerName: LLMProviderName,
-  existingLlmProvider?: LLMProviderView
+  existingLlmProvider?: LLMProviderView,
+  purpose: LLMProviderPurpose = "chat"
 ) {
   const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
 
   const modelConfigurations = buildModelConfigurations(
+    purpose,
     existingLlmProvider,
     wellKnownLLMProvider ?? undefined
   );
@@ -69,8 +132,6 @@ export function useInitialValues(
     test_model_name: testModelName,
   };
 }
-
-// ─── buildValidationSchema ────────────────────────────────────────────────
 
 interface ValidationSchemaOptions {
   apiKey?: boolean;
@@ -117,18 +178,23 @@ export function buildValidationSchema(
     is_auto_mode: Yup.boolean().required(),
     groups: Yup.array().of(Yup.number()),
     personas: Yup.array().of(Yup.number()),
-    test_model_name: Yup.string().required(t("validation.modelNameRequired")),
+    // A provider kept only for image models has no chat model to test with.
+    test_model_name: Yup.string().when("model_configurations", {
+      is: (models: ModelConfiguration[] | undefined) =>
+        (models ?? []).some((m) => m.is_visible),
+      then: (schema) => schema.required(t("validation.modelNameRequired")),
+    }),
     ...providerFields,
   });
 }
-
-// ─── Form value types ─────────────────────────────────────────────────────
 
 /** Base form values that all provider forms share. */
 export interface BaseLLMFormValues {
   id?: number;
   name?: string;
   api_key?: string;
+  /** Zoom's second credential; the stored one shows as a placeholder. */
+  api_secret?: string;
   api_base?: string;
   /** Model name used for the test request — automatically derived. */
   test_model_name?: string;
@@ -139,6 +205,33 @@ export interface BaseLLMFormValues {
   /** The full model list with is_visible set directly by user interaction. */
   model_configurations: ModelConfiguration[];
   custom_config?: Record<string, string>;
+  /**
+   * Image models checked or cleared since the modal opened, by model name.
+   * Absent while nothing changed, so the form stays pristine. Sent with the
+   * provider as `image_models`, in the same save.
+   */
+  image_model_changes?: Record<string, ImageModelChange>;
+  /**
+   * Defaults this save moves or clears, by the backend's role name, set by
+   * the confirmation that a save unchecking a default's model asks for.
+   * Sent with the provider.
+   */
+  default_changes?: Record<string, DefaultModelRequest | null>;
+}
+
+/** A role's new model in a provider save. With no `provider_id`, the model is
+ *  on the provider being saved. */
+export interface DefaultModelRequest {
+  provider_id?: number;
+  model_name: string;
+}
+
+/** A staged change to one image model of the provider. */
+export interface ImageModelChange {
+  connect: boolean;
+  /** A new name: a string, null to restore the catalog name, or undefined
+   *  when unchanged. Saved only if the model is connected. */
+  customDisplayName?: string | null;
 }
 
 /** Bound stored policy by current capability, which can shrink after a save. */
@@ -166,14 +259,13 @@ export function clampModelSettings<
   };
 }
 
-// ─── mergeFetchedModelConfigurations ──────────────────────────────────────
-
 /**
  * Merges a freshly-fetched model list with the current form state so that
  * refreshing the model list does not clobber the user's selections. Call it
  * from a functional `setValues` so a fetch that lands late cannot revert edits
  * made while it was in flight.
  *
+ * - Models of other sections are dropped (`modelsForPurpose`).
  * - If the form has no models yet (first fetch / onboarding), the fetched
  *   list is used with only settings clamped, so each provider's own default
  *   `is_visible` applies.
@@ -183,11 +275,14 @@ export function clampModelSettings<
  */
 export function mergeFetchedModelConfigurations(
   fetched: ModelConfiguration[],
-  existing: ModelConfiguration[]
+  existing: ModelConfiguration[],
+  purpose: LLMProviderPurpose = "chat"
 ): ModelConfiguration[] {
-  if (existing.length === 0) return fetched.map(clampModelSettings);
+  // Discovery lists the models of every section; a form keeps its own.
+  const sectionModels = modelsForPurpose(fetched, purpose);
+  if (existing.length === 0) return sectionModels.map(clampModelSettings);
   const priorByName = new Map(existing.map((m) => [m.name, m]));
-  return fetched.map((model) => {
+  return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
     if (!prior) return clampModelSettings({ ...model, is_visible: false });
     // Unsaved edits live only in form state, so a refetch has to carry them.
@@ -205,17 +300,16 @@ export function mergeFetchedModelConfigurations(
 /** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}. */
 export function withFetchedModels<
   T extends { model_configurations: ModelConfiguration[] },
->(fetched: ModelConfiguration[]) {
+>(fetched: ModelConfiguration[], purpose: LLMProviderPurpose = "chat") {
   return (prev: T): T => ({
     ...prev,
     model_configurations: mergeFetchedModelConfigurations(
       fetched,
-      prev.model_configurations
+      prev.model_configurations,
+      purpose
     ),
   });
 }
-
-// ─── Misc ─────────────────────────────────────────────────────────────────
 
 export type TestApiKeyResult =
   | { ok: true }

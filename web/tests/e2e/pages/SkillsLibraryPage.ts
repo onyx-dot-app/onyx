@@ -1,11 +1,11 @@
 /**
- * Page Object Model for the Craft Skills library (/craft/v1/skills) and the
- * skill dialog it opens.
+ * Page Object Model for the Skills tab of Customize (/app/customize/skills)
+ * and the page of one skill.
  */
 
 import { type Locator, type Page, expect } from "@playwright/test";
 
-const SKILLS_PATH = "/craft/v1/skills";
+const SKILLS_PATH = "/app/customize/skills";
 
 export class SkillsLibraryPage {
   readonly page: Page;
@@ -14,66 +14,94 @@ export class SkillsLibraryPage {
     this.page = page;
   }
 
+  /** The installed skills, where the user's own skills are. */
   async goto(): Promise<void> {
-    await this.page.goto(SKILLS_PATH);
-    const intro = this.page
-      .getByRole("dialog")
-      .filter({ hasText: "Meet Craft" });
-    const introAppeared = await intro
-      .waitFor({ state: "visible", timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
-    if (introAppeared) {
-      await this.page.keyboard.press("Escape");
-      await expect(intro).toBeHidden();
-    }
-    await expect(this.page.getByTestId("SkillsPage/container")).toBeVisible();
+    await this.page.goto(`${SKILLS_PATH}/installed`);
+    await expect(this.page.getByLabel("admin-page-title")).toHaveText("Skills");
   }
 
   card(name: string): Locator {
-    return this.page.getByTestId("SkillCard").filter({
-      has: this.page.getByRole("button", { name, exact: true }),
-    });
-  }
-
-  get dialog(): Locator {
-    return this.page.getByRole("dialog");
+    return this.page.getByRole("button", { name: `Open ${name}`, exact: true });
   }
 
   async openSkill(name: string): Promise<void> {
+    await this.card(name).click();
+    await expect(this.page).toHaveURL(
+      /\/app\/customize\/skills\/[0-9a-f-]{36}/
+    );
+  }
+
+  /** Opens the Contents tab of a skill in edit mode. */
+  async openContentsEditor(skillId: string): Promise<void> {
+    await this.page.goto(`${SKILLS_PATH}/${skillId}?edit=1`);
+    await expect(this.skillMdEditor).toBeVisible();
+  }
+
+  get skillMdEditor(): Locator {
+    return this.page.getByRole("textbox", { name: "SKILL.md", exact: true });
+  }
+
+  /** Opens the create page, where SKILL.md is the editor's text. */
+  async openCreatePage(): Promise<void> {
+    await this.page.goto(`${SKILLS_PATH}/new`);
+    await expect(this.skillMdEditor).toBeVisible();
+  }
+
+  /** Adds files through the editor's Add File picker. */
+  async addSkillFiles(
+    files: Parameters<Locator["setInputFiles"]>[0]
+  ): Promise<void> {
+    await this.page.getByLabel("Add skill files").setInputFiles(files);
+  }
+
+  /** Confirms the dialog that replaces the editor with a SKILL.md bundle. */
+  async confirmSkillImport(): Promise<void> {
+    const dialog = this.page
+      .getByRole("dialog")
+      .filter({ hasText: "Import this skill?" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Import skill" }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  /** Replaces the text of SKILL.md and saves a version. */
+  async saveSkillMd(text: string): Promise<void> {
+    await this.skillMdEditor.fill(text);
     await this.page
-      .getByTestId("SkillsPage/container")
-      .getByRole("button", { name, exact: true })
+      .getByRole("button", { name: "Save Version", exact: true })
       .click();
-    await expect(this.dialog).toBeVisible();
+    await expect(this.page).toHaveURL(/\?tab=contents$/);
+    await expect(this.skillMdEditor).toHaveCount(0);
   }
 
   async openVersionsTab(): Promise<void> {
-    await this.dialog.getByRole("tab", { name: "Versions" }).click();
+    await this.page.getByRole("tab", { name: "Versions" }).click();
     await expect(
-      this.dialog.getByRole("table", { name: "Skill versions" })
+      this.page.getByRole("row", { name: /^Open version \d+$/ }).first()
     ).toBeVisible();
   }
 
   versionRow(versionNumber: number): Locator {
-    return this.dialog.getByRole("row", {
-      name: `Preview version ${versionNumber}`,
+    return this.page.getByRole("row", {
+      name: `Open version ${versionNumber}`,
+      exact: true,
     });
   }
 
-  async expectCardUnpublishedChanges(
-    name: string,
-    shown: boolean
-  ): Promise<void> {
-    const badge = this.card(name).getByText("Unpublished changes", {
-      exact: true,
-    });
-    if (shown) await expect(badge).toBeVisible();
-    else await expect(badge).toHaveCount(0);
+  /** The skill page names the live version when it is not the current one. */
+  async expectLiveVersion(version: number | null): Promise<void> {
+    const live = this.page.getByText(/is live for your organization/);
+    if (version === null) await expect(live).toHaveCount(0);
+    else
+      await expect(
+        this.page.getByText(`v${version} is live for your organization`, {
+          exact: false,
+        })
+      ).toBeVisible();
   }
 
   get publishUpdateButton(): Locator {
-    return this.dialog.getByRole("button", { name: "Publish update" });
+    return this.page.getByRole("button", { name: "Publish update" });
   }
 
   async publishUpdate(): Promise<void> {
@@ -91,10 +119,5 @@ export class SkillsLibraryPage {
 
   async expectToast(text: string): Promise<void> {
     await expect(this.page.getByText(text, { exact: true })).toBeVisible();
-  }
-
-  async closeDialog(): Promise<void> {
-    await this.page.keyboard.press("Escape");
-    await expect(this.dialog).toBeHidden();
   }
 }

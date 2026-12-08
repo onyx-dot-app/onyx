@@ -333,7 +333,6 @@ func (b *Builder) build(ctx context.Context, r *Rootfs, key template.Key, name s
 		if err := os.Rename(src, dst); err != nil {
 			return nil, 0, err
 		}
-		// Owned by the agent (root), like every template file.
 		if err := os.Chown(dst, os.Geteuid(), os.Getegid()); err != nil {
 			return nil, 0, err
 		}

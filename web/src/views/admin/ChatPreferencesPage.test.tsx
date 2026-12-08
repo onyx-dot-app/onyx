@@ -1,10 +1,4 @@
-import {
-  makeProvider,
-  render,
-  screen,
-  setupUser,
-  waitFor,
-} from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import ChatPreferencesPage from "@/views/admin/ChatPreferencesPage";
 import {
   ApplicationStatus,
@@ -37,18 +31,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => settings,
 }));
 
-const mockUseAdminLanguageModels = jest.fn();
-
-jest.mock("@/lib/languageModels/hooks", () => ({
-  useAdminLanguageModels: () => mockUseAdminLanguageModels(),
-  useDecisionModel: () => ({
-    model: null,
-    providers: [],
-    error: undefined,
-    refetch: jest.fn(),
-  }),
-}));
-
 const settings: AppSettings = {
   default_language: "en",
   anonymous_user_enabled: false,
@@ -75,15 +57,6 @@ describe("ChatPreferencesPage", () => {
     jest
       .mocked(usePermissionAuthority)
       .mockReturnValue({ isGlobalHolder: true, isScopedManager: false });
-    mockUseAdminLanguageModels.mockReset();
-    mockUseAdminLanguageModels.mockReturnValue({
-      llmProviders: [makeProvider({})],
-      defaultChatNaming: null,
-      defaultSearchSelection: null,
-      modelPaging: undefined,
-      refetch: jest.fn(),
-      error: undefined,
-    });
     jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
       if (input === "/api/admin/settings" && init?.method === "PATCH") {
         return new Response(null, { status: 204 });
@@ -97,12 +70,8 @@ describe("ChatPreferencesPage", () => {
             default_system_prompt: "",
           };
           break;
-        case SWR_KEYS.mcpServers:
-          data = { mcp_servers: [] };
-          break;
         case SWR_KEYS.connectorStatus:
         case SWR_KEYS.tools:
-        case SWR_KEYS.openApiTools:
           data = [];
           break;
         default:
@@ -124,11 +93,9 @@ describe("ChatPreferencesPage", () => {
     expect(screen.getByDisplayValue("Example team")).toBeInTheDocument();
     const ordered = [
       "Default Language",
-      "Chat Naming Model",
       "Multi-Model Generation",
       "Search Mode",
       "Auto-Detect Search Filters",
-      "Search Decision Model",
       "Team Name",
     ].map((text) => screen.getByText(text));
     ordered.slice(1).forEach((node, i) => {
@@ -139,8 +106,6 @@ describe("ChatPreferencesPage", () => {
     });
     expect(screen.queryByText("Reasoning Control")).not.toBeInTheDocument();
     expect(screen.queryByText("Temperature Control")).not.toBeInTheDocument();
-    expect(mockUseAdminLanguageModels).toHaveBeenCalled();
-    expect(screen.getAllByDisplayValue("Chat Default")).toHaveLength(2);
     expect(screen.queryByText("Fast Model")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(global.fetch).toHaveBeenCalledWith(SWR_KEYS.defaultAssistantConfig)
@@ -191,8 +156,41 @@ describe("ChatPreferencesPage", () => {
       expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: expect.stringContaining('"company_name":"New team"'),
+        body: JSON.stringify({ company_name: "New team" }),
       })
     );
   });
+
+  test("a switch saves only its own field", async () => {
+    const user = setupUser();
+    render(<ChatPreferencesPage />);
+
+    await user.click(screen.getByRole("switch", { name: /^Browser / }));
+
+    await waitFor(() =>
+      expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ browser_enabled: false }),
+      })
+    );
+  });
+
+  test.each([[/^Memory /, "memory_enabled"]])(
+    "the %s switch turns its feature off for everyone",
+    async (name, field) => {
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
+
+      await user.click(screen.getByRole("switch", { name }));
+
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [field]: false }),
+        })
+      );
+    }
+  );
 });

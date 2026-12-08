@@ -14,7 +14,8 @@ from onyx.configs.constants import (
 )
 from onyx.db.chat import delete_chat_session, get_chat_sessions_older_than
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.microvm.configs import HARNESS_SANDBOX_ENABLED
+from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.microvm.configs import HARNESS_SANDBOX_CONFIGURED
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.server.settings.store import load_settings
@@ -130,13 +131,14 @@ def perform_ttl_management_task(
     for user_id, session_id in old_chat_sessions:
         try:
             with get_session_with_current_tenant() as db_session:
-                delete_chat_session(
+                artifact_ids = delete_chat_session(
                     user_id,
                     session_id,
                     db_session,
                     include_deleted=True,
                     hard_delete=True,
                 )
+            delete_chat_artifacts_from_index(artifact_ids)
         except Exception:
             logger.exception(
                 "Failed to delete chat session user_id=%s session_id=%s, continuing with remaining sessions",
@@ -163,7 +165,7 @@ def perform_ttl_management_task(
             _release_chain_if_owned(redis_client, chain_token)
             raise
     else:
-        if HARNESS_SANDBOX_ENABLED:
+        if HARNESS_SANDBOX_CONFIGURED:
             _send_harness_retention_purge(self, tenant_id)
         _release_chain_if_owned(redis_client, chain_token)
 

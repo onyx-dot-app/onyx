@@ -5,8 +5,11 @@
  */
 export {
   useNavigation,
+  useRenderedPathname,
   useRouteRendering,
   loadPage,
+  isPlainClick,
+  isAppRoute,
   Navigation,
   type NavigationOptions,
   type LinkProps,

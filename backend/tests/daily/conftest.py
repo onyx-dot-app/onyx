@@ -16,8 +16,6 @@ from onyx.utils.variable_functionality import (
     fetch_versioned_implementation,
     global_version,
 )
-
-# Opt into the shared @pytest.mark.secrets / test_secrets infrastructure.
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -68,9 +66,7 @@ def client() -> Generator[TestClient, None, None]:
     app.dependency_overrides[get_session] = mock_get_session
     app.dependency_overrides[current_user] = mock_current_user
 
-    # Use TestClient as a context manager to properly trigger lifespan
     with TestClient(app) as client:
         yield client
 
-    # Clean up dependency overrides
     app.dependency_overrides.clear()

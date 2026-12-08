@@ -25,7 +25,6 @@ class CompareNode(BaseModel):
     field: str
     op: Op
     value: str | bool
-    # Set for modifiedTime and createdTime.
     time_value: datetime | None = None
 
 
@@ -261,7 +260,6 @@ def matches(node: QueryNode | None, file: MockFile, me: str, corpus: Corpus) -> 
             roles |= {"commenter", "reader"}
         permissions = list(file.permissions)
         if file.drive_id is not None:
-            # A shared drive item inherits the roles of the drive's members.
             permissions += corpus.drives[file.drive_id].members
         return any(p.email_address == value and p.role in roles for p in permissions)
     if node.field == "mimeType":
@@ -271,7 +269,6 @@ def matches(node: QueryNode | None, file: MockFile, me: str, corpus: Corpus) -> 
     if node.field == "trashed" or node.field == "starred":
         return _compare(False, node.op, node.value)
     if node.field == "sharedWithMe":
-        # A file of a shared drive has no owner, and can be shared directly.
         shared = file.owner != me and corpus.has_direct_role(me, file, _ALL_ROLES)
         return _compare(shared, node.op, node.value)
     if node.time_value is None:

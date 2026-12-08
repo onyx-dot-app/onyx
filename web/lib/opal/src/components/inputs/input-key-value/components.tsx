@@ -78,7 +78,12 @@ import React, {
 import { cn } from "@opal/utils";
 import { InputPasswordTypeIn, InputTypeIn } from "@opal/components";
 import { Button, EmptyMessageCard } from "@opal/components";
-import type { WithoutStyles } from "@opal/types";
+import type { RichStr, WithoutStyles } from "@opal/types";
+import {
+  InputRowProvider,
+  InputTooltip,
+  useInputDisabled,
+} from "@opal/components/inputs/disabled";
 import { Text } from "@opal/components/text/components";
 import { useOpalStrings } from "@opal/strings";
 import { InputErrorText } from "@opal/layouts";
@@ -91,13 +96,6 @@ type KeyValueError = {
   value?: string;
 };
 
-/*
- * CSS Grid is used instead of flexbox so that the key column, value column,
- * and remove button stay perfectly aligned across every row — including the
- * header titles. With flex + width restrictions each row is laid out
- * independently, so columns can drift when content (e.g. validation errors)
- * causes one cell to grow. Grid's shared column tracks prevent that.
- */
 const GRID_COLS = {
   equal: "grid-cols-[1fr_1fr_2.25rem]",
   "key-wide": "grid-cols-[3fr_2fr_2.25rem]",
@@ -112,6 +110,7 @@ interface KeyValueInputItemProps {
   valueType: NonNullable<KeyValueInputProps["valueType"]>;
   error?: KeyValueError;
   canRemove: boolean;
+  disabled: boolean;
   index: number;
 }
 
@@ -124,6 +123,7 @@ function KeyValueInputItem({
   valueType,
   error,
   canRemove,
+  disabled,
   index,
 }: KeyValueInputItemProps) {
   const strings = useOpalStrings();
@@ -172,7 +172,7 @@ function KeyValueInputItem({
         {error?.value && <InputErrorText>{error.value}</InputErrorText>}
       </div>
       <Button
-        disabled={!canRemove}
+        disabled={!canRemove || disabled}
         prominence="tertiary"
         icon={SvgMinusCircle}
         onClick={onRemove}
@@ -219,8 +219,19 @@ export interface KeyValueInputProps extends WithoutStyles<
 
   /** Custom label for the add button (defaults to "Add Line") */
   addButtonLabel?: string;
+
+  /** Disables every field and the add and remove buttons. */
+  disabled?: boolean;
+
+  /** Shown on hover, in any state. A disabled row's reason replaces it. */
+  tooltip?: string | RichStr;
 }
 
+/**
+ * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
+ * `disabledTooltip` apply to it too. The reason shows on the whole group,
+ * not on each field.
+ */
 export default function KeyValueInput({
   keyTitle: keyTitleProp,
   valueTitle: valueTitleProp,
@@ -233,8 +244,11 @@ export default function KeyValueInput({
   layout = "equal",
   onValidationError,
   addButtonLabel: addButtonLabelProp,
+  disabled: disabledProp,
+  tooltip,
   ...rest
 }: KeyValueInputProps) {
+  const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
   const keyTitle = keyTitleProp ?? strings.keyValueKey;
   const valueTitle = valueTitleProp ?? strings.keyValueValue;
@@ -244,7 +258,6 @@ export default function KeyValueInput({
   const emptyKeyMessage = strings.keyValueEmptyKey;
   const duplicateKeyMessage = strings.keyValueDuplicateKey;
 
-  // Validation logic
   const errors = useMemo((): KeyValueError[] => {
     if (!items || items.length === 0) return [];
 
@@ -287,7 +300,6 @@ export default function KeyValueInput({
     return errors.some((error) => error.key || error.value);
   }, [errors]);
 
-  // Generate error message for external form libraries (Formik, etc.)
   const errorMessage = useMemo(() => {
     if (!hasAnyError) return null;
 
@@ -305,14 +317,12 @@ export default function KeyValueInput({
     return strings.keyValueValidationSummary(errorCount);
   }, [hasAnyError, errors, duplicateKeyMessage, emptyKeyMessage, strings]);
 
-  // Notify parent of validation changes
   const onValidationErrorRef = useRef(onValidationError);
 
   useEffect(() => {
     onValidationErrorRef.current = onValidationError;
   }, [onValidationError]);
 
-  // Notify parent of error state for form library integration
   useEffect(() => {
     onValidationErrorRef.current?.(errorMessage);
   }, [errorMessage]);
@@ -342,73 +352,75 @@ export default function KeyValueInput({
     [items, onChange]
   );
 
-  // Initialize with at least one item for fixed-line mode
   useEffect(() => {
     if (mode === "fixed-line" && (!items || items.length === 0)) {
       onChange([{ key: "", value: "" }]);
     }
-  }, [mode]); // Only run on mode change
+  }, [mode]);
 
   const gridCols = GRID_COLS[layout];
 
   return (
-    <div
-      className="w-full flex flex-col gap-y-2"
-      role="group"
-      aria-label={strings.keyValueGroup(keyTitle, valueTitle)}
-      {...rest}
-    >
-      {items && items.length > 0 ? (
-        <div className={cn("grid items-start gap-1", gridCols)}>
-          {/*
-            # NOTE (@raunakab)
-            We add this space below the "title"-row to add some breathing room between the titles and the key-value items.
-            Since we're using a `grid` template, the padding below *one* item in a row applies additional height to *all* items in that row.
-          */}
-          <div className="pb-1">
-            <Text font="main-ui-action" color="text-05">
-              {keyTitle}
-            </Text>
-          </div>
-          <Text font="main-ui-action" color="text-05">
-            {valueTitle}
-          </Text>
-          <div aria-hidden />
-
-          {items.map((item, index) => (
-            <KeyValueInputItem
-              key={
-                valueType === "password" ? `${items.length}-${index}` : index
-              }
-              item={item}
-              onChange={(next) => handleItemChange(index, next)}
-              onRemove={() => handleRemove(index)}
-              keyPlaceholder={keyPlaceholder}
-              valuePlaceholder={valuePlaceholder}
-              valueType={valueType}
-              error={errors[index]}
-              canRemove={canRemoveItems}
-              index={index}
-            />
-          ))}
-        </div>
-      ) : (
-        <EmptyMessageCard
-          title={strings.keyValueEmpty}
-          padding={2}
-          sizePreset="secondary"
-        />
-      )}
-
-      <Button
-        prominence="secondary"
-        onClick={handleAdd}
-        icon={SvgPlusCircle}
-        aria-label={strings.keyValueAddPair(keyTitle, valueTitle)}
-        type="button"
+    <InputTooltip tooltip={tooltip}>
+      <div
+        className="w-full flex flex-col gap-y-2"
+        role="group"
+        aria-label={strings.keyValueGroup(keyTitle, valueTitle)}
+        {...rest}
       >
-        {addButtonLabel}
-      </Button>
-    </div>
+        <InputRowProvider disabled={disabled} hovered={false}>
+          {items && items.length > 0 ? (
+            <div className={cn("grid items-start gap-1", gridCols)}>
+              <div className="pb-1">
+                <Text font="main-ui-action" color="text-05">
+                  {keyTitle}
+                </Text>
+              </div>
+              <Text font="main-ui-action" color="text-05">
+                {valueTitle}
+              </Text>
+              <div aria-hidden />
+
+              {items.map((item, index) => (
+                <KeyValueInputItem
+                  key={
+                    valueType === "password"
+                      ? `${items.length}-${index}`
+                      : index
+                  }
+                  item={item}
+                  onChange={(next) => handleItemChange(index, next)}
+                  onRemove={() => handleRemove(index)}
+                  keyPlaceholder={keyPlaceholder}
+                  valuePlaceholder={valuePlaceholder}
+                  valueType={valueType}
+                  error={errors[index]}
+                  canRemove={canRemoveItems}
+                  disabled={disabled}
+                  index={index}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyMessageCard
+              title={strings.keyValueEmpty}
+              padding={2}
+              sizePreset="secondary"
+            />
+          )}
+        </InputRowProvider>
+
+        <Button
+          prominence="secondary"
+          disabled={disabled}
+          onClick={handleAdd}
+          icon={SvgPlusCircle}
+          aria-label={strings.keyValueAddPair(keyTitle, valueTitle)}
+          type="button"
+        >
+          {addButtonLabel}
+        </Button>
+      </div>
+    </InputTooltip>
   );
 }

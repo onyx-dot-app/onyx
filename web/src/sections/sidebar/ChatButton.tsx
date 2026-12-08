@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useState, memo, useMemo, useEffect } from "react";
-import { useTranslations } from "next-intl";
+import React, { useState, memo, useMemo, useEffect, useRef } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useDraggable } from "@dnd-kit/core";
 import useChatSessions from "@/hooks/useChatSessions";
 import { deleteChatSession, renameChatSession } from "@/app/app/services/lib";
 import { ChatSession } from "@/app/app/types";
-import { ConfirmationModalLayout } from "@opal/layouts";
+import { ConfirmationModalLayout, Section } from "@opal/layouts";
 import { noProp } from "@/lib/utils";
+import { cn } from "@opal/utils";
 import {
   Dropdown,
   type DropdownMenuItem,
@@ -22,7 +23,7 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { UNNAMED_CHAT } from "@/lib/constants";
 import ShareChatSessionModal from "@/sections/modals/ShareChatSessionModal";
-import { Button, SidebarTab, useCreateModal } from "@opal/components";
+import { Button, SidebarTab, Text, useCreateModal } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
@@ -30,40 +31,97 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
+import { useNowMinute } from "@opal/hooks";
+import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
+  SvgAlertCircle,
+  SvgAlertTriangle,
+  SvgCheck,
   SvgChevronLeft,
+  SvgHelpCircle,
   SvgEdit,
   SvgFolder,
   SvgFolderIn,
   SvgFolderPlus,
+  SvgMail,
   SvgMoreHorizontal,
+  SvgRefreshCw,
   SvgShare,
   SvgTrash,
 } from "@opal/icons";
 import useOnMount from "@/hooks/useOnMount";
+import { markRecentChatShortcutTarget } from "@/lib/shortcuts/utils";
 import { usePinChatAgent } from "@/lib/agents/hooks";
+import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
+import { useUnseenRuns, type ChatRunStatus } from "@/lib/chat/runStatus";
+import type { IconFunctionComponent } from "@opal/types";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
+
+const RUN_STATUS_ICONS = {
+  approval: { icon: SvgAlertTriangle, className: "stroke-status-warning-05" },
+  question: { icon: SvgHelpCircle, className: "stroke-status-warning-05" },
+  failed: { icon: SvgAlertCircle, className: "stroke-status-error-05" },
+} satisfies Record<
+  Exclude<ChatRunStatus, "working" | "done">,
+  { icon: IconFunctionComponent; className: string }
+>;
+
+/** The mark at the row's end for a status the user should see; none while
+ * working, as the title shimmers then. */
+function renderRunStatusMarker(
+  status: ChatRunStatus,
+  label: string
+): React.ReactNode {
+  if (status === "working") return null;
+  if (status === "done")
+    return <UnseenMarker label={label} className="mx-2 block" />;
+  const { icon: Icon, className } = RUN_STATUS_ICONS[status];
+  return (
+    <Icon
+      size={16}
+      role="img"
+      aria-label={label}
+      className={cn("mx-1 shrink-0", className)}
+    />
+  );
+}
 
 export interface ChatButtonProps {
   chatSession: ChatSession;
   project?: Project;
   draggable?: boolean;
+  jumpShortcut?: { label: string; width: string };
 }
 
 const ChatButton = memo(
-  ({ chatSession, project, draggable = false }: ChatButtonProps) => {
+  ({
+    chatSession,
+    project,
+    draggable = false,
+    jumpShortcut,
+  }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
+    const locale = useLocale();
+    // Re-renders each minute, so the row's time stays current.
+    const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
       [appPosition, chatSession.id]
     );
     const mounted = useOnMount();
+    const runStatus = useChatRunStatus(chatSession.id);
     const [displayName, setDisplayName] = useState(
       chatSession.name || UNNAMED_CHAT
     );
     const [renaming, setRenaming] = useState(false);
+    const [regeneratingTitle, setRegeneratingTitle] = useState(false);
+    const [contextPoint, setContextPoint] = useState<{
+      x: number;
+      y: number;
+    } | null>(null);
     const deleteModal = useCreateModal();
     const shareModal = useCreateModal();
     const [searchTerm, setSearchTerm] = useState("");
@@ -76,7 +134,25 @@ const ChatButton = memo(
       createProject,
     } = useProjectsContext();
     const pinChatAgent = usePinChatAgent();
+    const { exportMenuItem } = useChatExportMenu(chatSession);
+    const markUnseen = useUnseenRuns((state) => state.markUnseen);
+    const markSeen = useUnseenRuns((state) => state.markSeen);
     const [menuOpen, setMenuOpen] = useState(false);
+    const optionsRef = useRef<HTMLDivElement>(null);
+    const focusOptionsOnOpen = useRef(false);
+
+    // The menu's keys are handled on its trigger, so a menu opened from the
+    // row needs focus there.
+    useEffect(() => {
+      if (!menuOpen) {
+        focusOptionsOnOpen.current = false;
+        return;
+      }
+      if (!focusOptionsOnOpen.current) return;
+      focusOptionsOnOpen.current = false;
+      optionsRef.current?.querySelector("button")?.focus();
+    }, [menuOpen]);
+    const [optionsFocused, setOptionsFocused] = useState(false);
     const [pendingMoveProjectId, setPendingMoveProjectId] = useState<
       number | null
     >(null);
@@ -106,7 +182,6 @@ const ChatButton = memo(
 
       // Only animate if transitioning from UNNAMED_CHAT to a real name
       if (oldName === UNNAMED_CHAT && newName !== UNNAMED_CHAT && mounted) {
-        // Type out the name character by character
         let currentIndex = 0;
         const typingInterval = setInterval(() => {
           currentIndex++;
@@ -115,17 +190,15 @@ const ChatButton = memo(
           if (currentIndex >= newName.length) {
             clearInterval(typingInterval);
           }
-        }, 30); // 30ms per character
+        }, 30);
 
         return () => clearInterval(typingInterval);
       } else {
-        // No animation for other changes (manual rename, initial load, etc.)
         setDisplayName(newName);
       }
     }, [chatSession.name, mounted]);
 
     const filteredProjects = useMemo(() => {
-      // Trimmed, as the list's own filter trims it.
       const term = searchTerm.trim().toLowerCase();
       if (!term) return projects;
       return projects.filter((project) =>
@@ -186,6 +259,8 @@ const ChatButton = memo(
           : []),
       ],
     };
+    const unread = runStatus === "done" || runStatus === "failed";
+    const canToggleUnread = runStatus === null || unread;
     const menuItems: DropdownMenuItem[] = [
       {
         kind: "action",
@@ -203,11 +278,36 @@ const ChatButton = memo(
       },
       {
         kind: "action",
+        id: "regenerate-title",
+        icon: SvgRefreshCw,
+        title: t("chatButton.regenerateTitle.label"),
+        disabled: regeneratingTitle,
+        onSelect: () => void handleRegenerateTitle(),
+      },
+      ...(canToggleUnread
+        ? [
+            {
+              kind: "action" as const,
+              id: "toggle-unread",
+              icon: unread ? SvgCheck : SvgMail,
+              title: unread
+                ? t("chatButton.markRead.label")
+                : t("chatButton.markUnread.label"),
+              onSelect: () =>
+                unread
+                  ? markSeen(chatSession.id)
+                  : markUnseen(chatSession.id, "done"),
+            },
+          ]
+        : []),
+      {
+        kind: "action",
         id: "move",
         icon: SvgFolderIn,
         title: t("chatButton.moveToProject.label"),
         onSelect: (views) => views.push("move"),
       },
+      exportMenuItem,
       ...(project
         ? [
             {
@@ -244,10 +344,61 @@ const ChatButton = memo(
       await pinChatAgent(chatSession);
     }
 
+    // A project's chat rows read the projects cache, not the recents list.
+    async function refreshAfterRename() {
+      await Promise.all([
+        refreshChatSessions(),
+        project ? fetchProjects() : undefined,
+        project && currentProjectId
+          ? refreshCurrentProjectDetails()
+          : undefined,
+      ]);
+    }
+
     async function handleRename(newName: string) {
       setDisplayName(newName);
       await renameChatSession(chatSession.id, newName);
-      await refreshChatSessions();
+      await refreshAfterRename();
+    }
+
+    async function handleRegenerateTitle() {
+      setRegeneratingTitle(true);
+      try {
+        const response = await renameChatSession(chatSession.id, null, true);
+        if (!response.ok) throw new Error(`Rename failed: ${response.status}`);
+        await refreshAfterRename();
+      } catch (error) {
+        console.error("Failed to regenerate chat title:", error);
+        showErrorNotification(t("chatButton.regenerateTitleError.message"));
+      } finally {
+        setRegeneratingTitle(false);
+      }
+    }
+
+    function handleContextMenu(event: React.MouseEvent<HTMLElement>) {
+      if (renaming || event.target instanceof HTMLInputElement) return;
+      event.preventDefault();
+      setContextPoint({ x: event.clientX, y: event.clientY });
+      setMenuOpen(true);
+      focusOptionsOnOpen.current = true;
+    }
+
+    function handleDoubleClick(event: React.MouseEvent<HTMLElement>) {
+      if (
+        renaming ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        (event.target instanceof Element &&
+          event.target.closest('[data-testid="ChatButton/options"]'))
+      )
+        return;
+      event.preventDefault();
+      // The first click opens the chat, which focuses the composer on load
+      // and would blur the rename input.
+      markRecentChatShortcutTarget(chatSession.id);
+      setRenaming(true);
     }
 
     async function handleChatDelete() {
@@ -255,14 +406,18 @@ const ChatButton = memo(
         await deleteChatSession(chatSession.id);
         removeSession(chatSession.id);
 
+        // Never leave the user on the chat they deleted.
+        if (active) {
+          if (project) {
+            appPosition.openProject(project.id, { replace: true });
+          } else {
+            appPosition.openNewSession({ replace: true });
+          }
+        }
+
         if (project) {
           await fetchProjects();
           await refreshCurrentProjectDetails();
-
-          // Only route if the deleted chat is the currently opened chat session
-          if (appPosition.chat() === chatSession.id) {
-            appPosition.openProject(project.id);
-          }
         }
         await refreshChatSessions();
       } catch (error) {
@@ -283,7 +438,6 @@ const ChatButton = memo(
         });
         setSearchTerm("");
       } catch (error) {
-        // handleMoveOperation already handles error notification
         console.error("Failed to move chat:", error);
       }
     }
@@ -315,13 +469,11 @@ const ChatButton = memo(
         // Create the new project using the service directly (without navigation)
         const newProject = await createProjectService(projectName);
 
-        // Refresh projects list to include the new project
         await fetchProjects();
 
         // Mark that we want to navigate to this project after moving
         setNavigateAfterMoveProjectId(newProject.id);
 
-        // Check if we should show the move modal for custom agents
         if (shouldShowMoveModal(chatSession)) {
           setPendingMoveProjectId(newProject.id);
           moveCustomAgentModal.toggle(true);
@@ -329,10 +481,8 @@ const ChatButton = memo(
           return;
         }
 
-        // Move the chat to the newly created project
         await performMove(newProject.id);
 
-        // Navigate to the new project to see the chat
         appPosition.openProject(newProject.id);
         setNavigateAfterMoveProjectId(null);
       } catch (error) {
@@ -342,51 +492,133 @@ const ChatButton = memo(
       }
     }
 
+    const runStatusLabel = runStatus
+      ? t(`chatButton.runStatus.${runStatus}.label`)
+      : undefined;
+    const runStatusMarker =
+      runStatus && runStatusLabel
+        ? renderRunStatusMarker(runStatus, runStatusLabel)
+        : null;
+    const updatedDate = new Date(chatSession.time_updated);
+    const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
+    const timeLabel = hasUpdatedDate ? (
+      <Section width="fit" height="fit" className="me-1">
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-02"
+          wordWrap="whitespace-nowrap"
+        >
+          {timeAgo(chatSession.time_updated, locale, true, nowMinute) ??
+            t("chatButton.updatedNow.label")}
+        </Text>
+      </Section>
+    ) : null;
+    const restingMarker = runStatusMarker ?? timeLabel;
+    const optionsButton = (
+      <Dropdown.Trigger asChild>
+        <Button
+          icon={SvgMoreHorizontal}
+          prominence="internal"
+          size="sm"
+          interaction={menuOpen ? "hover" : "rest"}
+          aria-label={t("chatButton.options.label")}
+          onFocus={() => setOptionsFocused(true)}
+          onBlur={() => setOptionsFocused(false)}
+        />
+      </Dropdown.Trigger>
+    );
+
     const rightMenu = (
       <>
-        {/* The click stays here: the row underneath opens the chat. */}
         <div
           role="presentation"
+          ref={optionsRef}
           data-testid="ChatButton/options"
           onClick={noProp()}
         >
-          {/* While renaming the row is an input, so the menu stays away unless
-              its own list is already open. */}
-          {(!renaming || menuOpen) && (
-            <Hoverable.Item group="ChatButton">
-              <Dropdown.Trigger asChild>
-                <Button
-                  icon={SvgMoreHorizontal}
-                  prominence="internal"
-                  size="sm"
-                  interaction={menuOpen ? "hover" : "rest"}
-                  aria-label={t("chatButton.options.label")}
-                />
-              </Dropdown.Trigger>
-            </Hoverable.Item>
+          {!renaming && runStatusMarker && (
+            <span
+              data-touch-run-marker
+              className="pointer-events-none hidden no-hover:block absolute end-6 top-1/2 -translate-y-1/2"
+            >
+              {runStatusMarker}
+            </span>
           )}
+          {(!renaming || menuOpen) &&
+            (restingMarker ? (
+              <Hoverable.Item
+                group="ChatButton"
+                variant="replace-on-hover"
+                resting={restingMarker}
+              >
+                {optionsButton}
+              </Hoverable.Item>
+            ) : (
+              <Hoverable.Item group="ChatButton">
+                {optionsButton}
+              </Hoverable.Item>
+            ))}
         </div>
         <Dropdown.Data
           label={t("chatButton.options.label")}
+          // The default 15rem cap hides "Delete" below a scroll.
+          maxHeight="none"
           items={menuItems}
           views={{ move: moveView }}
         />
       </>
     );
 
+    const jumpHint =
+      jumpShortcut && !renaming && !menuOpen && !optionsFocused ? (
+        <span dir="ltr" aria-hidden="true" className="pointer-events-none!">
+          <Text
+            font="figure-keystroke"
+            color="text-03"
+            wordWrap="whitespace-nowrap"
+          >
+            {jumpShortcut.label}
+          </Text>
+        </span>
+      ) : null;
+
     const popover = (
-      <Dropdown width={60} side="right" onOpenChange={setMenuOpen}>
+      <Dropdown
+        width={60}
+        side="right"
+        open={menuOpen}
+        virtualAnchor={
+          contextPoint
+            ? {
+                getBoundingClientRect: () =>
+                  new DOMRect(contextPoint.x, contextPoint.y, 0, 0),
+              }
+            : undefined
+        }
+        onOpenChange={(open) => {
+          setMenuOpen(open);
+          if (!open) setContextPoint(null);
+        }}
+      >
         <Hoverable.Root
           group="ChatButton"
           data-testid="ChatButton"
+          onContextMenu={handleContextMenu}
+          onDoubleClick={handleDoubleClick}
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab
-            /* While renaming, drop the click target so the input stays usable. */
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
-            rightChildren={rightMenu}
+            loading={runStatus === "working" || regeneratingTitle}
+            rightChildren={jumpHint ?? rightMenu}
+            rightChildrenAtRest={
+              (jumpHint && jumpShortcut?.width) ||
+              (!renaming &&
+                (runStatusMarker ? true : timeLabel ? "2rem" : false))
+            }
             nested={!!project}
           >
             {renaming ? (
@@ -446,7 +678,6 @@ const ChatButton = memo(
               setPendingMoveProjectId(null);
               if (target != null) {
                 await performMove(target);
-                // Navigate if this was triggered by creating a new project
                 if (shouldNavigate != null) {
                   appPosition.openProject(shouldNavigate);
                   setNavigateAfterMoveProjectId(null);

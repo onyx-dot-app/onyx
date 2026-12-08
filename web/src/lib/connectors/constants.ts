@@ -23,6 +23,7 @@ import {
   SvgDropbox,
   SvgDrupal,
   SvgEgnyte,
+  SvgFileShare,
   SvgFireflies,
   SvgFreshdesk,
   SvgGitBook,
@@ -110,6 +111,7 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Document360]: "sources.document360.description",
   [ValidSources.File]: "sources.file.description",
   [ValidSources.UserFile]: "sources.userFile.description",
+  [ValidSources.ChatArtifact]: "sources.chatArtifact.description",
   [ValidSources.GoogleSites]: "sources.googleSites.description",
   [ValidSources.Loopio]: "sources.loopio.description",
   [ValidSources.Box]: "sources.box.description",
@@ -147,16 +149,13 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Lumapps]: "sources.lumapps.description",
   [ValidSources.YouTrack]: "sources.youtrack.description",
   [ValidSources.AzureDatalake]: "sources.azureDatalake.description",
+  [ValidSources.Smb]: "sources.smb.description",
   [ValidSources.Canvas]: "sources.canvas.description",
   [ValidSources.CraftFile]: "sources.craftFile.description",
   [ValidSources.FederatedSlack]: "sources.federatedSlack.description",
   [ValidSources.OneDrive]: "sources.onedrive.description",
   [ValidSources.Zoom]: "sources.zoom.description",
 } as const satisfies Record<ValidSources, string>;
-
-// ---------------------------------------------------------------------------
-// Source metadata
-// ---------------------------------------------------------------------------
 
 export interface PartialSourceMetadata {
   icon: FC<{ size?: number; className?: string }>;
@@ -167,8 +166,11 @@ export interface PartialSourceMetadata {
   oauthSupported?: boolean;
   federated?: boolean;
   federatedTooltip?: string;
-  // federated connectors store the base source type if it's a source
-  // that has both indexed connectors and federated connectors
+  // Extra terms that the connector catalog search matches, such as acronyms
+  searchAliases?: string[];
+  // Onyx Cloud does not offer the source, e.g. because it reaches a server on
+  // the customer's private network.
+  selfHostedOnly?: boolean;
   baseSourceType?: ValidSources;
 }
 
@@ -183,7 +185,6 @@ const slackMetadata = {
   isPopular: true,
   docs: `${DOCS_ADMINS_PATH}/connectors/official/slack`,
   oauthSupported: true,
-  // Federated Slack is available as an option but not the default
   federated: true,
   federatedTooltip:
     "⚠️ WARNING: Federated Slack results in significantly greater latency and lower search quality.",
@@ -191,7 +192,6 @@ const slackMetadata = {
 };
 
 export const SOURCE_METADATA_MAP: SourceMap = {
-  // Knowledge Base & Wikis
   confluence: {
     icon: SvgConfluence,
     displayName: "Confluence",
@@ -297,7 +297,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/canvas`,
   },
 
-  // Cloud Storage
   google_drive: {
     icon: SvgGoogleDrive,
     displayName: "Google Drive",
@@ -327,18 +326,28 @@ export const SOURCE_METADATA_MAP: SourceMap = {
   s3: {
     icon: SvgAWS,
     displayName: "Amazon S3",
+    searchAliases: ["AWS"],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/s3`,
   },
   azure_datalake: {
     icon: SvgAzure,
     displayName: "Azure Data Lake Storage",
+    searchAliases: ["ADLS"],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/azure_datalake`,
+  },
+  smb: {
+    icon: SvgFileShare,
+    displayName: "Windows File Share (SMB)",
+    category: SourceCategory.Storage,
+    docs: `${DOCS_ADMINS_PATH}/connectors/official/smb`,
+    selfHostedOnly: true,
   },
   google_cloud_storage: {
     icon: SvgGoogleCloud,
     displayName: "Google Cloud Storage",
+    searchAliases: ["GCS"],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/google_storage`,
   },
@@ -361,7 +370,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/r2`,
   },
 
-  // Ticketing & Task Management
   jira: {
     icon: SvgJira,
     displayName: "Jira",
@@ -423,7 +431,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.TicketingAndTaskManagement,
   },
 
-  // Messaging
   slack: slackMetadata,
   federated_slack: slackMetadata,
   teams: {
@@ -478,7 +485,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/zulip`,
   },
 
-  // Sales
   salesforce: {
     icon: SvgSalesforce,
     displayName: "Salesforce",
@@ -518,7 +524,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Sales,
   },
 
-  // Code Repository
   github: {
     icon: SvgGitHub,
     displayName: "GitHub",
@@ -539,7 +544,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/bitbucket`,
   },
 
-  // Others
   web: {
     icon: SvgGlobe,
     displayName: "Web",
@@ -561,27 +565,31 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_BASE_URL}/overview/core_features/chat#projects`,
     isPopular: false, // Needs to be false to hide from the Add Connector page
   },
+  chat_artifact: {
+    icon: SvgFileText,
+    displayName: "Published Files",
+    category: SourceCategory.Other,
+    isPopular: false,
+  },
   braintrust: {
     icon: SvgBraintrust,
     displayName: "Braintrust",
     category: SourceCategory.AiObservability,
   },
 
-  // Other
   ingestion_api: {
     icon: SvgGlobe,
     displayName: "Ingestion",
     category: SourceCategory.Other,
   },
 
-  // Craft-specific sources
+  // Files of the former user library, kept for stored documents
   craft_file: {
     icon: SvgFileText,
     displayName: "Your Files",
     category: SourceCategory.Other,
   },
 
-  // Placeholder (non-null default)
   not_applicable: {
     icon: SvgGlobe,
     displayName: "Not Applicable",

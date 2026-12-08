@@ -14,8 +14,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// bootDrives cold boots a VM with the rootfs and, if set, the scratch and
-// managed drives.
 func bootDrives(t *testing.T, e env, name string, scratch, managed bool) *vm {
 	t.Helper()
 	dir := prepareDir(t, e, name)
@@ -39,7 +37,6 @@ func bootDrives(t *testing.T, e env, name string, scratch, managed bool) *vm {
 	return startFC(t, e, dir, "--config-file", "config.json")
 }
 
-// rootSh runs script as root in the VM and returns its stdout.
 func rootSh(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, script string) string {
 	t.Helper()
 	r, err := run(keyed(ctx, key), c, sh(script))
@@ -119,9 +116,9 @@ func TestInitKVM(t *testing.T) {
 	}
 
 	t.Run("no_managed_drive_is_read_only_tmpfs", func(t *testing.T) {
-		out := rootSh(ctx, t, c, key, `grep ' /mnt/skills ' /proc/mounts | cut -d' ' -f1,3,4 | cut -d, -f1; touch /mnt/skills/x 2>/dev/null && echo WRITABLE || echo READONLY`)
+		out := rootSh(ctx, t, c, key, `grep ' /mnt/user-uploads ' /proc/mounts | cut -d' ' -f1,3,4 | cut -d, -f1; touch /mnt/user-uploads/x 2>/dev/null && echo WRITABLE || echo READONLY`)
 		t.Logf("managed mount: %q", out)
-		if !strings.Contains(out, "craft-skills-empty tmpfs ro") || !strings.Contains(out, "READONLY") {
+		if !strings.Contains(out, "craft-user-uploads-empty tmpfs ro") || !strings.Contains(out, "READONLY") {
 			t.Errorf("managed fallback: %q", out)
 		}
 	})
@@ -153,15 +150,11 @@ for k in modules_disabled kexec_load_disabled; do echo 0 >$k 2>/dev/null && echo
 		}
 	})
 
-	// The root drive has no CA. SetKey carries the deployment CA,
-	// Init installs it, and a later SetKey + Init replaces it (a CA rotation).
 	t.Run("egress_ca_from_set_key", func(t *testing.T) {
 		testEgressCA(ctx, t, v, c, key)
 	})
 
 	t.Run("restart_never_runs_overlay_helpers", func(t *testing.T) {
-		// Fakes for every helper the old init found through PATH, in the
-		// writable /usr overlay and in the sandbox-owned venv.
 		plant := `bb=/craft-fc/bin/busybox
 for d in /usr/bin /usr/local/bin /usr/sbin /workspace/.venv/bin; do
   [ -d $d ] || continue
@@ -187,7 +180,6 @@ done; echo planted`
 		if err != nil || !h.GetInitialized() {
 			t.Fatalf("daemon after kill -9: %v %v", h, err)
 		}
-		// The new connection outlives this subtest.
 		c2, _ := client(parent, v)
 		c = c2
 		out := rootSh(ctx, t, c, key, `ls /tmp/pwned-* 2>/dev/null | wc -l; grep -c 'started' /run/craft-fc/init.log`)
@@ -203,7 +195,7 @@ done; echo planted`
 		t.Logf("relay log: %s", got)
 	})
 
-	t.Run("managed_unmount_keeps_drive", func(t *testing.T) {
+	t.Run("skills_folder_not_the_managed_drive", func(t *testing.T) {
 		m := bootDrives(t, e, "init-managed", true, true)
 		if _, err := waitHealth(ctx, m); err != nil {
 			t.Fatalf("%v\nconsole: %s", err, m.console())
@@ -213,16 +205,10 @@ done; echo planted`
 		if _, err := keyInit(ctx, mc, mkey, initRequest("init-managed")); err != nil {
 			t.Fatal(err)
 		}
-		out := rootSh(ctx, t, mc, mkey, `grep ' /mnt/skills ' /proc/mounts | cut -d' ' -f1,4 | cut -d, -f1
-touch /mnt/skills/x 2>/dev/null && echo WRITABLE || echo READONLY
-mount -o remount,rw /mnt/skills 2>/dev/null && echo REMOUNT_RW || echo REMOUNT_REFUSED
-umount /mnt/skills && echo hello >/mnt/skills/f && echo WROTE_BELOW
-mkdir -p /tmp/m && mount -o ro,noload /dev/vdc /tmp/m && { [ -e /tmp/m/f ] && echo ON_DRIVE || echo NOT_ON_DRIVE; }`)
-		t.Logf("managed drive:\n%s", out)
-		for _, want := range []string{"/dev/vdc ro", "READONLY", "REMOUNT_REFUSED", "NOT_ON_DRIVE"} {
-			if !strings.Contains(out, want) {
-				t.Errorf("managed drive: no %q", want)
-			}
+		out := rootSh(ctx, t, mc, mkey, `grep -c '^/dev/vdc ' /proc/mounts || true
+stat -c %U:%a /home/onyx /var/lib/onyx /var/lib/onyx/skills`)
+		if out != "0\nsandbox:755\nroot:755\nroot:755\n" {
+			t.Errorf("skills folder and managed drive:\n%s", out)
 		}
 	})
 }

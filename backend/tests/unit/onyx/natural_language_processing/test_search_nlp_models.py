@@ -16,11 +16,13 @@ from tenacity import wait_none
 from onyx.llm.constants import LlmProviderNames
 from onyx.natural_language_processing.embedding_auth import build_embedding_auth
 from onyx.natural_language_processing.embedding_rate_limit import EmbeddingRateLimiter
+from onyx.natural_language_processing.embedding_request_policy import (
+    EmbeddingRequestPolicy,
+    EmbeddingRetryBackoff,
+)
 from onyx.natural_language_processing.search_nlp_models import (
     CloudEmbedding,
     EmbeddingModel,
-    EmbeddingRequestPolicy,
-    EmbeddingRetryBackoff,
     cohere_rerank_aws,
 )
 from onyx.natural_language_processing.vertex_auth import VertexEmbeddingConfig
@@ -500,13 +502,6 @@ async def test_cloud_embedding_retries_on_vertex_429() -> None:
     assert result == [[0.1, 0.2, 0.3]]
 
 
-# ------------------------------------------------------------------------------
-# _batch_encode_texts tests
-#
-# Tests correct ordering of the embedding results, and that sync and async
-# caller contexts both work.
-# ------------------------------------------------------------------------------
-
 _SEARCH_NLP_MODULE = "onyx.natural_language_processing.search_nlp_models"
 
 
@@ -583,12 +578,10 @@ def test_batch_encode_multi_batch_partial_last() -> None:
     Tests that the multi-threaded path with non-uniform batches preserves
     expected ordering and cardinality of embeddings given an input.
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     n_texts = 13  # 3 batches of 4 + 1 partial batch of 1.
     texts = [_text_for_idx(i) for i in range(n_texts)]
 
-    # Under test.
     with patch.object(
         EmbeddingModel,
         "_make_direct_api_call",
@@ -600,7 +593,6 @@ def test_batch_encode_multi_batch_partial_last() -> None:
             api_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(n_texts)]
 
 
@@ -609,12 +601,10 @@ def test_batch_encode_multi_batch_uniform() -> None:
     Tests that the multi-threaded path with uniform batches preserves expected
     ordering and cardinality of embeddings given an input.
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     n_texts = 16  # 4 batches of 4.
     texts = [_text_for_idx(i) for i in range(n_texts)]
 
-    # Under test.
     with patch.object(
         EmbeddingModel,
         "_make_direct_api_call",
@@ -626,7 +616,6 @@ def test_batch_encode_multi_batch_uniform() -> None:
             api_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(n_texts)]
 
 
@@ -635,12 +624,10 @@ def test_batch_encode_single_batch_sequential() -> None:
     Tests that the sequential path with a single batch preserves expected
     ordering and cardinality of embeddings given an input.
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     n_texts = 3  # Less than the batch size.
     texts = [_text_for_idx(i) for i in range(n_texts)]
 
-    # Under test.
     with patch.object(
         EmbeddingModel,
         "_make_direct_api_call",
@@ -652,7 +639,6 @@ def test_batch_encode_single_batch_sequential() -> None:
             api_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(n_texts)]
 
 
@@ -661,12 +647,10 @@ def test_batch_encode_local_model_sequential() -> None:
     Tests that the sequential path with a local model preserves expected
     ordering and cardinality of embeddings given an input.
     """
-    # Precondition.
     model = _make_local_embedding_model()
     n_texts = 10  # 2 batches of 4 + 1 partial batch of 2.
     texts = [_text_for_idx(i) for i in range(n_texts)]
 
-    # Under test.
     with patch.object(
         EmbeddingModel,
         "_make_model_server_request",
@@ -678,7 +662,6 @@ def test_batch_encode_local_model_sequential() -> None:
             local_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(n_texts)]
 
 
@@ -686,7 +669,6 @@ def test_batch_encode_error_propagates() -> None:
     """
     Tests that a failing batch propagates its exception out of encode().
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     texts = [_text_for_idx(i) for i in range(8)]
 
@@ -702,7 +684,6 @@ def test_batch_encode_error_propagates() -> None:
                 raise RuntimeError("simulated provider failure")
         return _fake_direct_api_call(embed_request)
 
-    # Under test and postcondition.
     with patch.object(
         EmbeddingModel,
         "_make_direct_api_call",
@@ -721,11 +702,9 @@ def test_batch_encode_sync_caller_uses_thread_local_loop() -> None:
     Tests that a sync call uses the thread-local event loop and does not call
     asyncio.run.
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     texts = [_text_for_idx(i) for i in range(4)]
 
-    # Under test.
     with (
         patch.object(
             EmbeddingModel,
@@ -740,7 +719,6 @@ def test_batch_encode_sync_caller_uses_thread_local_loop() -> None:
             api_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(4)]
     assert mock_asyncio_run.call_count == 0
 
@@ -754,12 +732,10 @@ async def test_batch_encode_async_caller_single_batch_no_deadlock() -> None:
     cannot wait on itself. Calling asyncio.run in a thread with no event loop is
     safe.
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     n_texts = 4  # 1 batch of 4.
     texts = [_text_for_idx(i) for i in range(n_texts)]
 
-    # Under test.
     with (
         patch.object(
             EmbeddingModel,
@@ -777,7 +753,6 @@ async def test_batch_encode_async_caller_single_batch_no_deadlock() -> None:
             api_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(n_texts)]
     assert spy_asyncio_run.call_count == 1
 
@@ -790,12 +765,10 @@ async def test_batch_encode_async_caller_multi_batch() -> None:
     in an event loop, but the batches are processed in separate threads which do
     not have running event loops, so we do not expect to call asyncio.run.
     """
-    # Precondition.
     model = _make_cloud_embedding_model()
     n_texts = 13  # 3 batches of 4 + 1 partial batch of 1.
     texts = [_text_for_idx(i) for i in range(n_texts)]
 
-    # Under test.
     with (
         patch.object(
             EmbeddingModel,
@@ -813,7 +786,6 @@ async def test_batch_encode_async_caller_multi_batch() -> None:
             api_embedding_batch_size=4,
         )
 
-    # Postcondition.
     assert result == [_embedding_for_idx(i) for i in range(n_texts)]
     assert spy_asyncio_run.call_count == 0
 
@@ -836,7 +808,10 @@ def test_passage_model_server_requests_wait_for_the_rate_limit() -> None:
         patch(
             f"{_SEARCH_NLP_MODULE}.load_embedding_rate_limiter", return_value=limiter
         ),
-        patch(f"{_SEARCH_NLP_MODULE}.wait_sleeps", return_value=iter([0.0])),
+        patch(
+            "onyx.natural_language_processing.embedding_request_policy.wait_sleeps",
+            return_value=iter([0.0]),
+        ),
         patch(
             f"{_SEARCH_NLP_MODULE}.requests.post", side_effect=[rate_limited, ok]
         ) as post,

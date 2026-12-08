@@ -38,15 +38,15 @@ export const MOCK_LLM_PROVIDER_NAME = "PW Mock LLM";
 export const MOCK_LLM_API_KEY = "sk-mock-llm-server";
 // Deep Research needs at least 50000 input tokens.
 export const MOCK_LLM_MAX_INPUT_TOKENS = 200000;
-// Neutral names: Onyx special-cases catalog names and names that contain
-// claude, qwen, glm, or gpt-6-sol.x.
 export const MOCK_LLM_MODELS = [
   { name: "mock-model", displayName: "Mock Model" },
   { name: "mock-model-alt", displayName: "Mock Alt Model" },
 ] as const;
 export const MOCK_LLM_DEFAULT_MODEL = MOCK_LLM_MODELS[0];
+/** The code mode run tool of every tool family (backend code_mode/shapes.py). */
+const CODE_MODE_RUN_TOOL = "execute_code";
 /**
- * Whether the backend offers tools through `execute_code` programs. Set
+ * Whether the backend offers tools through code mode programs. Set
  * CODE_MODE_ENABLED for the runner to the backend's value; CI sets both.
  */
 export const CODE_MODE_ENABLED =
@@ -132,9 +132,9 @@ export function mockLlmToolCallReply(
     : invocations.map((invocation) => `await ${invocation}`).join("\n");
   return {
     tool_calls: [
-      { id: calls[0]!.id, name: "execute_code", arguments: { code } },
+      { id: calls[0]!.id, name: CODE_MODE_RUN_TOOL, arguments: { code } },
     ],
-    conditions: { offers: ["execute_code"] },
+    conditions: { offers: [CODE_MODE_RUN_TOOL] },
   };
 }
 
@@ -159,9 +159,7 @@ export async function waitForMockLlmServer(): Promise<void> {
       if (response.ok) {
         return;
       }
-    } catch {
-      // Not up yet.
-    }
+    } catch {}
     await new Promise((resolve) =>
       setTimeout(resolve, HEALTH_POLL_INTERVAL_MS)
     );

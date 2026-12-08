@@ -133,7 +133,6 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         key = _make_api_key(db_session, "downgrade", owner=creator)
         # Made through the first key, so that key's user owns it.
         nested_key = _make_api_key(db_session, "downgrade-nested", owner=key.user)
-        # The bot creates its key with no owner.
         discord_key = _make_api_key(
             db_session, DISCORD_SERVICE_API_KEY_NAME, owner=None
         )
@@ -145,8 +144,13 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         removed_user_ids = [key.user_id, nested_key.user_id, namesake_key.user_id]
         discord_key_id = discord_key.id
         rate_limit_ids = [rate_limit.id, group_rate_limit.id]
+        photo_file_id = f"downgrade-photo-{uuid4().hex[:8]}"
+        key.user.profile_image_file_id = photo_file_id
 
-        disable_paid_features__no_commit(db_session)
+        cleanup = disable_paid_features__no_commit(db_session)
+
+        # The caller deletes the removed users' files after its commit.
+        assert photo_file_id in cleanup.file_ids
 
         db_session.expire_all()
         assert db_session.scalars(select(Hook.deleted).where(Hook.id == hook.id)).one()
@@ -169,11 +173,9 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         assert db_session.scalars(
             select(ApiKey.id).where(ApiKey.id == discord_key_id)
         ).all()
-        # The synthetic user behind a key goes with it.
         assert not db_session.scalars(
             select(User.__table__.c.id).where(User.__table__.c.id.in_(removed_user_ids))
         ).all()
-        # Their uploads stay, with no owner.
         assert len(
             db_session.scalars(
                 select(UserFile.id).where(
@@ -187,7 +189,6 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
 
 @pytest.fixture
 def restore_settings(
-    # Initializes the engine the stores read through.
     db_session: Session,  # noqa: ARG001
 ) -> Generator[None, None, None]:
     """The settings stores commit on their own, so put back what was there.
@@ -234,5 +235,4 @@ def test_branding_is_reset() -> None:
     assert load_analytics_script() is None
     for file_id in logo_ids:
         assert not file_store.has_file(file_id, FileOrigin.OTHER, "image/png")
-    # Nothing left to remove is not an error.
     reset_branding()

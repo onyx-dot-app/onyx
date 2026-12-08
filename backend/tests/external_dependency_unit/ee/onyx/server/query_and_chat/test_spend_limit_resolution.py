@@ -215,7 +215,6 @@ def test_largest_group_allowance_wins_per_bucket(
         WEEKLY: (50, None),
         MONTHLY: (300, group_b),
     }
-    # The Usage tab resolves the same allowance as enforcement.
     usage_budget = _user_cost_budget(db_session, str(user.id))
     assert usage_budget is not None
     assert (usage_budget.period, usage_budget.budget_cents) == (DAILY, 10)
@@ -275,7 +274,6 @@ def test_model_limit_blocks_only_its_model(
 ) -> None:
     user = _user(db_session, created)
     limited = _model(db_session, created)
-    # Same model name and provider type, different configuration.
     twin = _model(db_session, created)
     _limit(
         db_session,

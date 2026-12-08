@@ -14,7 +14,7 @@
 
 - **An end user** sends a message. The assistant can think, run tools (search,
   web, code, images, custom tools) for several steps, and then streams an answer
-  with citations. On the last allowed step (`MAX_LLM_CYCLES`, default 6; when
+  with citations. On the last allowed step (`MAX_LLM_CYCLES`, default 30; when
   code mode applies, `CODE_MODE_MAX_LLM_CYCLES`, a safety cap of 100 or
   `MAX_LLM_CYCLES` when higher) the model must answer without tools.
 - **One message at a time.** While a turn runs, the session is busy. The client
@@ -40,11 +40,16 @@
   child-result delivery can check the same stop request. Anonymous users cannot
   stop ([[#anonymous-send]]).
 - **A tool call waits for approval.** When nothing but approval requests
-  remains, the turn stops with `awaiting_approval` and the session is idle;
+  remains, the turn stops with `awaiting_user` and the session is idle;
   the user can draft but not send. Once the user decides every request, the
   response continues in a new stream, on any server
   ([[mcp-and-custom-tools#chat-approval-durable-wait]]). A Stop of a live turn
   rejects its waiting requests.
+- **The agent asks the user a question.** The root agent's question tool
+  shows 1-4 multiple-choice questions and waits like an approval request. The
+  user answers on the card, or types a message, which the agent reads as the
+  answer to every waiting question of the response; a Stop of a live turn
+  cancels the questions ([[tools-framework]]).
 - **Leaving is not stopping.** If the user closes the tab, navigates away or loses
   the network, the run continues on the server and is saved. When the user returns
   while the run is live, the client resumes the stream ([[streaming-protocol]]).
@@ -86,7 +91,9 @@
 - **Bots.** The Slack bot runs the same turn in-process
   (`onyxbot/slack/handlers/handle_regular_answer.py`). The Discord bot calls the
   HTTP endpoint (`onyxbot/discord/api_client.py`). A change here reaches both.
-  Both run Ask tools without approval for now (`ChatTurnSetup.ask_for_approval`).
+  Neither has an approver (`ChatTurnSetup.approval_mode` is `NO_APPROVER`), so
+  an action that is still Ask is not offered
+  ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
 
 ---
 
@@ -117,8 +124,8 @@ Neighbours own the rest:
 ```
 request thread                  control thread (one per turn)        response thread (one per model)
 _stream_chat_turn               ChatTurnExecution.run                ChatTurnExecution._run_response
-  prepare_chat_turn (DB, files)   starts one response thread           create_chat_agent: construct_tools,
-  -> ChatTurnSetup                  per model                            ChatAgent or DeepResearchAgent
+  prepare_chat_turn (DB, files)   starts one response thread           construct_chat_tools, then (new root)
+  -> ChatTurnSetup                  per model                            ChatFeature or DeepResearchFeature
   start_chat_turn                 wake >= every 250 ms: Stop;          load_chat_branch (session check)
     clear_stop, buffer open,        admission every 5 s; owner         ChatRunStore (content kept) or
     admission.publish, ID lines     leases every 10 s (content kept)     persistence view; register saved agents
@@ -129,7 +136,7 @@ _stream_chat_turn               ChatTurnExecution.run                ChatTurnExe
 
 **Layers.** `chat/process_message.py` validates the request, loads history and
 files, saves the user message and reserves the response rows. It never calls an
-LLM. `chat/execution.py` launches and controls the turn. `chat/agent.py:ChatAgent`
+LLM. `chat/execution.py` launches and controls the turn. `chat/agent.py:ChatFeature`
 is the chat feature on the shared runtime: it picks the tools and tool choice
 for each step, builds the prompt, and folds tool results into its citation and
 search state. `agents/runtime.py` runs the model and tool steps
@@ -141,14 +148,17 @@ Processing hook before it saves the user message, only for a new, non-blank
 message, and only when the incognito mode allows hooks
 (`IncognitoRecordMode.fires_hooks`), because the hook sends the query out
 ([[hooks]]). A rejection raises `QUERY_REJECTED`. A regeneration reuses the saved
-user message. A send never changes the chat's saved tools and search filters:
-`chat_session.tool_selection` (`allowed_tool_ids`, `preferred_tool_id`,
-`internal_search_filters`; NULL means the agent's tools) has one writer, the
-`PATCH /chat/chat-session/{session_id}/tool-selection` route
-(`db/chat.py:set_chat_session_tool_selection__no_commit`). It checks
+user message. A send never changes the chat's saved tool options:
+`chat_session.tool_options` (`tools/models.py:ToolOptions`: `allowed`
+capability and integration entries, `preferred`, `internal_search_filters`; NULL
+means the agent's tools) has one writer, the
+`PATCH /chat/chat-session/{session_id}/tool-options` route
+(`db/chat.py:set_chat_session_tool_options__no_commit`). It checks
 document-set access, saves only the fields the body sets, and stores nothing
 for a chat whose record mode keeps no content. The chat-session detail returns
-the selection to its owner. The chat's model is `current_alternate_model`,
+the options to their owner. The integration tables migration (`730bce2814a0`)
+filled `tool_options` from the old `chat_session.tool_selection` column and
+dropped that column. The chat's model is `current_alternate_model`,
 which the web writes through `PUT /chat/update-chat-session-model` on each
 send. A turn that resumes a suspended response, and an agent host that
 resumes parked agent runs, use the model, tools and search filters that the
@@ -158,15 +168,25 @@ reserved tokens, the tool configuration and the branch summary, and copies the
 history out of the ORM rows. It closes the DB session before slow file loading,
 renews the admission between stages, and reserves one assistant row per model.
 The stream ID is the reserved assistant message ID, or the user message ID for a
-multi-model turn.
+multi-model turn. A request rebuild (`request_rebuild`, which
+`background/celery/tasks/chat_compaction/tasks.py` passes to compact a chat
+before its prompt cache expires) prepares the root turn that would
+follow the parent without running it: it claims no admission, saves no message,
+reserves no row, and its tools take no sandbox copy generation.
 
 **Launch.** `chat/execution.py:start_chat_turn` clears any stop key for this
 stream ID, then publishes the stream ID to the processing fence before the
 client receives any ID, so Stop can target the turn. If either step fails, the
 error becomes the startup error. Then it queues `CreateChatSessionID` (new
 session only) and the message-ID packet on `ChatDelivery` and starts the
-non-daemon control thread. The reader only tails `ChatDelivery.reader`. When the
-HTTP client disconnects, the reader closes and the turn continues.
+non-daemon control thread. For a chat that keeps content, has no name and gets
+its first question (`ChatTurnSetup.auto_name`), it also starts a `chat-naming`
+thread that names the chat from that question while the answer streams
+(`chat/session_naming.py:name_new_chat_session`). Without a chat-naming model,
+it uses the turn's own model, so the user's model choice applies to naming
+too. A failure there never touches the turn. The reader only tails
+`ChatDelivery.reader`. When the HTTP client disconnects, the reader closes and
+the turn continues.
 
 **Response threads.** Each response thread builds its tools and agent through
 `chat/execution.py:create_chat_agent` and checks that the reserved row belongs
@@ -179,10 +199,9 @@ registers each saved child agent and the root, then runs
 suspended root resumes later on a runtime thread, so the control loop waits for
 a terminal, idle run, not for the response thread. Child agents and
 parallel tools use more threads ([[agent-runtime]]). Deep research
-(`deep_research/agent.py:DeepResearchAgent`) replaces `ChatAgent` for a
-single-model deep research request. The research step and the coding agent tool
-start child agents (`deep_research/research_agent.py:ResearchAgent`,
-`coding_agent/agent.py:CodingAgent`) through the runtime's child API.
+(`deep_research/agent.py:DeepResearchFeature`) replaces `ChatFeature` for a
+single-model deep research request. The research step starts a child agent
+(`deep_research/research_agent.py:ResearchFeature`) through the runtime's child API.
 
 **Delivery.** All responses share one `chat/stream_buffer.py:ChatDelivery`. One
 event-dispatch thread renders runtime events into packets
@@ -231,7 +250,7 @@ interrupted (`chat/run_store.py:interrupt_ownerless_responses`). It starts a res
 current session settings and fresh authorization checks. A queued turn whose
 owner lost `WRITE_CHAT`, or access to a saved document set, saves an error
 response, which pauses the queue. A turn the server starts uses the chat's
-saved `chat_session.tool_selection` (NULL means the agent's tools). A saved
+saved tool options (NULL means the agent's tools). A saved
 preferred tool that this turn cannot build is dropped, and the turn runs
 without it. Deep Research and the model are choices of each message: a queued
 or interrupting message stores `chat_input.deep_research` and
@@ -251,7 +270,7 @@ Background children keep running; the same control thread renews their owner
 leases until they finish. After admission is released, it does not check the
 turn's Stop key, admission lease or deadline. When a child releases ownership, the turn
 dispatches queued input and root results again; that dispatch also ends a root's
-`wait_agents` wait. `ChatRunStore` scans child
+wait-tool wait. `ChatRunStore` scans child
 inboxes after a notification and while children run on the branch. It starts
 child work only while its response is on the selected branch, and resumes the
 parked agent runs of its own branch whether or not it is selected. A dispatch
@@ -290,8 +309,9 @@ termination grace period is much shorter, so it ends running turns first
    checkpoint ownership before that root save. It writes child-run rows and
    checkpoints directly through `db/chat_response.py` and `db/chat_checkpoint.py`,
    and reserves one response row for each child agent before it starts. The
-   runtime, `ChatAgent` and the LLM adapter do not write chat rows. The memory
-   tool writes memories as its own side effect and refuses in any incognito mode
+   runtime, `ChatFeature` and the LLM adapter do not write chat rows. The memory
+   tool writes memory files as its own side effect and refuses writes in any
+   incognito mode
    (`tools/tool_implementations/memory/memory_tool.py`).
 2. `turn-setup-detached-rows` **`ChatTurnSetup` carries no ORM rows.**
    `chat/process_message.py:prepare_chat_turn` copies the persona into
@@ -313,11 +333,13 @@ termination grace period is much shorter, so it ends running turns first
    Runtime state owns model and tool progress. `ResponsePresenter` and
    `chat/renderer.py:MessageRenderer` only read events and saved steps to make
    packets. Feature state that a later step needs lives on the agent, such as
-   `ChatAgent.search_context` and its citation mapping, and is captured in
+   `ChatFeature.search_context` and its citation mapping, and is captured in
    `ChatFeatureState` for restoration. `ChatFeatureState.code_mode` keeps the
-   mode, so a restored run keeps its tool layout. All tools in one step read the same
-   `ChatAgent._tool_context`; citation and search state advance only in
-   `ChatAgent._after_step`, after every call in the step finishes.
+   mode, so a restored run keeps code mode on or off; the tool names and
+   arguments come from the active model's tool family
+   (`LLMConfig.tool_family`). All tools in one step read the same
+   `ChatFeature._tool_context`; citation and search state advance only in
+   `ChatFeature._after_step`, after every call in the step finishes.
 6. `persist-once-per-model` **One final outcome per model.** A new way to end a
    response must resolve `ChatResponsePersistence.outcome` through `save`,
    `save_failure`, `report_save_failure`, `report_worker_failure` or
@@ -394,8 +416,8 @@ termination grace period is much shorter, so it ends running turns first
     (`chat/execution.py:host_agent_work`) when no running child remains.
 13. `shared-loop-pieces` **Shared runtime pieces have several callers.** A change
     to `agents/runtime.py`, to `chat/prompt_utils.py:prepare_prompt` or to
-    `Placement` handling also reaches deep research, the research agent and the
-    coding agent ([[context-assembly#history-builder-callers]]).
+    `Placement` handling also reaches deep research and its research agents
+    ([[context-assembly#history-builder-callers]]).
 14. `three-message-types` **Three message types exist.** `ChatMessage` is the DB
     row; `ChatResponseItem` holds the steps of a saved response.
     `llm/models.py:Message` is the SDK conversation type that agents and
@@ -408,12 +430,16 @@ termination grace period is much shorter, so it ends running turns first
     `stop_chat_session` does not allow anonymous users, so their Stop fails
     authentication (see Known issues).
 16. `stopping-tools` **The step cap disables tool execution.**
-    `chat/agent.py:ChatAgent._prepare_step` uses `NONE` at the step cap.
-    Definitions remain where providers support this choice. Qwen, GLM, and
-    Bedrock omit definitions; Bedrock converts prior tool exchanges to text.
+    `chat/agent.py:ChatFeature._prepare_step` uses `NONE` at the step cap.
+    The request keeps the tool definitions of earlier steps
+    ([[llm-providers#none-tool-choice-keeps-tools]]). The runtime
+    (`agents/runtime.py:_complete_step`) denies a call on that step, and the run
+    takes one extra step for the answer; the full rule is in "Preparing and
+    completing steps" in `backend/onyx/agents/README.md`.
     Image generation does not remove tools, even when the image call fails.
-    The default cap is six cycles, including the final answer cycle; code mode
-    uses `CODE_MODE_MAX_LLM_CYCLES` instead.
+    The default cap is 30 cycles, including the final answer cycle, and the
+    extra step can make it 31; code mode uses `CODE_MODE_MAX_LLM_CYCLES`
+    instead.
 
 
 ---
@@ -432,12 +458,12 @@ termination grace period is much shorter, so it ends running turns first
 
 ## Known issues
 
-- **An unavailable preference fails the message.** `preferred_tool_id` selects an
-  Action from the tools built for this request. Disabled, unavailable, or excluded
+- **An unavailable preference fails the message.** `tool_options.preferred` selects a
+  built-in tool or a plugin action from the tools built for this request. Disabled, unavailable, or excluded
   Actions fail with `BAD_REQUEST` in `chat/execution.py:create_chat_agent`.
   When project context replaces retrieval, preparation omits an enabled, configured, and allowed Search preference
   for that request. Preferences do not grant access. Tool construction applies
-  `allowed_tool_ids` except to MemoryTool, which follows the user's memory setting.
+  `tool_options.allowed` except to MemoryTool, which follows the user's memory setting.
 - **Stop waits for blocked work.** Cancellation takes effect when a provider
   read returns or times out. Tools that honor `ToolInvocation.cancellation` can
   stop earlier; tools that ignore it keep running until they return.
@@ -467,8 +493,10 @@ termination grace period is much shorter, so it ends running turns first
 - [[projects]]: project fields change the prompt and the file scope.
 - [[hooks]]: the Query Processing hook in setup.
 - [[rate-and-usage-limits]]: `check_token_rate_limits` and `check_api_key_usage`
-  at the endpoint, and the LLM cost check and per-model spending limits
-  (`check_model_spend_limits`) in setup.
+  at the endpoint, and the LLM cost check, the per-model spending limits
+  (`check_model_spend_limits`) and the playground's per-user message and deep
+  research allowances in setup, checked before a direct question is saved and
+  after a queued one.
 - [[multi-tenancy]]: tenant context in threads.
 
 ---
@@ -487,15 +515,15 @@ termination grace period is much shorter, so it ends running turns first
   `db/chat_response.py:save_chat_response_to_db`. Read it in
   `gather_stream_full` (non-streaming API) if API callers need it. If the value
   is agent state that a later step reads, also add it to `ChatFeatureState` and
-  to `ChatAgent.capture_state` and `restore_state`. Decide what each incognito
+  to `ChatFeature.capture_state` and `restore_state`. Decide what each incognito
   mode stores ([[chat-persistence#incognito-decision-per-field]]).
 - `in-process-caller` **A new in-process caller.** Copy the Slack bot: it calls
   `chat/process_message.py:run_chat_turn`, which drains
   `handle_stream_message_objects` into a `ChatFullResponse` with
   `gather_stream_full`. List the callers with
   `git grep -n "run_chat_turn(\|handle_stream_message_objects(" backend`. Do not
-  start a `ChatAgent` directly: admission, delivery and saving live in
-  `start_chat_turn`.
+  start the `Agent` that `ChatFeature.agent()` builds directly: admission,
+  delivery and saving live in `start_chat_turn`.
 - `investigate-stuck-turn` **Investigate a turn that does not end, a stop that
   does nothing, or a send refused as busy.** In `backend/log/api_server_debug.log`,
   find "Chat turn control failed", "Chat response polling failed", "Chat response

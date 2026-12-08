@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { IconLoader } from "@opal/loaders";
 import {
-  Badge,
   Button,
   MessageCard,
   Table,
@@ -13,23 +12,17 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Content, Section, toast } from "@opal/layouts";
-import { SvgArrowLeft, SvgHistory } from "@opal/icons";
-import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
+import { SvgHistory } from "@opal/icons";
+import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   isSkillVersionStale,
-  publishSkill,
-  restoreSkillVersion,
+  publishPlugin,
+  restorePluginVersion,
 } from "@/lib/skills/api";
 import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import { usePublishAction, useSkillLimitCopy } from "@/lib/skills/hooks";
-import type {
-  CustomSkill,
-  SkillEditableDetail,
-  SkillVersion,
-  SkillVersionPreview,
-} from "@/lib/skills/types";
-import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
+import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
 
 interface SkillVersionsTabProps {
   skill: CustomSkill;
@@ -37,25 +30,21 @@ interface SkillVersionsTabProps {
   canPublish: boolean;
   /** Called after a restore or a publish changes the skill. */
   onChanged: () => void;
-  /** Called with the new current version after a restore. */
-  onRestored?: (restored: SkillEditableDetail) => void;
-  /** The open editor has unsaved changes that a restore would replace. */
-  restoreBlocked?: boolean;
+  /** Opens a version in the Contents tab; without it, rows do not open. */
+  onOpenVersion?: (versionId: string) => void;
 }
 
 export default function SkillVersionsTab({
   skill,
   canPublish,
   onChanged,
-  onRestored,
-  restoreBlocked = false,
+  onOpenVersion,
 }: SkillVersionsTabProps) {
   const skillId = skill.id;
   const t = useTranslations("skills.modals.versions");
   const { describeError } = useSkillLimitCopy();
   const editorCopy = useTranslations("skills.editor");
   const format = useFormatter();
-  const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isStale, setIsStale] = useState(false);
   const publishAction = usePublishAction();
@@ -65,18 +54,16 @@ export default function SkillVersionsTab({
     isLoading,
     mutate: refreshVersions,
   } = useSWR<SkillVersion[], Error>(
-    SWR_KEYS.skillVersions(skillId),
+    SWR_KEYS.pluginVersions(skillId),
     errorHandlingFetcher
   );
   const currentVersion = versions.find((version) => version.is_current);
-  const previewVersion =
-    versions.find((version) => version.id === previewVersionId) ?? null;
 
   async function handleRestore(version: SkillVersion) {
-    if (!currentVersion || busy || restoreBlocked) return;
+    if (!currentVersion || busy) return;
     setBusy(true);
     try {
-      const restored = await restoreSkillVersion(
+      const restored = await restorePluginVersion(
         skillId,
         version.id,
         currentVersion.id
@@ -92,10 +79,8 @@ export default function SkillVersionsTab({
             newNumber: restored.current_version_number ?? 0,
           })
         );
-        onRestored?.(restored);
         onChanged();
       }
-      setPreviewVersionId(null);
       await refreshVersions();
     } catch (err) {
       if (isSkillVersionStale(err)) {
@@ -113,7 +98,7 @@ export default function SkillVersionsTab({
     if (!currentVersion || busy) return;
     setBusy(true);
     try {
-      const published = await publishSkill(skillId, currentVersion.id);
+      const published = await publishPlugin(skillId, currentVersion.id);
       if (
         published.published_version_number === currentVersion.version_number
       ) {
@@ -158,14 +143,16 @@ export default function SkillVersionsTab({
     (version) => version.is_current && version.review_status === "pending"
   );
 
+  const locked = skill.content_locked;
+
   function restoreButton(version: SkillVersion) {
-    if (version.is_current) return null;
+    if (version.is_current || locked) return null;
     return (
       <Button
         prominence="secondary"
         size="sm"
         icon={SvgHistory}
-        disabled={busy || isStale || restoreBlocked}
+        disabled={busy || isStale}
         aria-label={t("restore.ariaLabel", { number: version.version_number })}
         onClick={() => void handleRestore(version)}
       >
@@ -174,63 +161,73 @@ export default function SkillVersionsTab({
     );
   }
 
+  function publishControl() {
+    if (!canPublish || !unpublishedChanges || isPending || locked) return null;
+    if (publishAction === "off")
+      return (
+        <Text font="secondary-body" color="text-03">
+          {t("publishUpdate.offNotice")}
+        </Text>
+      );
+    return (
+      <Button
+        size="sm"
+        disabled={busy || isStale || !currentVersion}
+        onClick={() => void handlePublishUpdate()}
+      >
+        {t("publishUpdate.label")}
+      </Button>
+    );
+  }
+
+  function versionDetails(version: SkillVersion): string {
+    return [
+      version.manifest_version,
+      version.created_by_email ?? t("unknownAuthor"),
+      format.dateTime(new Date(version.created_at), {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    ]
+      .filter((part): part is string => part !== null)
+      .join(" · ");
+  }
+
   const columns: TableColumn<SkillVersion>[] = [
     {
-      kind: "data",
-      field: "version_number",
-      title: t("columns.version"),
-      weight: 24,
-      cell: (versionNumber, row) => (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          gap={1}
-          height="auto"
-        >
-          <Text font="main-ui-action" color="text-04">
-            {t("versionLabel", { number: versionNumber })}
-          </Text>
-          {row.is_current && <Badge title={t("currentBadge")} color="info" />}
-          {row.review_status === "published" && (
-            <Badge title={t("status.published")} color="success" />
-          )}
-          {row.review_status === "pending" && (
-            <Badge title={t("status.pending")} color="pending" />
-          )}
-        </Section>
-      ),
-    },
-    {
-      kind: "data",
-      field: "created_by_email",
-      title: t("columns.madeBy"),
-      weight: 30,
-      truncate: true,
-      cell: (email) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {email ?? t("unknownAuthor")}
-        </Text>
-      ),
-    },
-    {
-      kind: "data",
-      field: "created_at",
-      title: t("columns.date"),
-      weight: 28,
-      cell: (createdAt) => (
-        <Text font="main-ui-body" color="text-03" maxLines={1}>
-          {format.dateTime(new Date(createdAt), {
-            dateStyle: "medium",
-            timeStyle: "short",
-          })}
-        </Text>
+      kind: "display",
+      id: "version",
+      width: { weight: 100 },
+      cell: (version) => (
+        <Content
+          title={t("versionLabel", { number: version.version_number })}
+          titleMaxLines={1}
+          badge={[
+            ...(version.is_current
+              ? [{ title: t("currentBadge"), color: "info" as const }]
+              : []),
+            ...(version.review_status === "draft"
+              ? []
+              : [
+                  version.review_status === "published"
+                    ? {
+                        title: t("status.published"),
+                        color: "success" as const,
+                      }
+                    : { title: t("status.pending"), color: "pending" as const },
+                ]),
+          ]}
+          description={versionDetails(version)}
+          descriptionMaxLines={1}
+        />
       ),
     },
     {
       kind: "actions",
       showColumnVisibility: false,
       showSorting: false,
-      cell: (row) => restoreButton(row),
+      cell: (version) =>
+        version.is_current ? publishControl() : restoreButton(version),
     },
   ];
 
@@ -256,13 +253,6 @@ export default function SkillVersionsTab({
 
   return (
     <Section gap={4} height="auto" alignItems="stretch">
-      {restoreBlocked && (
-        <MessageCard
-          variant="warning"
-          title={t("restore.unsavedChanges.title")}
-          description={t("restore.unsavedChanges.description")}
-        />
-      )}
       {isStale && (
         <MessageCard
           variant="warning"
@@ -279,113 +269,24 @@ export default function SkillVersionsTab({
           }
         />
       )}
-      {canPublish && unpublishedChanges && !isPending && (
-        <Section flexDirection="row" justifyContent="end" height="auto">
-          {publishAction === "off" ? (
-            <Text font="secondary-body" color="text-03">
-              {t("publishUpdate.offNotice")}
-            </Text>
-          ) : (
-            <Button
-              disabled={busy || isStale || !currentVersion}
-              onClick={() => void handlePublishUpdate()}
-            >
-              {t("publishUpdate.label")}
-            </Button>
-          )}
-        </Section>
+      {locked && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("locked")}
+        </Text>
       )}
-      {previewVersion ? (
-        <SkillVersionPreviewView
-          skillId={skillId}
-          version={previewVersion}
-          onBack={() => setPreviewVersionId(null)}
-          restoreAction={restoreButton(previewVersion)}
-        />
-      ) : (
-        <Table
-          label={t("tableLabel")}
-          items={versions}
-          columns={columns}
-          getRowId={(row) => row.id}
-          pageSize={false}
-          size={2.25}
-          onRowClick={(row) => setPreviewVersionId(row.id)}
-          getRowLabel={(row) =>
-            t("previewRow.ariaLabel", { number: row.version_number })
-          }
-        />
-      )}
-    </Section>
-  );
-}
-
-interface SkillVersionPreviewViewProps {
-  skillId: string;
-  version: SkillVersion;
-  onBack: () => void;
-  restoreAction: ReactNode;
-}
-
-function SkillVersionPreviewView({
-  skillId,
-  version,
-  onBack,
-  restoreAction,
-}: SkillVersionPreviewViewProps) {
-  const t = useTranslations("skills.modals.versions");
-  const modalCopy = useTranslations("skills.modals");
-  const {
-    data: preview,
-    error,
-    isLoading,
-  } = useSWR<SkillVersionPreview, Error>(
-    SWR_KEYS.skillVersion(skillId, version.id),
-    errorHandlingFetcher
-  );
-
-  return (
-    <Section gap={4} height="auto" alignItems="stretch">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        height="auto"
-        gap={2}
-      >
-        <Button prominence="secondary" icon={SvgArrowLeft} onClick={onBack}>
-          {t("preview.back")}
-        </Button>
-        {restoreAction}
-      </Section>
-      {isLoading && (
-        <Section height="auto" className="min-h-40">
-          <IconLoader />
-        </Section>
-      )}
-      {error && !isLoading && (
-        <MessageCard
-          outerPadding={1}
-          innerPadding={1}
-          variant="error"
-          title={t("preview.loadError.title")}
-          description={fetchErrorDetail(error) ?? t("loadError.description")}
-        />
-      )}
-      {preview && !isLoading && !error && (
-        <>
-          <Content
-            font="main-ui-action"
-            title={t("versionLabel", { number: version.version_number })}
-            description={preview.description}
-          />
-          <SkillInstructionsPanel
-            instructionsMarkdown={
-              preview.instructions_markdown ||
-              modalCopy("preview.noInstructions.message")
-            }
-          />
-        </>
-      )}
+      <Table
+        appearance="list"
+        header={false}
+        label={t("tableLabel")}
+        items={versions}
+        columns={columns}
+        getRowId={(version) => version.id}
+        pageSize={false}
+        onRowClick={
+          onOpenVersion ? (version) => onOpenVersion(version.id) : undefined
+        }
+        getRowLabel={(version) => t("open", { number: version.version_number })}
+      />
     </Section>
   );
 }

@@ -42,7 +42,7 @@ const testLaunch = `{
     {"name": "API Server", "type": "debugpy", "request": "launch", "module": "uvicorn", "cwd": "${workspaceFolder}/backend", "envFile": "${workspaceFolder}/.vscode/.env", "env": {"LOG_LEVEL": "DEBUG"}, "args": ["onyx.main:app", "--reload-exclude", "${workspaceFolder}/backend/x", "--port", "8080"]},
     {"name": "MCP Server", "type": "debugpy", "request": "launch", "module": "uvicorn", "cwd": "${workspaceFolder}/backend", "env": {"MCP_SERVER_PORT": "8090"}, "args": ["onyx.mcp_server.api:mcp_app", "--port", "8090"]},
     {"name": "Slack Bot", "type": "debugpy", "request": "launch", "program": "onyx/onyxbot/slack/listener.py", "cwd": "${workspaceFolder}/backend", "env": {"PYTHONPATH": "."}},
-    {"name": "Celery primary", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/backend/scripts/dev_celery_reload.py", "cwd": "${workspaceFolder}/backend", "args": ["-A", "primary", "worker", "-Q", "celery"]},
+    {"name": "Celery primary", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/backend/scripts/dev_celery_reload.py", "cwd": "${workspaceFolder}/backend", "args": ["-A", "primary", "worker"]},
     {"name": "Celery heavy", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/backend/scripts/dev_celery_reload.py", "cwd": "${workspaceFolder}/backend", "args": ["-A", "heavy", "worker"]},
   ]
 }`
@@ -145,7 +145,6 @@ func TestTranslate_portsAndEnv(t *testing.T) {
 	if api.Dir != filepath.Join(root, "backend") || api.Port != 8180 || api.Health != "http://localhost:8180/health" {
 		t.Errorf("api spec %+v", api)
 	}
-	// Layering: shell < envFile < launch env < overrides.
 	for key, want := range map[string]string{"HOME": "/h", "SECRET": "from-env", "LOG_LEVEL": "DEBUG", "POSTGRES_HOST": "localhost"} {
 		if got := EnvValue(api.Env, key); got != want {
 			t.Errorf("api env %s=%q, want %q", key, got, want)
@@ -205,7 +204,6 @@ func TestPrepareEnvFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(vscode, "env.web_template.txt"), []byte("AUTH_TYPE=basic\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// .env.web is a symlink into another checkout.
 	other := filepath.Join(t.TempDir(), ".env.web")
 	if err := os.WriteFile(other, []byte("SHARED_SECRET=abc\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -244,7 +242,6 @@ func TestPrepareEnvFiles(t *testing.T) {
 		t.Error("symlink target was modified")
 	}
 
-	// A second run changes nothing.
 	created, localized, err = PrepareEnvFiles(root)
 	if err != nil || created != nil || localized != nil {
 		t.Errorf("second run: %v %v %v", created, localized, err)
@@ -294,7 +291,6 @@ func TestRegistry_leasesAreDurableAndDisjoint(t *testing.T) {
 	if err != nil || fixed["db"] != 5555 || fixed["ci"] == 8000 {
 		t.Errorf("fixed/never lease: %v %v", fixed, err)
 	}
-	// Leases of a removed worktree are reclaimed.
 	if err := os.RemoveAll(rootB); err != nil {
 		t.Fatal(err)
 	}
@@ -309,8 +305,6 @@ func TestRegistry_leasesAreDurableAndDisjoint(t *testing.T) {
 	}
 }
 
-// freeBasePort returns a port region away from the ports a live dev stack
-// uses.
 func freeBasePort() int {
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {

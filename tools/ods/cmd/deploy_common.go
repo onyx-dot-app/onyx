@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	// The repo whose deployment.yml builds images on tag pushes, shared by the
-	// deploy and release commands.
 	onyxRepo               = "onyx-dot-app/onyx"
 	deploymentWorkflowFile = "deployment.yml"
 
@@ -32,8 +30,6 @@ const (
 	buildPollTimeout = 120 * time.Minute
 )
 
-// runPolling holds the poll intervals and discovery timeouts used while
-// watching workflow runs and bump PRs.
 type runPolling struct {
 	discoveryInterval time.Duration
 	discoveryTimeout  time.Duration
@@ -42,7 +38,6 @@ type runPolling struct {
 	bumpPRTimeout     time.Duration
 }
 
-// defaultRunPolling returns the polling used by the deploy commands.
 func defaultRunPolling() runPolling {
 	return runPolling{
 		discoveryInterval: runDiscoveryInterval,
@@ -115,7 +110,6 @@ func announceDeploymentRun(polling runPolling, tag string) {
 	fmt.Println(run.URL)
 }
 
-// workflowRun is a partial representation of a `gh run list` JSON entry.
 type workflowRun struct {
 	DatabaseID int64  `json:"databaseId"`
 	Status     string `json:"status"`
@@ -126,12 +120,8 @@ type workflowRun struct {
 	HeadSHA    string `json:"headSha"`
 }
 
-// workflowRunJSONFields are the `gh run` JSON fields that fill a workflowRun.
 const workflowRunJSONFields = "databaseId,status,conclusion,url,event,headBranch,headSha"
 
-// latestWorkflowRunID returns the highest databaseId for runs of the given
-// workflow filtered by event (and optional branch). Returns 0 if no runs
-// exist yet, which is a valid state.
 func latestWorkflowRunID(repo, workflowFile, event, branch string) (int64, error) {
 	runs, err := listWorkflowRuns(repo, workflowFile, event, branch, 10)
 	if err != nil {
@@ -259,8 +249,6 @@ func getRun(repo string, runID int64) (*workflowRun, error) {
 	return &run, nil
 }
 
-// dispatchWorkflow fires a workflow_dispatch event for the given workflow with
-// the supplied string inputs.
 func dispatchWorkflow(repo, workflowFile string, inputs map[string]string) error {
 	args := []string{"workflow", "run", workflowFile, "-R", repo}
 	for k, v := range inputs {

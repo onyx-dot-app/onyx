@@ -19,10 +19,12 @@ from onyx.server.manage.tracing.models import (
     TracingProviderUpsertRequest,
     TracingProviderView,
 )
+from onyx.server.security.models import validate_provider_base_url
 from onyx.tracing.provider_config import (
     BraintrustConfig,
     EffectiveTracingConfig,
     LangfuseConfig,
+    env_tracing_configured,
     resolve_effective_tracing_config,
 )
 from onyx.tracing.validation import validate_tracing_credentials
@@ -71,6 +73,7 @@ def _build_view(
         is_connected = effective.langfuse is not None
     else:
         is_connected = False
+    env_configured = env_tracing_configured(provider_type)
     if row is not None:
         return TracingProviderView(
             provider_type=provider_type,
@@ -78,6 +81,7 @@ def _build_view(
             source="db",
             enabled=row.enabled,
             config=row.config or {},
+            env_configured=env_configured,
             masked_api_key=(
                 row.api_key.get_value(apply_mask=True) if row.api_key else None
             ),
@@ -88,6 +92,7 @@ def _build_view(
             connected=True,
             source="env",
             enabled=True,
+            env_configured=env_configured,
             config=_env_config_for(provider_type, effective),
         )
     return TracingProviderView(
@@ -95,6 +100,7 @@ def _build_view(
         connected=False,
         source="none",
         enabled=False,
+        env_configured=env_configured,
     )
 
 
@@ -118,6 +124,9 @@ def upsert_tracing_provider_endpoint(
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> TracingProviderView:
+    config = request.config or {}
+    validate_provider_base_url(config.get("api_url"), field="API URL")
+    validate_provider_base_url(config.get("host"), field="host")
     upsert_tracing_provider(
         provider_type=request.provider_type,
         api_key=request.api_key,

@@ -58,7 +58,6 @@ def mock_async_session() -> MagicMock:
 class _AsyncSessionContextManager:
     def __init__(self, session: MagicMock) -> None:
         self._session = session
-        # oauth_callback awaits session.get on the placeholder upgrade path.
         if not isinstance(session.get, AsyncMock):
             session.get = AsyncMock(return_value=None)
 
@@ -90,7 +89,6 @@ def _mock_user_manager_methods(user_manager: UserManager) -> None:
 def _bind_sqlalchemy_user_db_cls(
     mock_user_db_cls: MagicMock, mock_user_db: MagicMock
 ) -> None:
-    # SQLAlchemyUserDatabase[User, uuid.UUID](...) hits __getitem__, then call.
     mock_user_db_cls.return_value = mock_user_db
     mock_user_db_cls.__getitem__.return_value = mock_user_db_cls
 
@@ -112,11 +110,9 @@ class TestDisposableEmailValidation:
         mock_user_create: UserCreate,
     ) -> None:
         """Disposable emails should be blocked before tenant provisioning."""
-        # Setup
         mock_is_disposable.return_value = True
         user_manager = UserManager(MagicMock())
 
-        # Execute & Assert
         with pytest.raises(OnyxError) as exc:
             await user_manager.create(mock_user_create)
 
@@ -143,7 +139,6 @@ class TestDisposableEmailValidation:
         mock_async_session: MagicMock,
     ) -> None:
         """Valid emails should pass domain validation."""
-        # Setup
         mock_is_disposable.return_value = False
         mock_verify_domain.return_value = None  # No exception = valid
         mock_fetch_ee.return_value = AsyncMock(return_value="default_schema")
@@ -165,7 +160,6 @@ class TestDisposableEmailValidation:
         except Exception:
             pass  # We just want to verify domain check passed
 
-        # Verify domain validation was called
         mock_verify_domain.assert_called_once_with(
             mock_user_create.email,
             valid_email_domains=(),
@@ -200,7 +194,6 @@ class TestMultiTenantInviteLogic:
         mock_async_session: MagicMock,
     ) -> None:
         """First user in tenant should not require invite."""
-        # Setup: No existing users
         mock_get_user_count.return_value = 0
         mock_fetch_ee.return_value = AsyncMock(return_value="tenant_123")
         mock_session_manager.return_value = _AsyncSessionContextManager(
@@ -221,7 +214,6 @@ class TestMultiTenantInviteLogic:
         except Exception:
             pass
 
-        # Verify invite check was NOT called (user_count = 0)
         mock_verify_invited.assert_not_called()
 
     @patch("onyx.auth.users.SQLAlchemyUserDatabase")
@@ -248,7 +240,6 @@ class TestMultiTenantInviteLogic:
         mock_async_session: MagicMock,
     ) -> None:
         """Subsequent users in existing tenant should require invite."""
-        # Setup: Existing tenant with users
         mock_get_user_count.return_value = 5
         mock_fetch_ee.return_value = AsyncMock(return_value="tenant_123")
         mock_session_manager.return_value = _AsyncSessionContextManager(
@@ -269,7 +260,6 @@ class TestMultiTenantInviteLogic:
         except Exception:
             pass
 
-        # Verify invite check WAS called (user_count > 0)
         mock_verify_invited.assert_called_once_with(mock_user_create.email)
 
 
@@ -298,7 +288,6 @@ class TestSingleTenantInviteLogic:
         mock_async_session: MagicMock,
     ) -> None:
         """Single-tenant should always check invite list."""
-        # Setup
         mock_fetch_ee.return_value = AsyncMock(return_value="default_schema")
         mock_session_manager.return_value = _AsyncSessionContextManager(
             mock_async_session
@@ -319,7 +308,6 @@ class TestSingleTenantInviteLogic:
         except Exception:
             pass
 
-        # Verify invite check was called
         mock_verify_invited.assert_called_once_with(mock_user_create.email)
 
 
@@ -339,7 +327,6 @@ class TestWhitelistBehavior:
         # Setup: Empty whitelist
         mock_get_invited.return_value = []
 
-        # Execute - should not raise
         verify_email_is_invited("anyone@example.com")
 
     @patch("onyx.auth.users.workspace_invite_only_enabled", return_value=False)
@@ -365,10 +352,8 @@ class TestWhitelistBehavior:
         """Populated whitelist should block non-invited users."""
         from onyx.auth.users import verify_email_is_invited
 
-        # Setup
         mock_get_invited.return_value = ["allowed@example.com"]
 
-        # Execute & Assert
         with pytest.raises(OnyxError) as exc:
             verify_email_is_invited("notallowed@example.com")
 
@@ -384,10 +369,8 @@ class TestWhitelistBehavior:
         """Whitelist should match emails case-insensitively."""
         from onyx.auth.users import verify_email_is_invited
 
-        # Setup
         mock_get_invited.return_value = ["allowed@example.com"]
 
-        # Execute - should not raise (case-insensitive match)
         verify_email_is_invited("ALLOWED@EXAMPLE.COM")
         verify_email_is_invited("Allowed@Example.Com")
 
@@ -486,7 +469,6 @@ class TestCaseInsensitiveEmailMatching:
     ) -> None:
         """Existing user check should use case-insensitive email comparison."""
 
-        # Setup
         mock_get_user_count.return_value = 0  # First user - no invite needed
         mock_fetch_ee.return_value = AsyncMock(return_value="tenant_123")
         mock_session_manager.return_value = _AsyncSessionContextManager(
@@ -494,7 +476,6 @@ class TestCaseInsensitiveEmailMatching:
         )
         mock_context_var.set.return_value = MagicMock()
 
-        # Create a result mock
         result_mock = MagicMock()
         result_mock.scalar_one_or_none.return_value = None
         mock_async_session.execute.return_value = result_mock
@@ -518,7 +499,6 @@ class TestCaseInsensitiveEmailMatching:
         except Exception:
             pass
 
-        # Verify flow
         mock_verify_domain.assert_called_once_with(
             user_create.email,
             valid_email_domains=(),
@@ -549,7 +529,6 @@ class TestCaseInsensitiveEmailMatching:
         mock_async_session: MagicMock,
     ) -> None:
         """Test complete flow: valid email, existing tenant, invite required."""
-        # Setup: All validations pass, existing tenant
         mock_is_disposable.return_value = False
         mock_verify_domain.return_value = None
         mock_get_user_count.return_value = 10  # Existing tenant
@@ -572,7 +551,6 @@ class TestCaseInsensitiveEmailMatching:
         except Exception:
             pass
 
-        # Verify flow
         mock_verify_domain.assert_called_once_with(
             mock_user_create.email,
             valid_email_domains=(),
@@ -675,7 +653,6 @@ class TestOAuthNoAutoLinkExemptions:
                 "prior_emails": [],
                 "is_active": True,
                 "account_type": AccountType.STANDARD,
-                # Read by the offboarding tail of oauth_callback, not the guard.
                 "oidc_expiry": None,
                 **attrs,
             }
@@ -713,7 +690,6 @@ class TestOAuthNoAutoLinkExemptions:
     @patch("onyx.auth.users.fetch_ee_implementation_or_noop")
     @patch("onyx.auth.users.get_async_session_context_manager")
     @patch("onyx.auth.users.remove_user_from_invited_users")
-    # Patched where promote_placeholder_to_web_login__no_commit resolves it.
     @patch("onyx.db.users.assign_user_to_default_groups__no_commit")
     @patch("onyx.auth.users._upgrade_will_add_seat", return_value=False)
     @patch("onyx.auth.users.fetch_user_by_id")
@@ -794,7 +770,6 @@ class TestOAuthNoAutoLinkExemptions:
         mock_fetch_user_by_id.assert_called_once_with(
             mock_sync_db, "placeholder-id", for_update=True
         )
-        # Committed on the session holding the row lock, not a second one.
         cast(AsyncMock, mock_async_session.commit).assert_awaited()
         assert result is placeholder
 
@@ -851,7 +826,6 @@ class TestOAuthNoAutoLinkExemptions:
             # A rename moved this row onto the address, so the address no longer
             # proves whose row it is.
             pytest.param({"prior_emails": ["old@corp.com"]}, False, id="renamed"),
-            # The relink window does not reach past a rename.
             pytest.param(
                 {
                     "prior_emails": ["old@corp.com"],
@@ -958,8 +932,6 @@ class TestOAuthNoAutoLinkExemptions:
         "other_links",
         [
             pytest.param([], id="only-this-provider"),
-            # A link under another provider does not turn a rotation into a
-            # second IdP: this provider already holds a link on the row.
             pytest.param([MagicMock(oauth_name="okta")], id="also-other-provider"),
         ],
     )

@@ -33,7 +33,6 @@ from onyx.microvm.registry import (
 from onyx.sandbox_proxy.addons.gate import GateAddon
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import parse_destination_policy
-from onyx.sandbox_proxy.request_evaluator import CompositeRequestEvaluator
 from onyx.sandbox_proxy.sandbox_identity.signed import (
     SignedIdentityError,
     SignedIdentityRejection,
@@ -52,7 +51,11 @@ from onyx.server.features.microvm.api import (
 )
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import create_test_user
-from tests.unit.sandbox_proxy.conftest import StubResolver, make_flow
+from tests.unit.sandbox_proxy.conftest import (
+    NoMatchedRequest,
+    StubResolver,
+    make_flow,
+)
 
 
 def _public_b64(private_key: Ed25519PrivateKey) -> str:
@@ -163,7 +166,6 @@ def test_verifier_rejects_stale_generation_and_moved_sandbox(
         verifier.verify(stale)
     assert stale_error.value.reason is SignedIdentityRejection.NOT_PLACED
 
-    # The sandbox moved to another node: the old node can no longer vouch for it.
     write_sandbox_placement(
         _tenant_cache(),
         sandbox_id,
@@ -187,7 +189,6 @@ def test_rotation_expires_old_key_after_overlap(
     shared = get_shared_cache_backend()
     old_record = f"sandbox_fc:signing_key:{key_id}"
     assert 0 < shared.ttl(old_record) <= 300
-    # Jump past the overlap window.
     shared.delete(old_record)
 
     old_token = _token(
@@ -211,7 +212,6 @@ def test_registration_rejects_key_id_reuse_with_other_key(
     placed_vm: tuple[UUID, UUID, str, str, Ed25519PrivateKey],
 ) -> None:
     _, _, node_id, key_id, private_key = placed_vm
-    # Same key again (agent restart) is accepted.
     _register(node_id, key_id, private_key)
     with pytest.raises(OnyxError) as conflict:
         _register(node_id, key_id, Ed25519PrivateKey.generate())
@@ -260,7 +260,7 @@ async def test_gate_binds_signed_connect_with_real_verifier(
     ip_resolver = StubResolver(sandbox=None)
     addon = GateAddon(
         identity=ip_resolver,
-        request_evaluator=CompositeRequestEvaluator([]),
+        request_evaluator=NoMatchedRequest(),
         destination_policy=parse_destination_policy(""),
         cache_factory=_tenant_cache,
         proxy_instance_id="proxy-test",
@@ -285,7 +285,6 @@ async def test_gate_binds_signed_connect_with_real_verifier(
     assert (resolved.sandbox_id, resolved.user_id) == (sandbox_id, user_id)
     assert ip_resolver.resolve_sandbox_calls == 0
 
-    # The same token on a new connection is a replay.
     replay = make_flow(
         conn_id=f"conn-{uuid4().hex}", method="CONNECT", proxy_auth=f"Bearer {token}"
     )
@@ -381,12 +380,10 @@ def test_registration_records_agent_address() -> None:
         assert get_registered_node(cache, node_id) == node
         assert node in list_registered_nodes(cache)
         assert get_registered_node(cache, other_id) is None
-        # The address names the registration that sent it.
         assert cache.get(registry._NODE_ADDRESS_KEY_PREFIX + node_id) == (
             f"{node_id}-1".encode()
         )
 
-        # A rejected registration does not move the node.
         with pytest.raises(OnyxError):
             register_sandbox_node_signing_key(
                 SandboxNodeSigningKeyRegistration(

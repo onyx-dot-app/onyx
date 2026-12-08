@@ -88,7 +88,7 @@ def _multipart_headers(user: DATestUser) -> dict[str, str]:
 
 def _upload(user: DATestUser, bundle: bytes, name: str) -> httpx.Response:
     return client.post(
-        f"{API_SERVER_URL}/skills/custom",
+        f"{API_SERVER_URL}/plugins/skill-bundle",
         files={
             "auto_enable": (None, "true", None),
             "bundle": (f"{name}.zip", io.BytesIO(bundle), "application/zip"),
@@ -133,7 +133,6 @@ def test_upload_refused_past_500_mb() -> None:
     assert limit["usage"]["bytes"] > SKILL_WRITE_MAX_BYTES
     assert name not in _custom_names(user)
 
-    # With room, the same upload is allowed.
     _set_size(filler, size=0, files=0)
     response = _upload(user, _bundle(name, extra_bytes=64), name)
     assert response.status_code == 200, response.text
@@ -164,7 +163,7 @@ def _batch_upload(
     if sharing is not None:
         files.append(("sharing", (None, json.dumps(sharing), None)))
     response = client.post(
-        f"{API_SERVER_URL}/skills/custom/batch",
+        f"{API_SERVER_URL}/plugins/skill-bundles",
         files=files,
         headers=_multipart_headers(user),
     )
@@ -186,7 +185,7 @@ def test_batch_upload_reports_limit_per_skill() -> None:
 def test_publish_on_create_counts_for_the_author(admin_user: DATestUser) -> None:
     """With Default access at Installed by default, a skill published as it is
     created is on for its author at once, so the create check counts it."""
-    default_access = f"{API_SERVER_URL}/skills/organization-library/default-access"
+    default_access = f"{API_SERVER_URL}/plugins/organization-library/default-access"
     previous = client.get(default_access, headers=admin_user.headers).json()[
         "installation_policy"
     ]
@@ -228,7 +227,7 @@ def test_toggle_on_refused_with_usage() -> None:
     _fill(user, free_bytes=1 * _MB, free_files=100)
 
     response = client.put(
-        f"{API_SERVER_URL}/skills/{skill.id}/enabled",
+        f"{API_SERVER_URL}/plugins/{skill.id}/enabled",
         json={"enabled": True},
         headers=user.headers,
     )
@@ -253,7 +252,7 @@ def test_admin_change_past_the_limit_is_not_refused(admin_user: DATestUser) -> N
     ).raise_for_status()
     assert skill.name in _custom_names(full)
     over = client.get(
-        f"{API_SERVER_URL}/skills/users-over-limit", headers=admin_user.headers
+        f"{API_SERVER_URL}/plugins/users-over-limit", headers=admin_user.headers
     )
     over.raise_for_status()
     assert full.id in {user["user_id"] for user in over.json()["users"]}
@@ -268,7 +267,7 @@ def test_save_counts_for_the_author() -> None:
 
     def save() -> httpx.Response:
         return client.put(
-            f"{API_SERVER_URL}/skills/custom/{skill.id}/bundle",
+            f"{API_SERVER_URL}/plugins/{skill.id}/bundle",
             files={
                 "bundle": (
                     "bundle.zip",
@@ -293,7 +292,7 @@ def test_already_over_user_is_not_refused() -> None:
     _fill(over, free_bytes=-1 * _MB, free_files=100)
 
     response = client.put(
-        f"{API_SERVER_URL}/skills/{skill.id}/enabled",
+        f"{API_SERVER_URL}/plugins/{skill.id}/enabled",
         json={"enabled": True},
         headers=over.headers,
     )

@@ -40,7 +40,6 @@ type apiKeyResourceModel struct {
 	UserID        types.String `tfsdk:"user_id"`
 }
 
-// groupIDsFromDescriptor always returns a known (non-null) set, even for zero groups.
 func groupIDsFromDescriptor(desc *client.APIKeyDescriptor) (types.Set, diag.Diagnostics) {
 	ids := make([]attr.Value, 0, len(desc.Groups))
 	for _, group := range desc.Groups {
@@ -239,8 +238,6 @@ func (r *apiKeyResource) ImportState(ctx context.Context, req resource.ImportSta
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// parseID converts a numeric string id from state/import into an int64,
-// adding a diagnostic when malformed.
 func parseID(id types.String, resourceName string, diags interface {
 	AddError(summary string, detail string)
 }) (int64, bool) {

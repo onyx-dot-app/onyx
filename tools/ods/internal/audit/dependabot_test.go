@@ -173,7 +173,6 @@ func TestDropMissingManifests(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A directory is not a manifest.
 	if err := os.MkdirAll(filepath.Join(root, "loadtest"), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -46,7 +46,6 @@ def classify_is_search_flow(
         )
         return False
 
-    # Prefer chat if both appear.
     if CHAT_CLASS in content:
         return False
     if SEARCH_CLASS in content:

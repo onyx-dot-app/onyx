@@ -29,10 +29,8 @@ class TestGuildRegistrationIsolation:
         """Guild registered to tenant 1 cannot be registered to tenant 2."""
         cache = DiscordCacheManager()
 
-        # Register guild to tenant 1
         cache._guild_tenants[123456789] = "tenant1"
 
-        # Check if guild is already registered
         existing = cache.get_tenant(123456789)
 
         assert existing is not None
@@ -42,7 +40,6 @@ class TestGuildRegistrationIsolation:
         """Key created in tenant 1 cannot be used in tenant 2 context."""
         key = generate_discord_registration_key("tenant1")
 
-        # Parse the key to get tenant
         parsed_tenant = parse_discord_registration_key(key)
 
         assert parsed_tenant == "tenant1"
@@ -74,25 +71,21 @@ class TestGuildDataIsolation:
         """
         unique = uuid4().hex
 
-        # Create admin user for tenant 1
         admin_user1: DATestUser = UserManager.create(
             email=f"discord_admin1_{unique}@example.com",
         )
         assert UserManager.is_admin(admin_user1)
 
-        # Create admin user for tenant 2
         admin_user2: DATestUser = UserManager.create(
             email=f"discord_admin2_{unique}@example.com",
         )
         assert UserManager.is_admin(admin_user2)
 
-        # Create a guild registration key in tenant 1
         response1 = client.post(
             f"{API_SERVER_URL}/manage/admin/discord-bot/guilds",
             headers=admin_user1.headers,
         )
 
-        # If Discord bot feature is not enabled, skip the test
         if response1.status_code == 404:
             pytest.skip("Discord bot feature not enabled")
 
@@ -103,7 +96,6 @@ class TestGuildDataIsolation:
         guild1_id = guild1_data["id"]
 
         try:
-            # List guilds from tenant 1 - should see the guild
             list_response1 = client.get(
                 f"{API_SERVER_URL}/manage/admin/discord-bot/guilds",
                 headers=admin_user1.headers,
@@ -113,7 +105,6 @@ class TestGuildDataIsolation:
             tenant1_guild_ids = [g["id"] for g in tenant1_guilds]
             assert guild1_id in tenant1_guild_ids
 
-            # List guilds from tenant 2 - should NOT see tenant 1's guild
             list_response2 = client.get(
                 f"{API_SERVER_URL}/manage/admin/discord-bot/guilds",
                 headers=admin_user2.headers,
@@ -141,7 +132,6 @@ class TestGuildDataIsolation:
         """
         unique = uuid4().hex
 
-        # Create admin users for two tenants
         admin_user1: DATestUser = UserManager.create(
             email=f"discord_list1_{unique}@example.com",
         )
@@ -149,7 +139,6 @@ class TestGuildDataIsolation:
             email=f"discord_list2_{unique}@example.com",
         )
 
-        # Create 1 guild in tenant 1
         response1 = client.post(
             f"{API_SERVER_URL}/manage/admin/discord-bot/guilds",
             headers=admin_user1.headers,
@@ -167,7 +156,6 @@ class TestGuildDataIsolation:
             "Failed to parse tenant ID from registration key 1"
         )
 
-        # Create 1 guild in tenant 2
         response2 = client.post(
             f"{API_SERVER_URL}/manage/admin/discord-bot/guilds",
             headers=admin_user2.headers,
@@ -183,12 +171,10 @@ class TestGuildDataIsolation:
             "Failed to parse tenant ID from registration key 2"
         )
 
-        # Verify tenant IDs are different
         assert tenant1_id != tenant2_id, (
             "Tenant 1 and tenant 2 should have different tenant IDs"
         )
 
-        # Register guild 1 with tenant 1's context - populate with different data
         with get_session_with_tenant(tenant_id=tenant1_id) as db_session:
             config1 = get_guild_config_by_registration_key(
                 db_session, registration_key1
@@ -202,7 +188,6 @@ class TestGuildDataIsolation:
             )
             db_session.commit()
 
-        # Register guild 2 with tenant 2's context - populate with different data
         with get_session_with_tenant(tenant_id=tenant2_id) as db_session:
             config2 = get_guild_config_by_registration_key(
                 db_session, registration_key2
@@ -225,12 +210,10 @@ class TestGuildDataIsolation:
             assert not list_response1.is_error
             tenant1_guilds = list_response1.json()
 
-            # Tenant 1 should see exactly 1 guild
             assert len(tenant1_guilds) == 1, (
                 f"Tenant 1 should see 1 guild, got {len(tenant1_guilds)}"
             )
 
-            # Verify tenant 1's guild has the correct data
             tenant1_guild = tenant1_guilds[0]
             assert tenant1_guild["id"] == guild1_id, (
                 "Tenant 1 should see their own guild"
@@ -245,7 +228,6 @@ class TestGuildDataIsolation:
                 "Tenant 1's guild should be registered"
             )
 
-            # Tenant 1 should NOT see tenant 2's guild
             assert tenant1_guild["guild_id"] != 222222222222222222, (
                 "Tenant 1 should not see tenant 2's guild_id"
             )
@@ -261,12 +243,10 @@ class TestGuildDataIsolation:
             assert not list_response2.is_error
             tenant2_guilds = list_response2.json()
 
-            # Tenant 2 should see exactly 1 guild
             assert len(tenant2_guilds) == 1, (
                 f"Tenant 2 should see 1 guild, got {len(tenant2_guilds)}"
             )
 
-            # Verify tenant 2's guild has the correct data
             tenant2_guild = tenant2_guilds[0]
             assert tenant2_guild["id"] == guild2_id, (
                 "Tenant 2 should see their own guild"
@@ -281,7 +261,6 @@ class TestGuildDataIsolation:
                 "Tenant 2's guild should be registered"
             )
 
-            # Tenant 2 should NOT see tenant 1's guild
             assert tenant2_guild["guild_id"] != 111111111111111111, (
                 "Tenant 2 should not see tenant 1's guild_id"
             )
@@ -289,7 +268,6 @@ class TestGuildDataIsolation:
                 "Tenant 2 should not see tenant 1's guild_name"
             )
 
-            # Verify the guilds are different (different data)
             assert tenant1_guild["guild_id"] != tenant2_guild["guild_id"], (
                 "Guilds should have different Discord guild IDs"
             )
@@ -298,7 +276,6 @@ class TestGuildDataIsolation:
             )
 
         finally:
-            # Cleanup
             client.delete(
                 f"{API_SERVER_URL}/manage/admin/discord-bot/guilds/{guild1_id}",
                 headers=admin_user1.headers,
@@ -322,7 +299,6 @@ class TestGuildAccessIsolation:
         """
         unique = uuid4().hex
 
-        # Create admin users for two tenants
         admin_user1: DATestUser = UserManager.create(
             email=f"discord_access1_{unique}@example.com",
         )
@@ -330,7 +306,6 @@ class TestGuildAccessIsolation:
             email=f"discord_access2_{unique}@example.com",
         )
 
-        # Create a guild in tenant 1
         response = client.post(
             f"{API_SERVER_URL}/manage/admin/discord-bot/guilds",
             headers=admin_user1.headers,
@@ -341,12 +316,10 @@ class TestGuildAccessIsolation:
         guild1_id = response.json()["id"]
 
         try:
-            # Tenant 2 tries to get the guild - should fail (404 or 403)
             get_response = client.get(
                 f"{API_SERVER_URL}/manage/admin/discord-bot/guilds/{guild1_id}",
                 headers=admin_user2.headers,
             )
-            # Should either return 404 (not found) or 403 (forbidden)
             assert get_response.status_code in [
                 403,
                 404,
@@ -374,7 +347,6 @@ class TestCacheManagerIsolation:
         """Cache correctly maps guild_id to tenant_id."""
         cache = DiscordCacheManager()
 
-        # Set up mappings
         cache._guild_tenants[111] = "tenant1"
         cache._guild_tenants[222] = "tenant2"
         cache._guild_tenants[333] = "tenant1"
@@ -407,7 +379,6 @@ class TestAPIRequestIsolation:
         cache._api_keys["tenant1"] = "tenant1_api_key"
         cache._api_keys["tenant2"] = "tenant2_api_key"
 
-        # When processing message from guild 123456
         tenant = cache.get_tenant(123456)
         assert tenant is not None
         api_key = cache.get_api_key(tenant)
@@ -423,7 +394,6 @@ class TestAPIRequestIsolation:
         cache._guild_tenants[999] = "target_tenant"
         cache._api_keys["target_tenant"] = "target_key"
 
-        # Simulate message routing
         guild_id = 999
         tenant = cache.get_tenant(guild_id)
         api_key = cache.get_api_key(tenant) if tenant else None

@@ -513,7 +513,6 @@ def test_a_key_that_stays_out_of_sync_counts_as_failed(
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
     outage = ClientError({"Error": {"Code": "503"}}, "PutObject")
 
-    # MinIO still refuses the write when the copy replays it.
     with patch.object(source, "put_object", side_effect=outage):
         stats = run_pass(source, target, [BUCKET], workers=4)
 
@@ -709,7 +708,6 @@ def test_the_copy_completes_once_a_pass_finds_nothing_new(
         legacy_copy.copy_legacy_objects()
 
     assert object_exists(new_release._get_s3_client(), key)
-    # The pass that copied the file is followed by one that finds nothing new.
     assert [stats.copied for stats in passes] == [1, 0]
 
 

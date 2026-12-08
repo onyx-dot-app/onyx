@@ -124,7 +124,6 @@ def forwarded(extra: list[str]) -> list[str]:
 
 
 def prepare(env: dict[str, str]) -> None:
-    # Preserve debugger-provided process settings over personal file defaults.
     for key in ("LOG_LEVEL", "PYTHONUNBUFFERED", "ENABLE_MULTIPASS_INDEXING"):
         if key in os.environ:
             env[key] = os.environ[key]
@@ -146,7 +145,7 @@ def run_api(
         "--reload-exclude",
         str(backend / "onyx/skills/builtin"),
         "--reload-exclude",
-        str(backend / "onyx/server/features/build/sandbox/image"),
+        str(backend / "onyx/server/features/sandbox/image"),
         *(("--host", host) if host else ()),
         "--port",
         str(port),

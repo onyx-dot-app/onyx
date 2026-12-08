@@ -18,7 +18,6 @@ def unique_stripped(values: Iterable[str]) -> list[str]:
     )
 
 
-# Mapping of curly/smart quotes to straight quotes
 CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
     "\u2019": "'",  # Right single quotation mark
     "\u2018": "'",  # Left single quotation mark
@@ -26,7 +25,6 @@ CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
     "\u201d": '"',  # Right double quotation mark
 }
 
-# Zero-width characters that should typically be removed during text normalization
 ZERO_WIDTH_CHARS: set[str] = {
     "\u200b",  # Zero-width space
     "\u200c",  # Zero-width non-joiner
@@ -71,6 +69,10 @@ _INITIAL_FILTER = re.compile(
     flags=re.UNICODE,
 )
 
+_CONTROL_CHAR_DELETIONS: dict[int, None] = {
+    code: None for code in range(ord(" ")) if chr(code) not in "\n\t"
+}
+
 # Regex to match invalid Unicode characters that cause UTF-8 encoding errors:
 # - \x00-\x08: Control characters (except tab \x09)
 # - \x0b-\x0c: Vertical tab and form feed
@@ -108,7 +110,6 @@ def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
 
 
-# Function to remove punctuation from a string
 def remove_punctuation(s: str) -> str:
     return s.translate(str.maketrans("", "", string.punctuation))
 
@@ -308,13 +309,9 @@ def shared_precompare_cleanup(text: str) -> str:
 
 
 def clean_text(text: str) -> str:
-    # Remove specific Unicode ranges that might cause issues
     cleaned = _INITIAL_FILTER.sub("", text)
 
-    # Remove any control characters except for newline and tab
-    cleaned = "".join(ch for ch in cleaned if ch >= " " or ch in "\n\t")
-
-    return cleaned
+    return cleaned.translate(_CONTROL_CHAR_DELETIONS)
 
 
 def is_valid_email(text: str) -> bool:

@@ -67,7 +67,6 @@ def _limit(
 
 def test_usage_start_is_reset_bucket_inside_period() -> None:
     assert get_limit_usage_start(_NOW, MONTHLY, _RESET) == _RESET_DAY
-    # A naive reset reads as UTC.
     assert (
         get_limit_usage_start(_NOW, MONTHLY, _RESET.replace(tzinfo=None)) == _RESET_DAY
     )

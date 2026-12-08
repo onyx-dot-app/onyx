@@ -7,7 +7,6 @@ from urllib.parse import quote
 from pydantic import Field
 
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.app_configs import (
     EGNYTE_CLIENT_ID,
     EGNYTE_CLIENT_SECRET,
@@ -32,6 +31,7 @@ from onyx.connectors.egnyte.models import (
 from onyx.connectors.egnyte.source_operations import (
     EgnyteApiError,
     EgnyteSourceOperations,
+    validate_domain,
 )
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
@@ -76,8 +76,6 @@ from onyx.utils.retry_wrapper import request_with_retries
 logger = setup_logger()
 
 _DOCUMENT_ID_PREFIX = "egnyte-"
-# Entries per folder listing page, and the checkpoint unit: one page of one
-# folder per load_from_checkpoint call.
 FOLDER_PAGE_SIZE = 200
 # Each page re-reads the last tenth of the previous one, which absorbs that
 # many deletions between two requests without skipping a live entry.
@@ -185,24 +183,10 @@ def _build_document(
         semantic_identifier=file.name,
         metadata=metadata,
         doc_updated_at=_parse_last_modified(file.last_modified),
-        # Egnyte gives a username, the closest it has to an email.
         primary_owners=(
             [BasicExpertInfo(email=file.uploaded_by)] if file.uploaded_by else None
         ),
         parent_hierarchy_raw_node_id=parent_folder_id,
-    )
-
-
-def _prefixed(access: ExternalAccess) -> ExternalAccess:
-    """Doc sync adds the source prefix to group ids when it stores them.
-    Indexing and hierarchy nodes store access as given, so they carry it."""
-    return ExternalAccess(
-        external_user_emails=access.external_user_emails,
-        external_user_group_ids={
-            build_ext_group_name_for_onyx(group_id, DocumentSource.EGNYTE)
-            for group_id in access.external_user_group_ids
-        },
-        is_public=access.is_public,
     )
 
 
@@ -225,7 +209,6 @@ def _reindex_failure(
 class EgnyteCheckpoint(ConnectorCheckpoint):
     # Folder paths left to walk, breadth first. None until the walk starts.
     todo: list[str] | None = None
-    # The folder being paged and the offset of its next page.
     current_path: str | None = None
     offset: int = 0
     # Entry paths of the page before, so the overlap is not yielded twice.
@@ -286,6 +269,7 @@ class EgnyteConnector(
             raise ValueError("EGNYTE_CLIENT_ID environment variable must be set")
 
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
+        validate_domain(oauth_kwargs.egnyte_domain)
 
         callback_uri = get_oauth_callback_uri(base_domain, "egnyte")
         return (
@@ -311,8 +295,8 @@ class EgnyteConnector(
             raise ValueError("EGNYTE_CLIENT_SECRET environment variable must be set")
 
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
+        validate_domain(oauth_kwargs.egnyte_domain)
 
-        # Exchange code for token
         url = f"https://{oauth_kwargs.egnyte_domain}.egnyte.com/puboauth/token"
         redirect_uri = get_oauth_callback_uri(base_domain, "egnyte")
 
@@ -326,6 +310,7 @@ class EgnyteConnector(
         }
         headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
+        # validate_domain keeps the host on egnyte.com, a public host.
         response = request_with_retries(
             method="POST",
             url=url,
@@ -335,9 +320,6 @@ class EgnyteConnector(
             backoff=0,
             delay=0.1,
         )
-        if not response.ok:
-            raise RuntimeError(f"Failed to exchange code for token: {response.text}")
-
         token_data = response.json()
         return {
             "domain": oauth_kwargs.egnyte_domain,
@@ -387,14 +369,13 @@ class EgnyteConnector(
     ) -> HierarchyNode:
         return HierarchyNode(
             raw_node_id=folder.folder_id,
-            # The configured folder is the top of this connector's tree.
             raw_parent_id=(
                 None if same_path(folder.path, self.folder_path) else folder.parent_id
             ),
             display_name=folder.name or folder.path,
             link=f"{_app_base(self.domain)}/navigate/folder/{folder.folder_id}",
             node_type=HierarchyNodeType.FOLDER,
-            external_access=_prefixed(access) if access is not None else None,
+            external_access=access,
         )
 
     def _convert_file(
@@ -412,7 +393,7 @@ class EgnyteConnector(
                 _app_base(self.domain),
                 parent_folder_id,
             )
-            document.external_access = _prefixed(access) if access else None
+            document.external_access = access
             return document
         except Exception as e:
             if _is_fatal(e):
@@ -505,7 +486,6 @@ class EgnyteConnector(
             if not is_indexable(file) or not _in_time_window(file, start, end):
                 continue
             if slim:
-                # Bare group ids: doc sync adds the source prefix when it stores them.
                 yield SlimDocument(
                     id=egnyte_document_id(file.group_id),
                     external_access=access,
@@ -698,7 +678,6 @@ class EgnyteConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         if include_permissions and self._directory is None:
             self._directory = load_directory(self.ops)
-        # Folders and their nodes are shared by many failed files.
         folders: dict[str, tuple[EgnyteFolder, ExternalAccess | None]] = {}
         yielded_folder_ids: set[str] = set()
         for failure in errors:

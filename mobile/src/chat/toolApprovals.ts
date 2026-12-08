@@ -10,13 +10,15 @@ import {
   ToolApprovalRequest,
   ToolApprovalResolved,
 } from "@/chat/streamingModels";
+import type { ToolCardSpec } from "@/chat/toolCards";
 
-// The send-message error code while a request waits for a decision.
 export const APPROVAL_PENDING_ERROR_CODE = "APPROVAL_PENDING";
 
-export type ApprovalDecision = "approve_once" | "approve_session" | "reject";
+export type ApprovalDecision =
+  "approve_once" | "approve_session" | "approve_command" | "reject";
 
-// "approvedForSession": approved by a grant for the chat's later requests of the same tool.
+// "approvedForSession": approved by a grant for the chat's later requests of the same tool, or
+// for the command's later requests of the same action.
 // "disabled": an approval found the tool disabled, so the call did not run.
 // "closed": the request no longer waits for a decision ("cancelled", or a decision answered 404 or
 // 409).
@@ -44,6 +46,7 @@ export interface ToolApproval {
 const OUTCOMES: ReadonlySet<string> = new Set<ToolApprovalResolved["outcome"]>([
   "approved",
   "approved_for_chat",
+  "approved_for_command",
   "rejected",
   "disabled",
   "cancelled",
@@ -83,6 +86,7 @@ export function toolApprovalStatus(
     case null:
       return localStatus ?? "pending";
     case "approved_for_chat":
+    case "approved_for_command":
       return "approvedForSession";
     case "cancelled":
       return "closed";
@@ -91,13 +95,13 @@ export function toolApprovalStatus(
   }
 }
 
-// The status the server's answer to a decision made here shows.
 export function decidedStatus(
   response: ApprovalDecisionResponse,
 ): ApprovalStatus {
   if (response.decided_via === "POLICY") return "disabled";
   if (response.decision === "REJECTED") return "rejected";
-  return response.decided_via === "SESSION_GRANT"
+  return response.decided_via === "SESSION_GRANT" ||
+    response.decided_via === "COMMAND_GRANT"
     ? "approvedForSession"
     : "approved";
 }
@@ -131,30 +135,19 @@ export const useToolApprovalUi = create<ToolApprovalUiState>()((set) => ({
   nudge: () => set((state) => ({ nudgeSeq: state.nudgeSeq + 1 })),
 }));
 
-// A card follows the display groups of its own turn and of every earlier turn.
-export function orderApprovalsByTurn<G extends { turn_index: number }>(
-  displayGroups: G[],
-  approvals: ToolApproval[],
-): (
-  { kind: "display"; group: G } | { kind: "approval"; approval: ToolApproval }
-)[] {
-  const entries: (
-    | { kind: "display"; turnIndex: number; group: G }
-    | { kind: "approval"; turnIndex: number; approval: ToolApproval }
-  )[] = displayGroups.map((group) => ({
-    kind: "display",
-    turnIndex: group.turn_index,
-    group,
-  }));
-  for (const approval of approvals) {
-    const index = entries.findIndex(
-      (entry) => entry.turnIndex > approval.turnIndex,
-    );
-    entries.splice(index === -1 ? entries.length : index, 0, {
-      kind: "approval",
-      turnIndex: approval.turnIndex,
-      approval,
-    });
-  }
-  return entries;
-}
+export const APPROVAL_CARDS: ToolCardSpec<
+  ToolApprovalEntry,
+  ApprovalStatus,
+  ToolApproval
+> = {
+  read: readToolApprovals,
+  id: (entry) => entry.request.approval_id,
+  resolved: (entry) => entry.outcome !== null,
+  useLocalStatuses: useToolApprovalUi,
+  forgetStatuses: (ids) => useToolApprovalUi.getState().forgetStatuses(ids),
+  card: (entry, local) => ({
+    turnIndex: entry.turnIndex,
+    request: entry.request,
+    status: toolApprovalStatus(entry, local),
+  }),
+};

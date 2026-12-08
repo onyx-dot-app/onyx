@@ -8,14 +8,12 @@ from onyx.connectors.google_drive.constants import (
     DRIVE_FOLDER_TYPE,
     DRIVE_SHORTCUT_TYPE,
 )
-from onyx.connectors.google_drive.models import (
-    DriveBatchResult,
-    GoogleDriveFileType,
-)
+from onyx.connectors.google_drive.models import DriveBatchResult
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveSourceOperations,
 )
 from onyx.connectors.google_utils.google_utils import GoogleFields
+from onyx.connectors.google_utils.shared_constants import GoogleDriveFileType
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation_with_fallback,
@@ -33,27 +31,21 @@ class DriveFileFieldType(Enum):
     WITH_PERMISSIONS = "with_permissions"  # Full fields including permissions
 
 
-# `role` is needed to pick a shared drive organizer, who is the one principal
-# guaranteed to see every item in that drive.
 PERMISSION_FULL_DESCRIPTION = (
     "permissions(id, emailAddress, type, domain, allowFileDiscovery, role, "
     "permissionDetails)"
 )
 FILE_FIELDS = (
     "nextPageToken, files(mimeType, id, name, driveId, parents, "
-    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress), size)"
+    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress, displayName), size)"
 )
 FILE_FIELDS_WITH_PERMISSIONS = (
     f"nextPageToken, files(mimeType, id, name, driveId, parents, {PERMISSION_FULL_DESCRIPTION}, permissionIds, "
-    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress), size)"
+    "createdTime, modifiedTime, webViewLink, shortcutDetails, owners(emailAddress, displayName), size)"
 )
 SLIM_FILE_FIELDS = (
     f"nextPageToken, files(mimeType, driveId, id, name, parents, {PERMISSION_FULL_DESCRIPTION}, "
-    "permissionIds, webViewLink, owners(emailAddress), createdTime, modifiedTime, size)"
-)
-FOLDER_FIELDS = (
-    "nextPageToken, files(id, name, mimeType, permissions, modifiedTime, webViewLink, "
-    "shortcutDetails)"
+    "permissionIds, webViewLink, owners(emailAddress, displayName), createdTime, modifiedTime, size)"
 )
 SHORTCUT_FIELDS = (
     "id, name, mimeType, shortcutDetails(targetId,targetMimeType,targetResourceKey)"
@@ -119,8 +111,8 @@ def get_external_access_for_folder(
     google_domain: str,
     ops: GoogleDriveSourceOperations,
     user_email: str,
-    add_prefix: bool = False,
-) -> ExternalAccess:
+    admin_email: str | None = None,
+) -> ExternalAccess | None:
     """
     Extract ExternalAccess from a folder's permissions.
 
@@ -134,19 +126,17 @@ def get_external_access_for_folder(
         folder: The folder metadata from Google Drive API (must include permissionIds field)
         google_domain: The company's Google Workspace domain (e.g., "company.com")
         ops: The gateway that fetches the permission details
-        user_email: The user to read the permissions as
-        add_prefix: When True, prefix group IDs with source type (for indexing path).
-                   When False (default), leave unprefixed (for permission sync path
-                   where upsert_document_external_perms handles prefixing).
+        user_email: The user to read the permissions as first
+        admin_email: The user to read the permissions not found as ``user_email``
 
     Returns:
-        ExternalAccess with extracted permission info
+        ExternalAccess with extracted permission info, or None when no
+        permission could be read
     """
-    # Try to get the EE implementation
     get_folder_access_fn = cast(
         Callable[
-            [GoogleDriveFileType, str, GoogleDriveSourceOperations, str, bool],
-            ExternalAccess,
+            [GoogleDriveFileType, str, GoogleDriveSourceOperations, str, str | None],
+            ExternalAccess | None,
         ],
         fetch_versioned_implementation_with_fallback(
             "onyx.external_permissions.google_drive.doc_sync",
@@ -155,7 +145,7 @@ def get_external_access_for_folder(
         ),
     )
 
-    return get_folder_access_fn(folder, google_domain, ops, user_email, add_prefix)
+    return get_folder_access_fn(folder, google_domain, ops, user_email, admin_email)
 
 
 def get_fields_for_file_type(field_type: DriveFileFieldType) -> str:
@@ -187,10 +177,7 @@ def _get_single_file_fields(field_type: DriveFileFieldType) -> str:
     return _extract_single_file_fields(get_fields_for_file_type(field_type))
 
 
-# Set on a shortcut's resolved target, holding the shortcut's id.
 RESOLVED_FROM_SHORTCUT_KEY = "onyxResolvedFromShortcutId"
-# Set on a shortcut's resolved target, holding the target's own modifiedTime.
-# The target's modifiedTime field holds the shortcut's time.
 TARGET_MODIFIED_TIME_KEY = "onyxTargetModifiedTime"
 
 

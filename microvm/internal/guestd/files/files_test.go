@@ -35,7 +35,6 @@ func newStore(t *testing.T, cfg Config) (*Store, string) {
 	}
 	cfg.SessionsRoot = filepath.Join(dir, "sessions")
 	if cfg.CaptureRoots == nil {
-		// Two roots, to test the swap and rollback of more than one.
 		cfg.CaptureRoots = []string{"work", "attachments"}
 	}
 	s, err := New(cfg)
@@ -90,7 +89,6 @@ func TestReadBoundsAndRanges(t *testing.T) {
 	if _, _, err := read(t, s, "work/big.txt", 0, 0); !errors.Is(err, ErrLimit) {
 		t.Fatalf("over the limit: %v", err)
 	}
-	// A range of a big file is fine.
 	if got, _, err := read(t, s, "work/big.txt", 5, 6); err != nil || string(got) != "56789X" {
 		t.Fatalf("range of big = %q %v", got, err)
 	}
@@ -124,7 +122,6 @@ func TestPathEscapes(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	// Write through a link that leaves the session fails.
 	_, _, err := s.Write(ctx, sid, WriteSpec{Path: "work/dirlink/new", Size: 1}, strings.NewReader("x"))
 	if err == nil {
 		t.Fatal("write through an escaping link worked")
@@ -145,6 +142,125 @@ func TestPathEscapes(t *testing.T) {
 	for _, bad := range []string{"", "..", ".hidden", "a/b"} {
 		if _, _, err := s.List(ctx, bad, ListSpec{}); !errors.Is(err, ErrInvalid) {
 			t.Errorf("session id %q: %v", bad, err)
+		}
+	}
+}
+
+// A command can plant links in the onyx root: a call with no session never
+// follows one out of it.
+func TestOnyxRootConfinesCallsWithoutSession(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	onyx := filepath.Join(dir, "onyx")
+	s, err := New(Config{SessionsRoot: filepath.Join(dir, "sessions"), OnyxRoot: onyx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	write := func(p, data string) error {
+		spec := WriteSpec{Path: p, Size: int64(len(data)), Overwrite: true, MakeParents: true}
+		_, _, err := s.Write(ctx, "", spec, strings.NewReader(data))
+		return err
+	}
+	outside := filepath.Join(dir, "passwd")
+	if err := os.WriteFile(outside, []byte("root"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(onyx+"/./tool-results/../c1.txt", "ok"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(onyx, "c1.txt")); err != nil || string(b) != "ok" {
+		t.Fatalf("c1.txt %q %v", b, err)
+	}
+
+	if err := os.Symlink(outside, filepath.Join(onyx, "out.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(onyx+"/out.txt", "new"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "root" {
+		t.Fatalf("the write followed the link: %q", b)
+	}
+	if fi, err := os.Lstat(filepath.Join(onyx, "out.txt")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("out.txt is not the written file: %v", err)
+	}
+
+	if err := os.Symlink(dir, filepath.Join(onyx, "up")); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(onyx+"/up/passwd", "new"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("write through a directory link: %v", err)
+	}
+	if err := write(onyx+"/up/new/x.txt", "new"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("write of new directories through a link: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("made a directory outside the root: %v", err)
+	}
+	err = s.Read(ctx, "", onyx+"/up/passwd", 0, 0, func(Info) error { return nil }, func([]byte) error { return nil })
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("read through a directory link: %v", err)
+	}
+	if _, err := s.Delete("", onyx+"/up/passwd", false); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("delete through a directory link: %v", err)
+	}
+	// A delete of the link removes the link only.
+	if ok, err := s.Delete("", onyx+"/up", true); !ok || err != nil {
+		t.Fatalf("delete link: %v %v", ok, err)
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "root" {
+		t.Fatalf("the delete followed the link: %q", b)
+	}
+
+	if err := os.RemoveAll(onyx); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, onyx); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(onyx+"/passwd", "new"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("write through a linked onyx root: %v", err)
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "root" {
+		t.Fatalf("the write followed the onyx root link: %q", b)
+	}
+}
+
+// The sandbox user owns the sessions root's parent and can replace the
+// sessions root with a link: session calls refuse it.
+func TestALinkedSessionsRootIsRefused(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(dir, "etc")
+	if err := os.Mkdir(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sessions := filepath.Join(dir, "sessions")
+	if err := os.Symlink(elsewhere, sessions); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{SessionsRoot: sessions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := WriteSpec{Path: "a.txt", Size: 1, MakeParents: true}
+	if _, _, err := s.Write(context.Background(), sid, spec, strings.NewReader("x")); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("write in a linked sessions root: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(elsewhere, sid)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("made the session through the link: %v", err)
+	}
+}
+
+func TestAnOnyxRootUnderADeniedPathIsRefused(t *testing.T) {
+	for _, onyx := range []string{"/run/craft-fc/onyx", "/proc", "/dev/shm/onyx"} {
+		if _, err := New(Config{OnyxRoot: onyx}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("onyx root %s: %v", onyx, err)
 		}
 	}
 }
@@ -170,7 +286,6 @@ func TestReadLinkRoots(t *testing.T) {
 	if _, _, err := s.Write(context.Background(), sid, WriteSpec{Path: "user_library/x", Size: 1}, strings.NewReader("x")); err == nil {
 		t.Fatal("write through the read link worked")
 	}
-	// A link to a directory outside the allowed roots is not followed.
 	s2, base2 := newStore(t, Config{ReadLinkRoots: []string{filepath.Join(dir, "other")}})
 	if err := os.Symlink(filepath.Join(managed, "user_library"), filepath.Join(base2, "user_library")); err != nil {
 		t.Fatal(err)
@@ -464,7 +579,6 @@ func TestCaptureExcludes(t *testing.T) {
 	if cs.Files != 3 || cs.Excluded != 4 || cs.Skipped != 1 || strings.Join(cs.Roots, ",") != "work,attachments" {
 		t.Fatalf("summary %+v", cs)
 	}
-	// A request exclude list replaces the default one.
 	archive, _ = capture(t, s, CaptureSpec{SessionID: sid, Roots: []string{"work"}, Exclude: []string{"web"}})
 	for _, n := range tarNames(t, archive) {
 		if strings.HasPrefix(n, "work/web") || strings.HasPrefix(n, "attachments") || strings.Contains(n, "myenv/lib") {
@@ -579,7 +693,6 @@ func TestCaptureRestoreRoundTrip(t *testing.T) {
 			t.Fatalf("leftover %s", e.Name())
 		}
 	}
-	// A second capture of the restored session is the same archive content.
 	again, _ := capture(t, s, CaptureSpec{SessionID: other})
 	if strings.Join(tarNames(t, again), ",") != strings.Join(tarNames(t, archive), ",") {
 		t.Fatal("capture after restore differs")
@@ -612,7 +725,6 @@ func TestCaptureRestoreFileRoots(t *testing.T) {
 		t.Fatalf("old restore = %s", got)
 	}
 
-	// A top-level file replaces an old file or directory of the same name.
 	other := "a6f1b1a2-0000-4000-8000-000000000009"
 	ob := filepath.Join(filepath.Dir(base), other)
 	put(t, ob, "report.py/old.txt", "old dir")
@@ -646,7 +758,6 @@ func TestCaptureRestoreFileRoots(t *testing.T) {
 	if _, err := restore(s, other, archive, RestoreSpec{Roots: []string{"work"}}); !errors.Is(err, ErrArchive) {
 		t.Fatalf("top files not requested: %v", err)
 	}
-	// A request that also names a lifted file swaps it once.
 	put(t, ob, "report.py", "current")
 	if _, err := restore(s, other, archive, RestoreSpec{Roots: append([]string{"report.py"}, cs.Roots...)}); err != nil {
 		t.Fatalf("file named twice: %v", err)
@@ -674,7 +785,6 @@ func TestCaptureRecoversTopFilesDir(t *testing.T) {
 	if got := strings.Join(tarNames(t, archive), ","); got != want {
 		t.Fatalf("archive = %s", got)
 	}
-	// Skipped: the shadowed notes.md, sub and pw.
 	if strings.Join(cs.Roots, ",") != "work,"+TopFilesRoot || cs.Files != 3 || cs.Skipped != 3 {
 		t.Fatalf("summary %+v", cs)
 	}
@@ -879,7 +989,6 @@ func TestRestoreSafety(t *testing.T) {
 	if len(ents) != 0 {
 		t.Fatalf("failed restores left %v", ents)
 	}
-	// Not a zstd stream at all.
 	if _, err := restore(s, other, []byte("not zstd at all"), RestoreSpec{}); !errors.Is(err, ErrArchive) {
 		t.Fatalf("garbage: %v", err)
 	}
@@ -934,7 +1043,6 @@ func TestRestoreRollsBackEveryRoot(t *testing.T) {
 	put(t, ob, "work/a.txt", "old a")
 	put(t, ob, "attachments/b.txt", "old b")
 
-	// work swaps, then attachments fails to move into place.
 	orig := rename
 	t.Cleanup(func() { rename = orig })
 	rename = func(root *os.Root, from, to string) error {
@@ -973,7 +1081,6 @@ func TestRestoreRecoversInterruptedSwap(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(base, "work/a.txt")); err != nil || string(b) != "old a" {
 		t.Fatalf("work/a.txt = %q %v", b, err)
 	}
-	// A root that is in place is not replaced by its trash copy.
 	if b, _ := os.ReadFile(filepath.Join(base, "attachments/b.txt")); string(b) != "b" {
 		t.Fatalf("attachments/b.txt = %q", b)
 	}
@@ -1074,7 +1181,6 @@ func TestRestoreTailBomb(t *testing.T) {
 func TestRestoreUnusualNames(t *testing.T) {
 	s, base := newStore(t, Config{})
 	ctx := context.Background()
-	// A backslash is a normal character on Linux: write, save and restore.
 	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: `work/a\b.txt`, Size: 1, MakeParents: true},
 		strings.NewReader("x")); err != nil {
 		t.Fatal(err)
@@ -1190,7 +1296,6 @@ func TestRestoreCountsParentDirectories(t *testing.T) {
 	ms := []member{{h: tar.Header{Typeflag: tar.TypeReg, Name: "work/a/b/c/d/f"}, data: "x"}}
 	other := "a6f1b1a2-0000-4000-8000-000000000008"
 	s, _ := newStore(t, Config{Limits: Limits{Entries: 5}})
-	// One member and five parents.
 	if _, err := restore(s, other, makeArchive(t, ms), RestoreSpec{}); !errors.Is(err, ErrLimit) {
 		t.Fatalf("parents over the limit: %v", err)
 	}
@@ -1202,7 +1307,6 @@ func TestRestoreCountsParentDirectories(t *testing.T) {
 	if rs.Files != 1 || rs.Directories != 5 {
 		t.Fatalf("summary %+v", rs)
 	}
-	// A parent that is a file is refused.
 	ms = []member{{h: tar.Header{Typeflag: tar.TypeReg, Name: "work/a"}, data: "x"},
 		{h: tar.Header{Typeflag: tar.TypeReg, Name: "work/a/b"}, data: "y"}}
 	if _, err := restore(s, other, makeArchive(t, ms), RestoreSpec{}); !errors.Is(err, ErrArchive) {
@@ -1241,8 +1345,6 @@ func TestStat(t *testing.T) {
 		"escape":  "../" + sid + "/a.txt",
 		"badname": "bad\xffname",
 	}
-	// os.Root follows at most 8 links on one path: hop0 -> ... -> hop8 ->
-	// a.txt takes 9.
 	for i := range 9 {
 		links[fmt.Sprintf("hop%d", i)] = fmt.Sprintf("hop%d", i+1)
 	}
@@ -1292,7 +1394,6 @@ func TestStat(t *testing.T) {
 	for i, c := range cases {
 		got := stats[i]
 		if c.want.Device == 0 && got.TargetErr == StatOK {
-			// Identity is checked where the case names it.
 			got.Device, got.Inode = 0, 0
 		}
 		if got.Type == TypeSymlink {

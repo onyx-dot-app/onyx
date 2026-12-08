@@ -34,7 +34,6 @@ func TestTemplateGCKeepsTheCurrentAndUsedTemplates(t *testing.T) {
 		Now: func() time.Time { return now },
 	}
 
-	// No build named the current template yet: nothing is swept.
 	s.Pass()
 	now = now.Add(2 * time.Hour)
 	if got := s.Pass(); len(got) != 0 {

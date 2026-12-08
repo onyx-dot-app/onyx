@@ -53,10 +53,6 @@ import EditServiceAccountModal from "@/views/admin/ServiceAccountsPage/EditServi
 const API_KEY_SWR_KEY = SWR_KEYS.adminApiKeys;
 const route = ADMIN_ROUTES.API_KEYS;
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function ServiceAccountsPage() {
   const t = useTranslations("admin.serviceAccounts");
   const { appName } = useSettings();

@@ -9,7 +9,6 @@ class RecencyBiasSetting(str, Enum):
     FAVOR_RECENT = "favor_recent"  # 2x decay rate
     BASE_DECAY = "base_decay"
     NO_DECAY = "no_decay"
-    # Determine based on query if to use base_decay or favor_recent
     AUTO = "auto"
 
 

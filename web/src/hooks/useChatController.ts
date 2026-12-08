@@ -3,7 +3,6 @@
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import {
   buildChatUrl,
-  getAvailableContextTokens,
   nameChatSession,
   setPreferredResponse,
   updateLlmOverrideForChatSession,
@@ -13,14 +12,14 @@ import {
   chooseImplicitPreferred,
   getMostVisibleResponseId,
   getUnresolvedMultiModelTurn,
-} from "@/app/app/message/multiModel";
-import { getMaxSelectedDocumentTokens } from "@/lib/projects/svc";
-import { DEFAULT_CONTEXT_TOKENS } from "@/lib/constants";
+} from "@/lib/timeline/chat/message/multiModel";
 import { StreamStopInfo } from "@/lib/search/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "next";
+import { getNewSessionNavigation } from "@/lib/navigation/hooks";
 import {
   getLatestMessageChain,
+  messageTreeAfterRejectedSend,
   MessageTreeState,
   upsertMessages,
   SYSTEM_NODE_ID,
@@ -30,7 +29,7 @@ import {
 import { MinimalAgent } from "@/lib/agents/types";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { OnyxDocument } from "@/lib/search/types";
-import { LlmDescriptor, LlmManager } from "@/lib/hooks";
+import { LlmManager } from "@/lib/hooks";
 import {
   BackendMessage,
   ChatFileType,
@@ -48,7 +47,7 @@ import {
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
 import { StreamStopReason } from "@/lib/search/types";
-import { createChatSession } from "@/app/app/services/lib";
+import { createChatSession, endIncognitoSession } from "@/app/app/services/lib";
 import {
   getFinalLLM,
   modelSupportsImageInput,
@@ -70,22 +69,21 @@ import { getExtensionContext } from "@/lib/extension/utils";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
-  SessionError,
+  openBrowserInChat,
   useChatSessionStore,
   useCurrentMessageTree,
   useCurrentMessageHistory,
+  type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
+import { packetRecipient } from "@/lib/chat/packetReads";
+import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
 import { Packet, MessageStart } from "@/app/app/services/streamingModels";
 import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
-import {
-  effectiveChatPreferredToolId,
-  enabledChatToolIds,
-} from "@/lib/plugins/chat";
-import type { MemberPlugin } from "@/lib/plugins/member";
+import { effectiveChatPreference } from "@/lib/tools/chat";
 import { ProjectFile, useProjectsContext } from "@/lib/projects/providers";
 import { useIncognito } from "@/providers/IncognitoProvider";
-import { projectFilesToFileDescriptors } from "@/lib/projects/utils";
+import { projectsFileToFileDescriptor } from "@/lib/projects/utils";
 import {
   claimStreamReader,
   releaseStreamReader,
@@ -97,7 +95,7 @@ import {
   stopChatSession,
   STOP_BEFORE_DISPATCH,
 } from "@/lib/chat/stopChatSession";
-import { useShowPendingApproval } from "@/lib/chat/hooks";
+import { useShowPendingRequest } from "@/lib/chat/hooks";
 
 const SYSTEM_MESSAGE_ID = -3;
 
@@ -105,17 +103,13 @@ const SYSTEM_MESSAGE_ID = -3;
 // its new text still has; a resend or regeneration sends the question's
 // recorded mentions.
 export interface OnSubmitProps extends ComposedMessage {
-  //from chat input bar
   currentMessageFiles: ProjectFile[];
-  // from the chat bar???
 
   deepResearch: boolean;
 
-  // optional params
   messageIdToResend?: number;
   queryOverride?: string;
   isSeededChat?: boolean;
-  modelOverride?: LlmDescriptor;
   regenerationRequest?: RegenerationRequest | null;
   // Additional context injected into the LLM call but not stored/shown in chat.
   additionalContext?: string;
@@ -133,10 +127,8 @@ interface UseChatControllerProps {
   /** Owned by the surface, so the input bar and this read the same one. */
   toolConfiguration: ToolConfigurationHandle;
   activeAgent: MinimalAgent | undefined;
-  memberPlugins?: readonly MemberPlugin[];
   availableAgents: MinimalAgent[];
   existingChatSessionId: string | null;
-  selectedDocuments: OnyxDocument[];
   searchParams: URLSearchParams;
   resetInputBar: () => void;
   /** Puts a question back after a send fails before it starts. */
@@ -148,14 +140,11 @@ export default function useChatController({
   toolConfiguration,
   availableAgents,
   activeAgent,
-  memberPlugins,
   existingChatSessionId,
-  selectedDocuments,
   resetInputBar,
   restoreInputBar,
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
-  // The chat's search filters ride the tool configuration.
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -167,7 +156,8 @@ export default function useChatController({
   const { pinnedAgents, togglePinnedAgent } = usePinnedAgents();
   const { fetchProjects, setCurrentMessageFiles, beginUpload } =
     useProjectsContext();
-  const { incognitoEnabledRef, incognitoSessionId } = useIncognito();
+  const { incognitoEnabledRef, incognitoSessionId, incognitoSessionIdRef } =
+    useIncognito();
 
   // Use selectors to access only the specific fields we need
   const currentSessionId = useChatSessionStore(
@@ -210,15 +200,13 @@ export default function useChatController({
     (state) => state.setStreamingStartTime
   );
 
-  // Use custom hooks for accessing store data
   const currentMessageTree = useCurrentMessageTree();
   const currentMessageHistory = useCurrentMessageHistory();
   const tReadiness = useTranslations("chat.readiness");
-  const showPendingApproval = useShowPendingApproval();
+  const showPendingRequest = useShowPendingRequest();
 
   const navigatingAway = useRef(false);
 
-  // Sync store state changes
   useEffect(() => {
     if (currentSessionId) {
       // Keep track of current session ID for internal use
@@ -252,9 +240,9 @@ export default function useChatController({
 
   const updateStatesWithNewSessionId = (
     newSessionId: string,
-    incognito = false
+    incognito = false,
+    select = true
   ) => {
-    // Create new session in store if it doesn't exist
     const existingSession = sessions.get(newSessionId);
     if (!existingSession) {
       // Pinned here so vote suppression holds even before any backend
@@ -262,12 +250,10 @@ export default function useChatController({
       createSession(newSessionId, { incognito });
     }
 
-    // Set as current session
-    setCurrentSession(newSessionId);
+    if (select) setCurrentSession(newSessionId);
   };
 
   const handleNewSessionNavigation = (chatSessionId: string) => {
-    // Build URL with skip-reload parameter
     const newUrl = buildChatUrl(
       searchParams,
       chatSessionId,
@@ -303,12 +289,10 @@ export default function useChatController({
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     try {
-      // Name chat based on AI response
       const response = await nameChatSession(chatSessionId);
 
       if (!response.ok) {
         console.error("Failed to name chat session, status:", response.status);
-        // Still refresh to show the unnamed chat in sidebar
         refreshChatSessions();
         fetchProjects();
         return;
@@ -316,7 +300,6 @@ export default function useChatController({
     } catch (error) {
       console.error("Failed to name chat session:", error);
     } finally {
-      // Refresh sidebar to show new name
       await refreshChatSessions();
       await fetchProjects();
     }
@@ -372,7 +355,6 @@ export default function useChatController({
       messageIdToResend,
       queryOverride,
       isSeededChat,
-      modelOverride,
       regenerationRequest,
       additionalContext,
       selectedModels,
@@ -383,6 +365,9 @@ export default function useChatController({
           "input") !== "input"
       )
         return;
+      const newSessionAtSubmit = getNewSessionNavigation();
+      const stillOnComposer = () =>
+        getNewSessionNavigation() === newSessionAtSubmit;
       const controller = new AbortController();
       const submissionSessionId = getCurrentSessionId();
       if (submissionSessionId) {
@@ -390,20 +375,21 @@ export default function useChatController({
       }
       // Read at submit time so no caller can capture a stale value.
       const incognito = incognitoEnabledRef.current ?? false;
+      const restoreSubmittedInput = () => {
+        if ((incognitoEnabledRef.current ?? false) !== incognito) return;
+        const unsent: UnsentMessage = {
+          message,
+          mentions,
+          files: currentMessageFiles,
+        };
+        if (messageIdToResend !== undefined && !regenerationRequest)
+          unsent.messageIdToResend = messageIdToResend;
+        restoreInputBar(unsent);
+      };
       const isMultiModel =
         !regenerationRequest && (selectedModels?.length ?? 0) >= 2;
       const projectId = searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID);
-      const paramsWithoutProject = new URLSearchParams(searchParams.toString());
-      paramsWithoutProject.delete(SEARCH_PARAM_NAMES.PROJECT_ID);
       const startUrl = locationKey(pathname, searchParams.toString());
-      const urlWithoutProject = locationKey(pathname, paramsWithoutProject);
-      if (searchParams.has(SEARCH_PARAM_NAMES.PROJECT_ID)) {
-        // SAFETY: built from the current pathname, which is a route of this app.
-        navigation.go(urlWithoutProject as Route, {
-          replace: true,
-          scroll: false,
-        });
-      }
 
       updateSubmittedMessage(getCurrentSessionId(), message);
 
@@ -461,26 +447,32 @@ export default function useChatController({
           // The user moved to a different page while the request was pending.
           // Do not take them back or put the message into that page.
           if (
-            !isStillOnLocation([startUrl, urlWithoutProject], window.location)
+            !stillOnComposer() ||
+            !isStillOnLocation([startUrl], window.location)
           ) {
             return;
           }
-          // Put the project back in the URL so a retry stays in the project.
-          if (projectId) {
-            // SAFETY: built from the current pathname, which is a route of this app.
-            navigation.go(startUrl as Route, {
-              replace: true,
-              scroll: false,
-            });
-          }
-          restoreInputBar({
-            message,
-            mentions,
-            files: currentMessageFiles,
-          });
+          restoreSubmittedInput();
           return;
         }
 
+        if (
+          incognito &&
+          (controller.signal.aborted ||
+            !stillOnComposer() ||
+            !incognitoEnabledRef.current ||
+            // Back/forward restore or a new private session replaced the one
+            // this send created its chat for.
+            incognitoSessionIdRef.current !== incognitoSessionId ||
+            !isStillOnLocation([startUrl], window.location))
+        ) {
+          try {
+            await endIncognitoSession(currChatSessionId);
+          } catch (error) {
+            console.error("Failed to end abandoned incognito session:", error);
+          }
+          return;
+        }
         if (controller.signal.aborted) return;
 
         // This send is what created the chat, so the configuration chosen for
@@ -506,7 +498,6 @@ export default function useChatController({
           void fetchProjects();
         }
       } else {
-        // Use the existing session ID from props or from the store
         currChatSessionId =
           existingChatSessionId || (currentSessionId as string);
       }
@@ -518,7 +509,7 @@ export default function useChatController({
       // message with it. If the user switches models and then starts a new
       // chat session, it is unexpected for that model to be used when they
       // return to this session the next day.
-      let finalLLM = modelOverride || llmManager.currentLlm;
+      const finalLLM = llmManager.currentLlm;
       updateLlmOverrideForChatSession(
         currChatSessionId,
         structureValue(
@@ -529,11 +520,14 @@ export default function useChatController({
         )
       );
 
-      // mark the session as the current session
-      updateStatesWithNewSessionId(currChatSessionId, incognito);
+      updateStatesWithNewSessionId(
+        currChatSessionId,
+        incognito,
+        stillOnComposer()
+      );
 
       // Navigate immediately for new sessions (before streaming starts)
-      if (isNewSession) {
+      if (isNewSession && stillOnComposer()) {
         handleNewSessionNavigation(currChatSessionId);
       }
 
@@ -542,7 +536,6 @@ export default function useChatController({
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
 
-      // set the ability to cancel the request
       setAbortController(currChatSessionId, controller);
 
       const messageToResend =
@@ -575,19 +568,22 @@ export default function useChatController({
         return;
       }
 
-      // When editing (messageIdToResend exists but no regenerationRequest), use the new message
-      // When regenerating (regenerationRequest exists), use the original message
       let currMessage = regenerationRequest
         ? messageToResend?.message || message
         : message;
 
-      // When editing a message that had files attached, preserve the original files.
-      // Skip for regeneration — the regeneration path reuses the existing user node
-      // (and its files), so merging here would send duplicates.
-      const effectiveFileDescriptors = [
-        ...projectFilesToFileDescriptors(currentMessageFiles),
-        ...(!regenerationRequest ? (messageToResend?.files ?? []) : []),
-      ];
+      // A resent message sends the files the caller passes. A file kept from
+      // the original keeps its original descriptor.
+      const originalFiles = new Map(
+        (messageToResend?.files ?? []).map((file) => [
+          file.user_file_id ?? file.id,
+          file,
+        ])
+      );
+      const effectiveFileDescriptors = currentMessageFiles.map(
+        (file) =>
+          originalFiles.get(file.id) ?? projectsFileToFileDescriptor(file)
+      );
 
       updateChatStateAction(frozenSessionId, "loading");
 
@@ -696,7 +692,6 @@ export default function useChatController({
           nodeIdOffset: 1,
         });
       } else {
-        // For new messages or editing: create/update user message and assistant
         const parentNodeIdForMessage = messageToResend
           ? messageToResend.parentNodeId || SYSTEM_NODE_ID
           : parentMessage?.nodeId || SYSTEM_NODE_ID;
@@ -711,8 +706,8 @@ export default function useChatController({
         initialAgentNode = result.initialAgentNode;
 
         // In multi-model mode, create N assistant placeholder nodes (one per model).
-        // Set modelDisplayName/overridden_model immediately so ChatUI detects
-        // multi-model from the first render (before any packets arrive).
+        // Mark the nodes immediately so ChatUI shows the panels from the first
+        // render (before any packets arrive).
         if (isMultiModel && selectedModels) {
           initialAssistantNodes = selectedModels.map((model, i) => {
             const node = buildEmptyMessage({
@@ -722,13 +717,13 @@ export default function useChatController({
             });
             node.modelDisplayName = model.displayName;
             node.overridden_model = model.modelName;
+            node.isMultiModelResponse = true;
             node.is_generating = true;
             return node;
           });
         }
       }
 
-      // make messages appear + clear input bar
       let messagesToUpsert: Message[];
       if (regenerationRequest) {
         messagesToUpsert = [initialAgentNode];
@@ -743,7 +738,7 @@ export default function useChatController({
         completeMessageTreeOverride: currentMessageTreeLocal,
         chatSessionId: frozenSessionId,
       });
-      resetInputBar();
+      if (stillOnComposer() && !messageToResend) resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.
       // Other live changes, such as a preference pick, stay.
@@ -752,36 +747,21 @@ export default function useChatController({
         const live =
           store.sessions.get(frozenSessionId)?.messageTree ??
           currentMessageTreeLocal;
-        const restored = new Map(
-          [...live].filter(([nodeId]) => historyBeforeSend.has(nodeId))
+        const restored = messageTreeAfterRejectedSend(
+          historyBeforeSend,
+          live,
+          regenerationRequest
+            ? initialUserNode.nodeId
+            : initialUserNode.parentNodeId
         );
-        const anchorNodeId = regenerationRequest
-          ? initialUserNode.nodeId
-          : initialUserNode.parentNodeId;
-        const anchorBefore =
-          anchorNodeId == null
-            ? undefined
-            : historyBeforeSend.get(anchorNodeId);
-        const anchorLive =
-          anchorNodeId == null ? undefined : restored.get(anchorNodeId);
-        if (anchorBefore && anchorLive) {
-          restored.set(anchorBefore.nodeId, {
-            ...anchorLive,
-            childrenNodeIds: anchorBefore.childrenNodeIds,
-            latestChildNodeId: anchorBefore.latestChildNodeId,
-          });
-        }
         currentMessageTreeLocal = restored;
         store.updateSessionMessageTree(frozenSessionId, restored);
         if (
+          stillOnComposer() &&
           store.currentSessionId === frozenSessionId &&
           !regenerationRequest
         ) {
-          restoreInputBar({
-            message,
-            mentions,
-            files: currentMessageFiles,
-          });
+          restoreSubmittedInput();
         }
       };
       const discardUnsentTurn = () => {
@@ -801,11 +781,8 @@ export default function useChatController({
 
       const stopReason: StreamStopReason | null = null;
       let query: string | null = null;
-      let retrievalType: RetrievalType =
-        selectedDocuments.length > 0
-          ? RetrievalType.SelectedDocs
-          : RetrievalType.None;
-      let documents: OnyxDocument[] = selectedDocuments;
+      let retrievalType: RetrievalType = RetrievalType.None;
+      let documents: OnyxDocument[] = [];
       let citations: CitationMap = {};
       let aiMessageImages: FileDescriptor[] | null = null;
       let error: string | null = null;
@@ -821,11 +798,10 @@ export default function useChatController({
       let packetsVersion = 0;
 
       let newUserMessageId: number | null = null;
+      let serverNamedChat = false;
       let newAgentMessageId: number | null = null;
-      // What the saved question mentioned, as the server recorded it.
       let recordedMentions = initialUserNode.mentions;
 
-      // Multi-model per-model state (indexed by model_index from backend)
       const numModels = selectedModels?.length ?? 0;
       const assistantMessageIds: (number | null)[] = isMultiModel
         ? Array(numModels).fill(null)
@@ -1023,8 +999,6 @@ export default function useChatController({
             resolve();
           };
           requestAnimationFrame(flush);
-          // Fallback for hidden tabs where rAF is paused. Throttled to
-          // ~1s by browsers, matching the previous setTimeout(500) cadence.
           setTimeout(flush, 100);
         });
       }
@@ -1032,9 +1006,9 @@ export default function useChatController({
       let streamSucceeded = false;
       let saveFailed = false;
       let stack: CurrentMessageFIFO | null = null;
-      let rejectedSendError: SessionError | null = null;
-      let resolveReaderFinished: () => void = () => {};
-      const readerFinished = new Promise<void>((resolve) => {
+      let rejectedSendError: SessionError | undefined;
+      let resolveReaderFinished: (error?: SessionError) => void = () => {};
+      const readerFinished = new Promise<SessionError | void>((resolve) => {
         resolveReaderFinished = resolve;
       });
       // The send reads its own stream, so a decision that names it as the
@@ -1064,16 +1038,15 @@ export default function useChatController({
           }
         }
 
-        const effectivePreferredToolId = deepResearch
+        const effectivePreference = deepResearch
           ? null
-          : effectiveChatPreferredToolId({
+          : effectiveChatPreference({
               requestedToolId: toolConfiguration.preferredToolId,
+              requestedAction: toolConfiguration.preferredAction,
               agent: activeAgent,
-              plugins: memberPlugins ?? [],
-              incognito,
+              isIntegrationEnabled: toolConfiguration.isIntegrationEnabled,
             });
 
-        // Determine origin for telemetry tracking (also used for frontend PostHog tracking below)
         const { isExtension, context: extensionContext } =
           getExtensionContext();
         const messageOrigin = isExtension ? "chrome_extension" : "webapp";
@@ -1106,36 +1079,26 @@ export default function useChatController({
             return parentId === SYSTEM_MESSAGE_ID ? null : parentId;
           })(),
           chatSessionId: currChatSessionId,
-          filters: searchFilters,
-          modelProvider: isMultiModel
-            ? undefined
-            : modelOverride?.name || llmManager.currentLlm.name || undefined,
+          toolOptions: {
+            allowed: activeAgent ? toolConfiguration.allowed : null,
+            preferred: effectivePreference,
+            internal_search_filters: searchFilters,
+          },
+          modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
           modelVersion: isMultiModel
             ? undefined
-            : modelOverride?.modelName ||
-              llmManager.currentLlm.modelName ||
+            : finalLLM.modelName ||
               searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
               undefined,
           modelConfigurationId: isMultiModel
             ? undefined
-            : modelOverride
-              ? (modelOverride.modelConfigurationId ?? undefined)
-              : (llmManager.currentLlm.modelConfigurationId ?? undefined),
+            : (finalLLM.modelConfigurationId ?? undefined),
           // Only a chosen temperature is sent, zero included. Without one the
           // backend resolves the admin default, then GEN_AI_TEMPERATURE.
           temperature: llmManager.hasTemperatureOverride
             ? llmManager.temperature
             : undefined,
           deepResearch,
-          // Only sent when something is actually disabled. To the backend an
-          // explicit list is a whitelist, and this one is built from the tools
-          // the frontend can see — which excludes those marked
-          // `expose_to_frontend=False`. Sending it always would quietly
-          // withhold tools nobody chose to disable.
-          enabledToolIds: activeAgent
-            ? enabledChatToolIds(activeAgent.tools, toolConfiguration)
-            : undefined,
-          preferredToolId: effectivePreferredToolId,
           origin: messageOrigin,
           additionalContext,
           llmOverrides: isMultiModel
@@ -1155,7 +1118,6 @@ export default function useChatController({
         await delay(50);
         while (!stack.isComplete || !stack.isEmpty()) {
           if (stack.isEmpty()) {
-            // Flush the burst on the next paint, or idle briefly.
             if (pendingFlush) {
               await flushViaRAF();
             } else {
@@ -1173,8 +1135,6 @@ export default function useChatController({
               continue;
             }
 
-            // We've processed initial packets and are starting to stream content.
-            // Transition from 'loading' to 'streaming'.
             if (
               useChatSessionStore.getState().sessions.get(frozenSessionId)
                 ?.chatState !== "cancelling"
@@ -1190,6 +1150,14 @@ export default function useChatController({
               setStreamingStartTime(frozenSessionId, Date.now());
             }
 
+            if (Object.hasOwn(packet, "chat_session_name")) {
+              // The turn's stream only carries the name of its own chat.
+              serverNamedChat = true;
+              void refreshChatSessions();
+              void fetchProjects();
+              continue;
+            }
+
             if ((packet as MessageResponseIDInfo).user_message_id) {
               newUserMessageId = (packet as MessageResponseIDInfo)
                 .user_message_id;
@@ -1198,7 +1166,6 @@ export default function useChatController({
                 (packet as MessageResponseIDInfo).mentions ?? recordedMentions;
               userNodeDirty = true;
 
-              // Track extension queries in PostHog (reuses isExtension/extensionContext from above)
               if (isExtension) {
                 track(AnalyticsEvent.EXTENSION_CHAT_QUERY, {
                   extension_context: extensionContext,
@@ -1315,14 +1282,13 @@ export default function useChatController({
                 }
                 continue;
               } else {
-                // Single-model: kill the stream
                 error = streamingError.error;
                 stackTrace = streamingError.stack_trace || null;
                 errorCode = streamingError.error_code || null;
                 isRetryable = streamingError.is_retryable ?? true;
                 errorDetails = streamingError.details || null;
 
-                updateSubmittedMessage(getCurrentSessionId(), "");
+                updateSubmittedMessage(frozenSessionId, "");
 
                 throw new Error(streamingError.error);
               }
@@ -1337,32 +1303,23 @@ export default function useChatController({
               const typedPacket = packet as Packet;
               const packetObj = typedPacket.obj;
 
-              if (isMultiModel) {
-                // Multi-model: route packet by placement.model_index.
-                // OverallStop (type "stop") has model_index=null — it's a
-                // global terminal packet that must be delivered to ALL
-                // models so each panel's AgentMessage sees the stop and
-                // exits "Thinking..." state.
-                const isGlobalStop =
-                  packetObj.type === "stop" &&
-                  typedPacket.placement?.model_index == null;
+              // The agent opens a page: the live chat shows its Browser tab
+              if (isBrowserOpenStart(packetObj))
+                openBrowserInChat(frozenSessionId);
 
-                if (isGlobalStop) {
+              if (isMultiModel) {
+                const modelIndex = packetRecipient(
+                  typedPacket,
+                  packetsPerModel.length
+                );
+                if (modelIndex === "all") {
                   for (let mi = 0; mi < packetsPerModel.length; mi++) {
-                    // Mutated in place — change detection uses packetCount, not array identity.
                     packetsPerModel[mi]!.push(typedPacket);
                     if (!erroredModelIndices.has(mi)) {
                       dirtyModelIndices.add(mi);
                     }
                   }
-                }
-
-                const modelIndex = typedPacket.placement?.model_index ?? 0;
-                if (
-                  !isGlobalStop &&
-                  modelIndex >= 0 &&
-                  modelIndex < packetsPerModel.length
-                ) {
+                } else if (modelIndex !== null) {
                   packetsPerModel[modelIndex]!.push(typedPacket);
                   if (!erroredModelIndices.has(modelIndex)) {
                     dirtyModelIndices.add(modelIndex);
@@ -1393,7 +1350,6 @@ export default function useChatController({
                   }
                 }
               } else {
-                // Single-model
                 packets.push(typedPacket);
                 packetsVersion++;
                 singleModelDirty = true;
@@ -1419,11 +1375,13 @@ export default function useChatController({
                   }
                 }
               }
-            } else {
+            } else if (
+              !Object.hasOwn(packet, "user_message_id") &&
+              !Object.hasOwn(packet, "reserved_assistant_message_id")
+            ) {
               console.warn("Unknown packet:", JSON.stringify(packet));
             }
 
-            // Mark dirty — flushViaRAF coalesces bursts into one React update per frame.
             if (!isMultiModel) singleModelDirty = true;
             pendingFlush = true;
           }
@@ -1439,7 +1397,7 @@ export default function useChatController({
 
         if (stack.approvalPending) {
           restoreTreeBeforeSend();
-          showPendingApproval();
+          showPendingRequest();
         } else {
           // Surface FIFO errors (e.g. 429 before any packets arrive) so the
           // catch block replaces the thinking placeholder with an error message.
@@ -1493,9 +1451,6 @@ export default function useChatController({
             mentions: recordedMentions,
           };
 
-          // In multi-model mode, mark non-errored assistant nodes as errors.
-          // Skip models that already have their own per-model error state.
-          // In single-model mode, mark the one agent node.
           const errorAssistantNodes: Message[] = isMultiModel
             ? buildNonErroredNodes({
                 errorMessage: errorMsg,
@@ -1549,7 +1504,7 @@ export default function useChatController({
           controller.signal.removeEventListener("abort", discardUnsentTurn);
           readerDone = true;
           if (claimedStream !== null) releaseStreamReader(claimedStream);
-          resolveReaderFinished();
+          resolveReaderFinished(rejectedSendError);
         }
       }
 
@@ -1561,21 +1516,13 @@ export default function useChatController({
         controller,
         errorMessage: tReadiness("checkFailed"),
         refreshHistory: !streamSucceeded || saveFailed || wasCancelling,
+        preparationError: stack === null ? rejectedSendError : undefined,
       });
-      // Set after settlement, which clears session errors once history loads.
-      const settled = useChatSessionStore
-        .getState()
-        .sessions.get(frozenSessionId);
-      if (
-        rejectedSendError &&
-        settled?.abortController === controller &&
-        !settled.uncaughtError
-      ) {
-        setUncaughtError(frozenSessionId, rejectedSendError);
-      }
 
-      // Name the chat now that we have the first AI response (navigation already happened before streaming)
-      if (shouldAutoNameChatSessionAfterResponse) {
+      // The server names a new chat while it answers. If its name did not
+      // arrive on the stream, ask for it; the server returns a saved name
+      // rather than generating another.
+      if (shouldAutoNameChatSessionAfterResponse && !serverNamedChat) {
         handleNewSessionNaming(currChatSessionId);
       }
     },
@@ -1586,16 +1533,14 @@ export default function useChatController({
       llmManager.temperature,
       llmManager.hasTemperatureOverride,
       llmManager.persistOverrides,
-      // Others that affect logic
       activeAgent,
-      memberPlugins,
       availableAgents,
       existingChatSessionId,
-      selectedDocuments,
+      incognitoSessionId,
       searchParams,
       resetInputBar,
       restoreInputBar,
-      showPendingApproval,
+      showPendingRequest,
       t,
       updateSelectedNodeForDocDisplay,
       currentMessageTree,
@@ -1604,7 +1549,6 @@ export default function useChatController({
       toolConfiguration,
       // Keep tool preference-derived values fresh
       fetchProjects,
-      // For auto-pinning agents
       pinnedAgents,
       togglePinnedAgent,
     ]
@@ -1650,7 +1594,7 @@ export default function useChatController({
         updateChatStateAction(uploadSessionId, "input");
       }
     },
-    [activeAgent, llmManager, toolConfiguration]
+    [activeAgent, beginUpload, llmManager, toolConfiguration]
   );
 
   useEffect(() => {
@@ -1702,64 +1646,6 @@ export default function useChatController({
     handleSlackChatRedirect();
   }, [searchParams, navigation]);
 
-  // Available context tokens: if a chat session exists, fetch from the session
-  // API (dynamic per session/model). Otherwise derive from the persona's max
-  // document tokens. The backend already accounts for system prompt, tools,
-  // and user-message reservations.
-  const [availableContextTokens, setAvailableContextTokens] = useState<number>(
-    DEFAULT_CONTEXT_TOKENS
-  );
-
-  useEffect(() => {
-    if (!llmManager.hasAnyProvider) return;
-
-    let cancelled = false;
-
-    const setIfActive = (tokens: number) => {
-      if (!cancelled) setAvailableContextTokens(tokens);
-    };
-
-    // Prefer the Zustand session ID, but fall back to the URL-derived prop
-    // so we don't incorrectly take the persona path while the store is
-    // still initialising on navigation to an existing chat.
-    const sessionId = currentSessionId || existingChatSessionId;
-
-    (async () => {
-      try {
-        if (sessionId) {
-          const available = await getAvailableContextTokens(
-            sessionId,
-            llmManager.currentLlm.modelConfigurationId
-          );
-          setIfActive(available ?? DEFAULT_CONTEXT_TOKENS);
-          return;
-        }
-
-        const personaId = activeAgent?.id;
-        if (personaId == null) {
-          setIfActive(DEFAULT_CONTEXT_TOKENS);
-          return;
-        }
-
-        const maxTokens = await getMaxSelectedDocumentTokens(personaId);
-        setIfActive(maxTokens ?? DEFAULT_CONTEXT_TOKENS);
-      } catch (e) {
-        console.error("Failed to fetch available context tokens:", e);
-        setIfActive(DEFAULT_CONTEXT_TOKENS);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    currentSessionId,
-    existingChatSessionId,
-    activeAgent?.id,
-    llmManager.hasAnyProvider,
-    llmManager.currentLlm.modelConfigurationId,
-  ]);
-
   // check if there's an image file in the message history so that we know
   // which LLMs are available to use
   const imageFileInMessageHistory = useMemo(() => {
@@ -1774,7 +1660,6 @@ export default function useChatController({
     llmManager.updateImageFilesPresent(imageFileInMessageHistory);
   }, [imageFileInMessageHistory]);
 
-  // set isReady once component is mounted
   useEffect(() => {
     const currentSessionId = getCurrentSessionId();
     if (currentSessionId) {
@@ -1783,11 +1668,8 @@ export default function useChatController({
   }, []);
 
   return {
-    // actions
     onSubmit,
     stopGenerating,
     handleMessageSpecificFileUpload,
-    // data
-    availableContextTokens,
   };
 }

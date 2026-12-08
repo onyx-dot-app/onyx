@@ -2,7 +2,6 @@ variable "name" {
   type        = string
   description = "Name prefix. The address and certificate map are named \"<name>-l7\", and each per-domain resource \"<name>-l7-<digest>\"."
 
-  # "-l7-" and an 8-character digest take 12 of the 63 characters a name allows.
   validation {
     condition     = can(regex("^[a-z]([-a-z0-9]{0,49}[a-z0-9])?$", var.name))
     error_message = "name must be 1-51 characters of lowercase letters, digits and hyphens, start with a letter and not end with a hyphen."

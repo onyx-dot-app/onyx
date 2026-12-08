@@ -6,8 +6,8 @@ one of two kinds —
 - ``SeededBuiltInProvider``: a plain built-in skill whose ``skill`` rows are
   owned by Alembic migrations.
 - ``ExternalAppBuiltInProvider``: a built-in skill backed by a connectable
-  ``ExternalAppType``; rows are created on demand when an admin connects the app
-  (``onyx.db.external_app.create_external_app``).
+  ``ExternalAppType``; rows are created on demand when an admin adds the app
+  (``onyx.db.external_app.associate_built_in_skill__no_commit``).
 
 Both render through the identical disk-backed push path; the kind only governs
 how the ``skill`` row comes to exist and whether an ``app_type`` connects to it.
@@ -28,10 +28,10 @@ from typing import Final, Literal
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 from sqlalchemy.orm import Session
 
+from onyx.configs.sandbox_configs import ENABLE_BROWSER
 from onyx.db.enums import ExternalAppType
 from onyx.image_gen.generation import is_image_generation_configured
-from onyx.server.features.build.configs import ENABLE_BROWSER
-from onyx.skills.metadata import parse_skill_document
+from onyx.skills.metadata import SKILLS_DIR, parse_skill_document
 from onyx.skills.models import SkillName, SkillUsage
 
 # On-disk root for built-in skill content (one ``<skill_id>/`` dir each). Pushed
@@ -56,6 +56,49 @@ def _always_available(_: Session) -> bool:
     return True
 
 
+class BuiltInPluginSkill(BaseModel):
+    """``path`` is "" for a one-skill built-in, else ``skills/<folder>``."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str
+    name: str
+    description: str
+
+
+@cache
+def _plugin_skills(source_dir: Path) -> tuple[BuiltInPluginSkill, ...]:
+    for root in (source_dir / "SKILL.md", source_dir / "SKILL.md.template"):
+        if root.is_file():
+            document = parse_skill_document(
+                root.read_bytes(), directory_name=source_dir.name
+            )
+            return (
+                BuiltInPluginSkill(
+                    path="",
+                    name=source_dir.name,
+                    description=document.metadata.description,
+                ),
+            )
+    skills: list[BuiltInPluginSkill] = []
+    skills_dir = source_dir / SKILLS_DIR
+    for folder in sorted(skills_dir.iterdir()) if skills_dir.is_dir() else ():
+        skill_md = folder / "SKILL.md"
+        if not skill_md.is_file():
+            continue
+        document = parse_skill_document(
+            skill_md.read_bytes(), directory_name=folder.name
+        )
+        skills.append(
+            BuiltInPluginSkill(
+                path=f"{SKILLS_DIR}/{folder.name}",
+                name=document.metadata.name,
+                description=document.metadata.description,
+            )
+        )
+    return tuple(skills)
+
+
 class BuiltInSkillDefinition(BaseModel):
     """Runtime behavior for one built-in skill (the resolved view a provider
     produces). ``built_in_skill_id`` is the stable identifier and on-disk
@@ -77,6 +120,10 @@ class BuiltInSkillDefinition(BaseModel):
     @property
     def source_dir(self) -> Path:
         return BUILTIN_SKILLS_PATH / self.built_in_skill_id
+
+    @property
+    def skills(self) -> tuple[BuiltInPluginSkill, ...]:
+        return _plugin_skills(self.source_dir)
 
     @computed_field
     @property
@@ -119,7 +166,6 @@ class ExternalAppBuiltInProvider(BuiltInProvider):
 
     @model_validator(mode="after")
     def _reject_custom(self) -> "ExternalAppBuiltInProvider":
-        # CUSTOM apps ship no bundled content — they stay bundle-backed rows.
         if self.app_type == ExternalAppType.CUSTOM:
             raise ValueError("CUSTOM apps have no bundled built-in skill content")
         return self
@@ -147,16 +193,11 @@ class BuiltInSkillRegistry:
             if provider.skill_id in definitions:
                 raise ValueError(f"Duplicate built-in skill_id: {provider.skill_id!r}")
             definition = provider.to_definition()
-            source_name = "SKILL.md.template" if definition.has_template else "SKILL.md"
-            source_path = definition.source_dir / source_name
-            if not source_path.is_file():
+            if not definition.skills:
                 raise ValueError(
-                    f"Built-in skill {provider.skill_id!r} is missing {source_name}"
+                    f"Built-in {provider.skill_id!r} has no SKILL.md at its root "
+                    f"or in {SKILLS_DIR}/<name>/"
                 )
-            parse_skill_document(
-                source_path.read_bytes(),
-                directory_name=provider.skill_id,
-            )
             definitions[provider.skill_id] = definition
 
             if isinstance(provider, ExternalAppBuiltInProvider):
@@ -180,7 +221,6 @@ class BuiltInSkillRegistry:
         return self._external_app_skill_ids
 
 
-# Single source of truth.
 _REGISTRY: Final = BuiltInSkillRegistry(
     providers=(
         SeededBuiltInProvider(skill_id="pptx"),
@@ -193,7 +233,6 @@ _REGISTRY: Final = BuiltInSkillRegistry(
             ),
         ),
         SeededBuiltInProvider(skill_id="company-search"),
-        SeededBuiltInProvider(skill_id="craft-documentation"),
         SeededBuiltInProvider(
             skill_id="browser",
             is_available=lambda _: ENABLE_BROWSER,
@@ -250,6 +289,14 @@ def built_in_skills_usage() -> SkillUsage:
     )
 
 
+RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentation"})
+
+
+# Each must run in the chat VM without Onyx API access and have no template:
+# every chat VM gets the same files. Chats browse with the browser tools
+# (browser_tools.py), not the browser skill.
+CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx"})
+
+
 # Named handles so callers avoid bare identity literals.
-COMPANY_SEARCH: Final[BuiltInSkillDefinition] = BUILT_IN_SKILLS["company-search"]
 SLACK: Final[BuiltInSkillDefinition] = BUILT_IN_SKILLS["slack"]

@@ -14,7 +14,7 @@ import {
   Tooltip,
   useCreateModal,
 } from "@opal/components";
-import { Hoverable, Disabled } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { Formik, Form, FieldArray } from "formik";
@@ -42,10 +42,8 @@ import {
 import {
   IMAGE_GENERATION_TOOL_ID,
   WEB_SEARCH_TOOL_ID,
-  PYTHON_TOOL_ID,
   SEARCH_TOOL_ID,
   OPEN_URL_TOOL_ID,
-  CODING_AGENT_TOOL_ID,
 } from "@/lib/tools/constants";
 import { Collapsible, Text } from "@opal/components";
 import { InputSwitchField } from "@opal/form";
@@ -55,7 +53,6 @@ import UserFilesModal from "@/sections/modals/UserFilesModal";
 import { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { ChatFileType } from "@/app/app/types";
 import {
-  SvgActions,
   SvgEye,
   SvgEyeOff,
   SvgImage,
@@ -74,13 +71,9 @@ import SquareButton from "@/refresh-components/buttons/SquareButton";
 import { useAgents, useAgentLabels } from "@/lib/agents/hooks";
 import { createAgent, updateAgent } from "@/lib/agents/svc";
 import { AgentUpsertParameters } from "@/lib/agents/types";
-import { useMcpServersForAgent } from "@/lib/mcp/hooks";
-import useOpenApiTools from "@/hooks/useOpenApiTools";
 import { useAvailableTools } from "@/lib/tools/hooks";
-import { getActionIcon } from "@/lib/tools/utils";
-import { ToolSnapshot } from "@/lib/tools/types";
-import { MCPTool } from "@/lib/mcp/types";
-import { MCPServerCard } from "@/lib/mcp/components";
+import AgentIntegrationsSection from "@/sections/agents/AgentIntegrationsSection";
+import { draftFromLink, toIntegrationInput } from "@/lib/agents/integrations";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { isDateInFuture } from "@/lib/dateUtils";
 import {
@@ -95,6 +88,7 @@ import { ConfirmationModalLayout } from "@opal/layouts";
 import { ShareAgentModal, type ShareDraftState } from "@/lib/agents/components";
 import AgentKnowledgePane from "@/sections/knowledge/AgentKnowledgePane";
 import { Permission } from "@/lib/types";
+import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -148,21 +142,17 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Clear previous preview to free memory
     setUploadedImagePreview(null);
 
-    // Clear selected icon and remove_image flag when uploading an image
     setFieldValue("icon_name", null);
     setFieldValue("remove_image", false);
 
-    // Show preview immediately
     const reader = new FileReader();
     reader.onloadend = () => {
       setUploadedImagePreview(reader.result as string);
     };
     reader.readAsDataURL(file);
 
-    // Upload the file
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -225,7 +215,6 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
         <Dropdown.Trigger asChild>
           <Hoverable.Root group="inputAvatar" width="fit">
             <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
-              {/* We take the `InputAvatar`'s height/width (in REM) and multiply it by 16 (the REM -> px conversion factor). */}
               <CustomAgentAvatar
                 size={imageSrc ? 7.5 * 16 : 40}
                 src={imageSrc}
@@ -305,27 +294,6 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
         />
       </Dropdown>
     </>
-  );
-}
-
-interface OpenApiToolCardProps {
-  tool: ToolSnapshot;
-}
-
-function OpenApiToolCard({ tool }: OpenApiToolCardProps) {
-  const toolFieldName = `openapi_tool_${tool.id}`;
-
-  return (
-    <Card border="solid" rounding={4}>
-      <InputHorizontal
-        icon={SvgActions}
-        title={tool.display_name || tool.name}
-        description={tool.description}
-        withLabel={toolFieldName}
-      >
-        <InputSwitchField name={toolFieldName} />
-      </InputHorizontal>
-    </Card>
   );
 }
 
@@ -414,15 +382,17 @@ export function AgentDraftManager({
     if (!loaded || restoredRef.current) return;
     restoredRef.current = true;
     if (hasDraft && draft && !dirty) {
-      // Revive the date field that JSON serialized to an ISO string.
+      // Revive the date field that JSON serialized to an ISO string. A draft
+      // from an older version can lack a field, so the form values fill it.
       const cutoff = draft.knowledge_cutoff_date;
       setValues({
+        ...values,
         ...draft,
         knowledge_cutoff_date:
           typeof cutoff === "string" ? new Date(cutoff) : (cutoff ?? null),
       });
     }
-  }, [loaded, hasDraft, draft, dirty, setValues]);
+  }, [loaded, hasDraft, draft, dirty, setValues, values]);
 
   return null;
 }
@@ -470,7 +440,6 @@ export default function AgentEditorPage({
   // current form state rather than a stale snapshot from when the upload began.
   const userFileIdsRef = useRef<string[]>([]);
 
-  // Labels are edited in the Share Agent section and saved with the form
   const { labels: allLabels, createLabel } = useAgentLabels();
   const [labelInputValue, setLabelInputValue] = useState("");
   const addAgentLabel = useCallback(
@@ -518,28 +487,12 @@ export default function AgentEditorPage({
     }
   }, [existingAgent, refreshAgent, refreshAgents, t]);
 
-  // Hooks for Knowledge section
   const { allRecentFiles, beginUpload } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
-  const [presentingDocument, setPresentingDocument] = useState<{
-    document_id: string;
-    semantic_identifier: string;
-  } | null>(null);
+  const [presentingDocument, setPresentingDocument] =
+    useState<MinimalOnyxDocument | null>(null);
 
-  const { mcpServers, isLoading: isMcpLoading } = useMcpServersForAgent(
-    existingAgent?.id
-  );
-  const { openApiTools: openApiToolsRaw, isLoading: isOpenApiLoading } =
-    useOpenApiTools();
-
-  const openApiTools = openApiToolsRaw ?? [];
-
-  // Check if the *BUILT-IN* tools are available.
-  // The built-in tools are:
-  // - image-gen
-  // - web-search
-  // - code-interpreter
   const { tools: availableTools, isLoading: isToolsLoading } =
     useAvailableTools();
   const searchTool = availableTools?.find(
@@ -554,59 +507,24 @@ export default function AgentEditorPage({
   const openURLTool = availableTools?.find(
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
   );
-  const codeInterpreterTool = availableTools?.find(
-    (t) => t.in_code_tool_id === PYTHON_TOOL_ID
-  );
-  const codingAgentTool = availableTools?.find(
-    (t) => t.in_code_tool_id === CODING_AGENT_TOOL_ID
-  );
   const isImageGenerationAvailable = !!imageGenTool;
   const imageGenerationDisabledTooltip = isImageGenerationAvailable
     ? undefined
     : t("editor.actions.imageGeneration.unavailable.tooltip");
 
-  // Include inaccessible attached tools so edits preserve them.
-  const mcpServersWithTools = mcpServers.map((server) => {
-    const candidateTools = server.can_attach
-      ? availableTools
-      : (existingAgent?.tools ?? []);
-    const serverTools: MCPTool[] = candidateTools
-      .filter((tool) => tool.mcp_server_id === server.id)
-      .map((tool) => ({
-        id: tool.id.toString(),
-        icon: getActionIcon(server.server_url, server.name),
-        name: tool.display_name || tool.name,
-        description: tool.description,
-        isAvailable: server.can_attach,
-        isEnabled: tool.enabled,
-      }));
-
-    return { server, tools: serverTools, isLoading: false };
-  });
-
-  // Render-only filter. Form state registers every server through
-  // mcpServersWithTools.
-  const mcpServersWithVisibleTools = mcpServersWithTools.filter(
-    ({ tools }) => tools.length > 0
-  );
-
   const initialValues = {
-    // General
     icon_name: existingAgent?.icon_name ?? null,
     uploaded_image_id: existingAgent?.uploaded_image_id ?? null,
     remove_image: false,
     name: existingAgent?.name ?? "",
     description: existingAgent?.description ?? "",
 
-    // Prompts
     instructions: existingAgent?.system_prompt ?? "",
     starter_messages: Array.from(
       { length: STARTER_MESSAGES_COUNT },
       (_, i) => existingAgent?.starter_messages?.[i]?.message ?? ""
     ),
 
-    // Knowledge - enabled if the agent has the internal search tool attached
-    // or any knowledge sources attached.
     enable_knowledge:
       (existingAgent?.tools?.some(
         (tool) => tool.in_code_tool_id === SEARCH_TOOL_ID
@@ -617,16 +535,12 @@ export default function AgentEditorPage({
       (existingAgent?.attached_documents?.length ?? 0) > 0 ||
       (existingAgent?.user_file_ids?.length ?? 0) > 0,
     document_set_ids: existingAgent?.document_sets?.map((ds) => ds.id) ?? [],
-    // Individual document IDs from hierarchy browsing
     document_ids: existingAgent?.attached_documents?.map((doc) => doc.id) ?? [],
-    // Hierarchy node IDs (folders/spaces/channels) for scoped search
     hierarchy_node_ids:
       existingAgent?.hierarchy_nodes?.map((node) => node.id) ?? [],
     user_file_ids: existingAgent?.user_file_ids ?? [],
-    // Selected sources for the new knowledge UI - derived from document sets
     selected_sources: [] as ValidSources[],
 
-    // Advanced
     default_model_configuration_id:
       existingAgent?.default_model_configuration_id ?? null,
     knowledge_cutoff_date: existingAgent?.search_start_date
@@ -656,55 +570,8 @@ export default function AgentEditorPage({
         (tool) => tool.in_code_tool_id === OPEN_URL_TOOL_ID
       ) ??
         false),
-    code_interpreter:
-      !!codeInterpreterTool &&
-      (existingAgent?.tools?.some(
-        (tool) => tool.in_code_tool_id === PYTHON_TOOL_ID
-      ) ??
-        false),
-    coding_agent:
-      !!codingAgentTool &&
-      (existingAgent?.tools?.some(
-        (tool) => tool.in_code_tool_id === CODING_AGENT_TOOL_ID
-      ) ??
-        false),
-    // MCP servers - dynamically add fields for each server with nested tool fields
-    ...Object.fromEntries(
-      mcpServersWithTools.map(({ server, tools }) => {
-        // Find all tools from existingAgent that belong to this MCP server
-        const serverToolsFromAgent =
-          existingAgent?.tools?.filter(
-            (tool) => tool.mcp_server_id === server.id
-          ) ?? [];
+    integrations: (existingAgent?.integrations ?? []).map(draftFromLink),
 
-        // Build the tool field object with tool_{id} for ALL available tools
-        const toolFields: Record<string, boolean> = {};
-        tools.forEach((tool) => {
-          // Set to true if this tool was enabled in existingAgent, false otherwise
-          toolFields[`tool_${tool.id}`] = serverToolsFromAgent.some(
-            (t) => t.id === Number(tool.id)
-          );
-        });
-
-        return [
-          `mcp_server_${server.id}`,
-          {
-            enabled: serverToolsFromAgent.length > 0, // Server is enabled if it has any tools
-            ...toolFields, // Add individual tool states for ALL tools
-          },
-        ];
-      })
-    ),
-
-    // OpenAPI tools - add a boolean field for each tool
-    ...Object.fromEntries(
-      openApiTools.map((openApiTool) => [
-        `openapi_tool_${openApiTool.id}`,
-        existingAgent?.tools?.some((t) => t.id === openApiTool.id) ?? false,
-      ])
-    ),
-
-    // Sharing
     shared_user_ids: existingAgent?.users?.map((user) => user.id) ?? [],
     shared_group_ids: existingAgent?.groups ?? [],
     is_public: existingAgent?.is_public ?? false,
@@ -716,7 +583,6 @@ export default function AgentEditorPage({
   };
 
   const validationSchema = Yup.object().shape({
-    // General
     icon_name: Yup.string().nullable(),
     remove_image: Yup.boolean().optional(),
     uploaded_image_id: Yup.string().nullable(),
@@ -730,7 +596,6 @@ export default function AgentEditorPage({
       )
       .optional(),
 
-    // Prompts
     instructions: Yup.string().optional(),
     starter_messages: Yup.array().of(
       Yup.string().max(
@@ -741,7 +606,6 @@ export default function AgentEditorPage({
       )
     ),
 
-    // Knowledge
     enable_knowledge: Yup.boolean(),
     document_set_ids: Yup.array().of(Yup.number()),
     document_ids: Yup.array().of(Yup.string()),
@@ -749,7 +613,6 @@ export default function AgentEditorPage({
     user_file_ids: Yup.array().of(Yup.string()),
     selected_sources: Yup.array().of(Yup.string()),
 
-    // Advanced
     default_model_configuration_id: Yup.number().nullable().optional(),
     knowledge_cutoff_date: Yup.date()
       .nullable()
@@ -761,27 +624,10 @@ export default function AgentEditorPage({
       ),
     replace_base_system_prompt: Yup.boolean(),
     reminders: Yup.string().optional(),
-
-    // MCP servers - dynamically add validation for each server with nested tool validation
-    ...Object.fromEntries(
-      mcpServers.map((server) => [
-        `mcp_server_${server.id}`,
-        Yup.object(), // Allow any nested tool fields as booleans
-      ])
-    ),
-
-    // OpenAPI tools - add boolean validation for each tool
-    ...Object.fromEntries(
-      openApiTools.map((openApiTool) => [
-        `openapi_tool_${openApiTool.id}`,
-        Yup.boolean(),
-      ])
-    ),
   });
 
   async function handleSubmit(values: typeof initialValues) {
     try {
-      // Map conversation starters
       const starterMessages = values.starter_messages
         .filter((message: string) => message.trim() !== "")
         .map((message: string) => ({
@@ -792,7 +638,6 @@ export default function AgentEditorPage({
       // Send null instead of empty array if no starter messages
       const finalAgentStarterMessages =
         starterMessages.length > 0 ? starterMessages : null;
-
       // Always look up tools in availableTools to ensure we can find all tools
 
       const toolIds = [];
@@ -810,45 +655,7 @@ export default function AgentEditorPage({
       if (values.open_url && openURLTool) {
         toolIds.push(openURLTool.id);
       }
-      if (values.code_interpreter && codeInterpreterTool) {
-        toolIds.push(codeInterpreterTool.id);
-      }
-      if (values.coding_agent && codingAgentTool) {
-        toolIds.push(codingAgentTool.id);
-      }
 
-      // Collect enabled MCP tool IDs
-      mcpServers.forEach((server) => {
-        const serverFieldName = `mcp_server_${server.id}`;
-        const serverData = (values as any)[serverFieldName];
-
-        if (
-          serverData &&
-          typeof serverData === "object" &&
-          serverData.enabled
-        ) {
-          // Server is enabled, collect all enabled tools
-          Object.keys(serverData).forEach((key) => {
-            if (key.startsWith("tool_") && serverData[key] === true) {
-              // Extract tool ID from key (e.g., "tool_123" -> 123)
-              const toolId = parseInt(key.replace("tool_", ""), 10);
-              if (!isNaN(toolId)) {
-                toolIds.push(toolId);
-              }
-            }
-          });
-        }
-      });
-
-      // Collect enabled OpenAPI tool IDs
-      openApiTools.forEach((openApiTool) => {
-        const toolFieldName = `openapi_tool_${openApiTool.id}`;
-        if ((values as any)[toolFieldName] === true) {
-          toolIds.push(openApiTool.id);
-        }
-      });
-
-      // Build submission data
       const submissionData: AgentUpsertParameters = {
         name: values.name,
         description: values.description,
@@ -865,14 +672,13 @@ export default function AgentEditorPage({
           values.default_model_configuration_id ?? null,
         starter_messages: finalAgentStarterMessages,
         tool_ids: toolIds,
-        // uploaded_image: null, // Already uploaded separately
+        integrations: values.integrations.map(toIntegrationInput),
         remove_image: values.remove_image ?? false,
         uploaded_image_id: values.uploaded_image_id,
         icon_name: values.icon_name,
         search_start_date: values.knowledge_cutoff_date || null,
         label_ids: values.label_ids,
         is_featured: values.is_featured,
-        // display_priority: ...,
 
         user_file_ids: values.enable_knowledge ? values.user_file_ids : [],
         hierarchy_node_ids: values.enable_knowledge
@@ -886,7 +692,6 @@ export default function AgentEditorPage({
         datetime_aware: existingAgent ? existingAgent.datetime_aware : false,
       };
 
-      // Call API
       let personaResponse;
       if (existingAgent) {
         personaResponse = await updateAgent(existingAgent.id, submissionData);
@@ -894,7 +699,6 @@ export default function AgentEditorPage({
         personaResponse = await createAgent(submissionData);
       }
 
-      // Handle response
       if (!personaResponse || !personaResponse.ok) {
         const detail = personaResponse
           ? await parseErrorDetail(
@@ -913,7 +717,6 @@ export default function AgentEditorPage({
         return;
       }
 
-      // Success
       const agent: Omit<Agent, "user_permission"> =
         await personaResponse.json();
 
@@ -950,13 +753,11 @@ export default function AgentEditorPage({
         })
       );
 
-      // Refresh agents list and the specific agent
       await refreshAgents();
       if (refreshAgent) {
         refreshAgent();
       }
 
-      // Immediately start a chat with this agent.
       appPosition.openAgent(agent.id);
     } catch (error) {
       console.error("Submit error:", error);
@@ -985,7 +786,6 @@ export default function AgentEditorPage({
     }
   }
 
-  // FilePickerPopover callbacks for Knowledge section
   function handlePickRecentFile(
     file: ProjectFile,
     currentFileIds: string[],
@@ -1011,6 +811,7 @@ export default function AgentEditorPage({
     setPresentingDocument({
       document_id: `project_file__${file.file_id}`,
       semantic_identifier: file.name,
+      file_id: file.file_id,
     });
   }
 
@@ -1065,11 +866,9 @@ export default function AgentEditorPage({
     }
   }
 
-  // Wait for async tool data before rendering the form. Formik captures
-  // initialValues on mount — if tools haven't loaded yet, the initial values
-  // won't include MCP tool fields. Later, toggling those fields would make
-  // the form permanently dirty since they have no baseline to compare against.
-  if (isToolsLoading || isMcpLoading || isOpenApiLoading) {
+  // Wait for the built-in tools before rendering the form. Formik captures
+  // initialValues on mount, and the tool switches start from them.
+  if (isToolsLoading) {
     return null;
   }
 
@@ -1200,6 +999,7 @@ export default function AgentEditorPage({
                       setPresentingDocument({
                         document_id: `project_file__${file.file_id}`,
                         semantic_identifier: file.name,
+                        file_id: file.file_id,
                       });
                     }}
                   />
@@ -1293,7 +1093,6 @@ export default function AgentEditorPage({
                       divider
                     />
 
-                    {/* Agent Form Content */}
                     <SettingsLayouts.Body>
                       {/* Drafts only for new agents; edits are assumed minor. */}
                       {!existingAgent && (
@@ -1520,139 +1319,57 @@ export default function AgentEditorPage({
                         description={t("editor.actions.description")}
                       >
                         <Section gap={2} alignItems="stretch">
-                          <Disabled
-                            disabled={!isImageGenerationAvailable}
-                            tooltip={imageGenerationDisabledTooltip}
-                          >
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="image_generation"
-                                title={t(
-                                  "editor.actions.imageGeneration.title"
-                                )}
-                                description={t(
-                                  "editor.actions.imageGeneration.description"
-                                )}
-                                disabled={!isImageGenerationAvailable}
-                              >
-                                <InputSwitchField
-                                  name="image_generation"
-                                  disabled={!isImageGenerationAvailable}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
+                          <Card border="solid" rounding={4}>
+                            <InputHorizontal
+                              withLabel="image_generation"
+                              title={t("editor.actions.imageGeneration.title")}
+                              description={t(
+                                "editor.actions.imageGeneration.description"
+                              )}
+                              disabled={!isImageGenerationAvailable}
+                              disabledTooltip={imageGenerationDisabledTooltip}
+                            >
+                              <InputSwitchField name="image_generation" />
+                            </InputHorizontal>
+                          </Card>
 
-                          <Disabled disabled={!webSearchTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="web_search"
-                                title={t("editor.actions.webSearch.title")}
-                                description={t(
-                                  "editor.actions.webSearch.description"
-                                )}
-                                disabled={!webSearchTool}
-                              >
-                                <InputSwitchField
-                                  name="web_search"
-                                  disabled={!webSearchTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
+                          <Card border="solid" rounding={4}>
+                            <InputHorizontal
+                              withLabel="web_search"
+                              title={t("editor.actions.webSearch.title")}
+                              description={t(
+                                "editor.actions.webSearch.description"
+                              )}
+                              disabled={!webSearchTool}
+                            >
+                              <InputSwitchField name="web_search" />
+                            </InputHorizontal>
+                          </Card>
 
-                          <Disabled disabled={!openURLTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="open_url"
-                                title={t("editor.actions.openUrl.title")}
-                                description={t(
-                                  "editor.actions.openUrl.description"
-                                )}
-                                disabled={!openURLTool}
-                              >
-                                <InputSwitchField
-                                  name="open_url"
-                                  disabled={!openURLTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
+                          <Card border="solid" rounding={4}>
+                            <InputHorizontal
+                              withLabel="open_url"
+                              title={t("editor.actions.openUrl.title")}
+                              description={t(
+                                "editor.actions.openUrl.description"
+                              )}
+                              disabled={!openURLTool}
+                            >
+                              <InputSwitchField name="open_url" />
+                            </InputHorizontal>
+                          </Card>
 
-                          <Disabled disabled={!codeInterpreterTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="code_interpreter"
-                                title={t(
-                                  "editor.actions.codeInterpreter.title"
-                                )}
-                                description={t(
-                                  "editor.actions.codeInterpreter.description"
-                                )}
-                                disabled={!codeInterpreterTool}
-                              >
-                                <InputSwitchField
-                                  name="code_interpreter"
-                                  disabled={!codeInterpreterTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
-
-                          <Disabled disabled={!codingAgentTool}>
-                            <Card border="solid" rounding={4}>
-                              <InputHorizontal
-                                withLabel="coding_agent"
-                                title={t("editor.actions.codingAgent.title")}
-                                description={t(
-                                  "editor.actions.codingAgent.description"
-                                )}
-                                disabled={!codingAgentTool}
-                              >
-                                <InputSwitchField
-                                  name="coding_agent"
-                                  disabled={!codingAgentTool}
-                                />
-                              </InputHorizontal>
-                            </Card>
-                          </Disabled>
-
-                          {/* Tools */}
-                          <>
-                            {/* render the divider if there is at least one mcp-server with tools or open-api-tool */}
-                            {(mcpServersWithVisibleTools.length > 0 ||
-                              openApiTools.length > 0) && (
-                              <Divider
-                                paddingPerpendicular={1}
-                                paddingParallel={0}
-                              />
-                            )}
-
-                            {/* MCP tools */}
-                            {mcpServersWithVisibleTools.length > 0 && (
-                              <Section gap={2} alignItems="stretch">
-                                {mcpServersWithVisibleTools.map(
-                                  ({ server, tools, isLoading }) => (
-                                    <MCPServerCard
-                                      key={server.id}
-                                      server={server}
-                                      tools={tools}
-                                      isLoading={isLoading}
-                                    />
-                                  )
-                                )}
-                              </Section>
-                            )}
-
-                            {/* OpenAPI tools */}
-                            {openApiTools.length > 0 && (
-                              <Section gap={2}>
-                                {openApiTools.map((tool) => (
-                                  <OpenApiToolCard key={tool.id} tool={tool} />
-                                ))}
-                              </Section>
-                            )}
-                          </>
+                          <Divider
+                            paddingPerpendicular={1}
+                            paddingParallel={0}
+                          />
+                          <AgentIntegrationsSection
+                            value={values.integrations}
+                            onChange={(integrations) =>
+                              setFieldValue("integrations", integrations)
+                            }
+                            sharingStatus={sharingStatus}
+                          />
                         </Section>
                       </Collapsible>
 
@@ -1697,7 +1414,7 @@ export default function AgentEditorPage({
                                   }
                                   grouped={!hideProviderGrouping}
                                   onChange={(modelConfigurationId) =>
-                                    setFieldValue(
+                                    void setFieldValue(
                                       "default_model_configuration_id",
                                       modelConfigurationId
                                     )

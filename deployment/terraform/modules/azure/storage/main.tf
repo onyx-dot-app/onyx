@@ -44,7 +44,6 @@ resource "azurerm_key_vault" "cmk" {
 
   tags = var.tags
 
-  # Whoever runs Terraform manages the key.
   access_policy {
     tenant_id = data.azurerm_client_config.current[0].tenant_id
     object_id = data.azurerm_client_config.current[0].object_id
@@ -54,7 +53,6 @@ resource "azurerm_key_vault" "cmk" {
     ]
   }
 
-  # The storage account wraps and unwraps its data key, nothing else.
   access_policy {
     tenant_id       = azurerm_user_assigned_identity.cmk[0].tenant_id
     object_id       = azurerm_user_assigned_identity.cmk[0].principal_id

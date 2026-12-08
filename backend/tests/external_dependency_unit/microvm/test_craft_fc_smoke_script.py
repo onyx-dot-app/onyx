@@ -13,21 +13,21 @@ from scripts import craft_fc_smoke as smoke
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CacheBackend
+from onyx.db.sandbox import create_sandbox__no_commit
 from onyx.db.users import (
     batch_add_ext_perm_user_if_not_exists,
     fetch_user_by_id,
     get_all_users,
 )
 from onyx.microvm.registry import get_sandbox_placement
-from onyx.server.features.build.db.sandbox import create_sandbox__no_commit
-from onyx.server.features.build.sandbox.firecracker import harness_state
-from onyx.server.features.build.sandbox.firecracker.harness_sandbox import (
+from onyx.server.features.sandbox.firecracker import harness_state
+from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
 )
-from onyx.server.features.build.sandbox.firecracker.harness_state import (
+from onyx.server.features.sandbox.firecracker.harness_state import (
     get_session_save,
 )
-from onyx.server.features.build.sandbox.models import ExecCommandResult
+from onyx.server.features.sandbox.models import ExecCommandResult
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
     AddNode,
@@ -58,12 +58,13 @@ class FakeProbe:
 
 def _result(output: str, exit_code: int = 0) -> ExecCommandResult:
     return ExecCommandResult(
-        output=output,
+        head=output,
+        tail="",
+        omitted_chars=0,
         session_id=None,
         exit_code=exit_code,
         completion="exited",
         wall_time_seconds=0.0,
-        original_token_count=0,
         truncated=False,
     )
 
@@ -137,7 +138,6 @@ def _run(
     test: smoke.FirecrackerSmoke, monkeypatch: pytest.MonkeyPatch
 ) -> list[smoke.StepResult]:
     def idle() -> None:
-        # As if no call asked for the sandbox recently.
         test.tenant_cache.delete(harness_state.WANTED_PREFIX + str(test.ref.sandbox_id))
 
     monkeypatch.setattr(smoke, "wait_for_idle", idle)

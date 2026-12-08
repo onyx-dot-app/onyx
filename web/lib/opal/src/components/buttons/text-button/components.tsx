@@ -3,12 +3,8 @@ import type { HTMLAttributes } from "react";
 import type { Route } from "next";
 import { NavLink } from "@opal/navigation/components";
 import { Interactive, type InteractiveStatelessProps } from "@opal/core";
-import type { RichStr, WithoutStyles } from "@opal/types";
+import type { RichNodes, RichStr, WithoutStyles } from "@opal/types";
 import { Text, type TextFont } from "@opal/components";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
   WithoutStyles<Omit<HTMLAttributes<HTMLElement>, "color" | "children">> & {
@@ -27,13 +23,9 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
     /** Applies disabled styling and suppresses clicks/navigation. */
     disabled?: boolean;
 
-    /** Plain string or `markdown()` for inline markdown. */
-    children: string | RichStr;
+    /** Plain string, `markdown()` for inline markdown, or `richNodes()`. */
+    children: string | RichStr | RichNodes;
   };
-
-// ---------------------------------------------------------------------------
-// TextButton
-// ---------------------------------------------------------------------------
 
 /**
  * A clickable `Text` — same hover/active color animation as `Button` (driven
@@ -64,7 +56,6 @@ function TextButton({
     <Text
       font={font}
       color="inherit"
-      as="p"
       wordWrap={nowrap ? "whitespace-nowrap" : undefined}
     >
       {children}
@@ -92,7 +83,13 @@ function TextButton({
           {label}
         </NavLink>
       ) : (
-        <div className="opal-text-label interactive-foreground">{label}</div>
+        <button
+          type="button"
+          disabled={disabled}
+          className="opal-text-label interactive-foreground"
+        >
+          {label}
+        </button>
       )}
     </Interactive.Stateless>
   );

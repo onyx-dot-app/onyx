@@ -18,7 +18,6 @@ export function linkFileToProject(
   );
 }
 
-// The file stays in the user's library.
 export function unlinkFileFromProject(
   projectId: number,
   fileId: string,

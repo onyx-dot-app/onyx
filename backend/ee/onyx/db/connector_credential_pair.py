@@ -107,7 +107,6 @@ def clear_perm_sync_pending__no_commit(
     conditions = [ConnectorCredentialPair.id == cc_pair_id, pending_since.is_not(None)]
     if needs_doc_sync:
         conditions += [
-            # Set to the start time of the last successful doc permission sync.
             ConnectorCredentialPair.last_time_perm_sync >= pending_since,
             ~build_cc_pair_has_unsynced_documents_clause(),
         ]

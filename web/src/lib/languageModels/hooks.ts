@@ -26,10 +26,6 @@ import type {
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-// ---------------------------------------------------------------------------
-// Display names
-// ---------------------------------------------------------------------------
-
 type ModelDisplayNameLabels = Record<ModelDisplayNameCode, string>;
 
 type DisplayNameFields = Pick<
@@ -68,33 +64,6 @@ export function useModelDisplayName(): (model: DisplayNameFields) => string {
     (model: DisplayNameFields) => resolveModelDisplayName(model, labels),
     [labels]
   );
-}
-
-// ---------------------------------------------------------------------------
-// Decision model
-// ---------------------------------------------------------------------------
-
-export function useDecisionModel() {
-  const labels = useModelDisplayNameLabels();
-  const { data, error, mutate } = useSWR<
-    {
-      model: DefaultModel | null;
-      providers: RawLLMProviderView[];
-      supported_providers: string[];
-    },
-    Error
-  >(SWR_KEYS.decisionModel, errorHandlingFetcher);
-  const providers = useMemo(
-    () => (data ? enrichViews(data.providers, labels) : undefined),
-    [data, labels]
-  );
-  return {
-    model: data?.model ?? null,
-    providers,
-    supportedProviders: data?.supported_providers ?? [],
-    error,
-    refetch: mutate,
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -140,10 +109,6 @@ type PageableProvider = {
   model_configurations: RawModelConfiguration[];
   next_model_configuration_offset?: number | null;
 };
-
-// ---------------------------------------------------------------------------
-// Model paging helpers
-// ---------------------------------------------------------------------------
 
 /** True while the listing holds only part of the provider's models. */
 function hasUnloadedModels(provider: PageableProvider): boolean {
@@ -305,10 +270,6 @@ function useModelPaging<P extends PageableProvider>(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Enrichment, private helpers
-// ---------------------------------------------------------------------------
-
 // Only the decision endpoint sends display_name_code, so only it passes labels.
 function enrichModelConfiguration(
   mc: RawModelConfiguration,
@@ -340,8 +301,6 @@ function enrichViews(
     ),
   }));
 }
-
-// ---------------------------------------------------------------------------
 
 /**
  * The user-scoped provider request behind the public list hooks. Private:
@@ -396,7 +355,9 @@ function useLanguageModelsRequest(agentId?: number) {
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
-    defaultCraft: data?.default_craft ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
+    defaultMemoryDreaming: data?.default_memory_dreaming ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
@@ -469,8 +430,8 @@ export function useLanguageModelsForCurrentAgent() {
  * or need to display admin-only metadata. **Do not use in user-facing UI**
  * — use `useLanguageModels` instead.
  *
- * Pass `revalidateIfStale` on pages whose providers other pages can delete
- * (Voice removes linked Zoom providers), so a cached list refetches on mount.
+ * Pass `revalidateIfStale` on pages whose providers other pages can delete,
+ * so a cached list refetches on mount.
  *
  * @returns
  * - `llmProviders`: Provider views carrying only each provider's first page
@@ -480,8 +441,6 @@ export function useLanguageModelsForCurrentAgent() {
  *    admin model pickers.
  * - `defaultText` — The global default text model.
  * - `defaultVision` — The global default vision model.
- * - `defaultCraft`: the admin-configured default Craft model, or `null` if
- *    unset. Craft then falls back to `defaultText`.
  * - `isLoading` — `true` until the first successful response or error.
  * - `error` — The SWR error object, if any.
  * - `refetch` — SWR `mutate` function to trigger a revalidation.
@@ -493,7 +452,7 @@ export function useAdminLanguageModels({
     data: raw,
     error,
     mutate,
-  } = useSWR<LLMProviderResponse<RawLLMProviderView>>(
+  } = useSWR<LLMProviderResponse<RawLLMProviderView>, Error>(
     SWR_KEYS.adminLlmProvidersPaged,
     errorHandlingFetcher,
     {
@@ -515,12 +474,30 @@ export function useAdminLanguageModels({
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
-    defaultCraft: data?.default_craft ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
+    defaultMemoryDreaming: data?.default_memory_dreaming ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
     refetch: mutate,
   };
+}
+
+/** Every provider with every model, image models included, for a setting
+ *  that picks an image model (`capabilities={["image"]}`). */
+export function useAdminLanguageModelsWithImageModels() {
+  const { data, error, mutate } = useSWR<
+    LLMProviderResponse<RawLLMProviderView>,
+    Error
+  >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
+    revalidateOnFocus: false,
+  });
+  const llmProviders = useMemo(
+    () => (data ? enrichViews(data.providers) : undefined),
+    [data]
+  );
+  return { llmProviders, error, refetch: mutate };
 }
 
 /** One provider with every model, for the edit modals whose PUT replaces
@@ -651,9 +628,6 @@ export function useLlmDefaults(): LlmDefaults {
       if (!llmProviders || !raw) return null;
       const provider = llmProviders.find((p) => p.id === raw.provider_id);
       if (!provider) return null;
-      // No name check: well-known providers are routinely saved with a null
-      // name, and dropping those defaults left the admin pickers showing
-      // nothing for a model that was in fact configured.
       return {
         providerId: provider.id,
         modelName: raw.model_name,

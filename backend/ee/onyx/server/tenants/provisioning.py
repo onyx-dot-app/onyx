@@ -1,16 +1,23 @@
 import asyncio
 import uuid
 
-import aiohttp  # Async HTTP client
+import aiohttp
 import httpx
 import requests
-from fastapi import HTTPException, Request
-from sqlalchemy import select
+from fastapi import Request
 from sqlalchemy.orm import Session
 
 from ee.onyx.configs.app_configs import HUBSPOT_TRACKING_URL
+from ee.onyx.db.tenant_provisioning import (
+    delete_available_tenant__no_commit,
+    get_available_tenant_by_id,
+    get_first_search_settings_by_status,
+    get_latest_search_settings_by_status,
+    lock_oldest_available_tenant,
+)
 from ee.onyx.db.user_tenant_mapping import (
     add_users_to_tenant,
+    delete_user_tenant_mappings__no_commit,
     resolve_tenant_id,
     user_owns_a_tenant,
 )
@@ -27,6 +34,7 @@ from ee.onyx.server.tenants.schema_management import (
     drop_schema,
     run_alembic_migrations,
 )
+from onyx.auth.free_mail_email_validator import is_free_mail_email
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     AUTO_PROVISION_DEFAULT_LLM_PROVIDERS,
@@ -44,24 +52,24 @@ from onyx.db.engine.sql_engine import (
     get_session_with_shared_schema,
     get_session_with_tenant,
 )
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMProviderPurpose, ModelRole
 from onyx.db.image_generation import create_default_image_gen_config_from_api_key
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
     fetch_existing_llm_provider_by_type_nameless,
-    update_default_model,
+    set_role_model,
     upsert_cloud_embedding_provider,
     upsert_llm_provider,
 )
-from onyx.db.models import (
-    AvailableTenant,
-    IndexModelStatus,
-    SearchSettings,
-    UserTenantMapping,
-)
+from onyx.db.models import IndexModelStatus
+from onyx.db.search_settings import get_secondary_search_settings
 from onyx.db.tenant_shard import clear_tenant_placement, record_tenant_placement
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.playground_models import (
+    is_offered_on_playground,
+    playground_default_model,
+)
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
 from onyx.llm.well_known_providers.constants import (
     ANTHROPIC_PROVIDER_NAME,
@@ -79,6 +87,7 @@ from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRe
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
+    ModelConfigurationView,
 )
 from onyx.setup import setup_onyx
 from onyx.utils.logger import setup_logger
@@ -116,7 +125,6 @@ async def get_or_provision_tenant(
     On the playground `start_new_team` says the person chose to start a new team
     although a team from their domain has a running trial.
     """
-    # Early return for non-multi-tenant mode
     if not MULTI_TENANT:
         return POSTGRES_DEFAULT_SCHEMA
 
@@ -132,7 +140,6 @@ async def get_or_provision_tenant(
         await check_playground_sign_up(email, start_new_team)
 
     try:
-        # Try to get a pre-provisioned tenant
         tenant_id = await get_available_tenant()
 
         if tenant_id:
@@ -159,32 +166,27 @@ async def get_or_provision_tenant(
                         "Failed to rollback orphaned tenant %s", _tenant_id
                     )
                 raise
-            # If we have a pre-provisioned tenant, assign it to the user
             await assign_tenant_to_user(tenant_id, email, referral_source)
             logger.info(
                 "Assigned pre-provisioned tenant %s to user %s", tenant_id, email
             )
         else:
-            # If no pre-provisioned tenant is available, create a new one on-demand
             tenant_id = await create_tenant(email, referral_source)
 
-        # Notify control plane if we have created / assigned a new tenant
         if not DEV_MODE:
             await notify_control_plane(tenant_id, email, referral_source)
 
         return tenant_id
 
     except Exception as e:
-        # If we've encountered an error, log and raise an exception
         error_msg = "Failed to provision tenant"
         logger.error(error_msg, exc_info=e)
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to provision tenant. Please try again later.",
+        raise OnyxError(
+            OnyxErrorCode.INTERNAL_ERROR,
+            "Failed to provision tenant. Please try again later.",
         )
 
 
-# The web shows a page for each code: contact sales, or join-or-new.
 PLAYGROUND_REFUSAL_CODES = {
     SignUpDomainState.EMAIL_USED: "PLAYGROUND_EMAIL_USED",
     SignUpDomainState.LIMIT_REACHED: "PLAYGROUND_LIMIT_REACHED",
@@ -192,6 +194,9 @@ PLAYGROUND_REFUSAL_CODES = {
 }
 # The control plane did not answer, so the rules could not run.
 PLAYGROUND_CHECK_FAILED_CODE = "PLAYGROUND_CHECK_FAILED"
+# Not a work address: the web asks for one. Decided here, without the
+# control plane, since it depends on the address alone.
+PLAYGROUND_FREE_MAIL_CODE = "PLAYGROUND_FREE_MAIL"
 
 
 async def fetch_sign_up_domain_state(email: str) -> SignUpDomainState:
@@ -212,12 +217,34 @@ async def fetch_sign_up_domain_state(email: str) -> SignUpDomainState:
     return SignUpDomainState(response.json()["state"])
 
 
+def check_playground_address(email: str) -> None:
+    """Refuses an address the playground never gives a tenant: a free-mail
+    domain is not one company, so the domain rules do not apply and the
+    control plane is not asked. Decided by the address alone, so the magic
+    link runs it before it sends anything.
+    """
+    if is_free_mail_email(email):
+        logger.info(
+            "Playground sign-up refused: free-mail domain %s",
+            email.rsplit("@", 1)[-1].lower(),
+        )
+        raise OnyxError(OnyxErrorCode.REGISTRATION_DISABLED, PLAYGROUND_FREE_MAIL_CODE)
+
+
+def is_team_choice_refusal(error: OnyxError) -> bool:
+    """The one refusal the person can answer: a team from the domain has a
+    running trial, and they may start a new one instead of joining it."""
+    return error.detail == PLAYGROUND_REFUSAL_CODES[SignUpDomainState.ACTIVE_TENANT]
+
+
 async def check_playground_sign_up(email: str, start_new_team: bool) -> None:
-    """Refuses a playground sign-up the control plane rules out.
+    """Refuses a playground sign-up that is not from a work address, or that
+    the control plane rules out.
 
     `active_tenant` passes when the person chose to start a new team. A
     control plane that cannot answer refuses too: no tenant without the rules.
     """
+    check_playground_address(email)
     try:
         state = await fetch_sign_up_domain_state(email)
     except Exception:
@@ -247,28 +274,26 @@ async def create_tenant(
     logger.info("Creating new tenant %s for user %s", tenant_id, email)
 
     try:
-        # Provision tenant on data plane
         await provision_tenant(tenant_id, email)
 
     except Exception as e:
         logger.exception("Tenant provisioning failed: %s", str(e))
-        # Attempt to rollback the tenant provisioning
         try:
             await rollback_tenant_provisioning(tenant_id)
         except Exception:
             logger.exception("Failed to rollback tenant provisioning for %s", tenant_id)
-        raise HTTPException(status_code=500, detail="Failed to provision tenant.")
+        raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to provision tenant.")
 
     return tenant_id
 
 
 async def provision_tenant(tenant_id: str, email: str) -> None:
     if not MULTI_TENANT:
-        raise HTTPException(status_code=403, detail="Multi-tenancy is not enabled")
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Multi-tenancy is not enabled")
 
     if user_owns_a_tenant(email):
-        raise HTTPException(
-            status_code=409, detail="User already belongs to an organization"
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT, "User already belongs to an organization"
         )
 
     shard_name = get_shard_for_new_tenant()
@@ -280,22 +305,19 @@ async def provision_tenant(tenant_id: str, email: str) -> None:
         # Before schema creation: every step below routes via the catalog.
         record_tenant_placement(tenant_id, shard_name)
 
-        # Create the schema for the tenant
         if not create_schema_if_not_exists(tenant_id):
             logger.debug("Created schema for tenant %s", tenant_id)
         else:
             logger.debug("Schema already exists for tenant %s", tenant_id)
 
-        # Set up the tenant with all necessary configurations
         await setup_tenant(tenant_id)
 
-        # Assign the tenant to the user
         await assign_tenant_to_user(tenant_id, email)
 
     except Exception as e:
         logger.exception("Failed to create tenant %s", tenant_id)
-        raise HTTPException(
-            status_code=500, detail=f"Failed to create tenant: {str(e)}"
+        raise OnyxError(
+            OnyxErrorCode.INTERNAL_ERROR, f"Failed to create tenant: {str(e)}"
         )
 
 
@@ -333,7 +355,6 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
     """
     logger.info("Rolling back tenant provisioning for tenant_id: %s", tenant_id)
 
-    # Track if any part of the rollback fails
     rollback_errors = []
 
     # 1. Try to drop the tenant's schema
@@ -347,14 +368,11 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
         logger.error(error_msg)
         rollback_errors.append(error_msg)
 
-    # 2. Try to remove tenant mapping
     try:
         with get_session_with_shared_schema() as db_session:
             db_session.begin()
             try:
-                db_session.query(UserTenantMapping).filter(
-                    UserTenantMapping.tenant_id == tenant_id
-                ).delete()
+                delete_user_tenant_mappings__no_commit(db_session, tenant_id)
                 db_session.commit()
                 logger.info(
                     "Successfully removed user mappings for tenant %s", tenant_id
@@ -367,19 +385,14 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
         logger.error(error_msg)
         rollback_errors.append(error_msg)
 
-    # 3. If this tenant was in the available tenants table, remove it
     try:
         with get_session_with_shared_schema() as db_session:
             db_session.begin()
             try:
-                available_tenant = (
-                    db_session.query(AvailableTenant)
-                    .filter(AvailableTenant.tenant_id == tenant_id)
-                    .first()
-                )
+                available_tenant = get_available_tenant_by_id(db_session, tenant_id)
 
                 if available_tenant:
-                    db_session.delete(available_tenant)
+                    delete_available_tenant__no_commit(db_session, available_tenant)
                     db_session.commit()
                     logger.info(
                         "Removed tenant %s from available tenants table", tenant_id
@@ -412,39 +425,97 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
             tenant_id,
         )
 
-    # Log summary of rollback operation
     if rollback_errors:
         logger.error("Tenant rollback completed with %s errors", len(rollback_errors))
     else:
         logger.info("Tenant rollback completed successfully for tenant %s", tenant_id)
 
 
+def _is_voice_model(model_configuration: ModelConfigurationView) -> bool:
+    return model_configuration.supports_stt or model_configuration.supports_tts
+
+
 def _build_model_configuration_upsert_requests(
     provider_name: str,
     recommendations: LLMRecommendations,
 ) -> list[ModelConfigurationUpsertRequest]:
+    """The chat models a seeded provider gets. Its list also ends with the
+    provider's voice models, which a chat provider refuses; those go on a
+    voice row of their own (`_build_voice_model_upsert_requests`)."""
     model_configurations = model_configurations_for_provider(
         provider_name, recommendations
     )
     return [
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
-            is_visible=model_configuration.is_visible,
+            # The playground shows only the models its price rule offers.
+            is_visible=(
+                is_offered_on_playground(
+                    provider_name, model_configuration.name, recommendations
+                )
+                if IS_PLAYGROUND
+                else model_configuration.is_visible
+            ),
             max_input_tokens=model_configuration.max_input_tokens,
             supports_image_input=model_configuration.supports_image_input,
         )
         for model_configuration in model_configurations
+        if not _is_voice_model(model_configuration)
     ]
+
+
+def _build_voice_model_upsert_requests(
+    provider_name: str,
+    recommendations: LLMRecommendations,
+) -> list[ModelConfigurationUpsertRequest]:
+    """The voice models a seeded provider's voice row gets, all selected: the
+    catalog recommends none, and the row's first save makes its first speech
+    to text and text to speech models the tenant's speech defaults."""
+    return [
+        ModelConfigurationUpsertRequest(
+            name=model_configuration.name,
+            is_visible=True,
+            supports_stt=model_configuration.supports_stt,
+            supports_tts=model_configuration.supports_tts,
+        )
+        for model_configuration in model_configurations_for_provider(
+            provider_name, recommendations
+        )
+        if _is_voice_model(model_configuration)
+    ]
+
+
+def _default_model_name(
+    provider_name: str, recommendations: LLMRecommendations, fallback: str
+) -> str | None:
+    """The model a new tenant's provider defaults to: the recommended default,
+    or on the playground the default its price rule picks. None on the
+    playground when the rule offers no default for this provider: the
+    uncapped recommendation would be refused by the playground's model check."""
+    if IS_PLAYGROUND:
+        playground_default = playground_default_model(provider_name, recommendations)
+        if playground_default is None:
+            logger.warning(
+                "No playground default model for %s within the price limit",
+                provider_name,
+            )
+        return playground_default
+    default_model = recommendations.get_default_model(provider_name)
+    if default_model is None:
+        logger.error("No default model found for %s in recommendations", provider_name)
+        return fallback
+    return default_model.name
 
 
 def configure_default_api_keys(db_session: Session) -> None:
     """Configure default LLM providers using recommended-models.json for model selection."""
-    # Load recommendations from JSON config
     recommendations = get_recommendations()
 
     has_set_default_provider = False
 
-    def _upsert(request: LLMProviderUpsertRequest, default_model: str) -> None:
+    def _upsert(request: LLMProviderUpsertRequest, default_model: str | None) -> None:
+        """Create or update the provider. The first provider with a default
+        model sets the tenant's chat default."""
         nonlocal has_set_default_provider
         try:
             if request.name:
@@ -460,26 +531,20 @@ def configure_default_api_keys(db_session: Session) -> None:
             if existing:
                 request.id = existing.id
             provider = upsert_llm_provider(request, db_session)
-            if not has_set_default_provider:
-                update_default_model(
-                    provider_id=provider.id,
-                    model=default_model,
+            if not has_set_default_provider and default_model is not None:
+                set_role_model(
                     db_session=db_session,
-                    flow_type=LLMModelFlowType.CHAT,
+                    role=ModelRole.CHAT,
+                    provider_id=provider.id,
+                    model_name=default_model,
                 )
                 has_set_default_provider = True
         except Exception as e:
             logger.error("Failed to configure %s provider: %s", request.provider, e)
 
-    # Configure OpenAI provider
     if OPENAI_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
-        default_model = recommendations.get_default_model(OPENAI_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations", OPENAI_PROVIDER_NAME
-            )
-        default_model_name = (
-            default_model.name if default_model else DEFAULT_OPENAI_MODEL
+        default_model_name = _default_model_name(
+            OPENAI_PROVIDER_NAME, recommendations, DEFAULT_OPENAI_MODEL
         )
 
         openai_provider = LLMProviderUpsertRequest(
@@ -494,7 +559,24 @@ def configure_default_api_keys(db_session: Session) -> None:
         )
         _upsert(openai_provider, default_model_name)
 
-        # Create default image generation config using the OpenAI API key
+        # The voice models go on a voice row of their own. Its first save
+        # makes them the tenant's speech defaults.
+        voice_models = _build_voice_model_upsert_requests(
+            OPENAI_PROVIDER_NAME, recommendations
+        )
+        if voice_models:
+            _upsert(
+                LLMProviderUpsertRequest(
+                    name="OpenAI (Voice)",
+                    provider=OPENAI_PROVIDER_NAME,
+                    api_key=OPENAI_DEFAULT_API_KEY,
+                    model_configurations=voice_models,
+                    api_key_changed=True,
+                    purpose=LLMProviderPurpose.VOICE,
+                ),
+                None,
+            )
+
         try:
             create_default_image_gen_config_from_api_key(
                 db_session, OPENAI_DEFAULT_API_KEY
@@ -507,15 +589,10 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(OPENAI_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Anthropic provider
     if ANTHROPIC_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
-        default_model = recommendations.get_default_model(ANTHROPIC_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations",
-                ANTHROPIC_PROVIDER_NAME,
-            )
-        default_model_name = default_model.name if default_model else "claude-sonnet-5"
+        default_model_name = _default_model_name(
+            ANTHROPIC_PROVIDER_NAME, recommendations, "claude-sonnet-5"
+        )
 
         anthropic_provider = LLMProviderUpsertRequest(
             name="Anthropic",
@@ -534,17 +611,11 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(ANTHROPIC_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Vertex AI provider
     if VERTEXAI_DEFAULT_CREDENTIALS:
-        default_model = recommendations.get_default_model(VERTEXAI_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations",
-                VERTEXAI_PROVIDER_NAME,
-            )
-        default_model_name = default_model.name if default_model else "gemini-2.5-pro"
+        default_model_name = _default_model_name(
+            VERTEXAI_PROVIDER_NAME, recommendations, "gemini-2.5-pro"
+        )
 
-        # Vertex AI uses custom_config for credentials and location
         custom_config = {
             VERTEX_CREDENTIALS_FILE_KWARG: VERTEXAI_DEFAULT_CREDENTIALS,
             VERTEX_LOCATION_KWARG: VERTEXAI_DEFAULT_LOCATION,
@@ -563,18 +634,14 @@ def configure_default_api_keys(db_session: Session) -> None:
         _upsert(vertexai_provider, default_model_name)
     else:
         logger.info(
-            "VERTEXAI_DEFAULT_CREDENTIALS not set, skipping Vertex AI provider configuration"
+            "Skipping Vertex AI provider configuration "
+            "(VERTEXAI_DEFAULT_CREDENTIALS unset)"
         )
 
-    # Configure OpenRouter provider
     if OPENROUTER_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
-        default_model = recommendations.get_default_model(OPENROUTER_PROVIDER_NAME)
-        if default_model is None:
-            logger.error(
-                "No default model found for %s in recommendations",
-                OPENROUTER_PROVIDER_NAME,
-            )
-        default_model_name = default_model.name if default_model else "z-ai/glm-4.7"
+        default_model_name = _default_model_name(
+            OPENROUTER_PROVIDER_NAME, recommendations, "z-ai/glm-4.7"
+        )
 
         # For OpenRouter, we use the visible models from recommendations as model_configurations
         # since OpenRouter models are dynamic (fetched from their API)
@@ -582,7 +649,13 @@ def configure_default_api_keys(db_session: Session) -> None:
         model_configurations = [
             ModelConfigurationUpsertRequest(
                 name=model.name,
-                is_visible=True,
+                is_visible=(
+                    is_offered_on_playground(
+                        OPENROUTER_PROVIDER_NAME, model.name, recommendations
+                    )
+                    if IS_PLAYGROUND
+                    else True
+                ),
                 max_input_tokens=None,
                 display_name=model.display_name,
             )
@@ -604,7 +677,6 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(OPENROUTER_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Cohere embedding provider
     if COHERE_DEFAULT_API_KEY:
         cloud_embedding_provider = CloudEmbeddingProviderCreationRequest(
             provider_type=EmbeddingProvider.COHERE,
@@ -617,21 +689,11 @@ def configure_default_api_keys(db_session: Session) -> None:
             logger.info("Successfully upserted Cohere cloud embedding provider")
 
             logger.info("Updating search settings with Cohere embedding model details")
-            query = (
-                select(SearchSettings)
-                .where(SearchSettings.status == IndexModelStatus.FUTURE)
-                .order_by(SearchSettings.id.desc())
-            )
-            result = db_session.execute(query)
-            current_search_settings = result.scalars().first()
+            current_search_settings = get_secondary_search_settings(db_session)
 
             if current_search_settings:
-                current_search_settings.model_name = (
-                    "embed-english-v3.0"  # Cohere's latest model as of now
-                )
-                current_search_settings.model_dim = (
-                    1024  # Cohere's embed-english-v3.0 dimension
-                )
+                current_search_settings.model_name = "embed-english-v3.0"
+                current_search_settings.model_dim = 1024
                 current_search_settings.provider_type = EmbeddingProvider.COHERE
                 current_search_settings.index_name = (
                     "danswer_chunk_cohere_embed_english_v3_0"
@@ -644,13 +706,7 @@ def configure_default_api_keys(db_session: Session) -> None:
                     "No search settings specified, DB is not in a valid state"
                 )
             logger.info("Fetching updated search settings to verify changes")
-            updated_query = (
-                select(SearchSettings)
-                .where(SearchSettings.status == IndexModelStatus.PRESENT)
-                .order_by(SearchSettings.id.desc())
-            )
-            updated_result = db_session.execute(updated_query)
-            updated_result.scalars().first()
+            get_latest_search_settings_by_status(db_session, IndexModelStatus.PRESENT)
 
         except Exception:
             logger.exception("Failed to configure Cohere embedding provider")
@@ -667,10 +723,8 @@ async def submit_to_hubspot(
         logger.info("HUBSPOT_TRACKING_URL not set, skipping HubSpot submission")
         return
 
-    # HubSpot tracking cookie
     hubspot_cookie = request.cookies.get("hubspotutk")
 
-    # IP address
     ip_address = request.client.host if request.client else None
 
     data = {
@@ -775,17 +829,11 @@ async def get_available_tenant() -> str | None:
             db_session.begin()
 
             # Get the oldest available tenant with FOR UPDATE lock to prevent race conditions
-            available_tenant = (
-                db_session.query(AvailableTenant)
-                .order_by(AvailableTenant.date_created)
-                .with_for_update(skip_locked=True)  # Skip locked rows to avoid blocking
-                .first()
-            )
+            available_tenant = lock_oldest_available_tenant(db_session)
 
             if available_tenant:
                 tenant_id = available_tenant.tenant_id
-                # Remove the tenant from the available tenants table
-                db_session.delete(available_tenant)
+                delete_available_tenant__no_commit(db_session, available_tenant)
                 db_session.commit()
                 logger.info("Using pre-provisioned tenant %s", tenant_id)
                 return tenant_id
@@ -811,16 +859,11 @@ async def setup_tenant(tenant_id: str) -> None:
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, lambda: build_tenant_schema(tenant_id))
 
-        # Configure the tenant with default settings
         with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-            # Configure default API keys
             configure_default_api_keys(db_session)
 
-            # Set up Onyx with appropriate settings
-            current_search_settings = (
-                db_session.query(SearchSettings)
-                .filter_by(status=IndexModelStatus.FUTURE)
-                .first()
+            current_search_settings = get_first_search_settings_by_status(
+                db_session, IndexModelStatus.FUTURE
             )
             cohere_enabled = (
                 current_search_settings is not None

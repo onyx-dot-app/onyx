@@ -45,12 +45,16 @@ from onyx.agents.tools import (
     ToolProgress,
     ToolUpdate,
 )
-from onyx.chat.incognito import current_turn_persists_content
 from onyx.configs.chat_configs import (
     MAX_CHUNKS_FED_TO_CHAT,
     NUM_RETURNED_HITS,
 )
-from onyx.configs.constants import DocumentSource, FederatedConnectorSource, MessageType
+from onyx.configs.constants import (
+    DocumentSource,
+    FederatedConnectorSource,
+    FileOrigin,
+    MessageType,
+)
 from onyx.context.search.federated.slack_search import slack_retrieval
 from onyx.context.search.models import (
     BaseFilters,
@@ -79,32 +83,35 @@ from onyx.db.connector import (
     fetch_unique_document_sources,
 )
 from onyx.db.document_set import require_document_set_access
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
 from onyx.db.federated import (
     get_federated_connector_document_set_mappings_by_document_set_names,
     list_federated_connector_oauth_tokens,
 )
-from onyx.db.models import SearchSettings, User
+from onyx.db.file_record import get_filerecords_by_file_ids
+from onyx.db.models import FileRecord, SearchSettings, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.slack_bot import fetch_slack_bots
 from onyx.document_index.interfaces import DocumentIndex
-from onyx.error_handling.exceptions import OnyxError
-from onyx.feature_flags.factory import get_default_feature_flag_provider
-from onyx.feature_flags.interface import NoOpFeatureFlagProvider
+from onyx.document_index.opensearch.client import is_clause_limit_error
 from onyx.federated_connectors.federated_retrieval import (
     FederatedRetrievalInfo,
     get_federated_retrieval_functions,
 )
-from onyx.llm.decisions.client import DecisionClient
-from onyx.llm.factory import get_decision_client, get_llm_token_counter
+from onyx.file_store.file_store import FILE_SIZE_MISSING_SENTINEL
+from onyx.llm.cancellation import check_cancelled
+from onyx.llm.factory import get_llm_token_counter
 from onyx.llm.interfaces import LLM
 from onyx.llm.models import ToolDefinition, ToolResult, ToolResultMessage
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
 from onyx.onyxbot.slack.models import SlackContext
-from onyx.prompts.tool_prompts import CODE_MODE_SEARCH_USAGE
-from onyx.secondary_llm_flows.decision_rerank_expansion import (
-    MAX_DECISION_QUESTIONS,
-    rank_sections_listwise,
+from onyx.prompts.sandbox_tools import SEARCH_FILE_GUIDANCE
+from onyx.prompts.tool_prompts import (
+    CODE_MODE_SEARCH_USAGE,
+    INTERNAL_SEARCH_DESCRIPTION,
 )
 from onyx.secondary_llm_flows.document_filter import (
     select_chunks_for_relevance,
@@ -116,6 +123,14 @@ from onyx.secondary_llm_flows.query_expansion import (
 )
 from onyx.secondary_llm_flows.source_filter import decide_search_scope
 from onyx.secondary_llm_flows.time_filter import decide_time_filter
+from onyx.server.metrics.internal_search import (
+    QueryAdmission,
+    SearchLane,
+    UserMessageSize,
+    observe_internal_search,
+    observe_query_analyze,
+    record_query_admission,
+)
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.tools.constants import INTERNAL_SEARCH_TOOL_NAME
 from onyx.tools.interface import (
@@ -129,10 +144,16 @@ from onyx.tools.models import (
     ChatMinimalTextMessage,
     CodeModeExposure,
     CodeModeResultSpec,
+    ToolCallException,
     ToolContext,
 )
+from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.sandbox.models import (
+    SEARCH_FILE_MAX_BYTES,
+    SearchResultFile,
+)
 from onyx.tools.tool_implementations.search.constants import (
-    DECISION_TIMEOUT_S,
+    ANALYZED_QUERY_MAX_CHARS,
     FULL_DOC_NUM_CHUNKS_AROUND,
     KEYWORD_QUERY_HYBRID_ALPHA,
     LLM_KEYWORD_QUERY_WEIGHT,
@@ -142,10 +163,10 @@ from onyx.tools.tool_implementations.search.constants import (
     MAX_QUERIES_PER_CALL,
     MAX_SELECTED_SECTIONS,
     ORIGINAL_QUERY_WEIGHT,
-    RERANK_POOL_SIZE,
-    RERANK_SPECULATIVE_EXPANSIONS,
-    RERANK_TOKEN_BUDGET_MULTIPLIER,
+    QUERY_MAX_DISTINCT_TERMS,
+    QUERY_MAX_TERMS,
     SELECTION_TOKEN_BUDGET_MULTIPLIER,
+    UNANALYZED_QUERY_MAX_CHARS,
 )
 from onyx.tools.tool_implementations.search.models import (
     QueryExpansionAndScope,
@@ -166,8 +187,6 @@ from onyx.tools.tool_implementations.utils import (
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import (
     run_functions_tuples_in_parallel,
-    run_in_background,
-    wait_on_background,
 )
 from onyx.utils.timing import log_function_time
 from shared_configs.configs import (
@@ -179,8 +198,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# PostHog flag for decision-model rerank and expansion (cloud rollout control).
-SEARCH_DECISION_RERANK_EXPANSION_FLAG = "onyx-search-decision-rerank-expansion"
 
 _CODE_MODE_RESULT = SEARCH_RESULTS_CODE_MODE_RESULT.model_copy(
     update={"usage": CODE_MODE_SEARCH_USAGE}
@@ -268,108 +285,71 @@ def deduplicate_queries(
     return list(query_map.values())
 
 
-def _estimate_section_tokens(
-    section: InferenceSection,
-    token_counter: Callable[[str], int],
-    max_chunks_per_section: int | None = None,
-) -> int:
-    """Estimate token count for a section using the LLM tokenizer.
-
-    Args:
-        section: InferenceSection to estimate tokens for
-        token_counter: Function that counts tokens in text
-        max_chunks_per_section: Maximum chunks to consider per section (None for all)
-
-    Returns:
-        Token count for the section
-    """
-    # Estimate for metadata (title, source_type, etc.)
-    METADATA_TOKEN_ESTIMATE = 75
-
-    # If max_chunks_per_section is specified, only count tokens for selected chunks
-    if max_chunks_per_section is not None:
-        selected_chunks = select_chunks_for_relevance(section, max_chunks_per_section)
-        # Combine content from selected chunks
-        combined_content = "\n".join(chunk.content for chunk in selected_chunks)
-        content_tokens = token_counter(combined_content)
-    else:
-        content_tokens = token_counter(section.combined_content)
-
-    return content_tokens + METADATA_TOKEN_ESTIMATE
-
-
 @log_function_time()
 def _trim_sections_by_tokens(
     sections: list[InferenceSection],
     max_tokens: int,
     token_counter: Callable[[str], int],
-    max_chunks_per_section: int | None = None,
 ) -> list[InferenceSection]:
-    """Trim sections to fit within a token budget using the LLM tokenizer.
-
-    Args:
-        sections: List of InferenceSection objects to trim
-        max_tokens: Maximum token budget
-        token_counter: Function that counts tokens in text
-        max_chunks_per_section: Maximum chunks to consider per section (None for all)
-
-    Returns:
-        Trimmed list of sections that fit within the token budget
-    """
+    """Keep the ranked prefix within the approximate selection budget."""
     if not sections or max_tokens <= 0:
         return sections
 
-    trimmed_sections = []
-    total_tokens = 0
-
-    for section in sections:
-        section_tokens = _estimate_section_tokens(
-            section, token_counter, max_chunks_per_section
-        )
-        if total_tokens + section_tokens <= max_tokens:
-            trimmed_sections.append(section)
-            total_tokens += section_tokens
-        else:
-            break
-
+    # Each section has a fixed metadata allowance. Use a conservative text
+    # estimate to avoid joining and encoding passages when the whole pool fits.
+    metadata_tokens = 75
+    passages = [
+        [chunk.content for chunk in select_chunks_for_relevance(section)]
+        for section in sections
+    ]
+    upper_estimate = sum(
+        metadata_tokens
+        + max(0, len(chunks) - 1)
+        + sum(len(text) * (1 if text.isascii() else 4) for text in chunks)
+        for chunks in passages
+    )
+    retained = sections
+    if upper_estimate > max_tokens:
+        remaining = max_tokens
+        for index, chunks in enumerate(passages):
+            remaining -= metadata_tokens + token_counter("\n".join(chunks))
+            if remaining < 0:
+                retained = sections[:index]
+                break
     logger.debug(
-        "Trimmed sections from %s to %s (%s tokens, budget: %s)",
+        "Retained %s of %s search sections for a %s-token budget",
+        len(retained),
         len(sections),
-        len(trimmed_sections),
-        total_tokens,
         max_tokens,
     )
-
-    return trimmed_sections
+    return retained
 
 
 class SearchTool(Tool):
+    rank = ToolRank.INTERNAL_SEARCH
     merge_list_argument = "queries"
     merge_list_limit = MAX_QUERIES_PER_CALL
 
     NAME = INTERNAL_SEARCH_TOOL_NAME
     DISPLAY_NAME = "Internal Search"
-    DESCRIPTION = "Search connected applications for information."
+    SUMMARY = "Search connected applications for information."
+    DESCRIPTION = INTERNAL_SEARCH_DESCRIPTION
 
     def __init__(
         self,
         tool_id: int,
         # Used for ACLs and federated search, anonymous users only see public docs
         user: User,
-        # Pre-extracted persona search configuration
         persona_search_info: PersonaSearchInfo,
         llm: LLM,
         document_index: DocumentIndex,
-        # Respecting user selections
         user_selected_filters: BaseFilters | None,
         # Document index metadata filters for overflowing user files.  NOT the raw IDs
         # of the current project/persona — only set when user files couldn't
         # fit in the LLM context and need to be searched via vector DB.
         project_id_filter: int | None,
         persona_id_filter: int | None = None,
-        # Slack context for federated Slack search (tokens fetched internally)
         slack_context: SlackContext | None = None,
-        # Whether to enable Slack federated search
         enable_slack_search: bool = True,
         # Whether to infer source and time filters from the
         # query. When False, only user/persona-selected filters are applied.
@@ -377,7 +357,7 @@ class SearchTool(Tool):
         selection_llm_factory: Callable[[], LLM] | None = None,
         primary_llm_cost_checked: bool = True,
         include_link: bool = False,
-        # Make no LLM or decision-model calls and search the query as written.
+        # Make no LLM calls and search the query as written.
         # Sections keep their retrieval order.
         retrieval_only: bool = False,
         # Neighboring chunks a retrieval-only result gets on each side.
@@ -402,78 +382,6 @@ class SearchTool(Tool):
         self.retrieval_context_chunks = retrieval_context_chunks
 
         self._id = tool_id
-
-    def _resolve_decision_client(self) -> DecisionClient | None:
-        """The decision model client when a default decision model is
-        configured (the Search Decision Model on Chat Preferences), the turn
-        persists content, and, where PostHog is available, the rollout flag is
-        on; otherwise None."""
-        flag_provider = get_default_feature_flag_provider()
-        enabled = isinstance(
-            flag_provider, NoOpFeatureFlagProvider
-        ) or flag_provider.feature_enabled_for_user_tenant(
-            SEARCH_DECISION_RERANK_EXPANSION_FLAG,
-            self.user,
-            get_current_tenant_id(),
-        )
-        # The decision client carries no incognito request policy, so turns
-        # that must not persist content keep LLM selection.
-        if not enabled or not current_turn_persists_content():
-            return None
-        try:
-            return get_decision_client(timeout=DECISION_TIMEOUT_S)
-        except Exception:
-            logger.warning(
-                "Decision model unavailable, using LLM selection", exc_info=True
-            )
-            return None
-
-    @staticmethod
-    def _select_with_decision_model(
-        candidates: list[InferenceSection],
-        user_query: str,
-        decision_client: DecisionClient,
-        max_tokens: int,
-        token_counter: Callable[[str], int],
-        expand: Callable[[InferenceSection], InferenceSection | None],
-    ) -> tuple[list[InferenceSection], dict[int, InferenceSection]] | None:
-        """Rank the candidates in one decision call and keep the top sections.
-
-        The fused top sections are expanded in the background while the call
-        runs; only selected sections are waited on. `expand` returns None when
-        it could not expand a section, so the normal pass expands it later.
-        Returns the selected sections and the expansions already done, keyed by
-        section id, or None when the ranking call fails."""
-        pool = _trim_sections_by_tokens(
-            sections=candidates,
-            max_tokens=max_tokens,
-            token_counter=token_counter,
-            max_chunks_per_section=MAX_CHUNKS_FOR_RELEVANCE,
-        )[:MAX_DECISION_QUESTIONS]
-        speculative = [
-            (section, run_in_background(expand, section))
-            for section in pool[:RERANK_SPECULATIVE_EXPANSIONS]
-        ]
-        try:
-            scores = rank_sections_listwise(pool, user_query, decision_client)
-        except Exception:
-            # Unselected background expansions finish on their own; nothing waits.
-            logger.warning(
-                "Decision-model rerank failed, using LLM selection", exc_info=True
-            )
-            return None
-        # A stable sort keeps fusion order among equal probabilities.
-        ranked = sorted(zip(pool, scores, strict=True), key=lambda item: -item[1])
-        selected = [section for section, _ in ranked[:MAX_SELECTED_SECTIONS]]
-        selected_ids = {id(section) for section in selected}
-        expanded: dict[int, InferenceSection] = {}
-        for section, task in speculative:
-            if id(section) not in selected_ids:
-                continue
-            result = wait_on_background(task)
-            if result is not None:
-                expanded[id(section)] = result
-        return selected, expanded
 
     @property
     def _is_project_only_search(self) -> bool:
@@ -572,7 +480,6 @@ class SearchTool(Tool):
             except Exception as e:
                 logger.warning("Could not fetch Slack bot tokens: %s", e)
 
-        # Case 2: Web user with federated OAuth (if bot context didn't yield a token)
         if not access_token and self.user:
             try:
                 federated_oauth_tokens = list_federated_connector_oauth_tokens(
@@ -672,7 +579,8 @@ class SearchTool(Tool):
         embedding_model: EmbeddingModel,
         federated_retrieval_infos: list[FederatedRetrievalInfo],
         effective_filters: BaseFilters | None,
-    ) -> list[InferenceChunk]:
+        lane: SearchLane,
+    ) -> list[InferenceChunk] | None:
         """Run search pipeline for a single query using pre-fetched data.
 
         All DB data (ACL filters, embedding model, federated retrieval info)
@@ -687,29 +595,69 @@ class SearchTool(Tool):
             federated_retrieval_infos: Pre-fetched federated retrieval functions
             effective_filters: Filters for THIS search, with the per-call source
                 scope already applied (computed once in run()).
+            lane: Whether the query is the user's message, for metrics.
 
         Returns:
-            List of InferenceChunk results
+            List of InferenceChunk results, or None when the query is too large
+            for the index, so the other queries of the call can still answer.
         """
-        return search_pipeline(
-            chunk_search_request=ChunkSearchRequest(
-                query=query,
-                hybrid_alpha=hybrid_alpha,
-                # Project-only searches ignore user-selected filters.
-                user_selected_filters=(
-                    effective_filters if not self._is_project_only_search else None
+        # Chat skips a query whose keyword text would exceed the index clause
+        # limit. Raw search keeps its single query and its error.
+        if not self.retrieval_only:
+            if query.isascii() and len(query) <= UNANALYZED_QUERY_MAX_CHARS:
+                admission = QueryAdmission.SHORT
+            elif len(query) > ANALYZED_QUERY_MAX_CHARS:
+                admission = QueryAdmission.TOO_LONG
+            else:
+                analyze_start = time.monotonic()
+                try:
+                    counts = self.document_index.count_keyword_terms(query)
+                    admission = (
+                        QueryAdmission.ANALYZED
+                        if counts.total <= QUERY_MAX_TERMS
+                        and counts.distinct <= QUERY_MAX_DISTINCT_TERMS
+                        else QueryAdmission.TOO_MANY_TERMS
+                    )
+                except Exception:
+                    # Search anyway: the clause-limit handling below still
+                    # drops an oversized query, and an index outage surfaces
+                    # as the search error.
+                    logger.warning(
+                        "Internal search - query analysis failed", exc_info=True
+                    )
+                    admission = QueryAdmission.ANALYZER_FAILED
+                observe_query_analyze(time.monotonic() - analyze_start)
+            record_query_admission(lane, admission)
+            if admission in (QueryAdmission.TOO_LONG, QueryAdmission.TOO_MANY_TERMS):
+                return None
+        try:
+            return search_pipeline(
+                chunk_search_request=ChunkSearchRequest(
+                    query=query,
+                    hybrid_alpha=hybrid_alpha,
+                    # Project-only searches ignore user-selected filters.
+                    user_selected_filters=(
+                        effective_filters if not self._is_project_only_search else None
+                    ),
+                    limit=num_hits,
                 ),
-                limit=num_hits,
-            ),
-            project_id_filter=self.project_id_filter,
-            persona_id_filter=self.persona_id_filter,
-            document_index=self.document_index,
-            user=self.user,
-            persona_search_info=self.persona_search_info,
-            acl_filters=acl_filters,
-            embedding_model=embedding_model,
-            prefetched_federated_retrieval_infos=federated_retrieval_infos,
-        )
+                project_id_filter=self.project_id_filter,
+                persona_id_filter=self.persona_id_filter,
+                document_index=self.document_index,
+                user=self.user,
+                persona_search_info=self.persona_search_info,
+                acl_filters=acl_filters,
+                embedding_model=embedding_model,
+                prefetched_federated_retrieval_infos=federated_retrieval_infos,
+            )
+        except Exception as e:
+            if not is_clause_limit_error(e):
+                raise
+            logger.warning(
+                "Internal search - a %d-character query exceeded the index clause limit",
+                len(query),
+            )
+            return None
 
     @classmethod
     def is_available(cls, db_session: Session) -> bool:
@@ -720,8 +668,10 @@ class SearchTool(Tool):
         - Regular connectors (team knowledge)
         - Federated connectors (e.g., Slack)
         - User files (User Knowledge mode)
+        - Indexed published files (chat artifacts)
         """
         from onyx.configs.app_configs import DISABLE_VECTOR_DB
+        from onyx.db.chat import check_indexed_chat_artifacts_exist
         from onyx.db.connector import check_user_files_exist
 
         if DISABLE_VECTOR_DB:
@@ -731,6 +681,7 @@ class SearchTool(Tool):
             check_connectors_exist(db_session)
             or check_federated_connectors_exist(db_session)
             or check_user_files_exist(db_session)
+            or check_indexed_chat_artifacts_exist(db_session)
         )
 
     @property
@@ -748,6 +699,10 @@ class SearchTool(Tool):
     @property
     def description(self) -> str:
         return self.DESCRIPTION
+
+    @property
+    def summary(self) -> str:
+        return self.SUMMARY
 
     @property
     def display_name(self) -> str:
@@ -848,7 +803,7 @@ class SearchTool(Tool):
         )
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
-        message_history = tool_message_history(list(invocation.messages))
+        message_history = tool_message_history(invocation.messages)
         original_query = next(
             (
                 message.message
@@ -870,16 +825,30 @@ class SearchTool(Tool):
             )
             llm_queries = llm_queries[:MAX_QUERIES_PER_CALL]
 
-        return self.search(
-            llm_queries,
-            original_query=original_query,
-            message_history=message_history,
-            context=context,
-            citation_start=context.next_citation_num
-            + CITATIONS_PER_TOOL_CALL * invocation.call_index,
-            update=invocation.update,
-            tool_call_id=invocation.call_id,
-        )
+        search_start = time.monotonic()
+        try:
+            return self.search(
+                llm_queries,
+                original_query=original_query,
+                message_history=message_history,
+                context=context,
+                citation_start=context.next_citation_num
+                + CITATIONS_PER_TOOL_CALL * invocation.call_index,
+                update=invocation.update,
+                tool_call_id=invocation.call_id,
+            )
+        finally:
+            observe_internal_search(
+                (
+                    UserMessageSize.SHORT
+                    if original_query.isascii()
+                    and len(original_query) <= UNANALYZED_QUERY_MAX_CHARS
+                    else UserMessageSize.MEDIUM
+                    if len(original_query) <= ANALYZED_QUERY_MAX_CHARS
+                    else UserMessageSize.LONG
+                ),
+                time.monotonic() - search_start,
+            )
 
     def _build_search_result(
         self,
@@ -891,17 +860,62 @@ class SearchTool(Tool):
         planning_result: SearchPlanningResult,
         citation_start: int,
         scope_note: str,
+        context: ToolContext,
     ) -> ToolResult:
+        shown = sections_for_model[:MAX_CHUNKS_FED_TO_CHAT]
+        showing: dict[str, list[InferenceChunk]] = {}
+        for section in shown:
+            chunk = section.center_chunk
+            if chunk.file_id is not None:
+                showing.setdefault(chunk.file_id, []).append(chunk)
+        offer = context.sandbox_search_files
+        file_ids = set(showing) if offer is not None else set()
+        openable: dict[str, FileRecord] = {}
+        if file_ids:
+            with get_session_with_tenant(
+                tenant_id=get_current_tenant_id()
+            ) as db_session:
+                openable = {
+                    record.file_id: record
+                    for record in get_filerecords_by_file_ids(
+                        list(file_ids), db_session
+                    )
+                    if record.file_origin
+                    in (FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD)
+                    and record.file_size != FILE_SIZE_MISSING_SENTINEL
+                    and (
+                        offer is None
+                        or (record.file_size or 0) <= SEARCH_FILE_MAX_BYTES
+                    )
+                }
+        file_names: dict[str, str] = {}
+        if offer is not None:
+            # A search stopped before it returns offers nothing.
+            check_cancelled()
+            file_names = offer(
+                {
+                    file_id: SearchResultFile(
+                        title=chunks[0].semantic_identifier,
+                        size=openable[file_id].file_size,
+                        updated_at=openable[file_id].updated_at,
+                        document_ids=tuple(
+                            dict.fromkeys(chunk.document_id for chunk in chunks)
+                        ),
+                    )
+                    for file_id, chunks in showing.items()
+                    if file_id in openable
+                }
+            )
         docs_str, citation_mapping = convert_inference_sections_to_llm_string(
-            top_sections=sections_for_model,
+            top_sections=shown,
             citation_start=citation_start,
-            limit=MAX_CHUNKS_FED_TO_CHAT,
             include_document_id=False,
             include_link=self.include_link,
             note=scope_note or None,
+            file_names=file_names,
+            file_guidance=SEARCH_FILE_GUIDANCE,
         )
         return ToolResult(
-            # Displayed documents can exceed the subset sent to the model.
             details=SearchDocsResponse(
                 queries=search_output.queries,
                 sources=search_output.sources,
@@ -974,21 +988,17 @@ class SearchTool(Tool):
         )
         overall_start_time = time.time()
 
-        # Initialize timing variables (in case of early exceptions)
         document_selection_elapsed = 0.0
         document_expansion_elapsed = 0.0
 
         connected_sources: list[DocumentSource] = []
 
-        # Pre-fetch all DB data in a single short-lived session so that
-        # parallel search workers need zero DB connections.
+        # Load search configuration and access filters before starting the workers.
         with get_session_with_current_tenant() as db_session:
-            # ACL filters
             acl_filters: UserAccessFilters = build_access_filters_for_user(
                 self.user, db_session
             )
 
-            # Validate document-set access for user-supplied filters.
             require_document_set_access(
                 db_session,
                 self.user_selected_filters.document_set
@@ -997,8 +1007,6 @@ class SearchTool(Tool):
                 self.user,
             )
 
-            # SearchSettings → materialise EmbeddingModel while session is
-            # open (forces lazy-load of cloud_provider properties)
             search_settings = get_current_search_settings(db_session)
             if not search_settings:
                 raise RuntimeError(
@@ -1032,7 +1040,6 @@ class SearchTool(Tool):
                 or []
             )
 
-            # Custom agents retain source selection inside projects.
             if not self._is_project_only_search:
                 connected_sources = fetch_unique_document_sources(db_session)
 
@@ -1147,7 +1154,6 @@ class SearchTool(Tool):
             time_filter_computed=expansion.time_filter_computed,
         )
 
-        # Scoping to all connected sources is equivalent to an unscoped search.
         scopes_all_sources = bool(connected_sources) and set(
             connected_sources
         ).issubset(resolved_scope or [])
@@ -1157,9 +1163,13 @@ class SearchTool(Tool):
             else []
         )
         time_filter = expansion.time_filter
-        search_output.sources = emitted_sources
-        search_output.time_filter_start = time_filter.start if time_filter else None
-        search_output.time_filter_end = time_filter.end if time_filter else None
+        search_output = search_output.model_copy(
+            update={
+                "sources": emitted_sources,
+                "time_filter_start": time_filter.start if time_filter else None,
+                "time_filter_end": time_filter.end if time_filter else None,
+            }
+        )
         if update is not None:
             update(ToolProgress(details=search_output))
 
@@ -1182,7 +1192,6 @@ class SearchTool(Tool):
                 for info in federated_retrieval_infos
                 if info.source.to_non_federated_source() in resolved_scope
             ]
-            # Disable the Slack federated search when Slack is out of scope.
             if DocumentSource.SLACK not in resolved_scope:
                 slack_access_token = None
 
@@ -1196,15 +1205,16 @@ class SearchTool(Tool):
                 time_filter.end.isoformat() if time_filter.end else "any",
             )
 
-        # Prepare queries with their weights and hybrid_alpha settings
-        # Group 1: Keyword queries (use hybrid_alpha=0.2)
+        # Federated sources, Slack included, cannot apply tag filters.
+        if effective_filters is not None and effective_filters.tags:
+            slack_access_token = None
+            federated_retrieval_infos = []
+
         keyword_queries_with_weights = [
             (kw_query, LLM_KEYWORD_QUERY_WEIGHT) for kw_query in keyword_queries
         ]
         deduplicated_keyword_queries = deduplicate_queries(keyword_queries_with_weights)
 
-        # Group 2: Semantic/LLM/Original queries (use hybrid_alpha=None)
-        # Include all LLM-provided queries with their weight
         semantic_queries_with_weights = (
             [
                 (semantic_query, LLM_SEMANTIC_QUERY_WEIGHT),
@@ -1246,17 +1256,13 @@ class SearchTool(Tool):
             [q for q, _ in deduplicated_keyword_queries],
         )
 
-        search_output.queries = all_queries
+        search_output = search_output.model_copy(update={"queries": all_queries})
         if update is not None:
             update(ToolProgress(details=search_output))
 
-        # Run all searches in parallel with appropriate hybrid_alpha values
-        # Keyword queries use hybrid_alpha=0.2 (favor keyword search)
-        # Other queries use default hybrid_alpha (balanced semantic/keyword)
         search_functions: list[tuple[Callable, tuple]] = []
         search_weights: list[float] = []
 
-        # Add deduplicated semantic queries (use hybrid_alpha=None)
         for query, weight in deduplicated_semantic_queries:
             search_functions.append(
                 (
@@ -1269,12 +1275,14 @@ class SearchTool(Tool):
                         embedding_model,
                         federated_retrieval_infos,
                         effective_filters,
+                        SearchLane.USER_MESSAGE
+                        if original_query and query.lower() == original_query.lower()
+                        else SearchLane.GENERATED,
                     ),
                 )
             )
             search_weights.append(weight)
 
-        # Add deduplicated keyword queries (use hybrid_alpha=0.2)
         for query, weight in deduplicated_keyword_queries:
             search_functions.append(
                 (
@@ -1287,6 +1295,7 @@ class SearchTool(Tool):
                         embedding_model,
                         federated_retrieval_infos,
                         effective_filters,
+                        SearchLane.GENERATED,
                     ),
                 )
             )
@@ -1307,6 +1316,8 @@ class SearchTool(Tool):
                     db_session=usage_session,
                     tenant_id=get_current_tenant_id(),
                     llm_provider_api_key=self.llm.config.api_key,
+                    provider=self.llm.config.model_provider,
+                    custom_config=self.llm.config.custom_config,
                 )
             primary_llm_cost_checked = True
 
@@ -1333,26 +1344,43 @@ class SearchTool(Tool):
                     ),
                 )
             )
-            # Use same weight as original query for Slack results
             search_weights.append(ORIGINAL_QUERY_WEIGHT)
 
-        # Run all searches in parallel (index queries + Slack)
-        all_search_results = run_functions_tuples_in_parallel(search_functions)
-        if not all_search_results:
-            all_search_results = []
+        search_results: list[list[InferenceChunk] | None] = (
+            run_functions_tuples_in_parallel(search_functions)
+        )
+        successful_results = [
+            (results, weight)
+            for results, weight in zip(search_results, search_weights, strict=True)
+            if results is not None
+        ]
+        # Index lanes come first. The Slack lane returns [] when it fails, so
+        # only the index lanes show whether every query was rejected.
+        index_results = search_results[
+            : len(deduplicated_semantic_queries) + len(deduplicated_keyword_queries)
+        ]
+        if (
+            index_results
+            and all(results is None for results in index_results)
+            and not any(results for results, _ in successful_results)
+        ):
+            raise ToolCallException(
+                message="Every internal search query exceeded the index clause limit",
+                llm_facing_message=(
+                    "Every search query was too long for the search index. "
+                    "Search again with shorter, focused queries."
+                ),
+            )
 
-        # Merge results using weighted Reciprocal Rank Fusion
-        # This intelligently combines rankings from different queries
         top_chunks = weighted_reciprocal_rank_fusion(
-            ranked_results=all_search_results,
-            weights=search_weights,
+            ranked_results=[results for results, _ in successful_results],
+            weights=[weight for _, weight in successful_results],
             id_extractor=lambda chunk: f"{chunk.document_id}_{chunk.chunk_id}",
         )
 
         # We can disregard all of the chunks that exceed the num_hits parameter since it's not valid to have
         # documents/contents from things that aren't returned to the user on the frontend
-        all_sections = merge_individual_chunks(top_chunks)
-        top_sections = all_sections[:NUM_RETURNED_HITS]
+        top_sections = merge_individual_chunks(top_chunks)[:NUM_RETURNED_HITS]
 
         if not top_sections:
             logger.info("Search tool - no results found, returning empty response")
@@ -1364,6 +1392,7 @@ class SearchTool(Tool):
                 planning_result=planning_result,
                 citation_start=citation_start,
                 scope_note=scope_note,
+                context=context,
             )
 
         if self.retrieval_only:
@@ -1381,6 +1410,7 @@ class SearchTool(Tool):
                 planning_result=planning_result,
                 citation_start=citation_start,
                 scope_note=scope_note,
+                context=context,
             )
 
         selection_llm = self.llm
@@ -1392,33 +1422,15 @@ class SearchTool(Tool):
                     "Search selection model unavailable, using the primary model",
                     exc_info=True,
                 )
-        decision_client = self._resolve_decision_client()
-        # With a decision model, search can rank and expand without the primary
-        # model, so an exhausted primary budget only rules out LLM fallbacks.
-        llm_allowed = True
         if selection_llm is self.llm:
-            if decision_client is None:
-                check_primary_llm_cost()
-            else:
-                try:
-                    check_primary_llm_cost()
-                except OnyxError:
-                    llm_allowed = False
+            check_primary_llm_cost()
         enforce_selection_input_budget = selection_llm is not self.llm
-        # The decision model ranks a wider pool than the sections shown today.
-        candidates = (
-            all_sections[:RERANK_POOL_SIZE] if decision_client else top_sections
-        )
 
         # Enrich chunks with `Document.file_id` (Postgres-only metadata not
         # stored in the document index).
         with get_session_with_current_tenant() as enrichment_session:
-            populate_file_ids_on_sections(
-                all_sections[: max(len(top_sections), len(candidates))],
-                enrichment_session,
-            )
+            populate_file_ids_on_sections(top_sections, enrichment_session)
 
-        # Convert InferenceSections to SearchDocs for emission
         search_docs = convert_inference_sections_to_search_docs(
             top_sections, is_internet=False
         )
@@ -1429,33 +1441,18 @@ class SearchTool(Tool):
 
         token_counter = get_llm_token_counter(self.llm)
 
-        # Trim sections to fit within token budget before LLM selection
-        # This is to account for very short chunks flooding the search context
-        # Only consider MAX_CHUNKS_FOR_RELEVANCE chunks per section to avoid flooding from
-        # documents with many matching sections
         max_tokens_for_selection = (
             MAX_CHUNKS_FED_TO_CHAT
             * DOC_EMBEDDING_CONTEXT_SIZE
             * SELECTION_TOKEN_BUDGET_MULTIPLIER
         )
 
-        # This is approximate since it doesn't build the exact string of the call below
-        # Some things are estimated and may be under (like the metadata tokens)
-        sections_for_selection = _trim_sections_by_tokens(
-            sections=top_sections,
-            max_tokens=max_tokens_for_selection,
-            token_counter=token_counter,
-            max_chunks_per_section=MAX_CHUNKS_FOR_RELEVANCE,
-        )
-
-        # Create wrapper function to handle errors gracefully
         def expand_section_safe(
             section: InferenceSection,
             user_query: str,
             llm: LLM,
             document_index: DocumentIndex,
             expand_override: bool,
-            expansion_decision_client: DecisionClient | None,
         ) -> InferenceSection:
             """Wrapper that handles exceptions and returns original section on error."""
             try:
@@ -1467,8 +1464,6 @@ class SearchTool(Tool):
                     user=self.user,
                     expand_override=expand_override,
                     enforce_llm_input_budget=enforce_selection_input_budget,
-                    decision_client=expansion_decision_client,
-                    llm_fallback=llm_allowed,
                 )
                 # Return expanded section if not None, otherwise original
                 return expanded_section if expanded_section is not None else section
@@ -1479,94 +1474,41 @@ class SearchTool(Tool):
                 )
                 return section
 
-        # Bound once: the fallback below clears `decision_client` while these
-        # background expansions may still be starting.
-        rerank_client = decision_client
-
-        def expand_speculatively(section: InferenceSection) -> InferenceSection | None:
-            """Expand with the decision model only. Most of these sections are
-            not selected, so a failed decision call must not cost an LLM call;
-            None leaves the section to the normal expansion pass."""
-            if rerank_client is None:
-                return None
-            try:
-                expanded_section = expand_section_with_context(
-                    section=section,
-                    user_query=secondary_flows_user_query,
-                    llm=selection_llm,
-                    document_index=self.document_index,
-                    user=self.user,
-                    enforce_llm_input_budget=enforce_selection_input_budget,
-                    decision_client=rerank_client,
-                    llm_fallback=False,
-                )
-                return expanded_section if expanded_section is not None else section
-            except Exception:
-                return None
-
-        # Start timing for LLM document selection
         document_selection_start_time = time.time()
 
-        decided = (
-            self._select_with_decision_model(
-                candidates=candidates,
-                user_query=secondary_flows_user_query,
-                decision_client=decision_client,
-                max_tokens=max_tokens_for_selection * RERANK_TOKEN_BUDGET_MULTIPLIER,
-                token_counter=token_counter,
-                expand=expand_speculatively,
-            )
-            if decision_client
-            else None
+        sections_for_selection = _trim_sections_by_tokens(
+            sections=top_sections,
+            max_tokens=max_tokens_for_selection,
+            token_counter=token_counter,
         )
-        pre_expanded: dict[int, InferenceSection] = {}
-        if decided is not None:
-            selected_sections, pre_expanded = decided
-            best_doc_ids = None
-            # Picks from beyond the top hits still need a search doc.
-            top_section_ids = {id(section) for section in top_sections}
-            search_docs += convert_inference_sections_to_search_docs(
-                [s for s in selected_sections if id(s) not in top_section_ids],
-                is_internet=False,
-            )
-        else:
-            # The decision model failed or is off; it should not slow expansion.
-            decision_client = None
-            if not llm_allowed:
-                # Raises the primary model's budget error.
-                check_primary_llm_cost()
-            # Use LLM to select the most relevant sections for expansion
-            selected_sections, best_doc_ids = select_sections_for_expansion(
-                sections=sections_for_selection,
-                user_query=secondary_flows_user_query,
-                llm=selection_llm,
-                max_sections=MAX_SELECTED_SECTIONS,
-                max_chunks_per_section=MAX_CHUNKS_FOR_RELEVANCE,
-                enforce_llm_input_budget=enforce_selection_input_budget,
-            )
+        selected_sections, best_doc_ids = select_sections_for_expansion(
+            sections=sections_for_selection,
+            user_query=secondary_flows_user_query,
+            llm=selection_llm,
+            max_sections=MAX_SELECTED_SECTIONS,
+            max_chunks_per_section=MAX_CHUNKS_FOR_RELEVANCE,
+            enforce_llm_input_budget=enforce_selection_input_budget,
+        )
 
-        # End timing for LLM document selection
         document_selection_elapsed = time.time() - document_selection_start_time
         logger.debug(
-            "Search tool - picking documents took %s seconds (selected %s sections, decision model: %s)",
+            "Search tool - picking documents took %s seconds (selected %s sections)",
             format(document_selection_elapsed, ".3f"),
             len(selected_sections),
-            decided is not None,
         )
 
-        # Create a set of best document IDs for quick lookup
         best_doc_ids_set = set(best_doc_ids) if best_doc_ids else set()
 
         # To show the users, we only pass in the docs that are determined to be good by the LLM
         final_ui_docs = convert_inference_sections_to_search_docs(
             selected_sections, is_internet=False
         )
-        search_output.search_docs = search_docs
-        search_output.displayed_docs = final_ui_docs
+        search_output = search_output.model_copy(
+            update={"search_docs": search_docs, "displayed_docs": final_ui_docs}
+        )
         if update is not None:
             update(ToolProgress(details=search_output))
 
-        # Build parallel function calls for all sections
         expansion_functions: list[tuple[Callable, tuple]] = [
             (
                 expand_section_safe,
@@ -1576,27 +1518,15 @@ class SearchTool(Tool):
                     selection_llm,
                     self.document_index,
                     section.center_chunk.document_id in best_doc_ids_set,
-                    decision_client,
                 ),
             )
             for section in selected_sections
-            if id(section) not in pre_expanded
         ]
 
-        # Start timing for document expansion
         document_expansion_start_time = time.time()
 
-        # Run all expansions in parallel
-        expanded_by_id = dict(pre_expanded)
-        for (_, args), expanded in zip(
-            expansion_functions,
-            run_functions_tuples_in_parallel(expansion_functions),
-            strict=True,
-        ):
-            expanded_by_id[id(args[0])] = expanded
-        expanded_sections = [expanded_by_id[id(s)] for s in selected_sections]
+        expanded_sections = run_functions_tuples_in_parallel(expansion_functions)
 
-        # End timing for document expansion
         document_expansion_elapsed = time.time() - document_expansion_start_time
         logger.debug(
             "Search tool - Expansion of selected documents took %s seconds (expanded %s sections)",
@@ -1619,9 +1549,9 @@ class SearchTool(Tool):
             planning_result=planning_result,
             citation_start=citation_start,
             scope_note=scope_note,
+            context=context,
         )
 
-        # End overall timing
         overall_elapsed = time.time() - overall_start_time
         logger.debug(
             "Search tool - Total execution time: %s seconds (document selection: %ss, document expansion: %ss)",

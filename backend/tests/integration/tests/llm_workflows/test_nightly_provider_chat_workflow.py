@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from onyx.configs import app_configs
 from onyx.configs.constants import DocumentSource
 from onyx.tools.constants import SEARCH_TOOL_ID
+from onyx.tools.models import CapabilityEntry, ToolOptions
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.cc_pair import CCPairManager
@@ -68,8 +69,6 @@ def _looks_like_vertex_credentials_payload(
     if normalized_type not in {"service_account", "external_account"}:
         return False
 
-    # Service account JSON usually includes private_key/client_email, while external
-    # account JSON includes credential_source. Either shape should be accepted.
     has_service_account_markers = any(
         key in normalized_keys for key in {"private_key", "client_email"}
     )
@@ -259,7 +258,6 @@ def default_api_base_for_provider(provider: str) -> str | None:
     if provider == "openrouter":
         return "https://openrouter.ai/api/v1"
     if provider == "ollama_chat":
-        # host.docker.internal works when tests are running inside the integration test container.
         return "http://host.docker.internal:11434"
     return None
 
@@ -329,7 +327,7 @@ def _run_chat_assertions(
                 "then summarize the result in one short sentence."
             ),
             user_performing_action=admin_user,
-            preferred_tool_id=search_tool_id,
+            tool_options=ToolOptions(preferred=CapabilityEntry(tool_id=search_tool_id)),
         )
 
         if response.error is None:

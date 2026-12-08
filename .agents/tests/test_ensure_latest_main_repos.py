@@ -177,7 +177,6 @@ def test_up_to_date_is_silent(checkout: Path) -> None:
 
 
 def test_up_to_date_with_an_old_main_is_silent(stale_checkout: Path) -> None:
-    # Main has been quiet for 4 days, but the branch contains all of it.
     _git(stale_checkout, "checkout", "-q", "-b", "feat")
     _commit(stale_checkout, "feat.txt")
     assert _run(stale_checkout, "SessionStart").stdout == ""
@@ -363,8 +362,6 @@ def test_malformed_payload_falls_back_to_the_cwd_and_exits_zero(
     stale_checkout: Path, stale_remote: Path, stdin: str
 ) -> None:
     _push_new_commit(stale_remote)
-    # Run from inside the checkout: with no usable `cwd` in the payload the hook
-    # checks the directory it was started in, and treats the event as session start.
     out = _run_raw(stale_checkout, stdin).stdout
     assert "it is stale" in out
 

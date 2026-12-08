@@ -95,27 +95,22 @@ def fake_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("fake_clock")
 def test_download_attachment_retries_server_errors() -> None:
-    # Precondition.
     sdk = _sdk_client(_response(503), _response(200, b"file bytes"))
     gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
 
-    # Under test.
     content = gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
 
-    # Postcondition.
     assert content == b"file bytes"
     assert sdk.session.get.call_count == 2
     sdk.session.get.assert_called_with(_WIKI_BASE + "/download/attachments/1/spec.pdf")
 
 
 def test_download_attachment_uses_the_refreshed_client() -> None:
-    # Precondition.
     stale_sdk = _sdk_client(_response(200, b"stale"))
     fresh_sdk = _sdk_client(_response(200, b"fresh"))
     client = _transport(stale_sdk)
     gateway = gateway_with_client(client, wiki_base=_WIKI_BASE)
 
-    # Under test.
     with (
         mock.patch.object(
             client, "_renew_credentials", return_value=({"new": "creds"}, True)
@@ -128,29 +123,24 @@ def test_download_attachment_uses_the_refreshed_client() -> None:
             attachment=_ATTACHMENT, parent_content_id="1"
         )
 
-    # Postcondition.
     assert content == b"fresh"
     rebuild.assert_called_once()
     stale_sdk.session.get.assert_not_called()
 
 
 def test_download_attachment_raises_on_client_error() -> None:
-    # Precondition.
     sdk = _sdk_client(_response(404))
     gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
 
-    # Under test / postcondition.
     with pytest.raises(requests.HTTPError):
         gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
     assert sdk.session.get.call_count == 1
 
 
 def test_download_attachment_does_not_retry_a_403() -> None:
-    # Precondition.
     sdk = _sdk_client(_response(403), _response(200, b"file bytes"))
     gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
 
-    # Under test / postcondition.
     with pytest.raises(requests.HTTPError) as raised:
         gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
     assert raised.value.response is not None
@@ -160,14 +150,12 @@ def test_download_attachment_does_not_retry_a_403() -> None:
 
 @pytest.mark.usefixtures("fake_clock")
 def test_exhausted_retries_raise_with_the_last_status() -> None:
-    # Precondition.
     client = _transport(_sdk_client())
 
     def always_rate_limited(_confluence: Any) -> bytes:
         response = _response(429)
         raise requests.HTTPError(response=response)
 
-    # Under test / postcondition.
     with pytest.raises(ConfluenceRetriesExhaustedError) as raised:
         client._call_with_retries(always_rate_limited)
     assert raised.value.last_status_code == 429
@@ -186,7 +174,6 @@ def test_download_attachment_cloud_needs_parent_id() -> None:
 def test_connector_probes_the_site_once(scoped_token: bool) -> None:
     """One probe and one tenant_info lookup per connector, even though
     validation builds a second, low-timeout client."""
-    # Precondition.
     connector = ConfluenceConnector(
         wiki_base=_WIKI_BASE, is_cloud=True, space="KEY", scoped_token=scoped_token
     )
@@ -207,11 +194,9 @@ def test_connector_probes_the_site_once(scoped_token: bool) -> None:
             _OnyxConfluence, "get_space", create=True, return_value={"key": "KEY"}
         ),
     ):
-        # Under test.
         connector.set_credentials_provider(_provider())
         connector.validate_connector_settings()
 
-        # Postcondition.
         probe.assert_called_once()
         assert resolve_scoped_url.call_count == (1 if scoped_token else 0)
         gateway = connector.source_operations
@@ -263,14 +248,12 @@ def test_probe_site_leaves_the_client_in_use_alone() -> None:
 
 
 def test_get_space_translates_the_sdk_error() -> None:
-    # Precondition.
     client = mock.Mock(spec=_OnyxConfluence)
     client.get_space = mock.Mock(side_effect=ApiError("no such space"))
     gateway = gateway_with_client(client)
     connector = ConfluenceConnector(wiki_base=_WIKI_BASE, is_cloud=False, space="X")
     connector._source_operations = gateway
 
-    # Under test / postcondition.
     with pytest.raises(ConfluenceSpaceNotFoundError):
         gateway.get_space(space_key="X")
     client.retrieve_confluence_spaces.return_value = iter([{"key": "Y"}])

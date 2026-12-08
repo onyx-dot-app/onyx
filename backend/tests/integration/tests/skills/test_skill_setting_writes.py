@@ -9,14 +9,12 @@ from uuid import UUID
 import httpx
 import pytest
 
-from onyx.db.enums import ExternalAppType, PluginInstallationPolicy
+from onyx.db.enums import PluginInstallationPolicy
 from onyx.server.features.skill.models import (
-    SkillEditableDetailResponse,
     SkillResponse,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
-from tests.integration.common_utils.managers.external_app import ExternalAppManager
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
@@ -28,7 +26,7 @@ from tests.integration.tests.skills.conftest import (
     visible_skill_ids,
 )
 
-_DEFAULT_ACCESS = f"{API_SERVER_URL}/skills/organization-library/default-access"
+_DEFAULT_ACCESS = f"{API_SERVER_URL}/plugins/organization-library/default-access"
 
 
 def _set_default(admin: DATestUser, policy: str) -> httpx.Response:
@@ -109,10 +107,8 @@ def test_organization_library_default_not_available(
     assert skill.id in visible_skill_ids(group_member)
     assert skill.id not in visible_skill_ids(other)
     member_view = SkillManager.get_for_user(skill.id, group_member)
-    # Installed by default: on, and the member can turn it off.
     assert member_view.enabled and member_view.can_toggle
 
-    # A company setting reaches everyone.
     share_skill(
         admin_user, skill.id, {"installation_policy": "DEFAULT"}
     ).raise_for_status()
@@ -132,7 +128,6 @@ def test_not_available_company_setting(admin_user: DATestUser) -> None:
     shown = SkillResponse.model_validate(response.json())
     assert shown.installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
     assert skill.id not in visible_skill_ids(other)
-    # The author still sees it and can turn it on.
     assert skill.id in visible_skill_ids(author)
     assert SkillManager.get_for_user(skill.id, author).can_toggle
 
@@ -221,55 +216,6 @@ def test_explicit_available_overrides_a_not_available_default(
     assert skill.id not in _listed(other)
 
 
-def test_app_skills_stay_visible_under_a_not_available_default(
-    admin_user: DATestUser,
-) -> None:
-    """Both app link paths give the skill an explicit Available setting."""
-    member = UserManager.create(name=unique_name("app_member"))
-    _set_default(admin_user, "NOT_AVAILABLE").raise_for_status()
-    app_id = ExternalAppManager.create(
-        user_performing_action=admin_user,
-        name=unique_name("default app"),
-        upstream_url_patterns=["https://api.example.com/*"],
-        auth_template={"Authorization": "Bearer {access_token}"},
-        organization_credentials={},
-        app_type=ExternalAppType.CUSTOM,
-    ).id
-    try:
-        linked = SkillManager.create_custom(admin_user)
-        client.patch(
-            f"{API_SERVER_URL}/build/admin/apps/{app_id}",
-            json={"associated_skill_ids": [str(linked.id)]},
-            headers=admin_user.headers,
-        ).raise_for_status()
-
-        created = client.post(
-            f"{API_SERVER_URL}/skills/custom/editor",
-            data={
-                "name": unique_name("app-created"),
-                "description": "An app skill.",
-                "instructions_markdown": "Use the app.",
-                "external_app_id": str(app_id),
-            },
-            headers={
-                key: value
-                for key, value in admin_user.headers.items()
-                if key.lower() != "content-type"
-            },
-        )
-        created.raise_for_status()
-        created_id = SkillEditableDetailResponse.model_validate(created.json()).id
-
-        listed = _listed(member)
-        for skill_id in (linked.id, created_id):
-            assert skill_id in listed
-            assert listed[skill_id].installation_policy == (
-                PluginInstallationPolicy.AVAILABLE
-            )
-    finally:
-        ExternalAppManager.delete(admin_user, app_id)
-
-
 def test_group_required_skill_permissions_through_the_api(
     admin_user: DATestUser,
 ) -> None:
@@ -292,7 +238,7 @@ def test_group_required_skill_permissions_through_the_api(
     member_view = SkillManager.get_for_user(skill.id, member)
     assert member_view.enabled and not member_view.can_toggle
     turned_off = client.put(
-        f"{API_SERVER_URL}/skills/{skill.id}/enabled",
+        f"{API_SERVER_URL}/plugins/{skill.id}/enabled",
         json={"enabled": False},
         headers=member.headers,
     )
@@ -301,12 +247,12 @@ def test_group_required_skill_permissions_through_the_api(
 
     assert not SkillManager.get_for_user(skill.id, manager).can_delete
     refused = client.delete(
-        f"{API_SERVER_URL}/skills/custom/{skill.id}", headers=manager.headers
+        f"{API_SERVER_URL}/plugins/{skill.id}", headers=manager.headers
     )
     assert refused.status_code == 403
     assert SkillManager.get_for_user(skill.id, admin_user).can_delete
     client.delete(
-        f"{API_SERVER_URL}/skills/custom/{skill.id}", headers=admin_user.headers
+        f"{API_SERVER_URL}/plugins/{skill.id}", headers=admin_user.headers
     ).raise_for_status()
 
 
@@ -316,7 +262,7 @@ def test_transfer_is_refused_while_sharing_is_off(admin_user: DATestUser) -> Non
     target = UserManager.create(name=unique_name("transfer_off_target"))
     skill = SkillManager.create_custom(owner)
     body = {"new_owner_user_id": target.id}
-    url = f"{API_SERVER_URL}/skills/custom/{skill.id}/transfer-ownership"
+    url = f"{API_SERVER_URL}/plugins/{skill.id}/transfer-ownership"
 
     _set_sharing(admin_user, False)
     refused = client.post(url, json=body, headers=owner.headers)

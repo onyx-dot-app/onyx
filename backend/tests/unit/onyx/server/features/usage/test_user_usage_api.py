@@ -23,6 +23,7 @@ from onyx.configs.constants import TokenRateLimitPeriod
 from onyx.db.cost_override import create_cost_override
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.models import (
+    LLMModelFlow,
     LLMProvider,
     ModelConfiguration,
     ModelCostOverride,
@@ -69,6 +70,7 @@ def db_session() -> Generator[Session, None, None]:
         UserUsage,
         LLMProvider,
         ModelConfiguration,
+        LLMModelFlow,
         ModelCostOverride,
         TokenRateLimit,
         User__UserGroup,
@@ -178,7 +180,6 @@ def test_returns_only_callers_rows_and_aggregates(
     caller = str(uuid4())
     other = str(uuid4())
     window = _seed_current_window(db_session, caller)
-    # Same window, distinct model -> second per-day row for the caller.
     _seed_usage(
         db_session,
         caller,
@@ -198,7 +199,7 @@ def test_returns_only_callers_rows_and_aggregates(
     )
 
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
     client = TestClient(_make_app(db_session, _StubUser(caller)))
     resp = client.get("/user/usage")
@@ -211,7 +212,6 @@ def test_returns_only_callers_rows_and_aggregates(
     assert models["claude-3"]["output_tokens"] == 60
     assert models["claude-3"]["cache_read_tokens"] == 5
     assert models["claude-3"]["cache_creation_tokens"] == 7
-    # No row leaks the other user's 999s.
     assert all(r["input_tokens"] != 999 for r in body["per_day_by_model"])
 
     assert body["window_cost_cents"] == pytest.approx(3.25)  # 1.25 + 2.0
@@ -246,7 +246,7 @@ def test_default_range_uses_usage_limit_window(
         usage_api, "get_user_usage_by_day_and_model", _capture_usage_bounds
     )
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
 
     resp = TestClient(_make_app(db_session, _StubUser(caller))).get("/user/usage")
@@ -286,7 +286,7 @@ def test_days_range_uses_legacy_rolling_bounds(
         usage_api, "get_user_usage_by_day_and_model", _capture_usage_bounds
     )
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
 
     resp = TestClient(_make_app(db_session, _StubUser(caller))).get(
@@ -342,7 +342,7 @@ def test_custom_date_range_uses_inclusive_calendar_bounds(
     )
     db_session.commit()
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
 
     body = (
@@ -376,8 +376,8 @@ def test_selected_model_price_known_model(
     monkeypatch.setattr(cost_overrides, "get_current_tenant_id", lambda: "public")
     cost_overrides.invalidate_override_cache()  # no override; price from litellm
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model",
-        lambda _db, _flow: _StubModelConfig("gpt-6-sol", "openai"),
+        "onyx.server.features.usage.api.fetch_role_model",
+        lambda _db, _role: _StubModelConfig("gpt-6-sol", "openai"),
     )
     monkeypatch.setattr(
         "onyx.server.features.usage.api.fetch_all_llm_providers_accessible_in_any_context",
@@ -388,7 +388,6 @@ def test_selected_model_price_known_model(
     price = client.get("/user/usage").json()["selected_model_price"]
     assert price["model"] == "gpt-6-sol"
     assert price["provider"] == "openai"
-    # The catalog prices gpt-6-sol at $2.00 in / $10.00 out per 1M.
     assert price["input_per_mtok"] == pytest.approx(2.0)
     assert price["output_per_mtok"] == pytest.approx(10.0)
 
@@ -400,8 +399,8 @@ def test_selected_model_price_unknown_model_nulls(
     _seed_current_window(db_session, caller)
     monkeypatch.setattr(cost_overrides, "get_current_tenant_id", lambda: "public")
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model",
-        lambda _db, _flow: _StubModelConfig("totally-unknown-model-xyz", None),
+        "onyx.server.features.usage.api.fetch_role_model",
+        lambda _db, _role: _StubModelConfig("totally-unknown-model-xyz", None),
     )
     monkeypatch.setattr(
         "onyx.server.features.usage.api.fetch_all_llm_providers_accessible_in_any_context",
@@ -421,8 +420,8 @@ def test_selected_model_price_requires_model_access(
     caller = str(uuid4())
     _seed_current_window(db_session, caller)
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model",
-        lambda _db, _flow: _StubModelConfig("gpt-6-sol", "openai", model_id=2),
+        "onyx.server.features.usage.api.fetch_role_model",
+        lambda _db, _role: _StubModelConfig("gpt-6-sol", "openai", model_id=2),
     )
     monkeypatch.setattr(
         "onyx.server.features.usage.api.fetch_all_llm_providers_accessible_in_any_context",
@@ -525,7 +524,7 @@ def test_budget_reflects_user_cost_limit(
     )
     db_session.commit()
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
 
     body = (
@@ -562,7 +561,7 @@ def test_budget_reflects_global_cost_limit(
     )
     db_session.commit()
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
 
     body = (
@@ -581,7 +580,7 @@ def test_available_model_prices_lists_priced_models(
     monkeypatch.setattr(cost_overrides, "get_current_tenant_id", lambda: "public")
     cost_overrides.invalidate_override_cache()
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
     monkeypatch.setattr(
         "onyx.server.features.usage.api.fetch_all_llm_providers_accessible_in_any_context",
@@ -604,7 +603,6 @@ def test_available_model_prices_lists_priced_models(
     assert prices["gpt-6-sol"]["input_per_mtok"] == pytest.approx(2.0)
     assert prices["gpt-6-sol"]["output_per_mtok"] == pytest.approx(10.0)
     assert "cache_per_mtok" in prices["gpt-6-sol"]
-    # An unpriced model is skipped, not surfaced with null prices.
     assert "totally-unknown-model-xyz" not in prices
     assert "gpt-6-luna" not in prices
 
@@ -624,7 +622,7 @@ def test_available_model_prices_lists_each_overridden_copy(
     db_session.commit()
     cost_overrides.invalidate_override_cache()
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
     monkeypatch.setattr(
         "onyx.server.features.usage.api.fetch_all_llm_providers_accessible_in_any_context",
@@ -664,7 +662,7 @@ def test_budget_reflects_group_cost_limit(
     db_session.add(User__UserGroup(user_id=caller, user_group_id=1))
     db_session.commit()
     monkeypatch.setattr(
-        "onyx.server.features.usage.api.fetch_default_model", lambda _db, _flow: None
+        "onyx.server.features.usage.api.fetch_role_model", lambda _db, _role: None
     )
 
     body = (

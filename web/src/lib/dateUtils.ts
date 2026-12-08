@@ -80,14 +80,12 @@ export const timestampToDateString = (timestamp: string) => {
   return formatDateForApiParam(new Date(timestamp));
 };
 
-// Options for formatting the date
 const dateOptions: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 };
 
-// Options for formatting the time
 const timeOptions: Intl.DateTimeFormatOptions = {
   hour: "numeric",
   minute: "2-digit",
@@ -245,7 +243,6 @@ export const getFormattedDateTime = (date: Date | null, locale: string) => {
   const isToday = now.toDateString() === date.toDateString();
 
   if (isToday) {
-    // If it's today, return the time in format like "3:45 PM"
     return date.toLocaleTimeString(locale, {
       hour: "numeric",
       minute: "2-digit",

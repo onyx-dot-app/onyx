@@ -12,7 +12,13 @@ from pydantic import JsonValue
 
 from onyx.agents.agent_coordination import AgentCoordinator, ToolApprovals
 from onyx.agents.events import AgentEvent, InputEndedEvent, InputRequiredEvent
-from onyx.agents.models import AgentState, RunState, RunStatus, ToolCallContext
+from onyx.agents.models import (
+    AgentState,
+    RunHooks,
+    RunState,
+    RunStatus,
+    ToolCallContext,
+)
 from onyx.agents.runtime import Agent, Run
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
 from onyx.agents.tools import (
@@ -101,7 +107,7 @@ def _agent(
         agent_id="agent",
         state=state,
         tools=tools,
-        before_tool_call=before_tool_call,
+        feature=RunHooks(before_tool_call=before_tool_call),
     )
 
 
@@ -362,7 +368,6 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     assert run.snapshot().status == RunStatus.CANCELLED
     assert ends == [rejection if rejected else None]
     if not nested:
-        # The application closes a direct call's request when the run ends.
         assert approvals.withdrawn == []
     saved = run.snapshot().steps[0].tools["call"].result
     expected = "rejected on Stop" if rejected and not nested else None
@@ -389,9 +394,7 @@ def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
         ),
     )
     try:
-        # The program's wait stops while the run continues.
         assert run.result(timeout=5).output.text == "done"
-        # Idle once the run's events are delivered.
         assert run.wait_for_idle(5)
         assert _results(run) == {"call": "program stopped waiting"}
         assert approvals.withdrawn == ["send-request"]
@@ -454,9 +457,12 @@ def test_a_program_call_waits_in_the_saved_run(restored: bool, approved: bool) -
     assert approvals.withdrawn == []
 
 
-def test_open_requests_that_no_wait_saved_end_when_the_run_suspends() -> None:
+@pytest.mark.parametrize("restored", [False, True], ids=["resident", "restored"])
+def test_an_open_request_stays_open_while_the_run_suspends(restored: bool) -> None:
     """A request that a tool opened and did not return in a NestedInputWait,
-    such as one of a program that runs in the background, is not saved."""
+    such as one of a program that runs in the background, is saved with the
+    run. Its answer goes to the tool's continue_open_input, also after a
+    fresh agent resumes the run."""
 
     class OneRequestEach(Approvals):
         def request_approval(
@@ -466,6 +472,7 @@ def test_open_requests_that_no_wait_saved_end_when_the_run_suspends() -> None:
             return _request(f"{(nested_call or tool_call).id}-request")
 
     approvals = OneRequestEach({"send": None})
+    continued: list[tuple[str, list[str]]] = []
 
     def background(invocation: ToolInvocation) -> ToolResult:
         gate = invocation.nested_calls
@@ -476,39 +483,65 @@ def test_open_requests_that_no_wait_saved_end_when_the_run_suspends() -> None:
         )
         return ToolResult(content="still running")
 
-    ends: list[tuple[str, HumanToolAnswer | None]] = []
-    run = _run(
-        [
-            ToolCall(id="program", name="program", arguments={}),
-            ToolCall(id="send-1", name="send", arguments={}),
-        ],
-        [
+    def continue_open(
+        invocation: ToolInvocation, answers: list[NestedInputAnswer]
+    ) -> list[str]:
+        request_ids = [answer.request.request.request_id for answer in answers]
+        continued.append((invocation.call_id, request_ids))
+        return request_ids
+
+    def tools() -> list[AgentTool]:
+        return [
             AgentTool(
                 definition=ToolDefinition(
                     name="program", description="", parameters={}
                 ),
                 execute=background,
+                continue_open_input=continue_open,
                 approval_required=["send"],
             ),
             _recording_tool("send", [], approval_required=True),
-        ],
-        approvals,
-        on_event=lambda event: (
-            ends.append((event.request.request_id, event.answer))
-            if isinstance(event, InputEndedEvent)
-            else None
-        ),
-    )
-    try:
-        _until_suspended(run)
-        assert approvals.withdrawn == ["background-send-request"]
-        assert ends == [("background-send-request", None)]
-        assert [request.request_id for request in run.pending_inputs] == [
-            "send-1-request"
         ]
-    finally:
-        run.cancel()
-        assert run.wait_for_idle(5)
+
+    ends: list[tuple[str, HumanToolAnswer | None]] = []
+
+    def on_event(event: AgentEvent) -> None:
+        if isinstance(event, InputEndedEvent):
+            ends.append((event.request.request_id, event.answer))
+
+    calls = [
+        ToolCall(id="program", name="program", arguments={}),
+        ToolCall(id="send-1", name="send", arguments={}),
+    ]
+    run = _run(calls, tools(), approvals, on_event=on_event)
+    saved = _until_suspended(run)
+    assert approvals.withdrawn == []
+    assert ends == []
+    assert saved.progress is not None
+    assert list(saved.progress.open_inputs) == ["background-send-request"]
+    assert sorted(request.request_id for request in run.pending_inputs) == [
+        "background-send-request",
+        "send-1-request",
+    ]
+
+    answers = [_approve("background-send-request"), _approve("send-1-request")]
+    if restored:
+        history = run.capture().agent_state
+        run = _agent(calls, tools(), state=history).resume(
+            saved,
+            answers=answers,
+            coordinator=AgentCoordinator(approvals=approvals),
+            on_event=on_event,
+        )
+    else:
+        for answer in answers:
+            run.submit(answer)
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert continued == [("program", ["background-send-request"])]
+    assert ("background-send-request", answers[0]) in ends
+    assert approvals.withdrawn == []
 
 
 def _suspended_send(executed: list[str]) -> tuple[Approvals, AgentState, RunState]:

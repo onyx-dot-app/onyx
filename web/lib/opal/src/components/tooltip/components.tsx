@@ -7,10 +7,7 @@ import type { RichStr } from "@opal/types";
 import { Text } from "@opal/components";
 import { isRichStr } from "@opal/components/text/InlineMarkdown";
 import { cn } from "@opal/utils";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 /**
  * Which side of the trigger the tooltip appears on. `start` and `end` are
@@ -52,6 +49,19 @@ interface TooltipProps {
   suppressed?: boolean;
 
   /**
+   * Shows the tooltip from a hover the caller tracks itself, for a hover area
+   * larger than the trigger: an input whose whole row shows its reason. Radix's
+   * own hover and focus are then ignored. Keep it set for the tooltip's life.
+   */
+  open?: boolean;
+
+  /**
+   * Radix's own open state, for a caller that sets `open` and also needs the
+   * plain hover (e.g. to show it from either). Without `open` it is not needed.
+   */
+  onOpenChange?: (open: boolean) => void;
+
+  /**
    * Delay in milliseconds before the tooltip appears on hover.
    * Passed to `TooltipPrimitive.Root`.
    */
@@ -67,10 +77,6 @@ interface TooltipProps {
   children: React.ReactElement;
 }
 
-// ---------------------------------------------------------------------------
-// Direction
-// ---------------------------------------------------------------------------
-
 /** Whether the page reads right to left. The root layout sets `dir`. */
 function isRtl(): boolean {
   return (
@@ -78,15 +84,28 @@ function isRtl(): boolean {
   );
 }
 
+/**
+ * Keeps the tooltip open on a press of a disabled control inside the trigger.
+ * Radix closes on the trigger's pointer down and click, and skips that for a
+ * prevented event. A disabled control's tooltip gives the reason, so a press
+ * (including a click on its label) shows it until blur or the pointer leaves.
+ * A link keeps its native action: an `allowClick` region stays clickable.
+ */
+function keepOpenOnDisabledPress(event: React.SyntheticEvent<HTMLElement>) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest("a[href]")) return;
+  const disabledElement = target.closest('[aria-disabled="true"]');
+  if (disabledElement && event.currentTarget.contains(disabledElement)) {
+    event.preventDefault();
+  }
+}
+
 /** Radix positions by physical side, so `start` and `end` follow `dir`. */
 function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
   if (side === "top" || side === "bottom") return side;
   return (side === "start") !== isRtl() ? "left" : "right";
 }
-
-// ---------------------------------------------------------------------------
-// Tooltip
-// ---------------------------------------------------------------------------
 
 /**
  * A minimal tooltip wrapper that shows content on hover.
@@ -98,7 +117,8 @@ function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
  * drops any open change that already matches the value it was given, so a
  * caller that gates `open` on something other than the hover state stops
  * hearing about closes and holds a hover that ended. Use `suppressed` to turn
- * a tooltip off instead.
+ * a tooltip off instead. `open` is only for a hover the caller tracks itself;
+ * `onOpenChange` then only reports Radix's own hover, never gates it.
  *
  * @example
  * ```tsx
@@ -120,12 +140,12 @@ function Tooltip({
   side = "end",
   align = "center",
   suppressed,
+  open,
+  onOpenChange,
   delayDuration,
   sideOffset = 4,
   children,
 }: TooltipProps) {
-  // With `align="follow"`: the pointer's distance from the trigger's start
-  // along the side's axis, and the tooltip's size on that axis.
   const [pointerOffset, setPointerOffset] = useState<number | null>(null);
   const [contentSize, setContentSize] = useState<number>(0);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -135,7 +155,6 @@ function Tooltip({
 
   function trackPointer(event: React.PointerEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    // Measured from the trigger's start edge, which `align="start"` uses.
     setPointerOffset(
       alongY
         ? event.clientY - rect.top
@@ -164,12 +183,9 @@ function Tooltip({
 
   return (
     <TooltipPrimitive.Root
+      open={open}
+      onOpenChange={onOpenChange}
       delayDuration={delayDuration}
-      /* Radix closes on a pointer that leaves the trigger from the content
-      itself, which tracks the pointer across the gap between the two. A
-      suppressed tooltip renders no content, so the trigger has to do the
-      closing. Without this the tooltip stays open in Radix's eyes, and it
-      appears the moment the suppression lifts. */
       disableHoverableContent={suppressed}
     >
       <TooltipPrimitive.Trigger
@@ -184,6 +200,8 @@ function Tooltip({
               ? trackPointer
               : undefined
         }
+        onPointerDown={keepOpenOnDisabledPress}
+        onClick={keepOpenOnDisabledPress}
       >
         {children}
       </TooltipPrimitive.Trigger>
@@ -201,7 +219,7 @@ function Tooltip({
             }
             sideOffset={sideOffset}
           >
-            {content}
+            <AncestorDimsBoundary>{content}</AncestorDimsBoundary>
           </TooltipPrimitive.Content>
         </TooltipPrimitive.Portal>
       )}

@@ -16,7 +16,6 @@ const RUNNING_TOKEN = "chart-sequential-mass-02-blue";
 const FAILED_TOKEN = "chart-diverging-neg-10-red";
 const RESOLVED_TOKEN = "chart-diverging-neg-02-red";
 
-// Run 201 started in slice 2 and is still running through slice 4.
 const data = throughputFixture({
   docs: { 2: 40, 3: 40, 4: 40, 5: 12 },
   runs: {
@@ -114,7 +113,6 @@ describe("AC-6: hover links", () => {
       expect.objectContaining({ attemptIds: [201] })
     );
 
-    // Slice 3 holds run 201, which started in slice 2.
     await user.hover(lineWith(container, RUNNING_TOKEN, 1));
     const later = onHoverLine.mock.calls.at(-1)?.[0];
     expect(later === null || !later.attemptIds.includes(201)).toBe(true);

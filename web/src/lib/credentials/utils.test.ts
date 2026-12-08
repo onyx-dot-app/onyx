@@ -298,7 +298,6 @@ describe("naming a credential in a request", () => {
 });
 
 describe("credentialMatchesBoundFields", () => {
-  // GitHub's realm is optional and defaults to github.com.
   const github = CREDENTIAL_SPECS.github.fields;
   const at = (url: string) => ({ github_base_url: url });
   const matches = (

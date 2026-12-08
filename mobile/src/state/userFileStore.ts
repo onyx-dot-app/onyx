@@ -41,8 +41,6 @@ export interface UploadTask {
 
 interface UserFileState {
   filesById: Record<string, FileRecord>;
-  // serverId → clientId. Resolves a server-id reference (a project/recent list) to the live record,
-  // even for a just-uploaded file still keyed by its temp clientId. Identity, not membership.
   serverIdToClientId: Record<string, string>;
   tasksById: Record<string, UploadTask>;
   progressById: Record<string, number>; // 0..1 by taskId
@@ -63,7 +61,6 @@ interface UserFileState {
   reset: () => void; // wipe all state on identity change (logout / account switch)
 }
 
-// Cancel handles for in-flight uploads (non-serializable → out of store state).
 const cancelHandles = new Map<string, () => void>();
 export function setUploadCancel(taskId: string, cancel: () => void): void {
   cancelHandles.set(taskId, cancel);
@@ -194,7 +191,6 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
       const serverIdToClientId = { ...state.serverIdToClientId };
       const clientIds: string[] = [];
       for (const server of files) {
-        // Reuse the record of a just-reconciled upload (its temp clientId), else key by server id.
         const clientId =
           serverIdToClientId[server.id] ??
           findClientIdByServerId(filesById, server.id) ??
@@ -252,11 +248,9 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
 export const EMPTY_IDS: readonly string[] = Object.freeze([]);
 export const EMPTY_FILES: readonly ProjectFile[] = Object.freeze([]);
 
-// Hot path — one card re-renders per progress tick.
 export const useUploadProgress = (clientId: string): number =>
   useUserFileStore((state) => state.progressById[clientId] ?? 0);
 
-// Resolve records for an ordered list of CLIENT ids (drafts hold clientIds). Missing ids filtered.
 export const useFilesByIds = (ids: readonly string[]): ProjectFile[] =>
   useUserFileStore(
     useShallow((state) =>

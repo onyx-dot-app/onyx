@@ -22,6 +22,7 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/agent"
 	"github.com/onyx-dot-app/onyx/microvm/internal/apierr"
 	"github.com/onyx-dot-app/onyx/microvm/internal/binaries"
+	"github.com/onyx-dot-app/onyx/microvm/internal/fcapi/client/operations"
 	"github.com/onyx-dot-app/onyx/microvm/internal/fcvm"
 	"github.com/onyx-dot-app/onyx/microvm/internal/hostinfo"
 	"github.com/onyx-dot-app/onyx/microvm/internal/jailer"
@@ -44,13 +45,11 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-// startAgent runs the agent in this process on a Unix socket and returns a client.
 func startAgent(t *testing.T, e env, cmd jailer.Command) pb.HostAgentClient {
 	t.Helper()
 	return startAgentWith(t, e, cmd, func(*agent.Config) {})
 }
 
-// startAgentWith is startAgent with a change to the agent config.
 func startAgentWith(t *testing.T, e env, cmd jailer.Command, change func(*agent.Config)) pb.HostAgentClient {
 	t.Helper()
 	uids, err := jailer.NewUIDPool(uidBase, 65536)
@@ -120,7 +119,6 @@ func TestCoreKVM(t *testing.T) {
 		t.Fatalf("NodeInfo has no template or a wrong Firecracker version")
 	}
 
-	// 1. Start N VMs at once.
 	req := func(id string, attempt uint64) *pb.CreateRequest {
 		return &pb.CreateRequest{SandboxId: id, Attempt: attempt, Template: e.Template, Vcpus: tplVCPUs, MemMib: tplMemMiB, ScratchGib: scratchGiB, TenantId: "public"}
 	}
@@ -153,7 +151,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("BENCH create_n=%d wall_ms=%d p50_ms=%.0f p95_ms=%.0f max_ms=%.0f", e.VMs, wall.Milliseconds(), pct(lat, 0.5), pct(lat, 0.95), pct(lat, 1))
 
-	// 2. Same attempt again returns the same VM.
 	for i, id := range ids {
 		r, err := c.Create(ctx, req(id, 1))
 		if err != nil {
@@ -165,7 +162,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("repeat Create: %d/%d returned the same generation and PID", e.VMs, e.VMs)
 
-	// 3. Typed errors.
 	_, err = c.Create(ctx, req(ids[0], 2))
 	wantReason(t, "new attempt while running", err, pb.ErrorReason_ATTEMPT_CONFLICT)
 	bad := req(newUUID(), 1)
@@ -185,7 +181,6 @@ func TestCoreKVM(t *testing.T) {
 	_, err = c.Stop(ctx, &pb.StopRequest{SandboxId: ids[0], Attempt: 2, Generation: vms[0].GetGeneration()})
 	wantReason(t, "stop with wrong attempt", err, pb.ErrorReason_INSTANCE_MISMATCH)
 
-	// 4. Process checks: our Firecracker, own scope in fcvms.slice, own UID.
 	seenUID := map[string]bool{}
 	for i, vm := range vms {
 		pid := vm.GetPid()
@@ -225,7 +220,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("netns: %d VMs, %d namespaces, none is the agent's", len(vms), len(seenNS))
 
-	// 5. ping and run in every VM.
 	okPing, okRun := 0, 0
 	for i, id := range ids {
 		v := lay.HostPath(id, template.VsockUDS)
@@ -245,6 +239,44 @@ func TestCoreKVM(t *testing.T) {
 		}
 	}
 	t.Logf("ping %d/%d, run %d/%d", okPing, e.VMs, okRun, e.VMs)
+
+	// 5a. A restored VM has the template's balloon (never inflated, deflate
+	// on OOM, statistics, free page reporting), its statistics come in, and
+	// the guest kernel has the driver and free page reporting.
+	api := fcvm.APIClient(lay.HostPath(ids[0], jailer.APISock))
+	bc, err := api.DescribeBalloonConfigContext(ctx, &operations.DescribeBalloonConfigParams{})
+	if err != nil {
+		t.Fatalf("GET /balloon: %v", err)
+	}
+	want := template.Balloon
+	if b := bc.Payload; *b.AmountMib != want.AmountMiB || *b.DeflateOnOom != want.DeflateOnOOM || b.StatsPollingIntervals != want.StatsIntervalS ||
+		b.FreePageReporting != want.FreePageReporting || b.FreePageHinting != want.FreePageHinting {
+		t.Errorf("balloon %+v, want %+v", b, want)
+	}
+	var avail int64
+	statsWait := time.Duration(2*want.StatsIntervalS)*time.Second + time.Second
+	for deadline := time.Now().Add(statsWait); ; time.Sleep(500 * time.Millisecond) {
+		st, err := api.DescribeBalloonStatsContext(ctx, &operations.DescribeBalloonStatsParams{})
+		if err == nil {
+			avail = st.Payload.AvailableMemory
+		}
+		if avail > 0 || time.Now().After(deadline) {
+			if avail <= 0 || avail > int64(tplMemMiB)<<20 {
+				t.Errorf("balloon statistics: available_memory %d (want 1 to %d MiB), last error %v", avail, tplMemMiB, err)
+			}
+			break
+		}
+	}
+	gctx, gcancel := context.WithTimeout(ctx, 10*time.Second)
+	out, err := guestRun(gctx, lay.HostPath(ids[0], template.VsockUDS), "root",
+		"[ -d /sys/bus/virtio/drivers/virtio_balloon ] && echo driver; zcat /proc/config.gz | grep -xE 'CONFIG_(VIRTIO_BALLOON|PAGE_REPORTING)=y'")
+	gcancel()
+	for _, s := range []string{"driver\n", "CONFIG_VIRTIO_BALLOON=y", "CONFIG_PAGE_REPORTING=y"} {
+		if err != nil || !strings.Contains(out, s) {
+			t.Errorf("guest balloon: want %q in %q (%v)", s, out, err)
+		}
+	}
+	t.Logf("balloon: %+v, guest available %d MiB", want, avail>>20)
 
 	// 5b. Without the egress relay the VM has no host vsock listener, so every
 	// guest connect to the host is refused.
@@ -329,7 +361,6 @@ df -B1M --output=size /mnt/scratch | tail -1 | sed 's/^ */fs_mib=/'`)
 	t.Logf("crash: EXITED seen, attempt 2 created with generation %d", r.GetVm().GetGeneration())
 	vms[e.VMs-1] = r.GetVm()
 
-	// 8. List and NodeInfo.
 	l, err := c.List(ctx, &pb.ListRequest{})
 	if err != nil {
 		t.Fatal(err)

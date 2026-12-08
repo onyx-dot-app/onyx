@@ -38,7 +38,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A network fetch in a handler can fail for a reason the next run will not see.
 MAX_EVENT_ATTEMPTS = 5
 _RETRY_BACKOFF_SECONDS = 60
 

@@ -64,9 +64,6 @@ def test_rope_prewarm_runs_again_only_for_a_longer_context() -> None:
     assert model.encode.call_count == 2
 
 
-# ---- Loading off the event loop ----
-
-
 def _slow_loader(
     delay_seconds: float,
     calls: list[str],
@@ -169,12 +166,8 @@ async def test_failed_load_is_retried_by_next_request() -> None:
     assert encoders._PENDING_MODEL_JOBS == {}
 
 
-# ---- embed_text / process_embed_request ----
-
-
 @pytest.mark.asyncio
 async def test_embed_text_no_model_name() -> None:
-    # Test that the function raises an error when no model name is provided
     with pytest.raises(
         ValueError,
         match="Model name must be provided to run embeddings",

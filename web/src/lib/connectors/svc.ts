@@ -14,10 +14,6 @@ import type {
   CredentialBindingCheckResponse,
 } from "@/lib/connectors/bindingGate";
 
-// ---------------------------------------------------------------------------
-// Indexing
-// ---------------------------------------------------------------------------
-
 /** POSTs `url`. Resolves to `null` once the server takes it, else to its error detail or `fallback`. */
 async function postForError(
   url: string,
@@ -90,10 +86,6 @@ export function triggerPermissionSync(
     fallback
   );
 }
-
-// ---------------------------------------------------------------------------
-// File and Google Sites connectors: upload, create, link, run
-// ---------------------------------------------------------------------------
 
 /** A created connector's pair, `null` on a failed create. */
 export type CreatedConnector = { ccPairId: number | null } | null;
@@ -321,10 +313,6 @@ export const submitGoogleSite = async (
   }
 };
 
-// ---------------------------------------------------------------------------
-// OAuth
-// ---------------------------------------------------------------------------
-
 const OAUTH_REDIRECT_ERROR = "Unable to start OAuth";
 const OAUTH_REDIRECT_LOG_ERROR = "Failed to fetch OAuth redirect URL";
 
@@ -356,10 +344,6 @@ export async function getConnectorOauthRedirectUrl(
     throw error;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Credential binding
-// ---------------------------------------------------------------------------
 
 const BINDING_CHECK_ERROR = "Unable to check the credential";
 

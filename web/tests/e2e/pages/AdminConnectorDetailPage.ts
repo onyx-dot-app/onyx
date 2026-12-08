@@ -64,7 +64,6 @@ export class AdminConnectorDetailPage {
       exact: true,
     });
     this.deleteMenuItem = page.getByRole("menuitem", { name: /Delete/i });
-    // By id: the header's title pencil is also a button named "Edit".
     this.filesEditButton = page.getByTestId("file-manager-edit");
     // The header button comes first; an open Index Configurations section
     // shows a second "Edit Configs" button.

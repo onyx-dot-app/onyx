@@ -41,32 +41,26 @@ def _snapshot(
 
 
 def test_collecting_while_receipts_missing_before_deadline() -> None:
-    # Precondition.
     snapshot = _snapshot(
         ["api_server", "primary"], ["api_server"], _NOW + timedelta(seconds=60)
     )
 
-    # Under test and postcondition.
     assert derive_export_state(snapshot, now=_NOW) is LogExportState.COLLECTING
 
 
 def test_ready_when_all_receipts_present() -> None:
-    # Precondition.
     snapshot = _snapshot(
         ["api_server", "primary"],
         ["api_server", "primary"],
         _NOW + timedelta(seconds=60),
     )
 
-    # Under test and postcondition.
     assert derive_export_state(snapshot, now=_NOW) is LogExportState.READY
 
 
 def test_ready_when_deadline_passed_despite_missing_receipts() -> None:
-    # Precondition.
     snapshot = _snapshot(
         ["api_server", "primary"], ["api_server"], _NOW - timedelta(seconds=1)
     )
 
-    # Under test and postcondition.
     assert derive_export_state(snapshot, now=_NOW) is LogExportState.READY

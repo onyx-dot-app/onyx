@@ -161,6 +161,10 @@ none of them.
 not the index filter. The CE implementation in `db/hierarchy.py` returns every
 non-stub node of the source. EE (`ee/onyx/db/hierarchy.py`) filters nodes by
 their own ACL columns or the user's connector access.
+The list endpoint never adds a node the filter drops. A listed node whose parent
+is not listed moves under the source root with `parent_hidden` set
+(`backend/onyx/server/features/hierarchy/api.py:_reparent_under_root`), so a
+user who can read a folder but not the folder above it can still browse to it.
 
 ---
 
@@ -218,7 +222,7 @@ their own ACL columns or the user's connector access.
    call `onyx/access/access.py:censor_chunks_for_user`.** Censoring-only documents are public in the
    index. Callers are the search pipeline, search context expansion
    (`tools/tool_implementations/search/search_utils.py:_retrieve_adjacent_chunks`),
-   the document chunk-info and size-info routes (`server/documents/document.py`),
+   the document chunk-info, size-info and content routes (`server/documents/document.py`),
    and the Open URL tool. A new reader of indexed chunk text that skips it leaks
    Salesforce fields in EE.
 10. `acl-clause-size-limit` **The ACL clause is a separate `bool` clause** so

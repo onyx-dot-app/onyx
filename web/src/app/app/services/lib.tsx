@@ -1,5 +1,5 @@
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
-import type { SearchFiltersRequest } from "@/lib/searchFilters/types";
+import type { ChatToolOptions } from "@/lib/tools/types";
 import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -9,6 +9,7 @@ import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import { FeedbackType } from "@/app/app/types";
 import {
   BackendMessage,
+  ChatSessionNameInfo,
   DocumentsResponse,
   FileDescriptor,
   FileChatDisplay,
@@ -24,7 +25,8 @@ import {
   ToolCallMetadata,
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
-import { SEARCH_PARAM_NAMES } from "./searchParams";
+import { ONE_SHOT_SEARCH_PARAMS, SEARCH_PARAM_NAMES } from "./searchParams";
+import { forgetChatPlaces } from "@/lib/sidebar/windowPlaces";
 import { Packet, StreamCursor } from "@/app/app/services/streamingModels";
 import { FetchError, type ErrorResponseBody } from "@/lib/fetcher";
 import { isSessionEndedResponse } from "@/lib/auth/utils";
@@ -152,6 +154,7 @@ export type PacketType =
   | StreamingError
   | MessageResponseIDInfo
   | MultiModelMessageResponseIDInfo
+  | ChatSessionNameInfo
   | StreamStopInfo
   | UserKnowledgeFilePacket
   | Packet;
@@ -176,24 +179,19 @@ export interface LLMOverride {
 export interface SendMessageParams {
   message: string;
   fileDescriptors?: FileDescriptor[];
-  // What the user tagged in the message with `@`, one per tile.
   mentions?: ComposedMention[];
   parentMessageId: number | null;
   chatSessionId: string;
-  filters: SearchFiltersRequest | null;
+  // The tools, plugins and search filters of this request. A preferred tool
+  // is a preference; invocation is not guaranteed.
+  toolOptions: ChatToolOptions;
   signal?: AbortSignal;
   deepResearch?: boolean;
-  enabledToolIds?: number[];
-  // Preferred tool for this request; invocation is not guaranteed
-  preferredToolId?: number | null;
-  // LLM override parameters
   modelProvider?: string;
   modelVersion?: string;
   modelConfigurationId?: number | null;
   temperature?: number;
-  // Multi-model: send multiple LLM overrides for parallel generation
   llmOverrides?: LLMOverride[];
-  // Origin of the message for telemetry tracking
   origin?: MessageOrigin;
   // Additional context injected into the LLM call but not stored/shown in chat.
   // Used e.g. by Chrome extension "Read this tab" feature.
@@ -202,7 +200,7 @@ export interface SendMessageParams {
 
 export class ChatSendRejectedError extends Error {}
 
-/** The chat waits for a tool approval; the server saved nothing. */
+/** The chat waits for a tool approval or answers; the server saved nothing. */
 export class ApprovalPendingError extends ChatSendRejectedError {}
 
 export async function* sendMessage({
@@ -211,11 +209,9 @@ export async function* sendMessage({
   mentions,
   parentMessageId,
   chatSessionId,
-  filters,
+  toolOptions,
   signal,
   deepResearch,
-  enabledToolIds,
-  preferredToolId,
   modelProvider,
   modelVersion,
   modelConfigurationId,
@@ -224,17 +220,14 @@ export async function* sendMessage({
   origin,
   additionalContext,
 }: SendMessageParams): AsyncGenerator<PacketType, void, unknown> {
-  // Build payload for new send-chat-message API
   const payload = {
     message: message,
     chat_session_id: chatSessionId,
     parent_message_id: parentMessageId,
     file_descriptors: fileDescriptors,
     mentions: requestMentions(mentions ?? []),
-    internal_search_filters: filters,
+    tool_options: toolOptions,
     deep_research: deepResearch ?? false,
-    allowed_tool_ids: enabledToolIds,
-    preferred_tool_id: preferredToolId ?? null,
     llm_override:
       temperature || modelVersion || modelConfigurationId != null
         ? {
@@ -244,13 +237,13 @@ export async function* sendMessage({
             model_configuration_id: modelConfigurationId ?? null,
           }
         : null,
-    // Multi-model: list of LLM overrides for parallel generation
     llm_overrides: llmOverrides ?? null,
     // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
-    // The web chat shows responses that background agents start later.
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     accepts_follow_ups: true,
+    accepts_chat_session_name: true,
   };
 
   const body = JSON.stringify(payload);
@@ -281,6 +274,8 @@ export async function* sendMessage({
         reset_at: data.reset_at,
         retry_after_seconds: data.retry_after_seconds,
         model: data.model,
+        limit_type: data.limit_type,
+        policy: data.policy,
       };
       const streamingError: StreamingError = {
         error: data.detail ?? "You've reached your usage limit.",
@@ -448,9 +443,12 @@ export async function removeChatFeedback(messageId: number) {
   return response;
 }
 
+/** A `null` name asks the server to generate one; `regenerate` replaces a
+ * saved name too. */
 export async function renameChatSession(
   chatSessionId: string,
-  newName: string
+  newName: string | null,
+  regenerate = false
 ) {
   const response = await fetch(`/api/chat/rename-chat-session`, {
     method: "PUT",
@@ -460,19 +458,24 @@ export async function renameChatSession(
     body: JSON.stringify({
       chat_session_id: chatSessionId,
       name: newName,
+      regenerate,
     }),
   });
   return response;
 }
 
-export async function deleteChatSession(chatSessionId: string) {
+/** Throws when the server does not delete the session. */
+export async function deleteChatSession(chatSessionId: string): Promise<void> {
   const response = await fetch(
     `/api/chat/delete-chat-session/${chatSessionId}`,
     {
       method: "DELETE",
     }
   );
-  return response;
+  if (!response.ok) {
+    throw new Error(`Failed to delete chat session: ${response.status}`);
+  }
+  forgetChatPlaces(chatSessionId);
 }
 
 export async function deleteAllChatSessions() {
@@ -482,25 +485,8 @@ export async function deleteAllChatSessions() {
       "Content-Type": "application/json",
     },
   });
+  if (response.ok) forgetChatPlaces();
   return response;
-}
-
-export async function getAvailableContextTokens(
-  chatSessionId: string,
-  modelConfigurationId?: number | null
-): Promise<number | null> {
-  const params =
-    modelConfigurationId != null
-      ? `?model_configuration_id=${modelConfigurationId}`
-      : "";
-  const response = await fetch(
-    `/api/chat/available-context-tokens/${chatSessionId}${params}`
-  );
-  if (!response.ok) {
-    return null;
-  }
-  const data: { available_tokens: number } = await response.json();
-  return data?.available_tokens ?? null;
 }
 
 export function processRawChatHistory(
@@ -531,8 +517,6 @@ export function processRawChatHistory(
     }
 
     const message: Message = {
-      // for existing messages, use the message_id as the nodeId
-      // all that matters is that the nodeId is unique for a given chat session
       nodeId: messageInfo.message_id,
       messageId: messageInfo.message_id,
       responseStatus: messageInfo.response_status,
@@ -558,9 +542,10 @@ export function processRawChatHistory(
       overridden_model: messageInfo.overridden_model,
       packets: packetsForMessage || [],
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
-      // Multi-model answer generation
+      timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 
     // Only agent messages carry these fields, so that a reloaded message is
@@ -589,7 +574,6 @@ export function processRawChatHistory(
     }
   });
 
-  // Populate childrenMessageIds for each message
   parentMessageChildrenMap.forEach((childrenIds, parentId) => {
     childrenIds.sort((a, b) => a - b);
     const parentMesage = messages.get(parentId);
@@ -602,10 +586,7 @@ export function processRawChatHistory(
 }
 
 const PARAMS_TO_SKIP = [
-  SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
-  SEARCH_PARAM_NAMES.USER_PROMPT,
-  SEARCH_PARAM_NAMES.SKILLS,
-  SEARCH_PARAM_NAMES.TITLE,
+  ...ONE_SHOT_SEARCH_PARAMS,
   // only use these if explicitly passed in
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,

@@ -20,8 +20,6 @@ from ee.onyx.external_permissions.egnyte.access import (
 )
 from ee.onyx.external_permissions.egnyte.group_sync import egnyte_groups
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
-from onyx.configs.constants import DocumentSource
 from onyx.connectors.egnyte import connector as egnyte_connector_module
 from onyx.connectors.egnyte.connector import OAUTH_SCOPES, EgnyteConnector
 from onyx.connectors.egnyte.models import EgnyteUserType
@@ -37,19 +35,15 @@ STANDARD_USER_2 = "onyx_std2"
 POWER_USER = "chris_1_power"
 TEST_USERS = frozenset({STANDARD_USER_1, STANDARD_USER_2, POWER_USER})
 BIG_FILE_COUNT = 120
-# Small enough that the Big folder takes several pages.
 TEST_PAGE_SIZE = 50
 RENAME_FOLDER = "Versions"
 RENAMED_FOLDER = "Versions Renamed"
 MOVE_ATTEMPTS = 5
 
-# Each folder's readers among the test users and groups, besides the
-# administrators, who read every folder.
 EXPECTED_READERS: dict[str, tuple[set[str], set[str]]] = {
     "OnyxPermTest": ({STANDARD_USER_1}, {TEST_GROUP_NAME}),
     "Inherits": ({STANDARD_USER_1}, {TEST_GROUP_NAME}),
     "InheritsPlusOwn": ({STANDARD_USER_1, POWER_USER}, {TEST_GROUP_NAME}),
-    # A user's None does not remove the user's group grant.
     "Override": (set(), {TEST_GROUP_NAME}),
     "NoInherit": ({POWER_USER}, set()),
     "Deep": ({STANDARD_USER_2}, set()),
@@ -88,7 +82,6 @@ def access_token(test_secrets: dict[TestSecret, str]) -> str:
         },
         timeout=30,
     )
-    # The error body carries no token, and the request body is not shown.
     assert response.ok, f"Egnyte token request failed: HTTP {response.status_code}"
     return response.json()["access_token"]
 
@@ -172,10 +165,7 @@ def test_index_with_permissions(
         access = document.external_access
         assert access is not None
         assert access.external_user_group_ids == {
-            build_ext_group_name_for_onyx(
-                default_group_id(DOMAIN, ADMINISTRATORS_GROUP_NAME),
-                DocumentSource.EGNYTE,
-            )
+            default_group_id(DOMAIN, ADMINISTRATORS_GROUP_NAME)
         }
         expected_user = STANDARD_USER_2 if "Deep." in _text(document) else POWER_USER
         assert emails[expected_user] in access.external_user_emails
@@ -223,14 +213,9 @@ def test_folder_permissions_match_egnyte(
     folder_names = {node.raw_node_id: node.display_name for node in nodes}
     assert set(folder_names.values()) == set(EXPECTED_READERS)
     for node in nodes:
-        users, groups = expected_access(node.display_name)
-        prefixed = {
-            build_ext_group_name_for_onyx(group, DocumentSource.EGNYTE)
-            for group in groups
-        }
-        assert actual_access(node.external_access) == (users, prefixed), (
+        assert actual_access(node.external_access) == expected_access(
             node.display_name
-        )
+        ), node.display_name
 
     assert len({document.id for document in documents}) == len(documents)
     big_file_count = 0

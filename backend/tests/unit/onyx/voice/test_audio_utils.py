@@ -26,7 +26,6 @@ def test_resample_pcm16_downsamples() -> None:
     result = resample_pcm16(data, 24000, 16000)
     output_samples = struct.unpack(f"<{len(result) // 2}h", result)
 
-    # Output sample n reads input position 1.5n, interpolated linearly.
     assert output_samples == (1000, 2500, 4000, 5500)
 
 

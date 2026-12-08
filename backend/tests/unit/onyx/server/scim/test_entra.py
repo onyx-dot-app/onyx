@@ -64,11 +64,6 @@ def entra_provider() -> ScimProvider:
     return EntraProvider()
 
 
-# ---------------------------------------------------------------------------
-# Service Discovery
-# ---------------------------------------------------------------------------
-
-
 class TestEntraServiceDiscovery:
     """Entra expects enterprise extension in discovery endpoints."""
 
@@ -108,11 +103,6 @@ class TestEntraServiceDiscovery:
         result = get_resource_types()
         assert isinstance(result, ScimJSONResponse)
         assert result.media_type == "application/scim+json"
-
-
-# ---------------------------------------------------------------------------
-# User Lifecycle (Entra-specific)
-# ---------------------------------------------------------------------------
 
 
 class TestEntraUserLifecycle:
@@ -173,7 +163,6 @@ class TestEntraUserLifecycle:
         assert resource.enterprise_extension.manager is not None
         assert resource.enterprise_extension.manager.value == "mgr-uuid-123"
 
-        # Verify DAL received the enterprise fields
         mock_dal.create_user_mapping.assert_called_once()
         call_kwargs = mock_dal.create_user_mapping.call_args[1]
         assert call_kwargs["fields"] == ScimMappingFields(
@@ -319,7 +308,6 @@ class TestEntraUserLifecycle:
         )
 
         parse_scim_user(result)
-        # Verify the patched externalId was synced to the DAL
         mock_dal.sync_user_external_id.assert_called_once()
         call_args = mock_dal.sync_user_external_id.call_args
         assert call_args[0][1] == "entra-ext-999"
@@ -361,11 +349,9 @@ class TestEntraUserLifecycle:
         )
 
         parse_scim_user(result)
-        # Verify active=False was applied
         mock_dal.update_user.assert_called_once()
         call_kwargs = mock_dal.update_user.call_args
         assert call_kwargs[1]["is_active"] is False
-        # Verify enterprise data was passed to DAL
         mock_dal.sync_user_external_id.assert_called_once()
         sync_kwargs = mock_dal.sync_user_external_id.call_args[1]
         assert sync_kwargs["fields"] == ScimMappingFields(
@@ -407,7 +393,6 @@ class TestEntraUserLifecycle:
         )
 
         parse_scim_user(result)
-        # externalId should be cleared (None)
         mock_dal.sync_user_external_id.assert_called_once()
         call_args = mock_dal.sync_user_external_id.call_args
         assert call_args[0][1] is None
@@ -443,9 +428,7 @@ class TestEntraUserLifecycle:
         )
 
         resource = parse_scim_user(result)
-        # userName should remain unchanged — emails and userName are separate
         assert resource.userName == "old@contoso.com"
-        # Primary email should be updated
         primary_emails = [e for e in resource.emails if e.primary]
         assert len(primary_emails) == 1
         assert primary_emails[0].value == "new@contoso.com"
@@ -578,7 +561,6 @@ class TestEntraUserLifecycle:
         """Second DELETE should return 404 — the SCIM mapping is gone."""
         user = make_db_user()
         mock_dal.get_user.return_value = user
-        # No mapping — user was already deleted from SCIM's perspective
         mock_dal.get_user_mapping_by_user_id.return_value = None
 
         result = delete_user(
@@ -619,15 +601,9 @@ class TestEntraUserLifecycle:
             )
 
         parse_scim_user(result, status=201)
-        # The User constructor should have received the formatted name
         mock_dal.add_user.assert_called_once()
         created_user = mock_dal.add_user.call_args[0][0]
         assert created_user.personal_name == "Dr. Alice Smith"
-
-
-# ---------------------------------------------------------------------------
-# Group Lifecycle (Entra-specific)
-# ---------------------------------------------------------------------------
 
 
 class TestEntraGroupLifecycle:
@@ -954,11 +930,6 @@ class TestExcludedAttributes:
 
         resource = parse_scim_group(result)
         assert len(resource.members) == 1
-
-
-# ---------------------------------------------------------------------------
-# Entra Connection Probe
-# ---------------------------------------------------------------------------
 
 
 class TestEntraConnectionProbe:

@@ -21,11 +21,15 @@ from onyx.db.cost_override import (
     update_cost_override,
 )
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import LLMModelFlowType, Permission, SystemUsageAttribution
+from onyx.db.enums import (
+    ModelRole,
+    Permission,
+    SystemUsageAttribution,
+)
 from onyx.db.llm import (
     fetch_all_llm_providers_accessible_in_any_context,
-    fetch_default_model,
     fetch_model_configuration_by_id,
+    fetch_role_model,
 )
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.system_usage import (
@@ -82,7 +86,6 @@ from onyx.server.query_and_chat.token_limit import (
 from onyx.utils.datetime import get_window_start
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
 
-# Default trailing range when no start is given.
 _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS = 30
 
 
@@ -210,7 +213,6 @@ def _group_cost_budget_candidate(
     if not cost_rls:
         return None
 
-    # One batched query for every group's cost buckets, then window in Python.
     fetch_cutoff = period_fetch_cutoff(now, cost_rls)
     buckets = get_group_cost_cents_buckets_since(
         db_session, list(group_limits.keys()), fetch_cutoff
@@ -327,7 +329,7 @@ def get_my_usage(
                 available_model_prices.append(price)
     available_model_prices.sort(key=lambda p: (p.input_per_mtok or 0.0, p.model))
 
-    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    default_model = fetch_role_model(db_session, ModelRole.CHAT)
     selected_model_price: ModelPrice | None = None
     if (
         default_model is not None

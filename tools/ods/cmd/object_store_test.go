@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// objectStoreRepo is a compose repo with a backend directory and a docker fake
-// that answers "docker port" for Postgres, the object store and MinIO and
-// records the MinIO env of every compose call in <bin>/docker.env.
 func objectStoreRepo(t *testing.T, bin string) string {
 	t.Helper()
 	root := composeRepo(t)
@@ -53,14 +50,12 @@ func TestObjectStoreMigrate_copiesThenStopsMinio(t *testing.T) {
 	if got := composeCalls(t, bin, "docker"); !slices.Equal(got, wantDocker) {
 		t.Fatalf("expected docker calls %q, got %q", wantDocker, got)
 	}
-	// MinIO starts despite the dev stack's zero replicas, on a free host port.
 	if got := composeReadFile(t, filepath.Join(bin, "docker.env")); got != "1 0\n1 0\n" {
 		t.Fatalf("expected the MinIO env on both compose calls, got %q", got)
 	}
 	if got := composeCalls(t, bin, "uv"); !slices.Equal(got, []string{"run python -m onyx.file_store.legacy_copy --retire"}) {
 		t.Fatalf("expected the legacy copy in retire mode, got %q", got)
 	}
-	// The discovered ports beat the .env file, and every object is copied.
 	if got := composeReadFile(t, uvEnv); got != "http://localhost:9004 http://localhost:9005 true localhost 5432\n" {
 		t.Fatalf("copy ran with env %q", got)
 	}
@@ -81,10 +76,17 @@ func TestObjectStoreMigrate_keepMinioSkipsTheStop(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, call := range composeCalls(t, bin, "docker") {
+	calls := composeCalls(t, bin, "docker")
+	if !slices.ContainsFunc(calls, func(call string) bool { return strings.HasSuffix(call, "up -d --wait minio") }) {
+		t.Fatalf("expected MinIO to start, got %q", calls)
+	}
+	for _, call := range calls {
 		if strings.HasSuffix(call, "stop minio") {
 			t.Fatalf("MinIO was stopped despite --keep-minio: %q", call)
 		}
+	}
+	if got := composeCalls(t, bin, "uv"); len(got) != 1 {
+		t.Fatalf("expected the legacy copy to run once, got %q", got)
 	}
 }
 
@@ -122,17 +124,5 @@ func TestObjectStoreMigrate_needsTheInfraStack(t *testing.T) {
 	}
 	if got := composeCalls(t, bin, "docker"); !slices.Equal(got, []string{"port ods-proj-relational_db-1 5432"}) {
 		t.Fatalf("expected no compose call before the check, got %q", got)
-	}
-}
-
-func TestRemoveEnvKey(t *testing.T) {
-	envPath := filepath.Join(t.TempDir(), ".env")
-	writeFile(t, envPath, "A=1\nS3_LEGACY_ENDPOINT_URL=x\nB=2\n")
-
-	if err := removeEnvKey(envPath, "S3_LEGACY_ENDPOINT_URL"); err != nil {
-		t.Fatal(err)
-	}
-	if got := composeReadFile(t, envPath); got != "A=1\nB=2\n" {
-		t.Fatalf("expected the key dropped, got %q", got)
 	}
 }

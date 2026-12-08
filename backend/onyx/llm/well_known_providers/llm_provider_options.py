@@ -15,9 +15,12 @@ from onyx.llm.model_capabilities import (
     supported_reasoning_efforts,
 )
 from onyx.llm.model_catalog import (
+    catalog_display_name,
     iter_models,
     model_supports_chat,
     model_supports_decisions,
+    voice_catalog_model,
+    voice_models_for_provider,
 )
 from onyx.llm.utils import model_supports_image_input
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
@@ -37,6 +40,7 @@ from onyx.llm.well_known_providers.constants import (
     OPENAI_PROVIDER_NAME,
     OPENROUTER_PROVIDER_NAME,
     PORTKEY_PROVIDER_NAME,
+    TRUEFOUNDRY_PROVIDER_NAME,
     VERCEL_AI_GATEWAY_PROVIDER_NAME,
     VERTEXAI_PROVIDER_NAME,
 )
@@ -75,6 +79,7 @@ def _get_provider_to_models_map() -> dict[str, list[str]]:
         NEBIUS_TOKENFACTORY_PROVIDER_NAME: [],  # Dynamic - fetched from /v1/models
         PORTKEY_PROVIDER_NAME: [],  # Dynamic - fetched from the Portkey gateway
         VERCEL_AI_GATEWAY_PROVIDER_NAME: [],  # Dynamic - fetched from the public catalog
+        TRUEFOUNDRY_PROVIDER_NAME: [],  # Dynamic - fetched from the gateway's /models
     }
 
 
@@ -217,7 +222,6 @@ def model_configurations_for_provider(
     default_model = llm_recommendations.get_default_model(provider_name)
     default_model_name = default_model.name if default_model else None
 
-    # Preserve provider-defined ordering while de-duplicating.
     model_names: list[str] = []
     seen_model_names: set[str] = set()
     for model_name in (
@@ -233,24 +237,47 @@ def model_configurations_for_provider(
     if provider_name == VERTEXAI_PROVIDER_NAME:
         model_names = sorted(model_names, key=str.lower)
 
-    return [
-        ModelConfigurationView(
+    def known_model(model_name: str) -> ModelConfigurationView:
+        supports_chat = model_supports_chat(provider_name, model_name)
+        supports_decisions = model_supports_decisions(provider_name, model_name)
+        display_name = display_name_by_name.get(model_name)
+        # A decision-only model has no recommendation entry; its catalog name
+        # matches the one a saved row shows.
+        if display_name is None and supports_decisions and not supports_chat:
+            display_name = catalog_display_name(provider_name, model_name)
+        return ModelConfigurationView(
             name=model_name,
             is_visible=model_name in recommended_visible_models_names,
             is_recommended_default=model_name == default_model_name,
             max_input_tokens=get_max_input_tokens(model_name, provider_name),
             supports_image_input=model_supports_image_input(model_name, provider_name),
-            supports_chat=model_supports_chat(provider_name, model_name),
-            supports_decisions=model_supports_decisions(provider_name, model_name),
+            supports_chat=supports_chat,
+            supports_decisions=supports_decisions,
             # No provider row exists yet, so the surface is the provider default.
             supported_reasoning_efforts=supported_reasoning_efforts(
                 provider_name,
                 [model_name],
                 resolve_api_surface(provider_name, None),
             ),
-            display_name=display_name_by_name.get(model_name),
+            display_name=display_name,
         )
+
+    return [
+        known_model(model_name)
         for model_name in model_names
+        if voice_catalog_model(provider_name, model_name) is None
+    ] + [
+        ModelConfigurationView(
+            name=voice_model.name,
+            is_visible=voice_model.recommended,
+            max_input_tokens=None,
+            supports_image_input=False,
+            supports_chat=False,
+            supports_stt=voice_model.direction == "stt",
+            supports_tts=voice_model.direction == "tts",
+            display_name=voice_model.display_name,
+        )
+        for voice_model in voice_models_for_provider(provider_name)
     ]
 
 
@@ -320,8 +347,6 @@ def get_provider_display_name(provider_name: str) -> str:
     First checks Onyx-specific display names, then falls back to
     PROVIDER_DISPLAY_NAMES from constants.
     """
-    # Display names for Onyx-supported LLM providers (used in admin UI provider selection).
-    # These override PROVIDER_DISPLAY_NAMES for Onyx-specific branding.
     _ONYX_PROVIDER_DISPLAY_NAMES: dict[str, str] = {
         OPENAI_PROVIDER_NAME: "ChatGPT (OpenAI)",
         OLLAMA_PROVIDER_NAME: "Ollama",
@@ -336,6 +361,7 @@ def get_provider_display_name(provider_name: str) -> str:
         NEBIUS_TOKENFACTORY_PROVIDER_NAME: "Nebius TokenFactory",
         PORTKEY_PROVIDER_NAME: "Portkey",
         VERCEL_AI_GATEWAY_PROVIDER_NAME: "Vercel AI Gateway",
+        TRUEFOUNDRY_PROVIDER_NAME: "TrueFoundry",
     }
 
     if provider_name in _ONYX_PROVIDER_DISPLAY_NAMES:

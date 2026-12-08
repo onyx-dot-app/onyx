@@ -242,7 +242,6 @@ class TestThreadSafety:
         def slow_refresh(tenant_id: str, cached_key: str | None) -> TenantDiscordData:  # noqa: ARG001
             nonlocal call_count
             call_count += 1
-            # Simulate slow operation (sync: runs in the refresh thread pool)
             time.sleep(0.01)
             return TenantDiscordData([111111], "api_key")
 
@@ -257,7 +256,6 @@ class TestThreadSafety:
             ),
             patch.object(cache, "_load_tenant_data", side_effect=slow_refresh),
         ):
-            # Run multiple concurrent refreshes
             await asyncio.gather(
                 cache.refresh_all(),
                 cache.refresh_all(),
@@ -283,7 +281,6 @@ class TestThreadSafety:
                 cache._guild_tenants[200000 + i] = f"tenant{i}"
                 await asyncio.sleep(0.001)
 
-        # Should not raise any exceptions
         await asyncio.gather(read_loop(), write_loop())
 
 
@@ -375,7 +372,6 @@ class TestGatedTenantHandling:
         """Gated tenant's guilds are not loaded."""
         cache = DiscordCacheManager()
 
-        # tenant2 is gated
         gated_tenants = {"tenant2"}
 
         mock_config_t1 = MagicMock()
@@ -387,7 +383,6 @@ class TestGatedTenantHandling:
         mock_config_t2.enabled = True
 
         def mock_get_configs(db: MagicMock) -> list[MagicMock]:  # noqa: ARG001
-            # Track which tenant this was called for
             return [mock_config_t1]  # Always return same for simplicity
 
         with (
@@ -515,6 +510,5 @@ class TestCacheErrorHandling:
         ):
             await cache.refresh_all()
 
-        # Should still complete and load tenant2
         assert call_count == 2  # Both tenants attempted
         assert cache.get_tenant(222222) == "tenant2"

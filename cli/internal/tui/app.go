@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/approval"
 	"github.com/onyx-dot-app/onyx/cli/internal/config"
 	"github.com/onyx-dot-app/onyx/cli/internal/models"
+	"github.com/onyx-dot-app/onyx/cli/internal/question"
 )
 
 // Model is the root Bubble Tea model.
@@ -32,7 +34,6 @@ type Model struct {
 
 	startMode startMode
 
-	// Chat state
 	chatSessionID    *string
 	agentID          int
 	agentName        string
@@ -50,27 +51,21 @@ type Model struct {
 	// approvals holds the tool approval requests whose outcome the server has
 	// not reported yet, oldest first.
 	approvals []approvalCard
-	// resolvedApprovals holds the requests of the chat whose outcome showed;
-	// an older session load cannot reopen them.
-	resolvedApprovals map[string]bool
-	// approvalsVersion is the session's approvals version that the cards
-	// reflect.
-	approvalsVersion string
-	// approvalsLoadVersion is the approvals version of the session load in
-	// flight, or "".
+	// questions holds the agent's question requests whose outcome the server
+	// has not reported yet, oldest first.
+	questions []questionCard
+	// resolvedRequests holds the approval and question requests of the chat
+	// whose outcome showed; an older session load cannot reopen them.
+	resolvedRequests     map[string]bool
+	approvalsVersion     string
 	approvalsLoadVersion string
 	// approvalsPoll numbers the status polls that follow a background
 	// agent's decision; a newer poll replaces an older one.
 	approvalsPoll int
-	// followCancel ends the status reads that wait for a decided response
-	// to continue.
-	followCancel context.CancelFunc
+	followCancel  context.CancelFunc
 	// follow numbers the status reads that wait for a decided response; a
 	// newer read or a followed continuation replaces an older read.
-	follow int
-	// reloadedResponseID is the newest response that a status read last
-	// reloaded the session to show, and reloadingResponseID the one whose
-	// reload runs.
+	follow              int
 	reloadedResponseID  int
 	reloadingResponseID int
 	// streams numbers the streams that the TUI starts; a decision's result
@@ -78,26 +73,21 @@ type Model struct {
 	streams int
 	// following marks a stream that follows a running response of the
 	// session instead of a new message.
-	following bool
-	// stopReceived marks a stream that delivered the response's stop packet.
+	following    bool
 	stopReceived bool
-	// awaitingApproval marks a stream that stopped while its response waits
-	// for decisions. Nothing runs, so Stop does not apply. A decision names
-	// the stream that continues the response.
-	awaitingApproval bool
-	// stopRequested marks a response that the user stopped.
+	// awaitingUser marks a stream that stopped while its response waits
+	// for decisions or answers. Nothing runs, so Stop does not apply. A
+	// decision or an answer names the stream that continues the response.
+	awaitingUser  bool
 	stopRequested bool
 	// resumeCursor continues the followed response streamID after its last
 	// complete batch.
-	resumeCursor *int
-	// unbufferedStreamID is a response that the server has no stream for. It
-	// is not requested again.
+	resumeCursor       *int
 	unbufferedStreamID *int
 	// reloading keeps input blocked while the session loads again to show
 	// its response from the saved messages and the stream's start.
 	reloading bool
 
-	// Configure state
 	configState *configState
 
 	isStreaming          bool
@@ -105,7 +95,6 @@ type Model struct {
 	needsRename          bool
 	agentStarted         bool
 
-	// Quit state
 	quitPending    bool
 	splashShown    bool
 	initInputReady bool // true once terminal init responses have passed
@@ -167,7 +156,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.viewport.setWidth(msg.Width)
-		m.renderApprovals()
+		m.renderCards()
 		m.status.setWidth(msg.Width)
 		m.input.textInput.SetWidth(msg.Width - 4)
 		if !m.splashShown {
@@ -213,6 +202,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case approvalDecidedMsg:
 		return m.handleApprovalDecided(msg)
+	case questionsAnsweredMsg:
+		return m.handleQuestionsAnswered(msg)
 	case continuationMsg:
 		return m.handleContinuation(msg)
 	case approvalsLoadedMsg:
@@ -237,7 +228,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.status.CurrentStream != nil {
 				running = &msg.status.CurrentStream.StreamID
 			}
-			// A message that the server did not accept owns no running response.
 			owned := m.following || m.streamID != nil
 			// After its stop, only a response that another client started is followed.
 			another := running != nil && (m.streamID == nil || *m.streamID != *running)
@@ -254,7 +244,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.streamCh = m.client.ResumeChatStream(ctx, msg.sessionID, running, *m.resumeCursor)
 					return m, tea.Batch(load, WaitForStreamEvent(m.streamCh))
 				}
-				// Show the running response from its start over the saved session.
 				m.reloading = true
 				return cmdResume(m, msg.sessionID, m.streamCh)
 			}
@@ -264,7 +253,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Batch(load, checkSessionReady(m.client, msg.sessionID, msg.channel))
 		}
-		// The saved session finishes a followed response that ended unseen.
 		if m.following && !m.stopReceived {
 			m.reloading = true
 			return cmdResume(m, msg.sessionID, m.streamCh)
@@ -320,14 +308,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.splashShown {
 		var cmd tea.Cmd
 		m.input, cmd = m.input.update(msg)
+		if m.takesOwnAnswer() {
+			m.input.menuVisible = false
+		}
 		return m, cmd
 	}
 	return m, nil
 }
 
-// View renders the UI.
-// viewportHeight returns the number of visible chat rows, accounting for the
-// dynamic bottom area (separator, menu, file badges, input, status bar).
 func (m Model) viewportHeight() int {
 	menuHeight := 0
 	if m.input.menuVisible {
@@ -376,17 +364,24 @@ func appView(content string) tea.View {
 	return view
 }
 
-// handleKey processes keyboard input.
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if m.activeApproval() >= 0 && m.configState == nil && !m.viewport.pickerActive && !m.input.menuVisible {
-		if updated, cmd, handled := m.handleApprovalKey(msg); handled {
+	if m.configState == nil && !m.viewport.pickerActive && !m.input.menuVisible {
+		// A root question takes its keys before a background agent's
+		// approval card; the agent's shortcuts still reach that card, except
+		// while the user types an answer after Other.
+		if updated, cmd, handled := m.handleQuestionKey(msg); handled {
 			return updated, cmd
+		}
+		if m.activeApproval() >= 0 && !m.takesOwnAnswer() {
+			if updated, cmd, handled := m.handleApprovalKey(msg); handled {
+				return updated, cmd
+			}
 		}
 	}
 
 	switch msg.String() {
 	case "ctrl+c":
-		if m.isStreaming && !m.awaitingApproval {
+		if m.isStreaming && !m.awaitingUser {
 			return m.cancelStream()
 		}
 
@@ -399,7 +394,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.cancelConfigure()
 		}
 		if m.isStreaming {
-			if m.awaitingApproval {
+			if m.awaitingUser {
 				// Only the decisions end a wait; Stop is for running work.
 				return m, nil
 			}
@@ -418,7 +413,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.quitPending {
 			return m, tea.Quit
 		}
-		if m.isStreaming && !m.awaitingApproval {
+		if m.isStreaming && !m.awaitingUser {
 			m, _ = m.cancelStream()
 		}
 		m.quitPending = true
@@ -495,9 +490,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Pass to input
 	var cmd tea.Cmd
 	m.input, cmd = m.input.update(msg)
+	if m.takesOwnAnswer() {
+		m.input.menuVisible = false
+	}
 	return m, cmd
 }
 
@@ -541,7 +538,6 @@ func (m Model) sendMessage(message string) (Model, tea.Cmd) {
 	m.viewport.addUserMessage(message)
 	m.viewport.startAgent()
 
-	// Prepare file descriptors
 	fileDescs := make([]models.FileDescriptorPayload, len(m.attachedFiles))
 	copy(fileDescs, m.attachedFiles)
 	m.attachedFiles = nil
@@ -552,10 +548,7 @@ func (m Model) sendMessage(message string) (Model, tea.Cmd) {
 	})
 }
 
-// startStream follows a response stream, either a new message or a running
-// response of this session.
 func (m Model) startStream(open func(context.Context) <-chan models.StreamEvent) (Model, tea.Cmd) {
-	// An earlier decision's status read can no longer replace this stream.
 	if m.followCancel != nil {
 		m.followCancel()
 	}
@@ -568,7 +561,7 @@ func (m Model) startStream(open func(context.Context) <-chan models.StreamEvent)
 	m.settling = false
 	m.following = false
 	m.stopReceived = false
-	m.awaitingApproval = false
+	m.awaitingUser = false
 	m.stopRequested = false
 	m.resumeCursor = nil
 	m.isStreaming = true
@@ -583,8 +576,6 @@ func (m Model) startStream(open func(context.Context) <-chan models.StreamEvent)
 	return m, WaitForStreamEvent(m.streamCh)
 }
 
-// followRunningResponse shows the session's running response again from its
-// start. A nil streamID follows whichever response runs.
 func (m Model) followRunningResponse(streamID *int) (Model, tea.Cmd) {
 	sessionID := *m.chatSessionID
 	m, cmd := m.startStream(func(ctx context.Context) <-chan models.StreamEvent {
@@ -603,14 +594,12 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 	switch e := msg.Event.(type) {
 	case models.SessionCreatedEvent:
 		m.chatSessionID = &e.ChatSessionID
-		// A followed response replays the creation of a session that has a name.
 		if !m.following {
 			m.needsRename = true
 		}
 		m.status.setSession(e.ChatSessionID)
 
 	case models.MessageIDEvent:
-		// A followed stream's message ID names its response, not the stream.
 		if !m.following {
 			m.streamID = &e.ReservedAgentMessageID
 		}
@@ -659,7 +648,6 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 		// We don't display reasoning text, just the indicator
 
 	case models.ReasoningDoneEvent:
-		// No-op
 
 	case models.CitationEvent:
 		m.citations[e.CitationNumber] = e.DocumentID
@@ -677,22 +665,31 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 		m.viewport.appendToken(e.Content)
 
 	case models.ToolApprovalRequestEvent:
-		// A replay shows a card that this client already shows at its place.
 		if m.approvalIndex(e.ApprovalID) < 0 {
 			m.approvals = append(m.approvals, approvalCard{request: e, responseID: *m.parentMessageID})
 		}
-		m.renderApprovals()
+		m.renderCards()
 
 	case models.ToolApprovalResolvedEvent:
 		if index := m.approvalIndex(e.ApprovalID); index >= 0 {
 			m = m.resolveApproval(index, approval.OutcomeLabel(e.Outcome))
 		}
 
+	case models.ToolQuestionRequestEvent:
+		if m.questionIndex(e.QuestionRequestID) < 0 {
+			m.questions = append(m.questions, questionCard{request: e, responseID: *m.parentMessageID})
+		}
+		m.renderCards()
+
+	case models.ToolQuestionResolvedEvent:
+		if index := m.questionIndex(e.QuestionRequestID); index >= 0 {
+			m = m.resolveQuestion(index, question.Outcome(m.questions[index].request, e), e.Message)
+		}
+
 	case models.StopEvent:
-		// Delivery completion does not confirm the save. Drain the stream.
 		m.stopReceived = true
-		m.awaitingApproval = e.AwaitingApproval()
-		m.renderApprovals()
+		m.awaitingUser = e.AwaitingUser()
+		m.renderCards()
 
 	case models.StreamUnavailableEvent:
 		if m.streamID != nil {
@@ -717,9 +714,8 @@ func (m Model) handleStreamEvent(msg StreamEventMsg) (tea.Model, tea.Cmd) {
 		}
 		// The server did not accept the message; the draft keeps it.
 		m.viewport.withdrawUserMessage()
-		m.viewport.addWarning("A tool call in this session waits for approval. Approve or reject it, then send again.")
+		m.viewport.addWarning("The response in this session waits for an approval or an answer. Answer it, then send again.")
 		if m.chatSessionID != nil {
-			// The session load shows the request that waits.
 			return m, tea.Batch(loadApprovals(m.client, *m.chatSessionID), WaitForStreamEvent(m.streamCh))
 		}
 	}
@@ -755,8 +751,6 @@ func (m Model) handleStreamDone(msg StreamDoneMsg) (tea.Model, tea.Cmd) {
 	return m, checkSessionReady(m.client, *m.chatSessionID, m.streamCh)
 }
 
-// finishStream ends the display of a response. Its cards wait for the
-// server's outcome.
 func (m Model) finishStream(err error) (Model, tea.Cmd) {
 	m.viewport.finishAgent()
 	if m.agentStarted && len(m.citations) > 0 {
@@ -774,9 +768,8 @@ func (m Model) finishStream(err error) (Model, tea.Cmd) {
 	m.streamID = nil
 	m.settling = false
 	m.reloading = false
-	m.renderApprovals()
+	m.renderCards()
 
-	// Auto-rename new sessions
 	if m.needsRename && m.chatSessionID != nil {
 		m.needsRename = false
 		sessionID := *m.chatSessionID
@@ -898,7 +891,6 @@ func (m Model) isCurrentModel(opt modelOption) bool {
 	return m.modelOverride.ModelVersion != nil && *m.modelOverride.ModelVersion == opt.name
 }
 
-// currentModelLabel returns the display label of the model in effect.
 func (m Model) currentModelLabel() string {
 	for _, opt := range m.llmModels {
 		if m.isCurrentModel(opt) {
@@ -951,7 +943,6 @@ func (m Model) handleSessionsLoaded(msg SessionsLoadedMsg) (tea.Model, tea.Cmd) 
 
 func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) {
 	if msg.Origin != nil && (!m.reloading || msg.Origin != m.streamCh) {
-		// The chat moved on from the stream that asked for this reload.
 		return m, nil
 	}
 	if reload := msg.Reload; reload != nil {
@@ -959,12 +950,10 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 			m.reloadingResponseID = 0
 		}
 		if m.chatSessionID == nil || *m.chatSessionID != reload.sessionID || m.isStreaming || reload.streams != m.streams {
-			// The user left the chat, or a newer stream shows it.
 			return m, nil
 		}
 		if msg.Err != nil {
 			if api.IsRetryableReadinessError(msg.Err) {
-				// The next status read loads the session again.
 				m.approvalsPoll++
 				return m, pollApprovals(m.client, reload.sessionID, m.approvalsPoll, api.StatusPollInterval)
 			}
@@ -995,7 +984,6 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 
 	if m.isStreaming && m.chatSessionID != nil && *m.chatSessionID == msg.Detail.ChatSessionID {
 		if !m.reloading {
-			// The current stream owns newer messages than this saved snapshot.
 			return m, nil
 		}
 		m, _ = m.finishStream(nil)
@@ -1011,11 +999,12 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 		if m.followCancel != nil {
 			m.followCancel()
 		}
-		m.resolvedApprovals = nil
+		m.resolvedRequests = nil
 	}
 	detail := msg.Detail
 	m.chatSessionID = &detail.ChatSessionID
 	m.approvals = nil
+	m.questions = nil
 	m.approvalsVersion = detail.ApprovalsVersion
 	m.approvalsLoadVersion = ""
 	m.viewport.clearDisplay()
@@ -1029,22 +1018,45 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 		m.agentID = *detail.AgentID
 	}
 
-	// Replay messages
+	// Replay messages. The approval requests and questions that a response
+	// asked and that ended show as records before its text.
+	saved := readSavedRequests(detail)
+	recorded := maps.Clone(m.resolvedRequests)
+	if recorded == nil {
+		recorded = map[string]bool{}
+	}
 	for _, chatMsg := range detail.Messages {
 		switch chatMsg.MessageType {
 		case "user":
 			m.viewport.addUserMessage(chatMsg.Message)
 		case "assistant":
-			// A replay of a running response replaces its saved copy.
+			for _, card := range saved.questions {
+				resolved, ok := saved.answered[card.request.QuestionRequestID]
+				if card.responseID != chatMsg.MessageID || !ok {
+					continue
+				}
+				m.viewport.setCard(card.request.QuestionRequestID, questionRecord(question.Outcome(card.request, resolved), resolved.Message))
+				recorded[card.request.QuestionRequestID] = true
+			}
 			m.viewport.startAgent()
 			m.viewport.showResponse(chatMsg.MessageID)
+			// The records belong to the response, so a replay of it replaces them.
+			for _, card := range saved.approvals {
+				outcome, ok := saved.outcomes[card.request.ApprovalID]
+				if card.responseID != chatMsg.MessageID || !ok {
+					continue
+				}
+				m.viewport.setCard(card.request.ApprovalID, approvalRecord(card.request, approval.OutcomeLabel(outcome)))
+				recorded[card.request.ApprovalID] = true
+			}
 			m.viewport.appendToken(chatMsg.Message)
 			m.viewport.finishAgent()
 			m.viewport.endResponse()
 		}
 	}
 
-	// Set parent to last message
+	m.resolvedRequests = recorded
+
 	if len(detail.Messages) > 0 {
 		lastID := detail.Messages[len(detail.Messages)-1].MessageID
 		m.parentMessageID = &lastID
@@ -1055,9 +1067,7 @@ func (m Model) handleSessionResumed(msg SessionResumedMsg) (tea.Model, tea.Cmd) 
 		desc = *detail.Description
 	}
 	m.viewport.addInfo("Resumed session: " + desc)
-	// The saved replay shows every request that waits, also those of a
-	// response that waits for decisions and has no stream.
-	m = m.showSavedApprovals(detail)
+	m = m.showSavedRequests(detail.ApprovalsVersion, saved)
 	if msg.Status.IsProcessing {
 		m.viewport.startAgent()
 		var streamID *int

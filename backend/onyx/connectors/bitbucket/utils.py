@@ -53,7 +53,6 @@ PR_LIST_RESPONSE_FIELDS: str = ",".join(
     ]
 )
 
-# Minimal fields for slim retrieval (IDs + creation time for doc_created_at backfill)
 SLIM_PR_LIST_RESPONSE_FIELDS: str = ",".join(
     [
         "next",
@@ -72,7 +71,6 @@ def parse_bitbucket_datetime(value: str | None) -> datetime | None:
     return datetime_to_utc(datetime.fromisoformat(value))
 
 
-# Minimal fields for repository list calls
 REPO_LIST_RESPONSE_FIELDS: str = ",".join(
     [
         "next",
@@ -132,7 +130,6 @@ def bitbucket_get(
             raise BitbucketRetriableError(f"Bitbucket server error: {status}") from e
         if status is not None and 400 <= status < 500:
             raise BitbucketNonRetriableError(f"Bitbucket client error: {status}") from e
-        # Unknown status, propagate
         raise
 
     return response
@@ -239,7 +236,6 @@ def map_pr_to_document(pr: dict[str, Any], workspace: str, repo_slug: str) -> Do
 
     reviewer_names = [_get_user_name(r) for r in reviewers]
 
-    # Create a concise summary of key PR info
     created_date = created_on.split("T")[0] if created_on else "N/A"
     updated_date = updated_on.split("T")[0] if updated_on else "N/A"
     content_text = (
@@ -295,7 +291,6 @@ def map_pr_to_document(pr: dict[str, Any], workspace: str, repo_slug: str) -> Do
         semantic_identifier=f"#{pr_id}: {title}",
         title=title,
         doc_updated_at=updated_dt,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=created_dt,
         primary_owners=[primary_owner] if primary_owner else None,
         secondary_owners=secondary_owners,

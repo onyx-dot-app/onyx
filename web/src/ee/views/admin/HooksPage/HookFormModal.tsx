@@ -43,10 +43,6 @@ import type {
   HookUpdateRequest,
 } from "@/ee/views/admin/HooksPage/interfaces";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface HookFormModalProps {
   onOpenChange: (open: boolean) => void;
   /** When provided, the modal is in edit mode for this hook. */
@@ -55,10 +51,6 @@ interface HookFormModalProps {
   spec?: HookPointMeta;
   onSuccess: (hook: HookResponse) => void;
 }
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 const MAX_TIMEOUT_SECONDS = 600;
 
@@ -159,10 +151,6 @@ function TimeoutField({ spec }: TimeoutFieldProps) {
     </InputVertical>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function HookFormModal({
   onOpenChange,
@@ -292,7 +280,6 @@ export default function HookFormModal({
                 />
 
                 <Modal.Body>
-                  {/* Hook point section header */}
                   <ContentAction
                     font="main-ui-action"
                     padding={0}

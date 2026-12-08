@@ -25,6 +25,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
 from onyx.db.enums import HierarchyNodeType, IndexingStatus
@@ -43,18 +44,29 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 logger = setup_logger()
 
 _ANCESTOR_SEED_BATCH_SIZE = 1000
+_PARENT_UPDATE_BATCH_SIZE = 1000
 
-# Sources where hierarchy nodes can also be documents.
-# For these sources, pages/items can be both a hierarchy node (with children)
-# AND a document with indexed content. For example:
-# - Notion: Pages with child pages are hierarchy nodes, but also documents
-# - Confluence: Pages can have child pages and also contain content
-# Other sources like Google Drive have folders as hierarchy nodes, but folders
-# are not documents themselves.
 SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS: set[DocumentSource] = {
     DocumentSource.NOTION,
     DocumentSource.CONFLUENCE,
 }
+
+
+def hierarchy_node_own_document_id() -> ColumnElement[str | None]:
+    """The document that a hierarchy node is, such as a Confluence page, or
+    NULL. The indexing links a node to its document only when both are in one
+    batch. A page that gains its node later (its first child) keeps
+    `document_id` NULL, so the raw id, which equals the document id for these
+    sources, finds the document too."""
+    return func.coalesce(
+        HierarchyNode.document_id,
+        case(
+            (
+                HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
+                HierarchyNode.raw_node_id,
+            ),
+        ),
+    )
 
 
 def _get_source_display_name(source: DocumentSource) -> str:
@@ -118,9 +130,7 @@ def ensure_source_node_exists(
     # Try to get existing SOURCE node first
     existing_node = get_source_hierarchy_node(db_session, source)
     if existing_node:
-        if (
-            not existing_node.is_public
-        ):  # fix for earlier bug where SOURCE nodes were not public
+        if not existing_node.is_public:
             existing_node.is_public = True
             if commit:
                 db_session.commit()
@@ -128,17 +138,16 @@ def ensure_source_node_exists(
                 db_session.flush()
         return existing_node
 
-    # Create the SOURCE node
     display_name = _get_source_display_name(source)
 
     source_node = HierarchyNode(
-        raw_node_id=source.value,  # Use source name as raw_node_id
+        raw_node_id=source.value,
         display_name=display_name,
         link=None,
         source=source,
         node_type=HierarchyNodeType.SOURCE,
         document_id=None,
-        parent_id=None,  # SOURCE nodes have no parent
+        parent_id=None,
         is_public=True,
     )
 
@@ -153,7 +162,6 @@ def ensure_source_node_exists(
         existing_node = get_source_hierarchy_node(db_session, source)
         if existing_node:
             return existing_node
-        # If still not found, re-raise the original exception
         raise
 
     if commit:
@@ -235,8 +243,6 @@ def upsert_parents(
         ):
             break
         if parent_raw_id in visiting:
-            # Cycle in the parent chain (e.g. A -> B -> A or A -> A). Stop
-            # walking.
             logger.warning(
                 "Cycle detected in hierarchy parent chain for source=%s "
                 "at raw_node_id=%s (raw_parent_id=%s); falling back to SOURCE "
@@ -330,7 +336,11 @@ def upsert_hierarchy_node(
             else None
         )
         external_user_group_ids = (
-            list(node.external_access.external_user_group_ids)
+            list(
+                build_ext_group_names_for_storage(
+                    node.external_access.external_user_group_ids, source
+                )
+            )
             if node.external_access.external_user_group_ids
             else None
         )
@@ -339,11 +349,9 @@ def upsert_hierarchy_node(
         external_user_emails = None
         external_user_group_ids = None
 
-    # Check if node already exists
     existing_node = get_hierarchy_node_by_raw_id(db_session, node.raw_node_id, source)
 
     if existing_node:
-        # Update existing node
         existing_node.display_name = node.display_name
         existing_node.link = node.link
         existing_node.node_type = node.node_type
@@ -354,7 +362,6 @@ def upsert_hierarchy_node(
             existing_node.external_user_group_ids = external_user_group_ids
         hierarchy_node = existing_node
     else:
-        # Create new node
         hierarchy_node = HierarchyNode(
             raw_node_id=node.raw_node_id,
             display_name=node.display_name,
@@ -480,11 +487,10 @@ def link_hierarchy_nodes_to_documents(
     stmt = select(HierarchyNode).where(
         HierarchyNode.source == source,
         HierarchyNode.raw_node_id.in_(document_ids),
-        HierarchyNode.document_id.is_(None),  # Only update if not already linked
+        HierarchyNode.document_id.is_(None),
     )
     nodes_to_update = list(db_session.execute(stmt).scalars().all())
 
-    # Update document_id for each matching node
     for node in nodes_to_update:
         node.document_id = node.raw_node_id
 
@@ -691,6 +697,21 @@ def filter_accessible_hierarchy_node_ids(
     )
 
 
+def get_accessible_hierarchy_node(
+    db_session: Session,
+    node_id: int,
+    user_email: str,
+    external_group_ids: list[str],
+    user_id: UUID | None = None,
+) -> HierarchyNode | None:
+    """The node, or None when it does not exist or the user cannot access it."""
+    if not filter_accessible_hierarchy_node_ids(
+        db_session, [node_id], user_email, external_group_ids, user_id=user_id
+    ):
+        return None
+    return get_hierarchy_node_by_id(db_session, node_id)
+
+
 def get_document_parent_hierarchy_node_ids(
     db_session: Session,
     document_ids: list[str],
@@ -738,23 +759,25 @@ def update_document_parent_hierarchy_nodes(
     if not doc_parent_map:
         return 0
 
-    doc_ids = list(doc_parent_map.keys())
-    existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
-
-    by_parent: dict[int | None, list[str]] = defaultdict(list)
-    for doc_id, desired_parent_id in doc_parent_map.items():
-        current = existing.get(doc_id)
-        if current == desired_parent_id or doc_id not in existing:
-            continue
-        by_parent[desired_parent_id].append(doc_id)
-
     updated = 0
-    for desired_parent_id, ids in by_parent.items():
-        db_session.query(Document).filter(Document.id.in_(ids)).update(
-            {Document.parent_hierarchy_node_id: desired_parent_id},
-            synchronize_session=False,
-        )
-        updated += len(ids)
+    # A prune passes every document of the connector; one IN over 1M ids
+    # costs the worker far more memory than batches do.
+    for doc_ids in batch_generator(doc_parent_map, _PARENT_UPDATE_BATCH_SIZE):
+        existing = get_document_parent_hierarchy_node_ids(db_session, doc_ids)
+
+        by_parent: dict[int | None, list[str]] = defaultdict(list)
+        for doc_id in doc_ids:
+            desired_parent_id = doc_parent_map[doc_id]
+            if doc_id not in existing or existing[doc_id] == desired_parent_id:
+                continue
+            by_parent[desired_parent_id].append(doc_id)
+
+        for desired_parent_id, ids in by_parent.items():
+            db_session.query(Document).filter(Document.id.in_(ids)).update(
+                {Document.parent_hierarchy_node_id: desired_parent_id},
+                synchronize_session=False,
+            )
+            updated += len(ids)
 
     if commit:
         db_session.commit()
@@ -803,7 +826,11 @@ def update_hierarchy_node_permissions(
 
     existing_node.is_public = is_public
     existing_node.external_user_emails = external_user_emails
-    existing_node.external_user_group_ids = external_user_group_ids
+    existing_node.external_user_group_ids = (
+        list(build_ext_group_names_for_storage(external_user_group_ids, source))
+        if external_user_group_ids
+        else None
+    )
 
     if commit:
         db_session.commit()
@@ -1122,7 +1149,6 @@ def remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
             .where(HierarchyNode.parent_id.in_(stub_ids))
             .values(parent_id=source_node.id)
         )
-        # The cc_pair links go with the nodes.
         deleted = db_session.execute(
             delete(HierarchyNode)
             .where(HierarchyNode.id.in_(stub_ids))
@@ -1239,7 +1265,6 @@ def get_hierarchy_node_ids_with_ancestors(
                 HierarchyNode.raw_node_id.in_(raw_batch),
             ),
         )
-    # A node already found has its ancestors in the result too.
     for id_batch in batch_generator(
         sorted(node_ids - result), _ANCESTOR_SEED_BATCH_SIZE
     ):
@@ -1381,11 +1406,7 @@ def get_hierarchy_nodes_for_cc_pair(
 
 
 class SubtreeDocumentCounts(BaseModel):
-    # Root node id -> the cc-pair's indexed documents in its subtree. A root
-    # with no such document is left out.
     by_root: dict[int, int]
-    # The cc-pair's indexed documents in no root's subtree, and not one of the
-    # standalone documents.
     other: int
 
 
@@ -1438,7 +1459,6 @@ def get_subtree_document_counts_for_cc_pair(
         .offset(0)
         .lateral("breakdown_children")
     )
-    # UNION (not UNION ALL) ends the walk at a parent cycle.
     subtree = subtree.union(
         select(subtree.c.root_id, children.c.id).select_from(
             subtree.join(children, true())
@@ -1450,19 +1470,7 @@ def get_subtree_document_counts_for_cc_pair(
         .join(Document, Document.parent_hierarchy_node_id == subtree.c.node_id)
         .join(pair_document, and_(pair_document.id == Document.id, indexed_for_pair))
     )
-    # The indexing links a node to its document only when both are in one
-    # batch. A page that gains its node later (its first child) keeps
-    # document_id NULL, so the raw id, which equals the document id for these
-    # sources, finds the document too.
-    root_own_document_id = func.coalesce(
-        HierarchyNode.document_id,
-        case(
-            (
-                HierarchyNode.source.in_(SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS),
-                HierarchyNode.raw_node_id,
-            ),
-        ),
-    )
+    root_own_document_id = hierarchy_node_own_document_id()
     root_documents = (
         select(HierarchyNode.id.label("root_id"))
         .join(

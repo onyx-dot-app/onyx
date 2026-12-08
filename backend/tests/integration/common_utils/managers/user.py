@@ -134,7 +134,6 @@ class UserManager:
         # whatever `headers=...` the caller passes.
         client.cookies.clear()
 
-        # Get user info from /me endpoint.
         me_response = client.get(
             url=f"{API_SERVER_URL}/me",
             headers=test_user.headers,
@@ -213,7 +212,6 @@ class UserManager:
             cookies=user_to_promote.cookies,
         )
 
-    # TODO: Add a way to check invited status
     @staticmethod
     def is_status(user_to_verify: DATestUser, target_status: bool) -> bool:
         response = client.get(

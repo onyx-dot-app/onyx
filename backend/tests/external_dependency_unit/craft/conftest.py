@@ -1,4 +1,4 @@
-"""Fixtures for build mode tests."""
+"""Fixtures for skill, plugin and sandbox tests."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import hashlib
 import io
 import zipfile
 from collections.abc import Callable, Generator, Iterable
-from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,35 +18,23 @@ from onyx.configs.constants import FileOrigin
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.enums import (
     AccountType,
-    BuildSessionStatus,
-    LLMModelFlowType,
-    SandboxStatus,
-    SkillSharePermission,
+    ModelRole,
 )
 from onyx.db.llm import (
-    fetch_default_model,
     fetch_existing_llm_provider,
+    fetch_role_model,
     remove_llm_provider,
-    update_default_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import (
-    BuildSession,
-    Sandbox,
+    Plugin,
     ScheduledTask,
-    Skill,
     User,
     UserGroup,
 )
-from onyx.db.plugin import (
-    create_skill_plugin__no_commit,
-    legacy_skill_version_content,
-)
 from onyx.file_store.file_store import get_default_file_store
 from onyx.llm.constants import LlmProviderNames
-from onyx.server.features.build.db.sandbox import create_sandbox__no_commit
-from onyx.server.features.build.session import llm_config
-from onyx.server.features.build.session.manager import SessionManager
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
@@ -58,10 +45,9 @@ from tests.common.craft.skill_table_isolation import (
     restore_skill_tables,
     snapshot_skill_tables,
 )
-from tests.common.craft.stubs import StubSandboxManager
 from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.craft.db_helpers import (
-    make_user,
+    make_skill,
     share_skill_with_group,
 )
 
@@ -106,7 +92,7 @@ def _seed_default_llm_provider() -> Generator[None, None, None]:
     seeded_name: str | None = None
     try:
         with get_session_with_current_tenant() as session:
-            if fetch_default_model(session, LLMModelFlowType.CHAT) is None:
+            if fetch_role_model(session, ModelRole.CHAT) is None:
                 seeded_name = f"craft-ci-default-{uuid4().hex[:8]}"
                 provider = upsert_llm_provider(
                     LLMProviderUpsertRequest(
@@ -122,13 +108,12 @@ def _seed_default_llm_provider() -> Generator[None, None, None]:
                     ),
                     db_session=session,
                 )
-                update_default_model(
-                    provider_id=provider.id,
-                    model=CI_OPENAI_MODEL,
+                set_role_model(
                     db_session=session,
-                    flow_type=LLMModelFlowType.CHAT,
+                    role=ModelRole.CHAT,
+                    provider_id=provider.id,
+                    model_name=CI_OPENAI_MODEL,
                 )
-                session.commit()
         yield
     finally:
         if seeded_name is not None:
@@ -140,13 +125,6 @@ def _seed_default_llm_provider() -> Generator[None, None, None]:
                     remove_llm_provider(session, existing.id)
                     session.commit()
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
-
-
-@pytest.fixture(autouse=True)
-def _set_onyx_server_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    # build_onyx_gateway_config returns None (and provisioning raises) without
-    # a server URL; the CI env doesn't set one for this suite.
-    monkeypatch.setattr(llm_config, "ONYX_SERVER_URL", "http://api-server:8080")
 
 
 @pytest.fixture(scope="function")
@@ -191,87 +169,9 @@ def test_user(
     user_id = user.id
     yield user
     db_session.rollback()
-    # Remove recurring jobs even if the later best-effort user cleanup fails.
     db_session.execute(delete(ScheduledTask).where(ScheduledTask.user_id == user_id))
     db_session.commit()
     _best_effort_delete(User, [user_id])
-
-
-@pytest.fixture(scope="function")
-def build_session(
-    db_session: Session,
-    test_user: User,
-    tenant_context: None,  # noqa: ARG001
-) -> BuildSession:
-    session = BuildSession(
-        id=uuid4(),
-        user_id=test_user.id,
-        name="Test Build Session",
-        status=BuildSessionStatus.ACTIVE,
-    )
-    db_session.add(session)
-    db_session.commit()
-    db_session.refresh(session)
-    return session
-
-
-@pytest.fixture(scope="function")
-def sandbox(
-    db_session: Session,
-    test_user: User,
-    tenant_context: None,  # noqa: ARG001
-) -> Callable[..., Sandbox]:
-    """Factory: create a ``Sandbox`` row for a user (default owner test_user, status RUNNING)."""
-
-    def _make(
-        user: User | None = None,
-        status: SandboxStatus = SandboxStatus.RUNNING,
-    ) -> Sandbox:
-        owner = user or test_user
-        row = create_sandbox__no_commit(db_session=db_session, user_id=owner.id)
-        if status != SandboxStatus.PROVISIONING:
-            # Raw seed of an arbitrary lifecycle state; production writes go
-            # through the attempt-numbered helpers.
-            row.status = status
-            if status == SandboxStatus.RUNNING:
-                row.last_heartbeat = datetime.now(timezone.utc)
-        db_session.commit()
-        db_session.refresh(row)
-        return row
-
-    return _make
-
-
-@pytest.fixture(scope="function")
-def build_session_with_user(
-    db_session: Session,
-    test_user: User,
-    sandbox: Callable[..., Sandbox],
-    tenant_context: None,  # noqa: ARG001
-) -> Callable[..., BuildSession]:
-    """Factory: create a ``BuildSession`` tied to a user (and optional sandbox)."""
-
-    def _make(
-        user: User | None = None,
-        status: BuildSessionStatus = BuildSessionStatus.ACTIVE,
-        provision_sandbox: bool = False,
-        name: str | None = None,
-    ) -> BuildSession:
-        owner = user or test_user
-        if provision_sandbox:
-            sandbox(user=owner)
-        session_row = BuildSession(
-            id=uuid4(),
-            user_id=owner.id,
-            name=name or "Test Build Session",
-            status=status,
-        )
-        db_session.add(session_row)
-        db_session.commit()
-        db_session.refresh(session_row)
-        return session_row
-
-    return _make
 
 
 def _build_zip(files: dict[str, bytes | str]) -> bytes:
@@ -288,8 +188,8 @@ def seeded_skill(
     db_session: Session,
     request: pytest.FixtureRequest,
     tenant_context: None,  # noqa: ARG001
-) -> Callable[..., Skill]:
-    """Factory: create a ``Skill`` row + its bundle in the file store."""
+) -> Callable[..., Plugin]:
+    """Factory: create a custom skill's plugin + its bundle in the file store."""
     file_store = get_default_file_store()
     file_store.initialize()
     bundle_file_ids: list[str] = []
@@ -309,7 +209,7 @@ def seeded_skill(
         groups: Iterable[UserGroup] | None = None,
         bundle_files: dict[str, bytes | str] | None = None,
         author_user_id: UUID | None = None,
-    ) -> Skill:
+    ) -> Plugin:
         if bundle_files is None:
             bundle_files = {
                 "SKILL.md": (
@@ -327,22 +227,14 @@ def seeded_skill(
         )
         bundle_file_ids.append(bundle_file_id)
 
-        if author_user_id is None and not public:
-            author_user_id = make_user(db_session, standard_account=True).id
-
-        skill = Skill(
-            id=uuid4(),
+        skill = make_skill(
+            db_session,
             name=name,
+            is_public=public,
+            author_user_id=author_user_id,
             description=f"Seeded skill {name}",
             bundle_file_id=bundle_file_id,
             bundle_sha256=bundle_sha256,
-            public_permission=SkillSharePermission.VIEWER if public else None,
-            author_user_id=author_user_id,
-        )
-        db_session.add(skill)
-        db_session.flush()
-        create_skill_plugin__no_commit(
-            skill, legacy_skill_version_content(skill), None, db_session
         )
         db_session.commit()
         db_session.refresh(skill)
@@ -353,44 +245,3 @@ def seeded_skill(
         return skill
 
     return _make
-
-
-@pytest.fixture(scope="function")
-def stub_sandbox_manager() -> StubSandboxManager:
-    return StubSandboxManager()
-
-
-@pytest.fixture(scope="function")
-def failing_sandbox_manager() -> Callable[..., StubSandboxManager]:
-    """Factory: a stub pre-configured with a ``fail_on`` failure-injection map."""
-
-    def _make(
-        fail_on: dict[UUID, Exception] | None = None,
-    ) -> StubSandboxManager:
-        stub = StubSandboxManager()
-        if fail_on is not None:
-            stub.write_files_to_sandbox_raises_for = dict(fail_on)
-        return stub
-
-    return _make
-
-
-@pytest.fixture(scope="function")
-def session_manager_with_stub(
-    db_session: Session,
-    tenant_context: None,  # noqa: ARG001
-    stub_sandbox_manager: StubSandboxManager,
-    monkeypatch: pytest.MonkeyPatch,
-) -> SessionManager:
-    """``SessionManager`` bound to the stub sandbox backend (patches both lookup sites)."""
-    monkeypatch.setattr(
-        "onyx.server.features.build.session.manager.get_sandbox_manager",
-        lambda: stub_sandbox_manager,
-    )
-    monkeypatch.setattr(
-        "onyx.server.features.build.sandbox.factory._sandbox_manager_instance",
-        stub_sandbox_manager,
-    )
-    sm = SessionManager(db_session)
-    assert sm._sandbox_manager is stub_sandbox_manager
-    return sm

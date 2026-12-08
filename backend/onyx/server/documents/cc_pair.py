@@ -4,15 +4,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.auth.scoped_permissions import assert_within_scope
 from onyx.background.celery.tasks.pruning.tasks import (
-    reset_prune_and_cancel_sync_record,
     try_creating_prune_generator_task,
+)
+from onyx.background.celery.tasks.shared.prune_records import (
+    reset_prune_and_cancel_sync_record,
 )
 from onyx.background.celery.versioned_apps.client import app as client_app
 from onyx.background.indexing.models import IndexAttemptErrorPydantic
@@ -52,11 +53,13 @@ from onyx.db.connector_credential_pair import (
     get_readable_connector_credential_pair_for_user,
     lock_connector_credential_pair_row,
     remove_credential_from_connector,
+    reserve_connector_slot__no_commit,
     stamp_indexing_hold_release,
     update_connector_credential_pair_from_id,
     verify_user_can_manage_all_cc_pairs,
     verify_user_has_access_to_cc_pair,
 )
+from onyx.db.connector_edit_requests import request_prune__no_commit
 from onyx.db.credentials import fetch_credential_by_id_for_user
 from onyx.db.document import (
     get_document_counts_for_cc_pairs,
@@ -76,6 +79,7 @@ from onyx.db.enums import (
     Permission,
     PermissionSyncStatus,
     SyncType,
+    UsageType,
 )
 from onyx.db.index_attempt import (
     OpenErrorCounts,
@@ -90,6 +94,7 @@ from onyx.db.index_attempt import (
     get_open_error_counts_for_index_attempts,
     get_paginated_index_attempts_for_cc_pair_id,
     get_queue_positions,
+    get_unfinished_index_attempts_for_cc_pair,
     get_waiting_index_attempt,
     has_queued_index_attempt,
 )
@@ -108,10 +113,13 @@ from onyx.db.permission_sync_attempt import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
+from onyx.db.usage import UsageLimitExceededError, counts_as_connector
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_connector_utils import get_deletion_attempt_snapshot
+
+# no-direct-redis: allow client for a Celery task helper
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.server.documents.cc_pair_runs_feed import (
@@ -154,6 +162,11 @@ from onyx.server.documents.models import (
     synthesize_unaccounted,
 )
 from onyx.server.models import StatusResponse
+from onyx.server.usage_limits import (
+    check_connector_cap,
+    playground_cap,
+    refuse_usage,
+)
 from onyx.utils.audit import (
     AuditAction,
     AuditOutcome,
@@ -349,7 +362,6 @@ def get_cc_pair_runs(
     such errors, open or resolved, ``superseded`` leaves out or keeps the
     failed runs a newer run of their kind followed, and ``resolved`` the runs
     an admin resolved."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )
@@ -540,7 +552,6 @@ def get_cc_pair_throughput(
     slices of the window (the window's default count without it, see
     ``docs_indexed_per_slice``), and lists the runs that overlap it, also per
     slice."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     if (
         get_readable_connector_credential_pair_for_user(cc_pair_id, db_session, user)
         is None
@@ -723,7 +734,6 @@ def get_cc_pair_full_info(
         connector_credential_pair_id=cc_pair_id,
     )
 
-    # Get latest permission sync attempt for status
     latest_permission_sync_attempt = None
     if cc_pair.access_type.is_perm_synced():
         latest_permission_sync_attempt = (
@@ -859,6 +869,19 @@ def update_cc_pair_status(
             "Connector status can only be set to ACTIVE or PAUSED.",
         )
 
+    # A deleting pair no longer counts toward the playground's connector cap,
+    # so resuming it takes a slot again. The lock is held until the commit.
+    connector_cap = playground_cap(UsageType.CONNECTORS, tenant_id)
+    if (
+        connector_cap is not None
+        and cc_pair.status == ConnectorCredentialPairStatus.DELETING
+        and counts_as_connector(cc_pair.connector.source, cc_pair.processing_mode)
+    ):
+        try:
+            reserve_connector_slot__no_commit(db_session, connector_cap)
+        except UsageLimitExceededError as e:
+            refuse_usage(UsageType.CONNECTORS, e, tenant_id)
+
     # Before the pair's row lock: this waits for the sync's writes in flight,
     # and those can wait on rows whose writers need the pair's row. A lock,
     # not yet the cancel: a dispatch that holds its key share lock on the pair
@@ -884,23 +907,12 @@ def update_cc_pair_status(
         )
         redis_connector.stop.set_fence(True)
 
-        # Request cancellation for any active indexing attempts for this cc_pair
-        active_attempts = (
-            db_session.execute(
-                select(IndexAttempt).where(
-                    IndexAttempt.connector_credential_pair_id == cc_pair_id,
-                    IndexAttempt.status.in_(
-                        [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
-                    ),
-                )
-            )
-            .scalars()
-            .all()
+        active_attempts = get_unfinished_index_attempts_for_cc_pair(
+            db_session, cc_pair_id
         )
 
         for attempt in active_attempts:
             try:
-                # The status commit below commits the cancel.
                 task_id = _cancel_index_attempt__no_commit(
                     db_session, attempt, reason="Connector paused."
                 )
@@ -953,11 +965,11 @@ def update_cc_pair_status(
         extra={"status": status_update_request.status.value},
     )
 
-    # this speeds up the start of indexing by firing the check immediately
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_INDEXING,
         kwargs={"tenant_id": tenant_id},
         priority=OnyxCeleryPriority.HIGH,
+        expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
     )
 
     return JSONResponse(
@@ -1164,6 +1176,7 @@ def prune_cc_pair(
             "The connector is paused. Resume it to prune.",
         )
 
+    # no-direct-redis: allow client for a Celery task helper
     r = get_redis_client()
 
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
@@ -1180,14 +1193,14 @@ def prune_cc_pair(
         cc_pair.credential_id,
         cc_pair.connector.name,
     )
+    request_prune__no_commit(db_session, cc_pair.id)
+    db_session.commit()
+
     payload_id = try_creating_prune_generator_task(
         client_app, cc_pair, db_session, r, tenant_id
     )
     if not payload_id:
-        raise OnyxError(
-            OnyxErrorCode.INTERNAL_ERROR,
-            "Pruning task creation failed.",
-        )
+        return StatusResponse(success=True, message="Pruning request queued.")
 
     logger.info("Pruning queued: cc_pair=%s id=%s", cc_pair.id, payload_id)
 
@@ -1285,7 +1298,6 @@ def get_cc_pair_document_types(
 ) -> CCPairDocumentTypeBreakdown:
     """Indexed documents per source MIME type. A separate route, because the
     count reads every document of the pair and the detail page must load fast."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )
@@ -1425,6 +1437,13 @@ def associate_credential_to_connector(
             f"{credential_id}.",
         )
 
+    # On the playground, the pair is the connector that counts, so the cap
+    # applies here too, before anything is written.
+    connector = fetch_connector_by_id(connector_id, db_session)
+    if connector is not None:
+        check_connector_cap(
+            db_session, tenant_id, connector.source, metadata.processing_mode
+        )
     try:
         validate_ccpair_for_user(
             connector_id,
@@ -1445,6 +1464,7 @@ def associate_credential_to_connector(
             manage_access=manage_access,
             data_access_group_ids=metadata.data_access,
             processing_mode=metadata.processing_mode,
+            connector_cap=playground_cap(UsageType.CONNECTORS, tenant_id),
         )
 
         if not response.success:
@@ -1457,11 +1477,11 @@ def associate_credential_to_connector(
         # seconds instead of one full-fanout interval.
         maybe_mark_tenant_active(tenant_id, caller="cc_pair_lifecycle")
 
-        # trigger indexing immediately
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_INDEXING,
             priority=OnyxCeleryPriority.HIGH,
             kwargs={"tenant_id": tenant_id},
+            expires=CHECK_FOR_INDEXING_EXPIRES_SECONDS,
         )
 
         logger.info(
@@ -1478,6 +1498,8 @@ def associate_credential_to_connector(
             extra={"connector_id": connector_id, "credential_id": credential_id},
         )
         return response
+    except UsageLimitExceededError as e:
+        refuse_usage(UsageType.CONNECTORS, e, tenant_id)
     except ValidationError as e:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

@@ -1,23 +1,17 @@
 :root {
-  /* Base layers */
   --z-base: 0;
   --z-content: 1;
   --z-app-layout: 9;
   --z-sticky: 10;
 
-  /* Interactive overlays */
   --z-modal-overlay: 900;
   --z-modal: 1000;
 
-  /* System-level banners, above the app and modals */
   --z-banner: 1200;
 
-  /* Toasts sit above banners, popovers and modals, below only tooltips
-     (kept in step with @opal/z-index). */
   --z-toast: 1250;
 }
 
-/* Base layers */
 .z-base {
   z-index: var(--z-base);
 }
@@ -31,7 +25,6 @@
   z-index: var(--z-sticky);
 }
 
-/* Interactive overlays */
 .z-modal-overlay {
   z-index: var(--z-modal-overlay);
 }

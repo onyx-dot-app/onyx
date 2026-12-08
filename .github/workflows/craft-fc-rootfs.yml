@@ -11,7 +11,7 @@
 # KVM boot of the real image are checked by craft-runtime.yml.
 # Two paths convert a source image and publish it:
 # - a manual dispatch on main, as rootfs-<version> (for example rootfs-0.2.1);
-# - craft-runtime-release.yml on each stable and beta Onyx tag: it converts
+# - craft-runtime-release.yml on each stable, beta, nightly and cloud Onyx tag: it converts
 #   onyxdotapp/craft-runtime:<tag> and publishes rootfs-<tag> (for example
 #   rootfs-v5.3.0). The chart defaults to it.
 # A publish audits the root drive files (OS packages and the Go binaries)
@@ -121,12 +121,12 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${RELEASE}" = true ]; then
-            pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+            pattern='^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$'
           else
             pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
           fi
           if ! [[ "${VERSION}" =~ ${pattern} ]]; then
-            echo "::error::${VERSION} is not a version: use 0.1.0 for a dispatch, or an Onyx tag such as v5.3.0 for a release."
+            echo "::error::${VERSION} is not a version: use 0.1.0 for a dispatch, or an Onyx tag such as v5.3.0 or nightly-latest-20261123 for a release."
             exit 1
           fi
           # A pinned tag: the published drive must name the image it came from.
@@ -194,7 +194,6 @@ jobs:
       - name: Pull the source image
         run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
 
-      # The kernel and Firecracker of the published host agent (microvm/Dockerfile ARTIFACTS_TAG).
       - name: Get the Firecracker artifacts
         run: |
           set -euo pipefail
@@ -204,8 +203,6 @@ jobs:
           docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
           docker rm "${cid}" >/dev/null
 
-      # The same check as craft-runtime.yml: convert with no CA, boot in
-      # Firecracker, and run the daemon, init, restore and egress CA tests.
       - name: Check the source image in Firecracker KVM
         run: |
           sudo modprobe kvm_intel
@@ -226,8 +223,6 @@ jobs:
             --daemon-bin "${RUNNER_TEMP}/bin/guest-daemon" --relay-bin "${RUNNER_TEMP}/bin/egress-relay" --out "${out}"
           bash "${ROOTFS_DIR}/check-image.sh" --context-from "${out}" "${RUNNER_TEMP}/context"
 
-      # The KVM check and the build run as root and leave root-owned files in
-      # the Docker config (buildx state). The push runs as the runner user.
       - name: Give the Docker config back to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" "${DOCKER_CONFIG:-$HOME/.docker}"
 
@@ -240,8 +235,6 @@ jobs:
         working-directory: tools/ods
         run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
 
-      # The source image is audited when it is published. This audit also
-      # covers what the conversion adds: packages and the guest Go binaries.
       - name: Audit the root drive
         run: |
           set -euo pipefail

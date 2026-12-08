@@ -8,6 +8,5 @@ export const getDomain = (request: NextRequest) => {
     return process.env.WEB_DOMAIN;
   }
 
-  // Fallback for local development: use Next.js's own origin.
   return request.nextUrl.origin;
 };

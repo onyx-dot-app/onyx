@@ -20,10 +20,9 @@ import { getNotificationIcon, openNotificationLink } from "@/lib/notifications";
 import {
   NotificationSeverity,
   NotificationType,
-} from "@/lib/notifications/interfaces";
+} from "@/lib/notifications/types";
 import { useBannerQueue } from "@/lib/banner/hooks";
 
-// Inset from the content area's left edge, matching the card's bottom inset.
 const CONTENT_INSET_PX = 8;
 
 const VARIANT_STYLES: Record<
@@ -51,7 +50,6 @@ interface BannerTypeConfig {
   // to be banners but keep their informational styling).
   variantOverride?: NotificationSeverity;
   ctaLabel?: string;
-  // Replaces the copy when several undismissed notifications share the type.
   aggregate?: (count: number) => BannerContent;
 }
 
@@ -89,6 +87,10 @@ export default function BannerQueue() {
     [NotificationType.TRIAL_ENDS_TWO_DAYS]: {
       sourceLabel: t("trialEnds.source.label"),
     },
+    [NotificationType.OPENSEARCH_CLUSTER_ISSUE]: {
+      sourceLabel: t("searchCluster.source.label"),
+      ctaLabel: t("searchCluster.cta.label"),
+    },
     [NotificationType.CONNECTOR_REPEATED_ERRORS]: {
       sourceLabel: t("connectors.source.label"),
       ctaLabel: t("connectors.cta.label"),
@@ -113,8 +115,6 @@ export default function BannerQueue() {
 
   const notification = current.notification;
   const config = bannerTypeConfig[notification.notif_type];
-  // The notification's own copy when it stands alone, the type's aggregate
-  // copy when it represents several.
   const aggregateContent =
     current.count > 1 ? config?.aggregate?.(current.count) : undefined;
   // An aggregate card represents every collapsed notification, so dismissing
@@ -137,7 +137,6 @@ export default function BannerQueue() {
   const footer = [
     sourceLabel,
     relativeTime,
-    // Aggregate copy already states the count in the title.
     current.count > 1 && !showsAggregate
       ? t("collapsedSiblings.label", { count: current.count - 1 })
       : null,

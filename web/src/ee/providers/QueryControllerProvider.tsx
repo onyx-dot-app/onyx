@@ -35,7 +35,6 @@ export function QueryControllerProvider({
   const searchUiEnabled = useIsSearchModeAvailable();
   const { user } = useUser();
 
-  // ── Merged query state (discriminated union) ──────────────────────────
   const [state, setState] = useState<QueryState>({
     phase: "idle",
     appMode: "chat",
@@ -44,11 +43,13 @@ export function QueryControllerProvider({
   // Persistent app-mode preference — survives phase transitions and is
   // used to restore the correct mode when resetting back to idle.
   const appModeRef = useRef<AppMode>("chat");
+  // Read by reset, so its identity, and the navigation reset, stay stable.
+  const searchAvailableRef = useRef(false);
 
-  // ── App mode sync from user preferences ───────────────────────────────
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
+    searchAvailableRef.current = businessTier && searchUiEnabled;
     let mode: AppMode = "chat";
     if (businessTier && searchUiEnabled && persistedMode) {
       const lower = persistedMode.toLowerCase();
@@ -75,7 +76,6 @@ export function QueryControllerProvider({
     [businessTier, searchUiEnabled, state.phase]
   );
 
-  // ── Ancillary state ───────────────────────────────────────────────────
   const [query, setQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchDocWithContent[]>(
     []
@@ -85,7 +85,6 @@ export function QueryControllerProvider({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Abort controllers for in-flight requests
   const classifyAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -215,7 +214,6 @@ export function QueryControllerProvider({
         return;
       }
 
-      // Search mode: immediately show SearchUI with loading state
       if (currentAppMode === "search") {
         setState({ phase: "searching" });
         try {
@@ -280,14 +278,20 @@ export function QueryControllerProvider({
   /**
    * Reset all state to initial values
    */
-  const reset = useCallback(() => {
-    abortPendingRequests();
-    setQuery(null);
-    setState({ phase: "idle", appMode: appModeRef.current });
-    setSearchResults([]);
-    setLlmSelectedDocIds(null);
-    setError(null);
-  }, [abortPendingRequests]);
+  const reset = useCallback(
+    (appMode?: AppMode) => {
+      abortPendingRequests();
+      if (appMode && searchAvailableRef.current) {
+        appModeRef.current = appMode;
+      }
+      setQuery(null);
+      setState({ phase: "idle", appMode: appModeRef.current });
+      setSearchResults([]);
+      setLlmSelectedDocIds(null);
+      setError(null);
+    },
+    [abortPendingRequests]
+  );
 
   const value: QueryControllerValue = useMemo(
     () => ({
@@ -312,7 +316,6 @@ export function QueryControllerProvider({
     ]
   );
 
-  // Sync state with navigation context
   useEffect(reset, [appPosition, reset]);
 
   return (

@@ -11,8 +11,9 @@ import asyncio
 import os
 import ssl
 from collections.abc import Iterable
-from dataclasses import dataclass
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 from onyx.utils.logger import setup_logger
 
@@ -22,8 +23,9 @@ _CHUNK = 64 * 1024
 _HANDSHAKE_TIMEOUT_S = 10.0
 
 
-@dataclass(frozen=True)
-class RelayTLSConfig:
+class RelayTLSConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
     port: int
     cert_path: str
     key_path: str
@@ -167,8 +169,6 @@ class RelayTLSListener:
             logger.exception("relay_tls_upstream_failed peer=%s", peer)
             await _close(writer)
             return
-        # Close both sides when either one ends, like the relay: the guest
-        # vsock carries no half-close.
         tasks = [
             asyncio.create_task(_pipe(reader, up_writer)),
             asyncio.create_task(_pipe(up_reader, writer)),

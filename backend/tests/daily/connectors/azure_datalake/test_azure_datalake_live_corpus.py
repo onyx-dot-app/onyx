@@ -219,6 +219,5 @@ def test_an_app_without_a_role_fails_the_path_prefix_check(
     results = _run_checks(_no_role_credentials(test_secrets))
 
     statuses = {result.check_id: result.status for result in results}
-    # With a path prefix, a closed root leaves the decision to the prefix.
     assert statuses[CONTAINER_CHECK_ID] is CapabilityCheckStatus.PASSED
     assert statuses[PATH_PREFIX_CHECK_ID] is CapabilityCheckStatus.FAILED

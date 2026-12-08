@@ -131,9 +131,6 @@ def _draft_states(config: dict[str, Any] | None) -> dict[str, DraftCheckStateKin
     }
 
 
-# Readiness: what runs for each form state.
-
-
 def test_config_less_run_skips_every_check_and_the_verdict() -> None:
     context = _context(config=None)
 
@@ -230,9 +227,6 @@ def test_full_run_in_space_mode_passes_the_indexing_verdict() -> None:
     gateway.probe_site.assert_called_once_with(variant=ConfluenceProbeVariant.UNSCOPED)
 
 
-# confluence_auth / confluence_scoped_token_auth
-
-
 def test_auth_passes() -> None:
     gateway = _gateway()
 
@@ -323,9 +317,6 @@ def test_auth_timeout_is_a_sign_in_timeout() -> None:
     assert raised.value.summary == "Sign-in timed out"
 
 
-# confluence_spaces_visible
-
-
 def test_spaces_visible_passes() -> None:
     gateway = _gateway()
 
@@ -363,9 +354,6 @@ def test_spaces_403_names_the_classic_scope_for_a_scoped_token() -> None:
         InsufficientPermissionsError, match="read:confluence-space.summary"
     ):
         _run("confluence_spaces_visible", _context(gateway, _form(scoped_token=True)))
-
-
-# confluence_space_listing
 
 
 def test_space_listing_finds_the_visible_spaces_as_space_options() -> None:
@@ -416,9 +404,6 @@ def test_space_listing_403_fails_and_leaves_the_verdict_alone() -> None:
     assert _CHECKS_BY_ID["confluence_space_listing"].required is False
 
 
-# confluence_configured_space
-
-
 def test_configured_space_passes() -> None:
     gateway = _gateway()
 
@@ -441,9 +426,6 @@ def test_configured_space_401_is_an_expired_credential() -> None:
 
     with pytest.raises(CredentialExpiredError):
         _run("confluence_configured_space", _context(gateway, _form(space="KB")))
-
-
-# confluence_configured_page
 
 
 def test_configured_page_searches_by_id() -> None:
@@ -469,9 +451,6 @@ def test_configured_page_not_found() -> None:
 
     with pytest.raises(ConnectorValidationError, match="No page with the ID `42`"):
         _run("confluence_configured_page", _context(gateway, _form(page_id="42")))
-
-
-# confluence_cql_query
 
 
 def test_cql_query_runs_the_connector_query() -> None:
@@ -577,9 +556,6 @@ def test_cql_query_with_no_match_fails() -> None:
         _run("confluence_cql_query", _context(gateway, _form(cql_query="type=page")))
 
 
-# confluence_content_read
-
-
 def test_content_read_uses_the_indexing_url_for_the_scope() -> None:
     gateway = _gateway()
 
@@ -610,9 +586,6 @@ def test_content_read_with_an_empty_scope_fails(
 
     with pytest.raises(ConnectorValidationError, match="no page"):
         _run("confluence_content_read", _context(gateway, _form(**overrides)))
-
-
-# confluence_comments_read
 
 
 def test_comments_read_searches_the_sample_page() -> None:
@@ -658,9 +631,6 @@ def test_comments_read_without_pages_passes() -> None:
     _run("confluence_comments_read", _context(gateway, _form()))
 
     gateway.search_comments.assert_not_called()
-
-
-# confluence_attachments_read
 
 
 def _attachments(*sizes: int) -> Iterator[dict[str, Any]]:
@@ -758,9 +728,6 @@ def test_attachments_download_retries_exhausted_is_incomplete() -> None:
 
     with pytest.raises(UnexpectedValidationError, match="did not finish"):
         _run("confluence_attachments_read", _context(gateway, _form()))
-
-
-# confluence_user_names
 
 
 def test_user_names_resolve_the_page_author() -> None:

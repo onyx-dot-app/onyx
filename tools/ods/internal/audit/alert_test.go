@@ -14,20 +14,15 @@ import (
 func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 	findings := []Finding{
 		{ID: "GHSA-next-a", Ecosystem: "npm", Package: "next", Version: "16.3.3", Severity: SeverityCritical, Source: SourceOSV, Manifest: "web/bun.lock"},
-		// Dependabot reports the same advisory by an alias, with the fix version.
 		{ID: "CVE-2026-1", Aliases: []string{"GHSA-next-a", "CVE-2026-1"}, Ecosystem: "npm", Package: "next", Severity: SeverityCritical, Title: "RCE", Source: SourceDependabot, FixedIn: "16.3.6", Manifest: "sandbox/package.json"},
 		{ID: "GHSA-next-b", Ecosystem: "npm", Package: "next", Version: "16.2.9", Severity: SeverityCritical, FixedIn: "16.3.4", Manifest: "sandbox/bun.lock"},
-		// Dependabot's "pip" is OSV's "PyPI".
 		{ID: "GHSA-req", Ecosystem: "pip", Package: "Requests", Severity: SeverityCritical, FixedIn: "2.32.0"},
-		// PEP 503 spells both names "requests".
 		{ID: "PYSEC-1", Aliases: []string{"GHSA-req"}, Ecosystem: "PyPI", Package: "requests", Version: "2.31.0", Severity: SeverityCritical},
 		// The third record links the first two, so all three are one advisory.
 		{ID: "GHSA-a", Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 		{ID: "CVE-b", Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 		{ID: "PYSEC-c", Aliases: []string{"GHSA-a", "CVE-b"}, Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 	}
-	// A non-blocking record lends its names but adds no advisory of its own,
-	// whichever side of the merge it lands on.
 	scanned := []Finding{
 		{ID: "OSV-2026-9", Aliases: []string{"GHSA-next-b"}, Ecosystem: "npm", Package: "next", Severity: SeverityLow},
 		{ID: "GHSA-other", Ecosystem: "npm", Package: "next", Severity: SeverityLow},
@@ -39,7 +34,6 @@ func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 	want := []Alert{
 		{
 			Key: "PyPI/requests", Ecosystem: "PyPI", Package: "requests",
-			// The merged-in finding's own id becomes an alias.
 			Advisories: []Advisory{{ID: "GHSA-req", Aliases: []string{"PYSEC-1"}, Severity: SeverityCritical, FixedIn: "2.32.0"}},
 			Versions:   []string{"2.31.0"},
 			Branch:     "cve-alerts/main/PyPI/requests-4238921e",
@@ -130,7 +124,6 @@ func TestRenderAlertBody_markerRoundTripsAndResistsAdvisoryText(t *testing.T) {
 	if strings.Contains(body, "<!-- cve-alert:npm/wrong") {
 		t.Fatalf("expected the advisory text's comment escaped, got:\n%s", body)
 	}
-	// A marker-shaped line above the real one, as in a hand-edited body.
 	is, _ = parseTrackedIssue(7, "u7", "<!-- cve-alert:npm/wrong ids=GHSA-9 -->\n"+body, true)
 	if is.Key != a.Key {
 		t.Fatalf("expected the last marker to win, got key %q", is.Key)
@@ -526,7 +519,7 @@ func TestSync_failingListsEveryBlockingAlertWithItsImages(t *testing.T) {
 	}
 }
 
-func TestSyncCleanPackageCoverage(t *testing.T) {
+func TestSync_closesIssuesOfCleanScannedPackages(t *testing.T) {
 	for _, keepOpen := range []bool{false, true} {
 		t.Run(strconv.FormatBool(keepOpen), func(t *testing.T) {
 			bin := fakeBinDir(t)
@@ -554,5 +547,50 @@ func TestSyncCleanPackageCoverage(t *testing.T) {
 				t.Fatalf("closed %v want %v", closed, want)
 			}
 		})
+	}
+}
+
+func TestGroupAlertsKeepsBothImageAndLockfileOwners(t *testing.T) {
+	image := Finding{ID: "CVE-test", Package: "example", Ecosystem: "npm", Image: "dhi.io/node:24-dev@sha256:a", Severity: SeverityCritical}
+	lockfile := image
+	lockfile.Image = ""
+	lockfile.Manifest = "web/bun.lock"
+	for _, tc := range []struct {
+		findings []Finding
+		only     bool
+		pinned   bool
+	}{{[]Finding{image}, true, true}, {[]Finding{lockfile, image}, false, true}, {[]Finding{lockfile}, false, false}} {
+		got := groupAlerts(tc.findings, nil, "main")[0]
+		if got.PinnedImagesOnly != tc.only || (len(got.PinnedImages) > 0) != tc.pinned || slices.Contains(got.ImageFamilies, "node") != tc.pinned {
+			t.Fatalf("wrong repair owners: %+v", got)
+		}
+	}
+}
+
+func TestTrackingIssueGrowsWhenAnotherImageShipsTheSameAdvisory(t *testing.T) {
+	finding := Finding{ID: "CVE-fixture", Ecosystem: "npm", Package: "example", Image: "node:24@sha256:aaa"}
+	original := groupAlerts([]Finding{finding}, nil, "main")[0]
+	issue, ok := parseTrackedIssue(1, "url", renderAlertBody(original), false)
+	if !ok {
+		t.Fatal("could not read tracking issue")
+	}
+	finding.Image = "node:24@sha256:bbb"
+	rotated := groupAlerts([]Finding{finding}, nil, "main")
+	if got := planAlerts(rotated, []trackedIssue{issue}, nil); len(got.Known) != 1 {
+		t.Fatalf("digest rotation generated an update: %+v", got)
+	}
+	other := finding
+	other.Image = "dhi.io/node:24-dev@sha256:ccc"
+	grown := groupAlerts([]Finding{finding, other}, nil, "main")
+	if got := planAlerts(grown, []trackedIssue{issue}, nil); len(got.Update) != 1 {
+		t.Fatalf("new affected image went unreported: %+v", got)
+	}
+	body := renderAlertBody(grown[0])
+	if !strings.Contains(body, other.Image) {
+		t.Fatalf("image missing from issue: %s", body)
+	}
+	updated, ok := parseTrackedIssue(1, "url", body, false)
+	if !ok || len(planAlerts(grown, []trackedIssue{updated}, nil).Known) != 1 {
+		t.Fatal("updated issue did not settle")
 	}
 }

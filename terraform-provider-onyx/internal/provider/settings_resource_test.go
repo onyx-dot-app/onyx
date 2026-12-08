@@ -39,7 +39,6 @@ resource "onyx_settings" "test" {
 					// License-derived fields must be populated read-only.
 					resource.TestCheckResourceAttrSet("onyx_settings.test", "tier"),
 					resource.TestCheckResourceAttrSet("onyx_settings.test", "application_status"),
-					// Unmanaged fields stay null: no value, no drift.
 					resource.TestCheckNoResourceAttr("onyx_settings.test", "company_description"),
 				),
 			},
@@ -68,8 +67,6 @@ resource "onyx_settings" "test" {
 	})
 }
 
-// snapshotSettingsFields records the current values of the settings fields
-// this test writes and returns a restore func run at cleanup.
 func snapshotSettingsFields(t *testing.T) func() {
 	t.Helper()
 	c := testAccClient(t)
@@ -92,7 +89,6 @@ func snapshotSettingsFields(t *testing.T) func() {
 	return func() {
 		err := c.PatchSettings(context.Background(), restore)
 		if err != nil {
-			// A failed restore leaves the shared deployment modified.
 			t.Errorf("settings restore failed: %v", err)
 		}
 	}

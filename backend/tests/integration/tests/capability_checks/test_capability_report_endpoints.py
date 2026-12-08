@@ -50,7 +50,6 @@ def _seed_report_row(
 
 
 def test_connector_scoped_report_round_trips(admin_user: DATestUser) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.SLACK, user_performing_action=admin_user
     )
@@ -61,14 +60,12 @@ def test_connector_scoped_report_round_trips(admin_user: DATestUser) -> None:
     )
     _seed_report_row(credential.id, connector.id, DocumentSource.SLACK)
 
-    # Under test.
     response = client.get(
         _report_url(credential.id),
         params={"connector_id": connector.id},
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     response.raise_for_status()
     snapshot = response.json()
     assert snapshot["credential_id"] == credential.id
@@ -113,10 +110,8 @@ def test_scopes_without_rows_return_null(admin_user: DATestUser) -> None:
 def test_unknown_credential_maps_to_credential_not_found(
     admin_user: DATestUser,
 ) -> None:
-    # Under test.
     response = client.get(_report_url(999_999_999), headers=admin_user.headers)
 
-    # Postcondition.
     assert response.status_code == 404
     assert response.json()["error_code"] == "CREDENTIAL_NOT_FOUND"
 
@@ -124,7 +119,6 @@ def test_unknown_credential_maps_to_credential_not_found(
 def test_reports_require_connector_management_permission(
     basic_user: DATestUser,
 ) -> None:
-    # Under test and postcondition.
     for url, params in (
         (_report_url(1), {}),
         (_REPORTS_FOR_SOURCE_URL, {"source": DocumentSource.SLACK.value}),
@@ -137,7 +131,6 @@ def test_reports_require_connector_management_permission(
 def test_list_for_source_returns_visible_rows_newest_first(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
     slack_connector = ConnectorManager.create(
         source=DocumentSource.SLACK,
         connector_specific_config=_CONNECTOR_CONFIG,
@@ -159,14 +152,12 @@ def test_list_for_source_returns_visible_rows_newest_first(
     _seed_report_row(newer.id, slack_connector.id, DocumentSource.SLACK)
     _seed_report_row(other_source.id, file_connector.id, DocumentSource.FILE)
 
-    # Under test.
     response = client.get(
         _REPORTS_FOR_SOURCE_URL,
         params={"source": DocumentSource.SLACK.value},
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     response.raise_for_status()
     rows = response.json()
     assert all(row["source"] == DocumentSource.SLACK.value for row in rows)

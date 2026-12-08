@@ -28,6 +28,7 @@ from onyx.microvm.daemon_client import (
     SandboxDaemonKeyNotSetError,
     sandbox_daemon_error,
 )
+from onyx.microvm.generated.hostagent.v1 import hostagent_pb2
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2, sandboxd_pb2_grpc
 from onyx.microvm.lifecycle import (
     SandboxVmUnusableError,
@@ -159,7 +160,6 @@ def test_key_rejected_stops_the_vm_and_creates_the_next_attempt(
 ) -> None:
     node = add_node(_node("rejected"))
     sandbox_id = new_sandbox_id()
-    # A VM of this attempt whose daemon holds another key.
     stale = node.agent.add_vm(
         sandbox_id=str(sandbox_id), tenant_id=TENANT_ID, attempt=1, daemon_key="k" * 64
     )
@@ -219,7 +219,7 @@ def test_init_carries_the_key_and_scratch_size(
     assert result.attached and result.relay_reset
     [(request, routed_to)] = node.agent.init_requests
     assert routed_to == str(sandbox_id)
-    assert request.scratch_bytes == placed.vm.scratch_gib << 30 == 4 << 30
+    assert request.scratch_bytes == placed.vm.scratch_gib << 30 == 32 << 30
     assert request.generation == placed.vm.generation
     assert request.sandbox_id == str(sandbox_id)
     assert dict(request.env) == {"A": "1"} and list(request.session_ids) == ["s1"]
@@ -261,7 +261,6 @@ def test_key_not_set_makes_the_vm_unusable(
     assert node.agent.stop_calls == [(str(sandbox_id), 1, placed.vm.generation)]
     assert get_sandbox_placement(tenant_cache, sandbox_id) is None
     assert get_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1) is None
-    # The next wake starts the next attempt.
     assert _wake(
         shared_cache, tenant_cache, client_factory, sandbox_id, exc.value.attempt
     ).created
@@ -295,11 +294,18 @@ def test_daemon_errors_are_typed(
         )
     assert isinstance(sandbox_daemon_error(rpc_exc.value), MethodNotAllowedError)
 
-    node.agent.vms.pop(str(sandbox_id))
+    node.agent.vms[str(sandbox_id)].state = hostagent_pb2.VM_STATE_EXITED
     with pytest.raises(VmNotRunningError):
         sandbox_daemon(client_factory, placed).init(
             generation=placed.vm.generation, scratch_gib=4, env={}, session_ids=[]
         )
+
+    node.agent.vms.pop(str(sandbox_id))
+    with pytest.raises(HostAgentError) as gone:
+        sandbox_daemon(client_factory, placed).init(
+            generation=placed.vm.generation, scratch_gib=4, env={}, session_ids=[]
+        )
+    assert gone.value.reason is HostAgentErrorReason.SANDBOX_NOT_FOUND
 
 
 @pytest.mark.parametrize(

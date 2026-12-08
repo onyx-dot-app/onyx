@@ -353,7 +353,6 @@ def test_execution_metadata_upgrade_retry_downgrade_upgrade(
                         )
                     deletion.rollback()
                 with connection.begin_nested() as deletion:
-                    # Remove the separate summary that references the owning answer.
                     connection.execute(text("DELETE FROM chat_message WHERE id=43"))
                     connection.execute(text("DELETE FROM chat_message WHERE id=42"))
                     connection.execute(

@@ -31,7 +31,6 @@ from onyx.db.file_record import (
     get_filerecord_by_file_id_optional,
     get_filerecord_by_prefix,
     rename_filerecord,
-    upsert_filerecord,
 )
 from onyx.db.models import FileRecord
 from onyx.file_store.file_store import (
@@ -40,6 +39,7 @@ from onyx.file_store.file_store import (
     PresignedUrlsNotSupportedError,
     content_byte_size,
     presign_expiry,
+    record_uploaded_object,
 )
 from onyx.file_store.models import (
     PendingPresignedUpload,
@@ -57,8 +57,6 @@ _CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 
 def _is_permission_denied(error: Exception) -> bool:
-    # google-auth reports a failed signBlob call as TransportError with the
-    # HTTP response in the message.
     message = str(error)
     return "403" in message or "PERMISSION_DENIED" in message
 
@@ -86,8 +84,6 @@ class GCSBackedFileStore(PresignableFileStore):
         service_account_key_json: str | None = None,
     ) -> None:
         self._gcs_client: GCSClient | None = None
-        # The credentials that sign URLs, owned here rather than read from the
-        # client.
         self._signing_credentials: GoogleCredentials | None = None
         # Shared across threads, so the first operations build one client.
         self._client_lock = threading.Lock()
@@ -134,15 +130,12 @@ class GCSBackedFileStore(PresignableFileStore):
                     credentials = service_account.Credentials.from_service_account_info(
                         info
                     )
-                    # Fall back to the project_id embedded in the SA JSON
                     if "project" not in client_kwargs and info.get("project_id"):
                         client_kwargs["project"] = info["project_id"]
                     self._gcs_client = storage.Client(
                         credentials=credentials, **client_kwargs
                     )
                 else:
-                    # ADC: Workload Identity, metadata server, or gcloud CLI.
-                    # Project ID is resolved from the environment automatically.
                     self._gcs_client = storage.Client(**client_kwargs)
 
             except ImportError as e:
@@ -225,7 +218,6 @@ class GCSBackedFileStore(PresignableFileStore):
         object_key = self._get_object_key(file_id)
         blob = bucket.blob(object_key)
 
-        # Read content from IO object
         if hasattr(content, "read"):
             file_content = content.read()
             if hasattr(content, "seek"):
@@ -235,49 +227,18 @@ class GCSBackedFileStore(PresignableFileStore):
 
         blob.upload_from_string(file_content, content_type=file_type)
 
-        try:
-            with get_session_with_current_tenant_if_none(db_session) as db_session:
-                upsert_filerecord(
-                    file_id=file_id,
-                    display_name=display_name or file_id,
-                    file_origin=file_origin,
-                    file_type=file_type,
-                    bucket_name=self._bucket_name,
-                    object_key=object_key,
-                    db_session=db_session,
-                    file_metadata=file_metadata,
-                    file_size=content_byte_size(file_content),
-                )
-                db_session.commit()
-        except Exception:
-            # Clean up the uploaded blob unless a committed record still
-            # references this exact object — on a failed overwrite the record
-            # survives the rollback, so deleting the blob it points at would
-            # turn the failed save into data loss. A record pointing at a
-            # different bucket/key does not reference this upload, so the
-            # blob is safe (and necessary) to remove.
-            try:
-                with get_session_with_current_tenant() as cleanup_session:
-                    existing_record = get_filerecord_by_file_id_optional(
-                        file_id=file_id, db_session=cleanup_session
-                    )
-                record_references_upload = (
-                    existing_record is not None
-                    and existing_record.bucket_name == self._bucket_name
-                    and existing_record.object_key == object_key
-                )
-                if not record_references_upload:
-                    blob.delete()
-            except Exception:
-                logger.warning(
-                    "Failed to clean up orphaned GCS blob %s/%s "
-                    "after DB persistence failure for file %s",
-                    self._bucket_name,
-                    object_key,
-                    file_id,
-                    exc_info=True,
-                )
-            raise
+        record_uploaded_object(
+            file_id=file_id,
+            display_name=display_name,
+            file_origin=file_origin,
+            file_type=file_type,
+            file_metadata=file_metadata,
+            file_size=content_byte_size(file_content),
+            bucket_name=self._bucket_name,
+            object_key=object_key,
+            db_session=db_session,
+            delete_object=blob.delete,
+        )
 
         return file_id
 
@@ -493,7 +454,6 @@ class GCSBackedFileStore(PresignableFileStore):
         credentials = self._get_signing_credentials()
         if isinstance(credentials, Signing):
             return None
-        # Workload Identity and the metadata server give these credentials.
         if not isinstance(credentials, compute_engine.Credentials):
             raise PresignedUrlsNotSupportedError(
                 "GCS signed URLs need service account credentials, not "
@@ -526,7 +486,6 @@ class GCSBackedFileStore(PresignableFileStore):
                 expiration=timedelta(seconds=ttl_seconds),
                 method=method,
                 content_type=content_type,
-                # The library adds headers to the dict it gets.
                 headers=dict(headers) if headers is not None else None,
                 service_account_email=signer[0] if signer else None,
                 access_token=signer[1] if signer else None,

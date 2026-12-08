@@ -22,6 +22,7 @@ from typing import Any
 
 import httpx
 
+from onyx.llm.models import VoiceCatalogModel
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import ThreadSafeDict
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, ONYX_AIRGAPPED
@@ -62,9 +63,6 @@ _BARE_KEY_PROVIDER_PRIORITY = (
     "bedrock",
 )
 
-# Extra entries merged into the rendered map. These register capability flags
-# for models that live outside the catalog (locally hosted Ollama models have
-# no catalog entry but do support tool calls).
 _EXTRA_MODEL_ENTRIES: dict[str, dict[str, Any]] = {
     f"{provider}/{model}": {"supports_function_calling": True}
     for provider in ("ollama_chat", "ollama")
@@ -179,12 +177,112 @@ def model_supports_decisions(provider: str, model_name: str) -> bool:
     return bool(entry and entry.get("supports_decisions") is True)
 
 
+VOICE_MODEL_CATALOG: dict[str, tuple[VoiceCatalogModel, ...]] = {
+    "openai": (
+        VoiceCatalogModel(name="whisper-1", display_name="Whisper v1", direction="stt"),
+        VoiceCatalogModel(
+            name="gpt-transcribe", display_name="GPT Transcribe", direction="stt"
+        ),
+        VoiceCatalogModel(name="tts-1", display_name="TTS-1", direction="tts"),
+        VoiceCatalogModel(name="tts-1-hd", display_name="TTS-1 HD", direction="tts"),
+    ),
+    "zoom_ai": (
+        VoiceCatalogModel(
+            name="scribe-live",
+            display_name="Zoom Scribe Live",
+            direction="stt",
+            recommended=True,
+        ),
+    ),
+    "azure_speech": (
+        VoiceCatalogModel(
+            name="default",
+            display_name="Azure Speech Recognition",
+            direction="stt",
+            recommended=True,
+        ),
+        VoiceCatalogModel(
+            name="neural", display_name="Neural TTS", direction="tts", recommended=True
+        ),
+    ),
+    "elevenlabs": (
+        VoiceCatalogModel(
+            name="scribe_v2_realtime",
+            display_name="Scribe v2 Realtime",
+            direction="stt",
+        ),
+        VoiceCatalogModel(
+            name="scribe_v1",
+            display_name="Scribe v1",
+            direction="stt",
+            recommended=True,
+        ),
+        VoiceCatalogModel(
+            name="eleven_multilingual_v2",
+            display_name="Multilingual v2",
+            direction="tts",
+            recommended=True,
+        ),
+        VoiceCatalogModel(
+            name="eleven_turbo_v2_5", display_name="Turbo v2.5", direction="tts"
+        ),
+        VoiceCatalogModel(
+            name="eleven_monolingual_v1", display_name="Monolingual v1", direction="tts"
+        ),
+    ),
+}
+
+
+def voice_models_for_provider(provider: str) -> tuple[VoiceCatalogModel, ...]:
+    return VOICE_MODEL_CATALOG.get(provider, ())
+
+
+# Voice providers whose client serves only some directions. Zoom Scribe has
+# no text to speech, whatever the model is named.
+_VOICE_DIRECTIONS_BY_PROVIDER: dict[str, frozenset[str]] = {
+    "zoom_ai": frozenset({"stt"}),
+}
+
+
+def provider_supports_voice_direction(provider: str, direction: str) -> bool:
+    """Whether the provider's voice client serves `direction` ("stt"/"tts")."""
+    directions = _VOICE_DIRECTIONS_BY_PROVIDER.get(provider)
+    return directions is None or direction in directions
+
+
+def voice_catalog_model(provider: str, model_name: str) -> VoiceCatalogModel | None:
+    name = model_name.removeprefix(f"{provider}/")
+    for model in voice_models_for_provider(provider):
+        if model.name == name:
+            return model
+    return None
+
+
+def voice_model_id(provider: str, model_name: str) -> str:
+    """The id the voice API takes: the catalog name, without a `provider/`
+    prefix. A name not in the catalog is sent as it is."""
+    model = voice_catalog_model(provider, model_name)
+    return model.name if model is not None else model_name
+
+
+def model_supports_stt(provider: str, model_name: str) -> bool:
+    model = voice_catalog_model(provider, model_name)
+    return model is not None and model.direction == "stt"
+
+
+def model_supports_tts(provider: str, model_name: str) -> bool:
+    model = voice_catalog_model(provider, model_name)
+    return model is not None and model.direction == "tts"
+
+
 def model_supports_chat(provider: str, model_name: str) -> bool:
+    if voice_catalog_model(provider, model_name) is not None:
+        return False
     name = model_name.removeprefix(f"{provider}/")
     entry = _vendored_model_entry(provider, name)
     if entry is not None:
         return _catalog_mode(entry, name) in CHAT_MODES
-    if provider in {"typesafe", "zoom_ai"}:
+    if provider in {"typesafe", "zoom_ai", "azure_speech", "elevenlabs"}:
         return False
     return True
 
@@ -333,6 +431,13 @@ def is_recommended_image_model(provider: str, model_name: str) -> bool:
     return not listed_elsewhere and resolve_model_mode(model_name) == "image_generation"
 
 
+def catalog_display_name(provider: str, model_name: str) -> str | None:
+    """The catalog's human name for a model, if it has one beyond the id."""
+    entry = _vendored_model_entry(provider, model_name)
+    name = entry.get("name") if entry else None
+    return name if isinstance(name, str) and name != model_name else None
+
+
 def _vendored_model_entry(provider: str, model_name: str) -> dict[str, Any] | None:
     """A model's vendored catalog entry for the provider (direct or alias)."""
     section = _catalog().get(provider)
@@ -445,8 +550,6 @@ def find_remote_model_obj(
         try:
             return _compat_entry(provider, entry, candidate)
         except Exception as e:
-            # A malformed remote entry is a remote miss, not an error — the
-            # vendored floor still resolves the lookup.
             logger.warning(
                 "Malformed remote catalog entry %s/%s: %s", provider, candidate, e
             )

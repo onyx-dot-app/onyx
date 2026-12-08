@@ -68,7 +68,6 @@ resource "onyx_api_key" "test" {
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					// Dropping group_ids clears the groups rather than leaving them.
 					resource.TestCheckResourceAttr("onyx_api_key.test", "group_ids.#", "0"),
 				),
 			},

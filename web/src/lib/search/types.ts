@@ -59,6 +59,7 @@ export interface QuotesInfoPacket {
 export interface MinimalOnyxDocument {
   document_id: string;
   semantic_identifier: string | null;
+  file_id?: string | null;
 }
 
 export interface OnyxDocument extends MinimalOnyxDocument {
@@ -165,10 +166,6 @@ export interface ValidQuestionResponse {
   error: string | null;
 }
 
-// ============================================================================
-// Classification API
-// ============================================================================
-
 /**
  * Request to classify a query as search or chat flow
  * POST /api/search/search-flow-classification
@@ -183,10 +180,6 @@ export interface SearchFlowClassificationRequest {
 export interface SearchFlowClassificationResponse {
   is_search_flow: boolean;
 }
-
-// ============================================================================
-// Search API (Unified Search + Chat)
-// ============================================================================
 
 /**
  * Base filters for search queries
@@ -237,6 +230,7 @@ export interface SearchDocWithContent {
   primary_owners?: string[] | null;
   secondary_owners?: string[] | null;
   is_internet: boolean;
+  file_id?: string | null;
   content?: string | null;
 }
 
@@ -250,10 +244,6 @@ export interface SearchFullResponse {
   llm_selected_doc_ids?: string[] | null;
   error?: string | null;
 }
-
-// ============================================================================
-// Search History API
-// ============================================================================
 
 /**
  * Single search query in history
@@ -271,10 +261,6 @@ export interface SearchQueryResponse {
 export interface SearchHistoryResponse {
   search_queries: SearchQueryResponse[];
 }
-
-// ============================================================================
-// Streaming Packets (for stream=true)
-// ============================================================================
 
 export interface SearchDocsPacket {
   type: "search_docs";

@@ -23,7 +23,6 @@ func MinServer() Semver { return minServer }
 // Returns ok=false if the string is not valid semver.
 func Parse(v string) (Semver, bool) {
 	v = strings.TrimPrefix(v, "v")
-	// Strip any pre-release suffix (e.g. "-beta.1") and build metadata (e.g. "+build.1")
 	if idx := strings.IndexAny(v, "-+"); idx != -1 {
 		v = v[:idx]
 	}

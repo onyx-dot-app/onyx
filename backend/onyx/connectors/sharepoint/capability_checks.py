@@ -136,8 +136,6 @@ _PROBE_SAMPLE_SITES: int = 20
 # stop, so a tenant of empty libraries cannot spend the check's budget. One
 # library for each sample site.
 _PROBE_SAMPLE_LIBRARIES: int = _PROBE_SAMPLE_SITES
-# Site groups searched for an Entra group when the site names none directly,
-# the way the sync expands site groups to find the Entra groups inside them.
 _PROBE_SITE_GROUPS: int = 5
 # One page each: a probe proves the read without walking a large permission
 # list, site group or Entra group.
@@ -186,7 +184,6 @@ _SITES_VISIBLE_CHECK_ID = "sharepoint_sites_visible"
 _CONFIGURED_SITES_CHECK_ID = "sharepoint_configured_sites"
 _CONFIGURED_LIBRARIES_CHECK_ID = "sharepoint_configured_libraries"
 _CERTIFICATE_CHECK_ID = "sharepoint_certificate_auth"
-_GROUP_ENUMERATION_CHECK_ID = "sharepoint_entra_group_enumeration"
 # The two site checks are alternatives: only one applies to a config.
 _SITE_CHECK_IDS: tuple[str, ...] = (
     _SITES_VISIBLE_CHECK_ID,
@@ -197,8 +194,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _SITES_VISIBLE_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     _CONFIGURED_SITES_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     _CONFIGURED_LIBRARIES_CHECK_ID: (_CONFIGURED_SITES_CHECK_ID,),
-    # The site checks too: the library check does not apply to site URLs
-    # that name no library.
     "sharepoint_documents_read": (*_SITE_CHECK_IDS, _CONFIGURED_LIBRARIES_CHECK_ID),
     "sharepoint_site_pages_read": _SITE_CHECK_IDS,
     _CERTIFICATE_CHECK_ID: (_SIGN_IN_CHECK_ID,),
@@ -206,17 +201,8 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "sharepoint_site_group_members_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_document_permissions_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_page_permissions_read": (_CERTIFICATE_CHECK_ID,),
-    _GROUP_ENUMERATION_CHECK_ID: (_SIGN_IN_CHECK_ID,),
-    # The certificate too: both start from a site's SharePoint REST
-    # permissions.
-    "sharepoint_entra_group_members_read": (
-        _GROUP_ENUMERATION_CHECK_ID,
-        _CERTIFICATE_CHECK_ID,
-    ),
-    "sharepoint_entra_nested_groups_read": (
-        _GROUP_ENUMERATION_CHECK_ID,
-        _CERTIFICATE_CHECK_ID,
-    ),
+    "sharepoint_entra_group_members_read": (_CERTIFICATE_CHECK_ID,),
+    "sharepoint_entra_nested_groups_read": (_CERTIFICATE_CHECK_ID,),
 }
 
 
@@ -257,9 +243,6 @@ def _graph_api_base(config: SharepointConnectorConfig) -> str:
         config.graph_api_host, config.authority_host
     )
     return f"{environment.graph_host}/{GRAPH_API_VERSION}"
-
-
-# --- Row text ---
 
 
 def _site_name(site_url: str) -> str:
@@ -454,9 +437,6 @@ def _is_site_refusal(error: MicrosoftGraphError) -> bool:
     """Graph refused this one site for good: no grant, gone, locked, or a URL
     it does not take."""
     return error.is_permanent_refusal or error.status == 400
-
-
-# --- Probe scope ---
 
 
 def _found_sites(
@@ -850,7 +830,6 @@ def _entra_group(
                 request="the group lookup",
             )
     if group_id is None:
-        # The sync skips a group Entra no longer knows by that name.
         logger.warning(
             "Graph has no Entra group for `%s` (%s), which the site names.",
             principal.title,
@@ -1759,43 +1738,6 @@ class _EntraGroupMembersCheck(_SharepointCheck):
         )
 
 
-class _EntraGroupEnumerationCheck(_SharepointCheck):
-    """The tenant-wide group listing and one member page, the reads behind
-    exhaustive Entra enumeration."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            capability=CredentialCapability.EXTERNAL_GROUP_SYNC,
-            check_id=_GROUP_ENUMERATION_CHECK_ID,
-            display_name="List groups",
-            remediation=_GROUPS_REMEDIATION,
-        )
-
-    def applies(self, form_state: FormState[SharepointConnectorConfig]) -> bool:
-        return form_state.config.exhaustive_ad_enumeration
-
-    def run(self, context: CapabilityCheckContext) -> CheckOutput:
-        gateway: SharepointSourceOperations = _gateway(context)
-        group: EntraGroup | None = _first_listed_group(gateway)
-        if group is None:
-            _raise_row(
-                NothingToCheckError,
-                "The tenant lists no named Entra group.",
-                _row("No Entra groups to test", "The tenant listed no group."),
-            )
-        name: str = group.display_name or group.id
-        if not _read_member_page(gateway, group.id, name):
-            raise InconclusiveValidationError(
-                f"Entra group {group.id} went away before its members were read.",
-                summary="Sample group disappeared",
-                description=(
-                    "The group was deleted between the listing and the member "
-                    "read.\nRe-run the checks."
-                ),
-            )
-        return CheckOutput(summary=fit_summary("Listed groups, read ", name))
-
-
 class _FileGone(Exception):
     """The sample file went away between the listing and a read."""
 
@@ -2092,8 +2034,6 @@ class _PagePermissionsCheck(_SharepointCheck):
                     max_rows=_PROBE_ROLE_ASSIGNMENTS,
                 )
             except MicrosoftGraphError as error:
-                # A page that went away between the listing and the read is a
-                # per-item failure for the sync, not a grant problem.
                 if error.status == 404:
                     vanished = True
                     continue
@@ -2163,6 +2103,5 @@ def build_sharepoint_group_sync_checks() -> list[CapabilityCheck]:
         _CertificateAuthCheck(capability),
         _SitePermissionsCheck(capability),
         _SiteGroupMembersCheck(capability),
-        _EntraGroupEnumerationCheck(),
         _EntraGroupMembersCheck(),
     ]

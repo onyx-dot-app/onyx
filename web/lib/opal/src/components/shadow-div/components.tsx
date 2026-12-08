@@ -97,28 +97,25 @@ function ShadowDiv({
   const bottomVariant = typeof variant === "string" ? variant : variant.bottom;
 
   const checkScroll = useCallback(() => {
-    const container = containerRef.current;
+    const container = (scrollContainerRef || internalRef).current;
     if (!container) return;
 
-    // Show top shadow if scrolled down
     if (showTop) {
       setShowTopShadow(container.scrollTop > 1);
     }
 
-    // Show bottom shadow if there's more content to scroll down
     if (showBottom) {
       const hasMoreBelow =
         container.scrollHeight - container.scrollTop - container.clientHeight >
         1;
       setShowBottomShadow(hasMoreBelow);
     }
-  }, [containerRef, showTop, showBottom]);
+  }, [scrollContainerRef, showTop, showBottom]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // Check initial state
     checkScroll();
 
     container.addEventListener("scroll", checkScroll);
@@ -169,7 +166,6 @@ function ShadowDiv({
         {children}
       </div>
 
-      {/* Top scroll shadow indicator */}
       {topVariant === "shadow" && showTop && (
         <div
           className={cn(
@@ -183,7 +179,6 @@ function ShadowDiv({
         />
       )}
 
-      {/* Bottom scroll shadow indicator */}
       {bottomVariant === "shadow" && showBottom && (
         <div
           className={cn(

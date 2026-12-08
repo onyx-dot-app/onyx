@@ -10,15 +10,14 @@ export type SessionWait =
   // `backgroundWork`: background agents run, or queued input or their results can start a turn;
   // only the saved session shows the requests they open, and the turn starts without a reader.
   | { kind: "idle"; stale: boolean; backgroundWork: boolean }
-  // A running stream that the caller follows.
   | { kind: "stream"; stream: ChatStream }
-  // The caller no longer owns the session.
   | { kind: "released" };
 
-// Whether the saved session holds what this device does not show: approval requests that opened or
-// resolved since the shown load, or a newer response, such as one that started and finished
-// between two status reads. The server reports "" while the chat has no approval request, so a
-// session with no shown load, such as a chat this device created, has that empty baseline.
+// Whether the saved session holds what this device does not show: approval requests or questions
+// that opened or resolved since the shown load (`approvals_version` covers both), or a newer
+// response, such as one that started and finished between two status reads. The server reports ""
+// while the chat has no approval request or question, so a session with no shown load, such as a
+// chat this device created, has that empty baseline.
 export function savedSessionChanged(
   sessionId: string,
   status: ChatSessionStatus,

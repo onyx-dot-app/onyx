@@ -1,15 +1,12 @@
-// RN port of web's sections/approvals/PayloadView: one row per top-level argument, muted key and
-// value on one baseline. Long strings and large JSON values collapse behind Show more.
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 
-// About three lines at a phone's card width.
-const STRING_TRUNCATE_AT = 200;
+const STRING_TRUNCATE_AT = 300;
 const JSON_TRUNCATE_AT_LINES = 8;
-// web 18rem
 const MAX_HEIGHT = 288;
 
 function ShowMoreValue({
@@ -30,7 +27,8 @@ function ShowMoreValue({
         font={mono ? "secondary-mono" : "secondary-body"}
         color={mono ? "text-04" : "text-05"}
       >
-        {isLong && !expanded ? truncated : text}
+        {/* The model or an MCP server writes the arguments, so they show without bidi controls. */}
+        {stripBidiControls(isLong && !expanded ? truncated : text)}
       </Text>
       {isLong ? (
         <Button
@@ -132,7 +130,7 @@ export function ApprovalPayload({
                   setKeyWidth((current) => Math.max(current, width));
                 }}
               >
-                {key}
+                {stripBidiControls(key)}
               </Text>
             </View>
             <View className="min-w-0 flex-1">

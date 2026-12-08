@@ -1,46 +1,73 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
-import type { ActionPolicy } from "@/app/craft/v1/apps/registry";
+import { Button, Card } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
+import type { IconFunctionComponent } from "@opal/types";
+import type { PolicyValue } from "@/lib/integrations/types";
 
 interface PolicyToggleProps {
-  value: ActionPolicy;
+  /** `null` presses no button, for a value that is not set. */
+  value: PolicyValue | null;
   disabled?: boolean;
+  /** Values that stay unavailable while the other values can change. */
+  disabledValues?: readonly PolicyValue[];
   label?: string;
-  onChange: (value: ActionPolicy) => void;
+  onChange: (value: PolicyValue) => void;
 }
 
-/** Three-state approval policy selector, shared by per-action and
- * per-tool policy rows. */
+export interface PolicyOption {
+  value: PolicyValue;
+  label: string;
+  icon: IconFunctionComponent;
+}
+
+export function usePolicyOptions(): PolicyOption[] {
+  const t = useTranslations("actions.policyToggle");
+  return [
+    { value: "allow", label: t("always.label"), icon: SvgCheckCircle },
+    { value: "ask", label: t("ask.label"), icon: SvgHelpCircle },
+    { value: "blocked", label: t("deny.label"), icon: SvgSlash },
+  ];
+}
+
 export default function PolicyToggle({
   value,
   onChange,
   disabled = false,
+  disabledValues = [],
   label,
 }: PolicyToggleProps) {
-  const t = useTranslations("actions");
-
-  const policyOptions: { value: ActionPolicy; label: string }[] = [
-    { value: "ALWAYS", label: t("policyToggle.always.label") },
-    { value: "ASK", label: t("policyToggle.ask.label") },
-    { value: "DENY", label: t("policyToggle.deny.label") },
-  ];
+  const policyOptions = usePolicyOptions();
 
   return (
-    <div className="flex gap-1 shrink-0" role="group" aria-label={label}>
-      {policyOptions.map((option) => (
-        <Button
-          key={option.value}
-          disabled={disabled}
-          aria-pressed={value === option.value}
-          size="xs"
-          prominence={value === option.value ? "primary" : "tertiary"}
-          onClick={() => onChange(option.value)}
+    <div className="shrink-0">
+      <Card padding={0.5} rounding={3} color="background-tint-02">
+        <Section
+          flexDirection="row"
+          width="auto"
+          height="auto"
+          gap={0.25}
+          role="group"
+          aria-label={label}
         >
-          {option.label}
-        </Button>
-      ))}
+          {policyOptions.map((option) => (
+            <Button
+              key={option.value}
+              icon={option.icon}
+              disabled={disabled || disabledValues.includes(option.value)}
+              aria-pressed={value === option.value}
+              aria-label={option.label}
+              tooltip={option.label}
+              size="sm"
+              prominence="tertiary"
+              interaction={value === option.value ? "hover" : undefined}
+              onClick={() => onChange(option.value)}
+            />
+          ))}
+        </Section>
+      </Card>
     </div>
   );
 }

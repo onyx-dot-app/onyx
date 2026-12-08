@@ -29,7 +29,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.document import prepare_to_modify_documents
+from onyx.connectors.models import IndexAttemptMetadata
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IndexingStatus
 from onyx.db.index_attempt_metrics import (
@@ -44,14 +44,18 @@ from onyx.db.models import (
     IndexAttempt,
     IndexAttemptStageMetric,
 )
-from onyx.db.models import Document as DbDocument
+from onyx.indexing.adapters.document_indexing_adapter import (
+    DocumentIndexingBatchAdapter,
+)
 from onyx.server.documents.models import (
     IndexAttemptStageMetricSnapshot,
     synthesize_unaccounted,
 )
+from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
+    make_doc,
 )
 
 
@@ -208,11 +212,9 @@ class TestChanCombination:
         index_attempt: IndexAttempt,
     ) -> None:
         samples = [10, 20, 30, 40, 50]
-        chunk_a = samples[:2]  # [10, 20]
-        chunk_b = samples[2:]  # [30, 40, 50]
+        chunk_a = samples[:2]
+        chunk_b = samples[2:]
 
-        # Pre-aggregate each chunk, then submit the two aggregates to the
-        # same ``(attempt, stage)`` key.
         for chunk in (chunk_a, chunk_b):
             record_stage_aggregate(
                 db_session,
@@ -301,7 +303,6 @@ class TestStageEventBuffer:
         assert buf.count == len(samples)
 
         buf.flush()
-        # Buffer is reset post-flush.
         assert buf.count == 0
 
         row = _get_metric(db_session, index_attempt.id, IndexAttemptStage.EMBEDDING)
@@ -324,7 +325,7 @@ class TestStageEventBuffer:
             stage=IndexAttemptStage.CHUNKING,
             index_attempt_id=index_attempt.id,
         )
-        buf.flush()  # nothing recorded; should not write a row
+        buf.flush()
         assert (
             _get_metric(db_session, index_attempt.id, IndexAttemptStage.CHUNKING)
             is None
@@ -418,9 +419,7 @@ class TestNewStagesAndResidual:
         assert residual is not None
         assert residual.stage == IndexAttemptStage.BATCH_UNACCOUNTED
 
-        in_span_total = (
-            8_000 + 700_000 + 4_000 + 30_000 + 5_000 + 21_000 + 1_670
-        )  # QUEUE_WAIT (999_999) deliberately excluded
+        in_span_total = 8_000 + 700_000 + 4_000 + 30_000 + 5_000 + 21_000 + 1_670
         assert residual.total_duration_ms == 852_000 - in_span_total
 
 
@@ -434,31 +433,21 @@ class TestLockAcquireOnlyTiming:
         index_attempt: IndexAttempt,
         tenant_context: None,  # noqa: ARG002 — recording opens its own session
     ) -> None:
-        doc_id = f"lock-timing-{uuid4()}"
-        db_session.add(
-            DbDocument(
-                id=doc_id,
-                semantic_id=f"semantic_{doc_id}",
-                boost=0,
-                hidden=False,
-                from_ingestion_api=False,
-            )
+        adapter = DocumentIndexingBatchAdapter(
+            connector_id=index_attempt.connector_credential_pair.connector_id,
+            credential_id=index_attempt.connector_credential_pair.credential_id,
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            index_attempt_metadata=IndexAttemptMetadata(
+                connector_id=index_attempt.connector_credential_pair.connector_id,
+                credential_id=index_attempt.connector_credential_pair.credential_id,
+                attempt_id=index_attempt.id,
+            ),
         )
-        db_session.commit()
 
         held_seconds = 0.5
-        try:
-            with prepare_to_modify_documents(
-                db_session=db_session,
-                document_ids=[doc_id],
-                index_attempt_id=index_attempt.id,
-            ):
-                # Held critical section — must NOT be counted in DOC_LOCK_ACQUIRE_WAIT.
-                time.sleep(held_seconds)
-                db_session.commit()
-        finally:
-            db_session.query(DbDocument).filter(DbDocument.id == doc_id).delete()
-            db_session.commit()
+        with adapter.lock_context([make_doc(f"lock-timing-{uuid4()}")]):
+            # Held critical section — must NOT be counted in DOC_LOCK_ACQUIRE_WAIT.
+            time.sleep(held_seconds)
 
         row = _get_metric(
             db_session, index_attempt.id, IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT

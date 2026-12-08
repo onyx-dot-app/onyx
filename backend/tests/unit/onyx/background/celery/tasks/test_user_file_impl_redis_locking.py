@@ -25,11 +25,6 @@ def _mock_session_returning_none() -> MagicMock:
     return session
 
 
-# ------------------------------------------------------------------
-# process_user_file_impl
-# ------------------------------------------------------------------
-
-
 class TestProcessUserFileImpl:
     @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
     @patch(f"{TASKS_MODULE}.get_redis_client")
@@ -134,11 +129,6 @@ class TestProcessUserFileImpl:
         assert call_count_true == call_count_false == 1
 
 
-# ------------------------------------------------------------------
-# delete_user_file_impl
-# ------------------------------------------------------------------
-
-
 class TestDeleteUserFileImpl:
     @patch(f"{TASKS_MODULE}.get_session_with_current_tenant")
     @patch(f"{TASKS_MODULE}.get_redis_client")
@@ -207,11 +197,6 @@ class TestDeleteUserFileImpl:
 
         mock_get_redis.assert_not_called()
         mock_get_session.assert_called_once()
-
-
-# ------------------------------------------------------------------
-# project_sync_user_file_impl
-# ------------------------------------------------------------------
 
 
 @patch(

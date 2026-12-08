@@ -17,6 +17,7 @@ import type {
   TemperatureManager,
 } from "@/sections/model-selector/ModelSelectorContent";
 import { llmOptionKey } from "@/lib/languageModels/options";
+import { toggleModelPicker } from "@/lib/shortcuts/utils";
 import type { LLMProviderDescriptor } from "@/lib/languageModels/types";
 import { makeProvider } from "@tests/setup/llmProviderTestUtils";
 
@@ -74,7 +75,6 @@ interface ModelFixture {
 }
 
 const PROVIDER = { id: 1, name: "Provider", provider: "openai" };
-// A second provider makes the list render collapsible provider groups.
 const OTHER_PROVIDER = { id: 2, name: "Provider Two", provider: "anthropic" };
 
 const MODELS: Record<string, ModelFixture> = {
@@ -180,10 +180,6 @@ function renderPicker(names: string[], callbacks?: Callbacks) {
     <Harness initial={names.map(selected)} callbacks={callbacks} />
   );
 }
-
-// ---------------------------------------------------------------------------
-// Layout and popper position
-// ---------------------------------------------------------------------------
 
 const ROW = "row";
 const ADD = "add";
@@ -307,10 +303,6 @@ function holdExitAnimation(): HTMLElement {
 async function expectClosed() {
   await waitFor(() => expect(popperWrapper()).toBeNull());
 }
-
-// ---------------------------------------------------------------------------
-// Row, pill and pane queries
-// ---------------------------------------------------------------------------
 
 type User = ReturnType<typeof setupUser>;
 
@@ -483,10 +475,6 @@ describe("MultiModelSelector", () => {
     Reflect.deleteProperty(document.documentElement, "clientHeight");
   });
 
-  // -------------------------------------------------------------------------
-  // Anchoring
-  // -------------------------------------------------------------------------
-
   describe("anchoring", () => {
     test("+ opens the add list on + and the rect stays when + moves", async () => {
       const user = setupUser();
@@ -586,10 +574,6 @@ describe("MultiModelSelector", () => {
       expect(pill("Model A")).toBe(pillA);
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Add list
-  // -------------------------------------------------------------------------
 
   describe("add list", () => {
     test("adds once and closes", async () => {
@@ -739,10 +723,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Switch list
-  // -------------------------------------------------------------------------
-
   describe("switch list", () => {
     test("checks the pill's model, disables the other selected rows, enables the rest, no callbacks", async () => {
       const user = setupUser();
@@ -831,10 +811,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Closing and switching menus
-  // -------------------------------------------------------------------------
-
   describe("closing and switching", () => {
     test.each([
       { how: "Escape", dismiss: (user: User) => user.keyboard("{Escape}") },
@@ -857,6 +833,24 @@ describe("MultiModelSelector", () => {
       expectNoCallbacks(callbacks);
     });
 
+    test("Escape gives focus back to the composer after Cmd/Ctrl+/ or /model opened the menu", async () => {
+      const user = setupUser();
+      render(
+        <>
+          <textarea aria-label="Composer" />
+          <Harness initial={[selected("Model A")]} />
+        </>
+      );
+      const composer = screen.getByRole("textbox", { name: "Composer" });
+      act(() => composer.focus());
+
+      act(() => toggleModelPicker());
+      await waitFor(() => expect(popperWrapper()).not.toBeNull());
+      await user.keyboard("{Escape}");
+      await expectClosed();
+
+      await waitFor(() => expect(composer).toHaveFocus());
+    });
     test.each([
       { view: "add list", opener: ADD, pane: null, remove: "Model B" },
       { view: "switch list", opener: "Model B", pane: null, remove: "Model A" },
@@ -988,10 +982,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Workspace flags
-  // -------------------------------------------------------------------------
-
   describe("flags", () => {
     test("multi-model off: no +, no x, pick replaces index 0 and closes", async () => {
       mockSettings = { ...DEFAULT_SETTINGS, multi_model_chat_enabled: false };
@@ -1067,10 +1057,6 @@ describe("MultiModelSelector", () => {
       await expectClosed();
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Keyboard
-  // -------------------------------------------------------------------------
 
   describe("keyboard", () => {
     test("Enter on +, a pill and a row", async () => {

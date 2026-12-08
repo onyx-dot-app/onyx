@@ -5,7 +5,7 @@ choice. A control plane that cannot answer refuses: no tenant without the rules.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -15,10 +15,13 @@ import pytest
 from ee.onyx.server.tenants.models import SignUpDomainState
 from ee.onyx.server.tenants.provisioning import (
     PLAYGROUND_CHECK_FAILED_CODE,
+    PLAYGROUND_FREE_MAIL_CODE,
     PLAYGROUND_REFUSAL_CODES,
+    check_playground_address,
     check_playground_sign_up,
     fetch_sign_up_domain_state,
     get_or_provision_tenant,
+    is_team_choice_refusal,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -97,6 +100,28 @@ class TestFetchSignUpDomainState:
 
 
 class TestCheckPlaygroundSignUp:
+    @pytest.fixture(autouse=True)
+    def work_address(self) -> Iterator[MagicMock]:
+        """EMAIL is a work address unless a test says otherwise. Patched so no
+        test downloads the free-mail list."""
+        with patch(f"{_MODULE}.is_free_mail_email", return_value=False) as check:
+            yield check
+
+    @pytest.mark.asyncio
+    async def test_a_free_mail_address_is_refused_before_the_control_plane(
+        self, work_address: MagicMock
+    ) -> None:
+        work_address.return_value = True
+        control_plane = AsyncMock(return_value=SignUpDomainState.NEW)
+        with patch(f"{_MODULE}.fetch_sign_up_domain_state", control_plane):
+            with pytest.raises(OnyxError) as exc_info:
+                await check_playground_sign_up("someone@gmail.com", start_new_team=True)
+
+        assert exc_info.value.error_code is OnyxErrorCode.REGISTRATION_DISABLED
+        assert exc_info.value.detail == PLAYGROUND_FREE_MAIL_CODE
+        work_address.assert_called_once_with("someone@gmail.com")
+        control_plane.assert_not_awaited()
+
     @pytest.mark.asyncio
     async def test_new_passes(self) -> None:
         with patch(
@@ -150,6 +175,35 @@ class TestCheckPlaygroundSignUp:
                 await check_playground_sign_up(EMAIL, start_new_team=True)
 
         assert exc_info.value.detail == "PLAYGROUND_LIMIT_REACHED"
+
+
+class TestMagicLinkHooks:
+    """What the magic link routes reach for on the playground."""
+
+    def test_the_address_check_refuses_free_mail_alone(self) -> None:
+        with patch(f"{_MODULE}.is_free_mail_email", return_value=True):
+            with pytest.raises(OnyxError) as exc_info:
+                check_playground_address("someone@gmail.com")
+        assert exc_info.value.detail == PLAYGROUND_FREE_MAIL_CODE
+
+        with patch(f"{_MODULE}.is_free_mail_email", return_value=False):
+            check_playground_address(EMAIL)
+
+    @pytest.mark.parametrize(
+        ("code", "is_question"),
+        [
+            (PLAYGROUND_REFUSAL_CODES[SignUpDomainState.ACTIVE_TENANT], True),
+            (PLAYGROUND_REFUSAL_CODES[SignUpDomainState.EMAIL_USED], False),
+            (PLAYGROUND_REFUSAL_CODES[SignUpDomainState.LIMIT_REACHED], False),
+            (PLAYGROUND_CHECK_FAILED_CODE, False),
+            (PLAYGROUND_FREE_MAIL_CODE, False),
+        ],
+    )
+    def test_only_a_running_trial_is_a_question(
+        self, code: str, is_question: bool
+    ) -> None:
+        error = OnyxError(OnyxErrorCode.REGISTRATION_DISABLED, code)
+        assert is_team_choice_refusal(error) is is_question
 
 
 class TestGetOrProvisionTenant:

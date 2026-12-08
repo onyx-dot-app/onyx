@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { loginAs, loginAsRandomUser, apiLogin } from "@tests/e2e/utils/auth";
+import { OnboardingNamePromptPage } from "@tests/e2e/pages/OnboardingNamePromptPage";
+import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
 
@@ -8,10 +10,10 @@ import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
  * Onboarding Flow E2E Tests
  *
  * Tests the 4 main user scenarios:
- * 1. Admin WITHOUT LLM providers -> Full onboarding, chat disabled
- * 2. Admin WITH LLM providers -> No full onboarding, chat enabled
- * 3. Non-admin WITHOUT LLM providers -> NonAdminStep name prompt, chat disabled
- * 4. Non-admin WITH LLM providers -> NonAdminStep name prompt, chat enabled
+ * 1. Admin WITHOUT LLM providers -> Admin onboarding, chat disabled
+ * 2. Admin WITH LLM providers, no name -> Admin onboarding, chat enabled
+ * 3. Non-admin WITHOUT LLM providers -> Member onboarding, chat disabled
+ * 4. Non-admin WITH LLM providers -> Member onboarding, chat enabled
  *
  * Marked @exclusive because scenarios 1 & 3 delete all LLM providers.
  */
@@ -38,13 +40,11 @@ async function createFreshAdmin(
     setDisplayName: false,
   });
 
-  // Now promote the new user to admin via the existing admin
   await page.context().clearCookies();
   await loginAs(page, "admin");
   const adminClient = new OnyxApiClient(page.request);
   await adminClient.addUserToAdminGroup(email);
 
-  // Log back in as the new admin
   await page.context().clearCookies();
   await apiLogin(page, email, password);
 
@@ -67,12 +67,10 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await deleteAllProviders(adminClient);
 
-      // Create a fresh admin user (no chat history)
       await createFreshAdmin(page);
     });
 
     test.afterEach(async ({ page }) => {
-      // Restore providers
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
@@ -105,7 +103,6 @@ test.describe("Onboarding Flow @exclusive", () => {
 
       const chatInput = page.locator("#onyx-chat-input");
       await expect(chatInput).toBeVisible();
-      // The Disabled region that contains the input, however deep it sits.
       const disabledWrapper = page
         .locator("[data-opal-disabled]")
         .filter({ has: chatInput });
@@ -146,6 +143,54 @@ test.describe("Onboarding Flow @exclusive", () => {
         name: "onboarding-llm-step",
       });
     });
+
+    test("the input lands in one place after a slow load and after leaving a chat", async ({
+      page,
+    }) => {
+      const client = new OnyxApiClient(page.request);
+      const namePromptPage = new OnboardingNamePromptPage(page);
+
+      const sessionId = await client.createChatSession("Onboarding return");
+      try {
+        // The user arrives after the first render
+        const loaderTop = await namePromptPage.gotoBeforeUserLoads();
+        await expect(namePromptPage.onboardingHeader).toBeVisible();
+        const freshTop = await namePromptPage.composer.settledInputTop();
+        expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
+
+        await namePromptPage.gotoChat(sessionId);
+        // From the chat's layout, where the bottom row is empty
+        await new AppSidebarPage(page).newSession();
+        await expect(namePromptPage.onboardingHeader).toBeVisible();
+        await expect
+          .poll(async () =>
+            Math.abs((await namePromptPage.composer.inputTop()) - freshTop)
+          )
+          .toBeLessThanOrEqual(2);
+        // Stops there instead of sliding through
+        expect(
+          Math.abs((await namePromptPage.composer.settledInputTop()) - freshTop)
+        ).toBeLessThanOrEqual(2);
+      } finally {
+        await client.deleteChatSession(sessionId);
+      }
+    });
+
+    test("a new step keeps the input in place after the agents load late", async ({
+      page,
+    }) => {
+      const namePromptPage = new OnboardingNamePromptPage(page);
+      // The page mounts only after a retry of the agents request
+      await namePromptPage.gotoAfterAgentsFail();
+      await expect(namePromptPage.onboardingHeader).toBeVisible();
+      const welcomeTop = await namePromptPage.composer.settledInputTop();
+
+      await namePromptPage.advanceOnboarding();
+      await expect(namePromptPage.nameStep).toBeVisible();
+      expect(
+        Math.abs((await namePromptPage.composer.settledInputTop()) - welcomeTop)
+      ).toBeLessThanOrEqual(2);
+    });
   });
 
   test.describe("Scenario 2: Admin WITH LLM providers", () => {
@@ -156,34 +201,18 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
 
-      // Create a fresh admin user
       await createFreshAdmin(page);
     });
 
-    test("does not show full onboarding flow", async ({ page }) => {
+    test("shows the onboarding flow when name not set", async ({ page }) => {
       await page.goto("/app");
       await page.waitForLoadState("networkidle");
 
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
       await expect(
-        page.locator('[aria-label="onboarding-flow"]')
-      ).not.toBeVisible({ timeout: 5000 });
-    });
-
-    test("shows name prompt (NonAdminStep) when name not set", async ({
-      page,
-    }) => {
-      await page.goto("/app");
-      await page.waitForLoadState("networkidle");
-
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
-      await expect(
-        namePrompt.getByRole("button", { name: "Save" })
+        onboarding.onboardingHeader.getByRole("button", { name: "Next" })
       ).toBeVisible();
-
-      await expectElementScreenshot(namePrompt, {
-        name: "onboarding-admin-name-prompt",
-      });
     });
 
     test("chat input bar is enabled", async ({ page }) => {
@@ -195,7 +224,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // No disabled region contains the input.
       await expect(
         page.locator('[aria-disabled="true"]').filter({ has: chatInput })
       ).toHaveCount(0);
@@ -210,35 +238,31 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await deleteAllProviders(adminClient);
 
-      // Create a fresh non-admin user
       await createFreshUser(page);
     });
 
     test.afterEach(async ({ page }) => {
-      // Restore providers
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
     });
 
-    test("shows NonAdminStep name prompt", async ({ page }) => {
-      // loginAsRandomUser already navigates to /app
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
-      await expect(
-        namePrompt.getByRole("button", { name: "Save" })
-      ).toBeVisible();
-
-      await expectElementScreenshot(namePrompt, {
-        name: "onboarding-nonadmin-name-prompt",
-      });
+    test("shows the member onboarding flow", async ({ page }) => {
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
 
-    test("does NOT show full onboarding flow", async ({ page }) => {
+    test("skips the workspace steps", async ({ page }) => {
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
+      await onboarding.enterFullName("Test User");
+
       await expect(
-        page.locator('[aria-label="onboarding-flow"]')
-      ).not.toBeVisible({ timeout: 5000 });
+        onboarding.onboardingHeader.getByRole("button", {
+          name: "Finish Setup",
+        })
+      ).toBeVisible({ timeout: 10000 });
       await expect(
         page.locator('[aria-label="onboarding-llm-step"]')
       ).not.toBeVisible();
@@ -250,7 +274,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // The Disabled region that contains the input, however deep it sits.
       const disabledWrapper = page
         .locator("[data-opal-disabled]")
         .filter({ has: chatInput });
@@ -258,23 +281,6 @@ test.describe("Onboarding Flow @exclusive", () => {
         "data-opal-disabled",
         "true"
       );
-    });
-
-    test("can save name and see confirmation", async ({ page }) => {
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
-
-      await namePrompt.getByPlaceholder("Your name").fill("Test User");
-      await namePrompt.getByRole("button", { name: "Save" }).click();
-
-      const confirmation = page.locator(
-        '[aria-label="non-admin-confirmation"]'
-      );
-      await expect(confirmation).toBeVisible({ timeout: 10000 });
-
-      await expectElementScreenshot(confirmation, {
-        name: "onboarding-nonadmin-confirmation",
-      });
     });
   });
 
@@ -286,14 +292,12 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
 
-      // Create a fresh non-admin user
       await createFreshUser(page);
     });
 
-    test("shows name prompt when name not set", async ({ page }) => {
-      // loginAsRandomUser already navigates to /app
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
+    test("shows the onboarding flow when name not set", async ({ page }) => {
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
 
     test("chat input bar is enabled", async ({ page }) => {
@@ -302,33 +306,26 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // No disabled region contains the input.
       await expect(
         page.locator('[aria-disabled="true"]').filter({ has: chatInput })
       ).toHaveCount(0);
     });
 
-    test("after setting name, shows confirmation then no onboarding UI", async ({
+    test("after setting name and finishing, shows no onboarding UI", async ({
       page,
     }) => {
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
 
-      await namePrompt.getByPlaceholder("Your name").fill("E2E User");
-      await namePrompt.getByRole("button", { name: "Save" }).click();
+      await onboarding.enterFullName("E2E User");
+      await onboarding.finishOnboarding();
 
-      const confirmation = page.locator(
-        '[aria-label="non-admin-confirmation"]'
-      );
-      await expect(confirmation).toBeVisible({ timeout: 10000 });
-
-      await expectElementScreenshot(confirmation, {
-        name: "onboarding-nonadmin-with-llm-confirmation",
-      });
-
-      await confirmation.getByRole("button").first().click();
-      await expect(namePrompt).not.toBeVisible({ timeout: 5000 });
-      await expect(confirmation).not.toBeVisible();
+      // The name step saves the full name, so a page load keeps it.
+      await expect
+        .poll(async () => (await onboarding.fetchPersonalization()).name)
+        .toBe("E2E User");
+      await onboarding.reload();
+      await expect(onboarding.onboardingFlow).not.toBeVisible();
     });
   });
 });

@@ -188,8 +188,6 @@ export default function useMultiModelChat(
       if (modelNames.length < 2 || llmOptions.length === 0) return;
       const restored: SelectedModel[] = [];
       for (const name of modelNames) {
-        // Try matching by modelName (raw version string like "claude-opus-4-6")
-        // or by displayName (friendly name like "Claude Opus 4.6")
         const match = llmOptions.find(
           (opt) =>
             opt.modelName === name ||

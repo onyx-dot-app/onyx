@@ -24,15 +24,21 @@ import {
   InputTypeInTag,
   InputTypeIn,
   InputSwitch,
+  MessageCard,
   Text,
   type TagItem,
 } from "@opal/components";
+import { SvgLock } from "@opal/icons";
 import { markdown } from "@opal/utils";
 import { useSettings } from "@/lib/settings/hooks";
-import { useTierAtLeast } from "@/lib/tiers/hooks";
-import { Settings, toSettings } from "@/lib/settings/types";
+import { usePlaygroundRestriction } from "@/lib/playground/hooks";
+import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+import { usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
+import { QueryHistoryType, Settings, toSettings } from "@/lib/settings/types";
 import { Tier } from "@/lib/tiers/types";
 import { updateAdminSettings } from "@/lib/settings/svc";
+import RetentionField from "@/views/admin/RetentionField";
+import AuditLogsSection from "@/views/admin/AuditLogsSection";
 import type { RichStr } from "@opal/types";
 import type {
   IncognitoAvailability,
@@ -43,7 +49,6 @@ import type {
 
 const route = ADMIN_ROUTES.SECURITY_HARDENING;
 
-// Technical literal, not copy — the characters the password policy accepts.
 const SPECIAL_PASSWORD_CHARACTERS = "!@#$%^&*()_+-=[]{}|;:,.<>?";
 
 // Write shape: a partial patch. The backend treats only the keys present in the
@@ -60,6 +65,7 @@ interface ToggleRowProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
+  disabledTooltip?: string | RichStr;
 }
 
 function ToggleRow({
@@ -68,14 +74,17 @@ function ToggleRow({
   checked,
   onCheckedChange,
   disabled,
+  disabledTooltip,
 }: ToggleRowProps) {
   return (
-    <InputHorizontal title={title} description={description} withLabel>
-      <InputSwitch
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        disabled={disabled}
-      />
+    <InputHorizontal
+      title={title}
+      description={description}
+      withLabel
+      disabled={disabled}
+      disabledTooltip={disabledTooltip}
+    >
+      <InputSwitch checked={checked} onCheckedChange={onCheckedChange} />
     </InputHorizontal>
   );
 }
@@ -162,10 +171,10 @@ export default function SecurityHardeningPage() {
   const isMultiTenant = NEXT_PUBLIC_CLOUD_ENABLED;
   // Groups and perm sync are Business+, so the restriction is meaningless below.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  const plans = usePlans();
   const { authTypeMetadata, isLoading: authTypeLoading } =
     useAuthTypeMetadata();
-  // Single-tenant at runtime, not just by build flag. The explicit === false
-  // waits for the fetch, metadata is undefined while loading or unreachable.
   const isSingleTenantRuntime =
     !authTypeLoading && authTypeMetadata?.multiTenant === false;
   // The kill switch only enforces on single-tenant deployments, so the
@@ -181,6 +190,9 @@ export default function SecurityHardeningPage() {
   // Invite-only lives in workspace settings, not SecuritySettings, so it has
   // its own save path.
   const workspaceSettings = useSettings();
+  const anonymousAccess = usePlaygroundRestriction(
+    PlaygroundRestrictedFeature.ANONYMOUS_ACCESS
+  );
   const saveWorkspaceSettings = useCallback(
     async (updates: Partial<Settings>) => {
       const newSettings: Settings = {
@@ -191,7 +203,9 @@ export default function SecurityHardeningPage() {
         await mutate(
           SWR_KEYS.settings,
           async () => {
-            await updateAdminSettings(newSettings);
+            // Send only the changed fields so a stale copy cannot revert
+            // another admin's change.
+            await updateAdminSettings(updates);
             return newSettings;
           },
           {
@@ -275,10 +289,7 @@ export default function SecurityHardeningPage() {
             // the draft now.
             if (fresh && savesQueued.current === 1) setDraft(fresh);
           }
-        } catch {
-          // If revalidation also fails (e.g. network down), the optimistic
-          // update stays until the next successful SWR refresh (e.g. focus).
-        }
+        } catch {}
         const message =
           error instanceof Error
             ? error.message
@@ -332,8 +343,6 @@ export default function SecurityHardeningPage() {
     label: domain,
   }));
 
-  // Show the domain allowlist when it's populated, or when the admin has
-  // explicitly turned the restriction on but not yet added a domain.
   const showDomains = forceShowDomains || draft.valid_email_domains.length > 0;
 
   function addDomain(value: string) {
@@ -365,7 +374,6 @@ export default function SecurityHardeningPage() {
       />
 
       <SettingsLayouts.Body>
-        {/* Authentication */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -403,6 +411,37 @@ export default function SecurityHardeningPage() {
                 }
               />
 
+              {anonymousAccess.restricted && (
+                <MessageCard
+                  icon={SvgLock}
+                  title={anonymousAccess.title}
+                  description={anonymousAccess.description}
+                />
+              )}
+              {anonymousAccess.known && (
+                <ToggleRow
+                  title={t("authentication.anonymousUsers.title")}
+                  description={markdown(
+                    t("authentication.anonymousUsers.description")
+                  )}
+                  checked={
+                    !anonymousAccess.restricted &&
+                    (workspaceSettings.anonymous_user_enabled ?? false)
+                  }
+                  onCheckedChange={(checked) =>
+                    void saveWorkspaceSettings({
+                      anonymous_user_enabled: checked,
+                    })
+                  }
+                  disabled={anonymousAccess.restricted}
+                  disabledTooltip={
+                    anonymousAccess.restricted
+                      ? anonymousAccess.tooltip
+                      : undefined
+                  }
+                />
+              )}
+
               {!isMultiTenant && (
                 <>
                   {isSingleTenantRuntime && (
@@ -426,7 +465,6 @@ export default function SecurityHardeningPage() {
                       if (checked) {
                         setForceShowDomains(true);
                       } else {
-                        // Clearing the allowlist disables the restriction.
                         setForceShowDomains(false);
                         void saveSettings({ valid_email_domains: [] });
                       }
@@ -612,7 +650,6 @@ export default function SecurityHardeningPage() {
           )}
         </div>
 
-        {/* Admin Controls */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -747,6 +784,77 @@ export default function SecurityHardeningPage() {
                 </div>
               </InputHorizontal>
 
+              <InputHorizontal
+                title={t("adminControls.queryHistory.title")}
+                description={t("adminControls.queryHistory.description")}
+                withLabel
+                responsive
+              >
+                <div className="w-full sm:w-60">
+                  <InputSingleSelect
+                    value={
+                      workspaceSettings.query_history_type ??
+                      QueryHistoryType.NORMAL
+                    }
+                    onValueChange={(value) =>
+                      void saveWorkspaceSettings({
+                        // SAFETY: the options only hold QueryHistoryType values.
+                        query_history_type: value as QueryHistoryType,
+                      })
+                    }
+                    defaultOption={QueryHistoryType.NORMAL}
+                    placeholder={tInputSelect("placeholder.fallback")}
+                    options={[
+                      {
+                        value: QueryHistoryType.NORMAL,
+                        title: t("adminControls.queryHistory.normal.label"),
+                        description: t(
+                          "adminControls.queryHistory.normal.description"
+                        ),
+                      },
+                      {
+                        value: QueryHistoryType.ANONYMIZED,
+                        title: t("adminControls.queryHistory.anonymized.label"),
+                        description: t(
+                          "adminControls.queryHistory.anonymized.description"
+                        ),
+                      },
+                      {
+                        value: QueryHistoryType.DISABLED,
+                        title: t("adminControls.queryHistory.disabled.label"),
+                        description: t(
+                          "adminControls.queryHistory.disabled.description"
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
+              </InputHorizontal>
+
+              {/* Below Enterprise only the dropdown is locked. */}
+              <InputHorizontal
+                title={t("adminControls.retention.title")}
+                description={t("adminControls.retention.description", {
+                  appName: workspaceSettings.appName,
+                })}
+                tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
+                withLabel
+                responsive
+              >
+                <div className="w-full sm:w-60">
+                  <RetentionField
+                    value={
+                      workspaceSettings.maximum_chat_retention_days ?? null
+                    }
+                    onSave={(maximum_chat_retention_days) =>
+                      void saveWorkspaceSettings({
+                        maximum_chat_retention_days,
+                      })
+                    }
+                  />
+                </div>
+              </InputHorizontal>
+
               {!isMultiTenant && (
                 <InputHorizontal
                   title={t("adminControls.maskCredentials.title")}
@@ -809,9 +917,6 @@ export default function SecurityHardeningPage() {
           </Card>
         </div>
 
-        {/* Network Safety. The env-injection toggle is always shown but locked
-            off in multi-tenant cloud; the SSRF policy is single-tenant only
-            (operator-controlled, env-driven in multi-tenant cloud). */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -892,6 +997,14 @@ export default function SecurityHardeningPage() {
             </Section>
           </Card>
         </div>
+
+        {!isMultiTenant && isSingleTenantRuntime && (
+          <AuditLogsSection
+            categories={draft.audit_event_categories}
+            includeQueryText={draft.audit_include_query_text}
+            onSave={(updates) => void saveSettings(updates)}
+          />
+        )}
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

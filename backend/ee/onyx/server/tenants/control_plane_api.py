@@ -1,24 +1,45 @@
-"""Routes the control plane calls on the data plane: product gating and tier
-updates. Mounted on every multi-tenant deployment, the playground included.
-The billing routes in billing_api.py are not."""
+"""Routes the control plane calls on the data plane: product gating, tier
+updates and playground usage limits. Mounted on every multi-tenant deployment,
+the playground included. The billing routes in billing_api.py are not."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from ee.onyx.server.billing.billing_cache import invalidate_billing_cache
-from ee.onyx.server.tenants.access import control_plane_dep
+from ee.onyx.server.metrics.tenant_decommission_metrics import (
+    inc_decommission_refused,
+    inc_decommission_requested,
+)
+from ee.onyx.server.tenants.access import (
+    control_plane_decommission_dep,
+    control_plane_dep,
+)
+from ee.onyx.server.tenants.decommission import (
+    check_decommission_eligibility,
+    send_decommission_tenant_task,
+)
 from ee.onyx.server.tenants.models import (
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
     ProductGatingResponse,
+    TenantDecommissionRequest,
+    TenantDecommissionResponse,
+    TenantUsageLimitState,
     TierUpdateRequest,
     TierUpdateResponse,
+    UsageLimitOverridesPushRequest,
+    UsageLimitOverridesPushResponse,
 )
 from ee.onyx.server.tenants.product_gating import (
     overwrite_full_gated_set,
     store_product_gating,
 )
 from ee.onyx.server.tenants.tier_management import update_tenant_tier
+from ee.onyx.server.tenants.usage_limit_cache import store_tenant_usage_limit_state
+from onyx.db.engine.tenant_utils import tenant_schema_exists
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import IS_PLAYGROUND
 
 logger = setup_logger()
 
@@ -34,10 +55,14 @@ def gate_product(
     They will be directed to the billing page.
     We gate the product when their subscription has ended.
     """
+    tenant_id = product_gating_request.tenant_id
     try:
-        store_product_gating(
-            product_gating_request.tenant_id, product_gating_request.application_status
-        )
+        if not tenant_schema_exists(tenant_id):
+            # Nothing to gate. The gated set stays as it is: the full sync
+            # replaces it with the control plane's list.
+            logger.info("Product gating skipped: tenant %s has no schema", tenant_id)
+            return ProductGatingResponse(updated=False, error="Tenant not found")
+        store_product_gating(tenant_id, product_gating_request.application_status)
         return ProductGatingResponse(updated=True, error=None)
 
     except Exception as e:
@@ -91,3 +116,65 @@ def update_tier(
         updated=False,
         error="tier updated but billing cache invalidation failed",
     )
+
+
+@router.post("/usage-limit-overrides")
+def push_usage_limit_overrides(
+    push_request: UsageLimitOverridesPushRequest,
+    _: None = Depends(control_plane_dep),
+) -> UsageLimitOverridesPushResponse:
+    """Store a playground tenant's trial start and overrides, for example after
+    sales raise a limit, so the change applies at once. Each override replaces
+    the plan's amount. It is not added to it."""
+    if not IS_PLAYGROUND:
+        return UsageLimitOverridesPushResponse(
+            updated=False,
+            error="Usage limit overrides are only used on the playground",
+        )
+    state = TenantUsageLimitState(
+        trial_start=push_request.trial_start, limits=push_request.limits
+    )
+    if store_tenant_usage_limit_state(push_request.tenant_id, state):
+        return UsageLimitOverridesPushResponse(updated=True, error=None)
+    # Reported as failed so the control plane retries. The write is idempotent.
+    return UsageLimitOverridesPushResponse(
+        updated=False, error="Usage limit cache write failed"
+    )
+
+
+@router.post("/decommission")
+def decommission_tenant(
+    decommission_request: TenantDecommissionRequest,
+    response: Response,
+    _: None = Depends(control_plane_decommission_dep),
+) -> TenantDecommissionResponse:
+    """Check that a tenant is gated and idle, then queue the deletion of its
+    data plane records. With dry_run, report the result and change nothing."""
+    tenant_id = decommission_request.tenant_id
+    dry_run = decommission_request.dry_run
+    inc_decommission_requested(dry_run)
+
+    reason = check_decommission_eligibility(tenant_id)
+    if reason is not None:
+        inc_decommission_refused(stage="api", reason=reason.value)
+        logger.info(
+            "Decommission refused: tenant=%s reason=%s dry_run=%s",
+            tenant_id,
+            reason.value,
+            dry_run,
+        )
+        if dry_run:
+            return TenantDecommissionResponse(status="refused", reason=reason.value)
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"Tenant cannot be decommissioned: {reason.value}",
+            extra={"status": "refused", "reason": reason.value},
+        )
+
+    if dry_run:
+        return TenantDecommissionResponse(status="would_decommission", reason=None)
+
+    send_decommission_tenant_task(tenant_id)
+    logger.info("Decommission accepted: tenant=%s", tenant_id)
+    response.status_code = 202
+    return TenantDecommissionResponse(status="accepted", reason=None)

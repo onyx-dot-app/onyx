@@ -11,7 +11,6 @@ class EgnyteLockInfo(BaseModel):
 class EgnyteFile(BaseModel):
     name: str
     path: str
-    # Identifies the file across versions. ``entry_id`` names one version.
     group_id: str
     entry_id: str
     # RFC 1123 date, e.g. "Tue, 10 Nov 2026 18:00:00 GMT".
@@ -24,12 +23,10 @@ class EgnyteFolder(BaseModel):
     name: str
     path: str
     folder_id: str
-    # None for the domain root.
     parent_id: str | None = None
 
 
 class EgnytePermissionGrant(BaseModel):
-    # A username, or a group's display name.
     subject: str
     # None, Viewer Only, Viewer, Editor, Full or Owner.
     permission: str

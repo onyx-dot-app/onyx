@@ -31,6 +31,7 @@ export enum ValidSources {
   Document360 = "document360",
   File = "file",
   UserFile = "user_file",
+  ChatArtifact = "chat_artifact",
   GoogleSites = "google_sites",
   Loopio = "loopio",
   Box = "box",
@@ -69,13 +70,13 @@ export enum ValidSources {
   Lumapps = "lumapps",
   YouTrack = "youtrack",
   AzureDatalake = "azure_datalake",
+  Smb = "smb",
   Canvas = "canvas",
   Zoom = "zoom",
 
-  // Craft-specific sources
+  // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
 
-  // Federated Connectors
   FederatedSlack = "federated_slack",
 }
 
@@ -108,9 +109,10 @@ export const validAutoSyncSources = [
   ValidSources.YouTrack,
   ValidSources.AzureDatalake,
   ValidSources.Egnyte,
+  ValidSources.Zendesk,
+  ValidSources.Smb,
 ] as const;
 
-// Create a type from the array elements
 export type ValidAutoSyncSource = (typeof validAutoSyncSources)[number];
 
 export type ConfigurableSources = Exclude<
@@ -119,6 +121,7 @@ export type ConfigurableSources = Exclude<
   | ValidSources.IngestionApi
   | ValidSources.FederatedSlack // is part of ValiedSources.Slack
   | ValidSources.UserFile
+  | ValidSources.ChatArtifact // Files published in chat, indexed by the server
   | ValidSources.CraftFile // User Library - managed through dedicated UI
 >;
 
@@ -155,7 +158,8 @@ export interface SourceMetadata {
   oauthSupported?: boolean;
   federated?: boolean;
   federatedTooltip?: string;
+  selfHostedOnly?: boolean;
   uniqueKey?: string;
-  // For federated connectors, this stores the base source type for the icon
+  searchAliases?: string[];
   baseSourceType?: ValidSources;
 }

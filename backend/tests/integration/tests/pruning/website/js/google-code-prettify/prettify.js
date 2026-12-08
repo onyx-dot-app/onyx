@@ -739,5 +739,4 @@ window.PR_SHOULD_USE_CONTINUATION = !0;
   };
 })();
 
-// make code pretty
 window.prettyPrint && prettyPrint();

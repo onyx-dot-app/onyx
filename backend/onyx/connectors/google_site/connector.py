@@ -64,11 +64,9 @@ class GoogleSitesConnector(LoadConnector):
 
         file_content_io = get_default_file_store().read_file(self.zip_path, mode="b")
 
-        # load the HTML files
         files = load_files_from_zip(file_content_io)
         count = 0
         for file_info, file_io in files:
-            # skip non-published files
             if "/PUBLISHED/" not in file_info.filename:
                 continue
 
@@ -79,7 +77,6 @@ class GoogleSitesConnector(LoadConnector):
             file_content, _ = read_text_file(file_io)
             soup = BeautifulSoup(file_content, "html.parser")
 
-            # get the link out of the navbar
             header = cast(Tag, soup.find("header"))
             nav = cast(Tag, header.find("nav"))
             path = find_google_sites_page_path_from_navbar(nav, "", 1)
@@ -91,12 +88,9 @@ class GoogleSitesConnector(LoadConnector):
                     + f"# of broken links so far - {count}"
                 )
             logger.info("Path to page: %s", path)
-            # cleanup the hidden `Skip to main content` and `Skip to navigation` that
-            # appears at the top of every page
             for div in soup.find_all("div", attrs={"data-is-touch-wrapper": "true"}):
                 div.extract()
 
-            # get the body of the page
             parsed_html = web_html_cleanup(
                 soup, additional_element_types_to_discard=["header", "nav"]
             )

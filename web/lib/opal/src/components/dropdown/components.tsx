@@ -57,10 +57,6 @@ import type {
   RowGroup,
 } from "@opal/components/dropdown/types";
 
-// ---------------------------------------------------------------------------
-// Dropdown
-// ---------------------------------------------------------------------------
-
 interface DropdownProps {
   /** Controlled open state. */
   open?: boolean;
@@ -77,8 +73,6 @@ interface DropdownProps {
    * caret. Takes precedence over `Dropdown.Anchor` and the trigger.
    */
   virtualAnchor?: DropdownVirtualAnchor;
-  /** Where the list portals to, for a dropdown inside a modal. */
-  container?: HTMLElement | null;
   /**
    * A fixed width on the Tailwind scale, one of the contextual-menu steps
    * in sizes.css (60 is 15rem), punch-out included. Left out, the list
@@ -128,7 +122,6 @@ function Dropdown({
   disabled = false,
   id: idProp,
   virtualAnchor,
-  container,
   width,
   align = "start",
   side = "bottom",
@@ -202,7 +195,6 @@ function Dropdown({
     () => ({
       id,
       disabled,
-      container,
       isOpen,
       setIsOpen,
       highlightedIndex,
@@ -232,7 +224,6 @@ function Dropdown({
     [
       id,
       disabled,
-      container,
       isOpen,
       setIsOpen,
       highlightedIndex,
@@ -264,10 +255,6 @@ function Dropdown({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Dropdown.Anchor
-// ---------------------------------------------------------------------------
-
 interface DropdownAnchorProps {
   /** Merge onto the child element instead of rendering a wrapper. */
   asChild?: boolean;
@@ -284,10 +271,6 @@ function DropdownAnchor({ asChild, children }: DropdownAnchorProps) {
   const Component = asChild ? Slot : "div";
   return <Component ref={setAnchorRef}>{children}</Component>;
 }
-
-// ---------------------------------------------------------------------------
-// Dropdown.Trigger
-// ---------------------------------------------------------------------------
 
 /**
  * What a click does: `"toggle"` opens and closes, like a button; `"open"`
@@ -334,8 +317,6 @@ function DropdownTrigger({
     getTriggerProps,
   } = useDropdownContext();
   const nodeRef = useRef<HTMLElement | null>(null);
-  // Whether the element is a <button>: known once it mounts, and it decides
-  // the role the trigger carries.
   const [nativeButton, setNativeButton] = useState(false);
   const ref = useCallback(
     (node: HTMLElement | null) => {
@@ -352,7 +333,6 @@ function DropdownTrigger({
     },
     [setTriggerRef, releaseTriggerRef, registerTrigger, unregisterTrigger]
   );
-  // This trigger is the one in use: it anchors the list and takes focus back.
   const claim = () => setTriggerRef(nodeRef.current);
 
   const triggerProps = getTriggerProps({ typeIn, nativeButton });
@@ -387,10 +367,6 @@ function DropdownTrigger({
     </Component>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Dropdown.Data
-// ---------------------------------------------------------------------------
 
 interface DropdownDataBaseProps {
   /** Typography and spacing for built-in rows. Defaults to `"main-ui"`. */
@@ -548,7 +524,6 @@ function DropdownData(props: DropdownDataProps) {
   const {
     id,
     disabled,
-    container,
     isOpen,
     setIsOpen,
     highlightedIndex,
@@ -608,8 +583,6 @@ function DropdownData(props: DropdownDataProps) {
   const exactText = top ? undefined : rootExactText;
   const highlightExactQuery = top ? false : rootHighlightExactQuery;
 
-  // Search text is transient and per view: the root's clears with the list,
-  // a view's leaves with the view. Each reports `""` as it goes.
   const [rootSearchText, setRootSearchText] = useState("");
   const rootSearchOnChange = rootSearch?.onChange;
   useEffect(() => {
@@ -687,7 +660,6 @@ function DropdownData(props: DropdownDataProps) {
     }),
     [setIsOpen]
   );
-  // Runs a row's handler and reports whether it moved the stack.
   const runHandler = useCallback((handler: () => void) => {
     movedRef.current = false;
     handler();
@@ -777,7 +749,6 @@ function DropdownData(props: DropdownDataProps) {
           break;
         }
         case "action": {
-          // A link action's row is an anchor: the click itself navigates.
           const moved = runHandler(() => row.onSelect?.(views));
           if (!row.keepOpen && !moved) setIsOpen(false);
           break;
@@ -813,7 +784,6 @@ function DropdownData(props: DropdownDataProps) {
     },
     [id, activateRow, onCreate, toggleGroup]
   );
-  // ArrowRight: a custom row's secondary control.
   const secondary = useCallback(
     (item: NavItem) => {
       if (item.kind !== "row" || item.row.disabled) return false;
@@ -857,7 +827,6 @@ function DropdownData(props: DropdownDataProps) {
     const last = lastNavRef.current;
     lastNavRef.current = { items: navItems, index: highlightedIndex };
     if (!last || last.items === navItems) return;
-    // A view change places the highlight itself, below.
     if (pendingHighlightRef.current) return;
     if (last.index !== highlightedIndex || highlightedIndex < 0) return;
     const wanted = navItemElementId(id, last.items[last.index]);
@@ -937,7 +906,6 @@ function DropdownData(props: DropdownDataProps) {
         ref={floatingRef}
         listId={id}
         mode={mode}
-        container={container}
         isOpen={isOpen}
         disabled={disabled}
         label={label ?? ""}
@@ -960,8 +928,6 @@ function DropdownData(props: DropdownDataProps) {
         maxHeight={maxHeight}
         noMatchText={noMatchText}
         onReachEnd={onReachEnd && (() => onReachEnd(shownOptions))}
-        // The pointer took over: the keyboard highlight yields to the row's
-        // own hover on whatever the pointer is on.
         onMouseMove={() => {
           if (isKeyboardNav) {
             setIsKeyboardNav(false);
@@ -1012,10 +978,6 @@ function DropdownData(props: DropdownDataProps) {
     </DropdownViewsContext.Provider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 const DropdownCompound = Object.assign(Dropdown, {
   Anchor: DropdownAnchor,

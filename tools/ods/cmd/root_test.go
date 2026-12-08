@@ -7,8 +7,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// restoreLogger puts the standard logger back the way it was when the test
-// ends. Root commands change its level and formatter.
 func restoreLogger(t *testing.T) {
 	t.Helper()
 	logger := log.StandardLogger()

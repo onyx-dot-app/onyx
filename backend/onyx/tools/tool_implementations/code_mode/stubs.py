@@ -6,11 +6,12 @@ import json
 import keyword
 import re
 import unicodedata
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import UnionType
 from typing import Literal, Union, get_args, get_origin
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, SkipValidation
 
 from onyx.llm.models import ToolResult
 from onyx.tools.interface import Tool
@@ -20,6 +21,7 @@ from onyx.tools.models import (
     CodeModeResultSpec,
     CustomToolCallSummary,
 )
+from onyx.tools.ordering import tool_order
 from onyx.tools.tool_implementations.code_mode.models import (
     SchemaRefBudget,
     SchemaType,
@@ -34,6 +36,11 @@ from onyx.tools.tool_implementations.code_mode.sandbox import (
     YIELD_CONTROL_STUB,
     HostFunction,
 )
+from onyx.tools.tool_implementations.code_mode.shapes import (
+    PROGRAM_SEARCH_NAMES,
+    CodeModeShape,
+    SearchHost,
+)
 from onyx.tools.tool_implementations.code_mode.store import (
     STORE_FUNCTIONS,
     STORE_STUBS,
@@ -41,9 +48,7 @@ from onyx.tools.tool_implementations.code_mode.store import (
     json_value,
 )
 from onyx.tools.tool_implementations.code_mode.tool_search import (
-    TOOL_SEARCH_FUNCTION,
-    TOOL_SEARCH_NAMES,
-    TOOL_SEARCH_STUBS,
+    TOOL_MATCH_STUB,
     ToolIndex,
 )
 from onyx.utils.pydantic_util import as_base
@@ -53,6 +58,11 @@ from onyx.utils.pydantic_util import as_base
 MAX_STUB_CHARS = 16_000
 MAX_TOOL_DESCRIPTION_CHARS = 2_000
 MAX_ARGUMENT_DESCRIPTION_CHARS = 400
+# Schema keywords whose values are data, not schemas; the search skips them.
+_SCHEMA_DATA_KEYWORDS = frozenset({"enum", "const", "default", "examples", "example"})
+_SCHEMA_MAP_KEYWORDS = frozenset(
+    {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
+)
 MAX_REF_EXPANSIONS_PER_PATH = 2
 MAX_REF_EXPANSIONS_TOTAL = 32
 MAX_SCHEMA_DEPTH = 8
@@ -91,11 +101,11 @@ _RESERVED_FUNCTION_NAMES: frozenset[str] = frozenset(
 )
 # Names a declared result type must not take: it is a global of the stub
 # module, as are the names that the sandbox, the store and the tool search
-# give programs.
+# give programs, in every shape.
 _RESERVED_TYPE_NAMES: frozenset[str] = _RESERVED_FUNCTION_NAMES | {
     *SANDBOX_NAMES,
     *STORE_FUNCTIONS,
-    *TOOL_SEARCH_NAMES,
+    *PROGRAM_SEARCH_NAMES,
 }
 
 
@@ -108,21 +118,26 @@ class ToolFunction(BaseModel):
     function_name: str
     tool: Tool
     result: CodeModeResultSpec
-    # Python keyword name -> tool argument name.
     argument_names: Mapping[str, str]
     # Python names of the arguments that the schema requires, and of those that
     # accept null.
     required_arguments: frozenset[str]
     nullable_arguments: frozenset[str]
     description: str
-    # The function as a method of the `tools` class.
+    # The argument schema that the stub was rendered from, kept as is.
+    parameters: SkipValidation[dict[str, JsonValue]]
     stub: str
-    # Declarations of the types that the stub names.
     declarations: tuple[str, ...]
 
     @property
     def deferred(self) -> bool:
         return self.tool.code_mode_exposure is CodeModeExposure.DEFERRED
+
+    @property
+    def full_stub(self) -> str:
+        """The function's stub with the declarations of its result types, as
+        a match returns it."""
+        return "\n\n\n".join([*self.declarations, f"{_TOOLS_CLASS}\n\n{self.stub}"])
 
     @property
     def called_name(self) -> str:
@@ -133,14 +148,13 @@ class ToolFunction(BaseModel):
 class ToolStubs(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
+    # Function name -> function, in tool order (onyx/tools/ordering.py).
     functions: Mapping[str, ToolFunction]
-    # The imports, store()/load(), yield_control() and, with deferred
-    # functions, tool_search() of every stub module.
+    called_names: Mapping[str, str]
+    shape: CodeModeShape
     header: str
-    # The stub module that the `execute_code` description lists: no deferred
-    # functions.
     listed_text: str
-    # tool_search() over the deferred functions; None when there are none.
+    # The search over the deferred functions; None when there are none.
     tool_index: ToolIndex | None
 
     def program_text(self, code: str) -> str:
@@ -152,7 +166,6 @@ class ToolStubs(BaseModel):
         program does not name. Every function stays callable; one that the
         code reaches without its name runs without types.
         """
-        # Python reads identifiers in NFKC form.
         names = set(_NAME.findall(unicodedata.normalize("NFKC", code)))
         return _module(
             f"{self.header}\n\n\n{PRELUDE_STUBS}",
@@ -166,21 +179,57 @@ class ToolStubs(BaseModel):
     @property
     def async_functions(self) -> dict[str, HostFunction]:
         """Host functions that only some programs have; programs await them."""
-        if self.tool_index is None:
-            return {}
-        return {TOOL_SEARCH_FUNCTION: self.tool_index.tool_search}
+        functions: dict[str, HostFunction] = {}
+        if self.tool_index is not None:
+            functions[self.shape.search_name] = SearchHost(
+                self.tool_index, self.shape.search_limit_argument
+            )
+        if self.shape.describe is not None:
+            functions[self.shape.describe.name] = self.describe_tool
+        return functions
+
+    def describe_tool(self, name: object) -> dict[str, str]:
+        """Answer a program's describe call: the match of the function named
+        `name`, also after `tools.`, or of the tool named `name`."""
+        if not isinstance(name, str):
+            raise TypeError(f"name must be str, not {type(name).__name__}")
+        function = self.functions.get(name.removeprefix(f"{TOOLS_NAMESPACE}.")) or next(
+            (
+                function
+                for function in self.functions.values()
+                if function.tool.name == name
+            ),
+            None,
+        )
+        if function is None:
+            raise ValueError(
+                f"No tool function is named {name!r}. Use a name from the "
+                "Functions list"
+                + (
+                    f" or from {self.shape.search.name}(query)"
+                    if self.tool_index is not None
+                    else ""
+                )
+                + "."
+            )
+        return {
+            "name": function.function_name,
+            "description": function.description,
+            "stub": function.full_stub,
+        }
 
     @property
-    def deferred_namespaces(self) -> list[str]:
-        """The namespaces of the deferred functions, in name order."""
-        return sorted(
-            {
-                namespace
-                for function in self.functions.values()
-                if function.deferred
-                and (namespace := function.tool.code_mode_function_name.namespace)
-            }
-        )
+    def deferred_namespaces(self) -> dict[str, str | None]:
+        """Each namespace of the deferred functions and its description, in
+        the order of the functions: by tool rank, then by name, so built-in
+        namespaces come before those of integrations (MCP servers). The tools
+        of one namespace share its owner's description."""
+        namespaces: dict[str, str | None] = {}
+        for function in self.functions.values():
+            name = function.tool.code_mode_function_name
+            if function.deferred and name.namespace is not None:
+                namespaces.setdefault(name.namespace, name.namespace_description)
+        return namespaces
 
     @property
     def has_deferred_functions_without_namespace(self) -> bool:
@@ -276,7 +325,6 @@ def _union(types: Sequence[str]) -> str:
                 unique.append(part)
     if ANY in unique:
         return ANY
-    # None last reads naturally: `str | None`.
     unique.sort(key=lambda part: part == "None")
     return " | ".join(unique)
 
@@ -423,7 +471,37 @@ def _docstring_text(text: str) -> str:
     return re.sub(r'"(?=""|\Z)', r'\\"', escaped)
 
 
-def _object_keys_summary(schema: JsonValue) -> str:
+def _object_keys_summary(schema: JsonValue, root: Mapping[str, JsonValue]) -> str:
+    """The keys of an object argument: its own properties, else through
+    `$ref`s and a combinator whose only member that is not null is the
+    object, as an optional model is."""
+    for _ in range(MAX_SCHEMA_DEPTH):
+        if not isinstance(schema, dict):
+            return ""
+        if schema.get("properties"):
+            break
+        ref = schema.get("$ref")
+        if isinstance(ref, str):
+            schema = _resolve_ref(ref, root)
+            continue
+        options = next(
+            (
+                schema[combinator]
+                for combinator in ("anyOf", "oneOf", "allOf")
+                if isinstance(schema.get(combinator), list)
+            ),
+            None,
+        )
+        if not isinstance(options, list):
+            break
+        members = [
+            option
+            for option in options
+            if not (isinstance(option, dict) and option.get("type") == "null")
+        ]
+        if len(members) != 1:
+            return ""
+        schema = members[0]
     if not isinstance(schema, dict):
         return ""
     properties = schema.get("properties")
@@ -465,7 +543,8 @@ def _parameters(
     properties = parameters.get("properties")
     if not isinstance(properties, dict):
         return [], {}, extra
-    # OpenAPI-derived schemas omit `required`; every argument is then optional.
+    # Without `required` (as in OpenAPI-derived schemas), every argument is
+    # optional.
     required = _required_names(parameters)
     names = unique_identifiers(properties, str, argument_name)
     result: list[StubParameter] = []
@@ -476,7 +555,7 @@ def _parameters(
         if isinstance(prop, dict):
             raw = prop.get("description")
             description = raw if isinstance(raw, str) else ""
-            description += _object_keys_summary(prop)
+            description += _object_keys_summary(prop, parameters)
         if python_name != original:
             description = f"(tool argument `{original}`) {description}".strip()
         result.append(
@@ -484,7 +563,6 @@ def _parameters(
                 python_name=python_name,
                 annotation=rendered.annotation if typed else ANY,
                 required=original in required,
-                # Strict schemas list optional arguments as required and nullable.
                 nullable=rendered.nullable,
                 description=_clip(description, MAX_ARGUMENT_DESCRIPTION_CHARS),
             )
@@ -534,9 +612,12 @@ def _render_function(
         doc_lines.extend(f"    {p.python_name}: {p.description}" for p in documented)
     if returns:
         doc_lines.extend(["", "Returns:", f"    {returns}"])
-    # Escaped once here, so no part can end the docstring.
+    # Escaped once here, so no part can end the docstring; each line of a
+    # multi-line part is indented too.
     body = "\n".join(
-        f"        {_docstring_text(line)}" if line else "" for line in doc_lines
+        f"        {line}" if line else ""
+        for part in doc_lines
+        for line in _docstring_text(part).split("\n")
     )
     return (
         f"    async def {function_name}({signature}) -> {result_annotation}:\n"
@@ -664,16 +745,21 @@ def _schema_result_type(
 
 
 def tool_function(
-    function_name: str, tool: Tool, result_type: StubResultType
+    function_name: str,
+    tool: Tool,
+    result_type: StubResultType,
+    called_name: Callable[[str], str],
 ) -> ToolFunction:
     """Render one tool's stub and result declarations within MAX_STUB_CHARS.
+    Its description names other tools as `called_name` gives their names.
 
     Past the limit the result becomes Any, then the arguments, and last the
     signature takes any keyword arguments.
     """
     definition = tool.tool_definition()
     description = _clip(
-        definition.description or tool.description, MAX_TOOL_DESCRIPTION_CHARS
+        tool.describe(called_name) or definition.description or tool.description,
+        MAX_TOOL_DESCRIPTION_CHARS,
     )
     spec = tool.code_mode_result
     any_result = StubResultType(annotation=ANY, declarations=())
@@ -707,6 +793,7 @@ def tool_function(
         required_arguments=frozenset(p.python_name for p in parameters if p.required),
         nullable_arguments=frozenset(p.python_name for p in parameters if p.nullable),
         description=description,
+        parameters=definition.parameters,
         stub=stub,
         declarations=result.declarations,
     )
@@ -714,14 +801,46 @@ def tool_function(
 
 def _searchable(function: ToolFunction) -> SearchableFunction:
     namespace = function.tool.code_mode_function_name.namespace or ""
-    stub = "\n\n\n".join([*function.declarations, f"{_TOOLS_CLASS}\n\n{function.stub}"])
+    # Property names and descriptions at every depth of the argument schema,
+    # outer ones first; each distinct text once, within a fixed size.
+    parameter_texts: dict[str, None] = {}
+    parameter_chars = 0
+    pending: deque[JsonValue] = deque([function.parameters])
+    while pending and parameter_chars < MAX_TOOL_DESCRIPTION_CHARS:
+        node = pending.popleft()
+        if isinstance(node, list):
+            pending.extend(item for item in node if isinstance(item, (dict, list)))
+            continue
+        if not isinstance(node, dict):
+            continue
+        properties = node.get("properties")
+        texts = list(properties) if isinstance(properties, dict) else []
+        description = node.get("description")
+        if isinstance(description, str):
+            texts.append(description)
+        for text in texts:
+            if text not in parameter_texts:
+                parameter_texts[text] = None
+                parameter_chars += len(text) + 1
+        for key, value in node.items():
+            if key in _SCHEMA_DATA_KEYWORDS:
+                continue
+            children = (
+                value.values()
+                if key in _SCHEMA_MAP_KEYWORDS and isinstance(value, dict)
+                else [value]
+            )
+            pending.extend(
+                child for child in children if isinstance(child, (dict, list))
+            )
     return SearchableFunction(
         name=function.function_name,
         description=function.description,
-        stub=stub,
+        stub=function.full_stub,
         # The name counts twice, so a match on it ranks above a match in prose.
         text=f"{function.function_name} {function.function_name} {namespace} "
         f"{function.description}",
+        parameter_text=_clip(" ".join(parameter_texts), MAX_TOOL_DESCRIPTION_CHARS),
     )
 
 
@@ -734,8 +853,9 @@ def _module(header: str, functions: Iterable[ToolFunction]) -> str:
     return "\n\n\n".join([header, *declarations, tools_class]) + "\n"
 
 
-def build_tool_stubs(tools: Sequence[Tool]) -> ToolStubs:
-    """Build the function map and the stub modules for a set of tools."""
+def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
+    """Build the function map and the stub modules for a set of tools, with
+    the search and describe functions of `shape`."""
     model_types = {
         id(tool): _model_result_type(tool.code_mode_result) for tool in tools
     }
@@ -755,8 +875,13 @@ def build_tool_stubs(tools: Sequence[Tool]) -> ToolStubs:
         lambda name: function_name(name, declared_types),
     )
     taken = {*declared_types, *named, *_RESERVED_TYPE_NAMES}
+    called_names = {
+        tool.name: f"{TOOLS_NAMESPACE}.{name}" for name, tool in named.items()
+    }
     functions: dict[str, ToolFunction] = {}
-    for name, tool in named.items():
+    # The description lists the functions in tool order; the name order above
+    # only gives repeated names their suffixes.
+    for name, tool in sorted(named.items(), key=lambda item: tool_order(item[1])):
         schema = tool.code_mode_result.output_schema
         functions[name] = tool_function(
             name,
@@ -764,11 +889,21 @@ def build_tool_stubs(tools: Sequence[Tool]) -> ToolStubs:
             _schema_result_type(name, schema, taken)
             if schema is not None
             else model_types[id(tool)],
+            lambda tool_name: called_names.get(tool_name, tool_name),
         )
     deferred = [function for function in functions.values() if function.deferred]
-    header = f"{_STUB_HEADER}\n\n\n{TOOL_SEARCH_STUBS}" if deferred else _STUB_HEADER
+    search_stubs = [
+        function.stub
+        for function in (shape.search if deferred else None, shape.describe)
+        if function is not None
+    ]
+    header = "\n\n\n".join(
+        [_STUB_HEADER, *([TOOL_MATCH_STUB, *search_stubs] if search_stubs else [])]
+    )
     return ToolStubs(
         functions=functions,
+        called_names=called_names,
+        shape=shape,
         header=header,
         listed_text=_module(
             header,
@@ -796,7 +931,6 @@ def tool_arguments(function: ToolFunction, kwargs: Mapping[str, object]) -> Json
     }
     for key in function.required_arguments & nullable:
         arguments.setdefault(function.argument_names.get(key, key), None)
-    # One copy for all arguments: they can share one large value.
     return json_value(
         arguments,
         f"The argument dict of {TOOLS_NAMESPACE}.{function.function_name}()",
@@ -805,24 +939,31 @@ def tool_arguments(function: ToolFunction, kwargs: Mapping[str, object]) -> Json
 
 
 def program_value(function: ToolFunction, result: ToolResult) -> object:
-    """The value a program receives for a tool result; raises RuntimeError for errors."""
+    """The value a program receives for a tool result, from its full value
+    when it has one; raises RuntimeError for errors."""
     kind = function.result.kind
+    full = result.full_value
+    text = full if isinstance(full, str) else result.content
     if kind is CodeModeResultKind.TEXT and not result.is_error:
-        return result.content
+        return text
     if kind is CodeModeResultKind.DETAILS and not result.is_error:
         model = function.result.model
-        if model is None or not isinstance(result.details, model):
+        details = full if isinstance(full, BaseModel) else result.details
+        if model is None or not isinstance(details, model):
             raise RuntimeError(
                 result.content or f"{function.function_name} returned no details"
             )
-        return as_base(result.details, model).model_dump(mode="json")
-    try:
-        value: object = json.loads(result.content)
-        parsed = True
-    except ValueError:
-        value, parsed = result.content, False
+        return as_base(details, model).model_dump(mode="json")
+    value: object
+    if isinstance(full, BaseModel):
+        value, parsed = full.model_dump(mode="json"), True
+    else:
+        try:
+            value = json.loads(text)
+            parsed = True
+        except ValueError:
+            value, parsed = text, False
     if result.is_error:
-        # A `{"error": text}` object raises its text.
         error = value.get("error") if isinstance(value, dict) else None
         raise RuntimeError(
             (error if isinstance(error, str) else result.content)

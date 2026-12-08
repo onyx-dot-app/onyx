@@ -12,8 +12,9 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// DefaultDialPorts are the guest ports Dial allows: the app preview (3010).
-var DefaultDialPorts = []uint32{3010}
+// DefaultDialPorts are the guest ports Dial allows: the app preview (3010)
+// and the browser service relay (3011).
+var DefaultDialPorts = []uint32{3010, 3011}
 
 // DefaultMaxDialsPerVM is the default cap on open Dial streams per VM.
 const DefaultMaxDialsPerVM = 64
@@ -55,7 +56,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 		return toStatus(apierr.New(pb.ErrorReason_GUEST_UNREACHABLE, "guest port %d: %v", port, err))
 	}
 	defer func() { _ = conn.Close() }()
-	// Closing the connection when the call ends stops both copy loops.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
@@ -80,8 +80,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 	}
 }
 
-// upload copies the client frames to the guest. It returns nil when the
-// client ends its send side.
 func (s *Service) upload(stream pb.HostAgent_DialServer, conn net.Conn, first []byte) error {
 	data := first
 	for {

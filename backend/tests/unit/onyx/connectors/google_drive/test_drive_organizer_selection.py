@@ -255,7 +255,6 @@ def test_an_organizer_that_lists_no_other_drive_comes_first() -> None:
 
     assert select(set()).email == f"alpha@{_DOMAIN}"
     assert select({f"alpha@{_DOMAIN}"}).email == f"beta@{_DOMAIN}"
-    # A busy organizer still beats a member with a lower role.
     both_busy = select({f"alpha@{_DOMAIN}", f"beta@{_DOMAIN}"})
     assert both_busy.email == f"alpha@{_DOMAIN}"
     assert both_busy.complete is True

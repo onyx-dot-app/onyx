@@ -1,10 +1,17 @@
+from collections.abc import Callable
+from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+import pytest
+from pydantic import JsonValue
+
 from onyx.agents.tools import ToolInvocation
 from onyx.chat.mention_models import SkillMention
+from onyx.chat.models import picked_skill_messages
 from onyx.db.models import User
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.prompts.skill_prompts import SKILLS_OMITTED_LINE
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.skills.chat import (
@@ -14,8 +21,18 @@ from onyx.skills.chat import (
     render_skills_catalog,
 )
 from onyx.skills.models import ChatSkill
-from onyx.tools.models import ToolContext
-from onyx.tools.tool_implementations.skills.skill_tools import SkillsListTool
+from onyx.skills.naming import skill_folder
+from onyx.tools.constants import SKILLS_READ_TOOL_NAME
+from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.skills.skill_tools import (
+    SKILL_READ_SHAPES,
+    SkillsListTool,
+    SkillsReadTool,
+)
+
+_catalog = partial(
+    render_skills_catalog, read_tool_name=SKILLS_READ_TOOL_NAME, called_name=str
+)
 
 
 def _skill(
@@ -23,6 +40,7 @@ def _skill(
 ) -> ChatSkill:
     return ChatSkill(
         name=name,
+        folder=skill_folder(name),
         description=description,
         short_description=short_description,
         version_id=uuid4(),
@@ -35,7 +53,7 @@ def _catalog_lines(catalog: str) -> list[str]:
 
 
 def test_catalog_lists_every_skill_within_budget() -> None:
-    catalog = render_skills_catalog(
+    catalog = _catalog(
         [
             _skill("pdf-report", "Build a PDF\nreport."),
             _skill("triage", ""),
@@ -45,7 +63,6 @@ def test_catalog_lists_every_skill_within_budget() -> None:
     )
 
     assert catalog is not None
-    # A short description wins.
     assert _catalog_lines(catalog) == [
         "- pdf-report: Build a PDF report.",
         "- triage",
@@ -54,11 +71,11 @@ def test_catalog_lists_every_skill_within_budget() -> None:
 
 
 def test_catalog_is_empty_without_skills() -> None:
-    assert render_skills_catalog([], 200_000) is None
+    assert _catalog([], 200_000) is None
 
 
 def test_catalog_caps_one_description() -> None:
-    catalog = render_skills_catalog([_skill("long", "x" * 5000)], 1_000_000)
+    catalog = _catalog([_skill("long", "x" * 5000)], 1_000_000)
 
     assert catalog is not None
     (line,) = _catalog_lines(catalog)
@@ -67,15 +84,13 @@ def test_catalog_caps_one_description() -> None:
 
 
 def _line_tokens(line: str) -> int:
-    # Codex's cost of a catalog line: four bytes a token, newline included.
     return -(-(len(line.encode()) + 1) // 4)
 
 
 def test_catalog_gives_description_characters_to_each_skill_in_turn() -> None:
     skills = [_skill(f"skill-{index}", "y" * 400) for index in range(10)]
     skills.append(_skill("short", "Fits."))
-    # 2% of 20,000 tokens is 400 tokens.
-    catalog = render_skills_catalog(skills, 20_000)
+    catalog = _catalog(skills, 20_000)
 
     assert catalog is not None
     lines = _catalog_lines(catalog)
@@ -83,20 +98,15 @@ def test_catalog_gives_description_characters_to_each_skill_in_turn() -> None:
     assert sum(map(_line_tokens, lines)) <= 400
     assert lines[-1] == "- short: Fits."
     cut = [len(line.split(": ", 1)[1]) for line in lines[:-1]]
-    # No skill takes the budget from the others: the cuts differ by at most
-    # one token of characters.
     assert max(cut) - min(cut) <= 4
     assert 0 < min(cut) < 400
-    # A description cut for the budget has no ellipsis.
     assert not any(line.endswith(".") for line in lines[:-1])
 
 
 def test_catalog_budget_counts_utf8_bytes() -> None:
-    # Two bytes a character: the character count fits the budget, the byte
-    # count does not.
     skills = [_skill(f"skill-{index}", "é" * 300) for index in range(10)]
 
-    catalog = render_skills_catalog(skills, 20_000)
+    catalog = _catalog(skills, 20_000)
 
     assert catalog is not None
     lines = _catalog_lines(catalog)
@@ -107,9 +117,7 @@ def test_catalog_budget_counts_utf8_bytes() -> None:
 
 
 def test_catalog_cut_below_the_cap_keeps_no_part_of_its_ellipsis() -> None:
-    # 258 tokens fit the name and 1,023 description characters, but not the
-    # capped 1,024-character description that ends in "...".
-    catalog = render_skills_catalog([_skill("long", "x" * 5000)], 12_900)
+    catalog = _catalog([_skill("long", "x" * 5000)], 12_900)
 
     assert catalog is not None
     assert _catalog_lines(catalog) == ["- long: " + "x" * 1023]
@@ -118,7 +126,7 @@ def test_catalog_cut_below_the_cap_keeps_no_part_of_its_ellipsis() -> None:
 def test_catalog_omits_skills_when_names_do_not_fit() -> None:
     skills = [_skill(f"skill-number-{index}") for index in range(100)]
     # 200 tokens; each name line costs 5.
-    catalog = render_skills_catalog(skills, 10_000)
+    catalog = _catalog(skills, 10_000)
 
     assert catalog is not None
     lines = _catalog_lines(catalog)
@@ -134,7 +142,7 @@ def test_catalog_lists_a_later_skill_that_fits_when_names_do_not() -> None:
     # 60 tokens: the second name does not fit after the first, the later
     # short names do.
     skills = [_skill("a" * 100), _skill("b" * 200), _skill("c"), _skill("d")]
-    catalog = render_skills_catalog(skills, 3_000)
+    catalog = _catalog(skills, 3_000)
 
     assert catalog is not None
     assert _catalog_lines(catalog) == [
@@ -146,8 +154,7 @@ def test_catalog_lists_a_later_skill_that_fits_when_names_do_not() -> None:
 
 
 def test_catalog_is_left_out_when_the_omitted_line_does_not_fit() -> None:
-    # One token fits no skill and no omitted line.
-    assert render_skills_catalog([_skill("pdf-report")], 50) is None
+    assert _catalog([_skill("pdf-report")], 50) is None
 
 
 def test_skills_list_shows_the_full_description_capped() -> None:
@@ -165,7 +172,9 @@ def test_skills_list_shows_the_full_description_capped() -> None:
             return_value=skills,
         ),
     ):
-        result = SkillsListTool(User(id=uuid4()))._run(
+        result = SkillsListTool(
+            User(id=uuid4()), SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+        )._run(
             ToolInvocation(
                 call_id="list",
                 arguments={},
@@ -183,6 +192,7 @@ def test_skills_list_shows_the_full_description_capped() -> None:
 def test_chat_skill_descriptions_are_one_line() -> None:
     skill = ChatSkill(
         name="notes",
+        folder="notes",
         description="Write\n  release   notes.",
         short_description=" \n ",
         version_id=uuid4(),
@@ -204,14 +214,17 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
     kept = "---\nname: report\n---\n" + "é" * (MAX_SKILL_PROMPT_BYTES // 2 - 11)
     assert len(kept.encode()) == MAX_SKILL_PROMPT_BYTES - 1
     read = Mock(
-        return_value={triage.version_id: "Sort.", report.version_id: kept + "é" * 10}
+        return_value={
+            (triage.version_id, ""): "Sort.",
+            (report.version_id, ""): kept + "é" * 10,
+        }
     )
 
     # One token per character keeps the test off the real tokenizer download.
     tokenizer = Mock()
     tokenizer.encode.side_effect = list
     with (
-        patch("onyx.skills.chat.read_versions_skill_md", read),
+        patch("onyx.skills.chat.read_chat_skills_md", read),
         patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
     ):
         accepted = accept_picked_skills(
@@ -228,14 +241,14 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
             [triage, report, unreadable],
             uuid4(),
             Mock(),
+            with_sandbox=False,
         )
 
-    # One read serves every message.
     read.assert_called_once()
     assert read.call_args.args[0] == {
-        triage.version_id,
-        report.version_id,
-        unreadable.version_id,
+        triage,
+        report,
+        unreadable,
     }
     # A repeat counts once; a skill the user cannot use or read is left out.
     assert [
@@ -245,18 +258,74 @@ def test_picked_skills_are_recorded_with_their_skill_messages_from_one_read() ->
         [("report", report.version_id), ("triage", triage.version_id)],
         [("triage", triage.version_id)],
     ]
-    # Each pick has its `<skill>` message, cut with a note where the rest
-    # begins, and the token count of that message.
     report_message, triage_message = accepted[0].skill_messages
     assert report_message.version_id == report.version_id
     assert report_message.content.startswith(
         f"<skill>\n<name>report</name>\n{kept}\n\n[SKILL.md continues"
     )
-    assert f'name="report" and start_char={len(kept)}' in report_message.content
+    assert (
+        f'Read the rest of skill "report" from start_char={len(kept)}.'
+        in report_message.content
+    )
     assert triage_message.content == "<skill>\n<name>triage</name>\nSort.\n</skill>"
     assert [message.token_count for message in accepted[0].skill_messages] == [
         len(report_message.content),
         len(triage_message.content),
+    ]
+
+
+def test_two_picks_from_one_plugin_version_give_two_skill_messages() -> None:
+    version_id = uuid4()
+    review = ChatSkill(
+        name="kit:review",
+        folder="kit--review",
+        description="Review.",
+        version_id=version_id,
+        path="skills/review",
+    )
+    lint = ChatSkill(
+        name="kit:lint",
+        folder="kit--lint",
+        description="Lint.",
+        version_id=version_id,
+        path="skills/lint",
+    )
+    read = Mock(
+        return_value={
+            (version_id, "skills/review"): "Review it.",
+            (version_id, "skills/lint"): "Lint it.",
+        }
+    )
+    tokenizer = Mock()
+    tokenizer.encode.side_effect = list
+    with (
+        patch("onyx.skills.chat.read_chat_skills_md", read),
+        patch("onyx.skills.chat.get_tokenizer", return_value=tokenizer),
+    ):
+        [accepted] = accept_picked_skills(
+            [[SkillMention(name="kit:review"), SkillMention(name="kit:lint")]],
+            [review, lint],
+            uuid4(),
+            Mock(),
+            with_sandbox=False,
+        )
+
+    assert [(mention.name, mention.path) for mention in accepted.mentions] == [
+        ("kit:review", "skills/review"),
+        ("kit:lint", "skills/lint"),
+    ]
+    history = picked_skill_messages(
+        "chat:1", accepted.mentions, accepted.skill_messages
+    )
+    assert [(message.id, message.text) for message in history] == [
+        (
+            f"chat:1:skill:{version_id}:skills/review",
+            "<skill>\n<name>kit:review</name>\nReview it.\n</skill>",
+        ),
+        (
+            f"chat:1:skill:{version_id}:skills/lint",
+            "<skill>\n<name>kit:lint</name>\nLint it.\n</skill>",
+        ),
     ]
 
 
@@ -271,3 +340,48 @@ def test_send_request_accepts_a_recorded_mention_on_resend() -> None:
     )
 
     assert request.mentions == [SkillMention(name="report")]
+
+
+@pytest.mark.parametrize(
+    ("family", "arguments", "called_name", "list_call"),
+    [
+        (ToolFamily.OPENAI, {"name": "nope"}, str, "skills_list"),
+        (ToolFamily.CLAUDE, {"skill": "nope"}, str, "skills_list"),
+        (
+            ToolFamily.CLAUDE,
+            {"skill": "nope"},
+            lambda name: f"tools.{name}",
+            "tools.skills_list",
+        ),
+    ],
+)
+def test_an_unknown_skill_names_the_list_tool_as_the_model_calls_it(
+    family: ToolFamily,
+    arguments: dict[str, JsonValue],
+    called_name: Callable[[str], str],
+    list_call: str,
+) -> None:
+    with (
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.get_session_with_current_tenant"
+        ),
+        patch(
+            "onyx.tools.tool_implementations.skills.skill_tools.find_chat_skill",
+            return_value=None,
+        ),
+        pytest.raises(ToolCallException) as error,
+    ):
+        SkillsReadTool(
+            User(id=uuid4()), SKILL_READ_SHAPES[family], with_sandbox=False
+        )._run(
+            ToolInvocation(
+                call_id="read",
+                arguments=arguments,
+                cancellation=CancellationSignal(),
+                update=lambda _progress: None,
+            ),
+            ToolContext(called_name=called_name),
+        )
+    assert error.value.llm_facing_message == (
+        f"No skill is named 'nope'. Call {list_call} for the skills you can use."
+    )

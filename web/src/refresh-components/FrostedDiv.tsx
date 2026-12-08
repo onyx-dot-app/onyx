@@ -67,7 +67,6 @@ export default function FrostedDiv({
 }: FrostedDivProps) {
   return (
     <div className="relative">
-      {/* Frost effect overlay - positioned behind content with bloom extending outward */}
       <div
         className={cn("absolute pointer-events-none", overlayClassName)}
         style={{
@@ -77,7 +76,6 @@ export default function FrostedDiv({
           backdropFilter: `blur(${backdropBlur})`,
         }}
       />
-      {/* Content rendered above the frost effect */}
       <div className={cn("relative", className)} style={style} {...props}>
         {children}
       </div>

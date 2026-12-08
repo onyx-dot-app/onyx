@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -21,7 +22,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// fakeServiceEnv makes the test binary act as a service when set.
 const fakeServiceEnv = "ODS_STACK_FAKE_SERVICE"
 
 func TestMain(m *testing.M) {
@@ -99,22 +99,18 @@ func fakeServiceMain(args []string) {
 	<-hup
 }
 
-// fakeProvider is a Provider that starts no infrastructure and plans fake
-// services on the leased ports.
 type fakeProvider struct {
-	mu       sync.Mutex
-	infra    []PortRequest
-	services []string
-	// extraArgs per service slug, such as "--spawn-child".
+	mu        sync.Mutex
+	infra     []PortRequest
+	services  []string
 	extraArgs map[string][]string
 	// fixedPorts per service slug: a port the service binds that is not
 	// leased, as the Slack bot's metrics port.
 	fixedPorts map[string]int
-	// planHook runs at the start of Plan, inside the lifecycle lock.
-	planHook  func()
-	migrated  [][]string
-	composeUp int
-	prepared  int
+	planHook   func()
+	migrated   [][]string
+	composeUp  int
+	prepared   int
 }
 
 func (p *fakeProvider) Prepare(context.Context) error {
@@ -196,11 +192,8 @@ func (p *fakeProvider) InfraEnv(ports map[string]int) map[string]string {
 	return values
 }
 
-// testBasePort is a free region chosen once per test binary.
 var testBasePort = freeBasePort()
 
-// newTestStack makes a git worktree with env templates and a stack whose
-// registry lives in registryDir.
 func newTestStack(t *testing.T, registryDir string) *Stack {
 	t.Helper()
 	dir := t.TempDir()
@@ -285,7 +278,6 @@ func TestUp_twoStacksGetDistinctPortsAndState(t *testing.T) {
 	if sa.URLs["web"] != fmt.Sprintf("http://localhost:%d", sa.Ports["web"]) {
 		t.Errorf("web url %q does not match port %d", sa.URLs["web"], sa.Ports["web"])
 	}
-	// Migrations ran with the explicit local host and this stack's port.
 	if len(pa.migrated) != 1 {
 		t.Fatalf("migrations ran %d times", len(pa.migrated))
 	}
@@ -296,7 +288,6 @@ func TestUp_twoStacksGetDistinctPortsAndState(t *testing.T) {
 		t.Errorf("POSTGRES_PORT=%q, want %d", got, sa.Ports["POSTGRES_HOST_PORT"])
 	}
 
-	// Stopping one stack leaves the other running.
 	if err := a.Stop(context.Background(), testOptions()); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +307,6 @@ func TestUp_twoStacksGetDistinctPortsAndState(t *testing.T) {
 		}
 	}
 
-	// A restarted stack gets its ports back.
 	again, err := a.Up(context.Background(), pa, testOptions())
 	if err != nil {
 		t.Fatal(err)
@@ -387,7 +377,6 @@ func TestUp_busyLeasedPortMovesService(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Something else now holds the leased port.
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", first.Ports["web"]))
 	if err != nil {
 		t.Fatal(err)
@@ -420,8 +409,6 @@ func TestUp_recoversInterruptedStart(t *testing.T) {
 	web := servicePID(t, s, "web")
 	api := servicePID(t, s, "api")
 
-	// Simulate an interrupted start: the api process died and the state was
-	// left mid-start.
 	if err := syscall.Kill(-api.PGID, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +490,6 @@ func TestStop_leavesForeignProcessesAlone(t *testing.T) {
 	}
 	defer func() { _ = other.Process.Kill(); _, _ = other.Process.Wait() }()
 
-	// A record that names a live pid with the wrong start identity.
 	st := &State{Phase: PhaseReady, Services: []ServiceRecord{{
 		Name: "web", Slug: "web", PID: other.Process.Pid, PGID: other.Process.Pid,
 		StartMarker: "not the real marker", StartedAt: time.Now().Add(-time.Hour),
@@ -530,22 +516,9 @@ func TestLock_timesOutWithOwner(t *testing.T) {
 	if !errors.Is(err, ErrLocked) {
 		t.Fatalf("second lock: %v", err)
 	}
-	if got := err.Error(); !contains(got, "test holder") {
+	if got := err.Error(); !strings.Contains(got, "test holder") {
 		t.Errorf("error does not name the owner: %s", got)
 	}
-}
-
-func contains(s, sub string) bool {
-	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || indexOf(s, sub) >= 0)
-}
-
-func indexOf(s, sub string) int {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return i
-		}
-	}
-	return -1
 }
 
 func TestUp_keepsServiceOnFixedPortItHolds(t *testing.T) {
@@ -613,8 +586,25 @@ func TestStatus_notReadyWhileStartIsIncomplete(t *testing.T) {
 
 func TestRestart_holdsOneLock(t *testing.T) {
 	s := newTestStack(t, t.TempDir())
+	cache := filepath.Join(s.Root, "web", ".next", "dev")
+	if err := os.MkdirAll(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cache, "stale"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := filepath.Join(s.Root, "web", ".next", "BUILD_ID")
+	if err := os.WriteFile(build, []byte("production"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	p := &fakeProvider{services: []string{"web"}}
 	first := mustUp(t, s, p)
+	if _, err := s.Start(context.Background(), p, testOptions()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "stale")); err != nil {
+		t.Fatalf("up or start changed the cache: %v", err)
+	}
 
 	// Plan runs inside the locked restart, after the services were stopped:
 	// a competing lifecycle command must be refused at that point.
@@ -622,6 +612,9 @@ func TestRestart_holdsOneLock(t *testing.T) {
 	hooked := false
 	p.planHook = func() {
 		hooked = true
+		if _, err := os.Stat(cache); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("cache still present at service planning: %v", err)
+		}
 		var unlock func()
 		unlock, lockErr = s.Lock(context.Background(), "intruder", 100*time.Millisecond)
 		if lockErr == nil {
@@ -635,10 +628,67 @@ func TestRestart_holdsOneLock(t *testing.T) {
 	if !hooked {
 		t.Fatal("plan hook did not run")
 	}
+	if content, err := os.ReadFile(build); err != nil || string(content) != "production" {
+		t.Fatalf("restart changed the production build: %q, %v", content, err)
+	}
 	if !errors.Is(lockErr, ErrLocked) {
 		t.Errorf("another command could take the lock during restart: %v", lockErr)
 	}
 	if status.Ports["web"] != first.Ports["web"] {
 		t.Errorf("restart changed the port: %d -> %d", first.Ports["web"], status.Ports["web"])
+	}
+}
+
+func TestRestart_preservesCacheUsedByOtherStackMode(t *testing.T) {
+	for _, mode := range []Mode{Shared, Isolated} {
+		t.Run(string(mode), func(t *testing.T) {
+			local := newTestStack(t, t.TempDir())
+			shared, err := Open(local.Root, local.Project+"-shared", Shared)
+			if err != nil {
+				t.Fatal(err)
+			}
+			shared.Registry = local.Registry
+			t.Cleanup(func() { _ = shared.Stop(context.Background(), testOptions()) })
+
+			restarting, running := local, shared
+			if mode == Shared {
+				restarting, running = shared, local
+			}
+			p := &fakeProvider{services: []string{"web"}}
+			mustUp(t, running, p)
+			mustUp(t, restarting, p)
+			web := servicePID(t, running, "web")
+			original := servicePID(t, restarting, "web")
+			if mode == Shared {
+				state, err := running.ReadState()
+				if err != nil {
+					t.Fatal(err)
+				}
+				state.Services[0].Members = map[int]string{web.PID: web.StartMarker}
+				state.Services[0].PID = 0
+				if err := running.WriteState(state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cache := filepath.Join(local.Root, "web", ".next", "dev")
+			if err := os.MkdirAll(cache, 0700); err != nil {
+				t.Fatal(err)
+			}
+
+			refused, err := restarting.Restart(context.Background(), p, testOptions())
+			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%s stack runs web", running.Mode)) {
+				t.Fatalf("restart error = %v", err)
+			}
+			if refused == nil || refused.Ready || refused.Phase != PhaseFailed || len(refused.Errors) != 1 || refused.Errors[0] != err.Error() {
+				t.Fatalf("refused restart status = %+v", refused)
+			}
+			status, statusErr := restarting.Status()
+			if statusErr != nil || status == nil || !status.Ready || !isCurrent(original) {
+				t.Fatalf("refused restart disrupted its own stack: %+v, %v", status, statusErr)
+			}
+			if _, err := os.Stat(cache); err != nil || !isCurrent(web) {
+				t.Fatalf("restart disrupted the running web server or its cache: %v", err)
+			}
+		})
 	}
 }

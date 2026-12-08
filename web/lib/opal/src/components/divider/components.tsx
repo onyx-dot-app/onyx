@@ -4,17 +4,13 @@ import "@opal/components/divider/styles.css";
 import { useState, useCallback } from "react";
 import { Fold } from "@opal/components/fold/components";
 import type { OrientationVariants, RichStr } from "@opal/types";
-import { Button, Text } from "@opal/components";
+import { Button, FoldButton, Text } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-import { SvgChevronDown, SvgChevronRight } from "@opal/icons";
+import { SvgChevronDown } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { Interactive, type InteractiveStatelessInteraction } from "@opal/core";
 import { clickOnKeyDown, cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface DividerSharedProps {
   ref?: React.Ref<HTMLDivElement>;
@@ -128,10 +124,6 @@ type DividerProps =
   | DividerDescribedProps
   | DividerFoldableProps;
 
-// ---------------------------------------------------------------------------
-// Divider
-// ---------------------------------------------------------------------------
-
 function Divider(props: DividerProps) {
   if (props.foldable) {
     return <FoldableDivider {...props} />;
@@ -205,10 +197,6 @@ function Divider(props: DividerProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// FoldableDivider (internal)
-// ---------------------------------------------------------------------------
 
 function FoldableDivider({
   title,
@@ -291,25 +279,12 @@ function FoldableDivider({
               </div>
               <div className="opal-divider-line" />
               {chevronPosition === "end" && (
-                <div
-                  className="opal-divider-chevron"
-                  data-open={isOpen}
-                  aria-hidden
-                >
-                  <Button
-                    icon={SvgChevronRight}
-                    size="sm"
-                    prominence="tertiary"
-                    tabIndex={-1}
-                  />
-                </div>
+                <FoldButton open={isOpen} tabIndex={-1} aria-hidden />
               )}
             </div>
           </div>
         </Interactive.Container>
       </Interactive.Stateless>
-      {/* The content stays mounted, so the fold closes as smoothly as it
-          opens; closed, it is inert and hidden from assistive tech. */}
       <Fold open={isOpen} keepMounted>
         {children}
       </Fold>

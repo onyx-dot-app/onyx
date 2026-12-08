@@ -154,12 +154,9 @@ func TestUpstreamTLSRefuses(t *testing.T) {
 		pinClose   bool
 	}{
 		// The proxy closes after the handshake: the SAN is not pinned.
-		"unpinned SAN": {serverName: proxyName, trust: p.proxyCA, signer: p.relayCA, pinClose: true},
-		// The relay trusts another CA than the one of the proxy cert.
-		"bad CA": {serverName: proxyName, trust: p.otherCA, signer: p.relayCA},
-		// The proxy cert is valid but for another name.
-		"wrong SAN": {serverName: "other.onyx.svc", trust: p.proxyCA, signer: p.relayCA},
-		// The proxy does not accept the relay's client cert.
+		"unpinned SAN":          {serverName: proxyName, trust: p.proxyCA, signer: p.relayCA, pinClose: true},
+		"bad CA":                {serverName: proxyName, trust: p.otherCA, signer: p.relayCA},
+		"wrong SAN":             {serverName: "other.onyx.svc", trust: p.proxyCA, signer: p.relayCA},
 		"untrusted client cert": {serverName: proxyName, trust: p.proxyCA, signer: p.otherCA},
 		// The upstream speaks plain TCP: no fallback.
 		"plain upstream": {trust: p.proxyCA, signer: p.relayCA, plain: true},

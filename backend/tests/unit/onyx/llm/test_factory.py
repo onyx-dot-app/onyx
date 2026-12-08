@@ -12,16 +12,14 @@ from onyx.chat.incognito import (
     incognito_llm_extra_headers,
     incognito_llm_request_policy,
 )
-from onyx.db.enums import IncognitoRecordMode, LLMModelFlowType
+from onyx.db.enums import IncognitoRecordMode, LLMModelFlowType, ModelRole
 from onyx.db.models import LLMModelFlow, ModelConfiguration
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import LlmProviderNames
-from onyx.llm.decisions.client import DecisionClient
 from onyx.llm.factory import (
     _build_provider_extra_headers,
-    get_decision_client,
     get_default_llm,
     get_default_utility_llm,
     get_llm,
@@ -38,7 +36,6 @@ from onyx.llm.well_known_providers.constants import (
     LM_STUDIO_API_KEY_CONFIG_KEY,
 )
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
-from onyx.utils.sensitive import SensitiveValue
 
 
 def test_build_provider_extra_headers_adds_bearer_for_lm_studio_api_key() -> None:
@@ -111,7 +108,7 @@ def test_search_selection_unset_preserves_fallback_instance() -> None:
     fallback = MagicMock(spec=LLM)
     with (
         patch("onyx.llm.factory.get_session_with_current_tenant"),
-        patch("onyx.llm.factory.fetch_default_model", return_value=None),
+        patch("onyx.llm.factory.fetch_role_model", return_value=None),
         patch("onyx.llm.factory.llm_from_provider") as build_llm,
         patch("onyx.llm.factory.check_llm_cost_limit_for_provider") as check_cost,
     ):
@@ -121,17 +118,17 @@ def test_search_selection_unset_preserves_fallback_instance() -> None:
 
 
 @pytest.mark.parametrize(
-    ("resolve", "flow_type"),
+    ("resolve", "role"),
     [
         (
-            partial(get_default_utility_llm, LLMModelFlowType.CHAT_NAMING),
-            LLMModelFlowType.CHAT_NAMING,
+            partial(get_default_utility_llm, ModelRole.CHAT_NAMING),
+            ModelRole.CHAT_NAMING,
         ),
-        (get_search_selection_llm, LLMModelFlowType.SEARCH_SELECTION),
+        (get_search_selection_llm, ModelRole.SEARCH_SELECTION),
     ],
 )
 def test_utility_llm_uses_designated_provider_policy_headers_and_cost_key(
-    resolve: Callable[..., LLM | None], flow_type: LLMModelFlowType
+    resolve: Callable[..., LLM | None], role: ModelRole
 ) -> None:
     utility_llm = MagicMock(spec=LLM)
     model = MagicMock()
@@ -142,14 +139,14 @@ def test_utility_llm_uses_designated_provider_policy_headers_and_cost_key(
     policy_fn = partial(incognito_llm_request_policy, IncognitoRecordMode.USAGE_ONLY)
     with (
         patch("onyx.llm.factory.get_session_with_current_tenant") as session_factory,
-        patch("onyx.llm.factory.fetch_default_model", return_value=model) as fetch,
+        patch("onyx.llm.factory.fetch_role_model", return_value=model) as fetch,
         patch("onyx.llm.factory.LLMProviderView.from_model", return_value=provider),
         patch("onyx.llm.factory.llm_from_provider", return_value=utility_llm) as build,
         patch("onyx.llm.factory.check_llm_cost_limit_for_provider") as check_cost,
         patch("onyx.llm.factory.get_current_tenant_id", return_value="utility-tenant"),
         patch("onyx.llm.factory.can_user_access_llm_provider") as check_visibility,
     ):
-        if flow_type == LLMModelFlowType.SEARCH_SELECTION:
+        if role == ModelRole.SEARCH_SELECTION:
             result = resolve(
                 fallback=MagicMock(spec=LLM),
                 additional_headers=headers,
@@ -159,11 +156,13 @@ def test_utility_llm_uses_designated_provider_policy_headers_and_cost_key(
             result = resolve(additional_headers=headers, policy_fn=policy_fn)
         assert result is utility_llm
         session = session_factory.return_value.__enter__.return_value
-        fetch.assert_called_once_with(session, flow_type)
+        fetch.assert_called_once_with(session, role)
         check_cost.assert_called_once_with(
             db_session=session,
             tenant_id="utility-tenant",
             llm_provider_api_key="utility-provider-key",
+            provider=provider.provider,
+            custom_config=provider.custom_config,
         )
         build.assert_called_once_with(
             model_name="test-model",
@@ -179,9 +178,9 @@ def test_search_selection_unset_does_not_use_naming_designation() -> None:
     with (
         patch("onyx.llm.factory.get_session_with_current_tenant") as sessions,
         patch(
-            "onyx.llm.factory.fetch_default_model",
-            side_effect=lambda _, flow: (
-                MagicMock() if flow == LLMModelFlowType.CHAT_NAMING else None
+            "onyx.llm.factory.fetch_role_model",
+            side_effect=lambda _, role: (
+                MagicMock() if role == ModelRole.CHAT_NAMING else None
             ),
         ) as fetch,
         patch("onyx.llm.factory.llm_from_provider") as build,
@@ -189,60 +188,16 @@ def test_search_selection_unset_does_not_use_naming_designation() -> None:
     ):
         assert get_search_selection_llm(fallback=fallback) is fallback
     fetch.assert_called_once_with(
-        sessions.return_value.__enter__.return_value, LLMModelFlowType.SEARCH_SELECTION
+        sessions.return_value.__enter__.return_value, ModelRole.SEARCH_SELECTION
     )
     build.assert_not_called()
     cost.assert_not_called()
 
 
-def test_decision_client_unset_has_no_fallback() -> None:
-    with (
-        patch("onyx.llm.factory.get_session_with_current_tenant") as sessions,
-        patch("onyx.llm.factory.fetch_default_model", return_value=None) as fetch,
-        patch("onyx.llm.factory.get_default_llm") as fallback,
-        patch("onyx.llm.factory.DecisionClient") as client,
-    ):
-        assert get_decision_client() is None
-    fetch.assert_called_once_with(
-        sessions.return_value.__enter__.return_value, LLMModelFlowType.DECISION
-    )
-    fallback.assert_not_called()
-    client.assert_not_called()
-
-
-def test_decision_client_uses_selected_provider_and_model() -> None:
-    model = ModelConfiguration(id=22, name="typesafe/jev-latest", is_visible=False)
-    LLMProviderModel(
-        id=12,
-        provider="openrouter",
-        api_key=SensitiveValue(
-            encrypted_bytes=b"test-key", decrypt_fn=lambda value: value.decode()
-        ),
-        api_base="https://openrouter.ai/api/v1",
-        model_configurations=[model],
-    )
-    with (
-        patch("onyx.llm.factory.get_session_with_current_tenant"),
-        patch("onyx.llm.factory.fetch_default_model", return_value=model),
-        patch("onyx.llm.factory.check_llm_cost_limit_for_provider") as cost,
-        patch(
-            "onyx.llm.decisions.factory.DecisionClient", wraps=DecisionClient
-        ) as build,
-    ):
-        client = get_decision_client(additional_headers={"X-Test": "value"})
-    assert client is not None
-    assert client.model == "typesafe/jev-latest"
-    assert client.url == "https://openrouter.ai/api/alpha/decisions"
-    assert build.call_args.kwargs["api_key"] == "test-key"
-    assert build.call_args.kwargs["extra_headers"]["X-Test"] == "value"
-    assert build.call_args.kwargs["extra_headers"]["HTTP-Referer"] == "https://onyx.app"
-    cost.assert_called_once()
-
-
 @pytest.mark.parametrize(
     "resolve",
     [
-        partial(get_default_utility_llm, LLMModelFlowType.CHAT_NAMING),
+        partial(get_default_utility_llm, ModelRole.CHAT_NAMING),
         get_search_selection_llm,
     ],
 )
@@ -282,7 +237,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
     )
     with (
         patch("onyx.llm.factory.get_session_with_current_tenant"),
-        patch("onyx.llm.factory.fetch_default_model", return_value=model),
+        patch("onyx.llm.factory.fetch_role_model", return_value=model),
         patch("onyx.llm.factory.check_llm_cost_limit_for_provider"),
         patch("onyx.llm.factory.get_current_tenant_id", return_value="utility-tenant"),
         patch("onyx.llm.factory.get_llm") as build,
@@ -465,15 +420,6 @@ def _sentinel_policy_fn(_provider: str) -> LlmRequestPolicy:
     return LlmRequestPolicy()
 
 
-def _mock_user() -> MagicMock:
-    """get_llm_for_persona reads the user's chat-default attributes, which
-    must be concrete values for UserChatDefaults validation."""
-    user = MagicMock()
-    user.temperature_default = None
-    user.reasoning_effort_default = None
-    return user
-
-
 class TestPolicyFnForwarding:
     """Every exit of the persona chain must forward the policy function.
 
@@ -485,7 +431,8 @@ class TestPolicyFnForwarding:
         with patch("onyx.llm.factory.get_default_llm") as mock_default:
             get_llm_for_persona(
                 persona=None,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -496,7 +443,8 @@ class TestPolicyFnForwarding:
         with patch("onyx.llm.factory.get_default_llm") as mock_default:
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -511,7 +459,8 @@ class TestPolicyFnForwarding:
         ):
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -523,7 +472,7 @@ class TestPolicyFnForwarding:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(MagicMock(), "some-model"),
+                return_value=(MagicMock(), "some-model", MagicMock()),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=False),
@@ -531,7 +480,8 @@ class TestPolicyFnForwarding:
         ):
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert mock_default.call_args.kwargs["policy_fn"] is _sentinel_policy_fn
@@ -543,7 +493,7 @@ class TestPolicyFnForwarding:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(MagicMock(), "some-model"),
+                return_value=(MagicMock(), "some-model", MagicMock()),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
@@ -552,7 +502,8 @@ class TestPolicyFnForwarding:
         ):
             get_llm_for_persona(
                 persona=persona,
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 policy_fn=_sentinel_policy_fn,
             )
             assert (
@@ -562,7 +513,7 @@ class TestPolicyFnForwarding:
     def test_get_default_llm_forwards(self) -> None:
         with (
             patch("onyx.llm.factory.get_session_with_current_tenant"),
-            patch("onyx.llm.factory.fetch_default_model", return_value=MagicMock()),
+            patch("onyx.llm.factory.fetch_role_model", return_value=MagicMock()),
             patch("onyx.llm.factory.LLMProviderView"),
             patch("onyx.llm.factory.llm_from_provider") as mock_from_provider,
         ):
@@ -577,14 +528,6 @@ class TestUnconfiguredOverrideModel:
     but only after the provider access check passes."""
 
     @staticmethod
-    def _provider() -> MagicMock:
-        configured = MagicMock()
-        configured.name = "gateway/gpt-model"
-        provider = MagicMock()
-        provider.model_configurations = [configured]
-        return provider
-
-    @staticmethod
     def _override(model_version: str) -> LLMOverride:
         return LLMOverride(model_provider="Gateway", model_version=model_version)
 
@@ -593,7 +536,7 @@ class TestUnconfiguredOverrideModel:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(self._provider(), "gateway/unlisted-model"),
+                return_value=(MagicMock(), "gateway/unlisted-model", None),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
@@ -602,7 +545,8 @@ class TestUnconfiguredOverrideModel:
         ):
             get_llm_for_persona(
                 persona=MagicMock(),
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 llm_override=self._override("gateway/unlisted-model"),
             )
         assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
@@ -613,7 +557,7 @@ class TestUnconfiguredOverrideModel:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(self._provider(), "gateway/gpt-model"),
+                return_value=(MagicMock(), "gateway/gpt-model", MagicMock()),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=True),
@@ -622,7 +566,8 @@ class TestUnconfiguredOverrideModel:
         ):
             get_llm_for_persona(
                 persona=MagicMock(),
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 llm_override=self._override("gateway/gpt-model"),
             )
         assert from_provider.call_args.kwargs["model_name"] == "gateway/gpt-model"
@@ -632,7 +577,7 @@ class TestUnconfiguredOverrideModel:
             patch("onyx.llm.factory.get_session_with_current_tenant"),
             patch(
                 "onyx.llm.factory._resolve_provider_and_model",
-                return_value=(self._provider(), "gateway/unlisted-model"),
+                return_value=(MagicMock(), "gateway/unlisted-model", None),
             ),
             patch("onyx.llm.factory.fetch_user_group_ids", return_value=[]),
             patch("onyx.llm.factory.can_user_access_llm_provider", return_value=False),
@@ -640,7 +585,8 @@ class TestUnconfiguredOverrideModel:
         ):
             get_llm_for_persona(
                 persona=MagicMock(),
-                user=_mock_user(),
+                user=MagicMock(),
+                user_defaults=None,
                 llm_override=self._override("gateway/unlisted-model"),
             )
         default_llm.assert_called_once()
@@ -846,3 +792,37 @@ def test_client_captures_nested_deployment_settings_after_merging() -> None:
         "metadata": {"deployment": ["original"], "source": "request"},
         "default_only": {"enabled": True},
     }
+
+
+@pytest.mark.parametrize(
+    ("playground", "managed_key", "offered", "refused"),
+    [
+        (True, True, False, True),
+        (True, True, True, False),
+        (True, False, False, False),  # the tenant's own key is not limited
+        (False, True, False, False),  # cloud is unchanged
+    ],
+)
+def test_playground_refuses_models_its_price_rule_does_not_offer(
+    playground: bool, managed_key: bool, offered: bool, refused: bool
+) -> None:
+    """A hidden model is not shown, but a request can name it directly. On the
+    playground, a model on Onyx's keys that the rule does not offer is refused."""
+    provider = _build_provider_view(
+        provider=LlmProviderNames.ANTHROPIC, max_input_tokens=None
+    )
+    with (
+        patch("onyx.llm.factory.IS_PLAYGROUND", playground),
+        patch("onyx.llm.factory.is_onyx_managed_provider", return_value=managed_key),
+        patch("onyx.llm.factory.is_offered_on_playground", return_value=offered),
+        patch("onyx.llm.factory.get_recommendations"),
+        patch("onyx.llm.factory.get_llm") as build,
+    ):
+        if refused:
+            with pytest.raises(OnyxError) as exc_info:
+                llm_from_provider(model_name="test-model", llm_provider=provider)
+            assert exc_info.value.error_code == OnyxErrorCode.PLAYGROUND_RESTRICTED
+            build.assert_not_called()
+        else:
+            llm_from_provider(model_name="test-model", llm_provider=provider)
+            build.assert_called_once()

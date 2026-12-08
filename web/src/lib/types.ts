@@ -1,12 +1,16 @@
 import { Agent } from "@/lib/agents/types";
 import type { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { Locale } from "@/i18n/config";
+import type {
+  InterfaceFont,
+  Motion,
+  PopupDismissal,
+  ResponseFont,
+} from "@/lib/appearance/preferences";
 import type { Credential } from "@/lib/credentials/types";
 import type { Connector } from "@/lib/connectors/types";
 import { ConnectorCredentialPairStatus } from "@/lib/connectors/types";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
-// Imported from the module itself, not the barrel: the barrel re-exports
-// shapes that import from here, and the enum is a runtime value.
 import { ValidSources } from "@/lib/connectors/types/source";
 
 export enum ThemePreference {
@@ -15,7 +19,7 @@ export enum ThemePreference {
   SYSTEM = "system",
 }
 
-interface UserPreferences {
+export interface UserPreferences {
   // TODO: rename to agent — https://linear.app/onyx-app/issue/ENG-3766
   chosen_assistants: number[] | null;
   visible_assistants: number[];
@@ -33,26 +37,47 @@ interface UserPreferences {
   language: Locale | null;
   chat_background: string | null;
   default_app_mode: "AUTO" | "CHAT" | "SEARCH";
-  // Input preferences
+  interface_font: InterfaceFont;
+  response_font: ResponseFont;
+  motion: Motion;
+  popup_dismissal: PopupDismissal;
+  dynamic_conversations: boolean;
   paste_as_tile?: boolean;
   interrupt_on_send?: boolean;
-  // Voice preferences
   voice_auto_send?: boolean;
   voice_auto_playback?: boolean;
   voice_playback_speed?: number;
 }
 
-export interface MemoryItem {
-  id: number | null;
+/** Where one line of a memory file came from. */
+export interface MemoryLineSources {
+  line: string;
+  /** The chats that taught the line, oldest first. */
+  chats: { id: string; title: string | null }[];
+  /** The daily dream wrote or rewrote the line. */
+  dream: boolean;
+  added_at: string;
+}
+
+export interface MemoryFile {
+  path: string;
   content: string;
+  updated_at: string;
+  sources: MemoryLineSources[];
 }
 
 export interface UserPersonalization {
+  /** Full name. SCIM provisioning keeps it in sync with the IdP. */
   name: string;
+  /** The name Onyx calls the user. Empty means it uses the full name. */
+  preferred_name: string;
+  /** Work role. See `WORK_ROLE_OPTIONS` for the values the web app offers. */
   role: string;
-  memories: MemoryItem[];
+  memories: MemoryFile[];
   use_memories: boolean;
   enable_memory_tool: boolean;
+  /** Offers the past-chat search tool. */
+  search_past_chats: boolean;
   user_preferences: string;
 }
 
@@ -120,6 +145,10 @@ export interface User {
   token_expires_at?: string;
   is_cloud_superuser?: boolean;
   team_name: string | null;
+  /** The workspace of this session. Set only on multi-tenant deployments. */
+  tenant_id?: string | null;
+  /** Null when the user has no profile photo. See `buildUserProfileImageUrl`. */
+  profile_image_file_id?: string | null;
   is_anonymous_user?: boolean;
   // If user does not have a configured password
   // (i.e.) they are using an oauth flow
@@ -131,7 +160,6 @@ export interface User {
   personalization?: UserPersonalization;
   effective_permissions?: string[];
   is_admin?: boolean;
-  // True if the user manages any group (drives manager nav visibility).
   is_group_manager?: boolean;
   // effective tokens plus the scoped manager bundle; source for coarse admin-reach
   // checks (nav, page access). Server-computed so the client never re-derives policy.
@@ -236,6 +264,25 @@ export interface IndexAttemptSnapshot {
   is_new_model: boolean;
   /** A one-off run over a window outside the pair's incremental cursor, such as an added scope. */
   is_backfill: boolean;
+  /** Set for an attempt that lists, converts and indexes in separate stages. */
+  progress?: IndexAttemptProgress | null;
+}
+
+/** Mirror of `onyx.server.documents.models.IndexAttemptProgress`. */
+export interface IndexAttemptProgress {
+  /** False while the listing runs. The totals are then not final. */
+  listing_done: boolean;
+  docs_listed: number;
+  docs_skipped: number;
+  docs_indexed: number;
+  docs_failed: number;
+  batches_listed: number;
+  batches_converted: number;
+  batches_indexed: number;
+  /** Set when the listing is done. */
+  batches_total: number | null;
+  /** Seconds until the slowest stage finishes at its rate so far. */
+  eta_seconds: number | null;
 }
 
 // Mirror of `onyx.db.index_attempt_metrics_models.IndexAttemptStage`. The
@@ -249,6 +296,11 @@ export const INDEX_ATTEMPT_STAGES = [
   "HIERARCHY_UPSERT",
   "DOC_BATCH_STORE",
   "DOC_BATCH_ENQUEUE",
+  "CONVERSION_QUEUE_WAIT",
+  "STUB_BATCH_LOAD",
+  "CONVERSION",
+  "CONVERSION_DOC_BATCH_STORE",
+  "CONVERSION_DISPATCH",
   "QUEUE_WAIT",
   "DOCPROCESSING_SETUP",
   "BATCH_LOAD",
@@ -422,8 +474,6 @@ export type ConnectorSummary = {
 
 export type GroupedConnectorSummaries = Record<ValidSources, ConnectorSummary>;
 
-// DELETION
-
 export interface DeletionAttemptSnapshot {
   connector_id: number;
   credential_id: number;
@@ -432,7 +482,6 @@ export interface DeletionAttemptSnapshot {
   started_at: string | null;
 }
 
-// DOCUMENT SETS
 export interface CCPairDescriptor<ConnectorType, CredentialType> {
   id: number;
   name: string;
@@ -453,7 +502,6 @@ export interface FederatedConnectorDescriptor {
   entities: Record<string, any>;
 }
 
-// Simplified interfaces with minimal data
 export interface CCPairSummary {
   id: number;
   name: string;
@@ -488,7 +536,6 @@ export interface Tag {
   source: ValidSources;
 }
 
-// STANDARD ANSWERS
 export interface StandardAnswerCategory {
   id: number;
   name: string;
@@ -502,8 +549,6 @@ export interface StandardAnswer {
   match_any_keywords: boolean;
   categories: StandardAnswerCategory[];
 }
-
-// SLACK BOT CONFIGS
 
 export type AnswerFilterOption =
   | "well_answered_postfilter"
@@ -563,14 +608,19 @@ export interface SlackBotTokens {
 }
 
 /* EE Only Types */
+/** A member as a user group lists it: identity and access, no preferences. */
+export type UserGroupMember = Pick<
+  User,
+  "id" | "email" | "is_active" | "is_superuser" | "is_verified" | "account_type"
+>;
+
 export interface UserGroup {
   id: number;
   name: string;
   // Empty when the list was fetched without members; use member_count.
-  users: User[];
+  users: UserGroupMember[];
   member_count: number;
   active_member_count: number;
-  // ids of members who manage this group (drives the Make/Revoke Manager toggle)
   manager_ids: string[];
   cc_pairs: CCPairDescriptor<any, any>[];
   document_sets: DocumentSetSummary[];
@@ -623,9 +673,43 @@ export interface SecuritySettings {
   jwt_public_key_url: string | null;
   jwt_expected_audience: string | null;
   jwt_expected_issuer: string | null;
+  audit_event_categories: AuditEventCategory[];
+  audit_include_query_text: boolean;
 }
 
-// Federated Connector Types
+export type AuditEventCategory =
+  | "authentication"
+  | "user_and_group_management"
+  | "configuration"
+  | "credential_access"
+  | "data_export"
+  | "chat"
+  | "search"
+  | "llm_gateway"
+  | "file_download";
+
+export type AuditStatusClass =
+  | "authentication"
+  | "account_change"
+  | "user_access_management"
+  | "group_management"
+  | "api_activity"
+  | "credential_access";
+
+export interface AuditClassStatus {
+  event_class: AuditStatusClass;
+  events_last_24h: number;
+  last_event_at: string | null;
+}
+
+export interface AuditStreamStatus {
+  enabled: boolean;
+  log_format: string;
+  categories: AuditEventCategory[];
+  include_query_text: boolean;
+  classes: AuditClassStatus[];
+}
+
 export interface ConfigurationFieldSpec {
   type: string;
   description: string;
@@ -638,6 +722,15 @@ export interface ConfigurationFieldSpec {
 
 export interface ConfigurationSchemaResponse {
   configuration: Record<string, ConfigurationFieldSpec>;
+}
+
+export interface FederatedConnectorOAuthStatus {
+  federated_connector_id: number;
+  source: string;
+  name: string;
+  has_oauth_token: boolean;
+  oauth_token_expires_at?: string;
+  authorize_url?: string;
 }
 
 export interface FederatedConnectorCreateRequest {

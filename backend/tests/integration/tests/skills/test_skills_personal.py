@@ -1,7 +1,7 @@
 """Personal (user-level) skill API tests (HTTP boundary).
 
-Covers the user-facing ``POST /skills/custom``,
-``PUT /skills/custom/{id}/bundle``, and ``DELETE /skills/custom/{id}``
+Covers the user-facing ``POST /plugins/skill-bundle``,
+``PUT /plugins/{id}/bundle``, and ``DELETE /plugins/{id}``
 endpoints: ownership/visibility rules, reserved names, duplicate names,
 promotion to org-wide, and admin disable as a reversible mute.
 """
@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import io
 import zipfile
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 
 from onyx.db.enums import SkillSharePermission
-from onyx.server.features.skill.models import SkillPatchRequest
+from onyx.server.features.skill.models import SkillPatchRequest, SkillUserShareRequest
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.skill import (
@@ -55,7 +55,7 @@ def test_create_personal_skill_visibility(
     assert name not in _user_custom_names(other_basic_user)
 
     response = client.get(
-        f"{API_SERVER_URL}/skills/{skill.id}",
+        f"{API_SERVER_URL}/plugins/{skill.id}",
         headers=other_basic_user.headers,
     )
     assert response.status_code == 404
@@ -198,20 +198,24 @@ def test_other_user_cannot_mutate_personal_skill(
         SkillManager.delete_personal(skill, other_basic_user)
     assert exc_info.value.response.status_code == 404
 
-    # still intact for the owner
     assert name in _user_custom_names(basic_user)
 
 
-def test_create_personal_skill_rejects_reserved_slug(
+def test_create_personal_skill_rejects_the_onyx_name_and_takes_a_built_in_name(
     basic_user: DATestUser,
 ) -> None:
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
-        SkillManager.create_personal(basic_user, name="slack")
-    response = exc_info.value.response
-    assert response.status_code == 400
-    body = response.json()
-    detail = str(body.get("detail") or body)
-    assert "reserved" in detail.lower()
+    slack = SkillManager.create_personal(basic_user, name="slack")
+    try:
+        assert slack.name == "slack"
+        with pytest.raises(httpx.HTTPStatusError) as exc_info:
+            SkillManager.create_personal(basic_user, name="onyx")
+        response = exc_info.value.response
+        assert response.status_code == 400
+        body = response.json()
+        detail = str(body.get("detail") or body)
+        assert "reserved" in detail.lower()
+    finally:
+        SkillManager.delete_personal(slack, basic_user)
 
 
 def test_duplicate_name_across_users(
@@ -227,45 +231,51 @@ def test_duplicate_name_across_users(
     assert second.enabled is True
 
 
-def test_same_name_enable_requires_explicit_replacement(
+def test_a_shared_skill_with_the_name_of_an_own_skill_turns_on_too(
     basic_user: DATestUser,
+    other_basic_user: DATestUser,
 ) -> None:
     name = f"personal-switch-{uuid4().hex[:6]}"
     first = SkillManager.create_personal(basic_user, name=name)
-    with pytest.raises(httpx.HTTPStatusError) as create_exc_info:
-        SkillManager.create_personal(basic_user, name=name)
-    assert create_exc_info.value.response.status_code == 409
-    assert create_exc_info.value.response.json()["error_code"] == "SKILL_NAME_CONFLICT"
-    after_rejection = [
-        skill
-        for skill in SkillManager.list_for_user(basic_user).customs
-        if skill.name == name
-    ]
-    assert [(skill.id, skill.enabled) for skill in after_rejection] == [
-        (first.id, True)
-    ]
-
-    second = SkillManager.create_personal(
-        basic_user,
-        name=name,
-        auto_enable=False,
+    second = SkillManager.create_personal(other_basic_user, name=name)
+    SkillManager.share(
+        second,
+        other_basic_user,
+        user_shares=[
+            SkillUserShareRequest(
+                user_id=UUID(basic_user.id), permission=SkillSharePermission.VIEWER
+            )
+        ],
     )
     assert first.enabled is True
-    assert second.enabled is False
+    assert [
+        skill.enabled
+        for skill in SkillManager.list_for_user(basic_user).customs
+        if skill.id == second.id
+    ] == [False]
+    sharer = other_basic_user.email.split("@")[0].replace("_", "-")
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
-        SkillManager.set_enabled(second, basic_user, True)
-    assert exc_info.value.response.status_code == 409
-    assert exc_info.value.response.json()["error_code"] == "SKILL_NAME_CONFLICT"
-
-    SkillManager.set_enabled(second, basic_user, True, replace_conflict=True)
+    SkillManager.set_enabled(second, basic_user, True)
     matching = [
         skill
         for skill in SkillManager.list_for_user(basic_user).customs
         if skill.name == name
     ]
     assert len(matching) == 2
-    assert [skill.id for skill in matching if skill.enabled] == [second.id]
+    assert all(skill.enabled and skill.name_in_use is None for skill in matching)
+    listed = client.get(
+        f"{API_SERVER_URL}/plugins/chat-skills", headers=basic_user.headers
+    )
+    listed.raise_for_status()
+    assert {
+        skill["plugin_id"]: skill["name"]
+        for skill in listed.json()
+        if skill["plugin_id"] in (str(first.id), str(second.id))
+    } == {str(first.id): f"uploads:{name}", str(second.id): f"{sharer}:{name}"}
+    second_listed = next(
+        skill for skill in listed.json() if skill["plugin_id"] == str(second.id)
+    )
+    assert second_listed["source"] == other_basic_user.email
 
 
 def test_personal_and_shared_skills_can_have_the_same_name(
@@ -341,7 +351,6 @@ def test_owner_can_toggle_personal_skill(
     assert toggled.enabled is False
     assert toggled.is_personal is True
 
-    # still listed for the owner (greyed out in the UI), enabled=False
     own = [
         skill
         for skill in SkillManager.list_for_user(basic_user).customs
@@ -350,7 +359,6 @@ def test_owner_can_toggle_personal_skill(
     assert len(own) == 1
     assert own[0].enabled is False
 
-    # still invisible to everyone else
     assert name not in _user_custom_names(other_basic_user)
     with pytest.raises(httpx.HTTPStatusError) as exc_info:
         SkillManager.set_enabled(skill, other_basic_user, True)

@@ -1,7 +1,10 @@
 "use client";
 
 import type { Route } from "next";
-import { listSourceMetadata } from "@/lib/connectors/utils";
+import {
+  listSourceMetadata,
+  sourceMatchesSearch,
+} from "@/lib/connectors/utils";
 import {
   SourceCategory,
   SourceMetadata,
@@ -10,19 +13,15 @@ import {
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { Content, SettingsLayouts, Section } from "@opal/layouts";
-import {
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { InputTypeIn, Text } from "@opal/components";
 import { useGridNavigation, useHotkey } from "@opal/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
 import { useSettings } from "@/lib/settings/hooks";
+import { capReached } from "@/lib/playground/caps";
+import { usePlaygroundCaps } from "@/lib/playground/hooks";
+import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { ConnectorSourceCard } from "@/lib/connectors/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -33,8 +32,6 @@ import {
 
 const route = ADMIN_ROUTES.CONNECTORS;
 
-// Four columns at the full settings width, three and then two as the
-// `sourcecards` container narrows.
 const SOURCE_CARD_GRID =
   "grid grid-cols-2 @xl/sourcecards:grid-cols-3 @3xl/sourcecards:grid-cols-4 gap-2";
 
@@ -45,24 +42,25 @@ const SOURCE_CARD_GRID =
 function SourceTile({
   sourceMetadata,
   federatedConnectors,
+  disabled,
+  disabledReason,
 }: {
   sourceMetadata: SourceMetadata;
   federatedConnectors?: FederatedConnectorDetail[];
+  disabled?: boolean;
+  disabledReason?: string;
 }) {
   const t = useTranslations("admin.addConnector");
   const description = t(SOURCE_DESCRIPTION_KEYS[sourceMetadata.internalName]);
 
-  const existingFederatedConnector = useMemo(() => {
-    if (!sourceMetadata.federated || !federatedConnectors) {
-      return null;
-    }
-
-    return federatedConnectors.find(
-      (connector) =>
-        federatedSourceToRegularSource(connector.source) ===
-        sourceMetadata.internalName
-    );
-  }, [sourceMetadata, federatedConnectors]);
+  const existingFederatedConnector =
+    sourceMetadata.federated && federatedConnectors
+      ? federatedConnectors.find(
+          (connector) =>
+            federatedSourceToRegularSource(connector.source) ===
+            sourceMetadata.internalName
+        )
+      : null;
 
   const navigationUrl = existingFederatedConnector
     ? (`/admin/federated/${existingFederatedConnector.id}` as Route)
@@ -73,6 +71,11 @@ function SourceTile({
       sourceMetadata={sourceMetadata}
       description={description}
       navigationUrl={navigationUrl}
+      // A federated connection adds no pair, and a source that offers one
+      // links to its setup from its own form, which refuses an indexed
+      // connector at the cap. So such a source stays open.
+      disabled={disabled && !sourceMetadata.federated}
+      disabledReason={disabledReason}
     />
   );
 }
@@ -80,13 +83,17 @@ function SourceTile({
 export default function ConnectorsPage() {
   const t = useTranslations("admin.addConnector");
   const adminRouteTitle = useAdminRouteTitle();
-  const sources = useMemo(() => listSourceMetadata(), []);
+  const sources = listSourceMetadata();
 
   const [rawSearchTerm, setSearchTerm] = useState("");
   const searchTerm = useDeferredValue(rawSearchTerm);
 
   const { data: federatedConnectors } = useFederatedConnectors();
   const settings = useSettings();
+  const { caps, isLoading: capsLoading } = usePlaygroundCaps();
+  const capsT = useTranslations("common.playground.caps");
+  // At the playground's cap, the cards lead nowhere; the notice says why.
+  const connectorCapReached = capReached(caps.connectors);
   const { appName } = settings;
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -97,45 +104,33 @@ export default function ConnectorsPage() {
     }
   }, []);
 
-  const filterSources = useCallback(
-    (sources: SourceMetadata[]) => {
-      if (!searchTerm) return sources;
-      const lowerSearchTerm = searchTerm.toLowerCase();
-      return sources.filter(
-        (source) =>
-          source.displayName.toLowerCase().includes(lowerSearchTerm) ||
-          source.category.toLowerCase().includes(lowerSearchTerm)
-      );
-    },
-    [searchTerm]
+  function filterSources(sources: SourceMetadata[]) {
+    if (!searchTerm) return sources;
+    return sources.filter((source) => sourceMatchesSearch(source, searchTerm));
+  }
+
+  const filteredSources = filterSources(sources);
+  const popularSources = sources.filter(
+    (source) =>
+      source.isPopular &&
+      (filteredSources.includes(source) ||
+        source.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  const popularSources = useMemo(() => {
-    const filtered = filterSources(sources);
-    return sources.filter(
-      (source) =>
-        source.isPopular &&
-        (filtered.includes(source) ||
-          source.displayName.toLowerCase().includes(searchTerm.toLowerCase()))
-    );
-  }, [sources, filterSources, searchTerm]);
-
-  const categorizedSources = useMemo(() => {
-    const filtered = filterSources(sources);
+  function categorizeSources() {
     const categories = CATALOG_CATEGORIES.reduce(
       (acc, category) => {
         acc[category] = sources.filter(
           (source) =>
             source.category === category &&
-            (filtered.includes(source) ||
+            (filteredSources.includes(source) ||
               category.toLowerCase().includes(searchTerm.toLowerCase()))
         );
         return acc;
       },
       {} as Record<SourceCategory, SourceMetadata[]>
     );
-    // The extra-connectors setting hides the AI & Observability section.
-    if (settings?.show_extra_connectors === false) {
+    if (settings.show_extra_connectors === false) {
       const filteredCategories = Object.entries(categories).filter(
         ([category]) => category !== SourceCategory.AiObservability
       );
@@ -145,22 +140,20 @@ export default function ConnectorsPage() {
       >;
     }
     return categories;
-  }, [sources, filterSources, searchTerm, settings?.show_extra_connectors]);
+  }
+  const categorizedSources = categorizeSources();
 
-  // When searching, dedupe Popular against whatever is already in results
-  const resultIds = useMemo(() => {
-    if (!searchTerm) return new Set<string>();
-    return new Set(
-      Object.values(categorizedSources)
-        .flat()
-        .map((s) => s.internalName)
-    );
-  }, [categorizedSources, searchTerm]);
+  const resultIds = searchTerm
+    ? new Set(
+        Object.values(categorizedSources)
+          .flat()
+          .map((s) => s.internalName)
+      )
+    : new Set<string>();
 
-  const dedupedPopular = useMemo(() => {
-    if (!searchTerm) return popularSources;
-    return popularSources.filter((s) => !resultIds.has(s.internalName));
-  }, [popularSources, resultIds, searchTerm]);
+  const dedupedPopular = searchTerm
+    ? popularSources.filter((s) => !resultIds.has(s.internalName))
+    : popularSources;
 
   /**
    * Moves focus to the search field, with the caret at the end. A term
@@ -197,7 +190,6 @@ export default function ConnectorsPage() {
   // Enter or ArrowDown moves to the first card. Escape clears the term,
   // then, on an empty field, leaves it.
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -211,7 +203,7 @@ export default function ConnectorsPage() {
   }
 
   return (
-    <SettingsLayouts.Root width="lg">
+    <SettingsLayouts.Root width="lg" loading={capsLoading}>
       <SettingsLayouts.Header icon={route.icon} title={adminRouteTitle(route)}>
         <InputTypeIn
           icon="search"
@@ -221,6 +213,7 @@ export default function ConnectorsPage() {
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}
         />
+        <PlaygroundCapsNotice caps={caps} />
       </SettingsLayouts.Header>
       <SettingsLayouts.Body>
         <div
@@ -257,6 +250,8 @@ export default function ConnectorsPage() {
                         key={source.internalName}
                         sourceMetadata={source}
                         federatedConnectors={federatedConnectors}
+                        disabled={connectorCapReached}
+                        disabledReason={capsT("connectorsTooltip")}
                       />
                     ))}
                   </div>
@@ -284,6 +279,8 @@ export default function ConnectorsPage() {
                           key={source.internalName}
                           sourceMetadata={source}
                           federatedConnectors={federatedConnectors}
+                          disabled={connectorCapReached}
+                          disabledReason={capsT("connectorsTooltip")}
                         />
                       ))}
                     </div>

@@ -17,16 +17,12 @@ import (
 
 const (
 	defaultSkillSource = ".claude/skills/agent-context"
-	// Parent of the default checkout. A checkout of the internal infra repo
-	// under another name here (an older default) is still found.
-	skillSourceParent = ".claude/skills"
+	skillSourceParent  = ".claude/skills"
 	// Checkout location used before the skills moved into the internal infra
 	// repo, still honored when it is the only checkout on disk.
 	legacySkillSource = ".claude/skills/onyx-llm-context"
 	claudeMDFile      = ".claude/CLAUDE.md"
-	// Repo-relative home of on-demand skills. Claude, Codex and Cursor read
-	// it through the .claude/skills, .codex/skills and .cursor/skills symlinks.
-	projectSkillsDir = ".agents/skills"
+	projectSkillsDir  = ".agents/skills"
 	// The skills live in the agent-context/ subdirectory of the internal infra
 	// repo, a private repo that is large, so --clone fetches only that
 	// subdirectory. This env var overrides the repo (owner/name); see
@@ -227,7 +223,6 @@ func cloneAgentContext(cmd *cobra.Command, url, dest string) error {
 // stale install is better than none. Local edits that do not conflict
 // survive the update.
 func pullSource(cmd *cobra.Command, source string) {
-	// Not a git checkout (an exported copy, say): nothing to update.
 	if _, err := os.Stat(filepath.Join(source, ".git")); os.IsNotExist(err) {
 		return
 	} else if err != nil {
@@ -291,7 +286,6 @@ func installClaudeSkills(
 	return linkManualSkills(cmd, ui, skills, repoRoot, copyMode)
 }
 
-// installEnforcedSkills writes @imports for all enforced skills into .claude/CLAUDE.md at the repo root.
 func installEnforcedSkills(
 	cmd *cobra.Command, skills []agentContextSkill, repoRoot string,
 ) error {

@@ -341,9 +341,6 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
               if (effort) reasoningManager?.updateReasoningEffort(effort);
             }}
           />
-          {/* Labels anchor at the slider's index/lastStop fractions so they
-                line up with the stops. End labels align to the row edges to
-                avoid overflow. */}
           <div className="relative h-4 w-full">
             {ALL_REASONING_STOPS.map((stop, index) => {
               const lastStop = ALL_REASONING_STOPS.length - 1;
@@ -802,7 +799,6 @@ export default function ModelSelectorContent({
                         </Collapsible.Content>
                       </Collapsible.Root>
                     );
-                    // null children render as PopoverMenu divider lines.
                     return groupIndex > 0 ? [null, collapsible] : [collapsible];
                   })),
           ...(isLoadingMore

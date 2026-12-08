@@ -12,9 +12,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// kubeGHDownloadScript fakes gh: --version succeeds, `run list` prints runs,
-// and `run download <id> --dir <dir> ...` creates a trace.zip for each
-// "<artifact>/<test>" entry.
 func kubeGHDownloadScript(runs string, traces ...string) string {
 	var download strings.Builder
 	for _, tr := range traces {
@@ -27,7 +24,6 @@ esac
 `
 }
 
-// kubeTraceDir creates a trace.zip at each relative directory under root.
 func kubeTraceDir(t *testing.T, root string, dirs ...string) {
 	t.Helper()
 	for _, d := range dirs {
@@ -176,24 +172,6 @@ func TestFindTraceInfos_groupsAndSortsTraces(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("expected %+v, got %+v", want, got)
-	}
-}
-
-func TestPrintTraceList_numbersTracesAcrossProjects(t *testing.T) {
-	traces := []traceInfo{
-		{Project: "admin", TestDir: "login"},
-		{Project: "admin", TestDir: "settings"},
-		{Project: "lite", TestDir: "chat"},
-	}
-
-	var out bytes.Buffer
-	printTraceList(&out, traces, []string{"admin", "lite"})
-
-	want := "\nFound 3 trace(s) across 2 project(s):\n" +
-		"\n  admin (2):\n    [ 1] login\n    [ 2] settings\n" +
-		"\n  lite (1):\n    [ 3] chat\n"
-	if out.String() != want {
-		t.Fatalf("expected %q, got %q", want, out.String())
 	}
 }
 

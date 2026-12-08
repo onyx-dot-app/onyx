@@ -1,0 +1,365 @@
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
+import {
+  createScheduledTask,
+  updateScheduledTask,
+} from "@/lib/scheduledTasks/svc";
+import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
+
+// A fixed browser zone that is not UTC, so a test on a UTC machine sees a
+// value that only the browser zone can give.
+const mockBrowserZone = "America/New_York";
+const OTHER_ZONE = "Asia/Tokyo";
+
+function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
+  return {
+    id: "task",
+    name: "Digest",
+    prompt: "Summarize",
+    rrule: "DTSTART:20260101T000000\nRRULE:FREQ=HOURLY",
+    timezone: mockBrowserZone,
+    cron_expression: null,
+    editor_mode: "interval",
+    editor_state: { mode: "interval", payload: { unit: "hours", every: 1 } },
+    status: "ACTIVE",
+    next_run_at: null,
+    next_runs: [],
+    last_run: null,
+    integrations: [],
+    human_readable_schedule: "Every hour at minute 0",
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    ...fields,
+  };
+}
+
+// The task that the editor loads; undefined for a new task.
+let mockTask: ScheduledTaskDetail | undefined;
+
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  useRouter: () => ({ replace: jest.fn() }),
+}));
+jest.mock("@/lib/scheduledTasks/svc", () => ({
+  createScheduledTask: jest.fn(),
+  updateScheduledTask: jest.fn(),
+}));
+jest.mock("@/lib/scheduledTasks/hooks", () => ({
+  ...jest.requireActual("@/lib/scheduledTasks/hooks"),
+  revalidateScheduledRunViews: jest.fn().mockResolvedValue(undefined),
+  useBrowserTimeZone: () => mockBrowserZone,
+}));
+jest.mock("swr", () => ({
+  ...jest.requireActual("swr"),
+  __esModule: true,
+  default: (key: string | null) => ({
+    data: key ? mockTask : undefined,
+    error: undefined,
+    isLoading: false,
+  }),
+  mutate: jest.fn().mockResolvedValue(undefined),
+}));
+// Switches modes as the real editor does: the mode first, then a default
+// payload for the new mode.
+jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
+  __esModule: true,
+  default: function MockScheduleEditor({
+    payload,
+    onModeChange,
+    onPayloadChange,
+    timeZone,
+  }: {
+    payload: unknown;
+    onModeChange: (mode: string) => void;
+    onPayloadChange: (payload: unknown) => void;
+    timeZone: string;
+  }) {
+    return (
+      <>
+        <output data-testid="schedule-payload">
+          {JSON.stringify(payload)}
+        </output>
+        <output data-testid="schedule-editor-time-zone">{timeZone}</output>
+        <button onClick={() => onPayloadChange({ unit: "minutes", every: 15 })}>
+          every 15 minutes
+        </button>
+        <button
+          onClick={() => {
+            onModeChange("daily_weekly");
+            onPayloadChange({ weekdays: [1], time: "09:00" });
+          }}
+        >
+          daily
+        </button>
+        <button
+          onClick={() => {
+            onModeChange("interval");
+            onPayloadChange({ unit: "hours", every: 1 });
+          }}
+        >
+          interval
+        </button>
+      </>
+    );
+  },
+}));
+const mockPolicyUrls: string[] = [];
+jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
+  __esModule: true,
+  default: function MockPolicies({
+    onChange,
+    url,
+  }: {
+    onChange: (value: unknown[]) => void;
+    url: string;
+  }) {
+    const { useEffect } = jest.requireActual("react");
+    mockPolicyUrls.push(url);
+    useEffect(() => onChange([]), [onChange]);
+    return null;
+  },
+}));
+
+beforeEach(() => {
+  mockTask = undefined;
+  jest.mocked(createScheduledTask).mockReset();
+  jest.mocked(updateScheduledTask).mockReset();
+  window.history.replaceState(null, "", "/app/scheduled-tasks/new");
+});
+
+it("creates a task in the browser time zone and runs it", async () => {
+  const user = setupUser();
+  jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), " Digest ");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByTestId("save-and-run-scheduled-task"));
+
+  await waitFor(() =>
+    expect(createScheduledTask).toHaveBeenCalledWith({
+      name: "Digest",
+      prompt: "Summarize",
+      editor_mode: "interval",
+      editor_payload: { unit: "hours", every: 1 },
+      timezone: mockBrowserZone,
+      integrations: [],
+      run_immediately: true,
+    })
+  );
+  // The schedule editor names the zone; no separate line repeats it.
+  expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
+    mockBrowserZone
+  );
+  expect(screen.queryByTestId("schedule-time-zone")).not.toBeInTheDocument();
+  expect(mockPolicyUrls).toContain("/api/scheduled-tasks/action-policies");
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/app/scheduled-tasks/task")
+  );
+});
+
+it("keeps a mode's schedule when the user switches modes and back", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+
+  await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
+  await user.click(screen.getByRole("button", { name: "daily" }));
+  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
+    JSON.stringify({ weekdays: [1], time: "09:00" })
+  );
+  await user.click(screen.getByRole("button", { name: "interval" }));
+
+  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
+    JSON.stringify({ unit: "minutes", every: 15 })
+  );
+});
+
+it("says when a name is too long and does not save", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+
+  const name = screen.getByTestId("scheduled-task-name");
+  await user.click(name);
+  await user.paste("x".repeat(201));
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+
+  expect(screen.getByText("Use 200 characters or fewer.")).toBeInTheDocument();
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+});
+
+it("counts an emoji in a name as one character, as the server does", async () => {
+  const user = setupUser();
+  render(<ScheduledTaskEditor />);
+
+  await user.click(screen.getByTestId("scheduled-task-name"));
+  await user.paste("😀".repeat(200));
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+
+  expect(
+    screen.queryByText("Use 200 characters or fewer.")
+  ).not.toBeInTheDocument();
+});
+
+it("locks the form while a save is pending", async () => {
+  const user = setupUser();
+  jest.mocked(createScheduledTask).mockReturnValue(new Promise(() => {}));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("scheduled-task-form")).not.toHaveAttribute(
+    "inert"
+  );
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(screen.getByTestId("scheduled-task-form")).toHaveAttribute("inert");
+  expect(
+    screen.getByTestId("schedule-payload").closest("[inert]")
+  ).not.toBeNull();
+});
+
+it("sends no schedule when the user only renames a task", async () => {
+  const user = setupUser();
+  mockTask = savedTask({ timezone: OTHER_ZONE });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.queryByTestId("schedule-time-zone")).not.toBeInTheDocument();
+  await user.clear(screen.getByTestId("scheduled-task-name"));
+  await user.type(screen.getByTestId("scheduled-task-name"), "Renamed");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Renamed",
+      prompt: "Summarize",
+      integrations: [],
+    })
+  );
+});
+
+it("gives the schedule editor the task's zone, then the browser's after a change", async () => {
+  const user = setupUser();
+  mockTask = savedTask({ timezone: OTHER_ZONE });
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
+    OTHER_ZONE
+  );
+  await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
+  expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
+    mockBrowserZone
+  );
+});
+
+it("moves a task to the browser time zone when the user changes its schedule", async () => {
+  const user = setupUser();
+  mockTask = savedTask({ timezone: OTHER_ZONE });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
+  expect(screen.getByTestId("schedule-time-zone")).toHaveTextContent(
+    `This task runs in ${OTHER_ZONE}. A save changes it to your time zone, ${mockBrowserZone}.`
+  );
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Digest",
+      prompt: "Summarize",
+      integrations: [],
+      editor_mode: "interval",
+      editor_payload: { unit: "minutes", every: 15 },
+      timezone: mockBrowserZone,
+    })
+  );
+});
+
+it("shows a rule that the editor cannot show and keeps it on save", async () => {
+  const user = setupUser();
+  mockTask = savedTask({
+    editor_mode: "advanced",
+    editor_state: null,
+    rrule: "DTSTART:20260105T090000\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU",
+    timezone: OTHER_ZONE,
+    human_readable_schedule: "Every 2 weeks on Tuesday at 9:00 AM",
+    next_runs: ["2026-01-06T00:00:00Z"],
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.queryByTestId("schedule-payload")).not.toBeInTheDocument();
+  expect(screen.getByTestId("read-only-schedule")).toHaveTextContent(
+    "Every 2 weeks on Tuesday at 9:00 AM"
+  );
+  expect(
+    screen.getByText("The editor cannot show this schedule. A save keeps it.")
+  ).toBeInTheDocument();
+  // The next runs use the time zone of the task, not the browser's.
+  expect(
+    screen.getByText(/^Next runs in Asia\/Tokyo: Jan 6, 2026, 9:00\sAM$/)
+  ).toBeInTheDocument();
+  expect(screen.getByTestId("schedule-time-zone")).toHaveTextContent(
+    `Time zone: ${OTHER_ZONE}`
+  );
+  await user.clear(screen.getByTestId("scheduled-task-name"));
+  await user.type(screen.getByTestId("scheduled-task-name"), "Biweekly");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Biweekly",
+      prompt: "Summarize",
+      integrations: [],
+    })
+  );
+});
+
+it("shows the schedule of a completed task in the user's language", () => {
+  mockTask = savedTask({
+    status: "COMPLETED",
+    editor_mode: "interval",
+    editor_state: {
+      mode: "interval",
+      payload: { unit: "minutes", every: 15 },
+    },
+    rrule:
+      "DTSTART:20260105T090000\nRRULE:FREQ=MINUTELY;INTERVAL=15;UNTIL=20260105T100000Z",
+    human_readable_schedule: "Server description",
+  });
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.getByTestId("read-only-schedule")).toHaveTextContent(
+    "Every 15 minutes"
+  );
+});
+
+it("shows the schedule of a completed task without an editor", async () => {
+  const user = setupUser();
+  mockTask = savedTask({
+    status: "COMPLETED",
+    rrule: "DTSTART:20260105T090000\nRRULE:FREQ=DAILY;UNTIL=20260105T090000",
+    human_readable_schedule: "Once on Jan 5, 2026 at 9:00 AM",
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.queryByTestId("schedule-payload")).not.toBeInTheDocument();
+  expect(
+    screen.getByText("This task is completed. Its schedule has no more runs.")
+  ).toBeInTheDocument();
+  await user.clear(screen.getByTestId("scheduled-task-name"));
+  await user.type(screen.getByTestId("scheduled-task-name"), "Reminder");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Reminder",
+      prompt: "Summarize",
+      integrations: [],
+    })
+  );
+});

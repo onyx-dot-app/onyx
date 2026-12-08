@@ -81,11 +81,9 @@ class TestGongConnectorCheckpoint:
         connector: GongConnector,
     ) -> None:
         """First checkpoint call should resolve workspaces and return without fetching."""
-        # No workspaces configured — should resolve to [None]
         checkpoint = connector.build_dummy_checkpoint()
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
 
-        # Should return immediately (no yields)
         with pytest.raises(StopIteration) as exc_info:
             next(generator)
 
@@ -94,8 +92,6 @@ class TestGongConnectorCheckpoint:
         assert new_checkpoint.has_more is True
         assert new_checkpoint.workspace_index == 0
 
-        # No API calls should have been made for workspace resolution
-        # when no workspaces are configured
         mock_request.assert_not_called()
 
     @patch.object(GongConnector, "_throttled_request")
@@ -120,7 +116,6 @@ class TestGongConnectorCheckpoint:
 
         mock_request.side_effect = [transcript_response, details_response]
 
-        # Start from a checkpoint that already has workspaces resolved
         checkpoint = GongConnectorCheckpoint(
             has_more=True,
             workspace_ids=[None],
@@ -153,7 +148,6 @@ class TestGongConnectorCheckpoint:
         connector: GongConnector,
     ) -> None:
         """Two pages of transcripts — cursor advances between checkpoint calls."""
-        # Page 1: returns cursor
         page1_response = MagicMock()
         page1_response.status_code = 200
         page1_response.json.return_value = {
@@ -167,7 +161,6 @@ class TestGongConnectorCheckpoint:
             "calls": [_make_call_detail("call1", "Call One")]
         }
 
-        # Page 2: no cursor (done)
         page2_response = MagicMock()
         page2_response.status_code = 200
         page2_response.json.return_value = {
@@ -210,7 +203,6 @@ class TestGongConnectorCheckpoint:
         assert checkpoint.cursor == "page2cursor"
         assert checkpoint.has_more is True
 
-        # Second checkpoint call — page 2
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -305,7 +297,6 @@ class TestGongConnectorCheckpoint:
         connector: GongConnector,
     ) -> None:
         """Checkpoint iterates through multiple workspaces."""
-        # Workspace 1: one call
         ws1_transcript = MagicMock()
         ws1_transcript.status_code = 200
         ws1_transcript.json.return_value = {
@@ -318,7 +309,6 @@ class TestGongConnectorCheckpoint:
             "calls": [_make_call_detail("call_ws1", "WS1 Call")]
         }
 
-        # Workspace 2: one call
         ws2_transcript = MagicMock()
         ws2_transcript.status_code = 200
         ws2_transcript.json.return_value = {
@@ -346,7 +336,6 @@ class TestGongConnectorCheckpoint:
 
         all_docs: list[Document] = []
 
-        # Checkpoint call 1 — workspace 1
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -359,7 +348,6 @@ class TestGongConnectorCheckpoint:
         assert checkpoint.workspace_index == 1
         assert checkpoint.has_more is True
 
-        # Checkpoint call 2 — workspace 2
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -429,7 +417,6 @@ class TestGongConnectorCheckpoint:
             "calls": [_make_call_detail("call1", "Call One")]
         }
 
-        # Second fetch (next invocation): returns call2
         missing_details = MagicMock()
         missing_details.status_code = 200
         missing_details.json.return_value = {
@@ -459,7 +446,6 @@ class TestGongConnectorCheckpoint:
         with patch(
             "onyx.connectors.gong.connector.time.time", side_effect=_advance_clock
         ):
-            # Invocation 1: fetches page + details, yields call1, stashes call2
             generator = connector.load_from_checkpoint(0, fake_now[0], checkpoint)
             try:
                 while True:
@@ -510,7 +496,6 @@ class TestGongConnectorCheckpoint:
         """
         pending_transcript = _make_transcript("call1")
         fixed_now = 1_000_000.0
-        # Deadline is 30s in the future from fixed_now
         retry_after = fixed_now + 30
 
         checkpoint = GongConnectorCheckpoint(
@@ -530,7 +515,6 @@ class TestGongConnectorCheckpoint:
             except StopIteration as e:
                 checkpoint = e.value
 
-        # No API calls should have been made — we were inside the backoff window
         mock_request.assert_not_called()
         # Pending state preserved for later retry
         assert "call1" in checkpoint.pending_transcripts
@@ -613,7 +597,6 @@ class TestGongConnectorCheckpoint:
 
         mock_request.return_value = expired_response
 
-        # Checkpoint mid-pagination with a (now-expired) cursor
         checkpoint = GongConnectorCheckpoint(
             has_more=True,
             workspace_ids=[None],
@@ -650,7 +633,6 @@ def test_default_base_url_when_not_overridden() -> None:
 
 def test_base_url_override_normalizes_scheme_and_trailing_slash() -> None:
     connector = GongConnector()
-    # No scheme and a trailing slash — both should be normalized.
     connector.load_credentials(
         {**_GONG_CREDS, "gong_base_url": "eu-99999.api.gong.io/"}
     )

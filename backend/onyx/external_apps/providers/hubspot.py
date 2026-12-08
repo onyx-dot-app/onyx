@@ -192,14 +192,13 @@ class HubspotProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
                     secret=True,
                 ),
             ],
-            setup_instructions=(
-                "In HubSpot: create a developer account, then Apps → Create app. "
-                "On the app's Auth tab, add this Onyx instance's callback URL "
-                "(/craft/v1/apps/oauth/callback) to the Redirect URLs and select "
-                "the CRM contacts, companies, and deals read/write scopes plus "
-                "the owners read scope. Save, then paste the Client ID and "
-                "Client Secret below."
-            ),
+            setup_steps=[
+                "Create a HubSpot developer account.",
+                "Open Apps, then click Create app.",
+                "On the Auth tab, add the callback URL to Redirect URLs.",
+                "Select the scopes, then save the app.",
+                "Paste the Client ID and Client Secret into the fields.",
+            ],
         ),
         endpoint_catalog=_ENDPOINTS,
     )
@@ -216,10 +215,6 @@ class HubspotProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
     def classify_token_response(
         self, response: requests.Response, body: dict[str, Any]
     ) -> str | None:
-        # HubSpot's token endpoint returns a non-2xx with a machine-readable
-        # `status` (e.g. `BAD_REFRESH_TOKEN`, `BAD_AUTH_CODE`) rather than the
-        # OAuth `error` field the generic helper looks for. Surface that code so
-        # terminal-vs-transient classification can match it.
         if (
             response.status_code >= 400
             and isinstance(body, dict)

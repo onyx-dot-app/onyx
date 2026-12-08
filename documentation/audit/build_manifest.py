@@ -15,7 +15,6 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-# docs path prefix -> feature-map components (.agents/feature-map/components/*.md in onyx)
 COMPONENT_MAP = [
     # Source pages first: the first matching prefix wins.
     (
@@ -85,13 +84,19 @@ COMPONENT_MAP = [
     ("admins/agents", ["agents-personas", "chat-preferences"]),
     (
         "admins/plugins",
-        ["plugins", "mcp-and-custom-tools", "craft-external-apps", "craft-admin"],
+        [
+            "plugins",
+            "mcp-and-custom-tools",
+            "craft-external-apps",
+            "craft-scheduled-tasks",
+        ],
     ),
     (
         "admins/user_management",
         ["access-control", "auth-and-identity", "authorization"],
     ),
     ("admins/permissions", ["access-control", "authorization"]),
+    ("admins/managing_features/skills", ["skills", "editions-and-gating"]),
     (
         "admins/managing_features",
         [
@@ -109,6 +114,32 @@ COMPONENT_MAP = [
         ["editions-and-gating", "rate-and-usage-limits", "background-jobs"],
     ),
     ("admins/getting_started", ["auth-and-identity", "llm-providers", "connectors"]),
+    ("overview/core_features/skills", ["skills", "core-chat-loop", "chat-frontend"]),
+    (
+        "overview/core_features/plugins",
+        [
+            "plugins",
+            "mcp-and-custom-tools",
+            "chat-frontend",
+            "craft-scheduled-tasks",
+            "craft-external-apps",
+            "skills",
+        ],
+    ),
+    (
+        "overview/core_features/chat",
+        [
+            "core-chat-loop",
+            "chat-frontend",
+            "internal-search",
+            "citations",
+            "file-store-and-user-files",
+            "projects",
+            "skills",
+            "agent-runtime",
+            "craft-sandboxes",
+        ],
+    ),
     (
         "overview/core_features",
         [
@@ -136,13 +167,29 @@ COMPONENT_MAP = [
     ("developers/api_reference", ["onyx-api"]),
     ("developers", ["onyx-api", "mcp-server"]),
     ("deployment/authentication", ["auth-and-identity"]),
+    ("deployment/kubernetes/craft-firecracker", ["craft-sandboxes", "background-jobs"]),
+    (
+        "deployment/local/docker",
+        ["craft-sandboxes", "editions-and-gating", "multi-tenancy", "background-jobs"],
+    ),
+    (
+        "deployment/local/kubernetes",
+        ["craft-sandboxes", "editions-and-gating", "multi-tenancy", "background-jobs"],
+    ),
     ("deployment", ["editions-and-gating", "multi-tenancy", "background-jobs"]),
+    (
+        "security/architecture/data_flows",
+        [
+            "craft-sandboxes",
+            "craft-external-apps",
+            "auth-and-identity",
+            "observability",
+        ],
+    ),
     ("security", ["auth-and-identity", "access-control", "observability"]),
     (
         "agent-wiki",
         [
-            "craft-admin",
-            "craft-sessions",
             "craft-sandboxes",
             "craft-scheduled-tasks",
             "skills",

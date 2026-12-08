@@ -20,7 +20,6 @@ import (
 
 const sb3 = "33333333-3333-4333-8333-333333333333"
 
-// errorInfo returns the ErrorInfo metadata that a client gets for err.
 func errorInfo(t *testing.T, err error) (codes.Code, map[string]string) {
 	t.Helper()
 	st := apierr.Status(err)
@@ -38,13 +37,12 @@ func errorInfo(t *testing.T, err error) (codes.Code, map[string]string) {
 func TestMemoryAdmissionNumbers(t *testing.T) {
 	f := newFixture(t, 10)
 	ctx := context.Background()
-	// Reserve 2048 + VM 4096: one MiB short.
 	f.stats.availMiB = 4096 + 2048 - 1
 	_, _, err := f.m.Create(ctx, req(sb1, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_MEMORY)
 	code, md := errorInfo(t, err)
 	want := map[string]string{
-		"mem_total_mib": "65536", "mem_available_mib": "6143", "mem_needed_mib": "6144", "vm_mem_mib": "4096",
+		"mem_total_mib": "65536", "mem_available_mib": "6143", "mem_needed_mib": "6144", "vm_mem_mib": "4096", "vm_mem_charge_mib": "4096",
 		"mem_starting_mib": "0", "mem_reserve_mib": "2048",
 	}
 	if code != codes.ResourceExhausted || !mapsEqual(md, want) {
@@ -56,7 +54,6 @@ func TestMemoryAdmissionNumbers(t *testing.T) {
 	if f.l.count() != 0 {
 		t.Fatal("a refused VM was launched")
 	}
-	// Exactly enough.
 	f.stats.availMiB = 4096 + 2048
 	if _, _, err := f.m.Create(ctx, req(sb1, 1)); err != nil {
 		t.Fatal(err)
@@ -80,7 +77,6 @@ func TestMemoryAdmissionCountsStartingVMs(t *testing.T) {
 	f := newFixture(t, 10)
 	f.l.gate = make(chan struct{})
 	ctx := context.Background()
-	// Room for one VM plus the reserve, not for two.
 	f.stats.availMiB = 2*4096 + 2048 - 1
 	done := make(chan error, 1)
 	go func() {
@@ -98,7 +94,6 @@ func TestMemoryAdmissionCountsStartingVMs(t *testing.T) {
 	if err != nil || ni.MemStartingMiB != 4096 {
 		t.Fatalf("node info %+v %v", ni, err)
 	}
-	// One more MiB and both fit.
 	f.stats.availMiB++
 	go func() {
 		_, _, err := f.m.Create(ctx, req(sb2, 1))
@@ -111,9 +106,86 @@ func TestMemoryAdmissionCountsStartingVMs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Both run: nothing is starting.
 	if ni, _ := f.m.NodeInfo(); ni.MemStartingMiB != 0 {
 		t.Fatalf("starting %d after start", ni.MemStartingMiB)
+	}
+}
+
+// A starting VM counts as its guest memory divided by the divisor, rounded
+// up, both as the new VM and as a starting one.
+func TestMemoryAdmissionStartingDivisor(t *testing.T) {
+	f := newFixture(t, 10)
+	f.m.cfg.StartingMemDivisor = 2
+	f.l.gate = make(chan struct{})
+	ctx := context.Background()
+	f.stats.availMiB = 2*2048 + 2048 - 1
+	done := make(chan error, 2)
+	go func() {
+		_, _, err := f.m.Create(ctx, req(sb1, 1))
+		done <- err
+	}()
+	waitStarting(t, f.m, sb1)
+	_, _, err := f.m.Create(ctx, req(sb2, 1))
+	wantReason(t, err, pb.ErrorReason_CAPACITY_MEMORY)
+	_, md := errorInfo(t, err)
+	if md["vm_mem_mib"] != "4096" || md["vm_mem_charge_mib"] != "2048" || md["mem_starting_mib"] != "2048" || md["mem_needed_mib"] != "6144" {
+		t.Fatalf("metadata %v", md)
+	}
+	f.stats.availMiB++
+	go func() {
+		_, _, err := f.m.Create(ctx, req(sb2, 1))
+		done <- err
+	}()
+	waitStarting(t, f.m, sb2)
+	close(f.l.gate)
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A memory.max on the VM slice caps the available memory: the node can
+// have memory that the slice cannot take.
+func TestMemoryAdmissionSliceRoom(t *testing.T) {
+	f := newFixture(t, 10)
+	ctx := context.Background()
+	f.stats.availMiB = 32 << 10
+	f.stats.sliceRoomMiB = 4096 + 2048 - 1
+	_, _, err := f.m.Create(ctx, req(sb1, 1))
+	wantReason(t, err, pb.ErrorReason_CAPACITY_MEMORY)
+	if _, md := errorInfo(t, err); md["slice_room_mib"] != "6143" || md["mem_available_mib"] != "32768" || md["mem_needed_mib"] != "6144" {
+		t.Fatalf("metadata %v", md)
+	}
+	if !strings.Contains(err.Error(), "6143 MiB below its limit") {
+		t.Errorf("message %q", err)
+	}
+	f.stats.sliceRoomMiB++
+	if _, _, err := f.m.Create(ctx, req(sb1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	f.stats.sliceErr = errors.New("read memory.current: permission denied")
+	_, _, err = f.m.Create(ctx, req(sb2, 1))
+	wantReason(t, err, pb.ErrorReason_CAPACITY_MEMORY)
+	if f.l.count() != 1 {
+		t.Fatalf("launches %d", f.l.count())
+	}
+}
+
+func TestMemChargeMiB(t *testing.T) {
+	for _, c := range []struct {
+		mem, divisor uint32
+		want         uint64
+	}{
+		{8192, 0, 8192},
+		{8192, 1, 8192},
+		{8192, 2, 4096},
+		{8191, 2, 4096},
+		{8192, 3, 2731},
+	} {
+		if got := memChargeMiB(c.mem, c.divisor); got != c.want {
+			t.Errorf("memChargeMiB(%d, %d) = %d, want %d", c.mem, c.divisor, got, c.want)
+		}
 	}
 }
 
@@ -155,7 +227,6 @@ func TestMemoryReadUnderLock(t *testing.T) {
 	if reads != 1 {
 		t.Fatalf("%d memory reads per Create, want 1", reads)
 	}
-	// A repeat Create of the running VM does not read memory.
 	if _, created, err := f.m.Create(ctx, req(sb1, 1)); err != nil || created || reads != 1 {
 		t.Fatalf("repeat: created %v err %v reads %d", created, err, reads)
 	}
@@ -240,7 +311,6 @@ func TestDrainTransitions(t *testing.T) {
 	if code, md := errorInfo(t, err); code != codes.FailedPrecondition || md["taints"] != "node.kubernetes.io/unschedulable=:NoSchedule" || md["manual"] != "false" {
 		t.Fatalf("refusal %v %v", code, md)
 	}
-	// A repeat Create of the running VM still returns it.
 	if got, created, err := f.m.Create(ctx, req(sb1, 1)); err != nil || created || got.Generation != vm.Generation {
 		t.Fatalf("repeat create while draining: %v %v %v", got, created, err)
 	}
@@ -248,7 +318,6 @@ func TestDrainTransitions(t *testing.T) {
 		t.Fatalf("launches %d", f.l.count())
 	}
 
-	// The api_server saves and stops the VM: drained.
 	clock = clock.Add(time.Minute)
 	if _, err := f.m.Stop(ctx, sb1, 1, vm.Generation); err != nil {
 		t.Fatal(err)
@@ -265,7 +334,6 @@ func TestDrainTransitions(t *testing.T) {
 		t.Fatalf("read error: %+v", s)
 	}
 
-	// Uncordon: active again, Create works.
 	node.err, node.node = nil, nodewatch.Node{}
 	w.Once(ctx)
 	if s := state(pb.DrainState_DRAIN_STATE_ACTIVE); s.WatchError != "" || !s.Since.IsZero() {
@@ -295,7 +363,6 @@ func TestManualDrain(t *testing.T) {
 		t.Errorf("message %q", err)
 	}
 
-	// A new agent process reads the flag.
 	f2 := newFixture(t, 10)
 	if err := f2.m.UseDrainFile(path); err != nil {
 		t.Fatal(err)
@@ -359,7 +426,6 @@ func TestDrainWaitsForDoubtfulProcesses(t *testing.T) {
 	if d := f.m.Drain(); d.State != pb.DrainState_DRAIN_STATE_DRAINING {
 		t.Fatalf("failed scan: %+v", d)
 	}
-	// The process is gone: the doubt clears and the drain ends.
 	table.set(nil, nil)
 	if d := f.m.Drain(); d.State != pb.DrainState_DRAIN_STATE_DRAINED {
 		t.Fatalf("doubt cleared: %+v", d)
@@ -407,7 +473,6 @@ func TestDrainRefusesBuildVM(t *testing.T) {
 	_, _, err = f.m.BuildSlot("tpl-abc", 1024)
 	wantReason(t, err, pb.ErrorReason_NODE_DRAINING)
 	f.m.SetNodeDrain(nil, nil)
-	// The one UID of the pool was not taken by the refusals.
 	_, done, err := f.m.BuildSlot("tpl-abc", 1024)
 	if err != nil {
 		t.Fatalf("build after the drain: %v", err)

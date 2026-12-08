@@ -36,7 +36,6 @@ type TraceOptions struct {
 	NoOpen  bool
 }
 
-// traceInfo describes a single trace.zip found in the downloaded artifacts.
 type traceInfo struct {
 	Path    string // absolute path to trace.zip
 	Project string // project group extracted from artifact dir (e.g. "admin", "admin-shard-1")
@@ -83,7 +82,6 @@ Examples:
 	return cmd
 }
 
-// ghRun represents a GitHub Actions workflow run from `gh run list`
 type ghRun struct {
 	DatabaseID int64  `json:"databaseId"`
 	Status     string `json:"status"`
@@ -143,7 +141,6 @@ func runTrace(out io.Writer, in io.Reader, args []string, opts *TraceOptions) {
 	}
 }
 
-// resolveRunID determines the run ID from the provided arguments and options.
 func resolveRunID(args []string, opts *TraceOptions) (string, error) {
 	if len(args) == 1 {
 		return parseRunIDFromArg(args[0])
@@ -171,7 +168,6 @@ func resolveRunID(args []string, opts *TraceOptions) (string, error) {
 
 var runURLPattern = regexp.MustCompile(`/actions/runs/(\d+)`)
 
-// parseRunIDFromArg extracts a run ID from either a numeric string or a full URL.
 func parseRunIDFromArg(arg string) (string, error) {
 	if matched, _ := regexp.MatchString(`^\d+$`, arg); matched {
 		return arg, nil
@@ -185,7 +181,6 @@ func parseRunIDFromArg(arg string) (string, error) {
 	return "", fmt.Errorf("could not parse run ID from %q; expected a numeric ID or GitHub Actions URL", arg)
 }
 
-// findLatestRunForBranch finds the most recent Playwright workflow run for a branch.
 func findLatestRunForBranch(branch string) (string, error) {
 	log.Infof("Looking up latest Playwright run for branch: %s", branch)
 
@@ -214,7 +209,6 @@ func findLatestRunForBranch(branch string) (string, error) {
 	return fmt.Sprintf("%d", run.DatabaseID), nil
 }
 
-// findLatestRunForPR finds the most recent Playwright workflow run for a PR.
 func findLatestRunForPR(prNumber string) (string, error) {
 	log.Infof("Looking up branch for PR #%s", prNumber)
 
@@ -236,8 +230,6 @@ func findLatestRunForPR(prNumber string) (string, error) {
 	return findLatestRunForBranch(branch)
 }
 
-// downloadTraceArtifacts downloads playwright trace artifacts for a run.
-// Returns the path to the download directory.
 func downloadTraceArtifacts(runID string, project string) (string, error) {
 	cacheKey := runID
 	if project != "" {
@@ -245,7 +237,6 @@ func downloadTraceArtifacts(runID string, project string) (string, error) {
 	}
 	destDir := filepath.Join(os.TempDir(), "ods-traces", cacheKey)
 
-	// Reuse a previous download if traces exist
 	if info, err := os.Stat(destDir); err == nil && info.IsDir() {
 		traces, _ := findTraces(destDir)
 		if len(traces) > 0 {
@@ -281,7 +272,6 @@ func downloadTraceArtifacts(runID string, project string) (string, error) {
 	return destDir, nil
 }
 
-// findTraces recursively finds all trace.zip files under a directory.
 func findTraces(root string) ([]string, error) {
 	var traces []string
 	// fastwalk runs the callback on several goroutines, so guard the slice.
@@ -302,8 +292,6 @@ func findTraces(root string) ([]string, error) {
 	return traces, err
 }
 
-// findTraceInfos walks the download directory and returns structured trace info.
-// Expects: destDir/{artifact-dir}/{test-dir}/trace.zip
 func findTraceInfos(destDir, runID string) ([]traceInfo, error) {
 	var traces []traceInfo
 	// fastwalk runs the callback on several goroutines, so guard the slice.
@@ -350,10 +338,6 @@ func findTraceInfos(destDir, runID string) ([]traceInfo, error) {
 	return traces, err
 }
 
-// extractProject derives a project group from an artifact directory name.
-// e.g. "playwright-test-results-admin-12345" -> "admin"
-//
-//	"playwright-test-results-admin-shard-1-12345" -> "admin-shard-1"
 func extractProject(artifactDir, runID string) string {
 	name := strings.TrimPrefix(artifactDir, "playwright-test-results-")
 	name = strings.TrimSuffix(name, "-"+runID)
@@ -363,7 +347,6 @@ func extractProject(artifactDir, runID string) string {
 	return name
 }
 
-// projectSortKey returns a sort-friendly key that orders admin < exclusive < lite.
 func projectSortKey(project string) string {
 	switch {
 	case strings.HasPrefix(project, "admin"):
@@ -377,7 +360,6 @@ func projectSortKey(project string) string {
 	}
 }
 
-// groupByProject returns an ordered list of unique project names found in traces.
 func groupByProject(traces []traceInfo) []string {
 	seen := map[string]bool{}
 	var projects []string
@@ -393,7 +375,6 @@ func groupByProject(traces []traceInfo) []string {
 	return projects
 }
 
-// printTraceList displays traces grouped by project.
 func printTraceList(out io.Writer, traces []traceInfo, projects []string) {
 	_, _ = fmt.Fprintf(out, "\nFound %d trace(s) across %d project(s):\n", len(traces), len(projects))
 
@@ -432,7 +413,6 @@ func selectTraces(out io.Writer, in io.Reader, traces []traceInfo, projects []st
 
 	indices, err := tui.Pick(groups)
 	if err != nil {
-		// Terminal not available — fall back to text prompt
 		log.Debugf("TUI picker unavailable: %v", err)
 		return promptTraceSelectionAsText(out, in, traces, projects)
 	}
@@ -447,14 +427,11 @@ func selectTraces(out io.Writer, in io.Reader, traces []traceInfo, projects []st
 	return selected, nil
 }
 
-// promptTraceSelectionAsText lists the traces and then prompts for a selection.
 func promptTraceSelectionAsText(out io.Writer, in io.Reader, traces []traceInfo, projects []string) ([]traceInfo, error) {
 	printTraceList(out, traces, projects)
 	return promptTraceSelection(out, in, traces, projects)
 }
 
-// promptTraceSelection asks the user which traces to open via plain text.
-// Accepts numbers (1,3,5), ranges (1-5), "all", or a project name.
 func promptTraceSelection(out io.Writer, in io.Reader, traces []traceInfo, projects []string) ([]traceInfo, error) {
 	_, _ = fmt.Fprintf(out, "\nOpen which traces? (e.g. 1,3,5 | 1-5 | all | %s): ", strings.Join(projects, " | "))
 
@@ -482,7 +459,6 @@ func promptTraceSelection(out io.Writer, in io.Reader, traces []traceInfo, proje
 		}
 	}
 
-	// Parse as number/range selection
 	indices := parseTraceSelection(input, len(traces))
 	if len(indices) == 0 {
 		log.Warn("No valid selection; opening all traces")
@@ -538,8 +514,6 @@ func parseTraceSelection(input string, max int) []int {
 	return result
 }
 
-// openTraces opens the selected traces with playwright show-trace,
-// running bunx from the web/ directory to use the project's Playwright version.
 func openTraces(traces []traceInfo) {
 	tracePaths := make([]string, len(traces))
 	for i, t := range traces {
@@ -551,7 +525,6 @@ func openTraces(traces []traceInfo) {
 	log.Infof("Opening %d trace(s) with playwright show-trace...", len(traces))
 	cmd := exec.Command("bunx", args...)
 
-	// Run from web/ to pick up the locally-installed Playwright version
 	if root, err := paths.GitRoot(); err == nil {
 		cmd.Dir = filepath.Join(root, "web")
 	}
@@ -572,7 +545,6 @@ func openTraces(traces []traceInfo) {
 	}
 }
 
-// ghError wraps a gh CLI error with stderr output.
 func ghError(err error, msg string) error {
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		return fmt.Errorf("%s: %w: %s", msg, err, string(exitErr.Stderr))

@@ -12,12 +12,13 @@ import {
   ARGUMENT_ROWS_SHOWN,
   ArgumentRow,
   argumentRows,
+  grantScope,
 } from "@/services/approvals";
 
-const ICON_LOADER = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v2M8 12.5v2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M1.5 8h2M12.5 8h2M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>`;
-const ICON_CHECK = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5.5 8l2 2 3-4"/></svg>`;
+export const ICON_LOADER = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v2M8 12.5v2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M1.5 8h2M12.5 8h2M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>`;
+export const ICON_CHECK = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5.5 8l2 2 3-4"/></svg>`;
 const ICON_X = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 4L4 12M4 4l8 8"/></svg>`;
-const ICON_CLOCK = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg>`;
+export const ICON_CLOCK = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg>`;
 
 // Rows of each request's arguments, built once instead of on each render
 const argumentRowCache = new WeakMap<ToolApprovalRequest, ArgumentRow[]>();
@@ -26,11 +27,30 @@ const argumentRowCache = new WeakMap<ToolApprovalRequest, ArgumentRow[]>();
 export interface ApprovalCardView {
   submitting: boolean;
   failed: boolean;
-  // Expanded argument values, as `[approval id, key]` JSON, and cards that
-  // show all their rows, as `[approval id]` JSON
   expanded: ReadonlySet<string>;
   onDecide: (request: ToolApprovalRequest, decision: ApprovalDecision) => void;
   onToggle: (id: string) => void;
+}
+
+const COMMAND_SCOPE = {
+  decision: "approve_command",
+  label: "Approve for this command",
+  title:
+    "Approve now and run this action without asking again until the command exits",
+} as const;
+const CHAT_SCOPE = {
+  decision: "approve_session",
+  label: "Approve for this chat",
+  title:
+    "Approve now and run this tool without asking again for the rest of this chat",
+} as const;
+
+/** The approval beyond this request that the server offers, if any. */
+function sessionScope(
+  request: ToolApprovalRequest
+): typeof COMMAND_SCOPE | typeof CHAT_SCOPE | null {
+  if (grantScope(request) === "command") return COMMAND_SCOPE;
+  return request.can_approve_for_chat === false ? null : CHAT_SCOPE;
 }
 
 /** A waiting request shows its arguments and decisions; a decided one, one line. */
@@ -42,8 +62,10 @@ export function renderApprovalCard(
   const { request } = entry;
   const { submitting, expanded, onDecide, onToggle } = view;
   const name = request.display_name || request.tool_name;
-  const record = approvalRecord(status, name);
-  const title = `Approval requested: ${name}`;
+  const record = approvalRecord(status, name, grantScope(request));
+  const title = `Approval requested: ${
+    request.app_name ? `${name} in ${request.app_name}` : name
+  }`;
   const agentLabel = request.agent_name
     ? `${request.agent_name} wants to run ${name}`
     : null;
@@ -55,6 +77,7 @@ export function renderApprovalCard(
   const allRowsId = JSON.stringify([request.approval_id]);
   const allRows = expanded.has(allRowsId);
   const shownRows = allRows ? rows : rows.slice(0, ARGUMENT_ROWS_SHOWN);
+  const scope = sessionScope(request);
 
   return html`
     <div class="approval" data-approval-id=${request.approval_id}>
@@ -152,14 +175,18 @@ export function renderApprovalCard(
                 >
                   Approve once
                 </button>
-                <button
-                  class="approval-button"
-                  ?disabled=${submitting}
-                  title="Approve now and run this tool without asking again for the rest of this chat"
-                  @click=${() => onDecide(request, "approve_session")}
-                >
-                  Approve for this chat
-                </button>
+                ${
+                  scope === null
+                    ? ""
+                    : html`<button
+                        class="approval-button"
+                        ?disabled=${submitting}
+                        title=${scope.title}
+                        @click=${() => onDecide(request, scope.decision)}
+                      >
+                        ${scope.label}
+                      </button>`
+                }
                 <button
                   class="approval-button"
                   ?disabled=${submitting}

@@ -1,7 +1,8 @@
 """Placement and admission of Firecracker sandbox VMs.
 
 Admission (D7): one VM per sandbox, and a sandbox is one per user; per node,
-the agent admits on memory, disk and VM slots. There is no per-tenant cap.
+the agent admits on memory, disk and VM slots. Per-tenant caps are the
+fair-use limits, checked before placement (`server/features/sandbox/fair_use.py`).
 
 Placement samples K registered nodes, ranks them by free memory from
 `NodeInfo`, and calls `Create` on the best one. A node that refuses for a
@@ -40,7 +41,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import SecretStr
 
 from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -61,6 +62,7 @@ from onyx.microvm.configs import (
 )
 from onyx.microvm.models import (
     AgentVm,
+    HarnessBackend,
     NodeInfo,
     NodeRefusal,
     PlacedVm,
@@ -86,7 +88,8 @@ from onyx.microvm.registry import (
     unindex_sandbox_placement,
     write_sandbox_placement,
 )
-from onyx.server.features.build.sandbox.models import SandboxProvisionContentionError
+from onyx.server.features.sandbox.models import SandboxProvisionContentionError
+from onyx.server.features.sandbox.tenant_mode import check_new_sandbox_start
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -95,7 +98,6 @@ _PLACEMENT_LOCK_PREFIX = "sandbox_fc:place_lock:"
 PLACEMENT_LOCK_WAIT_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 15
 _LOCK_LEASE_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 30
 
-# Capacity reasons that are not agent ErrorReasons.
 REASON_NO_NODES = "NO_NODES"
 REASON_NODE_UNREACHABLE = "NODE_UNREACHABLE"
 # Create returned a VM that is not running (the agent keeps exited VMs).
@@ -113,19 +115,11 @@ _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
         HostAgentErrorReason.CAPACITY_VM_SLOTS,
         HostAgentErrorReason.VMM_FAILED,
         HostAgentErrorReason.NODE_DRAINING,
-        # The VM stopped or exited during Create.
         HostAgentErrorReason.VM_NOT_RUNNING,
     }
 )
 # Attempts per placement call: the first, and one after an unusable VM.
 _MAX_ATTEMPTS = 2
-
-
-class _LiveVm(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    node: RegisteredNode
-    vm: AgentVm
 
 
 class _Unusable(Exception):
@@ -458,7 +452,9 @@ def _rank(
     infos: list[tuple[RegisteredNode, NodeInfo]],
     refusals: list[NodeRefusal],
 ) -> list[tuple[RegisteredNode, NodeInfo]]:
-    """Nodes that can hold the VM, most free memory first."""
+    """Nodes that can hold the VM, most free memory first. The host agent
+    owns memory admission: a node without room refuses Create with
+    CAPACITY_MEMORY, and placement tries the next node."""
     eligible: list[tuple[RegisteredNode, NodeInfo]] = []
     for node, info in infos:
         template = info.template(request.template)
@@ -468,17 +464,6 @@ def _rank(
                     node_id=node.node_id,
                     reason=HostAgentErrorReason.TEMPLATE_MISSING.value,
                     detail=f"template {request.template} is not on the node",
-                )
-            )
-        elif info.mem_available_mib < template.mem_mib:
-            refusals.append(
-                NodeRefusal(
-                    node_id=node.node_id,
-                    reason=HostAgentErrorReason.CAPACITY_MEMORY.value,
-                    detail=(
-                        f"{info.mem_available_mib} MiB free, "
-                        f"the VM needs {template.mem_mib} MiB"
-                    ),
                 )
             )
         elif info.max_vms and info.vm_slots_used >= info.max_vms:
@@ -601,7 +586,6 @@ def _try_node(
                 request.sandbox_id, node.node_id, e.reason.value
             ) from e
         if e.reason not in _NEXT_NODE_REASONS:
-            # Not a known refusal: the outcome is unknown.
             raise capacity_unavailable_error(
                 [*refusals, _refusal(node.node_id, e)]
             ) from e
@@ -831,6 +815,9 @@ def place_sandbox_vm(
         )
         if existing is not None:
             return existing
+        check_new_sandbox_start(
+            request.tenant_id, request.sandbox_id, HarnessBackend.FIRECRACKER
+        )
 
         reservation, pinned = _take_reservation(
             shared_cache, tenant_cache, request.sandbox_id, attempt

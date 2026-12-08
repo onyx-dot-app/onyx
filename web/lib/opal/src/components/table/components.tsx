@@ -28,6 +28,7 @@ import { SortingPopover } from "@opal/components/table/ColumnSortabilityPopover"
 import type { WidthConfig } from "@opal/components/table/hooks/useColumnWidths";
 import type { ColumnDef } from "@tanstack/react-table";
 import { cn } from "@opal/utils";
+import { useOpalStrings } from "@opal/strings";
 import { resolveColumn } from "@opal/components/table/columns";
 import type {
   DataTableProps as BaseDataTableProps,
@@ -40,20 +41,12 @@ import type {
 } from "@opal/components/table/types";
 import type { TableSize } from "@opal/components/table/TableSizeContext";
 
-// ---------------------------------------------------------------------------
-// SelectionBehavior
-// ---------------------------------------------------------------------------
-
 type SelectionBehavior = "no-select" | "single-select" | "multi-select";
 
 export type DataTableProps<TData> = BaseDataTableProps<TData> & {
   /** Row selection behavior. @default "no-select" */
   selectionBehavior?: SelectionBehavior;
 };
-
-// ---------------------------------------------------------------------------
-// Internal: resolve size-dependent widths and build TanStack columns
-// ---------------------------------------------------------------------------
 
 interface ProcessedColumns<TData> {
   tanstackColumns: ColumnDef<TData, any>[];
@@ -117,10 +110,6 @@ function processColumns<TData>(
   };
 }
 
-// ---------------------------------------------------------------------------
-// DataTable component
-// ---------------------------------------------------------------------------
-
 /**
  * Config-driven table. Columns are plain literals told apart by `kind`, like
  * Dropdown items.
@@ -155,9 +144,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
     footer,
     size = 2.75,
     prominence = "primary",
+    appearance = "cards",
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
+    canClickRow,
     getRowLabel,
     query,
     height,
@@ -165,6 +156,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
     emptyState,
     header = true,
   } = props;
+  const strings = useOpalStrings();
 
   const footerConfig: DataTableFooterConfig | undefined =
     footer === true ? {} : footer || undefined;
@@ -183,12 +175,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
       (qualifierColDef.content ?? "checkbox") !== "checkbox") ||
     selectionBehavior === "multi-select";
 
-  // 1. Process columns (memoized on columns + size)
   const { tanstackColumns, widthConfig, qualifierColumn, columnKindMap } =
     useMemo(() => {
       const processed = processColumns(columns, size);
       if (!hasQualifierColumn) {
-        // Remove qualifier from TanStack columns and width config entirely
         return {
           ...processed,
           tanstackColumns: processed.tanstackColumns.filter(
@@ -208,7 +198,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
       return processed;
     }, [columns, size, hasQualifierColumn]);
 
-  // 2. Call useDataTable
   const {
     table,
     currentPage,
@@ -236,6 +225,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
     values,
     initialViewSelected,
     getRowId,
+    // From the column definition: a hidden qualifier still limits selection.
+    enableRowSelection:
+      qualifierColDef?.kind === "qualifier"
+        ? (qualifierColDef.canSelect ?? true)
+        : true,
     onSelectionChange,
     query,
     serverSide: serverSide
@@ -248,13 +242,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
       : undefined,
   });
 
-  // 3. Call useColumnWidths
   const { containerRef, columnWidths, createResizeHandler } = useColumnWidths({
     headers: table.getHeaderGroups()[0]?.headers ?? [],
     ...widthConfig,
   });
 
-  // 4. Call useDraggableRows (conditional — disabled in server-side mode)
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" && serverSide && draggable) {
       console.warn(
@@ -282,12 +274,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
 
   const isSelectable = selectionBehavior !== "no-select";
   const isMultiSelect = selectionBehavior === "multi-select";
-  // Checkboxes appear for any selectable table
   const showQualifierCheckbox = isSelectable;
-
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
 
   const isServerLoading = !!serverSide?.isLoading;
 
@@ -295,9 +282,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
   const showFooter = footerConfig !== undefined || totalPages > 1;
 
   function renderFooter(config: DataTableFooterConfig) {
-    // Mode derived from selectionBehavior — single/multi-select use selection
-    // footer, no-select uses summary footer.
-    if (isSelectable) {
+    if (isSelectable && config.selectionSummary !== false) {
       return (
         <Footer
           mode="selection"
@@ -376,6 +361,7 @@ export function Table<TData>(props: DataTableProps<TData>) {
         >
           <TableElement
             aria-label={label}
+            data-appearance={appearance}
             selectionBehavior={selectionBehavior}
             width={
               Object.keys(columnWidths).length > 0
@@ -408,6 +394,13 @@ export function Table<TData>(props: DataTableProps<TData>) {
                           <QualifierContainer key={header.id} type="head">
                             {isMultiSelect && (
                               <InputCheckbox
+                                aria-label={strings.selectAll}
+                                disabled={
+                                  selectedCount === 0 &&
+                                  !table
+                                    .getFilteredRowModel()
+                                    .flatRows.some((row) => row.getCanSelect())
+                                }
                                 checked={isAllRowsSelected}
                                 indeterminate={
                                   !isAllRowsSelected && selectedCount > 0
@@ -426,7 +419,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Actions header
                       if (colDef?.kind === "actions") {
                         const actionsDef = colDef as OnyxActionsColumn<TData>;
                         return (
@@ -450,7 +442,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Data / Display header
                       const canSort = header.column.getCanSort();
                       const sortDir = header.column.getIsSorted();
                       const nextHeader = headerGroup.headers[headerIndex + 1];
@@ -529,6 +520,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
               )}
               {table.getRowModel().rows.map((row) => {
                 const rowId = hasDraggable ? getRowId(row.original) : undefined;
+                const rowClick =
+                  onRowClick && (canClickRow?.(row.original) ?? true)
+                    ? onRowClick
+                    : undefined;
 
                 return (
                   <TableRow
@@ -536,19 +531,22 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     sortableId={rowId}
                     prominence={prominence}
                     selected={row.getIsSelected()}
-                    data-clickable={onRowClick ? true : undefined}
-                    tabIndex={onRowClick ? 0 : undefined}
+                    passive={
+                      onRowClick !== undefined && !rowClick && !isSelectable
+                    }
+                    data-clickable={rowClick ? true : undefined}
+                    tabIndex={rowClick ? 0 : undefined}
                     aria-label={
-                      onRowClick ? getRowLabel?.(row.original) : undefined
+                      rowClick ? getRowLabel?.(row.original) : undefined
                     }
                     onKeyDown={(event) => {
                       if (
-                        onRowClick &&
+                        rowClick &&
                         event.currentTarget === event.target &&
                         (event.key === "Enter" || event.key === " ")
                       ) {
                         event.preventDefault();
-                        onRowClick(row.original);
+                        rowClick(row.original);
                       }
                     }}
                     onClick={() => {
@@ -558,11 +556,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       ) {
                         return;
                       }
-                      if (onRowClick) {
-                        onRowClick(row.original);
-                      } else if (isSelectable) {
+                      if (rowClick) {
+                        rowClick(row.original);
+                      } else if (isSelectable && row.getCanSelect()) {
                         if (!isMultiSelect) {
-                          // single-select: clear all, then select this row
                           table.toggleAllRowsSelected(false);
                         }
                         row.toggleSelected();
@@ -572,7 +569,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     {row.getVisibleCells().map((cell) => {
                       const cellColDef = columnKindMap.get(cell.column.id);
 
-                      // Qualifier cell
                       if (cellColDef?.kind === "qualifier") {
                         const qDef = cellColDef as OnyxQualifierColumn<TData>;
 
@@ -587,9 +583,13 @@ export function Table<TData>(props: DataTableProps<TData>) {
                               icon={qDef.getContent?.(row.original)}
                               imageSrc={qDef.getImageSrc?.(row.original)}
                               imageAlt={qDef.getImageAlt?.(row.original)}
+                              selectLabel={qDef.getSelectLabel?.(row.original)}
                               background={qDef.background}
                               avatar={qDef.avatar}
                               selectable={showQualifierCheckbox}
+                              disabled={
+                                showQualifierCheckbox && !row.getCanSelect()
+                              }
                               selected={
                                 showQualifierCheckbox && row.getIsSelected()
                               }
@@ -608,7 +608,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Actions cell
                       if (cellColDef?.kind === "actions") {
                         return (
                           <ActionsContainer
@@ -624,7 +623,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Data / Display cell
                       return (
                         <TableCell
                           key={cell.id}

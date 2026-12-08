@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/dockercmd"
+	"github.com/onyx-dot-app/onyx/cli/internal/deploy/state"
 	"github.com/onyx-dot-app/onyx/cli/internal/iostreams"
 )
 
@@ -119,7 +120,6 @@ func TestUninstallRefusesBroadRootWithMarkers(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	runner := &fakeRunner{handler: healthyDockerHandler}
-	// A real deployment, but installed straight into the home directory.
 	if err := os.MkdirAll(filepath.Join(home, "deployment"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,6 @@ func TestUninstallTypedDeleteConfirmation(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0")
 
-	// Wrong confirmation text: cancelled, nothing removed.
 	ios := &iostreams.IOStreams{
 		In:          strings.NewReader("delete\n"),
 		Out:         &bytes.Buffer{},
@@ -431,9 +430,9 @@ func TestStatusExplainsEveryContainerItCounted(t *testing.T) {
 
 	psOut := "onyx-nginx-1\tnginx:1.25.5-alpine\tCreated\t\tnginx\n" +
 		"onyx-api_server-1\tonyxdotapp/onyx-backend:v4.2.0\tUp 2 hours (healthy)\t\tapi_server\n" +
-		"onyx-code-interpreter-1\tonyxdotapp/onyx-backend:v4.2.0\tExited (0) 6 seconds ago\t\tcode-interpreter\n"
+		"onyx-background-1\tonyxdotapp/onyx-backend:v4.2.0\tExited (0) 6 seconds ago\t\tbackground\n"
 	inspectOut := `{"name":"/onyx-nginx-1","restarts":0,"exit":0,"oom":false,"error":"","health":null}` + "\n" +
-		`{"name":"/onyx-code-interpreter-1","restarts":0,"exit":0,"oom":false,"error":"","health":null}`
+		`{"name":"/onyx-background-1","restarts":0,"exit":0,"oom":false,"error":"","health":null}`
 	statusRunner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
 		switch {
 		case strings.Contains(argv(c), "ps -a"):
@@ -453,14 +452,13 @@ func TestStatusExplainsEveryContainerItCounted(t *testing.T) {
 	for _, want := range []string{
 		"2 of 3 services are not up",
 		"nginx was created but never started",
-		"code-interpreter is not running (exit 0",
-		"logs --dir " + strconv.Quote(root) + " nginx code-interpreter\n",
+		"background is not running (exit 0",
+		"logs --dir " + strconv.Quote(root) + " nginx background\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
 	}
-	// The healthy service is neither counted nor explained.
 	if strings.Contains(out, "api_server is") || strings.Contains(out, "logs api_server") {
 		t.Errorf("healthy service dragged into the failure report:\n%s", out)
 	}
@@ -513,7 +511,7 @@ func TestStatusCatchesCrashLoopBetweenRestarts(t *testing.T) {
 }
 
 // Half the deployment has no health check at all (background, cache,
-// opensearch, code-interpreter), so between two crashes those containers read
+// opensearch), so between two crashes those containers read
 // as a plain "Up 2 seconds" — indistinguishable from a service that has just
 // come up, except for the restart count. A container that young has to be
 // inspected for it, or the crash loop stays invisible for exactly as long as
@@ -710,5 +708,24 @@ func TestPublishedHostPort(t *testing.T) {
 		if got := publishedHostPort(in); got != want {
 			t.Errorf("publishedHostPort(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Lifecycle verbs stack an overlay on disk without a manifest, so status
+// reports it too.
+func TestStatusFindsTheSandboxOverlayWithoutAManifest(t *testing.T) {
+	runner := &fakeRunner{handler: healthyDockerHandler}
+	root := installFixture(t, runner, "v4.2.0")
+	if err := os.Remove(filepath.Join(root, state.FileName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "deployment", "docker-compose.sandbox.yml"), []byte("services: {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
+	// No container runs here, so status exits non-zero; only the JSON matters.
+	_ = RunStatus(context.Background(), deps, Options{Dir: root}, true)
+	if out := outBuf(deps).String(); !strings.Contains(out, `"include_sandbox": true`) {
+		t.Errorf("JSON misses the sandbox overlay:\n%s", out)
 	}
 }

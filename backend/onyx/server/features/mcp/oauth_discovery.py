@@ -57,7 +57,6 @@ async def authorization_request_accepted(authorization_url: str) -> bool | None:
         return None
     if status_code == httpx.codes.TOO_MANY_REQUESTS:
         return None
-    # 5xx counts too: Sentry and Canva answer 500 for an unreadable document.
     return status_code < 400
 
 

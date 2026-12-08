@@ -15,10 +15,6 @@ import { SvgX } from "@opal/icons";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type TagBaseProps = Omit<
   WithoutStyles<React.HTMLAttributes<HTMLElement>>,
   "title" | "color" | "children" | "onClick"
@@ -91,10 +87,6 @@ function isClickableTag(props: TagProps): props is TagButtonProps {
   return props.onClick !== undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Tag
-// ---------------------------------------------------------------------------
-
 // Attribute on the remove button. Exported so composites (chip fields) can
 // target it for keyboard flows without a fragile string copy.
 const TAG_REMOVE_ATTR = "data-opal-tag-remove";
@@ -148,7 +140,6 @@ function Tag(props: TagProps) {
       />
       {removable && !disabled && (
         <Button
-          // The literal of TAG_REMOVE_ATTR: JSX takes no computed names.
           data-opal-tag-remove=""
           icon={SvgX}
           prominence="internal"
@@ -170,7 +161,6 @@ function Tag(props: TagProps) {
 
   let chip: React.ReactNode;
   if (isClickableTag(props)) {
-    // A popup trigger takes the hover look while open, as Button does.
     const popup = rest["aria-haspopup"];
     const isPopupTrigger =
       popup !== undefined && popup !== false && popup !== "false";
@@ -178,9 +168,10 @@ function Tag(props: TagProps) {
       ? resolveTriggerInteraction(undefined, rest)
       : "rest";
     const pressed = rest["aria-pressed"];
+    const { ref: buttonRef, onClick } = props;
     const button = (
       <button
-        ref={props.ref}
+        ref={buttonRef}
         type="button"
         {...rest}
         className="opal-tag"
@@ -190,7 +181,6 @@ function Tag(props: TagProps) {
         {content}
       </button>
     );
-    // A toggle (aria-pressed) is a filter chip: it shows its pressed state.
     chip =
       pressed !== undefined ? (
         <Interactive.Stateful
@@ -198,7 +188,7 @@ function Tag(props: TagProps) {
           state={pressed === true || pressed === "true" ? "selected" : "empty"}
           interaction={interaction}
           type="button"
-          onClick={props.onClick}
+          onClick={onClick}
         >
           {button}
         </Interactive.Stateful>
@@ -208,12 +198,13 @@ function Tag(props: TagProps) {
           prominence="secondary"
           interaction={interaction}
           type="button"
-          onClick={props.onClick}
+          onClick={onClick}
         >
           {button}
         </Interactive.Stateless>
       );
   } else {
+    const { ref: divRef } = props;
     chip = (
       <Interactive.Stateless
         variant="default"
@@ -222,7 +213,7 @@ function Tag(props: TagProps) {
         passive={!removable}
       >
         <div
-          ref={props.ref}
+          ref={divRef}
           {...rest}
           className="opal-tag"
           style={iconColorStyle}

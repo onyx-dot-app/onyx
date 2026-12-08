@@ -55,6 +55,8 @@ import { CheckRunCard } from "@/views/admin/connectors/ConnectorDetailPage/Check
 import { StageDetailsCard } from "@/views/admin/connectors/ConnectorDetailPage/StageDetailsPopover";
 import { RunDetailsHint } from "@/views/admin/connectors/ConnectorDetailPage/InlineDetails";
 import { focusDimClass } from "@/views/admin/connectors/ConnectorDetailPage/focusMode";
+import RunProgress from "@/views/admin/connectors/ConnectorDetailPage/RunProgress";
+import { formatRunLength } from "@/views/admin/connectors/ConnectorDetailPage/runLength";
 import LineLayout, {
   LineIconLabel,
   LineTags,
@@ -195,31 +197,6 @@ export function runMinutes(run: CCPairRun): number | null {
   return ms === null ? null : Math.max(0, Math.round(ms / 60_000));
 }
 
-/** A run's length in its two largest units in short form, such as "16 sec", "4 min 12 sec" or "1 hr 5 min". */
-function formatRunLength(
-  format: ReturnType<typeof useFormatter>,
-  ms: number
-): string {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const units = [
-    { unit: "hour", value: Math.floor(total / 3600) },
-    { unit: "minute", value: Math.floor(total / 60) % 60 },
-    { unit: "second", value: total % 60 },
-  ];
-  // From the largest nonzero unit, or seconds for an instant run. A zero trailing unit is dropped, as in "2 min" or "1 hr".
-  const first = units.findIndex((part) => part.value > 0);
-  const from = first === -1 ? units.length - 1 : first;
-  return format.list(
-    units
-      .slice(from, from + 2)
-      .filter((part, index) => index === 0 || part.value > 0)
-      .map(({ unit, value }) =>
-        format.number(value, { style: "unit", unit, unitDisplay: "short" })
-      ),
-    { type: "unit", style: "narrow" }
-  );
-}
-
 /** What a run's rate counts: documents indexed or synced, or memberships synced. `null` for a kind with no rate. */
 function rateCount(run: CCPairRun): number | null {
   switch (run.kind) {
@@ -227,7 +204,6 @@ function rateCount(run: CCPairRun): number | null {
       return run.attempt.total_docs_indexed;
     case "doc_permission_sync":
       return run.attempt.total_docs_synced;
-    // Memberships, not groups, measure a group sync's work.
     case "group_sync":
       return run.attempt.total_group_memberships_synced;
     case "pruning":
@@ -631,14 +607,12 @@ export default function RunRow({
   const warnings = runWarnings(run);
   const emphasized = active || failed || warnings > 0;
   const hasLogs = runErrorText(run) !== null;
-  // Logs stay a hover action on a clean run and show outright once something went wrong.
   const logsShown = failed || warnings > 0 || hasLogs;
 
   function toggle() {
     onOpenChange(!open);
   }
 
-  // Focus goes back to the hint, as it did when a popover closed.
   function close() {
     onOpenChange(false);
     hintRef.current?.focus();
@@ -736,7 +710,6 @@ export default function RunRow({
                     "opacity-0 transition-opacity focus-within:opacity-100 group-hover/run-line:opacity-100 no-hover:opacity-100"
                 )}
               >
-                {/* Every line has the action, and a run that recorded no trace or message has nothing to open. */}
                 <Button
                   icon={SvgDocFile}
                   prominence="internal"
@@ -750,6 +723,9 @@ export default function RunRow({
             </>
           }
         />
+        {run.kind === "indexing" && active && run.attempt.progress && (
+          <RunProgress progress={run.attempt.progress} />
+        )}
       </Card>
       {open && run.kind === "indexing" && (
         <StageDetailsCard

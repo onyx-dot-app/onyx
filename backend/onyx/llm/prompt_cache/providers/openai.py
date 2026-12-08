@@ -13,19 +13,22 @@ from urllib.parse import urlparse
 
 from pydantic import JsonValue
 
+from onyx.llm.constants import LlmProviderNames
+from onyx.llm.interfaces import LLMConfig
+from onyx.llm.model_capabilities import model_identity_names
 from onyx.llm.model_request import ChatCompletionMessage, UserMessage
-from onyx.llm.prompt_cache.models import CacheMetadata
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
-# Both the breakpoint on a tool result and the request's prompt_cache_options.
 EXPLICIT_CACHE_MODE: dict[str, JsonValue] = {"mode": "explicit"}
+EXPLICIT_CACHE_LIFETIME_SECONDS = 1800
 
 
 def uses_explicit_cache_breakpoints(
     model_names: Iterable[str], api_base: str | None, *, azure: bool = False
 ) -> bool:
-    """Check model and endpoint support while holding the environment lock."""
+    """Check model and endpoint support. Dispatch calls it under the
+    environment lock; other callers read the process environment as it is."""
     if not _supports_breakpoint(tuple(model_names)):
         return False
     import litellm
@@ -34,7 +37,6 @@ def uses_explicit_cache_breakpoints(
 
     if not azure:
         return targets_openai_api(api_base)
-    # Azure resolves a different environment variable from the OpenAI handler.
     endpoint = api_base or litellm.api_base or get_secret_str("AZURE_API_BASE")
     host = urlparse(endpoint).hostname if isinstance(endpoint, str) else None
     return host is not None and host.endswith(
@@ -149,16 +151,23 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
     endpoint accepts them.
     """
 
-    def supports_caching(self) -> bool:
-        """OpenAI supports automatic prompt caching."""
-        return True
+    def cache_lifetime_seconds(self, llm_config: LLMConfig) -> int | None:
+        """Requests with explicit breakpoints keep entries for a known time;
+        implicit caching gives no lifetime. The model and the endpoint decide,
+        as they do when a request is sent (`multi_llm.py`)."""
+        if uses_explicit_cache_breakpoints(
+            model_identity_names(llm_config.model_name, llm_config.deployment_name),
+            llm_config.endpoint,
+            azure=llm_config.model_provider == LlmProviderNames.AZURE,
+        ):
+            return EXPLICIT_CACHE_LIFETIME_SECONDS
+        return None
 
     def prepare_messages_for_caching(
         self,
         cacheable_prefix: list[ChatCompletionMessage] | None,
         suffix: list[ChatCompletionMessage],
         continuation: bool,
-        cache_metadata: CacheMetadata | None,  # noqa: ARG002
     ) -> list[ChatCompletionMessage]:
         """Prepare messages for OpenAI caching.
 
@@ -170,7 +179,6 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
             cacheable_prefix: Optional cacheable prefix
             suffix: Non-cacheable suffix
             continuation: Whether to append suffix to last prefix message
-            cache_metadata: Cache metadata (ignored for implicit caching)
 
         Returns:
             Combined messages ready for LLM API call
@@ -181,29 +189,3 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
             continuation=continuation,
             transform_cacheable=_mark_user_messages,
         )
-
-    def extract_cache_metadata(
-        self,
-        response: dict,  # noqa: ARG002
-        cache_key: str,  # noqa: ARG002
-    ) -> CacheMetadata | None:
-        """Extract cache metadata from OpenAI response.
-
-        OpenAI responses may include cached_tokens in the usage field.
-        For implicit caching, we don't need to store much metadata.
-
-        Args:
-            response: OpenAI API response dictionary
-            cache_key: Cache key used for this request
-
-        Returns:
-            CacheMetadata if extractable, None otherwise
-        """
-        # For implicit caching, OpenAI handles everything automatically
-        # We could extract cached_tokens from response.get("usage", {}).get("cached_tokens")
-        # but for now, we don't need to store metadata for implicit caching
-        return None
-
-    def get_cache_ttl_seconds(self) -> int:
-        """Get cache TTL for OpenAI (1 hour max)."""
-        return 3600

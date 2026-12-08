@@ -83,6 +83,23 @@ from onyx.connectors.slack.source_operations import (
     SlackTeamsPage,
     SlackUsersPage,
 )
+from onyx.connectors.smb.models import (
+    FILE_ATTRIBUTE_DIRECTORY,
+    DirectoryGroup,
+    DirectoryGroupPage,
+    DirectoryInfo,
+    DirectorySidPage,
+    DirectoryUser,
+    DirectoryUserPage,
+    KerberosTicket,
+    SmbEntry,
+    SmbSessionInfo,
+)
+from onyx.connectors.smb.security_descriptor import (
+    Ace,
+    AceKind,
+    SecurityDescriptor,
+)
 from onyx.connectors.source_operations import (
     SourceOperations,
     registered_source_operations,
@@ -94,6 +111,12 @@ from onyx.connectors.youtrack.models import (
     YouTrackProject,
     YouTrackRole,
     YouTrackUser,
+)
+from onyx.connectors.zendesk.models import (
+    ZendeskOrganization,
+    ZendeskPageResponse,
+    ZendeskTicketPage,
+    ZendeskUser,
 )
 from tests.unit.onyx.connectors.source_operation_harnesses import (
     compute_uncovered_units,
@@ -357,6 +380,35 @@ def _configure_youtrack_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_zendesk_spy(spy: MagicMock) -> None:
+    """One article with an author and one ticket, so the checks reach the
+    author read and the comment read."""
+    spy.get_me.return_value = ZendeskUser(id=1, role="admin")
+    spy.list_content_tags.return_value = {}
+    spy.get_article_page.return_value = ZendeskPageResponse(
+        data=[{"id": 1, "author_id": 1}], meta={}, has_more=False
+    )
+    spy.get_user.return_value = ZendeskUser(id=1)
+    spy.get_ticket_page.return_value = ZendeskTicketPage(
+        data=[{"id": 1, "requester_id": 1}],
+        meta={"end_time": 1},
+        has_more=False,
+        users=[ZendeskUser(id=1, email="a@example.com")],
+    )
+    spy.list_ticket_comments.return_value = []
+    spy.is_article_public.return_value = False
+    spy.iterate_users.side_effect = lambda **_kwargs: iter(
+        [[ZendeskUser(id=1, email="a@example.com", role="admin")]]
+    )
+    spy.list_custom_roles.return_value = []
+    spy.iterate_group_memberships.side_effect = lambda: iter([[]])
+    spy.iterate_organization_memberships.side_effect = lambda **_kwargs: iter([[]])
+    spy.iterate_organizations.side_effect = lambda: iter([[ZendeskOrganization(id=1)]])
+    spy.iterate_organization_users.side_effect = lambda **_kwargs: iter([[]])
+    spy.list_user_segments.return_value = []
+    spy.count_brands.return_value = 1
+
+
 def _configure_azure_datalake_spy(spy: MagicMock) -> None:
     """A container holding one file, so the read check reaches the download,
     in an account that Azure Resource Manager lists with one role assignment,
@@ -443,6 +495,63 @@ def _configure_egnyte_spy(spy: MagicMock) -> None:
     spy.get_group.return_value = EgnyteGroup(id="g1", display_name="Team")
 
 
+def _configure_smb_spy(spy: MagicMock) -> None:
+    """A share holding one file, so the read check reaches the download."""
+    changed = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    spy.connect.return_value = SmbSessionInfo(
+        dialect="3.1.1", signing_required=True, encrypted=True
+    )
+    spy.get_kerberos_ticket.return_value = KerberosTicket(principal="svc@EXAMPLE.COM")
+    spy.stat.return_value = SmbEntry(
+        name="docs",
+        attributes=FILE_ATTRIBUTE_DIRECTORY,
+        creation_time=changed,
+        last_write_time=changed,
+        change_time=changed,
+        size=0,
+    )
+    domain_sid = "S-1-5-21-1-2-3"
+    domain_users = DirectoryGroup(
+        sid=f"{domain_sid}-513",
+        distinguished_name="CN=Domain Users,CN=Users,DC=example,DC=com",
+        name="Domain Users",
+    )
+    spy.get_directory_info.return_value = DirectoryInfo(
+        base_dn="DC=example,DC=com", domain_sid=domain_sid
+    )
+    spy.list_directory_users.return_value = DirectoryUserPage(
+        users=[
+            DirectoryUser(sid=f"{domain_sid}-1104", mail="a@example.com", enabled=True)
+        ],
+        cookie=None,
+    )
+    spy.list_directory_groups.return_value = DirectoryGroupPage(
+        groups=[domain_users], cookie=None
+    )
+    spy.find_directory_group.return_value = domain_users
+    spy.list_group_member_sids.return_value = DirectorySidPage(
+        sids=[f"{domain_sid}-1104"], cookie=None
+    )
+    spy.read_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[Ace(kind=AceKind.ALLOW, sid=domain_users.sid, mask=0x1)],
+    )
+    spy.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[Ace(kind=AceKind.ALLOW, sid="S-1-1-0", mask=0x1200A9)],
+    )
+    spy.list_folder.return_value = [
+        SmbEntry(
+            name="readme.txt",
+            attributes=0,
+            creation_time=changed,
+            last_write_time=changed,
+            change_time=changed,
+            size=10,
+        )
+    ]
+
+
 # A unit is covered when the checks exercise it under any one configuration:
 # a source whose credential picks the API family needs one per family.
 _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
@@ -457,8 +566,10 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
     DocumentSource.YOUTRACK: [_configure_youtrack_spy],
+    DocumentSource.ZENDESK: [_configure_zendesk_spy],
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
+    DocumentSource.SMB: [_configure_smb_spy],
 }
 
 # The connector config the checks read, per source (default: empty). Every
@@ -490,6 +601,15 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
         {"account_name": "onyxtest", "container_name": "docs", "path_prefix": "docs"}
     ],
     DocumentSource.EGNYTE: [{"folder_path": "/Shared/Docs"}],
+    DocumentSource.ZENDESK: [{"content_type": "articles"}, {"content_type": "tickets"}],
+    DocumentSource.SMB: [
+        {
+            "host": "files.example.com",
+            "share": "Plans",
+            "path_prefix": "docs",
+            "share_permissions_confirmed": True,
+        }
+    ],
 }
 
 
@@ -507,10 +627,8 @@ def test_every_operation_unit_is_exercised_by_a_check(
     Runs with EE enabled: perm-sync checks live only in the EE registries, so
     perm-sync-tagged units are coverable only when EE resolution is on.
     """
-    # Precondition.
     checks = get_capability_checks(gateway_class.source)
 
-    # Under test.
     configurations = _SPY_CONFIGURATIONS.get(gateway_class.source) or [None]
     connector_configs = _CONNECTOR_CONFIGS.get(gateway_class.source) or [None]
     uncovered = set.intersection(
@@ -525,7 +643,6 @@ def test_every_operation_unit_is_exercised_by_a_check(
         )
     )
 
-    # Postcondition.
     assert not uncovered, (
         f"{gateway_class.source.value} has operation units no capability "
         f"check exercises: {uncovered}. Add a check composing them "

@@ -33,7 +33,6 @@ for f in vmlinux vmlinux.config firecracker jailer SOURCE.md \
   if [ -s "${root}/${f}" ]; then pass "${f} exists"; else fail "${f} is missing or empty"; fi
 done
 
-# ELF magic, ELFCLASS64 and e_machine EM_X86_64 (0x3e).
 header="$(od -An -tx1 -N20 "${root}/vmlinux" | tr -d ' \n')"
 if [ "${header:0:10}" = "7f454c4602" ] && [ "${header:36:4}" = "3e00" ]; then
   pass "vmlinux is an x86_64 ELF file"
@@ -41,7 +40,6 @@ else
   fail "vmlinux is not an x86_64 ELF file (header ${header})"
 fi
 
-# The banner has the release, then " (" and the build user.
 if LC_ALL=C grep -aqF "Linux version ${kernel_release} (" "${root}/vmlinux"; then
   pass "vmlinux is kernel release ${kernel_release}"
 else

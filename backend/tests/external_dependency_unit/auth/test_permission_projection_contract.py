@@ -24,14 +24,12 @@ from onyx.auth.permission_projection import (
     CC_PAIR_ACTIONS,
     CUSTOM_SKILL_ACTIONS,
     DOCUMENT_SET_ACTIONS,
-    MCP_SERVER_ACTIONS,
     PERSONA_ACTIONS,
     TOOL_ACTIONS,
     USER_GROUP_ACTIONS,
     cc_pair_permissions,
     custom_skill_permissions,
     document_set_permissions,
-    mcp_server_permissions,
     persona_permissions,
     tool_permissions,
     user_group_permissions,
@@ -75,7 +73,7 @@ from onyx.db.models import (
     Persona__Tool,
     Persona__User,
     Persona__UserGroup,
-    Skill,
+    Plugin,
     Tool,
     User,
     User__UserGroup,
@@ -92,9 +90,7 @@ from onyx.db.persona import (
     is_persona_editable_by_user,
     persona_edit_within_scope,
 )
-from onyx.db.plugin import create_skill_plugin__no_commit, legacy_skill_version_content
-from onyx.db.skill import get_group_ids_for_skill, replace_skill_shares
-from onyx.db.tools import can_manage_mcp_server, can_manage_tool
+from onyx.db.skill import get_group_ids_for_skill, is_published, replace_skill_shares
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.documents.credential import (
     assert_credential_share_within_scope,
@@ -105,24 +101,14 @@ from onyx.server.documents.models import CredentialBase
 from onyx.server.features.document_set.api import (
     delete_document_set as delete_document_set_route,
 )
-from onyx.server.features.mcp.api import (
-    _ensure_mcp_server_owner_or_admin,
-    _ensure_mcp_server_viewable,
-)
 from onyx.server.features.persona.api import (
     delete_persona,
     patch_user_persona_public_status,
 )
 from onyx.server.features.persona.models import PersonaUpsertRequest
-from onyx.server.features.tool.api import (
-    _connected_tool_ids,
-    _get_manageable_custom_tool,
-    _may_view_tool,
-    get_custom_tool,
-    list_tools,
-)
 from onyx.server.manage.administrative import create_deletion_attempt_for_connector_id
 from tests.external_dependency_unit.conftest import create_test_user
+from tests.external_dependency_unit.craft.db_helpers import make_skill
 
 
 def _guard_raises(
@@ -131,7 +117,7 @@ def _guard_raises(
     try:
         guard(*args, **kwargs)
         return False
-    except OnyxError:
+    except (HTTPException, OnyxError):
         return True
 
 
@@ -335,7 +321,6 @@ def test_cc_pair_scope_ignores_stale_group_links(db_session: Session) -> None:
     link(attached, unmanaged, current=False)
     assert editable(attached) is True
 
-    # A live co-manager group no longer removes it from scope: the role decides.
     link(attached, unmanaged, current=True)
     assert editable(attached) is True
 
@@ -366,9 +351,7 @@ def test_cc_pair_creator_exception_is_bounded_to_groupless_private(
     def editable(cc_pair: ConnectorCredentialPair) -> bool:
         return _has_access(db_session, cc_pair, creator, CCPairAccessLevel.EDIT)
 
-    # The case the carve-out is for: theirs, private, in no group.
     assert editable(own(False, [])) is True
-    # Published org-wide: the carve-out stops.
     assert editable(own(True, [])) is False
     # Given a manage group they don't manage.
     assert editable(own(False, [(unmanaged, ConnectorManageRole.EDITOR)])) is False
@@ -500,7 +483,6 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
         )
 
     for actor in (in_scope, out_scope, owner, admin):
-        # read bool == the real write guard's managed-scope decision
         assert persona_edit_within_scope(
             actor,
             db_session,
@@ -508,7 +490,6 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
             is_public=persona.is_public,
             is_owner=can_delete_persona(actor, persona, db_session),
         ) == (not edit_guard_raises(actor)), actor.email
-        # view_stats == the real owner-or-admin stats gate
         assert can_view_persona_stats(
             actor, persona, db_session
         ) == user_can_view_assistant_stats(db_session, actor, persona.id), actor.email
@@ -536,7 +517,6 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
         is_public=owned_out_of_scope.is_public,
         is_owner=can_delete_persona(out_scope, owned_out_of_scope, db_session),
     )
-    # The exemption covers leaving the groups alone, not widening them.
     assert edit_guard_raises(
         out_scope, owned_out_of_scope, owned_group_ids + [unmanaged.id]
     )
@@ -588,7 +568,6 @@ def test_persona_scope_guard_rereads_groups_after_concurrent_reassign(
     # Load the collection, so a stale read has something to serve.
     assert [group.id for group in persona.groups] == [managed.id]
 
-    # groups=None: the request leaves the shares alone.
     request = PersonaUpsertRequest(
         name=persona.name,
         description=persona.description or "",
@@ -703,7 +682,6 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
     managed = _make_group(db_session)
     unmanaged = _make_group(db_session)
 
-    # Manager of `unmanaged`, EDITOR-shared on an agent grouped in `managed` (out of scope).
     editor = create_test_user(db_session, "share-editor")
     _manage(db_session, editor, unmanaged)
     editor.effective_permissions = []
@@ -725,18 +703,17 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
     is_editable = is_persona_editable_by_user(db_session, persona.id, editor)
     can_edit = can_edit_persona(editor, persona, db_session, is_editable=is_editable)
 
-    # The real share-endpoint gate: does the editable fetch admit them?
     try:
         fetch_persona_by_id_for_user(
             db_session=db_session, persona_id=persona.id, user=editor, get_editable=True
         )
         share_allowed = True
-    except HTTPException:
+    except OnyxError:
         share_allowed = False
 
-    assert is_editable is True  # EDITOR-shared → in the editable set
-    assert can_edit is False  # ...but out of managed scope → can't update
-    assert share_allowed is True  # ...yet the share endpoint admits them
+    assert is_editable is True
+    assert can_edit is False
+    assert share_allowed is True
 
     tags = persona_permissions(
         can_edit=can_edit,
@@ -748,8 +725,8 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
         is_manage_agents_admin=has_global_permission(editor, Permission.MANAGE_AGENTS),
         is_full_admin=has_global_permission(editor, Permission.FULL_ADMIN_PANEL_ACCESS),
     )
-    assert tags["share"] == share_allowed  # share tracks the share guard...
-    assert tags["edit"] is False  # ...not the stricter edit guard
+    assert tags["share"] == share_allowed
+    assert tags["edit"] is False
 
 
 def test_persona_edit_share_editable_without_add_agents(
@@ -780,8 +757,8 @@ def test_persona_edit_share_editable_without_add_agents(
     holds_add_agents = (
         has_permission(editor, Permission.ADD_AGENTS) is not PermissionAuthority.NONE
     )
-    assert is_editable is True  # EDITOR-shared → editable
-    assert holds_add_agents is False  # ...but no ADD_AGENTS authority under EE
+    assert is_editable is True
+    assert holds_add_agents is False
 
     tags = persona_permissions(
         can_edit=can_edit_persona(editor, persona, db_session, is_editable=is_editable),
@@ -792,10 +769,8 @@ def test_persona_edit_share_editable_without_add_agents(
         is_manage_agents_admin=has_global_permission(editor, Permission.MANAGE_AGENTS),
         is_full_admin=has_global_permission(editor, Permission.FULL_ADMIN_PANEL_ACCESS),
     )
-    assert tags["share"] is True  # editable is enough to share (no ADD_AGENTS needed)
-    assert (
-        tags["edit"] is True
-    )  # ...and to edit — both routes gate on editable, not ADD_AGENTS
+    assert tags["share"] is True
+    assert tags["edit"] is True
 
 
 def test_persona_publish_projection_is_owner_not_add_agents(
@@ -814,7 +789,7 @@ def test_persona_publish_projection_is_owner_not_add_agents(
     holds_add_agents = (
         has_permission(owner, Permission.ADD_AGENTS) is not PermissionAuthority.NONE
     )
-    assert holds_add_agents is False  # owner holds no ADD_AGENTS authority under EE
+    assert holds_add_agents is False
 
     tags = persona_permissions(
         can_edit=can_edit_persona(owner, persona, db_session, is_editable=is_editable),
@@ -825,10 +800,8 @@ def test_persona_publish_projection_is_owner_not_add_agents(
         is_manage_agents_admin=has_global_permission(owner, Permission.MANAGE_AGENTS),
         is_full_admin=has_global_permission(owner, Permission.FULL_ADMIN_PANEL_ACCESS),
     )
-    assert (
-        tags["publish"] is True
-    )  # owner may publish via the share route (no ADD_AGENTS)
-    assert tags["delete"] is False  # ...but delete's route requires ADD_AGENTS
+    assert tags["publish"] is True
+    assert tags["delete"] is False
 
 
 def test_document_set_projection_matches_gates(db_session: Session) -> None:
@@ -857,7 +830,6 @@ def test_document_set_projection_matches_gates(db_session: Session) -> None:
             )
         }
         is_editable = doc_set.id in editable_ids
-        # the editable filter equals the write guard's scope decision
         scope_decision = within_scope(
             actor,
             db_session,
@@ -952,21 +924,13 @@ def _link_persona_tool(db_session: Session, persona: Persona, tool: Tool) -> Non
 
 def _make_skill(
     db_session: Session, *, is_public: bool, groups: list[UserGroup]
-) -> Skill:
-    skill = Skill(
-        id=uuid4(),
+) -> Plugin:
+    skill = make_skill(
+        db_session,
         name=f"contract skill {uuid4().hex[:8]}",
+        is_public=is_public,
         author_user_id=create_test_user(db_session, f"skill-owner-{uuid4().hex}").id,
         description="contract",
-        # custom skills need a bundle source (ck_skill_definition_source)
-        bundle_file_id=f"proj-bundle-{uuid4().hex}",
-        bundle_sha256="0" * 64,
-        public_permission=SkillSharePermission.VIEWER if is_public else None,
-    )
-    db_session.add(skill)
-    db_session.flush()
-    create_skill_plugin__no_commit(
-        skill, legacy_skill_version_content(skill), None, db_session
     )
     replace_skill_shares(
         skill=skill,
@@ -975,165 +939,6 @@ def _make_skill(
     )
     db_session.commit()
     return skill
-
-
-def test_tool_projection_matches_gates(db_session: Session) -> None:
-    """Every action affordance (edit, delete, toggle, authenticate) is owner-or-admin, pinned
-    to _get_manageable_custom_tool. The creator fully controls the action they made; a scoped
-    manager whose group the action is connected to may view/create but not manage it."""
-    managed = _make_group(db_session)
-
-    in_scope = create_test_user(db_session, "proj-tool-in")
-    _manage(db_session, in_scope, managed)
-    in_scope.effective_permissions = []
-
-    # scoped manager who owns the action (via a group unrelated to the action's agents)
-    creator = create_test_user(db_session, "proj-tool-creator")
-    _manage(db_session, creator, _make_group(db_session))
-    creator.effective_permissions = []
-
-    admin = create_test_user(db_session, "proj-tool-admin", is_admin=True)
-    db_session.commit()
-
-    tool = _make_tool(db_session, creator=creator)
-    # a private agent in the managed group references the action -> connected to `managed`
-    persona = _make_persona(
-        db_session, owner=creator, is_public=False, groups=[managed]
-    )
-    _link_persona_tool(db_session, persona, tool)
-
-    for actor in (in_scope, creator, admin):
-        manage_enforced = not _guard_raises(
-            _get_manageable_custom_tool, tool.id, db_session, actor
-        )
-        can_manage = can_manage_tool(actor, tool)
-        assert can_manage == manage_enforced, actor.email
-        assert tool_permissions(can_manage=can_manage) == {
-            "edit": manage_enforced,
-            "delete": manage_enforced,
-            "toggle": manage_enforced,
-            "authenticate": manage_enforced,
-        }
-
-    # a manager of the action's connected group can't manage it (only creator/admin can)
-    assert tool_permissions(can_manage=can_manage_tool(in_scope, tool)) == {
-        "edit": False,
-        "delete": False,
-        "toggle": False,
-        "authenticate": False,
-    }
-    # the creator fully controls the action they made
-    assert tool_permissions(can_manage=can_manage_tool(creator, tool)) == {
-        "edit": True,
-        "delete": True,
-        "toggle": True,
-        "authenticate": True,
-    }
-
-
-def test_tool_read_gate_follows_the_agent_link(db_session: Session) -> None:
-    """An action has no group, so a manager reaches one only through an agent in a group they
-    manage. The by-id route must answer like the listing filter, or one leaks what the other
-    hides."""
-    managed = _make_group(db_session)
-
-    in_scope = create_test_user(db_session, "proj-toolread-in")
-    _manage(db_session, in_scope, managed)
-    in_scope.effective_permissions = []
-
-    outsider = create_test_user(db_session, "proj-toolread-out")
-    _manage(db_session, outsider, _make_group(db_session))
-    outsider.effective_permissions = []
-
-    creator = create_test_user(db_session, "proj-toolread-creator")
-    _manage(db_session, creator, _make_group(db_session))
-    creator.effective_permissions = []
-
-    admin = create_test_user(db_session, "proj-toolread-admin", is_admin=True)
-    db_session.commit()
-
-    linked = _make_tool(db_session, creator=creator)
-    orphan = _make_tool(db_session, creator=creator)
-    builtin = _make_tool(db_session, in_code="SearchTool")
-    db_session.commit()
-
-    persona = _make_persona(
-        db_session, owner=creator, is_public=False, groups=[managed]
-    )
-    _link_persona_tool(db_session, persona, linked)
-
-    for actor, sees_linked, sees_orphan in (
-        (admin, True, True),
-        (creator, True, True),
-        (in_scope, True, False),
-        (outsider, False, False),
-    ):
-        connected = _connected_tool_ids(actor, db_session)
-        assert _may_view_tool(linked, actor, connected) is sees_linked, actor.email
-        assert _may_view_tool(orphan, actor, connected) is sees_orphan, actor.email
-        # built-ins have no owner to scope by
-        assert _may_view_tool(builtin, actor, connected), actor.email
-
-        for tool, visible in ((linked, sees_linked), (orphan, sees_orphan)):
-            assert (
-                not _guard_raises(get_custom_tool, tool.id, db_session, actor)
-            ) is visible, f"{actor.email} {tool.id}"
-
-    # filtering the attach catalog would strip every agent editor but the creator's
-    for actor in (in_scope, outsider):
-        catalog = {snapshot.id for snapshot in list_tools(db_session, actor)}
-        assert {linked.id, orphan.id} <= catalog, actor.email
-
-
-def test_mcp_projection_matches_gates(db_session: Session) -> None:
-    """Every MCP action affordance is owner-or-admin, pinned to
-    _ensure_mcp_server_owner_or_admin. A scoped manager whose group the server is connected to
-    may view it (_ensure_mcp_server_viewable) but not manage it."""
-    managed = _make_group(db_session)
-
-    in_scope = create_test_user(db_session, "proj-mcp-in")
-    _manage(db_session, in_scope, managed)
-    in_scope.effective_permissions = []
-
-    owner = create_test_user(db_session, "proj-mcp-owner")
-    _manage(db_session, owner, _make_group(db_session))
-    owner.effective_permissions = []
-
-    admin = create_test_user(db_session, "proj-mcp-admin", is_admin=True)
-    # The only actor the two sides can disagree about: FULL_ADMIN implies every permission,
-    # but not the reverse, so a MANAGE_ACTIONS holder isn't covered by a FULL_ADMIN check.
-    actions_admin = create_test_user(db_session, "proj-mcp-actions")
-    actions_admin.effective_permissions = [Permission.MANAGE_ACTIONS.value]
-    db_session.commit()
-
-    server = _make_mcp_server(db_session, owner_email=owner.email)
-    tool = _make_tool(db_session, mcp_server_id=server.id)
-    persona = _make_persona(db_session, owner=owner, is_public=False, groups=[managed])
-    _link_persona_tool(db_session, persona, tool)
-
-    for actor in (in_scope, owner, admin, actions_admin):
-        manage_enforced = not _guard_raises(
-            _ensure_mcp_server_owner_or_admin, server, actor
-        )
-        can_manage = can_manage_mcp_server(actor, server)
-        assert can_manage == manage_enforced, actor.email
-        assert mcp_server_permissions(can_manage=can_manage) == {
-            "edit": manage_enforced,
-            "delete": manage_enforced,
-            "authenticate": manage_enforced,
-            "manage_status": manage_enforced,
-        }
-
-    # a manager of the server's connected group may VIEW but not manage it
-    assert not _guard_raises(_ensure_mcp_server_viewable, server, in_scope, db_session)
-    assert can_manage_mcp_server(in_scope, server) is False
-    # the owner fully manages their server
-    assert mcp_server_permissions(can_manage=can_manage_mcp_server(owner, server)) == {
-        "edit": True,
-        "delete": True,
-        "authenticate": True,
-        "manage_status": True,
-    }
 
 
 def test_skill_projection_matches_gates(db_session: Session) -> None:
@@ -1155,6 +960,7 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
 
     skill = _make_skill(db_session, is_public=False, groups=[managed])
     group_ids = get_group_ids_for_skill(skill.id, db_session)
+    is_non_public = not is_published(skill, db_session)
 
     for actor in (in_scope, out_scope, admin):
         edit_enforced = not _guard_raises(
@@ -1164,9 +970,8 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
             permission=Permission.MANAGE_PLUGINS,
             current_group_ids=group_ids,
             requested_group_ids=group_ids,
-            is_non_public=skill.public_permission is None,
+            is_non_public=is_non_public,
         )
-        # publish drives the same guard with the requested public state
         publish_enforced = not _guard_raises(
             assert_within_scope,
             actor,
@@ -1182,7 +987,7 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
             permission=Permission.MANAGE_PLUGINS,
             current_group_ids=group_ids,
             requested_group_ids=group_ids,
-            is_non_public=skill.public_permission is None,
+            is_non_public=is_non_public,
         )
         assert can_edit == edit_enforced, actor.email
         is_full_admin = has_global_permission(actor, Permission.FULL_ADMIN_PANEL_ACCESS)
@@ -1195,7 +1000,7 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
         assert tags["edit"] == edit_enforced
         assert tags["manage_access"] == edit_enforced
         assert tags["delete"] == is_full_admin
-        assert tags["publish"] == publish_enforced  # global MANAGE_PLUGINS
+        assert tags["publish"] == publish_enforced
 
     # in-scope manager edits/re-grants but can't delete or publish
     assert custom_skill_permissions(
@@ -1205,7 +1010,7 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
             permission=Permission.MANAGE_PLUGINS,
             current_group_ids=group_ids,
             requested_group_ids=group_ids,
-            is_non_public=skill.public_permission is None,
+            is_non_public=is_non_public,
         ),
         is_full_admin=has_global_permission(
             in_scope, Permission.FULL_ADMIN_PANEL_ACCESS
@@ -1216,7 +1021,6 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
 
 def test_actions_and_skill_key_coverage() -> None:
     assert set(tool_permissions(can_manage=True)) == set(TOOL_ACTIONS)
-    assert set(mcp_server_permissions(can_manage=True)) == set(MCP_SERVER_ACTIONS)
     assert set(
         custom_skill_permissions(
             can_edit=True, is_full_admin=True, is_skills_admin=True

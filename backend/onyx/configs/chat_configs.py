@@ -9,16 +9,15 @@ NUM_RETURNED_HITS = 50
 MAX_CHUNKS_FED_TO_CHAT = int(os.environ.get("MAX_CHUNKS_FED_TO_CHAT") or 25)
 
 # Maximum number of LLM cycles (one tool-call round-trip per cycle) before the
-# agent is forced to answer: the last cycle offers no tools. Default 6 covers the
-# common search → open_url pattern; raise via env when integrating with tool-heavy
-# MCPs that need more turns.
-MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 6)
+# agent is forced to answer: the last cycle offers no tools. Default 30 leaves
+# room for multi-step work, such as paging through a long listing, while still
+# ending a runaway turn; set the env var to change it.
+MAX_LLM_CYCLES: int = int(os.environ.get("MAX_LLM_CYCLES") or 30)
 # The cycle cap when code mode applies. Programs batch tool calls, and each
-# wait_code observation of a running cell takes a cycle, so it is only a safety
+# wait observation of a running cell takes a cycle, so it is only a safety
 # cap, never lower than MAX_LLM_CYCLES.
 CODE_MODE_MAX_LLM_CYCLES: int = max(MAX_LLM_CYCLES, 100)
 
-# 1 / (1 + DOC_TIME_DECAY * doc-age-in-years), set to 0 to have no decay
 DOC_TIME_DECAY = float(
     os.environ.get("DOC_TIME_DECAY") or 0.5  # Hits limit at 2 years by default
 )
@@ -65,7 +64,6 @@ DR_REPORT_LLM_TIMEOUT_S = int(os.environ.get("DR_REPORT_LLM_TIMEOUT_S") or "60")
 SECONDARY_LLM_FLOW_TIMEOUT_S = int(
     os.environ.get("SECONDARY_LLM_FLOW_TIMEOUT_S") or "60"
 )
-# Live buffer TTL. Refreshed per write.
 CHAT_STREAM_BUFFER_TTL_S = int(os.environ.get("CHAT_STREAM_BUFFER_TTL_S") or 3600)
 # Retention after the run is done.
 CHAT_STREAM_BUFFER_DONE_TTL_S = int(
@@ -75,7 +73,6 @@ CHAT_STREAM_BUFFER_DONE_TTL_S = int(
 CHAT_STREAM_BUFFER_MAX_BYTES = int(
     os.environ.get("CHAT_STREAM_BUFFER_MAX_BYTES") or 16 * 1024 * 1024
 )
-# Resume poll cadence.
 CHAT_RESUME_POLL_INTERVAL_S = float(
     os.environ.get("CHAT_RESUME_POLL_INTERVAL_S") or 0.2
 )
@@ -92,7 +89,6 @@ TITLE_CONTENT_RATIO = max(
     0, min(1, float(os.environ.get("TITLE_CONTENT_RATIO") or 0.10))
 )
 
-# Stops streaming answers back to the UI if this pattern is seen:
 STOP_STREAM_PAT = os.environ.get("STOP_STREAM_PAT") or None
 
 # Set this to "true" to hard delete chats
@@ -100,18 +96,14 @@ STOP_STREAM_PAT = os.environ.get("STOP_STREAM_PAT") or None
 # As opposed to soft deleting them, which just hides them from non-admin users
 HARD_DELETE_CHATS = os.environ.get("HARD_DELETE_CHATS", "").lower() == "true"
 
-# Internet Search
 NUM_INTERNET_SEARCH_RESULTS = int(os.environ.get("NUM_INTERNET_SEARCH_RESULTS") or 10)
 NUM_INTERNET_SEARCH_CHUNKS = int(os.environ.get("NUM_INTERNET_SEARCH_CHUNKS") or 50)
 
-# Whether or not to use the semantic & keyword search expansions for Basic Search
 USE_SEMANTIC_KEYWORD_EXPANSIONS_BASIC_SEARCH = (
     os.environ.get("USE_SEMANTIC_KEYWORD_EXPANSIONS_BASIC_SEARCH", "false").lower()
     == "true"
 )
 
-# Chat History Compression
-# Trigger compression when history exceeds this ratio of available context window
 COMPRESSION_TRIGGER_RATIO = float(os.environ.get("COMPRESSION_TRIGGER_RATIO", "0.75"))
 
 SKIP_DEEP_RESEARCH_CLARIFICATION = (
@@ -122,5 +114,15 @@ SKIP_DEEP_RESEARCH_CLARIFICATION = (
 CHAT_EXECUTION_TIMEOUT_S = 3600
 
 
-# Offer chat tools as Python functions inside `execute_code` instead of directly.
+# Offer chat tools as Python functions inside code mode programs instead of directly.
 CODE_MODE_ENABLED = os.environ.get("CODE_MODE_ENABLED", "false").lower() == "true"
+# "true" removes the postgres_query tool, which every turn with internal search
+# otherwise gets.
+DISABLE_POSTGRES_QUERY_TOOL = (
+    os.environ.get("DISABLE_POSTGRES_QUERY_TOOL", "false").lower() == "true"
+)
+# "true" removes postgres_query's document content filter, which matches
+# document text in the vector DB.
+DISABLE_POSTGRES_QUERY_CONTENT_FILTER = (
+    os.environ.get("DISABLE_POSTGRES_QUERY_CONTENT_FILTER", "false").lower() == "true"
+)

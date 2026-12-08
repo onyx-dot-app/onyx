@@ -12,7 +12,7 @@ def get_posthog_feature_flag_provider() -> FeatureFlagProvider:
 
     When the PostHog client isn't configured (no `POSTHOG_API_KEY` — the
     standard local-dev state), return a NoOp provider so env-var-driven
-    flag fallbacks (e.g. `ENABLE_CRAFT`) take effect. A real PostHog
+    flag fallbacks take effect. A real PostHog
     provider with no client would silently answer `False` for every flag,
     which masks env-var intent.
     """

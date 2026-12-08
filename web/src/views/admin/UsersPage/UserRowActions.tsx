@@ -34,10 +34,6 @@ import {
 } from "./UserActionModals";
 import type { UserRow } from "./types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 enum Modal {
   DEACTIVATE = "deactivate",
   ACTIVATE = "activate",
@@ -51,10 +47,6 @@ interface UserRowActionsProps {
   user: UserRow;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function UserRowActions({
   user,
@@ -133,7 +125,6 @@ export default function UserRowActions({
     onSelect: () => openModal(Modal.RESET_PASSWORD),
   };
 
-  // Status-aware action menus. A line sits between groups.
   const menuItems: DropdownMenuItem[] = (() => {
     // SCIM-managed users get limited actions: most changes would be
     // overwritten on the next IdP sync. Deactivate shows, so a SCIM admin

@@ -106,23 +106,33 @@ class OAuthFlowSpec(BaseModel):
     # whole authorize page, so writes don't lock out read-only tiers. Empty
     # means the param is omitted.
     optional_scope: str = ""
-    # The query param `optional_scope` rides under, mirroring `scope_param`.
     optional_scope_param: str = "optional_scope"
     extra_authorize_params: dict[str, str] = {}
     supports_pkce: bool = False
 
+    def requested_scopes(self) -> list[str]:
+        """Every scope the authorize URL asks for, the optional ones last."""
+        return [
+            *(parse_granted_scopes(self.scope) or []),
+            *(parse_granted_scopes(self.optional_scope) or []),
+        ]
+
 
 class AdminDescriptorSpec(BaseModel):
-    """Everything the admin Configure modal renders and the egress gateway
-    needs. Surfaced verbatim through ``BuiltInExternalAppDescriptor`` so the
-    frontend can render the modal without knowing any provider specifics."""
+    """Everything the admin setup panel renders and the egress gateway needs,
+    so the frontend can render the panel without knowing any provider
+    specifics."""
 
     model_config = ConfigDict(frozen=True)
 
     upstream_url_patterns: list[str]
     auth_template: dict[str, str]
     required_org_credential_fields: list[OrgCredentialField]
-    setup_instructions: str
+    # Short steps, one action each. The setup panel shows the callback URL
+    # and the scopes on their own, so the steps only refer to them.
+    setup_steps: list[str]
+    # The vendor page where the admin creates the OAuth app.
+    setup_url: str | None = None
 
 
 class ProviderSpec(BaseModel):
@@ -262,7 +272,6 @@ class OnyxManagedExtApp(ExternalAppProvider, abstract=True):
             return None  # nothing configured
         if all(creds.values()):
             return creds
-        # partially set — almost always a config mistake worth surfacing
         missing = ", ".join(
             f"EXT_APP_{self.spec.app_type.value}_{k.upper()}"
             for k, v in creds.items()
@@ -289,8 +298,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
 
     spec: ClassVar[OAuthProviderSpec]
     _spec_type: ClassVar[type[ProviderSpec]] = OAuthProviderSpec
-
-    # --- Refresh configuration (override per provider as needed) ---
 
     # Bounded so a slow token endpoint can't pin the refresh (and the gate).
     refresh_http_timeout_seconds: ClassVar[float] = 20.0
@@ -340,8 +347,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
         """
         return parse_granted_scopes(response_data.get("scope"))
 
-    # --- Initial-grant token exchange (override for divergent client auth) ---
-
     def build_token_exchange_request(
         self,
         code: str,
@@ -368,8 +373,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
                 code_verifier=code_verifier,
             ),
         )
-
-    # --- Refresh template method (override a hook below, not this) ---
 
     def refresh_credentials(
         self,

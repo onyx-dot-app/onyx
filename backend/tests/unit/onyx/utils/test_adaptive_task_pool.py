@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterator
 
 import pytest
+from prometheus_client import REGISTRY
 
 from onyx.utils import threadpool_concurrency
 from onyx.utils.threadpool_concurrency import (
@@ -44,7 +45,6 @@ def test_the_limit_halves_on_pushback_and_recovers() -> None:
     for _ in range(3):
         observer.record()
     concurrency.observe(in_flight=4)
-    # One burst of pushback is one cut, however many hits it has.
     assert concurrency.limit == 2
     concurrency.observe(in_flight=2)
     assert concurrency.limit == 3
@@ -244,6 +244,8 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     lock = threading.Lock()
     active = 0
     started = 0
+    # No task ends before the drain, so no fourth task can start first
+    drained = threading.Event()
 
     def page() -> list[AdaptiveTask]:
         nonlocal active, started
@@ -252,7 +254,8 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
             started += 1
             if started == 3:
                 pool.drain()
-        time.sleep(0.02)
+                drained.set()
+        assert drained.wait(timeout=5)
         with lock:
             active -= 1
         return [page]
@@ -265,6 +268,27 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     # The first three tasks ran. Their follow-ups and the other three wait.
     assert started == 3
     assert pool.pending_count == 6
+
+
+def test_a_drain_after_the_start_check_stops_that_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    concurrency = AdaptiveConcurrency(PushbackObserver(), initial=1, maximum=1)
+    pool = AdaptiveTaskPool(concurrency)
+    started: list[int] = []
+    observe = concurrency.observe
+
+    def observe_then_drain(in_flight: int) -> None:
+        # The pool observes after its drain check and before it starts a task.
+        observe(in_flight=in_flight)
+        pool.drain()
+
+    monkeypatch.setattr(concurrency, "observe", observe_then_drain)
+    pool.add(lambda: started.append(1))
+    pool.run()
+
+    assert started == []
+    assert pool.pending_count == 1
 
 
 def test_the_limit_is_readable_and_starts_the_next_pool() -> None:
@@ -290,7 +314,6 @@ def test_context_variables_reach_worker_threads() -> None:
 
     def task() -> list[AdaptiveTask]:
         seen.append((_TEST_VAR.get(), PUSHBACK_OBSERVER.get() is observer))
-        # A follow-up starts from the pool's thread and gets the same context.
         return [lambda: seen.append((_TEST_VAR.get(), True))]
 
     var_token = _TEST_VAR.set("tenant-a")
@@ -464,7 +487,6 @@ def test_a_generator_of_follow_ups_runs_in_the_worker_context() -> None:
     try:
         pool.add(task)
         pool.run()
-        # The change stayed in the task's copy of the context.
         assert _TEST_VAR.get() == "tenant-a"
     finally:
         _TEST_VAR.reset(token)
@@ -489,3 +511,34 @@ def test_pushback_before_a_drain_cuts_the_limit_that_run_leaves() -> None:
         PUSHBACK_OBSERVER.reset(token)
 
     assert pool.limit == 4
+
+
+def test_a_named_pool_records_its_limit_cuts_and_growth() -> None:
+    now = 100.0
+    observer = PushbackObserver()
+    concurrency = AdaptiveConcurrency(
+        observer, initial=4, maximum=8, clock=lambda: now, metrics_name="test_pool"
+    )
+
+    def sample(name: str) -> float | None:
+        return REGISTRY.get_sample_value(name, {"pool": "test_pool"})
+
+    cuts = sample("onyx_adaptive_pool_cuts_total") or 0.0
+    grows = sample("onyx_adaptive_pool_grows_total") or 0.0
+
+    now += threadpool_concurrency.ADAPTIVE_GROW_INTERVAL_SECONDS
+    concurrency.observe(in_flight=4)
+    assert sample("onyx_adaptive_pool_limit") == 5
+    assert sample("onyx_adaptive_pool_in_flight") == 4
+    assert sample("onyx_adaptive_pool_grows_total") == grows + 1
+
+    observer.record()
+    concurrency.observe(in_flight=5)
+    assert sample("onyx_adaptive_pool_limit") == 2
+    assert sample("onyx_adaptive_pool_cuts_total") == cuts + 1
+
+    # The pool recovers after the cooldown, one worker per interval.
+    now += threadpool_concurrency.ADAPTIVE_COOLDOWN_SECONDS
+    concurrency.observe(in_flight=2)
+    assert sample("onyx_adaptive_pool_limit") == 3
+    assert sample("onyx_adaptive_pool_grows_total") == grows + 2

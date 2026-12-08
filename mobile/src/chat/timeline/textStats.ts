@@ -12,7 +12,6 @@ export function utf8ByteLength(text: string): number {
     } else if (code < 0x800) {
       bytes += 2;
     } else if (code >= 0xd800 && code <= 0xdbff) {
-      // Surrogate pair: 4 bytes total, and the low half is consumed here.
       bytes += 4;
       index += 1;
     } else {

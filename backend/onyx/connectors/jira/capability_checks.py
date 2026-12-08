@@ -91,7 +91,6 @@ _SIGN_IN_TIMEOUT_TEXT = sign_in_timeout_text("Jira")
 _SITE_FIELDS = frozenset({"jira_base_url"})
 _ERROR_DETAIL_CHARS = 300
 _CLOUD_HOST_SUFFIX = ".atlassian.net"
-# Atlassian's text when a scoped token lacks the scope of an API.
 _SCOPE_MISMATCH_TEXT = "scope does not match"
 _TENANT_INFO_PATH = "/_edge/tenant_info"
 _RATE_LIMITED_STATUS = 429
@@ -263,7 +262,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "jira_permission_scheme_read": _SCOPE_CHECK_IDS,
     "jira_project_access_mappable": ("jira_permission_scheme_read",),
     "jira_project_roles_read": ("jira_permission_scheme_read",),
-    # Not the roles check: a project with no role grants can still grant users.
     "jira_permission_user_emails": ("jira_permission_scheme_read",),
     "jira_group_listing": _SIGN_IN_CHECK_IDS,
     "jira_group_listing_complete": ("jira_group_listing",),
@@ -422,7 +420,6 @@ class _SiteAuthCheck(_JiraCheck):
                 ),
             ) from e
         except (ValueError, KeyError) as e:
-            # The client read an answer that is not Jira's (e.g. a login page).
             raise ConnectorValidationError(
                 f"{self.config(context).jira_base_url} did not answer like Jira: {e}",
                 summary="Site did not answer like Jira",
@@ -750,7 +747,6 @@ class _IssueReadCheck(_JiraCheck):
             )
         except JiraApiError as e:
             if e.status_code == 400:
-                # jira_jql_query / jira_configured_project report a bad scope.
                 raise UnexpectedValidationError(
                     "Jira rejected the indexing scope query, so this check cannot "
                     f"run. Fix the scope settings first: {_error_detail(e)}",
@@ -820,11 +816,6 @@ def build_jira_indexing_checks() -> list[CapabilityCheck]:
         _IssueReadCheck(),
     ]
 
-
-# Permission sync. The EE registry registers these checks. Doc sync reads the
-# Browse Projects grants of each project's permission scheme, the actors of its
-# project roles, and the email of each user. Group sync lists the groups and
-# the members of each group. Both map Jira users to Onyx users by email.
 
 _PERMISSION_SYNC_SCOPES = "`read:jira-user` and `manage:jira-configuration`"
 _PUBLIC_HOLDER_TYPES = frozenset({HOLDER_TYPE_ANYONE, HOLDER_TYPE_APPLICATION_ROLE})
@@ -1443,7 +1434,6 @@ class _PermissionUserEmailsCheck(_JiraCheck):
                 summary="Access comes through groups",
                 description=f"Group sync gives the access in {project_key}.",
             )
-        # Direct user grants carry the expanded user.
         emails: list[str | None] = [
             holder["user"].get("emailAddress")
             for holder in holders
@@ -1828,7 +1818,6 @@ class _GroupMemberEmailsCheck(_JiraCheck):
                 summary="Cannot read group members",
                 description="Read group members reports why.",
             ) from e
-        # Group sync skips app and customer accounts.
         people: list[dict[str, Any]] = [
             member
             for member in sample.members

@@ -5,18 +5,15 @@ import { StreamdownText } from "react-native-streamdown";
 import type { MarkdownStyle } from "react-native-enriched-markdown";
 import { textPresets, varsDark, varsLight } from "@onyx-ai/shared/native";
 
-// "muted": reasoning/secondary body — text-03 with a tighter paragraph rhythm.
 type StreamingMarkdownVariant = "default" | "muted";
 
 interface StreamingMarkdownProps {
   content: string;
   isStreaming: boolean;
-  // Tap on any markdown link (incl. `[[n]](url)` citation markers) → the link's URL.
   onLinkPress?: (url: string) => void;
   variant?: StreamingMarkdownVariant;
 }
 
-// 14px body: deliberate reduction from web's 16px, which reads oversized on a phone.
 const BODY = textPresets["main-ui-body"];
 const MONO = textPresets["main-content-mono"];
 
@@ -37,7 +34,6 @@ function buildMarkdownStyle(
       fontFamily: BODY.fontFamily,
       fontSize: BODY.fontSize,
       lineHeight: BODY.lineHeight,
-      // RN doesn't collapse margins: 0 top + a bottom gap gives an even rhythm.
       marginTop: 0,
       marginBottom: paragraphMarginBottom,
     },
@@ -136,7 +132,6 @@ export function StreamingMarkdown({
       markdown={content}
       markdownStyle={markdownStyle}
       flavor="github"
-      // no selection mid-stream — growing content fights an active selection
       selectable={!isStreaming}
       onLinkPress={onLinkPress ? (event) => onLinkPress(event.url) : undefined}
     />

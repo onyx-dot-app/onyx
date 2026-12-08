@@ -7,7 +7,6 @@ import {
 import { useCreateModal } from "@opal/components";
 import type { FullAgent } from "@/lib/agents/types";
 
-// The refetch on open re-renders with whatever the mocked hook returns next.
 let mockAgentOverride: Partial<FullAgent> = {};
 let mockRefresh: () => Promise<void> = async () => {};
 
@@ -137,7 +136,6 @@ describe("ShareAgentModal", () => {
     renderShareAgentModal();
 
     expect(await screen.findByText(/Share/)).toBeInTheDocument();
-    // Rows render once the on-open refetch settles
     expect(
       await screen.findByPlaceholderText("Add users, groups, and accounts")
     ).toBeInTheDocument();

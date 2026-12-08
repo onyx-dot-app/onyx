@@ -1,6 +1,3 @@
-// Pure tool key/name/completion helpers. Port of web's toolDisplayHelpers (its JSX icon factory is
-// deferred to toolIcons.ts).
-
 import {
   CustomToolStart,
   Packet,
@@ -66,8 +63,6 @@ export function getToolName(packets: Packet[]): string {
       return "Generate plan";
     case PacketType.RESEARCH_AGENT_START:
       return "Research agent";
-    case PacketType.CODING_AGENT_START:
-      return "Coding agent";
     case PacketType.REASONING_START:
       return "Thinking";
     case PacketType.MEMORY_TOOL_START:

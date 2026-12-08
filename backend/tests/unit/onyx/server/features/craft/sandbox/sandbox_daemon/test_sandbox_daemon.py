@@ -12,7 +12,6 @@ import base64
 import hashlib
 import importlib
 import io
-import json
 import os
 import shutil
 import sqlite3
@@ -24,7 +23,7 @@ from collections.abc import Generator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 import pytest
@@ -32,14 +31,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
-import onyx.server.features.build.sandbox.kubernetes.sidecar_client as sidecar
-from onyx.server.features.build.sandbox.image.sandbox_daemon.models import (
+from onyx.server.features.sandbox.image.sandbox_daemon.models import (
     SIDECAR_FILESYSTEM_LIST_PATH,
     SIDECAR_HEALTH_PATH,
     SIDECAR_OPENCODE_HISTORY_CREATE_PATH,
     SIDECAR_OPENCODE_HISTORY_MARK_RESTORED_PATH,
     SIDECAR_OPENCODE_HISTORY_RESTORE_PATH,
-    SIDECAR_OUTPUTS_MANIFEST_PATH,
     SIDECAR_READY_PATH,
     SIDECAR_SNAPSHOT_CREATE_PATH,
     FilesystemListRequest,
@@ -48,9 +45,7 @@ from onyx.server.features.build.sandbox.image.sandbox_daemon.models import (
 from tests.common.paths import find_ancestor_containing
 
 _REPO_ROOT = find_ancestor_containing("backend/onyx")
-_DAEMON_DIR = (
-    _REPO_ROOT / "backend/onyx/server/features/build/sandbox/image/sandbox_daemon"
-)
+_DAEMON_DIR = _REPO_ROOT / "backend/onyx/server/features/sandbox/image/sandbox_daemon"
 
 
 def _new_keypair() -> tuple[Ed25519PrivateKey, str]:
@@ -119,11 +114,6 @@ def _write_test_sqlite_db(path: Path, body: str) -> None:
         conn.execute("INSERT INTO messages (body) VALUES (?)", (body,))
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def sandbox_daemon_modules(
     monkeypatch: pytest.MonkeyPatch,
@@ -158,7 +148,6 @@ def configured_sandbox_daemon(
     # prefix check, and macOS tmp paths contain ``/var -> /private/var``.
     allowed_root = (tmp_path / "managed").resolve()
     allowed_root.mkdir(parents=True)
-    # Trailing slash to match the production constant shape.
     monkeypatch.setattr(extract_mod, "ALLOWED_PREFIX", str(allowed_root) + os.sep)
 
     # Set public key env and clear the daemon's cached key.
@@ -253,11 +242,6 @@ def _filesystem_list_request(
         endpoint_path=SIDECAR_FILESYSTEM_LIST_PATH,
         body=body,
     )
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_health_returns_200(client: TestClient) -> None:
@@ -433,9 +417,6 @@ def test_push_with_valid_signature_extracts(
     resp = _push_request(client, priv=priv, mount_path=mount_path, body=body)
 
     assert resp.status_code == 200, resp.text
-    # The mount_path is a symlink into .versions/<ts>-<sha>/, which contains
-    # the extracted files. The behavior we care about: the file lands at the
-    # symlinked location.
     extracted = Path(mount_path) / "my-skill" / "SKILL.md"
     assert extracted.read_bytes() == b"# hello\n"
 
@@ -448,7 +429,6 @@ def test_push_with_invalid_signature_returns_401(
     mount_path = str(allowed_root / "skills")
     body = _build_targz_bytes({"my-skill/SKILL.md": b"# hi\n"})
 
-    # Sign with a *different* private key.
     other_priv, _ = _new_keypair()
     ts = str(int(time.time()))
     bad_sig = _sign(
@@ -1538,69 +1518,6 @@ def test_push_signature_cannot_be_replayed_against_snapshot_endpoint(
         timestamp=ts,
     )
     assert resp.status_code == 401
-
-
-@pytest.mark.parametrize("include_web", [False, True])
-def test_output_manifest_client_and_daemon_contract(
-    client: TestClient,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    keypair: tuple[Ed25519PrivateKey, str],
-    include_web: bool,
-) -> None:
-    session_id = uuid4()
-    sessions_root = tmp_path / "sessions"
-    outputs = sessions_root / str(session_id) / "outputs"
-    outputs.mkdir(parents=True)
-    (outputs / "deck.pptx").write_bytes(b"presentation")
-    (outputs / "web").mkdir()
-    (outputs / "web" / "page.tsx").write_text("source")
-    monkeypatch.setattr(
-        sys.modules["sandbox_daemon.outputs_manifest"], "SESSIONS_ROOT", sessions_root
-    )
-    monkeypatch.setattr(sidecar, "get_push_key_pair", lambda: keypair)
-    bodies: list[bytes] = []
-
-    def dispatch(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == SIDECAR_OUTPUTS_MANIFEST_PATH
-        bodies.append(request.content)
-        return client.request(
-            request.method,
-            request.url.path,
-            content=request.content,
-            headers=request.headers,
-        )
-
-    http_client_class = httpx.Client
-
-    def in_process_client(*, timeout: float) -> httpx.Client:
-        return http_client_class(
-            transport=httpx.MockTransport(dispatch), timeout=timeout
-        )
-
-    monkeypatch.setattr(sidecar.httpx, "Client", in_process_client)
-    transport = sidecar.SidecarClient(host=lambda _: "sandbox.test")
-    result = transport.outputs_manifest(
-        sandbox_id=uuid4(), session_id=session_id, include_web=include_web
-    )
-    expected_body: dict[str, object] = {"session_id": str(session_id)}
-    if include_web:
-        expected_body["include_web"] = True
-    assert [entry.path for entry in result.entries] == (
-        ["deck.pptx", "web/page.tsx"] if include_web else ["deck.pptx"]
-    )
-    assert result.entries[0].size == len(b"presentation")
-    assert result.complete
-
-    assert len(bodies) == 1
-    assert json.loads(bodies[0]) == expected_body
-    assert result.entries[0].mtime_ns == (outputs / "deck.pptx").stat().st_mtime_ns
-    assert result.entries[0].ctime_ns == (outputs / "deck.pptx").stat().st_ctime_ns
-
-
-# ---------------------------------------------------------------------------
-# Streamed push
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture

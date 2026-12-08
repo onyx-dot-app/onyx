@@ -20,8 +20,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/onyx-dot-app/onyx/microvm/internal/apierr"
-	"github.com/onyx-dot-app/onyx/microvm/internal/fcapi/client/operations"
-	"github.com/onyx-dot-app/onyx/microvm/internal/fcvm"
 	"github.com/onyx-dot-app/onyx/microvm/internal/jailer"
 	"github.com/onyx-dot-app/onyx/microvm/internal/testcerts"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
@@ -51,7 +49,6 @@ while True:
 `
 )
 
-// memVM is one VM of the test.
 type memVM struct {
 	id, key string
 	vm      *pb.VM
@@ -69,7 +66,6 @@ func readFileTrim(path string) string {
 	return strings.TrimSpace(string(raw))
 }
 
-// smapsMiB returns Rss and Anonymous of a process in MiB.
 func smapsMiB(pid int32) (rss, anon uint64) {
 	f, err := os.Open(fmt.Sprintf("/proc/%d/smaps_rollup", pid))
 	if err != nil {
@@ -93,7 +89,6 @@ func smapsMiB(pid int32) (rss, anon uint64) {
 	return rss, anon
 }
 
-// cgroupStat returns one memory.stat field of a VM scope in MiB.
 func cgroupStat(id, field string) uint64 {
 	raw, err := os.ReadFile(filepath.Join(scopeDir(id), "memory.stat"))
 	if err != nil {
@@ -167,11 +162,7 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, containerLogs(agentName))
 	}
 	tpl := br.GetTemplate()
-	t.Logf("template %s balloon=%v managed_slots=%d built=%v build_ms=%d", tpl.GetVersion(), tpl.GetBalloon(),
-		tpl.GetManagedSlots(), br.GetBuilt(), br.GetBuildMs())
-	if !tpl.GetBalloon() {
-		t.Fatal("the template has no balloon")
-	}
+	t.Logf("template %s managed_slots=%d built=%v build_ms=%d", tpl.GetVersion(), tpl.GetManagedSlots(), br.GetBuilt(), br.GetBuildMs())
 
 	var all []*memVM
 	create := func() (*memVM, error) {
@@ -219,24 +210,13 @@ func TestMemAdmissionKVM(t *testing.T) {
 		}
 	})
 
-	// 1. A restore from the layout 4 template has the balloon, the guest
-	// reports at order 0, and the scope has the limits.
+	// 1. The guest daemon reports free pages at order 0 (TestCoreKVM checks
+	// the balloon itself), and the scope has the limits.
 	v0 := mustCreate()
-	api := fcvm.APIClient(filepath.Join(e.DataDir, "jail", "firecracker", v0.id, "root", jailer.APISock))
-	bc, err := api.DescribeBalloonConfigContext(ctx, &operations.DescribeBalloonConfigParams{})
-	if err != nil {
-		t.Fatalf("GET /balloon on a restored VM: %v", err)
-	}
-	b := bc.Payload
-	t.Logf("restored VM balloon: amount_mib=%d deflate_on_oom=%v free_page_reporting=%v free_page_hinting=%v stats_s=%d",
-		*b.AmountMib, *b.DeflateOnOom, b.FreePageReporting, b.FreePageHinting, b.StatsPollingIntervals)
-	if !b.FreePageReporting || b.FreePageHinting || *b.AmountMib != 0 {
-		t.Errorf("balloon %+v", b)
-	}
-	r := run(v0, "cat /sys/module/page_reporting/parameters/page_reporting_order; zcat /proc/config.gz | grep -E '^CONFIG_(VIRTIO_BALLOON|PAGE_REPORTING|BALLOON_COMPACTION|COMPACTION)='; uname -r")
+	r := run(v0, "cat /sys/module/page_reporting/parameters/page_reporting_order; zcat /proc/config.gz | grep -E '^CONFIG_(BALLOON_COMPACTION|COMPACTION)='; uname -r")
 	t.Logf("guest: %s", strings.ReplaceAll(strings.TrimSpace(r.stdout), "\n", " | "))
-	if !strings.HasPrefix(r.stdout, "0\n") || !strings.Contains(r.stdout, "CONFIG_PAGE_REPORTING=y") {
-		t.Errorf("guest page reporting: %q %q", r.stdout, r.stderr)
+	if !strings.HasPrefix(r.stdout, "0\n") {
+		t.Errorf("guest page reporting order: %q %q", r.stdout, r.stderr)
 	}
 	memMax, cpuMax := readFileTrim(filepath.Join(scopeDir(v0.id), "memory.max")), readFileTrim(filepath.Join(scopeDir(v0.id), "cpu.max"))
 	t.Logf("scope %s: memory.max=%s cpu.max=%s", jailer.ScopeUnit(v0.id), memMax, cpuMax)
@@ -309,7 +289,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 	t.Logf("guest daemons that logged an idle reclaim: %d/%d", lines, len(vms))
 	stopAll()
 
-	// 3. Fill the node to the memory refusal: each VM holds holdMiB.
 	const holdMiB = 3072
 	var holds []string
 	var refusal error
@@ -349,7 +328,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Logf("node info: total=%d available=%d reserve=%d starting=%d vms=%d", ni.GetMemTotalMib(), ni.GetMemAvailableMib(),
 			ni.GetMemReserveMib(), ni.GetMemStartingMib(), ni.GetVmCount())
 	}
-	// Free one VM's hold: reporting returns its memory and Create works again.
 	last := all[len(all)-1]
 	if _, err := sd.Cancel(vmCtx(ctx, last.id, last.key), &sdpb.CancelRequest{ExecutionId: holds[len(holds)-1]}); err != nil {
 		t.Fatal(err)
@@ -370,7 +348,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Error("the node did not admit a VM after a guest freed its memory")
 	}
 
-	// 4. Manual drain.
 	d, err := ha.SetDrain(ctx, &pb.SetDrainRequest{Drain: true})
 	if err != nil || d.GetDrain().GetState() != pb.DrainState_DRAIN_STATE_DRAINING {
 		t.Fatalf("set drain: %v %v", d, err)
@@ -392,9 +369,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Fatalf("clear drain: %v %v", d, err)
 	}
 
-	// 5. A guest memory hog with the default overhead: the guest OOM
-	// killer stops the hog, the VM lives. The overhead is anon + kernel
-	// memory of the scope above the guest size.
 	type hogResult struct {
 		r   ptResult
 		err error

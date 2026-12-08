@@ -1,10 +1,7 @@
 "use client";
 
+import { prefersReducedMotion } from "@opal/utils";
 import React, { useState, useEffect, useCallback } from "react";
-
-/* =============================================================================
-   CONTEXT
-   ============================================================================= */
 
 export interface TabsContextValue {
   variant: "contained" | "pill" | "underline";
@@ -19,10 +16,6 @@ export const TabsContext = React.createContext<TabsContextValue | undefined>(
 export function useTabsContext(): TabsContextValue | undefined {
   return React.useContext(TabsContext);
 }
-
-/* =============================================================================
-   useTabIndicator
-   ============================================================================= */
 
 /** The active tab's box, relative to the element the indicators live in. */
 export interface IndicatorStyle {
@@ -72,9 +65,6 @@ export function useTabIndicator(
       if (!activeTab) return;
       const originRect = origin.getBoundingClientRect();
       const tabRect = activeTab.getBoundingClientRect();
-      // Visible offset plus the scroll, from the padding edge: the frame an
-      // absolutely positioned child of the origin is placed in. Holds in RTL
-      // too, where scrollLeft runs negative.
       setStyle({
         left:
           tabRect.left -
@@ -122,10 +112,6 @@ export function useTabIndicator(
   return { style, measured };
 }
 
-/* =============================================================================
-   useHorizontalScroll
-   ============================================================================= */
-
 export interface ScrollState {
   canScrollLeft: boolean;
   canScrollRight: boolean;
@@ -151,9 +137,6 @@ export function useHorizontalScroll(
     const container = containerRef.current;
     if (!container) return;
     const { scrollLeft, scrollWidth, clientWidth } = container;
-    // RTL scrollers run scrollLeft from 0 down to negative values, so
-    // normalize to distance from the physical left edge. The arrows and
-    // scrollBy already speak physical directions.
     const maxScroll = scrollWidth - clientWidth;
     const fromLeft =
       getComputedStyle(container).direction === "rtl"
@@ -196,14 +179,14 @@ export function useHorizontalScroll(
   const scrollLeft = useCallback(() => {
     containerRef.current?.scrollBy({
       left: -SCROLL_AMOUNT_PX,
-      behavior: "smooth",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [containerRef]);
 
   const scrollRight = useCallback(() => {
     containerRef.current?.scrollBy({
       left: SCROLL_AMOUNT_PX,
-      behavior: "smooth",
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }, [containerRef]);
 

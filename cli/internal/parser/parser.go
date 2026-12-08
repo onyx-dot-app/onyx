@@ -27,7 +27,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		return models.ErrorEvent{Error: fmt.Sprintf("malformed stream data: %v", err), IsRetryable: false}
 	}
 
-	// Case 1: CreateChatSessionID
 	if _, ok := data["chat_session_id"]; ok {
 		if _, hasPlacement := data["placement"]; !hasPlacement {
 			sid, _ := data["chat_session_id"].(string)
@@ -35,7 +34,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Case 2: MessageResponseIDInfo
 	if _, ok := data["reserved_assistant_message_id"]; ok {
 		reservedID := jsonInt(data["reserved_assistant_message_id"])
 		var userMsgID *int
@@ -71,7 +69,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Case 4: StreamCursor of a replayed response
 	if _, ok := data["next_cursor"]; ok {
 		if _, hasPlacement := data["placement"]; !hasPlacement {
 			replayComplete, _ := data["replay_complete"].(bool)
@@ -83,7 +80,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Case 5: Packet with placement + obj
 	if rawPlacement, ok := data["placement"]; ok {
 		if rawObj, ok := data["obj"]; ok {
 			placement := parsePlacement(rawPlacement)
@@ -95,7 +91,6 @@ func ParseStreamLine(line string) models.StreamEvent {
 		}
 	}
 
-	// Fallback
 	return models.UnknownEvent{RawData: data}
 }
 
@@ -228,8 +223,14 @@ func parsePacketObj(obj map[string]any, placement *models.Placement) models.Stre
 			ToolName:    jsonString(obj["tool_name"]),
 			DisplayName: jsonString(obj["display_name"]),
 			AgentName:   jsonString(obj["agent_name"]),
+			AppName:     jsonString(obj["app_name"]),
+			ExpiresAt:   jsonString(obj["expires_at"]),
 		}
 		event.Arguments, _ = obj["arguments"].(map[string]any)
+		event.CanApproveForCommand, _ = obj["can_approve_for_command"].(bool)
+		if forChat, ok := obj["can_approve_for_chat"].(bool); ok {
+			event.CanApproveForChat = &forChat
+		}
 		return event
 
 	case "tool_approval_resolved":
@@ -239,9 +240,30 @@ func parsePacketObj(obj map[string]any, placement *models.Placement) models.Stre
 			Outcome:    jsonString(obj["outcome"]),
 		}
 
+	case "tool_question_request":
+		var event models.ToolQuestionRequestEvent
+		if !decodeObj(obj, &event) {
+			return models.UnknownEvent{Placement: placement, RawData: obj}
+		}
+		event.Placement = placement
+		return event
+
+	case "tool_question_resolved":
+		var event models.ToolQuestionResolvedEvent
+		if !decodeObj(obj, &event) {
+			return models.UnknownEvent{Placement: placement, RawData: obj}
+		}
+		event.Placement = placement
+		return event
+
 	default:
 		return models.UnknownEvent{Placement: placement, RawData: obj}
 	}
+}
+
+func decodeObj(obj map[string]any, target any) bool {
+	data, err := json.Marshal(obj)
+	return err == nil && json.Unmarshal(data, target) == nil
 }
 
 func parseSearchDocs(raw []any) []models.SearchDoc {

@@ -13,30 +13,26 @@
 // Add packages here when you encounter: "SyntaxError: Unexpected token 'export'".
 // Entries are regex fragments matched against the package name.
 const esmPackages = [
-  // Auth & Security
   "jose",
-  // i18n
   "next-intl",
   "use-intl",
   "intl-messageformat",
   "@formatjs",
   "tslib",
-  // UI Libraries
   "@radix-ui",
   "@floating-ui",
-  // Testing & Mocking
   "msw",
   "until-async",
-  // Language Detection
   "linguist-languages",
-  // Markdown & Syntax Highlighting
   "react-markdown",
   "remark-.*", // All remark packages
   "rehype-.*", // All rehype packages
   "unified",
-  "lowlight",
-  "highlight\\.js",
-  // Markdown Utilities
+  "shiki",
+  "@shikijs",
+  "oniguruma-.*",
+  "regex",
+  "regex-.*",
   "bail",
   "is-plain-obj",
   "trough",
@@ -80,11 +76,9 @@ const esmPackages = [
 const esmPackagesPattern =
   "/node_modules/(?!(\\.bun/)?(" + esmPackages.join("|") + ")[@/+])";
 
-// Shared configuration
 const sharedConfig = {
   setupFilesAfterEnv: ["<rootDir>/tests/setup/jest.setup.ts"],
 
-  // Performance: Use 50% of CPU cores for parallel execution
   maxWorkers: "50%",
 
   moduleNameMapper: {
@@ -93,10 +87,8 @@ const sharedConfig = {
     "^@/.*\\.(css|less|scss|sass)$": "<rootDir>/tests/setup/mocks/cssMock.js",
     "^katex/dist/katex.min.css$": "<rootDir>/tests/setup/mocks/cssMock.js",
     "\\.(css|less|scss|sass)$": "<rootDir>/tests/setup/mocks/cssMock.js",
-    // Mock static file imports
     "\\.(jpg|jpeg|png|gif|svg|woff|woff2|ttf|eot)$":
       "<rootDir>/tests/setup/fileMock.js",
-    // Mock specific components that have complex dependencies
     "^@/providers/UserProvider$":
       "<rootDir>/tests/setup/mocks/components/UserProvider.tsx",
     // Path aliases (must come after specific mocks)
@@ -114,7 +106,7 @@ const sharedConfig = {
 
   // Transpile-only (no type-checking; types are checked separately via `types:check`).
   transform: {
-    "^.+\\.(t|j)sx?$": [
+    "^.+\\.(m?js|jsx|tsx?)$": [
       "@swc/jest",
       {
         jsc: {
@@ -150,13 +142,14 @@ const sharedConfig = {
 
   coveragePathIgnorePatterns: ["/node_modules/", "/tests/", "/.next/"],
 
-  // Performance: Clear mocks automatically between tests
   clearMocks: true,
   resetMocks: false,
   restoreMocks: false,
 };
 
 module.exports = {
+  // The per-file table is in the uploaded HTML report; the console gets totals.
+  coverageReporters: ["clover", "json", "lcov", "text-summary"],
   projects: [
     {
       displayName: "unit",
@@ -174,7 +167,8 @@ module.exports = {
         "**/src/components/**/*.test.ts",
         "**/src/views/**/*.test.ts",
         "**/lib/opal/**/*.test.ts",
-        // Add more patterns here as you add more unit tests
+        "**/lib/shared/tests/**/*.test.ts",
+        "**/tools/oxlint/**/*.test.ts",
       ],
     },
     {
@@ -182,7 +176,6 @@ module.exports = {
       ...sharedConfig,
       testEnvironment: "jsdom",
       testMatch: [
-        // React component integration tests
         "**/src/app/**/*.test.tsx",
         "**/src/components/**/*.test.tsx",
         "**/src/lib/**/*.test.tsx",
@@ -194,7 +187,6 @@ module.exports = {
         "**/src/views/**/*.test.tsx",
         "**/lib/opal/**/*.test.tsx",
         "**/src/i18n/**/*.test.tsx",
-        // Add more patterns here as you add more integration tests
       ],
     },
   ],

@@ -1,0 +1,28 @@
+from collections.abc import Callable
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
+from onyx.integrations.models import CallCredentials, IntegrationConfig
+from onyx.tools.models import ToolApprovalScope
+
+
+def _no_approval(_action_key: str) -> ToolApprovalScope | None:
+    return None
+
+
+class ChatToolContext(BaseModel):
+    """What chat gives a kind to build the tools of one integration for one
+    turn. The caller resolves the credentials and the policies."""
+
+    model_config = ConfigDict(frozen=True)
+
+    user_id: UUID | None = None
+    user_email: str | None = None
+    chat_session_id: UUID | None = None
+    message_id: int | None = None
+    credentials: CallCredentials
+    config: IntegrationConfig | None = None
+    additional_headers: dict[str, str] = {}
+    mcp_headers: dict[str, str] | None = None
+    approval_for: Callable[[str], ToolApprovalScope | None] = _no_approval

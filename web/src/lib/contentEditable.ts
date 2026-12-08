@@ -1,5 +1,3 @@
-// ─── Cursor Utilities ───────────────────────────────────────────────────────
-
 export function setCursorToEnd(element: HTMLElement): void {
   const selection = window.getSelection();
   if (!selection) return;
@@ -76,8 +74,6 @@ export function getTextAroundCursor(element: HTMLElement): CaretText | null {
   };
 }
 
-// ─── Text Insertion ─────────────────────────────────────────────────────────
-
 export function insertTextAtCursor(element: HTMLElement, text: string): string {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) {
@@ -133,8 +129,6 @@ export function insertNodeAtCursor(element: HTMLElement, node: Node): void {
   setCursorAfterNode(node);
   element.normalize();
 }
-
-// ─── Undo Snapshots ─────────────────────────────────────────────────────────
 
 /**
  * Serialized editor state for the app-level undo/redo history. Selection
@@ -296,8 +290,6 @@ export function pushBoundedSnapshot(
   }
 }
 
-// ─── Text Content Extraction ────────────────────────────────────────────────
-
 const BLOCK_TAGS = new Set([
   "DIV",
   "P",
@@ -373,8 +365,6 @@ export function stripLeadingBr(el: HTMLElement): boolean {
   return false;
 }
 
-// ─── Token Deletion (rich-tile insertion) ───────────────────────────────────
-
 /**
  * Delete `token` around the collapsed cursor: `token.before` ends at the caret
  * and `token.after` starts there. Verifies that the characters to remove equal
@@ -394,7 +384,6 @@ export function deleteTokenAtCursor(
   const { startContainer, startOffset } = range;
   const start = startOffset - token.before.length;
 
-  // Fast path: the token lives entirely within the caret's text node.
   if (
     startContainer.nodeType === Node.TEXT_NODE &&
     start >= 0 &&

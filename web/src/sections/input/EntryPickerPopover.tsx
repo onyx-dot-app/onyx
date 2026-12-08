@@ -18,6 +18,7 @@ import {
   type PickerSections,
 } from "@/lib/skills/picker";
 import { pickerEntryIcon } from "@/lib/skills/pickerIcons";
+import { SvgSettings } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 interface EntryPickerPopoverProps {
@@ -36,6 +37,8 @@ interface EntryPickerPopoverProps {
   onDismiss: () => void;
   /** The character that opened the picker; skill rows show it before the name. */
   trigger: string;
+  /** A last row that opens the page where the user manages skills. */
+  onManageSkills?: () => void;
 }
 
 function EntryPickerPopover({
@@ -47,6 +50,7 @@ function EntryPickerPopover({
   onEscape,
   onDismiss,
   trigger,
+  onManageSkills,
 }: EntryPickerPopoverProps) {
   const t = useTranslations("chat.input");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -60,11 +64,13 @@ function EntryPickerPopover({
 
   // SWR may revalidate while open and shrink the row count; clamp so Enter
   // doesn't silently fall back to a different row than the one highlighted.
+  // The Manage skills footer takes the index after the last entry.
+  const rowCount = flatEntries.length + (onManageSkills ? 1 : 0);
+  const footerIndex = onManageSkills ? flatEntries.length : null;
+
   useEffect(() => {
-    setSelectedIndex((i) =>
-      flatEntries.length === 0 ? 0 : Math.min(i, flatEntries.length - 1)
-    );
-  }, [flatEntries.length]);
+    setSelectedIndex((i) => (rowCount === 0 ? 0 : Math.min(i, rowCount - 1)));
+  }, [rowCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,21 +86,23 @@ function EntryPickerPopover({
     if (!open) return;
 
     function handleKeyDown(e: KeyboardEvent) {
-      // An IME uses these keys to compose text.
       if (e.isComposing) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         e.stopPropagation();
-        setSelectedIndex((i) => (i + 1) % flatEntries.length);
+        setSelectedIndex((i) => (i + 1) % rowCount);
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         e.stopPropagation();
-        setSelectedIndex(
-          (i) => (i - 1 + flatEntries.length) % flatEntries.length
-        );
+        setSelectedIndex((i) => (i - 1 + rowCount) % rowCount);
       } else if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
         e.stopPropagation();
+        if (selectedIndex === footerIndex && onManageSkills) {
+          onDismiss();
+          onManageSkills();
+          return;
+        }
         const entry = flatEntries[selectedIndex] ?? flatEntries[0];
         if (entry) onSelect(entry);
       } else if (e.key === "Escape") {
@@ -106,7 +114,17 @@ function EntryPickerPopover({
 
     document.addEventListener("keydown", handleKeyDown, true);
     return () => document.removeEventListener("keydown", handleKeyDown, true);
-  }, [open, flatEntries, selectedIndex, onSelect, onEscape]);
+  }, [
+    open,
+    flatEntries,
+    rowCount,
+    footerIndex,
+    selectedIndex,
+    onSelect,
+    onEscape,
+    onDismiss,
+    onManageSkills,
+  ]);
 
   if (!anchorRect) return null;
 
@@ -140,12 +158,32 @@ function EntryPickerPopover({
         align="start"
         width={70}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        // The keydown handler above owns Esc.
         onEscapeKeyDown={(e) => e.preventDefault()}
         data-testid="skill-picker-popover"
         aria-label={t("entryPickerPopover.content.ariaLabel")}
       >
-        <Popover.Menu scrollContainerRef={scrollContainerRef}>
+        <Popover.Menu
+          scrollContainerRef={scrollContainerRef}
+          footer={
+            onManageSkills ? (
+              <LineItemButton
+                icon={SvgSettings}
+                title={t("entryPickerPopover.manageSkills.label")}
+                state={selectedIndex === footerIndex ? "selected" : "empty"}
+                selectVariant="select-heavy"
+                data-row-index={footerIndex ?? undefined}
+                onMouseEnter={() => {
+                  if (footerIndex !== null) setSelectedIndex(footerIndex);
+                }}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  onDismiss();
+                  onManageSkills();
+                }}
+              />
+            ) : undefined
+          }
+        >
           {buildMenuChildren({
             sections,
             selectedIndex,
@@ -175,7 +213,6 @@ interface BuildMenuChildrenArgs {
   groupLabels: { skills: string; apps: string; mcpServers: string };
 }
 
-// `Popover.Menu` renders a literal `null` between children as a divider.
 function buildMenuChildren({
   sections,
   selectedIndex,
@@ -217,9 +254,10 @@ function buildMenuChildren({
           <SkillRow
             key={pickerEntryKey(entry)}
             {...rowProps}
-            title={`${trigger}${entry.slug}`}
-            slug={entry.slug}
+            title={`${trigger}${entry.name}`}
+            name={entry.name}
             description={entry.description}
+            source={entry.source ?? null}
           />
         ) : (
           <ConnectableRow
@@ -255,8 +293,10 @@ function SectionHeader({ label }: { label: string | RichStr }) {
 
 interface SkillRowProps {
   title: string | RichStr;
-  slug: string;
+  name: string;
   description: string | RichStr;
+  /** The source's display name, shown at the row's end. */
+  source: string | RichStr | null;
   selected: boolean;
   onHover: () => void;
   onPick: () => void;
@@ -265,8 +305,9 @@ interface SkillRowProps {
 
 function SkillRow({
   title,
-  slug,
+  name,
   description,
+  source,
   selected,
   onHover,
   onPick,
@@ -288,8 +329,19 @@ function SkillRow({
           e.preventDefault();
           onPick();
         }}
+        rightChildren={
+          source ? (
+            <Text
+              font="secondary-body"
+              color="text-03"
+              wordWrap="whitespace-nowrap"
+            >
+              {source}
+            </Text>
+          ) : undefined
+        }
         data-row-index={rowIndex}
-        data-testid={`skill-picker-row-${slug}`}
+        data-testid={`skill-picker-row-${name}`}
       />
     </div>
   );
@@ -306,8 +358,6 @@ interface ConnectableRowProps {
   rowIndex: number;
 }
 
-// Shared by external apps and MCP servers: identical affordances, and the
-// section header above already says which kind the row is.
 function ConnectableRow({
   logo: Logo,
   name,
@@ -322,9 +372,6 @@ function ConnectableRow({
   const unauth = !authenticated;
   return (
     <div className="cursor-pointer">
-      {/* The logo takes the icon slot rather than riding inside the label,
-          and the unauthenticated dimming becomes the muted colour mode
-          rather than opacity on a hand-rolled span. */}
       <LineItemButton
         font="main-ui-action"
         presentational

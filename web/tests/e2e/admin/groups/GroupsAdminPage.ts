@@ -16,10 +16,6 @@ export class GroupsAdminPage {
     this.page = page;
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   async goto() {
     await this.page.goto("/admin/groups");
     await expect(this.newGroupButton).toBeVisible({ timeout: 15000 });
@@ -34,13 +30,8 @@ export class GroupsAdminPage {
 
   async gotoEdit(groupId: number) {
     await this.page.goto(`/admin/groups/${groupId}`);
-    // Wait for the form to be ready — avoids networkidle hanging due to SWR polling.
     await expect(this.groupNameInput).toBeVisible({ timeout: 15000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // List page
-  // ---------------------------------------------------------------------------
 
   /** The Groups page heading container (unique to the list page). */
   get pageHeading(): Locator {
@@ -73,7 +64,6 @@ export class GroupsAdminPage {
   /** Click into a group's edit page from the list. */
   async openGroup(name: string) {
     const card = this.getGroupCard(name);
-    // The member count is the button that opens the group.
     await card.getByRole("button", { name: /^\d+ Members?$/ }).click();
     await expect(this.groupNameInput).toBeVisible({ timeout: 15000 });
   }
@@ -90,10 +80,6 @@ export class GroupsAdminPage {
       timeout: 15000,
     });
   }
-
-  // ---------------------------------------------------------------------------
-  // Create page
-  // ---------------------------------------------------------------------------
 
   /** The group name input on create/edit pages. */
   get groupNameInput(): Locator {
@@ -136,10 +122,6 @@ export class GroupsAdminPage {
   async submitCreate() {
     await this.createButton.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Edit page
-  // ---------------------------------------------------------------------------
 
   /** The "Save Changes" button on the edit page. */
   get saveButton(): Locator {
@@ -209,7 +191,6 @@ export class GroupsAdminPage {
    */
   async removeMember(emailOrName: string) {
     const row = this.page.getByRole("row").filter({ hasText: emailOrName });
-    // The remove button is an IconButton with SvgMinusCircle in the actions column
     await row.getByRole("button").last().click();
   }
 
@@ -244,17 +225,12 @@ export class GroupsAdminPage {
 
   /** Cancel deletion in the modal. */
   async cancelDelete() {
-    // The modal close button (X icon) or clicking outside
     await this.deleteModal
       .getByRole("button")
       .filter({ hasText: /close|cancel/i })
       .first()
       .click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Assertions
-  // ---------------------------------------------------------------------------
 
   async expectToast(message: string | RegExp) {
     await expect(this.page.getByText(message)).toBeVisible({ timeout: 10000 });

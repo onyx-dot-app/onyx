@@ -3,7 +3,6 @@ import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { sendMessage, switchModel } from "@tests/e2e/utils/chatActions";
 import {
-  MOCK_LLM_DEFAULT_MODEL,
   MOCK_LLM_MODELS,
   addMockLlmConversation,
   getMockLlmConversationRequests,
@@ -18,11 +17,9 @@ import {
 
 test.describe("Message Edit and Regenerate Tests @code-mode", () => {
   test.beforeEach(async ({ page }) => {
-    // Clear cookies and log in as a random user
     await page.context().clearCookies();
     await loginAsRandomUser(page);
 
-    // Navigate to the chat page
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
   });
@@ -51,10 +48,8 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(chat.aiMessage()).toContainText("Six.");
     await chat.expectCopyButton();
 
-    // Verify edited message is displayed
     await chat.expectHumanMessage("What is 3+3?");
 
-    // Verify version switcher appears and shows 2/2
     let messageSwitcher = page.getByTestId("MessageSwitcher/container").first();
     await expect(messageSwitcher).toBeVisible();
     await expect(messageSwitcher).toContainText("2/2");
@@ -66,49 +61,27 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(chat.aiMessage()).toContainText("Eight.");
     await chat.expectCopyButton();
 
-    // Verify navigation between versions
-    // Find the switcher showing "3 / 3"
     let switcherSpan = page.getByTestId("MessageSwitcher/container").first();
     await expect(switcherSpan).toBeVisible();
     await expect(switcherSpan).toContainText("3/3");
 
-    // Navigate to previous version - click the first svg icon's parent (left chevron)
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chat.selectPreviousVersion();
 
-    // Check we're now at "2 / 3"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
     await expect(switcherSpan).toBeVisible({ timeout: 5000 });
     await expect(switcherSpan).toContainText("2/3");
     await expect(chat.aiMessage()).toContainText("Six.");
 
     // Navigate to first version - re-find the button each time
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chat.selectPreviousVersion();
 
-    // Check we're now at "1 / 3"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
     await expect(switcherSpan).toBeVisible({ timeout: 5000 });
     await expect(switcherSpan).toContainText("1/3");
     await expect(chat.aiMessage()).toContainText("Four.");
 
-    // Navigate forward using next button - click the last svg icon's parent (right chevron)
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .last()
-      .locator("..")
-      .click();
+    await chat.selectNextVersion();
 
-    // Check we're back at "2 / 3"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
     await expect(switcherSpan).toBeVisible({ timeout: 5000 });
     await expect(switcherSpan).toContainText("2/3");
@@ -139,16 +112,18 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
       await chat.expectAnswerParagraph("First answer.");
       await chat.inputBar.expectIdle();
 
-      await chat.editHumanMessage(`Review again ${nonce} with @${name}`);
+      // The composer keeps the skill tile; typed text adds to the message.
+      await chat.startHumanMessageEdit();
+      await chat.inputBar.typeText(" again");
       await chat.submitHumanMessageEdit();
       await chat.expectAnswerParagraph("Edited answer.");
-      await chat.expectHumanMessage(`Review again ${nonce} with @${name}`);
+      await chat.expectHumanMessage(`Review ${nonce} with @${name} again`);
       await expect(chat.skillMentionChips(0)).toHaveText([`@${name}`]);
       const [, edited] = await getMockLlmConversationRequests(nonce);
       const text = edited!.messages
         .map((message) => message.content)
         .join("\n");
-      expect(text).toContain("Review again");
+      expect(text).toContain(" again");
       expect(text).toContain(skillMessage(name, instructions));
     } finally {
       await deleteSkill(page.request, skill.id);
@@ -156,6 +131,7 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
   });
 
   test("Message regeneration with model selection", async ({ page }) => {
+    const chat = new ChatPage(page);
     // make sure we're using something other than the default mock model, otherwise
     // the below will fail since we need to switch to a different model for the test
     await switchModel(page, MOCK_LLM_MODELS[1].displayName);
@@ -170,36 +146,14 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     });
     await sendMessage(page, `Answer briefly. ${nonce}`);
 
-    // Capture the original AI response text (just the message content, not buttons/switcher)
     const aiMessage = page.locator('[data-testid="onyx-ai-message"]').first();
-    // Target the actual message content div (the one with select-text class)
     const messageContent = aiMessage.locator(".select-text").first();
     await expect(messageContent).toHaveText(originalAnswer);
 
-    // Hover over AI message to show regenerate button
-    await aiMessage.hover();
+    await chat.regenerateAnswer();
 
-    // Click regenerate button using its data-testid
-    const regenerateButton = aiMessage.getByTestId("AgentMessage/regenerate");
-    await regenerateButton.click();
+    await expect(chat.regenerateButton()).toBeVisible({ timeout: 15000 });
 
-    // Wait for dropdown to appear and select the default mock model
-    await page.waitForSelector('[role="dialog"]', { state: "visible" });
-
-    const defaultModelOption = page
-      .locator('[role="dialog"]')
-      .getByText(MOCK_LLM_DEFAULT_MODEL.displayName, { exact: true })
-      .first();
-    await defaultModelOption.click();
-
-    // Wait for regeneration to complete by waiting for feedback buttons to appear
-    // The feedback buttons (copy, like, dislike, regenerate) appear when streaming is complete
-    await page.waitForSelector('[data-testid="AgentMessage/regenerate"]', {
-      state: "visible",
-      timeout: 15000,
-    });
-
-    // Verify version switcher appears showing "2 / 2"
     const messageSwitcher = page
       .getByTestId("MessageSwitcher/container")
       .first();
@@ -208,31 +162,16 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
 
     await expect(messageContent).toHaveText(regeneratedAnswer);
 
-    // Navigate to previous version
-    await messageSwitcher
-      .locator("..")
-      .locator("svg")
-      .first()
-      .locator("..")
-      .click();
+    await chat.selectPreviousVersion();
 
-    // Verify we're at "1 / 2"
     let switcherSpan = page.getByTestId("MessageSwitcher/container").first();
     await expect(switcherSpan).toBeVisible({ timeout: 5000 });
     await expect(switcherSpan).toContainText("1/2");
 
-    // Verify we're back to the original response
     await expect(messageContent).toHaveText(originalAnswer);
 
-    // Navigate back to regenerated version
-    await switcherSpan
-      .locator("..")
-      .locator("svg")
-      .last()
-      .locator("..")
-      .click();
+    await chat.selectNextVersion();
 
-    // Verify we're back at "2 / 2"
     switcherSpan = page.getByTestId("MessageSwitcher/container").first();
     await expect(switcherSpan).toBeVisible({ timeout: 5000 });
     await expect(switcherSpan).toContainText("2/2");
@@ -268,26 +207,21 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     const uploadResponse = await uploadResponsePromise;
     expect(uploadResponse.ok()).toBeTruthy();
 
-    // Wait for upload processing to complete and file card to render
     await page.waitForLoadState("networkidle", { timeout: 10000 });
     await expect(page.getByText(testFileName).first()).toBeVisible({
       timeout: 10000,
     });
 
-    // Send a message with the file attached using the shared utility
     await sendMessage(page, "Summarize this file");
 
-    // Verify the file is displayed in the sent human message
     const humanMessage = page.locator("#onyx-human-message").first();
 
-    // Verify message text is displayed
     const messageContent = await humanMessage.textContent();
     expect(messageContent).toContain("Summarize this file");
 
     await chat.editHumanMessage("What does this file contain?");
     await chat.submitHumanMessageEdit();
 
-    // Wait for the new AI response to complete
     await page.waitForSelector('[data-testid="AgentMessage/copy-button"]', {
       state: "detached",
     });
@@ -296,7 +230,6 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
       timeout: 30000,
     });
 
-    // Verify the edited message text is displayed
     const editedHumanMessage = page.locator("#onyx-human-message").first();
     const editedMessageContent = await editedHumanMessage.textContent();
     expect(editedMessageContent).toContain("What does this file contain?");
@@ -307,7 +240,6 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     await expect(editedFileDisplay).toBeVisible();
     await expect(editedFileDisplay.getByText(testFileName)).toBeVisible();
 
-    // Verify the version switcher shows 2/2 (original + edited)
     const messageSwitcher = page
       .getByTestId("MessageSwitcher/container")
       .first();

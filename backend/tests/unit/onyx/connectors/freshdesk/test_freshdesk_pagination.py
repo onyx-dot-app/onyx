@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 from onyx.connectors.freshdesk import connector as freshdesk_connector
 from onyx.connectors.freshdesk.connector import FreshdeskConnector
@@ -51,7 +52,6 @@ class TestPaginationWindowRoll:
 
         last_updated_at_on_page_2 = "2024-01-02T11:00:00Z"
 
-        # Page 1 — full page (== per_page), pagination continues.
         page_1 = [
             _ticket(1, "2024-01-01T10:00:00Z"),
             _ticket(2, "2024-01-01T11:00:00Z"),
@@ -73,7 +73,12 @@ class TestPaginationWindowRoll:
         )
         captured_params: list[dict[str, Any]] = []
 
-        def fake_get(url: str, auth: tuple, params: dict) -> Any:  # noqa: ARG001
+        def fake_get(
+            session: requests.Session,  # noqa: ARG001
+            url: str,  # noqa: ARG001
+            auth: tuple,  # noqa: ARG001
+            params: dict,
+        ) -> Any:
             captured_params.append(dict(params))
             return next(responses)
 
@@ -86,21 +91,19 @@ class TestPaginationWindowRoll:
         # values don't have to be real.
         connector.api_key = "fake-key"
         connector.domain = "example"
+        connector._session = requests.Session()
 
         all_tickets = [t for batch in connector._fetch_tickets() for t in batch]
 
         assert [t["id"] for t in all_tickets] == [1, 2, 3, 4, 5]
         assert len(captured_params) == 3
 
-        # Call 1: page 1 of the original window, no updated_since (start=None),
-        # and our new sort params are present.
         assert captured_params[0]["page"] == 1
         assert "updated_since" not in captured_params[0]
         assert captured_params[0]["per_page"] == 2
         assert captured_params[0]["order_by"] == "updated_at"
         assert captured_params[0]["order_type"] == "asc"
 
-        # Call 2: page 2 — still in the original window.
         assert captured_params[1]["page"] == 2
         assert "updated_since" not in captured_params[1]
 

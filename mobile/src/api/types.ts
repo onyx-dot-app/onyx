@@ -1,4 +1,3 @@
-// pinned_assistants drives the sidebar rail (null → featured fallback).
 export interface UserPreferences {
   pinned_assistants?: number[] | null;
 }
@@ -13,7 +12,6 @@ export interface CurrentUser {
 }
 
 export interface AuthTypeMetadata {
-  // Cloud (multi-tenant) signup provisions a tenant.
   multi_tenant: boolean;
   requires_verification: boolean;
   anonymous_user_enabled?: boolean | null;

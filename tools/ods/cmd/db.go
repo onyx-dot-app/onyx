@@ -15,7 +15,6 @@ Commands include dropping/recreating databases, creating and restoring snapshots
 and managing Alembic migrations (upgrade, downgrade, current, history).`,
 	}
 
-	// Add subcommands
 	cmd.AddCommand(NewDBDropCommand())
 	cmd.AddCommand(NewDBDumpCommand())
 	cmd.AddCommand(NewDBRestoreCommand())

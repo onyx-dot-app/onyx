@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from fastapi_users import exceptions
 from sqlalchemy import delete, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.auth.invited_users import (
@@ -430,9 +431,6 @@ def rekey_user_mapping_email(
             .with_for_update()
             .one_or_none()
         )
-        # A row carries someone else's subject once a declined rekey parks it
-        # and an invite hands the address on. Renaming one promotes them into a
-        # workspace, and deleting one cascades their membership away.
         candidate_keys = {(row.email, row.tenant_id) for row in matched_mappings}
         if destination is not None:
             candidate_keys.add((destination.email, destination.tenant_id))
@@ -530,7 +528,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
 
     with get_catalog_session() as db_session:
         try:
-            # Start a transaction
             db_session.begin()
 
             # Batch query 1: Get all existing mappings for these emails to this tenant
@@ -546,7 +543,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             )
             emails_with_mapping = {m.email for m in existing_mappings}
 
-            # Batch query 2: Get all active mappings for these emails (any tenant)
             active_mappings = (
                 db_session.query(UserTenantMapping)
                 .filter(
@@ -569,8 +565,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             if new_active_seat_emails:
                 from ee.onyx.server.tenants.billing import enforce_cloud_seat_limit
 
-                # Lock + bill held across the inserts below. Rolled back
-                # on Stripe decline by the outer ``except Exception``.
                 enforce_cloud_seat_limit(
                     seats_needed=len(new_active_seat_emails),
                     tenant_id=tenant_id,
@@ -592,7 +586,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
                     )
                 )
 
-            # Commit the transaction
             db_session.commit()
             logger.info("Successfully added users %s to tenant %s", emails, tenant_id)
 
@@ -626,11 +619,15 @@ def remove_users_from_tenant(emails: list[str], tenant_id: str) -> None:
             db_session.rollback()
 
 
+def delete_user_tenant_mappings__no_commit(db_session: Session, tenant_id: str) -> None:
+    db_session.query(UserTenantMapping).filter(
+        UserTenantMapping.tenant_id == tenant_id
+    ).delete()
+
+
 def remove_all_users_from_tenant(tenant_id: str) -> None:
     with get_catalog_session() as db_session:
-        db_session.query(UserTenantMapping).filter(
-            UserTenantMapping.tenant_id == tenant_id
-        ).delete()
+        delete_user_tenant_mappings__no_commit(db_session, tenant_id)
         db_session.commit()
 
 
@@ -666,7 +663,6 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
         # before this tenant's row becomes active.
         db_session.flush()
         if destination is None:
-            # A fresh mapping starts unlinked: subjects attach on the next login.
             destination = UserTenantMapping(
                 email=email,
                 tenant_id=tenant_id,
@@ -686,7 +682,6 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
     if len(remaining_pending) != len(pending_users):
         write_pending_users(remaining_pending)
 
-    # Add to invited users
     invited_users = get_invited_users()
     if email not in invited_users:
         invited_users.append(email)
@@ -792,8 +787,6 @@ def accept_user_invite(
                         if (oauth_name, account_id) not in linked_identities
                     ]
                 )
-                # Every subject presented today that was not already linked now
-                # links to the destination row.
                 db_session.flush()
 
                 for candidate in mappings:
@@ -877,6 +870,38 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
+def has_tenant_mapping(email: str, tenant_id: str) -> bool:
+    """True if the address is invited to the tenant or is already a member."""
+    with get_catalog_session() as db_session:
+        found = db_session.scalar(
+            select(UserTenantMapping.tenant_id).where(
+                UserTenantMapping.email == email.lower(),
+                UserTenantMapping.tenant_id == tenant_id,
+            )
+        )
+    return found is not None
+
+
+def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
+    """The addresses of the tenant's members.
+
+    This includes people who accepted an invite but have not signed in yet.
+    It leaves out people who left for another tenant."""
+    from onyx.configs.constants import ANONYMOUS_USER_EMAIL
+
+    with get_catalog_session() as db_session:
+        rows = (
+            db_session.query(UserTenantMapping.email)
+            .filter(
+                UserTenantMapping.tenant_id == tenant_id,
+                UserTenantMapping.email != ANONYMOUS_USER_EMAIL,
+                UserTenantMapping.active == True,  # noqa: E712
+            )
+            .all()
+        )
+    return {email.lower() for (email,) in rows}
+
+
 def get_tenant_count(tenant_id: str) -> int:
     """
     Get the number of active users for this tenant.
@@ -909,7 +934,6 @@ def get_tenant_count(tenant_id: str) -> int:
     if not emails:
         return 0
 
-    # Now count how many of those users are actually active in the tenant's User table
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         user_count = (
             db_session.query(User)
@@ -941,7 +965,6 @@ def get_tenant_invitation(email: str) -> TenantSnapshot | None:
         )
 
         if invitation:
-            # Get the user count for this tenant
             user_count = (
                 db_session.query(UserTenantMapping)
                 .filter(

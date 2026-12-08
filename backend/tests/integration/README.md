@@ -9,14 +9,6 @@ The integration tests are designed with a "manager" class and a "test" class for
 
 The idea is that each test can use the manager class to create (.create()) a "test*" object. It can then perform an operation on the object (e.g., send a request to the API) and then check if the "test*" object is in the expected state by using the manager class (.verify()) function.
 
-Craft Kubernetes tests under `tests/integration/tests/craft/k8s/` run in the
-dedicated `pr-craft-k8s-tests.yml` lane against a Helm-installed kind cluster
-with the real api_server, web_server, Celery workers, sandbox-proxy, and sandbox
-pods. Prefer the same API-manager shape there for API behavior. Use direct
-sandbox manager calls only for low-level Kubernetes contracts that are not
-exposed cleanly through public APIs; direct task/stub checks belong in
-`tests/external_dependency_unit/craft/`.
-
 ## Instructions for Running Integration Tests Locally
 
 The tests call the API through the manager classes in `common_utils/managers`, so
@@ -42,6 +34,9 @@ the schema or client for other work.
    ```sh
    python -m dotenv -f .env run -- pytest -s tests/integration/tests/path_to/test_file.py::test_function_name
    ```
+
+The API server and background workers must run with `INTEGRATION_TESTS_MODE=true`. Outside test mode, Onyx does not
+register the mock connector that some tests use.
 
 Running some single tests require the `mock_connector_server` container to be running. If the above doesn't work, 
 navigate to `backend/tests/integration/mock_services` and run
@@ -128,6 +123,32 @@ belong in `tests/external_dependency_unit/` with `MockLLM`.
 
 The Playwright stack runs the same server as a compose service
 (`deployment/docker_compose/docker-compose.mock-llm-test.yml`). See `web/tests/e2e/README.md`.
+
+## Playground limit tests
+
+`common_utils/usage_limit_cases.py` lists the playground's limits, one `LimitCase` each. A case uses a
+tenant's allowance up, then tries one more. Two tests run every case:
+
+- `playground_tests/test_usage_limit_overrides.py` runs with the playground on. The control plane sets the
+  limit for a new tenant, and the test expects a refusal. The tests in this folder are collected only when
+  `IS_PLAYGROUND=true`.
+- `multitenant_tests/usage_limits/test_no_playground_limits.py` runs with the playground off and expects no
+  refusal. It skips a case with `calls_llm=True`, because there the attempt calls a real LLM.
+
+To test a new limit, write its `fill` and `attempt` helpers if no existing one fits, then add a
+`LimitCase` to `LIMIT_CASES`.
+
+The playground tests start a mock control plane (`mock_services/mock_control_plane/server.py`) at
+`CONTROL_PLANE_API_BASE_URL`. To run them locally, use the multi-tenant settings and add the lines below.
+`DEV_MODE=true` stops sign-up from calling the control plane's `POST /tenants/create`, which the mock does not have.
+
+```sh
+DEV_MODE=true
+IS_PLAYGROUND=true
+DATA_PLANE_SECRET=pg-test-secret
+EXPECTED_API_KEY=pg-test-key
+CONTROL_PLANE_API_BASE_URL=http://127.0.0.1:18099
+```
 
 ## Current Testing Limitations
 

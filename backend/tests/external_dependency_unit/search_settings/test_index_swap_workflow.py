@@ -33,10 +33,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     stage_file,
 )
 
-# ---------------------------------------------------------------------------
-# Helpers (file-local)
-# ---------------------------------------------------------------------------
-
 
 def _make_saved_search_settings(
     *,
@@ -57,11 +53,6 @@ def _make_saved_search_settings(
         contextual_rag_llm_provider=None,
         switchover_type=switchover_type,
     )
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -88,11 +79,6 @@ def attempt_metadata(cc_pair: ConnectorCredentialPair) -> IndexAttemptMetadata:
     )
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestInstantIndexSwap:
     """`SwitchoverType.INSTANT` wipes all docs for every cc_pair as part of
     the swap. The associated raw files must be reaped too."""
@@ -102,7 +88,6 @@ class TestInstantIndexSwap:
         db_session: Session,
         attempt_metadata: IndexAttemptMetadata,
     ) -> None:
-        # Index two docs with attached files via the normal pipeline.
         file_id_a = stage_file(content=b"alpha")
         file_id_b = stage_file(content=b"beta")
         doc_a = make_doc(f"doc-{uuid4().hex[:8]}", file_id=file_id_a)
@@ -133,14 +118,11 @@ class TestInstantIndexSwap:
             status=IndexModelStatus.FUTURE,
         )
 
-        # The document index is patched out — we're testing the postgres +
-        # file_store side effects, not the document-index integration.
         with patch("onyx.db.swap_index.get_default_document_index"):
             old_settings = check_and_perform_index_swap(db_session)
 
         assert old_settings is not None, "INSTANT swap should have executed"
 
-        # Documents are gone.
         assert get_doc_row(db_session, doc_a.id) is None
         assert get_doc_row(db_session, doc_b.id) is None
 

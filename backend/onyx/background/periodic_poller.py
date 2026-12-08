@@ -12,10 +12,12 @@ that runs from the API server process.  Two responsibilities:
    lock deduplication across multiple API server instances.
 """
 
+import contextvars
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+
+from pydantic import BaseModel, ConfigDict
 
 from onyx.utils.logger import setup_logger
 
@@ -26,21 +28,17 @@ PERIODIC_TASK_LOCK_BASE = 20_000
 PERIODIC_TASK_KV_PREFIX = "periodic_poller:last_claimed:"
 
 
-# ------------------------------------------------------------------
-# Periodic task definitions
-# ------------------------------------------------------------------
-
-
 _NEVER_RAN: float = -1e18
 
 
-@dataclass
-class _PeriodicTaskDef:
+class _PeriodicTaskDef(BaseModel):
+    model_config = ConfigDict(strict=True)
+
     name: str
     interval_seconds: float
     lock_id: int
     run_fn: Callable[[], None]
-    last_run_at: float = field(default=_NEVER_RAN)
+    last_run_at: float = _NEVER_RAN
 
 
 def _run_auto_llm_update() -> None:
@@ -49,13 +47,11 @@ def _run_auto_llm_update() -> None:
     if not AUTO_LLM_CONFIG_URL:
         return
 
-    from onyx.db.engine.sql_engine import get_session_with_current_tenant
     from onyx.llm.well_known_providers.auto_update_service import (
         sync_auto_update_providers,
     )
 
-    with get_session_with_current_tenant() as db_session:
-        sync_auto_update_providers(db_session)
+    sync_auto_update_providers()
 
 
 def _run_cache_cleanup() -> None:
@@ -127,6 +123,31 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
+# The thread of the day's dreams, so the next start waits for it to end.
+_DREAMING_THREADS: list[threading.Thread] = []
+
+
+def _run_memory_dreaming() -> None:
+    """Start the day's dreams on their own thread: they make one model call
+    for each user, and the recovery loop must keep running meanwhile."""
+    from onyx.background.celery.tasks.memory_dreaming.tasks import (
+        run_memory_dreaming_inline,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    if any(thread.is_alive() for thread in _DREAMING_THREADS):
+        return
+    _DREAMING_THREADS.clear()
+    thread = threading.Thread(
+        target=contextvars.copy_context().run,
+        args=(run_memory_dreaming_inline, get_current_tenant_id()),
+        name="memory-dreaming",
+        daemon=True,
+    )
+    _DREAMING_THREADS.append(thread)
+    thread.start()
+
+
 def _run_fleet_telemetry() -> None:
     from onyx.utils.fleet_telemetry_collector import collect_snapshots
     from shared_configs.contextvars import get_current_tenant_id
@@ -136,18 +157,21 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
+# Hourly, as on Celery: a cache key lets one run a day dream, and a run that
+# failed to pick its users releases the key so the next hour retries.
+_MEMORY_DREAMING_INTERVAL_SECONDS = 3600
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 
 
 def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
-    from onyx.cache.interface import CacheBackendType
     from onyx.configs.app_configs import (
         AUTO_LLM_CONFIG_URL,
         CACHE_BACKEND,
         DISABLE_TELEMETRY,
         SCHEDULED_EVAL_DATASET_NAMES,
     )
+    from onyx.configs.constants import CacheBackendType
     from onyx.utils.fleet_telemetry import COLLECTION_INTERVAL_SECONDS
     from onyx.utils.variable_functionality import global_version
     from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS
@@ -199,6 +223,14 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             run_fn=_run_oauth_provider_cleanup,
         )
     )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="memory-dreaming",
+            interval_seconds=_MEMORY_DREAMING_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 6,
+            run_fn=_run_memory_dreaming,
+        )
+    )
     if not DISABLE_TELEMETRY:
         tasks.append(
             _PeriodicTaskDef(
@@ -209,11 +241,6 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             )
         )
     return tasks
-
-
-# ------------------------------------------------------------------
-# Periodic task runner with advisory-lock-guarded claim
-# ------------------------------------------------------------------
 
 
 def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
@@ -228,11 +255,12 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
     from sqlalchemy import text
 
     from onyx.db.engine.sql_engine import get_session_with_current_tenant
-    from onyx.db.models import KVStore
+    from onyx.db.kv_store import add_kv_store_row__no_commit, fetch_kv_store_row
 
     kv_key = PERIODIC_TASK_KV_PREFIX + task_def.name
 
     with get_session_with_current_tenant() as db_session:
+        # db-ops-outside-db: allow advisory lock, not a table query
         acquired = db_session.execute(
             text("SELECT pg_try_advisory_xact_lock(:id)"),
             {"id": task_def.lock_id},
@@ -240,7 +268,7 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
         if not acquired:
             return False
 
-        row = db_session.query(KVStore).filter_by(key=kv_key).first()
+        row = fetch_kv_store_row(db_session, kv_key)
         if row and row.value is not None:
             last_claimed = datetime.fromisoformat(str(row.value))
             elapsed = (datetime.now(timezone.utc) - last_claimed).total_seconds()
@@ -251,7 +279,7 @@ def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
         if row:
             row.value = now_ts
         else:
-            db_session.add(KVStore(key=kv_key, value=now_ts))
+            add_kv_store_row__no_commit(db_session, kv_key, now_ts)
         db_session.commit()
 
     return True
@@ -275,11 +303,6 @@ def _try_run_periodic_task(task_def: _PeriodicTaskDef) -> None:
         )
 
 
-# ------------------------------------------------------------------
-# Recovery / drain loop runner
-# ------------------------------------------------------------------
-
-
 def _run_drain_loops(tenant_id: str) -> None:
     from onyx.background.task_utils import (
         drain_delete_loop,
@@ -290,11 +313,6 @@ def _run_drain_loops(tenant_id: str) -> None:
     drain_processing_loop(tenant_id)
     drain_delete_loop(tenant_id)
     drain_project_sync_loop(tenant_id)
-
-
-# ------------------------------------------------------------------
-# Startup recovery (10g)
-# ------------------------------------------------------------------
 
 
 def recover_stuck_user_files(tenant_id: str) -> None:
@@ -308,10 +326,6 @@ def recover_stuck_user_files(tenant_id: str) -> None:
     except Exception:
         logger.exception("recover_stuck_user_files - Error during recovery")
 
-
-# ------------------------------------------------------------------
-# Daemon thread (10f)
-# ------------------------------------------------------------------
 
 _shutdown_event = threading.Event()
 _poller_thread: threading.Thread | None = None

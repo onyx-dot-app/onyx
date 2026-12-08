@@ -1,3 +1,4 @@
+import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
@@ -35,9 +36,9 @@ export async function navigateToAgentInHistorySidebar(
 export async function sendMessage(page: Page, message: string) {
   const chat = new ChatPage(page);
 
-  await page.locator("#onyx-chat-input-textbox").click();
-  await page.locator("#onyx-chat-input-textbox").fill(message);
-  await page.locator("#onyx-chat-input-send-button").click();
+  await chat.inputBar.textbox.click();
+  await chat.inputBar.fill(message);
+  await chat.inputBar.sendButton.click();
 
   // Wait on the latest turn, not on a count of AI messages: a long chat
   // mounts only the messages near the viewport.
@@ -46,7 +47,6 @@ export async function sendMessage(page: Page, message: string) {
   });
   await chat.expectLatestReplyComplete();
 
-  // Wait for up to 10 seconds for the URL to contain 'chatId='
   await page.waitForFunction(
     () => window.location.href.includes("chatId="),
     null,
@@ -54,47 +54,14 @@ export async function sendMessage(page: Page, message: string) {
   );
 }
 
-export async function verifyCurrentModel(page: Page, modelName: string) {
-  await new ChatPage(page).expectModelPill(modelName);
-}
-
-export async function selectModelFromInputPopover(
-  page: Page,
-  preferredModels: string[]
-): Promise<string> {
-  const chatPage = new ChatPage(page);
-  await chatPage.openModelList();
-  const { modelOptions, unselectedModelOptions } = chatPage;
-
-  for (const modelName of preferredModels) {
-    await chatPage.modelSearchInput.fill(modelName);
-    if ((await modelOptions.count()) > 0) {
-      const candidate =
-        (await unselectedModelOptions.count()) > 0
-          ? unselectedModelOptions.first()
-          : modelOptions.first();
-      return chatPage.chooseModelOption(candidate);
-    }
-  }
-
-  // Reset search so fallback sees all available models.
-  await chatPage.modelSearchInput.fill("");
-
-  if ((await unselectedModelOptions.count()) > 0) {
-    const fallback = unselectedModelOptions.first();
-    await expect(fallback).toBeVisible();
-    return chatPage.chooseModelOption(fallback);
-  }
-
-  await chatPage.closeModelPicker().catch(() => {});
-  return chatPage.readModelPillText();
-}
-
 export async function switchModel(page: Page, modelName: string) {
   await new ChatPage(page).switchModel(modelName);
 }
 
 export async function startNewChat(page: Page) {
+  // An agent's page is in the Agents window; the Chats tab brings back the
+  // Chat sidebar, where New Session starts over.
+  await new AppShellPage(page).clickRailTab("chat");
   await page.getByTestId("AppSidebar/new-session").click();
   await expect(page.getByTestId("chat-intro")).toBeVisible();
 }

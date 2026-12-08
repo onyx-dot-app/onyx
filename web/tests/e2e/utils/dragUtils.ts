@@ -9,21 +9,18 @@ export async function dragElementAbove(
   targetLocator: Locator,
   page: Page
 ) {
-  // Get bounding boxes
   const sourceBB = await sourceLocator.boundingBox();
   const targetBB = await targetLocator.boundingBox();
   if (!sourceBB || !targetBB) {
     throw new Error("Source/target bounding boxes not found.");
   }
 
-  // Move over source, press mouse down
   await page.mouse.move(
     sourceBB.x + sourceBB.width / 2,
     sourceBB.y + sourceBB.height * 0.75 // Move to 3/4 down the source element
   );
   await page.mouse.down();
 
-  // Move to a point slightly above the target's center
   await page.mouse.move(
     targetBB.x + targetBB.width / 2,
     targetBB.y + targetBB.height * 0.1, // Move to 1/10 down the target element
@@ -31,7 +28,6 @@ export async function dragElementAbove(
   );
   await page.mouse.up();
 
-  // Increase wait time for DnD transitions
   await page.waitForTimeout(200);
 }
 
@@ -43,21 +39,18 @@ export async function dragElementBelow(
   targetLocator: Locator,
   page: Page
 ) {
-  // Get bounding boxes
   const sourceBB = await targetLocator.boundingBox();
   const targetBB = await sourceLocator.boundingBox();
   if (!sourceBB || !targetBB) {
     throw new Error("Source/target bounding boxes not found.");
   }
 
-  // Move over source, press mouse down
   await page.mouse.move(
     sourceBB.x + sourceBB.width / 2,
     sourceBB.y + sourceBB.height * 0.25 // Move to 1/4 down the source element
   );
   await page.mouse.down();
 
-  // Move to a point well below the target's bottom edge
   await page.mouse.move(
     targetBB.x + targetBB.width / 2,
     targetBB.y + targetBB.height + 50, // Move 50 pixels below the target element
@@ -69,6 +62,5 @@ export async function dragElementBelow(
 
   await page.mouse.up();
 
-  // Wait for DnD transitions and potential animations
   await page.waitForTimeout(1000);
 }

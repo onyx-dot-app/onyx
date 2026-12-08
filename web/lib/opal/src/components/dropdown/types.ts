@@ -7,10 +7,6 @@ import type {
 import type { BadgeProps } from "@opal/components/badge/components";
 import type { InputTypeInProps } from "@opal/components/inputs/texts/input-type-in/components";
 
-// ---------------------------------------------------------------------------
-// Rows
-// ---------------------------------------------------------------------------
-
 interface DropdownRowBase {
   /** Further text a search matches, such as an identifier the title prettifies. */
   keywords?: string[];
@@ -125,10 +121,6 @@ export type DropdownMenuRow = DropdownAction | DropdownToggle | DropdownCustom;
 /** Every row kind; `option` is a picker's. */
 export type DropdownRow = DropdownOption | DropdownMenuRow;
 
-// ---------------------------------------------------------------------------
-// Groups and items
-// ---------------------------------------------------------------------------
-
 /**
  * A divider with the rows under it, like an `<optgroup>`. A separator line
  * sits above it, carrying `title` when there is one. A titled group may be
@@ -159,10 +151,6 @@ export type DropdownWidth = ContextualMenuWidth;
 export type DropdownAlign = "start" | "end";
 /** Below the anchor, above it, or a flyout beside it. */
 export type DropdownSide = "bottom" | "top" | "right";
-
-// ---------------------------------------------------------------------------
-// Views
-// ---------------------------------------------------------------------------
 
 /**
  * A search field pinned above the rows: `InputTypeIn`'s props, less the
@@ -216,10 +204,6 @@ export interface DropdownViews {
   pop: () => void;
   close: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Internal list model
-// ---------------------------------------------------------------------------
 
 /**
  * The list's render unit: a run of rows. Each group is one, and each run of

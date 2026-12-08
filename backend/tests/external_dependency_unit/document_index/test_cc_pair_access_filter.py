@@ -38,7 +38,11 @@ from onyx.db.document import (
     get_cc_pair_ids_for_documents,
     upsert_document_by_connector_credential_pair,
 )
-from onyx.db.document_access import get_accessible_documents_by_ids
+from onyx.db.document_access import (
+    apply_resolved_document_access_filter,
+    get_accessible_documents_by_ids,
+    resolve_document_access_pairs,
+)
 from onyx.db.enums import (
     AccessType,
     ConnectorCredentialPairStatus,
@@ -121,6 +125,17 @@ def ce(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     fetch_versioned_implementation.cache_clear()
 
 
+def _visible_with_resolved_pairs(
+    db_session: Session, user: User, doc_ids: set[str]
+) -> set[str]:
+    pairs = resolve_document_access_pairs(db_session, user.id)
+    stmt = select(DbDocument.id).where(DbDocument.id.in_(doc_ids))
+    stmt = apply_resolved_document_access_filter(
+        db_session, stmt, pairs, user.email, [], user_id=user.id
+    )
+    return set(db_session.execute(stmt.distinct()).scalars().all())
+
+
 def _make_pair(
     db_session: Session,
     access_type: AccessType,
@@ -159,7 +174,6 @@ def world(
                 user_group_id=group.id, cc_pair_id=pair.id, access_type=pair.access_type
             )
         )
-    # Manage rows grant no data access.
     db_session.add(
         UserGroup__ConnectorCredentialPair(
             user_group_id=manage_group.id,
@@ -223,7 +237,6 @@ def test_access_sets_ee(db_session: Session, world: _World) -> None:
     sync_only = {world.sync_pair.id}
     public = world.public_pair.id
     private = world.private_pair.id
-    # DELETING pairs are in neither set, even for a member of their group.
     assert sets(world.member) == ({public, private}, sync_only)
     assert sets(world.owner) == ({public, private}, sync_only)
     assert sets(world.manager) == ({public}, sync_only)
@@ -274,9 +287,6 @@ def test_chat_file_check_follows_cc_pair_rule(
     assert not can_access(world.outsider, CCPairAccessMode.ENFORCE)
     assert can_access(world.member, CCPairAccessMode.ENFORCE)
     assert can_access(world.owner, CCPairAccessMode.ENFORCE)
-
-
-# --- OpenSearch filter ------------------------------------------------------
 
 
 class _Docs(BaseModel):
@@ -457,7 +467,6 @@ def test_cc_pair_filter_visibility(
     expected_new: list[tuple[User, set[str]]] = [
         (world.member, everyone | in_private_pair),
         (world.owner, everyone | in_private_pair | {docs.user_file}),
-        # The old filter too: group: entries come from data-access groups.
         (world.manager, everyone),
         (world.outsider, everyone),
         (world.external_user, everyone | {docs.private_and_sync}),
@@ -597,7 +606,6 @@ def test_data_access_change_applies_to_new_filter_at_once_and_old_after_sync(
         )
 
     assert manager_sees(CCPairAccessMode.ENFORCE)
-    # The old filter reads the chunk's group: entries, which metadata sync writes.
     assert not manager_sees(None)
     with patch(
         "onyx.background.celery.tasks.vespa.tasks.get_default_document_index",
@@ -633,9 +641,6 @@ def test_group_deletion_drops_data_access_and_marks_documents(
     assert doc.last_modified != last_modified_before
 
 
-# --- Enforce gate -----------------------------------------------------------
-
-
 @pytest.mark.usefixtures("kv_progress_restored", "tenant_context")
 def test_enforce_gate_waits_for_pending_cc_pairs(db_session: Session) -> None:
     search_settings = get_current_search_settings(db_session)
@@ -661,12 +666,8 @@ def test_enforce_gate_waits_for_pending_cc_pairs(db_session: Session) -> None:
     # No snapshot yet, or cc-pairs still pending: shadow only.
     assert _mode(None, enforce=True) == CCPairAccessMode.SHADOW
     assert _mode([1, 2], enforce=True) == CCPairAccessMode.SHADOW
-    # Every cc-pair done: the enforce flag decides, and can be turned back off.
     assert _mode([], enforce=True) == CCPairAccessMode.ENFORCE
     assert _mode([], enforce=False) == CCPairAccessMode.SHADOW
-
-
-# --- SYNC_RESTRICTED --------------------------------------------------------
 
 
 class _Restricted(BaseModel):
@@ -780,8 +781,6 @@ def test_restricted_pair_needs_data_access_group_and_acl_match(
         (world.anonymous, set()),
     ]
     for user, expected_doc_ids in expected:
-        # The old ACL filter hides the pairs that grant the user nothing, so
-        # it gives the same result while enforcement is off.
         for mode in (CCPairAccessMode.ENFORCE, None):
             visible = _visible_doc_ids(
                 db_session, opensearch_index, user, mode, set(doc_ids.values())
@@ -790,7 +789,6 @@ def test_restricted_pair_needs_data_access_group_and_acl_match(
 
         if user.is_anonymous:
             continue
-        # The Postgres form of the rule (assistant attach, tags, hierarchy).
         accessible = get_accessible_documents_by_ids(
             db_session,
             list(doc_ids.values()),
@@ -799,6 +797,11 @@ def test_restricted_pair_needs_data_access_group_and_acl_match(
             user_id=user.id,
         )
         assert {doc.id for doc in accessible} == expected_doc_ids, user.email
+        # Its form with the pairs resolved first (postgres_query tool).
+        assert (
+            _visible_with_resolved_pairs(db_session, user, set(doc_ids.values()))
+            == expected_doc_ids
+        ), user.email
 
 
 @pytest.mark.usefixtures("ee")
@@ -937,7 +940,11 @@ def test_pending_pair_hides_stale_public_chunks_in_every_mode(
             external_group_ids=[],
             user_id=user.id,
         )
-        return {doc.id for doc in accessible}
+        visible_ids = {doc.id for doc in accessible}
+        assert _visible_with_resolved_pairs(db_session, user, doc_ids) == visible_ids, (
+            user.email
+        )
+        return visible_ids
 
     # The chunk keeps public=true until metadata sync, but the pair grants
     # nothing. A granting pair of a shared document still grants.

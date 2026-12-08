@@ -5,8 +5,7 @@ import {
   LineLoader,
   type LineLoaderWidth,
 } from "@opal/loaders/line-loader/components";
-import { pick, seededRandom, type NonEmpty } from "@opal/loaders/random";
-import { cn } from "@opal/utils";
+import { cn, pick, seededRandom, type NonEmpty } from "@opal/utils";
 
 type ChatMessageLoaderOrientation = "start" | "end";
 
@@ -18,8 +17,6 @@ const BUBBLE_WIDTH_CLASS = {
   "2/3": "w-2/3",
 } satisfies Record<ChatMessageLoaderBubbleWidth, string>;
 
-// The line counts a random message picks from: a user message is short, a
-// reply runs longer.
 const LINE_RANGE = {
   end: { min: 1, max: 3 },
   start: { min: 1, max: 5 },

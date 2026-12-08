@@ -4,15 +4,18 @@ import (
 	"context"
 	"flag"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser"
+	"github.com/onyx-dot-app/onyx/microvm/internal/server"
 	"github.com/onyx-dot-app/onyx/microvm/internal/testcerts"
 )
 
 func TestCheckRanges(t *testing.T) {
 	ok := flags{uidBase: 1000000, uidCount: 65536, maxScratchGiB: 100, tplVCPUs: 2, tplMemMiB: 4096, tplScratchGiB: 1, tplKeep: 2,
-		managedKeep: 3, managedZipMiB: 256, managedMaxMiB: 512, managedFiles: 50000, managedBuilds: 1, swapTimeout: time.Second, memOverhead: 128,
+		managedKeep: 3, managedZipMiB: 256, managedMaxMiB: 512, managedFiles: 50000, managedBuilds: 1, swapTimeout: time.Second, memOverhead: 128, startingMemDiv: 2,
 		transferPar: 8, transferPart: 8 << 20}
 	if err := checkRanges(ok); err != nil {
 		t.Fatal(err)
@@ -32,6 +35,8 @@ func TestCheckRanges(t *testing.T) {
 	}
 	for name, edit := range map[string]func(f *flags){
 		"max vms negative":    func(f *flags) { f.maxVMs = -1 },
+		"mem divisor 0":       func(f *flags) { f.startingMemDiv = 0 },
+		"mem divisor 17":      func(f *flags) { f.startingMemDiv = 17 },
 		"managed keep 0":      func(f *flags) { f.managedKeep = 0 },
 		"managed zip 0":       func(f *flags) { f.managedZipMiB = 0 },
 		"managed content 0":   func(f *flags) { f.managedMaxMiB = 0 },
@@ -195,7 +200,6 @@ func TestLoopStoreEnv(t *testing.T) {
 		t.Errorf("env not applied: %q %d", *mode, *gib)
 	}
 
-	// The command line wins over the environment.
 	fs, _, gib = newFS()
 	if err := fs.Parse([]string{"--loop-store-gib=30"}); err != nil {
 		t.Fatal(err)
@@ -239,5 +243,15 @@ func TestEgressTLS(t *testing.T) {
 		if _, err := egressTLS(f); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestDefaultDialPortsFlag(t *testing.T) {
+	if !slices.Contains(server.DefaultDialPorts, browser.RelayPort) {
+		t.Fatalf("default dial ports %v do not allow the browser relay port %d", server.DefaultDialPorts, browser.RelayPort)
+	}
+	ports, err := parsePorts(formatPorts(server.DefaultDialPorts))
+	if err != nil || !slices.Equal(ports, server.DefaultDialPorts) {
+		t.Fatalf("round trip: %v %v", ports, err)
 	}
 }
