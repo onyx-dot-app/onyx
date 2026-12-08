@@ -111,6 +111,8 @@ After generating the token, copy it right away - GitHub shows it only once.
     <Warning>
       With several repository names, Onyx only verifies at setup that one of them is accessible.
       A misspelled or inaccessible name is skipped during indexing without any error in the UI, so check each name.
+      If GitHub finds none of the names, or returns a different error such as a server error, the run fails.
+      A prune that cannot list the repositories stops before it deletes documents.
     </Warning>
 
     <Note>

@@ -676,6 +676,66 @@ def test_a_missing_repository_is_skipped(
     assert [repo.name for repo in github_connector.fetch_configured_repos()] == ["a"]
 
 
+def test_a_repository_server_error_fails_the_listing(
+    build_github_connector: Callable[..., GithubConnector],
+    mock_source_operations: MagicMock,
+    create_repo: Callable[..., GitHubRepository],
+) -> None:
+    """A listing without the repository would make pruning delete its documents."""
+    github_connector = build_github_connector(repositories="a, b")
+    mock_source_operations.get_repository.side_effect = [
+        create_repo(name="a"),
+        _api_error(502, "Server Error"),
+    ]
+
+    with pytest.raises(GitHubApiError, match="502"):
+        list(github_connector.retrieve_all_slim_docs())
+
+
+def test_a_list_of_only_missing_repositories_fails(
+    build_github_connector: Callable[..., GithubConnector],
+    mock_source_operations: MagicMock,
+) -> None:
+    github_connector = build_github_connector(repositories="a, b")
+    mock_source_operations.get_repository.side_effect = _api_error(404, "Not Found")
+
+    with pytest.raises(GitHubApiError, match="404"):
+        github_connector.fetch_configured_repos()
+
+
+@pytest.mark.parametrize("failing_call", ["get_organization", "list"])
+def test_an_organization_error_does_not_fall_back_to_the_user_listing(
+    build_github_connector: Callable[..., GithubConnector],
+    mock_source_operations: MagicMock,
+    failing_call: str,
+) -> None:
+    """The user listing has only public repositories."""
+    github_connector = build_github_connector(repositories="")
+    failing = (
+        mock_source_operations.get_organization
+        if failing_call == "get_organization"
+        else mock_source_operations.list_organization_repositories
+    )
+    failing.side_effect = _api_error(502, "Server Error")
+
+    with pytest.raises(GitHubApiError, match="502"):
+        github_connector.fetch_configured_repos()
+
+    mock_source_operations.list_user_repositories.assert_not_called()
+
+
+def test_a_user_owner_gets_the_user_listing(
+    build_github_connector: Callable[..., GithubConnector],
+    mock_source_operations: MagicMock,
+    create_repo: Callable[..., GitHubRepository],
+) -> None:
+    github_connector = build_github_connector(repositories="")
+    mock_source_operations.get_organization.side_effect = _api_error(404, "Not Found")
+    mock_source_operations.list_user_repositories.return_value = [create_repo(name="a")]
+
+    assert [repo.name for repo in github_connector.fetch_configured_repos()] == ["a"]
+
+
 def test_the_profile_cache_starts_over_when_full(
     build_github_connector: Callable[..., GithubConnector],
     mock_source_operations: MagicMock,
