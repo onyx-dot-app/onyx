@@ -72,6 +72,9 @@ function Onboarding({ record, mutate }: OnboardingProps) {
   // The file upload is a screen of the source step, so Back returns to the
   // sources, except while the files are sent.
   const [upload, setUpload] = useState<"closed" | "open" | "sending">("closed");
+  // Set once a file connector exists, even when the connector list has not
+  // caught up.
+  const [uploaded, setUploaded] = useState(false);
   const { refetch: refetchConnectors } = useCCPairs(record.step === "source");
   const lookupStarted = useRef(false);
 
@@ -117,20 +120,27 @@ function Onboarding({ record, mutate }: OnboardingProps) {
     [save]
   );
 
-  /** Creates the file connector, then shows the sources again, which move on
-   * once they see it. A failure after the connector exists moves on too, so a
-   * retry cannot make a second one. */
+  /** Creates the file connector, then shows the sources again, which move on.
+   * A failure after the connector exists moves on too, so a retry cannot make
+   * a second one. */
   async function uploadFiles(files: File[]): Promise<void> {
     setUpload("sending");
+    let created = false;
     try {
       // submitFiles shows its own error toast and returns null on a failure.
-      await submitFiles(files, t("source.upload.connectorName"), "public");
+      created =
+        (await submitFiles(
+          files,
+          t("source.upload.connectorName"),
+          "public"
+        )) !== null;
     } catch {
       toast.error(tConnectors("add.fileUploadFailed.toast"));
     }
     const connectors = await refetchConnectors();
-    if (connectors?.length) {
+    if (created || connectors?.length) {
       void refreshPlaygroundCaps();
+      setUploaded(true);
       setUpload("closed");
     } else {
       setUpload("open");
@@ -173,6 +183,7 @@ function Onboarding({ record, mutate }: OnboardingProps) {
             record={record}
             disabled={saving}
             onSkip={() => void save({ source_skipped: true, step: "done" })}
+            connectorAdded={uploaded}
             onUpload={() => setUpload("open")}
             onConnectorAdded={moveToIndexing}
           />
