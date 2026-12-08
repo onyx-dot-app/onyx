@@ -1156,6 +1156,34 @@
     {
       "source": "/security/architecture/craft",
       "destination": "/security/architecture/data_flows"
+    },
+    {
+      "source": "/deployment/resourcing",
+      "destination": "/deployment/getting_started/resourcing"
+    },
+    {
+      "source": "/resourcing",
+      "destination": "/deployment/getting_started/resourcing"
+    },
+    {
+      "source": "/deployment/quickstart",
+      "destination": "/deployment/getting_started/quickstart"
+    },
+    {
+      "source": "/deployment/docker",
+      "destination": "/deployment/local/docker"
+    },
+    {
+      "source": "/archive/connectors/productboard",
+      "destination": "/admins/connectors/official/productboard"
+    },
+    {
+      "source": "/archive/connectors/bookstack",
+      "destination": "/admins/connectors/official/bookstack"
+    },
+    {
+      "source": "/agents/overview",
+      "destination": "/admins/agents/overview"
     }
   ],
   "logo": {
