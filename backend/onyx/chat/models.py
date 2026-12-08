@@ -278,6 +278,37 @@ class ToolApprovalDenial(BaseModel):
     outcome: Literal["rejected", "disabled"]
 
 
+class AutoApprovalVerdict(str, Enum):
+    SAFE = "safe"
+    REQUIRES_INPUT = "requires_input"
+
+
+class AutoApprovalDecision(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    verdict: AutoApprovalVerdict
+    # The model's reason; None when the model gave no answer.
+    reason: str | None = None
+
+
+class AutoApprovalCall(BaseModel):
+    """What the model reads of one call. Each field is untrusted."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tool_name: str
+    description: str
+    read_only: bool | None
+    arguments: dict[str, JsonValue]
+
+
+class AutoApprovalModelAnswer(BaseModel):
+    """The JSON answer that the Auto Approve Model gives."""
+
+    verdict: AutoApprovalVerdict
+    reason: str = ""
+
+
 class ToolAutoApproval(BaseModel):
     """Progress details of a call that the Auto Approve Model approved. The
     call's card shows the saved request as approved, with the reason."""

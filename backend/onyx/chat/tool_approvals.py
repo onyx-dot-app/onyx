@@ -32,6 +32,7 @@ from uuid import UUID, uuid4
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
+from onyx.agents.agent_coordination import ToolApprovals
 from onyx.agents.runtime import Run
 from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE, cannot_ask_result
 from onyx.agents.tools import (
@@ -41,13 +42,14 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolProgress,
 )
-from onyx.chat.auto_approval import (
+from onyx.chat.auto_approval import AutoApprovalLLMFactory, decide_auto_approval
+from onyx.chat.models import (
     AutoApprovalCall,
-    AutoApprovalLLMFactory,
     AutoApprovalVerdict,
-    decide_auto_approval,
+    SavedToolApproval,
+    ToolApprovalDenial,
+    ToolAutoApproval,
 )
-from onyx.chat.models import SavedToolApproval, ToolApprovalDenial, ToolAutoApproval
 from onyx.chat.response import tool_arguments_for_display
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
@@ -57,6 +59,7 @@ from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_policy import get_session_granted_actions
+from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
     ApprovalRecheck,
     current_chat_action_policies,
@@ -151,20 +154,20 @@ def record_auto_approval(
     arguments: dict[str, JsonValue],
     scope: ToolApprovalScope,
     reason: str | None,
-) -> ToolProgress | ToolResult:
+) -> ToolProgress | ToolResult | None:
     """Save the Auto Approve Model's approval of `call` as a decided request,
     and give the progress that shows it on the call's card. An error result
-    when the current policies block the action. `tool_call_id` is as for
+    when the current policies block the action, and None when the action
+    asks now, so the call asks as Ask does. `tool_call_id` is as for
     `open_tool_approval`."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        if action_now_blocked(
-            db_session,
-            integration_id=scope.integration_id,
-            action_id=scope.action_id,
-            user_id=user_id,
-            chat_session_id=chat_session_id,
-        ):
+        policy = current_auto_policy(
+            db_session, scope=scope, user_id=user_id, chat_session_id=chat_session_id
+        )
+        if policy is EffectivePolicy.BLOCKED:
             return _disabled_result(call.name)
+        if policy is EffectivePolicy.ASK:
+            return None
         shown = arguments if details.payload is None else details.payload
         approval_id = create_approval_request__no_commit(
             db_session,
@@ -199,7 +202,7 @@ def record_auto_approval(
     )
 
 
-class StorelessAutoApprovals:
+class StorelessAutoApprovals(ToolApprovals):
     """The approvals of a run with no run store (a usage-only incognito
     chat). Nothing can wait and nothing is saved, so the Auto Approve Model
     alone decides an Auto call: a safe call runs with no saved request, and
@@ -209,10 +212,14 @@ class StorelessAutoApprovals:
         self,
         *,
         tenant_id: str,
+        user_id: UUID,
+        chat_session_id: UUID,
         tools: Sequence[Tool],
         auto_approval_llm: AutoApprovalLLMFactory,
     ) -> None:
         self._tenant_id = tenant_id
+        self._user_id = user_id
+        self._chat_session_id = chat_session_id
         self._gated = {
             tool.name: (tool, scope)
             for tool in tools
@@ -251,6 +258,17 @@ class StorelessAutoApprovals:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
         if decision.verdict is not AutoApprovalVerdict.SAFE:
             return cannot_ask_result(call.name)
+        with get_session_with_tenant(tenant_id=self._tenant_id) as db_session:
+            policy = current_auto_policy(
+                db_session,
+                scope=scope,
+                user_id=self._user_id,
+                chat_session_id=self._chat_session_id,
+            )
+        if policy is EffectivePolicy.BLOCKED:
+            return _disabled_result(call.name)
+        if policy is EffectivePolicy.ASK:
+            return cannot_ask_result(call.name)
         arguments = tool_arguments_for_display(call)
         return ToolProgress(
             details=ToolAutoApproval(
@@ -267,6 +285,30 @@ class StorelessAutoApprovals:
 
     def withdraw_approval(self, request_id: str) -> None:
         """No request is ever opened."""
+
+
+def current_auto_policy(
+    db_session: Session,
+    *,
+    scope: ToolApprovalScope,
+    user_id: UUID,
+    chat_session_id: UUID,
+) -> EffectivePolicy:
+    """The action's policy when the Auto Approve Model has answered, because
+    an admin can change it while the model decides. Blocked when the
+    integration is gone or turned off. No policy covers a built-in action."""
+    if is_builtin_action(scope.integration_id, scope.action_id):
+        return EffectivePolicy.AUTO
+    policies = current_chat_action_policies(
+        db_session,
+        integration_id=scope.integration_id,
+        action_keys=[scope.action_id],
+        user_id=user_id,
+        chat_session_id=chat_session_id,
+    )
+    if policies is None:
+        return EffectivePolicy.BLOCKED
+    return policies.get(scope.action_id, EffectivePolicy.ASK)
 
 
 def action_now_blocked(

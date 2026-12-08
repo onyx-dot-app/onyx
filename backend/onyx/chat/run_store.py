@@ -57,12 +57,7 @@ from onyx.agents.tools import (
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import BackgroundRunStream, is_background_run
-from onyx.chat.auto_approval import (
-    AutoApprovalCall,
-    AutoApprovalLLMFactory,
-    AutoApprovalVerdict,
-    decide_auto_approval,
-)
+from onyx.chat.auto_approval import AutoApprovalLLMFactory, decide_auto_approval
 from onyx.chat.checkpoint import (
     CheckpointVersionError,
     deserialize_checkpoint,
@@ -70,6 +65,8 @@ from onyx.chat.checkpoint import (
 )
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalVerdict,
     ChatBranch,
     ChatInbox,
     CheckpointBinding,
@@ -1675,8 +1672,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             decision = self._with_tenant(
                 lambda: decide_auto_approval(self._auto_approval_llm, auto_call)
             )
-            if decision.verdict is AutoApprovalVerdict.SAFE:
-                return record_auto_approval(
+            approved = (
+                record_auto_approval(
                     tenant_id=self.tenant_id,
                     chat_session_id=self.chat_session_id,
                     response_id=int(run.id),
@@ -1688,6 +1685,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     scope=scope,
                     reason=decision.reason,
                 )
+                if decision.verdict is AutoApprovalVerdict.SAFE
+                else None
+            )
+            # None: the model did not find the call safe, or the action asks
+            # now, so the call asks as Ask does.
+            if approved is not None:
+                return approved
             if self._approval_mode is not ApprovalMode.INTERACTIVE:
                 return cannot_ask_result(call.name)
         pending = open_tool_approval(

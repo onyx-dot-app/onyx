@@ -792,6 +792,8 @@ class ChatTurnExecution:
                     store=persistence,
                     approvals=StorelessAutoApprovals(
                         tenant_id=get_current_tenant_id(),
+                        user_id=self.user.id,
+                        chat_session_id=self.setup.chat_session_id,
                         tools=tools,
                         auto_approval_llm=partial(
                             get_default_utility_llm,

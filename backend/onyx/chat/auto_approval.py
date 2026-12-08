@@ -10,10 +10,13 @@ holds no database session during the call.
 
 import json
 from collections.abc import Callable
-from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, JsonValue
-
+from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalDecision,
+    AutoApprovalModelAnswer,
+    AutoApprovalVerdict,
+)
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
     GenerationOptions,
@@ -35,35 +38,6 @@ AUTO_APPROVAL_TIMEOUT_S = 20.0
 AUTO_APPROVAL_REASON_MAX_CHARS = 300
 
 AutoApprovalLLMFactory = Callable[[], LLM | None]
-
-
-class AutoApprovalVerdict(str, Enum):
-    SAFE = "safe"
-    REQUIRES_INPUT = "requires_input"
-
-
-class AutoApprovalDecision(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    verdict: AutoApprovalVerdict
-    # The model's reason; None when the model gave no answer.
-    reason: str | None = None
-
-
-class AutoApprovalCall(BaseModel):
-    """What the model reads of one call. Each field is untrusted."""
-
-    model_config = ConfigDict(frozen=True)
-
-    tool_name: str
-    description: str
-    read_only: bool | None
-    arguments: dict[str, JsonValue]
-
-
-class _ModelAnswer(BaseModel):
-    verdict: AutoApprovalVerdict
-    reason: str = ""
 
 
 _REQUIRES_INPUT = AutoApprovalDecision(verdict=AutoApprovalVerdict.REQUIRES_INPUT)
@@ -108,7 +82,7 @@ def decide_auto_approval(
         parsed = parse_llm_json_response(response.text)
         if parsed is None:
             raise ValueError("The Auto Approve Model returned no JSON object")
-        answer = _ModelAnswer.model_validate(parsed)
+        answer = AutoApprovalModelAnswer.model_validate(parsed)
     except Exception:
         logger.warning("The Auto Approve Model gave no answer", exc_info=True)
         return _REQUIRES_INPUT
