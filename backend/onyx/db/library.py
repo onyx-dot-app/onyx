@@ -27,6 +27,7 @@ from sqlalchemy import (
     Row,
     and_,
     any_,
+    case,
     delete,
     func,
     literal,
@@ -49,7 +50,9 @@ from onyx.db.enums import ChatArtifactIndexStatus, LibraryItemKind
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
+    ChatSession,
     FileRecord,
+    LibraryCheckout,
     LibraryFolder,
     User,
 )
@@ -575,6 +578,212 @@ def delete_chat_artifact(artifact_id: UUID, *, only_if_trashed: bool = False) ->
         db_session.execute(delete(ChatArtifact).where(ChatArtifact.id == artifact_id))
         db_session.commit()
     return len(versions)
+
+
+# --- Heads and checkouts (the agent write path) ------------------------------
+
+
+class LibraryVersionRef(BaseModel):
+    """One available version of a file: its number, stored file and hash
+    (None until computed), and the chat that wrote it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version: int
+    file_id: str
+    content_sha256: str | None
+    chat_session_id: UUID | None
+
+
+class LibraryHead(LibraryVersionRef):
+    """A file's newest available version, and whether the file is trashed."""
+
+    trashed: bool
+
+
+def get_library_head(db_session: Session, file_id: UUID) -> LibraryHead | None:
+    """The newest available version of the file (`newest_available_version`,
+    the version a compare-and-swap save checks), or None without one."""
+    newest = newest_available_version()
+    row = db_session.execute(
+        select(
+            newest.c.version,
+            newest.c.file_id,
+            ChatArtifactVersion.content_sha256,
+            newest.c.version_chat_session_id,
+            ChatArtifact.trashed_at.is_not(None).label("trashed"),
+        )
+        .select_from(ChatArtifact)
+        .join(newest, true())
+        .join(
+            ChatArtifactVersion,
+            and_(
+                ChatArtifactVersion.artifact_id == ChatArtifact.id,
+                ChatArtifactVersion.version == newest.c.version,
+            ),
+        )
+        .where(ChatArtifact.id == file_id)
+    ).one_or_none()
+    if row is None:
+        return None
+    return LibraryHead(
+        version=row.version,
+        file_id=row.file_id,
+        content_sha256=row.content_sha256,
+        chat_session_id=row.version_chat_session_id,
+        trashed=row.trashed,
+    )
+
+
+def get_library_version_ref(
+    db_session: Session, file_id: UUID, version: int
+) -> LibraryVersionRef | None:
+    """The version `version` of the file when it is available, else None."""
+    newest = newest_available_version(version)
+    row = db_session.execute(
+        select(
+            newest.c.version,
+            newest.c.file_id,
+            ChatArtifactVersion.content_sha256,
+            newest.c.version_chat_session_id,
+        )
+        .select_from(ChatArtifact)
+        .join(newest, true())
+        .join(
+            ChatArtifactVersion,
+            and_(
+                ChatArtifactVersion.artifact_id == ChatArtifact.id,
+                ChatArtifactVersion.version == newest.c.version,
+            ),
+        )
+        .where(ChatArtifact.id == file_id)
+    ).one_or_none()
+    if row is None:
+        return None
+    return LibraryVersionRef(
+        version=row.version,
+        file_id=row.file_id,
+        content_sha256=row.content_sha256,
+        chat_session_id=row.version_chat_session_id,
+    )
+
+
+def set_library_version_sha256(file_id: str, content_sha256: str) -> None:
+    """Store the hash of a version that has none (rows from before the
+    Library). Commits."""
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(ChatArtifactVersion)
+            .where(
+                ChatArtifactVersion.file_id == file_id,
+                ChatArtifactVersion.content_sha256.is_(None),
+            )
+            .values(content_sha256=content_sha256)
+        )
+        db_session.commit()
+
+
+def library_version_writers(
+    db_session: Session, file_id: UUID, after: int, upto: int
+) -> list[tuple[int, str | None]]:
+    """The versions after `after` up to `upto` of the file, each with the
+    title of the chat that wrote it ("" for a chat without a title, None
+    when no chat is recorded), in version order."""
+    return [
+        (row.version, row.title)
+        for row in db_session.execute(
+            select(
+                ChatArtifactVersion.version,
+                case(
+                    (ChatSession.id.is_(None), None),
+                    else_=func.coalesce(ChatSession.description, ""),
+                ).label("title"),
+            )
+            .outerjoin(
+                ChatSession, ChatSession.id == ChatArtifactVersion.chat_session_id
+            )
+            .where(
+                ChatArtifactVersion.artifact_id == file_id,
+                ChatArtifactVersion.version > after,
+                ChatArtifactVersion.version <= upto,
+            )
+            .order_by(ChatArtifactVersion.version)
+        )
+    ]
+
+
+def get_library_folder_name(db_session: Session, folder_id: UUID) -> str | None:
+    return db_session.scalar(
+        select(LibraryFolder.name).where(LibraryFolder.id == folder_id)
+    )
+
+
+def get_chat_file_at_path(
+    db_session: Session, chat_session_id: UUID, vm_path: str
+) -> UUID | None:
+    """The live file that the chat published at the VM path, if any."""
+    return db_session.scalar(
+        select(ChatArtifact.id).where(
+            ChatArtifact.chat_session_id == chat_session_id,
+            ChatArtifact.path == vm_path,
+            ChatArtifact.trashed_at.is_(None),
+        )
+    )
+
+
+def newest_version_written_by_chat(
+    db_session: Session, file_id: UUID, chat_session_id: UUID
+) -> int | None:
+    newest = newest_available_version(written_by_chat=chat_session_id)
+    return db_session.scalar(
+        select(newest.c.version)
+        .select_from(ChatArtifact)
+        .join(newest, true())
+        .where(ChatArtifact.id == file_id)
+    )
+
+
+def get_library_checkouts(
+    db_session: Session, chat_session_id: UUID
+) -> list[LibraryCheckout]:
+    """The chat's checkouts whose file is live."""
+    return list(
+        db_session.scalars(
+            select(LibraryCheckout)
+            .join(ChatArtifact, ChatArtifact.id == LibraryCheckout.file_id)
+            .where(
+                LibraryCheckout.chat_session_id == chat_session_id,
+                ChatArtifact.trashed_at.is_(None),
+            )
+        )
+    )
+
+
+def upsert_library_checkout(
+    chat_session_id: UUID, vm_path: str, file_id: UUID, base_version: int
+) -> None:
+    """Record that the chat's copy at `vm_path` is `file_id` at
+    `base_version`. Commits."""
+    with get_session_with_current_tenant() as db_session:
+        inserted = postgresql.insert(LibraryCheckout).values(
+            chat_session_id=chat_session_id,
+            vm_path=vm_path,
+            file_id=file_id,
+            base_version=base_version,
+        )
+        db_session.execute(
+            inserted.on_conflict_do_update(
+                index_elements=[
+                    LibraryCheckout.chat_session_id,
+                    LibraryCheckout.vm_path,
+                ],
+                set_={
+                    "file_id": inserted.excluded.file_id,
+                    "base_version": inserted.excluded.base_version,
+                },
+            )
+        )
+        db_session.commit()
 
 
 # --- Adopt --------------------------------------------------------------------
