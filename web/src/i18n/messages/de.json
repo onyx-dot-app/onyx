@@ -1446,7 +1446,11 @@
       },
       "browser": {
         "title": "Browser",
-        "description": "Erlauben Sie dem Agenten, in seiner Sandbox einen Webbrowser zu verwenden. Benutzer können ihn im Chatbereich beobachten und die Steuerung übernehmen."
+        "description": "Erlauben Sie dem Agenten, einen Webbrowser zu verwenden. Benutzer können den Sandbox-Browser im Chatbereich beobachten."
+      },
+      "chromeBrowser": {
+        "title": "Chrome des Benutzers verwenden",
+        "description": "Chats dürfen das eigene Chrome des Benutzers über die Onyx-Erweiterung verwenden. Onyx fragt den Benutzer, bevor es eine Website verwendet. Seitentext geht an Onyx und den Modellanbieter. Ein Link, den der Agent anklickt, kann eine Website öffnen, die der Benutzer nicht genehmigt hat; der Agent kann diese Website erst nach der Genehmigung verwenden."
       },
       "memory": {
         "title": "Gedächtnis",
@@ -12608,7 +12612,7 @@
                 "status": "{phase, select, running {Element wird angeklickt} failed {Element konnte nicht angeklickt werden} canceled {Abgebrochen} other {Element angeklickt}}"
               },
               "type": {
-                "status": "{phase, select, running {„{text}“ wird eingegeben} failed {„{text}“ konnte nicht eingegeben werden} canceled {Abgebrochen} other {„{text}“ eingegeben}}"
+                "status": "{phase, select, running {„{text}“ wird eingegeben} failed {Text konnte nicht eingegeben werden} canceled {Abgebrochen} other {„{text}“ eingegeben}}"
               },
               "hover": {
                 "status": "{phase, select, running {Zeiger über Element} failed {Zeiger konnte nicht über das Element bewegt werden} canceled {Abgebrochen} other {Zeiger über Element bewegt}}"
@@ -13530,6 +13534,16 @@
       },
       "files": {
         "title": "Dateien"
+      },
+      "chrome": {
+        "title": "Ihr Chrome",
+        "ready": "Bereit für den Agenten",
+        "hidden": "Der Tab des Agenten",
+        "where": "{host} · Chrome auf Ihrem Computer",
+        "whereOnly": "Chrome auf Ihrem Computer",
+        "stop": "Ihr Chrome nicht mehr verwenden",
+        "stopButton": "Beenden",
+        "stopError": "Konnte nicht beenden. Versuchen Sie es erneut."
       }
     },
     "find": {
@@ -15034,6 +15048,12 @@
         "disabledTooltip": "Die Suchoberfläche ist deaktiviert und kann nur von einem Administrator aktiviert werden.",
         "searchOption": "Suche",
         "title": "Standard-App-Modus"
+      },
+      "defaultBrowser": {
+        "chromeOption": "Ihr Chrome",
+        "description": "Der Browser, den der Agent in neuen Chats verwendet. Ihr Chrome benötigt die Onyx-Erweiterung; ohne sie verwenden Chats den Sandbox-Browser. Chats im Seitenbereich verwenden Ihr Chrome, wenn es verbunden ist; Inkognito-, Multi-Modell- und Deep-Research-Chats erhalten keinen Browser. Ein Chat, der Ihr Chrome bereits verwendet, behält es, bis Sie seinen Zugriff in der Aktivitätskarte des Chats beenden.",
+        "sandboxOption": "Sandbox-Browser",
+        "title": "Standardbrowser"
       },
       "defaultModel": {
         "description": "Dieses Modell wird von {appName} standardmäßig in Ihren Chats verwendet.",

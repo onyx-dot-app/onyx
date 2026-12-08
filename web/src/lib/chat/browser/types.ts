@@ -131,3 +131,20 @@ export type BrowserConnectionState =
   | "disabled"
   | "unreachable"
   | "error";
+
+/** The user's Chrome as one chat sees it; the fields that the web reads. */
+export interface ChromeBrowserState {
+  // The user's Chrome installations that are connected now
+  installations: unknown[];
+  grant: {
+    tabs: {
+      id: string;
+      url: string;
+      title: string;
+    }[];
+    // The tab that the agent uses now
+    current: string | null;
+    // Seconds since the epoch
+    expires_at: number;
+  } | null;
+}

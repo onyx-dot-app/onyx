@@ -72,7 +72,8 @@ jest.mock("@/sections/chat/ChatSidePanel", () => {
     },
   };
 });
-// The "+" menu offers the browser
+// The "+" menu offers the browser; Chrome is available while a test turns it on
+let mockChromeAvailable = false;
 jest.mock("@/lib/settings/hooks", () => {
   const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
     "@/lib/settings/hooks"
@@ -82,6 +83,7 @@ jest.mock("@/lib/settings/hooks", () => {
     useSettings: (): AppSettings => ({
       ...actual.useSettings(),
       chat_browser_available: true,
+      chrome_browser_available: mockChromeAvailable,
     }),
   };
 });
@@ -2080,5 +2082,164 @@ describe("the chat's browser", () => {
       expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(panel().activeId).toBe(RIGHT_PANEL_SOURCES_TAB);
     });
+  });
+});
+
+/** Shows a reply that waits for approval of each of `tools`. */
+function showApprovals(tools: string[]) {
+  const user: Message = {
+    nodeId: 1,
+    messageId: 1,
+    type: "user",
+    message: "Look it up",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId: null,
+    latestChildNodeId: 2,
+    childrenNodeIds: [2],
+  };
+  const reply: Message = {
+    nodeId: 2,
+    messageId: 2,
+    type: "assistant",
+    message: "",
+    files: [],
+    packets: tools.map((tool) => ({
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.TOOL_APPROVAL_REQUEST,
+        approval_id: tool,
+        tool_call_id: `call-${tool}`,
+        tool_name: tool,
+        display_name: tool,
+        arguments: {},
+        agent_name: null,
+      },
+    })),
+    toolCall: null,
+    parentNodeId: 1,
+  };
+  useChatSessionStore.getState().updateSessionMessageTree(
+    "session",
+    new Map([
+      [1, user],
+      [2, reply],
+    ])
+  );
+}
+
+describe("the user's Chrome", () => {
+  const originalWebSocket = globalThis.WebSocket;
+  // Whether the chat uses the user's Chrome
+  let shared = false;
+
+  beforeEach(() => {
+    mockChromeAvailable = true;
+    shared = false;
+    FakeSocket.instances = [];
+    Object.defineProperty(globalThis, "WebSocket", {
+      configurable: true,
+      writable: true,
+      value: FakeSocket,
+    });
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    jest.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const grant = shared
+        ? {
+            tabs: [{ id: "1", url: "https://wiki.example/", title: "Wiki" }],
+            current: "1",
+            expires_at: Date.now() / 1000 + 600,
+          }
+        : null;
+      // The jsdom fetch polyfill has no `Response.json`
+      return new Response(
+        JSON.stringify({
+          installations: [{ installation_id: "i1" }],
+          grant,
+          use_chrome: shared,
+        }),
+        { headers: { "Content-Type": "application/json" } }
+      );
+    });
+  });
+  afterEach(() => {
+    mockChromeAvailable = false;
+    Object.defineProperty(globalThis, "WebSocket", {
+      configurable: true,
+      writable: true,
+      value: originalWebSocket,
+    });
+  });
+
+  const sandboxSockets = () =>
+    FakeSocket.instances.filter((socket) => socket.url.endsWith("/browser/ws"));
+
+  test("while the chat uses Chrome, the agent's browser opens no sandbox browser, and the + menu offers none", async () => {
+    shared = true;
+    await renderChat([[REPORT]]);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+
+    act(() => openBrowserInChat("session"));
+    await waitFor(() =>
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false)
+    );
+    expect(sandboxSockets()).toHaveLength(0);
+    await update({ type: "showTab", tabId: "files" });
+    fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+    ).toEqual(["Files", "Sources"]);
+  });
+
+  test("a turn that binds Chrome before the panel's next fetch opens no sandbox browser", async () => {
+    await renderChat([[REPORT]]);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    // The panel's last fetch still says the chat does not use Chrome
+    shared = true;
+    act(() => openBrowserInChat("session"));
+    await waitFor(() =>
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false)
+    );
+  });
+
+  test("a send that the server has not accepted does not decide its turn's browser", async () => {
+    await renderChat([[REPORT]]);
+    act(() => openBrowserInChat("session"));
+    await screen.findByRole("tab", { name: "Browser" });
+    // The next send: the panel reads Chrome before the server binds it
+    const reads = jest.mocked(globalThis.fetch).mock.calls.length;
+    act(() =>
+      useChatSessionStore.getState().updateChatState("session", "loading")
+    );
+    await waitFor(() =>
+      expect(jest.mocked(globalThis.fetch).mock.calls.length).toBeGreaterThan(
+        reads
+      )
+    );
+    await act(async () => {});
+    // The server accepts the turn with Chrome bound
+    shared = true;
+    act(() =>
+      useChatSessionStore.getState().updateChatState("session", "streaming")
+    );
+    await waitFor(() =>
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false)
+    );
+  });
+
+  test("a sandbox browser that was open before Chrome stays open until the next turn", async () => {
+    await renderChat([[REPORT]]);
+    act(() => openBrowserInChat("session"));
+    await screen.findByRole("tab", { name: "Browser" });
+    shared = true;
+    expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
+
+    act(() =>
+      useChatSessionStore.getState().updateChatState("session", "loading")
+    );
+    await waitFor(() =>
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false)
+    );
   });
 });

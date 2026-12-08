@@ -22,6 +22,8 @@ import {
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { formatDurationSeconds } from "@opal/time";
 import {
+  useChatSessionStore,
+  useCurrentChatState,
   useCurrentMessageTree,
   useRightPanelShown,
 } from "@/app/app/stores/useChatSessionStore";
@@ -45,6 +47,9 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { getFileIcon } from "@/lib/utils";
+import { useChromeBrowserState } from "@/lib/chat/browser/hooks";
+import { useSettings } from "@/lib/settings/hooks";
+import { ChromeActivityRow } from "@/sections/chat/browser/ChromeActivityRow";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -255,10 +260,41 @@ export default function ChatActivity({
       setOpen(true);
     previousLiveCount.current = liveCount;
   }, [liveCount, newAtLoad]);
+  // The chat's use of the user's Chrome; a turn binds Chrome as it starts,
+  // so the card reads it again while a reply runs
+  // An incognito chat cannot use Chrome
+  const incognito = useChatSessionStore(
+    (store) => store.sessions.get(sessionId)?.incognito ?? false
+  );
+  const chromeAvailable =
+    (useSettings().chrome_browser_available ?? false) && !incognito;
+  const replying = useCurrentChatState() !== "input";
+  const chrome = useChromeBrowserState(
+    chromeAvailable ? sessionId : null,
+    replying
+  );
+  // A refusal (4xx other than 429) ends the access; a transient failure
+  // keeps the last grant
+  const chromeStatus = chrome.error?.status ?? 0;
+  const chromeRefused =
+    chromeStatus >= 400 && chromeStatus < 500 && chromeStatus !== 429;
+  const chromeGrant = chromeRefused ? null : (chrome.data?.grant ?? null);
+  // Chrome access that starts while the chat shows opens the card
+  const hadChrome = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (chrome.data === undefined) return;
+    if (hadChrome.current === false && chromeGrant) setOpen(true);
+    hadChrome.current = !!chromeGrant;
+  }, [chrome.data, chromeGrant]);
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
   const docked = !useRightPanelShown();
 
-  if (waiting.length === 0 && agents.length === 0 && files.length === 0)
+  if (
+    waiting.length === 0 &&
+    agents.length === 0 &&
+    files.length === 0 &&
+    !chromeGrant
+  )
     return null;
 
   const nudge = (requestId: string) => () =>
@@ -287,6 +323,20 @@ export default function ChatActivity({
             className="absolute end-3 top-14 z-30 max-h-[calc(100%-4.25rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-12 border border-border-01 bg-background-neutral-00 p-2 shadow-box"
           >
             <Section gap={0.75} alignItems="stretch" height="auto">
+              {chromeGrant && (
+                <Section gap={0.5} alignItems="stretch" height="auto">
+                  <Text as="p" font="secondary-action" color="text-03">
+                    {t("chrome.title")}
+                  </Text>
+                  <ChromeActivityRow
+                    sessionId={sessionId}
+                    grant={chromeGrant}
+                    onChange={async () => {
+                      await chrome.mutate();
+                    }}
+                  />
+                </Section>
+              )}
               {waiting.length > 0 && (
                 <Section gap={0.5} alignItems="stretch" height="auto">
                   <Text as="p" font="secondary-action" color="text-03">

@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import useSWR, { type SWRResponse } from "swr";
 import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
 import { SvgDownload } from "@opal/icons";
@@ -20,6 +21,8 @@ import {
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
 import { downloadFile } from "@/lib/download";
+import { errorHandlingFetcher, type FetchError } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { fetchWebSocketToken, pageIsFramed } from "@/lib/websocketToken";
 import {
   browserPageTitle,
@@ -32,6 +35,7 @@ import {
 } from "@/lib/chat/browser/stream";
 import type {
   BrowserConnectionState,
+  ChromeBrowserState,
   BrowserDownload,
   BrowserFileChooser,
   BrowserPointer,
@@ -537,4 +541,24 @@ export function useChatBrowserTabs({
     closeTab,
     openPage,
   };
+}
+
+const CHROME_POLL_MS = 2_000;
+
+/**
+ * The chat's use of the user's own Chrome; no fetch for a null chat. It polls
+ * while `polling` or while the chat has access, as access changes in Chrome.
+ */
+export function useChromeBrowserState(
+  sessionId: string | null,
+  polling: boolean
+): SWRResponse<ChromeBrowserState, FetchError> {
+  return useSWR<ChromeBrowserState, FetchError>(
+    sessionId === null ? null : SWR_KEYS.chatChromeBrowser(sessionId),
+    errorHandlingFetcher,
+    {
+      refreshInterval: (data) => (polling || data?.grant ? CHROME_POLL_MS : 0),
+      errorRetryInterval: CHROME_POLL_MS,
+    }
+  );
 }

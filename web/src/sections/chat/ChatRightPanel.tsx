@@ -1,5 +1,6 @@
 "use client";
 
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import {
   memo,
   type ReactNode,
@@ -26,6 +27,7 @@ import { cn, richNodes } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   useChatSessionStore,
+  useCurrentChatState,
   useCurrentRightPanelState,
 } from "@/app/app/stores/useChatSessionStore";
 import { publishedFilesOf, usePublishedFiles } from "@/lib/chat/hooks";
@@ -78,7 +80,10 @@ import {
 } from "@/sections/chat/PublishedFileViews";
 import type { PublishedFilesPanel } from "@/sections/chat/PublishedFileCards";
 import { BrowserPanel } from "@/sections/chat/browser/BrowserPanel";
-import { useChatBrowserTabs } from "@/lib/chat/browser/hooks";
+import {
+  useChatBrowserTabs,
+  useChromeBrowserState,
+} from "@/lib/chat/browser/hooks";
 
 interface ChatRightPanelProps {
   sessionId: string | null;
@@ -96,6 +101,15 @@ interface ChatRightPanelProps {
   reloadFiles: () => Promise<void>;
   // The "+" menu offers the chat's browser
   browserAvailable?: boolean;
+  // The "+" menu offers the user's own Chrome
+  chromeAvailable?: boolean;
+  // The turns that this view saw start
+  turnCount?: number;
+  // A sent turn that the server has not accepted yet: no Chrome is bound
+  // for it, so a read now does not decide its browser
+  turnPending?: boolean;
+  // The user message of the latest turn
+  lastUserNodeId?: number | null;
 }
 
 /**
@@ -122,6 +136,10 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   hasSources,
   reloadFiles,
   browserAvailable = false,
+  chromeAvailable = false,
+  turnCount = 0,
+  turnPending = false,
+  lastUserNodeId = null,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
   // The file and document tabs, in strip order: each tab's strip item and the
@@ -229,16 +247,68 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     [dispatch]
   );
   const insideChangeRef = useRef(false);
+  const browserOpen = state.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
+  // While the chat uses the user's Chrome, the agent's browser calls go to
+  // Chrome, so the panel opens no sandbox browser for them
+  const chrome = useChromeBrowserState(
+    chromeAvailable ? sessionId : null,
+    false
+  );
+  // A refused refresh (4xx) ends the access; a transient failure keeps it
+  const status = chrome.error?.status ?? 0;
+  const grant = status >= 400 && status < 500 ? undefined : chrome.data?.grant;
+  // The server returns no expired grant
+  const chromeShared = !!grant;
+  // A turn picks its browser when it starts, so a sandbox browser open before
+  // the share stays until the next turn. The chat and turn of the open
+  // sandbox browser, once a fresh read finds no share.
+  const turnKey = `${sessionId}:${turnCount}:${lastUserNodeId}`;
+  const [sandboxTurn, setSandboxTurn] = useState<string | null>(null);
+  if (!browserOpen && sandboxTurn !== null) setSandboxTurn(null);
+  const redirectBrowser = chromeShared && sandboxTurn !== turnKey;
+  const refreshChrome = chrome.mutate;
+  useEffect(() => {
+    if (!browserOpen || chromeShared || sandboxTurn === turnKey) return;
+    // A turn binds Chrome as it starts, before the panel's next poll
+    let live = true;
+    void refreshChrome().then(
+      (data) => {
+        if (live && !turnPending && !data?.grant) setSandboxTurn(turnKey);
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  }, [
+    browserOpen,
+    chromeShared,
+    sandboxTurn,
+    turnKey,
+    turnPending,
+    refreshChrome,
+  ]);
   const browser = useChatBrowserTabs({
     sessionId,
     open,
     available: browserAvailable,
-    state,
+    state: redirectBrowser
+      ? {
+          ...state,
+          tabs: state.tabs.filter((tab) => tab !== RIGHT_PANEL_BROWSER_TAB),
+        }
+      : state,
     dispatch,
     onInsideChange: () => {
       insideChangeRef.current = true;
     },
   });
+  const closeBrowser = browser.closeTab;
+  useEffect(() => {
+    if (!redirectBrowser || !browserOpen) return;
+    // The browser's close also drops pages queued for the sandbox
+    closeBrowser(RIGHT_PANEL_BROWSER_TAB);
+  }, [redirectBrowser, browserOpen, closeBrowser]);
   const shown =
     state.activeId === RIGHT_PANEL_SOURCES_TAB ||
     contentById.has(state.activeId)
@@ -569,7 +639,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                     icon: SvgFiles,
                     onSelect: showFilesList,
                   },
-                  ...(browserAvailable && sessionId !== null
+                  ...(browserAvailable && !chromeShared && sessionId !== null
                     ? [
                         {
                           kind: "action" as const,
@@ -795,11 +865,32 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       store.sessions.get(store.currentSessionId ?? "")?.incognito !== undefined
   );
   const { incognitoEnabled } = useIncognito();
+  const settings = useSettings();
   const browserAvailable =
-    (useSettings().chat_browser_available ?? false) && !incognitoEnabled;
+    (settings.chat_browser_available ?? false) && !incognitoEnabled;
+  const chromeAvailable =
+    (settings.chrome_browser_available ?? false) && !incognitoEnabled;
   const reloadFiles = useCallback(async () => {
     if (sessionId !== null) await reloadChatPublishedFiles(sessionId);
   }, [sessionId]);
+  // A send moves the chat out of "input": a turn starts
+  const chatState = useCurrentChatState();
+  const [turnCount, setTurnCount] = useState(0);
+  // A queued turn can start while the chat streams on; its user message
+  // still tells it apart
+  const lastUserNodeId = useChatSessionStore((store) => {
+    const tree = store.sessions.get(store.currentSessionId ?? "")?.messageTree;
+    if (!tree) return null;
+    const chain = getLatestMessageChain(tree);
+    for (let index = chain.length - 1; index >= 0; index -= 1)
+      if (chain[index]?.type === "user") return chain[index]?.nodeId ?? null;
+    return null;
+  });
+  const [lastChatState, setLastChatState] = useState(chatState);
+  if (chatState !== lastChatState) {
+    setLastChatState(chatState);
+    if (lastChatState === "input") setTurnCount(turnCount + 1);
+  }
   return (
     <ChatRightPanel
       {...props}
@@ -810,6 +901,10 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       filesLoaded={filesLoaded}
       reloadFiles={reloadFiles}
       browserAvailable={browserAvailable}
+      chromeAvailable={chromeAvailable}
+      turnCount={turnCount}
+      turnPending={chatState === "loading"}
+      lastUserNodeId={lastUserNodeId}
     />
   );
 }

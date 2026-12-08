@@ -1824,67 +1824,92 @@ describe("with a scripted fetch", () => {
     ]);
   });
 
-  test("a live browser_open start on a followed stream shows the Browser tab; a replayed one does not", async () => {
-    const raw = [
-      { ...savedMessage(631, "user", "Question"), latest_child_message: 632 },
-      savedMessage(632, "assistant", ""),
-    ];
-    const tree = processRawChatHistory(raw, [[]]);
-    useChatSessionStore.setState({ currentSessionId: "session" });
-    useChatSessionStore.getState().updateSessionData("session", {
-      chatState: "streaming",
-      messageTree: tree,
-    });
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => new Promise<Response>(() => {}));
-    const browserOpen: Packet = {
-      placement: { turn_index: 0 },
-      obj: {
-        type: "custom_tool_start",
-        tool_name: "browser_open",
-        display_name: "Open browser",
-      },
-    };
-    let goLive: () => void = () => undefined;
-    const live = new Promise<void>((resolve) => {
-      goLive = resolve;
-    });
-    jest.mocked(resumeStream).mockImplementation(async function* () {
-      yield { stream_id: 632, next_cursor: 0, replay_complete: false };
-      yield browserOpen;
-      yield { stream_id: 632, next_cursor: 1, replay_complete: true };
-      await live;
-      yield browserOpen;
-      yield { stream_id: 632, next_cursor: 2, replay_complete: true };
-      await new Promise<never>(() => {});
-    });
-    const browserShown = () =>
-      useChatSessionStore
-        .getState()
-        .sessions.get("session")!
-        .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
+  test.each([
+    { usesChrome: false, shown: true },
+    { usesChrome: true, shown: false },
+  ])(
+    "a live browser_open start shows the Browser tab unless the chat uses Chrome ($usesChrome); a replayed one does not",
+    async ({ usesChrome, shown }) => {
+      // Each case follows its own chat: the other case's stream never ends
+      const sessionId = usesChrome ? "chrome-session" : "session";
+      useChatSessionStore.getState().createSession(sessionId);
+      const raw = [
+        { ...savedMessage(631, "user", "Question"), latest_child_message: 632 },
+        savedMessage(632, "assistant", ""),
+      ];
+      const tree = processRawChatHistory(raw, [[]]);
+      useChatSessionStore.setState({ currentSessionId: sessionId });
+      useChatSessionStore.getState().updateSessionData(sessionId, {
+        chatState: "streaming",
+        messageTree: tree,
+      });
+      const chromeReads: string[] = [];
+      jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+        const url = String(input);
+        if (!url.includes("/browser/chrome"))
+          return new Promise<Response>(() => {});
+        chromeReads.push(url);
+        // The turn bound the chat to the user's Chrome before it streamed
+        return Response.json({
+          installations: [],
+          grant: usesChrome ? { tabs: [], current: null, expires_at: 0 } : null,
+        });
+      });
+      const browserOpen: Packet = {
+        placement: { turn_index: 0 },
+        obj: {
+          type: "custom_tool_start",
+          tool_name: "browser_open",
+          display_name: "Open browser",
+        },
+      };
+      // Ends the stream once the case is over
+      let finish: () => void = () => undefined;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      let goLive: () => void = () => undefined;
+      const live = new Promise<void>((resolve) => {
+        goLive = resolve;
+      });
+      jest.mocked(resumeStream).mockImplementation(async function* () {
+        yield { stream_id: 632, next_cursor: 0, replay_complete: false };
+        yield browserOpen;
+        yield { stream_id: 632, next_cursor: 1, replay_complete: true };
+        await live;
+        yield browserOpen;
+        yield { stream_id: 632, next_cursor: 2, replay_complete: true };
+        await finished;
+      });
+      const browserShown = () =>
+        useChatSessionStore
+          .getState()
+          .sessions.get(sessionId)!
+          .rightPanel.tabs.includes(RIGHT_PANEL_BROWSER_TAB);
 
-    void followChatSession({
-      sessionId: "session",
-      controller: useChatSessionStore.getState().sessions.get("session")!
-        .abortController,
-      errorMessage,
-      stream: stream(632),
-      messageMap: tree,
-    });
-    const answer = () =>
-      useChatSessionStore
-        .getState()
-        .sessions.get("session")!
-        .messageTree.get(632);
-    await waitFor(() => expect(answer()?.replay?.cursor).toBe(1));
-    expect(browserShown()).toBe(false);
+      void followChatSession({
+        sessionId,
+        controller: useChatSessionStore.getState().sessions.get(sessionId)!
+          .abortController,
+        errorMessage,
+        stream: stream(632),
+        messageMap: tree,
+      });
+      const answer = () =>
+        useChatSessionStore
+          .getState()
+          .sessions.get(sessionId)!
+          .messageTree.get(632);
+      await waitFor(() => expect(answer()?.replay?.cursor).toBe(1));
+      expect(browserShown()).toBe(false);
 
-    goLive();
-    await waitFor(() => expect(answer()?.replay?.cursor).toBe(2));
-    expect(browserShown()).toBe(true);
-  });
+      goLive();
+      await waitFor(() => expect(answer()?.replay?.cursor).toBe(2));
+      await waitFor(() => expect(chromeReads).toHaveLength(1));
+      await waitFor(() => expect(browserShown()).toBe(shown));
+      finish();
+    }
+  );
 
   test("a resume stream the server cannot find is not retried", async () => {
     const log = jest.spyOn(console, "error").mockImplementation(() => {});
