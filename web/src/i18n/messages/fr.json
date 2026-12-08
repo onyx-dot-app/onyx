@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "Saisissez les informations du fournisseur pour charger ses modèles.",
             "filteredDescription": "Aucun modèle ne correspond aux filtres sélectionnés.",
-            "addDescription": "Ajoutez un modèle par son nom ci-dessous."
+            "addDescription": "Ajoutez un modèle par son nom ci-dessous.",
+            "fetchDescription": "Aucun modèle pour le moment. Récupérez les modèles pour les lister.",
+            "fetchOrAddDescription": "Aucun modèle pour le moment. Récupérez les modèles ou ajoutez-en un par son nom ci-dessous."
           },
-          "item": "modèles",
           "field": {
             "description": "Sélectionnez les modèles autorisés dans toute l'application.",
             "title": "Modèles"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "Actualiser les modèles",
             "errorToast": "Échec de la récupération des modèles"
+          },
+          "fetch": {
+            "label": "Récupérer les modèles"
           },
           "row": {
             "decisionTag": {
