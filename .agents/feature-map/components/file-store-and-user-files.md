@@ -145,9 +145,9 @@ no notification; the primary pass does them ([[indexing-pipeline]]).
 `library_create_library_file` saves files from the user's VM with `FileOrigin.CHAT_ARTIFACT`
 (`tools/tool_implementations/sandbox/sandbox_tools.py:LibraryCreateLibraryFileTool`)
 through `db/chat.py:save_chat_artifact`. Each file is a version of an
-artifact: `db/models.py:ChatArtifact` is one VM path in one root chat
-session, with the chat's owner (`user_id`, set from the chat when the
-artifact is created),
+artifact: `db/models.py:ChatArtifact` is a Library file in its owner's My
+Library ([[library]]), made from one VM path of one root chat session (its
+origin chat, cleared when the chat is deleted; `user_id` is the creator),
 and `ChatArtifactVersion` numbers its files from 1 and holds each
 file's title and `version_reason` (a replace's, update's or restore's note).
 A delete (`library_manage_library`, after the user approves) removes
@@ -194,18 +194,16 @@ preview out. They get a
 `FileRecord` but no `UserFile`. The chat shows them
 through `/chat/file/{file_id}`. `GET /chat/artifacts/{artifact_id}?version=N`
 (`server/query_and_chat/chat_backend.py:get_chat_artifact`) gives a version,
-by default the newest available, with its chat and how the user may open
-it (`access`): `owner` of the chat, `chat_reader` of it
-(`db/access.py:user_can_read_chat_session`, a public share), or, only for an
-explicit version, `file_only` for anyone who can download that version
-(`backend/onyx/access/access.py:user_can_access_chat_file`, such as a reader of another
-chat whose replace added it). Otherwise, and for a deleted chat, 404; the
-web opens an artifact link (`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`)
-with it. A chat delete deletes a published file and its
-thumbnail through its artifact's versions, also when its response never saved; a saved response
-also lists it in `ChatMessage.files` ([[chat-persistence]]). The version rows
-cascade from the file record and the artifact, and the artifact from the chat
-session, so a chat delete must delete the files before the session.
+by default the newest available, with its origin chat and how the user may
+open it (`access`): `owner` of the drive for any version; `chat_reader` for a
+reader of the origin chat (`db/access.py:user_can_read_chat_session`, a public
+share), who gets the newest version that chat wrote; or, for an explicit
+version, `file_only` for a reader of the other chat that wrote it
+(`db/library.py:can_read_version`). A trashed file opens for its owner
+alone; otherwise 404. The web opens an artifact link
+(`{WEB_DOMAIN}/app/artifacts/<artifact_id>/v<N>`) with it. A chat delete
+keeps its published files; a saved response also lists them in
+`ChatMessage.files` ([[chat-persistence]]), which grants no access to them.
 
 **Published file text and search.** Each artifact is one search document,
 `str(chat_artifact.id)`, with source `DocumentSource.CHAT_ARTIFACT`, the
@@ -239,8 +237,8 @@ the newest available version. Rows that existed before the column started
 `REMOVED`. An email change makes the owner's artifacts that are not `REMOVED`
 `PENDING` (`db/users.py:reconcile_user_email__no_commit`), so their
 ACL gets the new email. An artifact with nothing to index has no document
-and is never `INDEXED`: a chat delete makes the chat's artifacts `REMOVED`,
-outside the beat's partial index, and one with no available version ends `FAILED`
+and is never `INDEXED`: a trash or Searchable off makes it `REMOVED`
+([[library]]), and one with no available version ends `FAILED`
 after its pickups. The text cache is `ARTIFACT_TEXT_FILE_PREFIX` + `file_id`
 (`FileOrigin.PLAINTEXT_CACHE`), written by
 `file_store/utils.py:get_or_extract_artifact_text`, the one entry point for
@@ -433,19 +431,19 @@ own id, so `/chat/file/{preview id}` is a 404.
     or is replaced; session hard delete removes every blob by that prefix
     ([[chat-persistence#checkpoints-for-approvals]]).
 13. `artifact-cleanup-levels` **A published file has two cleanup levels.**
-    Per version, `db/chat.py:delete_chat_artifact_files` deletes the
+    Per version, `db/library.py:delete_chat_artifact_files` deletes the
     thumbnail and the preview PDF, then the text cache, then the file. Per artifact, the search
-    document goes after the commit that removes the artifact row or deletes
-    its chat or owner
+    document goes after the commit that trashes, hides or removes the
+    artifact, or deletes its owner
     (`indexing/chat_artifact_index.py:delete_chat_artifacts_from_index`, a
     plain delete: a write that committed within the second before it can
-    leave owner-only chunks). The chat delete functions return the artifact
-    ids, and their callers delete after the commit: the chat delete routes
-    (soft and hard), the chat retention task and the clean-up of a failed
-    publish. The user delete collects the ids, and each version's files
-    under its row lock (`lock_chat_artifact_version_files`), in
-    `db/users.py:delete_user_from_db__no_commit` before the cascade from
-    the user removes the rows, and deletes both in `finish_user_delete`
+    leave owner-only chunks). Library writes return the ids
+    (`db/library.py:LibraryIndexChanges`), and their callers delete after
+    the commit, as does the clean-up of a failed publish. The user delete
+    purges the drive (`db/library.py:purge_user_library__no_commit`): it
+    collects the ids, and each version's files under its row lock, in
+    `db/users.py:delete_user_from_db__no_commit`, deletes the rows, and
+    deletes both in `finish_user_delete`
     (the files with the user's other files), which the admin delete
     (`db/users.py:delete_user_from_db`) and the auth delete
     (`backend/onyx/auth/users.py:UserManager.delete`) run after their commit. The index delete is not

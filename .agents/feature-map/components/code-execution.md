@@ -609,7 +609,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         os.Root. get_user_published_file (the
                                         newest_available_version lateral: a
                                         CHAT_ARTIFACT record whose object is not
-                                        missing, in a listable chat) and the
+                                        missing, a live file of the user's Library) and the
                                         directories of every item come before
                                         start_call, so a call whose items are all
                                         refused never wakes the VM. Items then run in
@@ -716,7 +716,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         saves it into that artifact
                                         (db/chat.save_chat_artifact with
                                         ArtifactById: an UPDATE locks the row and bumps
-                                        updated_at, and an artifact whose chat is deleted
+                                        updated_at, and a trashed or deleted file
                                         raises ArtifactNotFound, the not-found tool error;
                                         expected_version is checked against
                                         the newest available version, the one the model
@@ -750,7 +750,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         Every target and source resolves with
                                         artifact_operations._published_file, the one lookup
                                         of a file reference (get_user_published_file: a
-                                        listable chat of the user, from any chat; a missing
+                                        live file of the user's Library, from any chat; a missing
                                         version is a tool error that names the newest).
                                         delete and rename take target {kind: "file",
                                         library_file_id | file_id of any version,
@@ -778,9 +778,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (models.py:artifact_extension), after a non-empty
                                         name. rename:
                                         db/library.rename_library_file__no_commit sets the name
-                                        and bumps updated_at as a publish does (an
-                                        artifact whose chat is deleted raises
-                                        ArtifactNotFound, the not-found tool error); the result is
+                                        and bumps updated_at as a publish does (a
+                                        trashed file or a taken name raises a
+                                        LibraryError, whose message is the tool error); the result is
                                         the artifact's newest version, whichever version the
                                         target names. restore_version (library_file_id,
                                         version_number) and update (library_file_id,
