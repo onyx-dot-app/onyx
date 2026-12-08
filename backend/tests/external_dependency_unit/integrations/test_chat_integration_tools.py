@@ -289,7 +289,7 @@ def test_an_agent_offers_the_mcp_and_openapi_actions_of_its_integrations(
         ),
         f"custom__{api.id}__listOrders": None,
         f"custom__{api.id}__createOrder": ToolApprovalScope(
-            integration_id=api.id, action_id="createOrder"
+            integration_id=api.id, action_id="createOrder", read_only=False
         ),
     }
 
@@ -561,7 +561,7 @@ def test_ask_actions_follow_the_approval_mode(
     evals = _build(db_session, user, configuration, ApprovalMode.RUN_WITHOUT_ASKING)
 
     assert interactive[create].approval == ToolApprovalScope(
-        integration_id=api.id, action_id="createOrder"
+        integration_id=api.id, action_id="createOrder", read_only=False
     )
     assert create not in no_approver
     assert evals[create].approval is None
@@ -724,7 +724,7 @@ def test_a_new_openapi_operation_asks_while_a_migrated_one_runs(
 
     assert tools[f"custom__{migrated.id}__createOrder"].approval is None
     assert tools[f"custom__{new.id}__createOrder"].approval == ToolApprovalScope(
-        integration_id=new.id, action_id="createOrder"
+        integration_id=new.id, action_id="createOrder", read_only=False
     )
 
 
