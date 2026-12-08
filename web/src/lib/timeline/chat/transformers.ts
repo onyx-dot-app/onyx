@@ -291,17 +291,21 @@ function isApprovalPacket(packet: Packet): boolean {
   );
 }
 
-/** `call`, with the approval packets of `earlier` that it lacks first. */
+/** `call`, with the approval packets of `earlier` that it lacks first. They
+ *  take the placement of `call`'s report, so the step reads them as packets
+ *  of the same call. */
 function withApprovalPackets(
   call: NestedCall,
   earlier: NestedCall
 ): NestedCall {
+  const [first] = call.packets;
+  if (first === undefined) return call;
   const has = new Set(
     call.packets.filter(isApprovalPacket).map((packet) => packetKey(packet))
   );
-  const missing = earlier.packets.filter(
-    (packet) => isApprovalPacket(packet) && !has.has(packetKey(packet))
-  );
+  const missing = earlier.packets
+    .filter((packet) => isApprovalPacket(packet) && !has.has(packetKey(packet)))
+    .map((packet) => ({ ...packet, placement: first.placement }));
   return missing.length === 0
     ? call
     : { ...call, packets: [...missing, ...call.packets] };
