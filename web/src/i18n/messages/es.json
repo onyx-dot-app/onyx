@@ -14754,6 +14754,47 @@
             "label": "No volver a mostrar"
           }
         },
+        "editor": {
+          "guide": {
+            "title": "Hemos completado {name} por ti",
+            "description": {
+              "hr": "Léelo y cambia lo que quieras. Después, en Conocimiento, usa + para añadir tu manual, para que {name} responda a partir de tus documentos. Luego selecciona Crear.",
+              "engineering": "Léelo y cambia lo que quieras. Después, en Conocimiento, usa + para añadir tu documentación, para que {name} responda a partir de tus documentos. Luego selecciona Crear.",
+              "support": "Léelo y cambia lo que quieras. Después, en Conocimiento, usa + para añadir tus artículos de ayuda, para que {name} responda a partir de tus documentos. Luego selecciona Crear.",
+              "sales": "Léelo y cambia lo que quieras. Después, en Conocimiento, usa + para añadir tus notas de cuentas, para que {name} responda a partir de tus documentos. Luego selecciona Crear.",
+              "other": "Léelo y cambia lo que quieras. Después, en Conocimiento, usa + para añadir tus documentos, para que {name} responda a partir de ellos. Luego selecciona Crear."
+            }
+          },
+          "kept": {
+            "description": "Tus cambios se conservan. Tu nuevo conjunto de documentos está en el selector, en Conjuntos de documentos, si quieres que este agente lo use."
+          },
+          "prefilled": {
+            "tag": "Completado"
+          },
+          "createNeedsKnowledge": {
+            "tooltip": "Añade conocimiento primero, para que el agente tenga de dónde responder."
+          }
+        },
+        "knowledge": {
+          "title": "De dónde puede responder este agente",
+          "sources": {
+            "title": "Fuentes conectadas",
+            "description": "Explora un conector, como tus archivos subidos o un espacio de Confluence, y elige sus carpetas o documentos."
+          },
+          "sets": {
+            "title": "Conjuntos de documentos",
+            "description": "Un grupo de fuentes con nombre que cualquier agente puede reutilizar."
+          },
+          "newSet": {
+            "question": "¿Necesitas un nuevo conjunto de documentos?",
+            "label": "Crear un conjunto de documentos"
+          }
+        },
+        "toast": {
+          "created": {
+            "description": "Responde a partir de tu fuente. Elige una pregunta para probarlo."
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "Asistente de RR. HH.",

@@ -1,3 +1,4 @@
+import { act, waitFor } from "@testing-library/react";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 import type {
   AdminIntegration,
@@ -93,6 +94,17 @@ export function mockFetch(
     return new Response(body === null ? null : JSON.stringify(body), {
       status: body === null ? 204 : 200,
     });
+  });
+}
+
+/** Waits until `fetchMock` was called and every answer has settled, so a
+ * component that stays hidden has had its chance to show. */
+export async function settleRequests(
+  fetchMock: ReturnType<typeof mockFetch>
+): Promise<void> {
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  await act(async () => {
+    await Promise.all(fetchMock.mock.results.map((result) => result.value));
   });
 }
 

@@ -1,12 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import useSWR from "swr";
+import { useSearchParams } from "@opal/navigation";
 import { useAgents } from "@/lib/agents/hooks";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { hasPermission } from "@/lib/permissions/utils";
+import {
+  GUIDED_AGENT_BACK_FROM_SET,
+  GUIDED_AGENT_BACK_PARAM,
+  GUIDED_AGENT_PARAM,
+  guidedAgentTemplates,
+  guidedAgentUseCase,
+  type GuidedAgentTemplate,
+} from "@/lib/playground-onboarding/agentTemplates";
 import { updateOnboarding } from "@/lib/playground-onboarding/svc";
-import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
+import type {
+  PlaygroundOnboarding,
+  UseCase,
+} from "@/lib/playground-onboarding/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
@@ -60,4 +73,38 @@ export function useGuidedAgentPicker() {
   }
 
   return { open, useCase: record?.use_case ?? null, close };
+}
+
+export interface GuidedAgentEditing {
+  template: GuidedAgentTemplate;
+  useCase: UseCase;
+  /** Back from making a document set, which keeps the editor's draft. */
+  backFromDocumentSet: boolean;
+}
+
+/** The template the agent editor was filled from, when the playground
+ * creator opened it from the guided agent picker; null for everyone else and
+ * for an existing agent. */
+export function useGuidedAgentEditor(
+  isNewAgent: boolean
+): GuidedAgentEditing | null {
+  const t = useTranslations("onboarding.playground.guidedAgent");
+  const searchParams = useSearchParams();
+  const { user } = useUser();
+  const { record } = usePlaygroundOnboarding();
+
+  const templateId = searchParams.get(GUIDED_AGENT_PARAM);
+  if (!isNewAgent || !templateId || !record) return null;
+  if (record.owner_user_id !== user?.id) return null;
+  const useCase = guidedAgentUseCase(record.use_case);
+  const template = guidedAgentTemplates(useCase, t).find(
+    (candidate) => candidate.id === templateId
+  );
+  if (!template) return null;
+  return {
+    template,
+    useCase,
+    backFromDocumentSet:
+      searchParams.get(GUIDED_AGENT_BACK_PARAM) === GUIDED_AGENT_BACK_FROM_SET,
+  };
 }

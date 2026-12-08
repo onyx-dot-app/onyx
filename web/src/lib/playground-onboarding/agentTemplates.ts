@@ -94,9 +94,22 @@ export function guidedAgentDraft(template: GuidedAgentTemplate): NewAgentDraft {
   };
 }
 
+/** The agent editor's query parameter naming the template it was filled from. */
+export const GUIDED_AGENT_PARAM = "guided";
+/** Set on the way back from making a document set for the agent. */
+export const GUIDED_AGENT_BACK_PARAM = "back";
+export const GUIDED_AGENT_BACK_FROM_SET = "set";
+
 /** The agent editor, filled from `templateId` through the new-agent draft. */
 export function guidedAgentEditorHref(
   templateId: GuidedAgentTemplateId
-): `/app/agents/create?guided=${string}` {
-  return `/app/agents/create?guided=${templateId}`;
+): `/app/agents/create?${string}` {
+  return `/app/agents/create?${GUIDED_AGENT_PARAM}=${templateId}`;
+}
+
+/** The editor again after making a document set; its draft is kept. */
+export function guidedAgentEditorReturnHref(
+  templateId: GuidedAgentTemplateId
+): `/app/agents/create?${string}` {
+  return `${guidedAgentEditorHref(templateId)}&${GUIDED_AGENT_BACK_PARAM}=${GUIDED_AGENT_BACK_FROM_SET}`;
 }

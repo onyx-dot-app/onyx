@@ -11,6 +11,7 @@ import { ErrorCallout } from "@/components/ErrorCallout";
 import { refreshDocumentSets } from "../hooks";
 import CardSection from "@/components/admin/CardSection";
 import { useSettings } from "@/lib/settings/hooks";
+import { useConnectorReturn } from "@/lib/connectors/returnTo";
 
 const route = ADMIN_ROUTES.DOCUMENT_SETS;
 
@@ -18,6 +19,8 @@ function Main() {
   const t = useTranslations("admin.documents");
   const navigation = useNavigation();
   const { vectorDbEnabled } = useSettings();
+  // The agent editor sends people here and asks to come back.
+  const returnTo = useConnectorReturn();
 
   const {
     data: ccPairs,
@@ -49,7 +52,7 @@ function Main() {
           ccPairs={ccPairs ?? []}
           onClose={() => {
             refreshDocumentSets();
-            navigation.go("/admin/documents/sets");
+            navigation.go(returnTo ?? "/admin/documents/sets");
           }}
         />
       </CardSection>

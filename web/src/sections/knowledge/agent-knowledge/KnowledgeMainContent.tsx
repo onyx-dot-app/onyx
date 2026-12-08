@@ -1,7 +1,7 @@
 "use client";
 
 import { Section } from "@opal/layouts";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import { Text, Button } from "@opal/components";
@@ -16,6 +16,8 @@ interface KnowledgeMainContentProps {
   selectedSources: ValidSources[];
   onAddKnowledge: () => void;
   onViewEdit: () => void;
+  /** Shown above the empty state while nothing is picked. */
+  emptyHint?: ReactNode;
 }
 
 export const KnowledgeMainContent = memo(function KnowledgeMainContent({
@@ -27,26 +29,30 @@ export const KnowledgeMainContent = memo(function KnowledgeMainContent({
   selectedSources,
   onAddKnowledge,
   onViewEdit,
+  emptyHint,
 }: KnowledgeMainContentProps) {
   const t = useTranslations("knowledge");
 
   if (!hasAnyKnowledge) {
     return (
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        alignItems="center"
-        height="auto"
-      >
-        <Text color="text-03" font="secondary-body">
-          {t("mainContent.empty.description")}
-        </Text>
-        <Button
-          icon={SvgPlusCircle}
-          onClick={onAddKnowledge}
-          prominence="tertiary"
-          aria-label="knowledge-add-button"
-        />
+      <Section gap={1} alignItems="stretch" height="auto">
+        {emptyHint}
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+        >
+          <Text color="text-03" font="secondary-body">
+            {t("mainContent.empty.description")}
+          </Text>
+          <Button
+            icon={SvgPlusCircle}
+            onClick={onAddKnowledge}
+            prominence="tertiary"
+            aria-label="knowledge-add-button"
+          />
+        </Section>
       </Section>
     );
   }

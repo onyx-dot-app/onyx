@@ -176,9 +176,14 @@ opens for the creator once onboarding is done, while the workspace has no agent
 of its own. It offers three agents for the record's use case (no use case gets
 the general set; `web/src/lib/playground-onboarding/agentTemplates.ts`, texts in
 the web catalog under `onboarding.playground.guidedAgent`). A pick fills the
-agent editor's new-agent draft and opens `/app/agents/create?guided=<id>`; the
-creator adds the knowledge and creates it there. Closing hides the picker until
-the next visit; "Don't show this again" sets `agent_picker_dismissed`.
+agent editor's new-agent draft and opens `/app/agents/create?guided=<id>`.
+There, `web/src/lib/playground-onboarding/hooks.ts:useGuidedAgentEditor` names the template for the creator only:
+the editor tags the filled fields, shows what is left to do, and keeps Create
+off until knowledge is picked. While Knowledge is empty, a hint links to
+`/admin/documents/sets/new` with `return_to` the editor and `&back=set`; the new
+set page goes back there, and the draft keeps the creator's edits. Closing hides
+the picker until the next visit; "Don't show this again" sets
+`agent_picker_dismissed`.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`

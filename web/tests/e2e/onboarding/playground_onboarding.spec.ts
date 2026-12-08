@@ -1,4 +1,7 @@
 import { test } from "@playwright/test";
+import { AdminNewDocumentSetPage } from "@tests/e2e/pages/AdminNewDocumentSetPage";
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
+import { GuidedAgentPickerPage } from "@tests/e2e/pages/GuidedAgentPickerPage";
 import { PlaygroundLoginPage } from "@tests/e2e/pages/PlaygroundLoginPage";
 import { PlaygroundOnboardingPage } from "@tests/e2e/pages/PlaygroundOnboardingPage";
 import { apiLogin } from "@tests/e2e/utils/auth";
@@ -49,5 +52,39 @@ test.describe("Playground onboarding @playground", () => {
     await onboarding.expectIndexing();
     await onboarding.goToChat();
     await onboarding.expectClosed();
+  });
+
+  test("the creator makes an agent from a template", async ({ page }) => {
+    const email = `e2e-${Date.now()}@playground-e2e.com`;
+    const password = "TestPassword123!";
+    const api = new OnyxApiClient(page.request);
+    await api.registerUser(email, password);
+    await apiLogin(page, email, password);
+    await api.finishPlaygroundOnboarding("hr");
+    await api.createFileConnector("Handbook files");
+    const picker = new GuidedAgentPickerPage(page);
+    const editor = new AgentEditorPage(page);
+    const newSet = new AdminNewDocumentSetPage(page);
+
+    await picker.goto();
+    await picker.expectTemplates([
+      "HR helper",
+      "New-hire guide",
+      "Policy checker",
+    ]);
+    await picker.pick("HR helper");
+    await editor.expectGuided("HR helper");
+
+    // The creator's edits survive a trip to make a document set.
+    await editor.fill({ name: "Leave helper" });
+    await editor.openNewDocumentSet();
+    await newSet.expectOpen();
+    await newSet.create("Handbook", "Handbook files");
+    await editor.waitForReturnFromDocumentSet();
+    await editor.expectEditsKept("Leave helper");
+
+    await editor.addDocumentSet("Handbook");
+    await editor.create();
+    await picker.expectClosedBeside("Leave helper");
   });
 });

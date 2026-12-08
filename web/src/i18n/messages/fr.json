@@ -14754,6 +14754,47 @@
             "label": "Ne plus afficher"
           }
         },
+        "editor": {
+          "guide": {
+            "title": "Nous avons prérempli {name} pour vous",
+            "description": {
+              "hr": "Relisez-le et modifiez ce que vous voulez. Puis, sous Connaissances, utilisez + pour ajouter votre manuel, afin que {name} réponde à partir de vos documents. Sélectionnez ensuite Créer.",
+              "engineering": "Relisez-le et modifiez ce que vous voulez. Puis, sous Connaissances, utilisez + pour ajouter votre documentation, afin que {name} réponde à partir de vos documents. Sélectionnez ensuite Créer.",
+              "support": "Relisez-le et modifiez ce que vous voulez. Puis, sous Connaissances, utilisez + pour ajouter vos articles d'aide, afin que {name} réponde à partir de vos documents. Sélectionnez ensuite Créer.",
+              "sales": "Relisez-le et modifiez ce que vous voulez. Puis, sous Connaissances, utilisez + pour ajouter vos notes de compte, afin que {name} réponde à partir de vos documents. Sélectionnez ensuite Créer.",
+              "other": "Relisez-le et modifiez ce que vous voulez. Puis, sous Connaissances, utilisez + pour ajouter vos documents, afin que {name} y trouve ses réponses. Sélectionnez ensuite Créer."
+            }
+          },
+          "kept": {
+            "description": "Vos modifications sont conservées. Votre nouvel ensemble de documents se trouve dans le sélecteur sous Ensembles de documents, si vous voulez que cet agent l'utilise."
+          },
+          "prefilled": {
+            "tag": "Prérempli"
+          },
+          "createNeedsKnowledge": {
+            "tooltip": "Ajoutez d'abord des connaissances, pour que l'agent ait de quoi répondre."
+          }
+        },
+        "knowledge": {
+          "title": "Ce à partir de quoi cet agent peut répondre",
+          "sources": {
+            "title": "Sources connectées",
+            "description": "Parcourez un connecteur, comme vos fichiers importés ou un espace Confluence, et choisissez-en des dossiers ou des documents."
+          },
+          "sets": {
+            "title": "Ensembles de documents",
+            "description": "Un groupe nommé de sources que tout agent peut réutiliser."
+          },
+          "newSet": {
+            "question": "Besoin d'un nouvel ensemble de documents ?",
+            "label": "Créer un ensemble de documents"
+          }
+        },
+        "toast": {
+          "created": {
+            "description": "Il répond à partir de votre source. Choisissez une question pour l'essayer."
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "Assistant RH",

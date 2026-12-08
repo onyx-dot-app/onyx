@@ -1545,6 +1545,20 @@ export class OnyxApiClient {
     return assistants.find((assistant) => assistant.name === name) ?? null;
   }
 
+  /** Answers the playground onboarding as the workspace creator and marks it
+   * done, as if the creator had finished it. */
+  async finishPlaygroundOnboarding(
+    useCase: "hr" | "engineering" | "support" | "sales" | "other"
+  ): Promise<void> {
+    const response = await this.patch("/playground/onboarding", {
+      role: "other",
+      team_size: "two_to_ten",
+      use_case: useCase,
+      step: "done",
+    });
+    await this.handleResponse(response, "Failed to finish onboarding");
+  }
+
   async registerUser(email: string, password: string): Promise<{ id: string }> {
     const response = await this.request.post(`${this.baseUrl}/auth/register`, {
       data: {

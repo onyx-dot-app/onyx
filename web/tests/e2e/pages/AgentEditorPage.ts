@@ -160,6 +160,46 @@ export class AgentEditorPage {
     await this.page.keyboard.press("Escape");
   }
 
+  // ---------------------------------------------------------------------------
+  // Guided agent (playground)
+  // ---------------------------------------------------------------------------
+
+  /** The editor is filled from the template `name` and waits for knowledge. */
+  async expectGuided(name: string): Promise<void> {
+    await expect(
+      this.page.getByText(`We filled in ${name} for you`)
+    ).toBeVisible();
+    await expect(this.nameInput).toHaveValue(name);
+    await expect(this.createButton).toBeDisabled();
+  }
+
+  async expectEditsKept(name: string): Promise<void> {
+    await expect(this.page.getByText(/^Your edits are kept\./)).toBeVisible();
+    await expect(this.nameInput).toHaveValue(name);
+  }
+
+  /** Follows the knowledge hint to make a document set. */
+  async openNewDocumentSet(): Promise<void> {
+    await this.page
+      .getByRole("link", { name: "Create a Document Set" })
+      .click();
+    await this.page.waitForURL("**/admin/documents/sets/new?**");
+  }
+
+  async waitForReturnFromDocumentSet(): Promise<void> {
+    await this.page.waitForURL("**/app/agents/create?guided=*&back=set");
+  }
+
+  async addDocumentSet(name: string): Promise<void> {
+    await this.page.getByLabel("knowledge-add-button").click();
+    await this.page.getByLabel("knowledge-add-document-sets").click();
+    await this.page
+      .getByLabel(/^document-set-row-/)
+      .filter({ hasText: name })
+      .click();
+    await expect(this.createButton).toBeEnabled();
+  }
+
   /** Submit the form and return the new agent's id (from the resulting URL). */
   async create(): Promise<number> {
     await this.createButton.click();

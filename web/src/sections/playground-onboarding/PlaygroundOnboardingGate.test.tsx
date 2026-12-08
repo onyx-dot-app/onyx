@@ -9,14 +9,16 @@ import {
   waitFor,
 } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
-import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
+import {
+  ONBOARDING_CREATOR,
+  onboardingRecord as record,
+} from "@tests/setup/playgroundOnboardingTestUtils";
 import PlaygroundOnboardingGate from "@/sections/playground-onboarding/PlaygroundOnboardingGate";
 
 const ONBOARDING_URL = "/api/playground/onboarding";
 const CAPS_URL = "/api/manage/admin/playground-caps";
 const CONNECTORS_URL = "/api/manage/connector-status";
 const FEDERATED_URL = "/api/federated";
-const CREATOR = "user-1";
 
 // The caps notice renders Opal markdown. Under Jest, react-markdown's default
 // export loads as a module object, so render the source text as is.
@@ -25,31 +27,11 @@ jest.mock("react-markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }));
 jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({ user: { id: CREATOR }, isAdmin: true }),
+  useUser: () => ({ user: { id: ONBOARDING_CREATOR }, isAdmin: true }),
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ is_playground: true, logoUrl: null }),
 }));
-
-function record(
-  fields: Partial<PlaygroundOnboarding> = {}
-): PlaygroundOnboarding {
-  return {
-    owner_user_id: CREATOR,
-    role: null,
-    team_size: null,
-    use_case: null,
-    industry: null,
-    company_confirmed: null,
-    company: null,
-    lookup_done: true,
-    step: "role",
-    source_skipped: false,
-    completed_at: null,
-    agent_picker_dismissed: false,
-    ...fields,
-  };
-}
 
 /** The requests a file upload makes, after the upload itself. */
 const CONNECTOR_CREATION = {
