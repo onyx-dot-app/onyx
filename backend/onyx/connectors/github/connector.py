@@ -755,6 +755,7 @@ class GithubConnector(
 
         try:
             repos = []
+            not_found: GitHubApiError | None = None
             for repo_name in parse_repository_names(self.repositories):
                 try:
                     repo = self.source_operations.get_repository(
@@ -764,6 +765,10 @@ class GithubConnector(
                 except GitHubRateLimitError:
                     raise
                 except GitHubApiError as e:
+                    # Pruning deletes the documents of a repository left out here.
+                    if e.status_code != 404:
+                        raise
+                    not_found = e
                     logger.warning(
                         "Could not fetch repo %s/%s: %s",
                         self.repo_owner,
@@ -771,6 +776,8 @@ class GithubConnector(
                         e,
                     )
 
+            if not repos and not_found:
+                raise not_found
             return repos
         except GitHubRateLimitError:
             sleep_after_rate_limit_exception(self.source_operations)
@@ -786,16 +793,17 @@ class GithubConnector(
             # Try to get organization first
             try:
                 self.source_operations.get_organization(login=self.repo_owner)
-                return self.source_operations.list_organization_repositories(
-                    org_login=self.repo_owner
-                )
-            except GitHubRateLimitError:
-                raise
-            except GitHubApiError:
-                # If not an org, try as a user
+            except GitHubApiError as e:
+                # Only a 404 says that the owner is a user. The user listing has
+                # public repositories only, so pruning would delete the rest.
+                if e.status_code != 404:
+                    raise
                 return self.source_operations.list_user_repositories(
                     login=self.repo_owner
                 )
+            return self.source_operations.list_organization_repositories(
+                org_login=self.repo_owner
+            )
         except GitHubRateLimitError:
             sleep_after_rate_limit_exception(self.source_operations)
             return self.get_all_repos(attempt_num + 1)
