@@ -30,7 +30,7 @@ from onyx.background.task_utils import enqueue_user_file_deletes
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
-from onyx.chat.auto_approval import decide_auto_approval
+from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S, decide_auto_approval
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
     current_turn_owner,
@@ -49,7 +49,6 @@ from onyx.chat.file_preview import (
 from onyx.chat.incognito import (
     delete_incognito_generated_files,
     incognito_allowed_for_user,
-    incognito_llm_request_policy,
 )
 from onyx.chat.incognito_context import teardown_incognito_session
 from onyx.chat.models import (
@@ -205,7 +204,7 @@ from onyx.integrations.policy import integration_action_always_asks
 from onyx.integrations.service import chat_action_policies
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
-    get_default_utility_llm,
+    get_auto_approval_client,
     get_llm_for_persona,
     get_llm_token_counter,
 )
@@ -2437,7 +2436,6 @@ def auto_approve_for_chat(
         ),
         user,
     )
-    record_mode = chat_session.incognito_record_mode
     call = AutoApprovalCall(
         tool_name=approval.tool_name,
         description=approval.display_name,
@@ -2455,11 +2453,7 @@ def auto_approve_for_chat(
         ).model_dump(),
     ):
         verdict = decide_auto_approval(
-            partial(
-                get_default_utility_llm,
-                ModelRole.AUTO_APPROVAL,
-                policy_fn=partial(incognito_llm_request_policy, record_mode),
-            ),
+            partial(get_auto_approval_client, timeout=AUTO_APPROVAL_TIMEOUT_S),
             call,
         )
     if verdict.verdict is AutoApprovalVerdict.SAFE:
