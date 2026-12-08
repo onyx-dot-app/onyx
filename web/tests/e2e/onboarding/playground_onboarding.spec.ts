@@ -67,6 +67,8 @@ test.describe("Playground onboarding @playground", () => {
     const checklist = new GettingStartedCard(page);
     const onboarding = await onboardNewCreator(page);
     await onboarding.goToChat();
+    // Closing saves onboarding as done; the card waits for that.
+    await onboarding.expectClosed();
 
     await checklist.goto();
     await checklist.expectDone("Connect a source");
