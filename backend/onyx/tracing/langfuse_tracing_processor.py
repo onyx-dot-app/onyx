@@ -376,7 +376,9 @@ class LangfuseTracingProcessor(TracingProcessor):
             if span.error:
                 langfuse_span.update(
                     level="ERROR",
-                    status_message=f"{span.error.get('message')}: {span.error.get('data')}",
+                    status_message=self._bound_and_mask(
+                        f"{span.error.get('message')}: {span.error.get('data')}"
+                    ),
                 )
 
             langfuse_span.end()
