@@ -159,9 +159,12 @@ function InstalledSkills() {
                 key: `${item.plugin.id}/${item.entry.path}`,
                 icon: skillIcon({ id: item.entry.path, ...item.entry }),
                 name: item.entry.name,
-                href: pluginSkillHref(item.plugin.id, item.entry.path),
+                href: pluginSkillHref(
+                  pluginHref(item.plugin.id),
+                  item.entry.path
+                ),
                 selected:
-                  pathname === skillHref(item.plugin.id) &&
+                  pathname === pluginHref(item.plugin.id) &&
                   openSkill === item.entry.path,
               }
       )}

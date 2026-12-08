@@ -74,18 +74,14 @@ export class SkillsLibraryPage {
     await expect(this.skillMdEditor).toHaveCount(0);
   }
 
-  async openVersionsTab(): Promise<void> {
-    await this.page.getByRole("tab", { name: "Versions" }).click();
-    await expect(
-      this.page.getByRole("row", { name: /^Open version \d+$/ }).first()
-    ).toBeVisible();
+  /** Opens the Contents tab, where the version picker and Publish update are. */
+  async openContentsTab(): Promise<void> {
+    await this.page.getByRole("tab", { name: /^Contents/ }).click();
+    await expect(this.versionPicker).toBeVisible();
   }
 
-  versionRow(versionNumber: number): Locator {
-    return this.page.getByRole("row", {
-      name: `Open version ${versionNumber}`,
-      exact: true,
-    });
+  get versionPicker(): Locator {
+    return this.page.getByRole("button", { name: "Version", exact: true });
   }
 
   /** The skill page names the live version when it is not the current one. */
@@ -108,13 +104,18 @@ export class SkillsLibraryPage {
     await this.publishUpdateButton.click();
   }
 
+  /** Opens the version picker and checks the status of one version. */
   async expectVersionStatus(
     versionNumber: number,
     status: string
   ): Promise<void> {
+    await this.versionPicker.click();
     await expect(
-      this.versionRow(versionNumber).getByText(status, { exact: true })
+      this.page
+        .getByRole("option", { name: new RegExp(`^v${versionNumber}\\b`) })
+        .getByText(status, { exact: true })
     ).toBeVisible();
+    await this.page.keyboard.press("Escape");
   }
 
   async expectToast(text: string): Promise<void> {

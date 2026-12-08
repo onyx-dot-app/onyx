@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
-import type { SkillEditableDetail } from "@/lib/skills/types";
+import { FetchError } from "@/lib/fetcher";
+import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
+import messages from "@/i18n/messages/en.json";
 
 const mockPatchUserSkill = jest.fn();
 const mockRemoveUserSkillFile = jest.fn();
@@ -29,12 +31,19 @@ function Harness({ onSaved }: { onSaved: () => Promise<boolean> }) {
       versionNumber={1}
       instructions={detail.instructions_markdown}
       files={detail.files}
-      detail={detail}
-      editing={editing}
-      onEditingChange={setEditing}
-      onDirtyChange={() => {}}
-      confirmLeave={(leave) => leave()}
-      onSaved={onSaved}
+      edit={{
+        detail,
+        locked: false,
+        editing,
+        onEditingChange: setEditing,
+        onDirtyChange: () => {},
+        confirmLeave: (leave) => leave(),
+        onSaved,
+        refreshVersions: async () => undefined,
+        canPublish: false,
+        shownVersionId: null,
+        onVersionChange: () => {},
+      }}
     />
   );
 }
@@ -83,4 +92,87 @@ describe("SkillContentsTab partial save", () => {
       "v2"
     );
   });
+});
+
+const versions: SkillVersion[] = [
+  {
+    id: "v1",
+    version_number: 2,
+    created_at: "2026-12-01T00:00:00Z",
+    created_by_email: null,
+    is_current: true,
+    review_status: "draft",
+    manifest_version: null,
+  },
+  {
+    id: "v0",
+    version_number: 1,
+    created_at: "2026-11-01T00:00:00Z",
+    created_by_email: null,
+    is_current: false,
+    review_status: "draft",
+    manifest_version: null,
+  },
+];
+
+function VersionsHarness() {
+  const [editing, setEditing] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  return (
+    <>
+      <button onClick={() => setShown("v0")}>View version 1</button>
+      <SkillContentsTab
+        name={detail.name}
+        description={detail.description}
+        versionNumber={2}
+        instructions={detail.instructions_markdown}
+        files={detail.files}
+        edit={{
+          detail,
+          locked: false,
+          editing,
+          onEditingChange: setEditing,
+          onDirtyChange: () => {},
+          confirmLeave: (leave) => leave(),
+          onSaved: async () => true,
+          versions,
+          refreshVersions: async () => versions,
+          canPublish: false,
+          shownVersionId: shown,
+          onVersionChange: setShown,
+        }}
+      />
+    </>
+  );
+}
+
+test("a save refused for a newer version shows one stale notice, which also stops a restore", async () => {
+  const user = setupUser();
+  mockPatchUserSkill.mockRejectedValue(
+    new FetchError("Stale", 409, {
+      detail: "Stale",
+      error_code: "PLUGIN_VERSION_STALE",
+    })
+  );
+  render(<VersionsHarness />);
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  const editor = screen.getByRole("textbox", { name: "SKILL.md" });
+  await user.click(editor);
+  await user.keyboard("{Control>}{End}{/Control} More.");
+  await user.click(screen.getByRole("button", { name: "Save Version" }));
+
+  const title = messages.skills.editor.staleVersion.title;
+  expect(await screen.findByText(title)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "View version 1" }));
+
+  expect(screen.getAllByText(title)).toHaveLength(1);
+  expect(
+    screen.getByRole("button", {
+      name: messages.skills.modals.versions.restore.ariaLabel.replace(
+        "{number}",
+        "1"
+      ),
+    })
+  ).toBeDisabled();
 });

@@ -228,3 +228,70 @@ test("blocked actions are a count, not rows", async () => {
   expect(screen.queryByText("Delete issue")).not.toBeInTheDocument();
   expect(screen.getByText("1 action is blocked by your admin.")).toBeVisible();
 });
+
+test("a choice shows at once and leaves the other rows usable while it saves", async () => {
+  const twoActions: MemberActionPolicies = {
+    users_can_save_always_allow: true,
+    actions: [
+      { ...makeAction({ effective_admin_policy: "allow" }), user_policy: null },
+      {
+        ...makeAction({
+          key: "create_issue",
+          display_name: "Create issue",
+          read_only: false,
+          effective_admin_policy: "ask",
+        }),
+        user_policy: null,
+      },
+    ],
+  };
+  let finishSave: (body: MemberActionPolicies) => void = () => undefined;
+  mockFetch({
+    [URL_POLICIES]: twoActions,
+    [`PUT ${URL_POLICIES}`]: () =>
+      new Promise<MemberActionPolicies>((resolve) => (finishSave = resolve)),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const listIssues = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(listIssues).getByRole("button", { name: "Ask" }));
+
+  expect(
+    within(listIssues).getByRole("button", { name: "Ask" })
+  ).toHaveAttribute("aria-pressed", "true");
+  const createIssue = screen.getByRole("group", {
+    name: copy.choice.replace("{name}", "Create issue"),
+  });
+  expect(
+    within(createIssue).getByRole("button", { name: "Blocked" })
+  ).toBeEnabled();
+  finishSave({
+    ...twoActions,
+    actions: twoActions.actions.map((action) =>
+      action.key === "list_issues" ? { ...action, user_policy: "ask" } : action
+    ),
+  });
+});
+
+test("a choice that fails to save goes back", async () => {
+  mockFetch({
+    [URL_POLICIES]: policies(true, null),
+    [`PUT ${URL_POLICIES}`]: () => new Response("{}", { status: 500 }),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const choice = await screen.findByRole("group", { name: choiceName });
+  await u.click(within(choice).getByRole("button", { name: "Blocked" }));
+
+  await waitFor(() =>
+    expect(within(choice).getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+  );
+  expect(
+    within(choice).getByRole("button", { name: "Blocked" })
+  ).toHaveAttribute("aria-pressed", "false");
+});

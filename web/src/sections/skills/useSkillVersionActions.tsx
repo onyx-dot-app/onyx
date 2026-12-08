@@ -1,0 +1,216 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { Button, MessageCard, Text, type BadgeProps } from "@opal/components";
+import { toast } from "@opal/layouts";
+import {
+  isSkillVersionStale,
+  publishPlugin,
+  restorePluginVersion,
+} from "@/lib/skills/api";
+import { hasUnpublishedChanges } from "@/lib/skills/sharing";
+import { usePublishAction, useSkillLimitCopy } from "@/lib/skills/hooks";
+import type { CustomSkill, SkillVersion } from "@/lib/skills/types";
+
+interface SkillVersionActionsOptions {
+  /** Unset while it loads, or for a user who cannot edit it: no actions. */
+  skill: CustomSkill | undefined;
+  versions: readonly SkillVersion[];
+  /** The author or an organization-wide manager: may publish an update. */
+  canPublish: boolean;
+  /** Called after a restore or a publish changes the skill. */
+  onChanged: () => void;
+  refreshVersions: () => Promise<SkillVersion[] | undefined>;
+  /** Loads the newest version after the stale notice's Reload, and resolves
+   * to whether it loaded; the notice stays until it does. By default
+   * `onChanged`. */
+  reloadStale?: () => Promise<boolean>;
+}
+
+export interface SkillVersionActions {
+  /** A restore or a publish is running, or a newer version was saved. */
+  disabled: boolean;
+  /** Shows the stale notice for another change that a newer version
+   * refused, such as an edit's save. */
+  markStale: () => void;
+  /** Resolves to whether the restore finished, changed or not. */
+  restore: (version: SkillVersion) => Promise<boolean>;
+  /** The author, date and plugin.json version of a version. */
+  details: (version: SkillVersion) => string;
+  /** Current, then Published or Pending review. */
+  badges: (version: SkillVersion) => BadgeProps[];
+  /** Publish update, or why it is off; null when the current version has
+   * nothing to publish or the user cannot publish it. */
+  publishControl: ReactNode;
+  /** Offers Reload after a newer version refused a change. */
+  staleNotice: ReactNode;
+}
+
+/** Restore, publish and the labels of a skill's versions. */
+export default function useSkillVersionActions({
+  skill,
+  versions,
+  canPublish,
+  onChanged,
+  refreshVersions,
+  reloadStale = async () => {
+    onChanged();
+    return true;
+  },
+}: SkillVersionActionsOptions): SkillVersionActions {
+  const t = useTranslations("skills.modals.versions");
+  const editorCopy = useTranslations("skills.editor");
+  const { describeError } = useSkillLimitCopy();
+  const format = useFormatter();
+  const publishAction = usePublishAction();
+  const [busy, setBusy] = useState(false);
+  const [isStale, setIsStale] = useState(false);
+  const currentVersion = versions.find((version) => version.is_current);
+
+  async function restore(version: SkillVersion): Promise<boolean> {
+    if (!skill || !currentVersion || busy) return false;
+    setBusy(true);
+    try {
+      const restored = await restorePluginVersion(
+        skill.id,
+        version.id,
+        currentVersion.id
+      );
+      if (restored.current_version_id === currentVersion.id) {
+        toast.info(
+          t("restore.unchangedToast", { number: version.version_number })
+        );
+      } else {
+        toast.success(
+          t("restore.successToast", {
+            number: version.version_number,
+            newNumber: restored.current_version_number ?? 0,
+          })
+        );
+        onChanged();
+      }
+      await refreshVersions();
+      return true;
+    } catch (err) {
+      if (isSkillVersionStale(err)) {
+        setIsStale(true);
+        return false;
+      }
+      console.error("Failed to restore skill version", err);
+      toast.error(describeError(err, t("restore.failedToast")));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function publishUpdate() {
+    if (!skill || !currentVersion || busy) return;
+    setBusy(true);
+    try {
+      const published = await publishPlugin(skill.id, currentVersion.id);
+      if (
+        published.published_version_number === currentVersion.version_number
+      ) {
+        toast.success(
+          t("publishUpdate.successToast", {
+            number: currentVersion.version_number,
+          })
+        );
+      } else if (
+        published.pending_version_number === currentVersion.version_number
+      ) {
+        toast.info(
+          t("publishUpdate.sentForReviewToast", {
+            number: currentVersion.version_number,
+          })
+        );
+      }
+      onChanged();
+      await refreshVersions();
+    } catch (err) {
+      if (isSkillVersionStale(err)) {
+        setIsStale(true);
+        return;
+      }
+      console.error("Failed to publish skill update", err);
+      toast.error(
+        err instanceof Error ? err.message : t("publishUpdate.failedToast")
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reload() {
+    await refreshVersions();
+    if (await reloadStale()) setIsStale(false);
+  }
+
+  const isPending = currentVersion?.review_status === "pending";
+  const showPublish =
+    skill !== undefined &&
+    canPublish &&
+    hasUnpublishedChanges(skill) &&
+    !isPending &&
+    !skill.content_locked;
+
+  return {
+    disabled: busy || isStale,
+    markStale: () => setIsStale(true),
+    restore,
+    details: (version) =>
+      [
+        version.manifest_version,
+        version.created_by_email ?? t("unknownAuthor"),
+        format.dateTime(new Date(version.created_at), {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" · "),
+    badges: (version) => [
+      ...(version.is_current
+        ? [{ title: t("currentBadge"), color: "info" as const }]
+        : []),
+      ...(version.review_status === "draft"
+        ? []
+        : [
+            version.review_status === "published"
+              ? { title: t("status.published"), color: "success" as const }
+              : { title: t("status.pending"), color: "pending" as const },
+          ]),
+    ],
+    publishControl: !showPublish ? null : publishAction === "off" ? (
+      <Text font="secondary-body" color="text-03">
+        {t("publishUpdate.offNotice")}
+      </Text>
+    ) : (
+      <Button
+        size="sm"
+        disabled={busy || isStale || !currentVersion}
+        onClick={() => void publishUpdate()}
+      >
+        {t("publishUpdate.label")}
+      </Button>
+    ),
+    staleNotice: isStale && (
+      <MessageCard
+        variant="warning"
+        title={editorCopy("staleVersion.title")}
+        description={editorCopy("staleVersion.description")}
+        rightChildren={
+          <Button
+            type="button"
+            prominence="secondary"
+            onClick={() => void reload()}
+          >
+            {editorCopy("staleVersion.reload.label")}
+          </Button>
+        }
+      />
+    ),
+  };
+}

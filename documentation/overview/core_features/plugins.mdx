@@ -90,8 +90,8 @@ Click a plugin to open it. The plugin page has these tabs. A tab with nothing to
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | The group, the owner, and for an uploaded plugin the version in `plugin.json`, the author, the license and the parts that Onyx does not use. For a plugin from a marketplace, the marketplace replaces the group. |
-| **Skills** | The skills of the plugin. Click a skill to read its instructions. The path at the top, for example **Plugins > eng-onboarding > first-week-plan**, takes you back to the plugin. |
+| **Overview** | The source, the owner, and for an uploaded plugin the version in `plugin.json`, the author, the license and the parts that Onyx does not use. For a plugin from a marketplace, the source is the marketplace. |
+| **Skills** | The skills of the plugin. Click a skill to read its instructions. The path at the top, for example **Plugins > eng-onboarding > first-week-plan**, takes you back to the plugin. A skill installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**. |
 | **Integrations** | The integrations that an uploaded plugin needs, each with your state and one action. The count in the tab counts each integration, also one that Onyx does not support. |
 | **Versions** | The versions of a plugin that you own or can edit, with the version in `plugin.json`, the author and the date. **Restore** copies an older version into a new version. |
 
@@ -426,8 +426,7 @@ The plugins stay as they are. Fix the cause, then click **Sync now**.
 The content of a plugin from a marketplace comes only from GitHub. To change a skill, change it in the repository,
 then sync the marketplace. Onyx refuses to edit, upload a version of, restore, publish or delete the plugin.
 The **Versions** tab shows **This plugin syncs from GitHub,
-so you change it in GitHub.** The **Overview** tab names the marketplace. The path at the top,
-for example **Plugins > my-marketplace > github**, links to the marketplace page.
+so you change it in GitHub.** The **Overview** tab names the marketplace as the plugin's source.
 You can still turn the plugin on or off. You can share a plugin of a company marketplace and change its install setting.
 A plugin of a personal marketplace is only for you: you cannot share it or change its install setting.
 Remove the marketplace to delete its plugins.
@@ -455,9 +454,10 @@ An integration that needs your own account and that you have not signed in to, o
 is not installed, also when your admin turned it on for you. Integrations that an admin turned off,
 did not share with you, or has not finished setting up do not show.
 
-Click an integration to open its page. The page shows its state, **Install** or **Uninstall**,
-the server URL under the name, the actions, the plugins that use it, and under **Advanced** the type,
-the sign-in and the owner. Click **Integrations** in the path at the top to go back.
+Click an integration to open its page. The page shows its state, **Install** or **Uninstall**, and two tabs.
+**Overview** shows the description, the type, the sign-in, the owner, the server URL and the plugins that use it.
+**Actions** shows the actions, and shows only when the integration has actions.
+Click **Integrations** in the path at the top to go back.
 
 - **Install** turns the integration on. If it needs your own account, **Install** also signs you in.
   For an OAuth sign-in, sign in with the service in the new tab. If your browser blocks the new tab,
@@ -473,7 +473,7 @@ A custom agent uses each integration that it links to, if you have access and ar
 
 If you can add integrations, the settings button next to **Add** opens the admin **Integrations** page.
 
-<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugin_mcp_detail.webp" alt="The Actions section of the Support Desk integration, with Allow, Ask, and Blocked buttons on each action"/>
+<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugin_mcp_detail.webp" alt="The Actions tab of the DeepWiki integration, with Allow, Ask, and Blocked buttons on each action"/>
 
 ### Choose how an action runs
 

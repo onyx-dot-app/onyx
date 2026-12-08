@@ -9,6 +9,7 @@ import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
   newSkillHref,
+  pluginHref,
   pluginSkillHref,
   skillHref,
 } from "@/lib/customize/paths";
@@ -31,7 +32,6 @@ import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
 import SkillCreatePages from "@/sections/customize/SkillCreatePages";
-import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeCatalog,
@@ -40,7 +40,6 @@ import {
   type CatalogGroup,
 } from "@/sections/customize/CustomizeList";
 import { skillIcon } from "@/sections/customize/skillIcon";
-import SkillPreviewModal from "@/sections/modals/SkillPreviewModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 
@@ -53,7 +52,6 @@ const CATALOG_GROUPS: SkillGroup[] = [
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
-  const skillCopy = useTranslations("skills");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ id?: string }>();
@@ -67,7 +65,6 @@ export default function CustomizeSkillsPage() {
   );
   const { data, error, isLoading, refresh } = useUserSkills();
   const [query, setQuery] = useState("");
-  const [preview, setPreview] = useState<Skill | null>(null);
 
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const all = data ? visibleSkills(data, chatBuiltInIds) : [];
@@ -125,7 +122,9 @@ export default function CustomizeSkillsPage() {
         : item.entry.description,
       label: t("open", { name: item.entry.name }),
       onOpen: () =>
-        navigation.go(pluginSkillHref(item.plugin.id, item.entry.path)),
+        navigation.go(
+          pluginSkillHref(pluginHref(item.plugin.id), item.entry.path)
+        ),
     };
   }
   const installed: CatalogGroup[] = SKILL_GROUPS.map((group) => ({
@@ -161,45 +160,17 @@ export default function CustomizeSkillsPage() {
   }));
   const installedCount = installed.reduce((n, g) => n + g.items.length, 0);
 
-  const openKind = data?.customs.find((skill) => skill.id === openId)?.kind;
-
   function open(skill: Skill): void {
-    if (skill.source === "builtin") setPreview(skill);
-    else navigation.go(skillHref(skill.id));
+    navigation.go(skillHref(skill.id));
   }
 
-  const modals = (
-    <>
-      {turnedOn && (
-        <PluginTurnOnModal
-          plugin={turnedOn}
-          onClose={() => setTurnedOn(null)}
-        />
-      )}
-      <SkillPreviewModal
-        open={preview !== null}
-        skillId={preview?.id ?? null}
-        fallbackTitle={preview?.name}
-        unavailableReason={
-          preview && preview.source === "builtin" && !preview.is_available
-            ? (preview.unavailable_reason ??
-              skillCopy("page.preview.unavailableFallback"))
-            : null
-        }
-        onClose={() => setPreview(null)}
-      />
-    </>
+  const modals = turnedOn && (
+    <PluginTurnOnModal plugin={turnedOn} onClose={() => setTurnedOn(null)} />
   );
 
+  // A skill, the create pages and the installed list are subpages in place
+  // of the catalog. The skill page sends a plugin to Plugins.
   if (creating) return <SkillCreatePages onImported={revalidate} />;
-  if (openId && openKind === "plugin")
-    return (
-      <MemberPluginDetailPage
-        key={openId}
-        pluginId={openId}
-        basePath={skillHref(openId)}
-      />
-    );
   if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
 
   // The installed skills are in the sidebar and one click away; the page is

@@ -59,8 +59,9 @@ export function bundleFiles(
 }
 
 interface SkillBundleEditorProps {
-  /** The supporting files, without SKILL.md. */
-  files: readonly BundleFile[];
+  /** The supporting files, without SKILL.md. Null when they are not known:
+   * only SKILL.md shows, with no file list. */
+  files: readonly BundleFile[] | null;
   editing: boolean;
   /** The SKILL.md source. */
   text: string;
@@ -95,7 +96,7 @@ export default function SkillBundleEditor({
 }: SkillBundleEditorProps) {
   const t = useTranslations("customize.skillPage.contents");
   const [selected, setSelected] = useState(SKILL_MD);
-  const listed = files.filter((file) => file.path !== SKILL_MD);
+  const listed = (files ?? []).filter((file) => file.path !== SKILL_MD);
   const shown =
     selected === SKILL_MD || listed.some((file) => file.path === selected)
       ? selected
@@ -106,33 +107,35 @@ export default function SkillBundleEditor({
     <SplitCard
       minHeight={32}
       aside={
-        <>
-          <Section gap={0.25} alignItems="stretch" height="auto">
-            {[{ path: SKILL_MD, size: null, added: false }, ...listed].map(
-              (file) => (
-                <LineItemButton
-                  key={file.path}
-                  icon={SvgFileText}
-                  title={file.path}
-                  titleMaxLines={1}
-                  state={file.path === shown ? "selected" : "empty"}
-                  selectVariant="select-heavy"
-                  onClick={() => setSelected(file.path)}
-                />
-              )
+        files === null ? undefined : (
+          <>
+            <Section gap={0.25} alignItems="stretch" height="auto">
+              {[{ path: SKILL_MD, size: null, added: false }, ...listed].map(
+                (file) => (
+                  <LineItemButton
+                    key={file.path}
+                    icon={SvgFileText}
+                    title={file.path}
+                    titleMaxLines={1}
+                    state={file.path === shown ? "selected" : "empty"}
+                    selectVariant="select-heavy"
+                    onClick={() => setSelected(file.path)}
+                  />
+                )
+              )}
+            </Section>
+            {editing && (
+              <SkillFilesPicker
+                icon={SvgPlus}
+                label={t("addFile")}
+                disabled={busy}
+                onChange={onAdd}
+                onPreparingChange={onPreparingChange}
+                onError={(message) => toast.error(message)}
+              />
             )}
-          </Section>
-          {editing && (
-            <SkillFilesPicker
-              icon={SvgPlus}
-              label={t("addFile")}
-              disabled={busy}
-              onChange={onAdd}
-              onPreparingChange={onPreparingChange}
-              onError={(message) => toast.error(message)}
-            />
-          )}
-        </>
+          </>
+        )
       }
     >
       <Section

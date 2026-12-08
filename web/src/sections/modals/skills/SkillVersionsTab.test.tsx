@@ -124,24 +124,6 @@ describe("SkillVersionsTab", () => {
     ).toBeVisible();
   });
 
-  it("opens a version when its row is clicked, but not from its Restore button", async () => {
-    mockFetch.mockResolvedValue(VERSIONS);
-    const onOpenVersion = jest.fn();
-    const user = setupUser();
-    renderTab({ onOpenVersion });
-
-    await user.click(await screen.findByText("v2"));
-    expect(onOpenVersion).toHaveBeenCalledWith("version-2");
-
-    onOpenVersion.mockClear();
-    mockRestoreSkillVersion.mockResolvedValue({
-      current_version_id: "version-4",
-      current_version_number: 4,
-    });
-    await user.click(screen.getByRole("button", { name: "Restore version 1" }));
-    expect(onOpenVersion).not.toHaveBeenCalled();
-  });
-
   it("shows the stale-version message when another save came first", async () => {
     const user = setupUser();
     mockRestoreSkillVersion.mockRejectedValue(staleError());

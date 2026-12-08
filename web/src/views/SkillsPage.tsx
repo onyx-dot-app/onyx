@@ -28,6 +28,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
 import {
   adminSkillHref,
+  pluginHref,
   pluginSkillHref,
   newSkillHref,
   uploadSkillHref,
@@ -200,7 +201,10 @@ export default function AdminSkillsPage() {
               const row = pluginRows.get(skill.id);
               navigation.go(
                 row
-                  ? pluginSkillHref(row.plugin.id, row.path, "admin")
+                  ? pluginSkillHref(
+                      pluginHref(row.plugin.id, undefined, "admin"),
+                      row.path
+                    )
                   : adminSkillHref(skill.id)
               );
             }}
