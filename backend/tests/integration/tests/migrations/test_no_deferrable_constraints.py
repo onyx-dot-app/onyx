@@ -1,4 +1,4 @@
-"""No constraint at head is deferrable. backend/AGENTS.md gives the reason."""
+"""No constraint at head is deferrable. See backend/lint/check_migration_design.py."""
 
 from sqlalchemy import create_engine, text
 

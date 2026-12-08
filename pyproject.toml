@@ -400,7 +400,7 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # Tests use asserts, mock credentials, and lots of patterns the bandit rules
 # flag as suspicious. Disable the full S rule set in tests.
 "backend/tests/**" = ["S"]
-# S101 (`assert`) applies to application code only: backend/AGENTS.md "Key Rules".
+# S101 (`assert`) applies to application code only: backend/AGENTS.md, "Code".
 # `python -O` removes asserts, and a failed one gives the caller no useful error.
 # Write an explicit check that raises:
 #   - Type narrowing:   `if x is None: raise RuntimeError("why x is always set")`

@@ -93,8 +93,7 @@ def _beat_names(node: ast.expr) -> list[str] | None:
     return None
 
 
-def _is_task_decorator(node: ast.expr) -> bool:
-    target = node.func if isinstance(node, ast.Call) else node
+def _is_task_decorator(target: ast.expr) -> bool:
     if isinstance(target, ast.Name):
         return target.id == "shared_task"
     return isinstance(target, ast.Attribute) and target.attr in ("shared_task", "task")
@@ -109,12 +108,24 @@ def find_usages(source: str, relative_path: str) -> tuple[list[Usage], list[Prob
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             for decorator in node.decorator_list:
-                if not _is_task_decorator(decorator):
+                target = (
+                    decorator.func if isinstance(decorator, ast.Call) else decorator
+                )
+                if not _is_task_decorator(target):
                     continue
                 location = f"{relative_path}:{decorator.lineno}"
                 keywords = decorator.keywords if isinstance(decorator, ast.Call) else []
                 name_node = next((k.value for k in keywords if k.arg == "name"), None)
                 name = _attribute_of(name_node, "OnyxCeleryTask")
+                if isinstance(target, ast.Attribute) and target.attr == "task":
+                    problems.append(
+                        Problem(
+                            location=location,
+                            message=f"task {node.name} uses "
+                            f"@{ast.unparse(target)}. Use @shared_task, so the "
+                            "task does not bind to one Celery app.",
+                        )
+                    )
                 if not in_task_dir:
                     problems.append(
                         Problem(

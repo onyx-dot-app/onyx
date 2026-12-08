@@ -742,7 +742,7 @@ Community downgrade clears it ([[billing]]).
 
 - `chat-message-column` **A column on `ChatMessage` or `ToolCall`.** Copy how `reasoning_tokens`
   flows; list the columns in `db/models.py:ChatMessage`. Write the migration
-  (backend `AGENTS.md`). Decide what `save_chat_turn` writes and what
+  (see the Migrations section of `backend/AGENTS.md`). Decide what `save_chat_turn` writes and what
   `USAGE_ONLY` writes ([[#incognito-decision-per-field]]). Add it to
   `db/chat.py:translate_db_message_to_chat_message_detail` if the client
   needs it, and to replay if it changes what a reload shows.
