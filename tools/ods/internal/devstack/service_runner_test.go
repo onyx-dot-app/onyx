@@ -363,7 +363,8 @@ func TestRunServiceRegistersOneServiceAndAttachesWithoutStoppingIt(t *testing.T)
 	attachLaunch.Configurations[0].Env = map[string]string{fakeServiceEnv: "1", "TMUX_PANE": "%2", "GEN_AI_API_KEY": "original"}
 	go func() {
 		attached <- s.RunService(attachCtx, target, attachLaunch, "api", ServiceOptions{
-			IO: ServiceIO{Stdout: output},
+			IO:       ServiceIO{Stdout: output},
+			LockWait: 5 * time.Second,
 			BeforeStart: func(context.Context, Spec) error {
 				preparations++
 				return nil
