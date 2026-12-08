@@ -198,6 +198,21 @@ export function useContentEditable({
     wrapper.style.height = `${clamped}px`;
   }, [wrapperRef, minHeight, maxHeight]);
 
+  // Text set while the input had no width, such as a draft under a panel
+  // that covers the page, wraps again once the input has its width
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [resize]);
+
   const setMentions = useCallback((next: PlacedMention[]) => {
     setMentionsState((current) =>
       current.length === next.length &&

@@ -24,6 +24,7 @@ from onyx.db.models import (
     FileRecord,
     LibraryFolder,
 )
+from onyx.file_processing.file_types import SPREADSHEET_MIME_TYPE
 from onyx.library.models import (
     ArtifactAtPath,
     ArtifactById,
@@ -260,10 +261,14 @@ def test_an_upload_is_a_new_file_that_never_changes() -> None:
 
     # A browser that does not know the type sends octet-stream; the name
     # gives the type.
-    notes = _upload(
-        owner, "notes.md", b"# Notes\n", content_type="application/octet-stream"
-    )
-    assert notes.json()["mime_type"] == "text/markdown", notes.text
+    for name, expected in [
+        ("notes.md", "text/markdown"),
+        ("model.xlsx", SPREADSHEET_MIME_TYPE),
+    ]:
+        typed = _upload(
+            owner, name, b"x", content_type="application/octet-stream"
+        ).json()
+        assert typed["mime_type"] == expected, typed
 
     # An upload goes only into the uploader's own folders.
     folder = _new_folder(owner, "Uploads")

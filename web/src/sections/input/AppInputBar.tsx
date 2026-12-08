@@ -133,6 +133,8 @@ export interface AppInputBarHandle {
   /** Puts back a question that failed to send, unless a newer draft exists. */
   restore: (unsent: UnsentMessage) => void;
   focus: () => void;
+  /** Puts `message` in place of the input's text and focuses it. */
+  replaceMessage: (message: string) => void;
   /** Focuses the input and pastes the clipboard data at its end. */
   paste: (data: DataTransfer) => void;
   /** Loads a sent question into the composer and sets the draft aside. */
@@ -802,6 +804,10 @@ const AppInputBar = React.memo(function AppInputBar({
       if (disabled) return;
       inputRef.current?.focus();
       setCursorToEnd();
+    },
+    replaceMessage: (text: string) => {
+      if (disabled) return;
+      setMessage(text);
     },
     paste: (data: DataTransfer) => {
       if (disabled) return;

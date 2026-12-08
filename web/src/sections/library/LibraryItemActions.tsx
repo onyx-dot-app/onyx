@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -356,10 +356,6 @@ function NameModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  // The dialog opens on the name; Radix would focus the close button first.
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
   const trimmed = name.trim();
   const changed = trimmed !== "" && trimmed !== initialName;
 
@@ -378,7 +374,14 @@ function NameModal({
 
   return (
     <Modal open onOpenChange={(open) => !open && onClose()}>
-      <Modal.Content width="sm">
+      <Modal.Content
+        width="sm"
+        // The dialog opens on the name, not on its close button
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus();
+        }}
+      >
         <Modal.Header
           icon={initialName ? SvgEdit : SvgFolderPlus}
           title={title}

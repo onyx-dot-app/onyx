@@ -27,17 +27,18 @@ export function useFileDropzone({
   onFiles,
   disabled = false,
 }: UseFileDropzoneOptions): UseFileDropzoneReturn {
+  // The zone wraps other controls, so it stays enabled: a disabled zone
+  // marks everything in it aria-disabled. A disabled zone drops nothing.
   const { getRootProps, getInputProps, open, isDragActive } = useDropzone({
     onDrop: (files) => {
-      if (files.length > 0) onFiles(files);
+      if (!disabled && files.length > 0) onFiles(files);
     },
     multiple: true,
-    disabled,
     noClick: true,
     noKeyboard: true,
   });
   return {
-    isDragActive,
+    isDragActive: isDragActive && !disabled,
     rootProps: getRootProps(),
     fileInput: createElement("input", getInputProps()),
     openFilePicker: open,

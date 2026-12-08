@@ -794,12 +794,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // question in the composer
   useLibraryFileDraft(currentChatSessionId);
   const askAboutFile = useCallback((prompt: string) => {
-    chatInputBarRef.current?.restore({
-      message: prompt,
-      mentions: [],
-      files: [],
-    });
-    chatInputBarRef.current?.focus();
+    // Another file's question, left in the draft, gives way to this one
+    chatInputBarRef.current?.replaceMessage(prompt);
   }, []);
   const rightPanel = useMemo(
     () => (

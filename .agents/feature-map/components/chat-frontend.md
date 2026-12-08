@@ -1580,8 +1580,9 @@ Opening or deleting the chat clears its record. Signing out clears all records.
     `endIncognitoSession`; closing the tab sends a `sendBeacon` on `pagehide`.
     When both fail, the server sweep cleans up ([[chat-persistence]]).
 11. `chat-url-drops-ids` **`app/app/services/lib.tsx:buildChatUrl` drops
-    `PARAMS_TO_SKIP`.** Chat, agent and project ids are never carried over
-    from the old URL. `views/AppPage.tsx:AppPage` removes
+    `PARAMS_TO_SKIP`.** Chat, agent and project ids, and the Library file of a
+    new chat (`libraryFile`, `libraryVersion`), are never carried over from the
+    old URL. `views/AppPage.tsx:AppPage` removes
     `projectId` when `agentId` is also present, because an agent pick replaces
     project context.
 12. `dev-api-proxy-only` **The `/api` route handler serves development only.**

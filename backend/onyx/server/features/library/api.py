@@ -5,7 +5,6 @@ not exist, is the same 404."""
 import base64
 import binascii
 import json
-import mimetypes
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -59,6 +58,7 @@ from onyx.db.library import (
 from onyx.db.models import ChatArtifact, LibraryFolder, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.file_processing.file_types import guess_mime_type
 from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
     send_chat_artifact_index_tasks,
@@ -424,7 +424,7 @@ def _upload_mime_type(name: str, sent: str | None) -> str:
     as .md or .docx on some systems."""
     if sent and sent != "application/octet-stream":
         return sent
-    return mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return guess_mime_type(name) or "application/octet-stream"
 
 
 @router.post("/files")
