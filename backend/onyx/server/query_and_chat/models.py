@@ -436,6 +436,9 @@ class AutoForChatRequest(BaseModel):
 
 class AutoForChatResponse(BaseModel):
     approval_id: UUID
+    # The action that is now Auto for the chat.
+    integration_id: int
+    action: str
     # None when the model did not find the call safe: it still waits for the
     # user.
     decision: Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED] | None

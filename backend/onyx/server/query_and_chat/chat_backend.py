@@ -2494,6 +2494,8 @@ def auto_approve_for_chat(
         db_session.commit()
         return AutoForChatResponse(
             approval_id=approval_id,
+            integration_id=integration_id,
+            action=approval.action_id,
             decision=None,
             decided_via=None,
             reason=verdict.reason,
@@ -2501,6 +2503,8 @@ def auto_approve_for_chat(
         )
     return AutoForChatResponse(
         approval_id=approval_id,
+        integration_id=integration_id,
+        action=approval.action_id,
         decision=(
             ApprovalDecision.APPROVED
             if decision == ApprovalDecision.APPROVED

@@ -186,8 +186,12 @@ export interface ApprovalDecisionResponse {
  * Model did not find the call safe, so it still waits for the user. */
 export interface AutoForChatResponse {
   approval_id: string;
+  /** The action that is now Auto for the chat. */
+  integration_id: number;
+  action: string;
   decision: "APPROVED" | "REJECTED" | null;
-  decided_via: "AUTO_MODEL" | "POLICY" | null;
+  /** Another decision saved first keeps its own source. */
+  decided_via: ApprovalDecisionResponse["decided_via"] | "AUTO_MODEL" | null;
   reason: string | null;
   /** The chat's stored tool options, with the action now Auto. */
   tool_options: ChatToolOptions | null;

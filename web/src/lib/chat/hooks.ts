@@ -23,7 +23,7 @@ import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
 import { useTags } from "@/lib/searchFilters/hooks";
 import { normalizeSourceSelection } from "@/lib/searchFilters/utils";
 import {
-  adoptStoredToolOptions,
+  recordChatActionPick,
   flushToolOptions,
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
@@ -441,8 +441,12 @@ export function useToolApprovalAutoForChat(
       if (sessionId !== null) await follow.refused(sessionId);
       return;
     }
-    if (sessionId !== null && response.tool_options !== null) {
-      adoptStoredToolOptions(sessionId, response.tool_options);
+    if (sessionId !== null) {
+      recordChatActionPick(sessionId, {
+        integration_id: response.integration_id,
+        action: response.action,
+        policy: "auto",
+      });
     }
     if (response.decision === null) {
       toast.info(t("autoForChat.notSafe"));
@@ -450,7 +454,14 @@ export function useToolApprovalAutoForChat(
     }
     recordStatus(
       approvalId,
-      response.decided_via === "POLICY" ? "disabled" : "autoApproved"
+      response.decided_via === "AUTO_MODEL"
+        ? "autoApproved"
+        : decidedStatus({
+            approval_id: response.approval_id,
+            decision: response.decision,
+            decided_via: response.decided_via ?? "USER",
+            continuation: response.continuation,
+          })
     );
     if (sessionId !== null)
       await follow.continued(sessionId, response.continuation);

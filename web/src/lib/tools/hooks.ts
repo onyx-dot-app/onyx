@@ -751,17 +751,33 @@ function saveToolOptionsEdits(
   return run;
 }
 
-/** Takes options that the server stored for the chat by another route as the
- * chat's saved copy. */
-export function adoptStoredToolOptions(
+/**
+ * Records one action's pick that another route already saved, as an edit on
+ * the chat's current options. The edit queue keeps it in order with the
+ * user's other picks, so a save that finishes later cannot drop it, and the
+ * next save sends it with them.
+ */
+export function recordChatActionPick(
   chatSessionId: string,
-  stored: ChatToolOptions
+  pick: ChatActionPolicy
 ): void {
   const store = useChatSessionStore.getState();
   const session = store.sessions.get(chatSessionId);
+  const options = effectiveOptions(
+    session?.toolOptions,
+    session?.toolOptionsEdits
+  );
+  if (options === undefined) return;
+  const kept = (options.action_policies ?? []).filter(
+    (entry) =>
+      entry.integration_id !== pick.integration_id ||
+      entry.action !== pick.action
+  );
   store.updateSessionData(chatSessionId, {
-    toolOptions: stored,
-    toolOptionsVersion: (session?.toolOptionsVersion ?? 0) + 1,
+    toolOptionsEdits: {
+      ...session?.toolOptionsEdits,
+      action_policies: [...kept, pick],
+    },
   });
 }
 
