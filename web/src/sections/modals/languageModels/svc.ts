@@ -346,6 +346,11 @@ export async function submitProvider<T extends BaseLLMFormValues>({
               id: existingLlmProvider?.id,
               api_key: apiKeyForRequest,
               api_key_changed: apiKeyForRequest !== undefined,
+              // Zoom signs with a key and a secret.
+              ...(api_secret !== undefined && {
+                api_secret: apiSecretForRequest,
+                api_secret_changed: apiSecretForRequest !== undefined,
+              }),
               api_base: normalizedApiBase,
               custom_config: finalValues.custom_config,
               custom_config_changed: customConfigChanged,

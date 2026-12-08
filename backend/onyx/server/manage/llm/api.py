@@ -35,6 +35,7 @@ from onyx.db.llm import (
     remove_llm_provider,
     require_router_model_configuration,
     resolve_upsert_purpose,
+    row_flow_types,
     set_role_model,
     sync_model_configurations,
     update_default_vision_provider,
@@ -1061,8 +1062,13 @@ def update_model_routing(
 
 
 def _resolve_decision_connection(
-    request: DecisionProviderConnection, db_session: Session
+    request: DecisionProviderConnection,
+    db_session: Session,
+    allow_merged_row: bool = False,
 ) -> None:
+    """Fills a saved provider's credentials into the request. Only a decision
+    row qualifies, or, with `allow_merged_row` (a connection test), a type's
+    merged row that holds decision models."""
     if request.provider not in DecisionProvider:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "Unsupported decision provider")
     existing = (
@@ -1072,7 +1078,15 @@ def _resolve_decision_connection(
     )
     if request.id is not None and existing is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Decision provider not found")
-    if existing and existing.purpose != LLMProviderPurpose.DECISION:
+    if (
+        existing
+        and existing.purpose != LLMProviderPurpose.DECISION
+        and not (
+            allow_merged_row
+            and LLMModelFlowType.DECISION
+            in row_flow_types(existing.provider, existing.purpose)
+        )
+    ):
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "This provider is not a decision provider",
@@ -1206,7 +1220,7 @@ def test_decision_provider(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    _resolve_decision_connection(request, db_session)
+    _resolve_decision_connection(request, db_session, allow_merged_row=True)
     catalog = _decision_provider_catalog(request)
     if not (
         request.model in catalog

@@ -750,6 +750,11 @@ def _provider_model_capabilities(
             request.provider, mc_request.name, decision_models
         ):
             merged.add(LLMModelFlowType.DECISION)
+            # The live catalog also says whether the model chats; a
+            # decision-only one keeps no chat capability the bundled default
+            # gave it.
+            if decision_models is not None and not decision_models[mc_request.name]:
+                merged.discard(LLMModelFlowType.CHAT)
         # A provider save never changes an image model's capability.
         if LLMModelFlowType.IMAGE_GENERATION in stored_flows:
             merged.add(LLMModelFlowType.IMAGE_GENERATION)

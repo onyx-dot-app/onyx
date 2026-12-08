@@ -581,13 +581,10 @@ export default function AIProvidersPage() {
   const chatProviderCount = (existingLlmProviders ?? []).filter(
     isChatProvider
   ).length;
-  // A chat row that holds only voice models (an OpenAI row can) sets no
-  // chat default, so it does not count.
-  const isFirstProvider = !(existingLlmProviders ?? []).some(
-    (provider) =>
-      isChatProvider(provider) &&
-      provider.model_configurations.some((model) => model.supports_chat)
-  );
+  // The next chat provider sets the chat default while none is set. A row
+  // that holds only voice models (an OpenAI row can) sets none, and the
+  // listing pages each row's models, so the default is the reliable signal.
+  const isFirstProvider = existingLlmProviders !== undefined && !defaultText;
 
   // Providers made for an image model with its own key (legacy) are not in
   // the paged listing. They get a card too, with their image models left out
