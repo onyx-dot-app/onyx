@@ -410,6 +410,8 @@ def test_unreachable_slack_status_still_posts_the_answer() -> None:
 
     assert outcome is TurnOutcome.FINISHED
     client.chat_postMessage.assert_called_once()
+    # A failed session call is not retried for each step.
+    assert client.agents_sessions_setStatus.call_count == 1
 
 
 def test_status_errors_turn_status_off() -> None:

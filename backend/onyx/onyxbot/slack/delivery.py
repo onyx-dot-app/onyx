@@ -46,6 +46,7 @@ class AnswerDelivery:
         )
         self._processing = False
         self._steps_on = True
+        self._session_on = True
 
     def set_status(self, status: str) -> None:
         if self._status_thread is None:
@@ -69,7 +70,7 @@ class AnswerDelivery:
             self._processing = False
 
     def _set_session(self, status: str, initiator_user_id: str | None = None) -> bool:
-        if self._status_thread is None:
+        if self._status_thread is None or not self._session_on:
             return False
         try:
             self._client.agents_sessions_setStatus(
@@ -80,6 +81,7 @@ class AnswerDelivery:
             )
         except (SlackApiError, OSError) as e:
             logger.info("Slack agent session is off: %s", _error(e))
+            self._session_on = False
             return False
         return True
 

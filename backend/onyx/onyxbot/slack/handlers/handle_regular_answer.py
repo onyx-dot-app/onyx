@@ -147,14 +147,20 @@ def _earlier_messages(
     history: list[ThreadMessage], is_new_session: bool, seen_ts: str | None
 ) -> list[ThreadMessage]:
     """The thread messages that the session does not hold yet: all of them for
-    a new session, else the ones after the last message it took in. Replies
-    that the channel did not answer (a tag-only or private-answer channel)
-    reach the session this way."""
-    if is_new_session:
+    a new session, else the people's messages after the last message it took
+    in. Replies that the channel did not answer (a tag-only or private-answer
+    channel) reach the session this way; the bot's answers are already in it.
+    With no seen mark (a first turn that failed, or a mark that expired), the
+    whole thread goes again: a repeat costs less than a lost message."""
+    if is_new_session or seen_ts is None:
         return history
-    if seen_ts is None:
-        return []
-    return [m for m in history if m.ts is not None and float(m.ts) > float(seen_ts)]
+    return [
+        m
+        for m in history
+        if m.role != MessageType.ASSISTANT
+        and m.ts is not None
+        and float(m.ts) > float(seen_ts)
+    ]
 
 
 def _remember_once_saved(

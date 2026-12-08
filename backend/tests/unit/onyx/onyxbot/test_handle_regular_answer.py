@@ -860,8 +860,11 @@ def test_a_continued_session_gets_only_the_messages_it_has_not_seen() -> None:
     history = [question, answer, side_note]
 
     assert _earlier_messages(history, True, None) == history
-    assert _earlier_messages(history, False, None) == []
-    assert _earlier_messages(history, False, "1.000100") == [answer, side_note]
+    # A first turn that failed before saving, or an expired mark: the whole
+    # thread goes again rather than lose a message.
+    assert _earlier_messages(history, False, None) == history
+    # The bot's answer is already in the session.
+    assert _earlier_messages(history, False, "1.000100") == [side_note]
     assert _earlier_messages(history, False, "3.5") == []
 
 
