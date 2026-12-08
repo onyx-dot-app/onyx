@@ -581,8 +581,10 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
         run's thread with no database session (LLMFlow.AUTO_APPROVAL; no
         model, an error, a timeout or a bad answer -> requires_input)
         safe -> chat/tool_approvals.py:record_auto_approval   APPROVED row,
-          decided_via AUTO_MODEL, decision_reason (Blocked now -> disabled
-          result) -> ToolProgress(ToolAutoApproval) -> decide_call publishes
+          decided_via AUTO_MODEL, decision_reason (current_auto_policy, as
+          an admin can change the action while the model decides: Blocked now
+          -> disabled result; Ask now -> as requires_input)
+          -> ToolProgress(ToolAutoApproval) -> decide_call publishes
           it on the call's card (tool_approval_request + tool_approval_resolved
           "approved", auto_approved, reason) and the call runs
         requires_input, run with no approver -> agents/tool_execution.py:
@@ -844,8 +846,9 @@ default agent, is Blocked.
     `chat/process_message.py:prepare_chat_turn` sets `NO_APPROVER`, so no Ask
     action is built. A `USAGE_ONLY` turn gates Auto calls with
     `chat/tool_approvals.py:StorelessAutoApprovals`: a call that the Auto
-    Approve Model finds safe runs and no request is saved, and each other
-    gated call is refused. The runtime's "this run cannot ask" error stays as a
+    Approve Model finds safe, and whose action is still Auto or Allow
+    (`current_auto_policy`), runs and no request is saved; each other gated
+    call is refused. The runtime's "this run cannot ask" error stays as a
     safety net. Nothing about approvals goes
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
