@@ -28,7 +28,7 @@ from onyx.context.search.models import ChunkIndexRequest, IndexFilters, Inferenc
 from onyx.context.search.retrieval.search_runner import search_chunks
 from onyx.db.chat import (
     append_copied_artifact_version,
-    delete_unpublished_chat_artifacts,
+    delete_created_chat_artifacts,
     get_user_artifact_search_candidates,
     get_user_published_file,
     get_user_published_files,
@@ -71,16 +71,22 @@ from onyx.indexing.chat_artifact_index import (
     send_chat_artifact_index_tasks,
 )
 from onyx.library.commit import (
+    commit_version,
+    file_text,
+    marked_regions,
+    sha256,
+)
+from onyx.library.models import (
+    ArtifactAtPath,
+    ArtifactVersionConflict,
     Conflict,
+    KeptTitle,
     Merged,
+    PublishedFile,
     Saved,
     Stale,
     Unchanged,
-    commit_version,
-    mergeable_text,
-    sha256,
 )
-from onyx.library.merge import has_merge_markers
 from onyx.llm.cancellation import CancellationSignal, wait_for_future
 from onyx.llm.models import ToolResult
 from onyx.microvm.models import FileType
@@ -130,18 +136,15 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PUBLISH_FILES_MAX_BYTES,
     PUBLISH_FILES_MAX_TITLE_CHARS,
     VERSION_REASON_MAX_CHARS,
-    ArtifactAtPath,
     ArtifactCursor,
     ArtifactFileReference,
     ArtifactList,
     ArtifactPublished,
     ArtifactsFound,
     ArtifactsRead,
-    ArtifactVersionConflict,
     CreateFolderOperation,
     DeleteOperation,
     FoundText,
-    KeptTitle,
     LibraryCreateLibraryFileArguments,
     LibraryFileTarget,
     LibraryFindArguments,
@@ -166,10 +169,8 @@ from onyx.tools.tool_implementations.sandbox.models import (
     MaterializedItems,
     MoveOperation,
     PublishedArtifact,
-    PublishedFile,
     PublishedFiles,
     PublishFileArgument,
-    PublishStatus,
     ReadItem,
     ReadText,
     RenameOperation,
@@ -315,20 +316,20 @@ class _Submission(BaseModel):
     # Relative to the working directory, as results show it.
     shown_path: str
     data: bytes
+    data_sha256: str
     target: ListedArtifact | None
     base_version: int | None
+    # The chat's checkout of the path already records the base.
+    base_in_checkout: bool = False
     rendered: RenderedPreview | None = None
 
 
 class _Outcome(BaseModel):
-    """What the commit of one submission gave."""
+    """What the commit of one submission gave, and whether the VM copy got
+    the result's write_back text."""
 
     submission: _Submission
-    result: Saved | Merged | Unchanged | Conflict | None = None
-    stale: str | None = None
-    stale_version: int | None = None
-    # The text that the VM copy gets, and whether it got it.
-    write_back: str | None = None
+    result: Saved | Merged | Unchanged | Conflict | Stale
     written_back: bool = False
 
 
@@ -338,14 +339,6 @@ def _relative_path(session_id: UUID, path: str) -> str:
         posixpath.relpath(path, workspace)
         if path == workspace or path.startswith(workspace + "/")
         else path
-    )
-
-
-def _marker_regions(text: str) -> int:
-    return sum(
-        1
-        for line in text.splitlines()
-        if line.startswith("<<<<<<< ") and has_merge_markers(line)
     )
 
 
@@ -361,7 +354,11 @@ def _resolve_submission(
     force: bool,
 ) -> _Submission:
     """The submission with its target and base (the write path's steps 3 and
-    4). A tool error when an existing file has no base to merge against."""
+    4). A tool error when an existing file has no base to merge against.
+
+    The checkout of the path wins. Else the chat's one checkout of the file
+    and `expected_version` both name a base, and the lower one wins: an
+    older base only merges more, a newer one can drop a change."""
     at_path = next(
         (checkout for checkout in checkouts if checkout.vm_path == submission.path),
         None,
@@ -386,16 +383,30 @@ def _resolve_submission(
     check_same_type(target, submission.path)
     if force:
         return submission.model_copy(update={"target": target})
-    for_target = [c for c in checkouts if c.file_id == target_id]
-    base: int | None = None
     if at_path is not None and at_path.file_id == target_id:
-        base = at_path.base_version
-    elif len(for_target) == 1:
-        base = for_target[0].base_version
-    elif expected_version is not None:
-        base = expected_version
-    elif target_id == own_file and not for_target:
-        base = newest_version_written_by_chat(db_session, target_id, chat_session_id)
+        return submission.model_copy(
+            update={
+                "target": target,
+                "base_version": at_path.base_version,
+                "base_in_checkout": True,
+            }
+        )
+    for_target = [c for c in checkouts if c.file_id == target_id]
+    named = [
+        base
+        for base in (
+            for_target[0].base_version if len(for_target) == 1 else None,
+            expected_version,
+        )
+        if base is not None
+    ]
+    base = (
+        min(named)
+        if named
+        else newest_version_written_by_chat(db_session, target_id, chat_session_id)
+        if target_id == own_file and not for_target
+        else None
+    )
     if base is None:
         raise tool_error(
             f"{target.file_name} exists (v{target.latest_version_number}). Pass "
@@ -412,13 +423,14 @@ def _write_back(
     holds the bytes that the publish read. False when it changed, or the
     write fails."""
     submission = outcome.submission
-    if outcome.write_back is None:
+    write_back = outcome.result.write_back
+    if write_back is None:
         return False
     try:
         current = sandbox.read_file(
             ref, submission.requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
         )
-        if sha256(current) != sha256(submission.data):
+        if sha256(current) != submission.data_sha256:
             return False
         [info] = sandbox.stat_files(
             ref, [session_relative_path(ref.session_id, submission.path)]
@@ -426,7 +438,7 @@ def _write_back(
         sandbox.write_file(
             ref,
             submission.requested.path,
-            outcome.write_back.encode("utf-8"),
+            write_back.encode("utf-8"),
             **({} if info.mode is None else {"mode": info.mode}),
         )
     except Exception:
@@ -452,14 +464,15 @@ def publish(
     next version of an existing one (plans/library-build.md, "Agent write
     path").
 
-    1. Read each file, refuse a text that holds conflict markers, and
-       resolve its target: `artifact`, else the chat's checkout of the path,
-       else the chat's own file at the path, else a new file in My Library
-       or `folder_id`. An existing target needs a base: the checkout of the
-       path, else the chat's one checkout of the file, else
-       `expected_version`, else the newest version that this chat wrote of
-       its own file; else the call is refused. `force` saves without a base.
-    2. Commit each file (`library/commit.py:commit_version`). A conflict or
+    1. Read each file and resolve its target: `artifact`, else the chat's
+       checkout of the path, else the chat's own file at the path, else a
+       new file in My Library or `folder_id`. An existing target needs a
+       base (`_resolve_submission`); else the call is refused. `force`
+       saves without a base. A text that holds our labeled conflict markers
+       is refused (`marked_regions`).
+    2. Commit each file (`library/commit.py:commit_version`). A base that
+       the path's checkout does not hold is recorded there first, so a
+       copy whose publish stops later still merges from it. A conflict or
        a stale file does not stop the others.
     3. After the last Stop check, write merged or conflict text back into
        the VM copy, only while the copy still holds the bytes that the
@@ -469,9 +482,12 @@ def publish(
     A PDF, PowerPoint or Word file also gets a thumbnail of its first page
     and a PowerPoint or Word file its PDF preview, drawn in the VM within
     one budget (RENDER_PREVIEW_BUDGET_SECONDS). An error, or a Stop before
-    step 3, deletes every version that the call saved."""
+    step 3, deletes each file that the call created. A version that it
+    saved onto an existing file stays: versions are never deleted, so their
+    numbers are never reused (db/chat.py:save_chat_artifact)."""
     sandbox = turn.sandbox
     saved: list[PublishedFile] = []
+    created: list[PublishedFile] = []
     outcomes: list[_Outcome] = []
     try:
         with artifact_errors("The publish"):
@@ -488,20 +504,13 @@ def publish(
                 path = posixpath.normpath(
                     posixpath.join(session_workspace(chat_session_id), requested.path)
                 )
-                shown_path = _relative_path(chat_session_id, path)
-                text = mergeable_text(posixpath.basename(path), data)
-                if text is not None and has_merge_markers(text):
-                    regions = _marker_regions(text)
-                    raise tool_error(
-                        f"Resolve the {regions} conflict region"
-                        f"{'' if regions == 1 else 's'} in {shown_path} first."
-                    )
                 submissions.append(
                     _Submission(
                         requested=requested,
                         path=path,
-                        shown_path=shown_path,
+                        shown_path=_relative_path(chat_session_id, path),
                         data=data,
+                        data_sha256=sha256(data),
                         target=None,
                         base_version=None,
                     )
@@ -521,6 +530,19 @@ def publish(
                     )
                     for submission in submissions
                 ]
+            for submission in submissions:
+                text = file_text(posixpath.basename(submission.path), submission.data)
+                regions = (
+                    0
+                    if text is None
+                    else marked_regions(text, new_file=submission.target is None)
+                )
+                if regions:
+                    raise tool_error(
+                        f"Resolve the {regions} conflict region"
+                        f"{'' if regions == 1 else 's'} in {submission.shown_path} "
+                        "first."
+                    )
             # The budget starts once the first read has woken the VM.
             render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
             reason = _short_text(version_reason, VERSION_REASON_MAX_CHARS)
@@ -553,8 +575,6 @@ def publish(
                         submission.requested.title, PUBLISH_FILES_MAX_TITLE_CHARS
                     )
                 )
-                outcome = _Outcome(submission=submission)
-                outcomes.append(outcome)
                 if submission.target is None:
                     name = posixpath.basename(submission.path)
                     file = save_chat_artifact(
@@ -571,55 +591,56 @@ def publish(
                         ),
                         version_reason=reason,
                         folder_id=folder_id,
+                        content_sha256=submission.data_sha256,
                     )
                     saved.append(file)
-                    outcome.result = Saved(file=file)
-                    continue
-                name = submission.target.file_name
-                try:
-                    result = commit_version(
-                        submission.target.library_file_id,
-                        submission.base_version,
-                        submission.data,
-                        name=name,
-                        mime_type=chat_output_file_type(name),
-                        title=title,
-                        chat_session_id=chat_session_id,
-                        user_id=turn.user_id,
-                        reason=reason,
-                        thumbnail=None if rendered is None else rendered.first_page,
-                        preview_pdf=None
-                        if rendered is None or rendered.pdf is None
-                        else BytesIO(rendered.pdf),
+                    # A version 1 is a file that this save created; a later
+                    # one went onto a file at the path that already was.
+                    if file.version == 1:
+                        created.append(file)
+                    outcomes.append(
+                        _Outcome(submission=submission, result=Saved(file=file))
                     )
-                except Stale as error:
-                    outcome.stale = str(error)
-                    outcome.stale_version = error.current_version
                     continue
-                outcome.result = result
+                target = submission.target
+                if (
+                    submission.base_version is not None
+                    and not submission.base_in_checkout
+                ):
+                    upsert_library_checkout(
+                        chat_session_id,
+                        submission.path,
+                        target.library_file_id,
+                        submission.base_version,
+                    )
+                result = commit_version(
+                    target.library_file_id,
+                    submission.base_version,
+                    submission.data,
+                    name=target.file_name,
+                    mime_type=chat_output_file_type(target.file_name),
+                    title=title,
+                    chat_session_id=chat_session_id,
+                    user_id=turn.user_id,
+                    reason=reason,
+                    thumbnail=None if rendered is None else rendered.first_page,
+                    preview_pdf=None if rendered is None else rendered.pdf,
+                )
                 if isinstance(result, Saved | Merged):
                     saved.append(result.file)
-                outcome.write_back = (
-                    result.merged_text
-                    if isinstance(result, Merged)
-                    else result.text
-                    if isinstance(result, Conflict)
-                    else result.write_back
-                    if isinstance(result, Unchanged)
-                    else None
-                )
-            # A Stop during the last commit publishes nothing.
+                outcomes.append(_Outcome(submission=submission, result=result))
+            # A Stop during the last commit publishes no new file.
             cancellation.check()
     except BaseException:
         # A failed clean-up must not replace the call's own error or Stop.
         try:
-            # An indexing beat may have indexed an artifact that the
-            # clean-up deletes.
-            delete_chat_artifacts_from_index(delete_unpublished_chat_artifacts(saved))
+            # An indexing beat may have indexed a file that the clean-up
+            # deletes.
+            delete_chat_artifacts_from_index(delete_created_chat_artifacts(created))
         except Exception:
             logger.warning(
                 "artifact_publish_cleanup_failed files=%s",
-                [file.file_id for file in saved],
+                [file.artifact_id for file in created],
                 exc_info=True,
             )
         raise
@@ -648,8 +669,6 @@ def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
     that the copy keeps."""
     result = outcome.result
     submission = outcome.submission
-    if result is None:
-        return None
     if isinstance(result, Saved):
         if result.file.artifact_id is None or result.file.version is None:
             return None
@@ -663,8 +682,9 @@ def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
     elif isinstance(result, Conflict):
         if outcome.written_back:
             return file_id, result.head_version
-    elif result.write_back is None or outcome.written_back:
-        return file_id, result.based_on
+    elif isinstance(result, Unchanged):
+        if result.write_back is None or outcome.written_back:
+            return file_id, result.based_on
     return (
         None if submission.base_version is None else (file_id, submission.base_version)
     )
@@ -708,8 +728,14 @@ def outcome_message(outcome: _Outcome) -> str:
     submission = outcome.submission
     result = outcome.result
     path = submission.shown_path
-    if outcome.stale is not None:
-        return outcome.stale
+    if isinstance(result, Stale):
+        if submission.target is None:
+            raise RuntimeError("Bug: a stale file without its target")
+        return (
+            f"Not saved: {submission.target.file_name} changed to v{result.head_version} since your v{result.base_version}. "
+            f"Read v{result.head_version} into your work directory, redo your "
+            "change, publish again."
+        )
     if isinstance(result, Saved):
         return f"Saved {result.file.name} v{result.file.version}."
     if isinstance(result, Merged):
@@ -734,7 +760,7 @@ def outcome_message(outcome: _Outcome) -> str:
         spans = ", ".join(
             f"{region.start_line}-{region.end_line}" for region in regions
         )
-        lines = result.text.splitlines()
+        lines = result.write_back.splitlines()
         shown = "\n".join(
             "\n".join(lines[region.start_line - 1 : region.end_line])
             for region in regions
@@ -745,13 +771,17 @@ def outcome_message(outcome: _Outcome) -> str:
             f"v{result.head_version}"
             f"{_chats_text(result.writers, result.by_this_chat)}: lines {spans}."
         )
+        regions_text = _capped_lines(shown, _RESULT_DIFF_MAX_LINES)
         if not outcome.written_back:
             return (
-                f"{start} Your copy changed meanwhile, so the markers were not "
-                "written. Publish again."
+                f"{start} The markers were not written to your copy: it changed "
+                "meanwhile, or the write failed. The regions, with "
+                f"v{result.head_version} first and your copy second:\n"
+                f"{regions_text}\n"
+                "Your copy is unchanged. Publish again to get the markers in it."
             )
         return (
-            f"{start}\n{_capped_lines(shown, _RESULT_DIFF_MAX_LINES)}\n"
+            f"{start}\n{regions_text}\n"
             "Remove the markers, keep both intents, then publish again. If you "
             "can't tell which to keep, ask the user."
         )
@@ -779,7 +809,7 @@ def outcome_message(outcome: _Outcome) -> str:
                 )
             )
         return f"No changes to save: your copy matches v{result.head_version}."
-    raise RuntimeError("Bug: a publish outcome without a result")
+    raise RuntimeError("Bug: a publish outcome of an unknown kind")
 
 
 def published_artifact(outcome: _Outcome) -> PublishedArtifact:
@@ -805,17 +835,12 @@ def published_artifact(outcome: _Outcome) -> PublishedArtifact:
     target = submission.target
     if target is None:
         raise RuntimeError("Bug: an unsaved file without its target")
-    status: PublishStatus
-    if isinstance(result, Unchanged | Conflict):
-        status, version = result.kind, result.head_version
-    else:
-        status = "stale"
-        version = outcome.stale_version or target.version_number
+    version = result.head_version
     return PublishedArtifact(
-        status=status,
+        status=result.kind,
         message=message,
         library_file_id=target.library_file_id,
-        file_id=target.file_id,
+        file_id=result.head_file_id,
         version_number=version,
         file_name=target.file_name,
         title=target.title,
@@ -828,8 +853,8 @@ def publish_result(outcomes: Sequence[_Outcome]) -> ToolResult:
     """The tool result of a publish: each file's entry, and the publish card
     of the versions it saved. A call whose files are all stale is a tool
     error."""
-    if outcomes and all(outcome.stale is not None for outcome in outcomes):
-        raise tool_error("\n".join(outcome.stale or "" for outcome in outcomes))
+    if outcomes and all(isinstance(outcome.result, Stale) for outcome in outcomes):
+        raise tool_error("\n".join(outcome_message(outcome) for outcome in outcomes))
     return ToolResult(
         content=ArtifactPublished(
             files=[published_artifact(outcome) for outcome in outcomes]
@@ -1191,6 +1216,29 @@ def materialize(
             except ToolCallException as error:
                 results[index].error = error.llm_facing_message
                 continue
+            # The next publish of this copy merges against this version, so
+            # a copy without its checkout is an error: its publish would
+            # need a base.
+            try:
+                upsert_library_checkout(
+                    session_id,
+                    posixpath.normpath(
+                        posixpath.join(session_workspace(session_id), path)
+                    ),
+                    file.library_file_id,
+                    file.version_number,
+                )
+            except Exception:
+                logger.warning(
+                    "library_prepare_materialize_checkout_failed path=%r",
+                    path,
+                    exc_info=True,
+                )
+                results[index].error = (
+                    f"{path} was copied, but its version was not recorded; "
+                    "copy it again"
+                )
+                continue
             results[index] = MaterializedItem(
                 library_file_id=file.library_file_id,
                 file_id=file.file_id,
@@ -1202,16 +1250,6 @@ def materialize(
                 url=artifact_url(file.library_file_id, file.version_number),
                 status="cached" if cached else "written",
             )
-            # The next publish of this copy merges against this version.
-            with artifact_errors("The copy"):
-                upsert_library_checkout(
-                    session_id,
-                    posixpath.normpath(
-                        posixpath.join(session_workspace(session_id), path)
-                    ),
-                    file.library_file_id,
-                    file.version_number,
-                )
     logger.info(
         "library_prepare_materialize statuses=%s",
         [result.status for result in results],

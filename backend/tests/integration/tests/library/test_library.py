@@ -14,7 +14,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
 from onyx.db.library import library_root_id
 from onyx.db.models import ChatArtifact, ChatSession, FileRecord, LibraryFolder
-from onyx.tools.tool_implementations.sandbox.models import (
+from onyx.library.models import (
     ArtifactAtPath,
     ArtifactById,
     PublishedFile,

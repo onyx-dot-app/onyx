@@ -24,7 +24,8 @@ A conflict is written with two-way git markers and no base section:
 `>>>>>>> {yours_label}`.
 
 A missing newline at the end of a file is merged as its own flag, so two
-appends to a file without a final newline both land.
+appends to a file without a final newline both land. A text whose lines end
+in a lone CR (classic Mac) merges as lines too.
 """
 
 from bisect import bisect_left
@@ -34,18 +35,16 @@ from typing import Annotated, Final, Literal, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field
 
 _BOM: Final = "﻿"
+_CR: Final = "\r"
 _CRLF: Final = "\r\n"
 _LF: Final = "\n"
 # Myers work and memory grow with the square of the edit distance. Above this
 # distance the differing middle becomes one change.
 _MAX_EDIT_DISTANCE: Final = 2000
 
-_HEAD_MARKER: Final = "<<<<<<< "
+HEAD_MARKER: Final = "<<<<<<< "
 _SPLIT_MARKER: Final = "======="
-_YOURS_MARKER: Final = ">>>>>>> "
-# `has_merge_markers` looks for these line starts. Head labels look like
-# `library v6`. A bare `=======` is not checked: it is also a Markdown heading.
-_DETECTED_MARKER_PREFIXES: Final = (_HEAD_MARKER + "library v", _YOURS_MARKER)
+YOURS_MARKER: Final = ">>>>>>> "
 _NO_NEWLINE_NOTE: Final = "\\ No newline at end of file\n"
 
 _HEAD: Final = 0
@@ -110,6 +109,7 @@ def merge3(
     yours = yours.removeprefix(_BOM)
 
     eol = _dominant_line_ending(head, yours, base)
+    base, head, yours = (_lf_lines(t) for t in (base, head, yours))
     base_open, head_open, yours_open = (
         _lacks_final_newline(t) for t in (base, head, yours)
     )
@@ -135,8 +135,8 @@ def merge3(
 def unified_diff(a: str, b: str, a_label: str, b_label: str) -> str:
     out: list[str] = []
     for line in _difflib_unified_diff(
-        _keepends(a),
-        _keepends(b),
+        _keepends(_lf_lines(a)),
+        _keepends(_lf_lines(b)),
         fromfile=a_label,
         tofile=b_label,
     ):
@@ -146,22 +146,20 @@ def unified_diff(a: str, b: str, a_label: str, b_label: str) -> str:
     return "".join(out)
 
 
-def has_merge_markers(text: str) -> bool:
-    """True when a line starts with `<<<<<<< library v` or `>>>>>>> `, the
-    marker lines `merge3` writes."""
-    return any(
-        line.startswith(_DETECTED_MARKER_PREFIXES)
-        for line in text.removeprefix(_BOM).splitlines()
-    )
-
-
 def _dominant_line_ending(*texts: str) -> str:
     for text in texts:
         crlf = text.count(_CRLF)
         lf = text.count(_LF) - crlf
         if crlf or lf:
             return _CRLF if crlf > lf else _LF
+        if _CR in text:
+            return _CR
     return _LF
+
+
+def _lf_lines(text: str) -> str:
+    """`text`, with LF for each lone CR when no LF ends a line in it."""
+    return text if _LF in text else text.replace(_CR, _LF)
 
 
 def _keepends(text: str) -> list[str]:
@@ -243,11 +241,11 @@ def _merge_lines(
             tokens.extend(yours_version)
             continue
         first = len(tokens)
-        tokens.append(_HEAD_MARKER + head_label + eol)
+        tokens.append(HEAD_MARKER + head_label + eol)
         tokens.extend(head_version)
         tokens.append(_SPLIT_MARKER + eol)
         tokens.extend(yours_version)
-        tokens.append(_YOURS_MARKER + yours_label + eol)
+        tokens.append(YOURS_MARKER + yours_label + eol)
         both_rewrote = any(not h.is_insertion for h in head_side) and any(
             not h.is_insertion for h in yours_side
         )

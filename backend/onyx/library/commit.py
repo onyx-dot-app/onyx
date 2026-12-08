@@ -8,14 +8,22 @@ another save wins the compare, the loop merges again with the old head as
 the base and the merged text as the copy. This is agent-wiki's
 `commit_and_fan_out` loop.
 
+A base is only safe while its number names the same text forever: versions
+are never deleted except with their whole file, so numbers are never reused
+(db/chat.py:save_chat_artifact).
+
 No database session is open across a file store call, and nothing here
 touches the VM."""
 
 import hashlib
-from typing import IO, Annotated, Final, Literal
+import posixpath
+import re
+from collections.abc import Callable
+from io import BytesIO
+from typing import Final
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel
 
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -29,13 +37,24 @@ from onyx.db.library import (
     set_library_version_sha256,
 )
 from onyx.file_store.file_store import get_default_file_store
-from onyx.library.merge import ConflictRegion, MergeConflict, merge3, unified_diff
-from onyx.tools.tool_implementations.sandbox.models import (
+from onyx.library.merge import (
+    HEAD_MARKER,
+    YOURS_MARKER,
+    MergeConflict,
+    merge3,
+    unified_diff,
+)
+from onyx.library.models import (
     ArtifactById,
     ArtifactNotFound,
     ArtifactVersionConflict,
+    Conflict,
     KeptTitle,
+    Merged,
     PublishedFile,
+    Saved,
+    Stale,
+    Unchanged,
 )
 
 # Attempts of the read-merge-save loop before the commit gives up.
@@ -44,8 +63,16 @@ COMMIT_MAX_ATTEMPTS: Final = 4
 # with its size.
 MERGE_MAX_BYTES: Final = 2 << 20
 MERGE_MAX_LINES: Final = 20_000
+HEAD_LABEL_PREFIX: Final = "library v"
 YOURS_LABEL: Final = "your copy"
-# Extensions whose files merge line by line when they decode as UTF-8.
+_HEAD_MARKER_LINE: Final = re.compile(
+    re.escape(HEAD_MARKER + HEAD_LABEL_PREFIX) + r"[0-9]+"
+)
+_YOURS_MARKER_LINE: Final = YOURS_MARKER + YOURS_LABEL
+_BOM: Final = "﻿"
+# Extensions of files that hold text. A file without an extension holds text
+# when it has no NUL byte. A notebook (.ipynb) is JSON that does not merge
+# by lines, so it is not here.
 TEXT_EXTENSIONS: Final = frozenset(
     {
         "md",
@@ -61,19 +88,45 @@ TEXT_EXTENSIONS: Final = frozenset(
         "toml",
         "ini",
         "cfg",
+        "conf",
+        "env",
+        "properties",
         "xml",
         "html",
         "htm",
         "css",
+        "scss",
         "svg",
         "js",
         "jsx",
         "mjs",
+        "cjs",
         "ts",
         "tsx",
+        "vue",
         "py",
+        "go",
+        "java",
+        "kt",
+        "kts",
+        "scala",
+        "rb",
+        "rs",
+        "swift",
+        "c",
+        "cc",
+        "cpp",
+        "h",
+        "hpp",
+        "cs",
+        "php",
+        "pl",
+        "lua",
+        "r",
         "sql",
         "sh",
+        "bash",
+        "zsh",
         "rst",
         "tex",
         "log",
@@ -84,93 +137,14 @@ TEXT_EXTENSIONS: Final = frozenset(
 
 
 def head_label(version: int) -> str:
-    return f"library v{version}"
-
-
-class Saved(BaseModel):
-    """The copy is the new version, with nothing to merge."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["saved"] = "saved"
-    file: PublishedFile
-
-
-class Merged(BaseModel):
-    """Newer versions merged cleanly into the copy; `merged_text` is the new
-    version."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["merged"] = "merged"
-    file: PublishedFile
-    base_version: int
-    # The versions that came in after the base: base + 1 to the last head.
-    merged_with: list[int]
-    # The titles of the other chats that wrote them ("" for an untitled
-    # chat), and whether the submitting chat wrote some of them.
-    writers: list[str]
-    by_this_chat: bool = False
-    merged_text: str
-    # base → the last head, the changes that came in.
-    incoming_diff: str
-
-
-class Unchanged(BaseModel):
-    """Nothing to save. `based_on` is the version that the copy now matches
-    or still is based on. `write_back` is the text the copy should hold,
-    when the copy differs from it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["unchanged"] = "unchanged"
-    head_version: int
-    based_on: int
-    write_back: str | None = None
-    # The title of the other chat that wrote the head; None for no chat.
-    head_writer: str | None = None
-    # The submitting chat wrote the head.
-    head_by_this_chat: bool = False
-
-
-class Conflict(BaseModel):
-    """Not saved: the copy and newer versions changed the same lines. `text`
-    holds both sides between markers."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["conflict"] = "conflict"
-    head_version: int
-    # As in Merged.
-    writers: list[str]
-    by_this_chat: bool = False
-    text: str
-    regions: list[ConflictRegion]
-
-
-CommitResult = Annotated[
-    Saved | Merged | Unchanged | Conflict, Field(discriminator="kind")
-]
-
-
-class Stale(LibraryError):
-    """A file that does not merge (binary, or text over the merge limits)
-    has a newer version than the copy's base."""
-
-    def __init__(self, name: str, current_version: int, base_version: int) -> None:
-        super().__init__(
-            f"Not saved: {name} changed to v{current_version} since your "
-            f"v{base_version}. Read v{current_version} into your work "
-            "directory, redo your change, publish again."
-        )
-        self.current_version = current_version
+    return f"{HEAD_LABEL_PREFIX}{version}"
 
 
 class Trashed(LibraryError):
     def __init__(self, name: str) -> None:
         super().__init__(
-            f"{name} is in the Trash. Ask the user to restore it, or publish "
-            "your copy as a new file."
+            f"Not saved: {name} is in the Trash. Ask the user to restore it, "
+            "then publish again."
         )
 
 
@@ -183,20 +157,45 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def mergeable_text(name: str, data: bytes) -> str | None:
-    """The text of a file that merges by lines, else None."""
-    _, dot, extension = name.rpartition(".")
-    if not dot or extension.lower() not in TEXT_EXTENSIONS:
+def file_text(name: str, data: bytes) -> str | None:
+    """The text of a file that holds text: UTF-8 bytes, and a name with a
+    text extension, or with no extension and no NUL byte. Else None."""
+    extension = posixpath.splitext(name)[1].removeprefix(".").lower()
+    if extension and extension not in TEXT_EXTENSIONS:
         return None
-    if len(data) > MERGE_MAX_BYTES:
+    if not extension and b"\0" in data:
         return None
     try:
-        text = data.decode("utf-8")
+        return data.decode("utf-8")
     except UnicodeDecodeError:
         return None
-    if text.count("\n") > MERGE_MAX_LINES:
+
+
+def mergeable_text(name: str, data: bytes) -> str | None:
+    """The text of a file that merges by lines (`file_text` within the merge
+    limits), else None."""
+    if len(data) > MERGE_MAX_BYTES:
+        return None
+    text = file_text(name, data)
+    if text is None or max(text.count("\n"), text.count("\r")) > MERGE_MAX_LINES:
         return None
     return text
+
+
+def marked_regions(text: str, *, new_file: bool) -> int:
+    """The conflict regions that our labeled marker lines show in `text`:
+    the larger count of `<<<<<<< library v<N>` and `>>>>>>> your copy`
+    lines. A new file counts only when it has both, as a file of another
+    tool can hold one of them."""
+    heads = yours = 0
+    for line in text.removeprefix(_BOM).splitlines():
+        if _HEAD_MARKER_LINE.fullmatch(line):
+            heads += 1
+        elif line == _YOURS_MARKER_LINE:
+            yours += 1
+    if new_file and not (heads and yours):
+        return 0
+    return max(heads, yours)
 
 
 def _read(stored_file_id: str) -> bytes:
@@ -258,45 +257,44 @@ def commit_version(
     user_id: UUID,
     reason: str | None,
     thumbnail: bytes | None = None,
-    preview_pdf: IO[bytes] | None = None,
-) -> Saved | Merged | Unchanged | Conflict:
+    preview_pdf: bytes | None = None,
+) -> Saved | Merged | Unchanged | Conflict | Stale:
     """Save `yours`, a copy of the file `file_id` based on `base_version`,
     as its next version, merged with the versions after the base. With no
     base (a deliberate overwrite), `yours` becomes the next version of the
-    head that this reads.
+    head that this reads. A file that does not merge and has a newer version
+    is Stale.
 
     Raises ArtifactNotFound for a file that is gone, Trashed for a trashed
-    one, Stale when a file that does not merge has a newer version, and
-    CommitBusy when other saves win the compare COMMIT_MAX_ATTEMPTS times.
-    The version records `chat_session_id` and `user_id` as its writer. The
-    thumbnail and preview go with a version that is exactly `yours`."""
+    one, and CommitBusy when other saves win the compare COMMIT_MAX_ATTEMPTS
+    times. The version records `chat_session_id` and `user_id` as its
+    writer. The thumbnail and preview go with a version that is exactly
+    `yours`."""
     head = _head(file_id, name)
     yours_sha = sha256(yours)
 
-    def save(content: bytes, expected: int, rendered: bool) -> PublishedFile:
+    def save(content: bytes, content_sha: str, expected: int) -> PublishedFile:
+        rendered = content_sha == yours_sha
         return save_chat_artifact(
             content,
             name=name,
             mime_type=mime_type,
             title=title,
             thumbnail=thumbnail if rendered else None,
-            preview_pdf=preview_pdf if rendered else None,
+            # A new stream for each try: a lost compare read the last one.
+            preview_pdf=BytesIO(preview_pdf)
+            if rendered and preview_pdf is not None
+            else None,
             target=ArtifactById(artifact_id=file_id),
             expected_version=expected,
             version_reason=reason,
             writer_chat_session_id=chat_session_id,
             writer_user_id=user_id,
+            content_sha256=content_sha,
         )
 
     if base_version is None:
-        if yours_sha == _version_sha(head):
-            return Unchanged(head_version=head.version, based_on=head.version)
-        for _ in range(COMMIT_MAX_ATTEMPTS):
-            try:
-                return Saved(file=save(yours, head.version, True))
-            except ArtifactVersionConflict:
-                head = _head(file_id, name)
-        raise CommitBusy(name)
+        return _overwrite(file_id, head, name, yours, yours_sha, save)
 
     with get_session_with_current_tenant() as db_session:
         base = get_library_version_ref(db_session, file_id, base_version)
@@ -306,29 +304,30 @@ def commit_version(
             f"Read v{head.version} into your work directory and edit that copy."
         )
 
-    # The texts of the loop: the original base, and the current base and
-    # copy, which a lost compare moves forward.
+    # The loop's copy is `yours` until a lost compare makes it the merged
+    # text; the base moves forward with it.
     first_base = base
     first_base_text: str | None = None
     base_text: str | None = None
-    current_yours = yours
+    yours_text: str | None = None
+    current, current_sha = yours, yours_sha
+    merged_text: str | None = None
     for _ in range(COMMIT_MAX_ATTEMPTS):
         head_sha = _version_sha(head)
-        if sha256(current_yours) == head_sha:
+        if current_sha == head_sha:
             return Unchanged(
                 head_version=head.version,
+                head_file_id=head.file_id,
                 based_on=head.version,
-                write_back=None
-                if current_yours == yours
-                else current_yours.decode("utf-8"),
+                write_back=merged_text,
             )
         if head.version == base.version:
             try:
-                saved = save(current_yours, head.version, current_yours == yours)
+                saved = save(current, current_sha, head.version)
             except ArtifactVersionConflict:
                 head = _head(file_id, name)
                 continue
-            if current_yours == yours:
+            if merged_text is None:
                 return Saved(file=saved)
             if first_base_text is None or base_text is None:
                 raise RuntimeError("Bug: a merged copy without its base texts")
@@ -339,31 +338,37 @@ def commit_version(
                 first_base,
                 first_base_text,
                 base_text,
-                current_yours.decode("utf-8"),
+                merged_text,
             )
-        if current_yours == yours and yours_sha == _version_sha(base):
+        if merged_text is None and yours_sha == _version_sha(base):
             head_writers = _writers(
                 file_id, head.version - 1, head.version, chat_session_id
             )
             return Unchanged(
                 head_version=head.version,
+                head_file_id=head.file_id,
                 based_on=base.version,
                 head_writer=next(iter(head_writers.others), None),
                 head_by_this_chat=head_writers.this_chat,
             )
 
-        yours_text = mergeable_text(name, current_yours)
-        head_bytes = _read(head.file_id)
-        head_text = mergeable_text(name, head_bytes)
+        if merged_text is None and yours_text is None:
+            yours_text = mergeable_text(name, yours)
+        current_text = yours_text if merged_text is None else merged_text
+        head_text = mergeable_text(name, _read(head.file_id))
         if base_text is None:
             base_text = mergeable_text(name, _read(base.file_id))
             first_base_text = base_text
-        if yours_text is None or head_text is None or base_text is None:
-            raise Stale(name, head.version, first_base.version)
+        if current_text is None or head_text is None or base_text is None:
+            return Stale(
+                head_version=head.version,
+                head_file_id=head.file_id,
+                base_version=first_base.version,
+            )
         merged = merge3(
             base_text,
             head_text,
-            yours_text,
+            current_text,
             head_label=head_label(head.version),
             yours_label=YOURS_LABEL,
         )
@@ -373,22 +378,26 @@ def commit_version(
             )
             return Conflict(
                 head_version=head.version,
+                head_file_id=head.file_id,
                 writers=writers.others,
                 by_this_chat=writers.this_chat,
-                text=merged.text,
+                write_back=merged.text,
                 regions=merged.regions,
             )
         merged_bytes = merged.text.encode("utf-8")
-        if merged_bytes == head_bytes:
+        merged_sha = sha256(merged_bytes)
+        if merged_sha == head_sha:
             return Unchanged(
                 head_version=head.version,
+                head_file_id=head.file_id,
                 based_on=head.version,
                 write_back=merged.text,
             )
         try:
-            saved = save(merged_bytes, head.version, False)
+            saved = save(merged_bytes, merged_sha, head.version)
         except ArtifactVersionConflict:
-            base, base_text, current_yours = head, head_text, merged_bytes
+            base, base_text = head, head_text
+            current, current_sha, merged_text = merged_bytes, merged_sha, merged.text
             head = _head(file_id, name)
             continue
         if first_base_text is None:
@@ -402,6 +411,27 @@ def commit_version(
             head_text,
             merged.text,
         )
+    raise CommitBusy(name)
+
+
+def _overwrite(
+    file_id: UUID,
+    head: LibraryHead,
+    name: str,
+    yours: bytes,
+    yours_sha: str,
+    save: Callable[[bytes, str, int], PublishedFile],
+) -> Saved | Unchanged:
+    """`yours` as the next version of whichever head the save finds."""
+    if yours_sha == _version_sha(head):
+        return Unchanged(
+            head_version=head.version, head_file_id=head.file_id, based_on=head.version
+        )
+    for _ in range(COMMIT_MAX_ATTEMPTS):
+        try:
+            return Saved(file=save(yours, yours_sha, head.version))
+        except ArtifactVersionConflict:
+            head = _head(file_id, name)
     raise CommitBusy(name)
 
 
@@ -426,7 +456,7 @@ def _merged(
         merged_with=list(range(first_base.version + 1, head_version + 1)),
         writers=writers.others,
         by_this_chat=writers.this_chat,
-        merged_text=merged_text,
+        write_back=merged_text,
         incoming_diff=unified_diff(
             first_base_text,
             head_text,

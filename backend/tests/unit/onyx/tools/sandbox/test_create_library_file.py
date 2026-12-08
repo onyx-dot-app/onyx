@@ -8,6 +8,10 @@ import grpc
 import pytest
 
 from onyx.agents.tools import ToolInvocation
+from onyx.library.models import (
+    ArtifactAtPath,
+    PublishedFile,
+)
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.microvm.agent_client import HostAgentError
@@ -20,8 +24,6 @@ from onyx.tools.models import ToolCallException
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.models import (
     PUBLISH_FILES_MAX_TITLE_CHARS,
-    ArtifactAtPath,
-    PublishedFile,
     PublishedFiles,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -333,9 +335,7 @@ def test_a_failed_clean_up_keeps_the_stop_or_the_error_of_the_call(
         raise RuntimeError("the database is gone")
 
     monkeypatch.setattr(artifact_operations, "save_chat_artifact", save)
-    monkeypatch.setattr(
-        artifact_operations, "delete_unpublished_chat_artifacts", clean_up
-    )
+    monkeypatch.setattr(artifact_operations, "delete_created_chat_artifacts", clean_up)
     turn = MagicMock(spec=SandboxTurn)
     turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
     turn.start_call.return_value = HarnessSandboxRef(
@@ -388,7 +388,7 @@ def test_an_unexpected_save_failure_is_a_tool_error_and_cleans_up(
     monkeypatch.setattr(artifact_operations, "save_chat_artifact", save)
     monkeypatch.setattr(
         artifact_operations,
-        "delete_unpublished_chat_artifacts",
+        "delete_created_chat_artifacts",
         lambda published: cleaned.append([file.file_id for file in published]),
     )
     turn = MagicMock(spec=SandboxTurn)

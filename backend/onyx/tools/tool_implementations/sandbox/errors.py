@@ -4,12 +4,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from onyx.db.library import LibraryError
-from onyx.server.features.sandbox.harness_base import HarnessSandboxError
-from onyx.tools.models import ToolCallException
-from onyx.tools.tool_implementations.sandbox.models import (
+from onyx.library.models import (
     ArtifactNotFound,
     ArtifactVersionConflict,
 )
+from onyx.server.features.sandbox.harness_base import HarnessSandboxError
+from onyx.tools.models import ToolCallException
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

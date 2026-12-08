@@ -37,7 +37,7 @@ from onyx.context.search.models import IndexFilters, InferenceChunk
 from onyx.db import library as library_db
 from onyx.db.chat import (
     delete_all_chat_sessions_for_user,
-    delete_unpublished_chat_artifacts,
+    delete_created_chat_artifacts,
     flag_chat_artifacts_for_reindex__no_commit,
     save_chat_artifact,
 )
@@ -65,13 +65,15 @@ from onyx.indexing.chat_artifact_index import (
     chat_artifact_queued_key,
     delete_chat_artifacts_from_index,
 )
+from onyx.library.models import (
+    ArtifactAtPath,
+    PublishedFile,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.tool_implementations.sandbox import artifact_operations
 from onyx.tools.tool_implementations.sandbox.models import (
-    ArtifactAtPath,
     LibraryReplaceLibraryFileArguments,
     ManageLibraryArguments,
-    PublishedFile,
     artifact_url,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
@@ -468,28 +470,22 @@ def test_a_publish_over_a_stopped_delete_removes_the_old_document(
     assert _chunks(db_session, artifact_id) == []
 
 
-def test_a_failed_publish_of_a_new_version_reindexes_the_older_one(
+def test_a_failed_publish_deletes_the_document_of_a_file_it_created(
     db_session: Session, owner: User, indexed_artifacts: list[UUID]
 ) -> None:
     chat = _chat(db_session, owner)
-    artifact_id = _artifact_id(_publish(chat, b"The heron count is final.\n"))
+    created = _publish(chat, b"The stork count is new.\n")
+    artifact_id = _artifact_id(created)
     indexed_artifacts.append(artifact_id)
+    # The beat indexes the call's new file before the call fails.
     _index(artifact_id)
-    # The beat indexes the call's new version before the call fails.
-    unpublished = _publish(chat, b"The stork count replaces it.\n")
-    _index(artifact_id)
-    assert "stork" in " ".join(c.content for c in _chunks(db_session, artifact_id))
+    assert _chunks(db_session, artifact_id)
 
-    assert delete_unpublished_chat_artifacts([unpublished]) == []
-    artifact = _artifact(db_session, artifact_id)
-    assert (artifact.index_status, artifact.index_attempts) == (
-        ChatArtifactIndexStatus.PENDING,
-        0,
-    )
-    _index(artifact_id)
+    deleted = delete_created_chat_artifacts([created])
+    delete_chat_artifacts_from_index(deleted)
 
-    content = " ".join(chunk.content for chunk in _chunks(db_session, artifact_id))
-    assert "heron" in content and "stork" not in content
+    assert deleted == [artifact_id]
+    assert _chunks(db_session, artifact_id) == []
 
 
 def test_the_beat_sends_each_pending_artifact_once(

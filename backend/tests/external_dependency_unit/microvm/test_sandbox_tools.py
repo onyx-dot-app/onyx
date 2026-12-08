@@ -122,6 +122,9 @@ from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
 )
 from onyx.integrations.models import ApprovalMode
+from onyx.library.models import (
+    PublishedFile,
+)
 from onyx.llm.cancellation import (
     AgentCancelled,
     CancellationSignal,
@@ -243,7 +246,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ApplyPatchFileChange,
     ApplyPatchResult,
     ArtifactPublished,
-    PublishedFile,
     PublishedFiles,
     PublishFileArgument,
     SandboxExecResult,

@@ -562,7 +562,11 @@ def delete_chat_artifact(artifact_id: UUID, *, only_if_trashed: bool = False) ->
     Raises the first failed file delete and stops there, so the newest
     version stays with the file and a later publish never reuses a deleted
     version's number. The caller checks the user's access and deletes the
-    file from the search index after this returns."""
+    file from the search index after this returns.
+
+    This whole-file purge is the only delete of a version: no other code
+    deletes one, so a version number always names one text
+    (db/chat.py:save_chat_artifact)."""
     with get_session_with_current_tenant() as db_session:
         if (
             db_session.scalar(

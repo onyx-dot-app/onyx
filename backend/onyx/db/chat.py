@@ -74,7 +74,7 @@ from onyx.db.enums import (
 from onyx.db.library import (
     INDEX_PENDING,
     LibraryNameTaken,
-    delete_chat_artifact_files,
+    delete_chat_artifact,
     delete_versionless_artifacts,
     file_is_searchable,
     library_folder_path,
@@ -113,6 +113,15 @@ from onyx.file_store.file_store import (
 from onyx.file_store.models import FileDescriptor
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.indexing.models import ChatArtifactIndexInput
+from onyx.library.models import (
+    ArtifactAtPath,
+    ArtifactById,
+    ArtifactNotFound,
+    ArtifactTarget,
+    ArtifactVersionConflict,
+    KeptTitle,
+    PublishedFile,
+)
 from onyx.llm.models import GenerationRequestParams, TextContent, ThinkingContent
 from onyx.llm.override_models import LLMOverride, PromptOverride
 from onyx.server.query_and_chat.models import (
@@ -125,17 +134,10 @@ from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionRe
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
     ARTIFACT_TYPE_EXTENSIONS,
-    ArtifactAtPath,
-    ArtifactById,
     ArtifactCursor,
-    ArtifactNotFound,
     ArtifactSort,
-    ArtifactTarget,
-    ArtifactVersionConflict,
-    KeptTitle,
     LibraryListFilters,
     ListedArtifact,
-    PublishedFile,
     PublishedFileView,
     SortOrder,
     artifact_type,
@@ -1126,6 +1128,7 @@ def save_chat_artifact(
     folder_id: UUID | None = None,
     writer_chat_session_id: UUID | None = None,
     writer_user_id: UUID | None = None,
+    content_sha256: str | None = None,
 ) -> PublishedFile:
     """Save a file that the model published as the next version of the
     Library file `target`: the root chat's file at a VM path, or an existing
@@ -1147,7 +1150,8 @@ def save_chat_artifact(
 
     The version records the chat that wrote it, `writer_chat_session_id` (by
     default the target chat for a save at a path), its creator
-    (`writer_user_id`, by default that chat's owner) and its SHA-256. A shared
+    (`writer_user_id`, by default that chat's owner) and its SHA-256
+    (`content_sha256` when the caller has it). A shared
     chat's readers open the versions that chat wrote
     (db/library.py:can_read_version). `thumbnail` is a JPEG of the file's
     first page, and `preview_pdf` the PDF of a PowerPoint or Word file,
@@ -1160,12 +1164,19 @@ def save_chat_artifact(
     result has the file's name, which a rename or a name clash sets. The
     file becomes PENDING for the search index; the caller sends its indexing
     task after this returns
-    (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks)."""
+    (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks).
+
+    A saved version is never deleted, except with its whole file
+    (db/library.py:delete_chat_artifact), so a version number is never
+    reused: an agent's checkout and a compare-and-swap name a version by
+    its number, and a reused number would merge against another text and
+    lose a change (library/commit.py)."""
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     file_store = get_default_file_store()
     file_id = str(uuid4())
-    content_sha256 = hashlib.sha256(content).hexdigest()
+    if content_sha256 is None:
+        content_sha256 = hashlib.sha256(content).hexdigest()
     if writer_chat_session_id is None and isinstance(target, ArtifactAtPath):
         writer_chat_session_id = target.chat_session_id
 
@@ -1486,39 +1497,30 @@ def append_copied_artifact_version(
                 rendered.close()
 
 
-def delete_unpublished_chat_artifacts(
-    published: Sequence[PublishedFile],
-) -> list[UUID]:
-    """Delete the files, thumbnails and previews of a publish that failed
-    (delete_chat_artifact_files), then the artifacts that they leave without a
-    version, so a failed publish sets no artifact's first publish or version
-    numbers. Returns the ids of the deleted artifacts, which the caller
-    deletes from the search index."""
-    try:
-        delete_chat_artifact_files([file.file_id for file in published])
-    except Exception:
-        # A kept file keeps its version, so its artifact stays below and a
-        # hard chat delete retries it.
-        logger.warning(
-            "Kept unpublished files whose delete failed: %s",
-            [file.file_id for file in published],
-        )
-    artifact_ids = sorted({file.artifact_id for file in published if file.artifact_id})
-    if not artifact_ids:
-        return []
-    with get_session_with_current_tenant() as db_session:
-        deleted = delete_versionless_artifacts(
-            db_session, ChatArtifact.id.in_(artifact_ids)
-        )
-        # An artifact that keeps versions may have been indexed with a
-        # deleted one; the beat indexes it again.
-        db_session.execute(
-            update(ChatArtifact)
-            .where(ChatArtifact.id.in_(artifact_ids))
-            .values(**INDEX_PENDING)
-        )
-        db_session.commit()
-    return sorted(deleted)
+def delete_created_chat_artifacts(created: Sequence[PublishedFile]) -> list[UUID]:
+    """Delete the files that a failed publish created, each as a whole
+    (delete_chat_artifact), and return their ids, which the caller deletes
+    from the search index. `created` holds only first versions: a version
+    that the publish saved onto an existing file stays, as every version
+    does (save_chat_artifact). A file whose delete fails stays, with its
+    newest version, and is logged."""
+    deleted: list[UUID] = []
+    for file in created:
+        if file.artifact_id is None or file.version != 1:
+            raise RuntimeError(
+                "Bug: a rollback of a file that the publish did not create"
+            )
+        try:
+            delete_chat_artifact(file.artifact_id)
+        except Exception:
+            logger.warning(
+                "Kept a created file whose delete failed: %s",
+                file.artifact_id,
+                exc_info=True,
+            )
+            continue
+        deleted.append(file.artifact_id)
+    return deleted
 
 
 def save_chat_file_preview(pdf: IO[bytes], file_name: str) -> str:

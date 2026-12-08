@@ -22,6 +22,9 @@ from onyx.agents.tools import (
     ToolInvocation,
     ToolProgress,
 )
+from onyx.library.models import (
+    ArtifactVersionConflict,
+)
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.prompts.sandbox_tools import (
@@ -94,7 +97,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactPublished,
     ArtifactsFound,
     ArtifactsRead,
-    ArtifactVersionConflict,
     EditArguments,
     ExecCommandOutput,
     FileToolName,

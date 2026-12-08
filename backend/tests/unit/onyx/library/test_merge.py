@@ -5,11 +5,16 @@ from pathlib import Path
 
 import pytest
 
+from onyx.library.commit import (
+    MERGE_MAX_LINES,
+    file_text,
+    marked_regions,
+    mergeable_text,
+)
 from onyx.library.merge import (
     MergeClean,
     MergeConflict,
     MergeResult,
-    has_merge_markers,
     merge3,
     unified_diff,
 )
@@ -90,7 +95,7 @@ def test_overlapping_edits_conflict() -> None:
     lines = result.text.splitlines()
     assert lines[region.start_line - 1] == "<<<<<<< library v14"
     assert lines[region.end_line - 1] == ">>>>>>> your copy"
-    assert has_merge_markers(result.text)
+    assert marked_regions(result.text, new_file=False) == 1
 
 
 def test_delete_versus_edit_conflicts() -> None:
@@ -165,7 +170,7 @@ def test_crlf_conflict_markers_use_crlf() -> None:
     base = "a\r\nb\r\n"
     result = _conflict(base, "a\r\nX\r\n", "a\r\nY\r\n")
     assert result.text.count("\r\n") == len(result.text.splitlines())
-    assert has_merge_markers(result.text)
+    assert marked_regions(result.text, new_file=False) == 1
 
 
 def test_bom_follows_head() -> None:
@@ -195,13 +200,12 @@ def test_repeated_json_braces_align() -> None:
     )
 
 
-def test_has_merge_markers() -> None:
-    assert not has_merge_markers(BASE)
-    assert not has_merge_markers("Title\n=======\n\nBody\n")
-    assert not has_merge_markers("<<<<<<< HEAD\n")
-    assert has_merge_markers("a\n<<<<<<< library v3\nA\n")
-    assert has_merge_markers("B\n>>>>>>> your copy\n")
-    assert has_merge_markers("<<<<<<< library v3\nA\n=======\nB\n>>>>>>> your copy\n")
+def test_cr_only_lines_merge_as_lines_and_keep_their_ending() -> None:
+    base = "a\rb\rc\rd\re\r"
+    head = "A\rb\rc\rd\re\r"
+    yours = "a\rb\rc\rd\rE\r"
+    assert _clean(base, head, yours) == "A\rb\rc\rd\rE\r"
+    assert unified_diff(base, head, "x", "y").count("\n-") == 1
 
 
 def test_form_feed_is_not_a_line_break() -> None:
@@ -280,3 +284,36 @@ def test_matches_git_merge_file(tmp_path: Path) -> None:
         elif isinstance(ours, MergeClean):
             clean_where_git_conflicts += 1
     assert clean_where_git_conflicts > 0
+
+
+def test_marked_regions_counts_only_our_labeled_markers() -> None:
+    conflict = "<<<<<<< library v3\nA\n=======\nB\n>>>>>>> your copy\n"
+    assert marked_regions(BASE, new_file=False) == 0
+    # A Markdown heading, git's own markers and lookalike labels are not ours.
+    assert marked_regions("Title\n=======\n\nBody\n", new_file=False) == 0
+    assert marked_regions("<<<<<<< HEAD\nA\n>>>>>>> main\n", new_file=False) == 0
+    assert marked_regions("<<<<<<< library v3 notes\n", new_file=False) == 0
+    assert marked_regions(">>>>>>> your copy of it\n", new_file=False) == 0
+    # One labeled marker of an existing file is one region; either counts.
+    assert marked_regions("a\n<<<<<<< library v3\nA\n", new_file=False) == 1
+    assert marked_regions("B\n>>>>>>> your copy\n", new_file=False) == 1
+    assert marked_regions(conflict * 2, new_file=False) == 2
+    assert marked_regions("\ufeff" + conflict, new_file=False) == 1
+    # A new file counts only with both labeled markers.
+    assert marked_regions("B\n>>>>>>> your copy\n", new_file=True) == 0
+    assert marked_regions(conflict, new_file=True) == 1
+
+
+def test_file_text_and_mergeable_text() -> None:
+    assert file_text("main.go", b"package main\n") == "package main\n"
+    assert file_text("Makefile", b"all:\n") == "all:\n"
+    assert file_text(".env", b"A=1\n") == "A=1\n"
+    assert file_text("blob", b"a\0b") is None
+    assert file_text("deck.pptx", b"text") is None
+    assert file_text("notes.ipynb", b"{}") is None
+    assert file_text("notes.md", b"\xff\xfe") is None
+    big = b"x\n" * (MERGE_MAX_LINES + 1)
+    assert file_text("big.md", big) is not None
+    assert mergeable_text("big.md", big) is None
+    assert mergeable_text("big.md", big.replace(b"\n", b"\r")) is None
+    assert mergeable_text("small.rs", b"fn main() {}\n") == "fn main() {}\n"

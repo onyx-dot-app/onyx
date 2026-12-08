@@ -69,6 +69,14 @@ from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.models import ApprovalMode
+from onyx.library import commit
+from onyx.library.models import (
+    ArtifactAtPath,
+    ArtifactById,
+    ArtifactNotFound,
+    KeptTitle,
+    PublishedFile,
+)
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import Delta
@@ -122,17 +130,13 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACTS_PATH_MAX_CHARS,
     DELETE_OF_A_VERSION,
     LIBRARY_SEARCH_CHUNKS_PER_QUERY,
-    ArtifactAtPath,
-    ArtifactById,
     ArtifactList,
-    ArtifactNotFound,
     ArtifactPublished,
     ArtifactsFound,
     ArtifactsRead,
     DeleteOperation,
     FileUri,
     FoundText,
-    KeptTitle,
     LibraryFileTarget,
     LibraryListFilters,
     LibrarySearchResult,
@@ -140,7 +144,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ManageResult,
     ManageResults,
     MaterializedItems,
-    PublishedFile,
     PublishFileArgument,
     RenameOperation,
     RestoreVersionOperation,
@@ -5134,3 +5137,306 @@ def test_a_merge_with_this_chats_own_version_names_its_earlier_publish(
     assert str(merged["message"]).startswith(
         "Merged with v2 (your earlier publish) and saved v3."
     )
+
+
+def _version_texts(db_session: Session, artifact_id: UUID) -> list[str]:
+    db_session.expire_all()
+    return [
+        get_default_file_store().read_file(file_id, mode="b").read().decode()
+        for file_id in db_session.scalars(
+            select(ChatArtifactVersion.file_id)
+            .where(ChatArtifactVersion.artifact_id == artifact_id)
+            .order_by(ChatArtifactVersion.version)
+        )
+    ]
+
+
+def _materialize(turn: SandboxTurn, artifact_id: UUID, directory: str) -> None:
+    _items(
+        _call(
+            LibraryPrepareMaterializeTool(turn),
+            {
+                "items": [{"library_file_id": str(artifact_id)}],
+                "destination": {"directory": directory},
+            },
+        )
+    )
+
+
+@pytest.mark.parametrize("ending", ["stop", "error"])
+@pytest.mark.usefixtures("sandbox")
+def test_a_publish_that_ends_after_a_save_onto_a_file_keeps_that_version(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+    ending: str,
+) -> None:
+    """A Stop or an error after a save onto an existing file deletes only
+    the file that the call created. The saved version stays, so its number
+    is never reused, and another chat's later publish from the old base
+    merges with it: no change is lost."""
+    owner = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(owner, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _materialize(turn, artifact_id, "work")
+    other = _chat(db_session, user, "Review")
+    other_turn = _turn(user, other)
+    other_ref = _ref(db_session, user, other)
+    _materialize(other_turn, artifact_id, "work")
+
+    mine = _edited(_REPORT, 2, "mine")
+    _put_vm_file(node, ref, "work/report.md", mine.encode())
+    _put_vm_file(node, ref, "work/new.md", b"# New\n")
+    _put_vm_file(node, ref, "work/late.md", b"# Late\n")
+    signal = CancellationSignal()
+    real_commit = artifact_operations.commit_version
+    real_save = artifact_operations.save_chat_artifact
+
+    def commit_then_stop(*args: Any, **kwargs: Any) -> object:
+        result = real_commit(*args, **kwargs)
+        signal.cancel("user")
+        return result
+
+    def late_save_fails(content: bytes, **kwargs: Any) -> PublishedFile:
+        if kwargs["name"] == "late.md":
+            raise RuntimeError("the database is gone")
+        return real_save(content, **kwargs)
+
+    publish_tool = LibraryCreateLibraryFileTool(turn)
+    arguments: dict[str, JsonValue] = {
+        "files": ["work/new.md", "work/report.md", "work/late.md"]
+    }
+    with monkeypatch.context() as patched:
+        if ending == "stop":
+            patched.setattr(artifact_operations, "commit_version", commit_then_stop)
+            with pytest.raises(AgentCancelled):
+                _call(publish_tool, arguments, signal)
+        else:
+            patched.setattr(artifact_operations, "save_chat_artifact", late_save_fails)
+            assert _call(publish_tool, arguments).is_error
+
+    # The created file is gone; the version on the existing file stays.
+    db_session.expire_all()
+    assert (
+        db_session.scalars(
+            select(ChatArtifact).where(ChatArtifact.chat_session_id == calling)
+        ).all()
+        == []
+    )
+    assert _version_texts(db_session, artifact_id) == [_REPORT, mine]
+    # The copy's checkout still names its base, so a publish again finds
+    # its change already saved.
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 1)
+
+    # Another chat, still on v1, edits another line: it merges with v2.
+    theirs = _edited(_REPORT, 9, "theirs")
+    _put_vm_file(node, other_ref, "work/report.md", theirs.encode())
+    [merged] = _published(
+        _call(LibraryCreateLibraryFileTool(other_turn), {"file": "work/report.md"})
+    )
+    assert (merged["status"], merged["version_number"]) == ("merged", 3)
+    both = _edited(mine, 9, "theirs")
+    assert _version_texts(db_session, artifact_id)[-1] == both
+
+    [again] = _published(_call(publish_tool, {"file": "work/report.md"}))
+    assert (again["status"], again["version_number"]) == ("unchanged", 3)
+    assert _vm_file(node, ref, "work/report.md") == both.encode()
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 3)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_an_explicit_base_below_the_chats_one_checkout_wins(
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """The chat's one checkout of a file is at v2, and the copy at another
+    path names v1 as its base. The lower base wins, so v2's change merges
+    in and is not dropped."""
+    owner = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(owner, "report.md", _REPORT.encode()))
+    theirs = _edited(_REPORT, 9, "theirs")
+    _add_version(artifact_id, theirs.encode(), owner)
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _materialize(turn, artifact_id, "work")
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 2)
+
+    _put_vm_file(node, ref, "mine.md", _edited(_REPORT, 2, "mine").encode())
+    [merged] = _published(
+        _call(
+            LibraryReplaceLibraryFileTool(turn),
+            {
+                "library_file_id": str(artifact_id),
+                "file": "mine.md",
+                "expected_current_version": 1,
+            },
+        )
+    )
+    assert (merged["status"], merged["version_number"]) == ("merged", 3)
+    assert _version_texts(db_session, artifact_id)[-1] == _edited(theirs, 2, "mine")
+
+
+@pytest.mark.usefixtures("node")
+def test_a_base_from_the_arguments_is_recorded_before_the_save(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+) -> None:
+    """A publish that fails after its save still leaves the copy's base in
+    its checkout, so the next publish of the copy needs no base and finds
+    its change saved."""
+    owner = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(owner, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    sandbox.write_file(ref, "mine.md", _edited(_REPORT, 2, "mine").encode())
+    real_commit = artifact_operations.commit_version
+
+    def commit_then_fail(*args: Any, **kwargs: Any) -> object:
+        real_commit(*args, **kwargs)
+        raise RuntimeError("the pod stopped")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(artifact_operations, "commit_version", commit_then_fail)
+        failed = _call(
+            LibraryReplaceLibraryFileTool(turn),
+            {
+                "library_file_id": str(artifact_id),
+                "file": "mine.md",
+                "expected_current_version": 1,
+            },
+        )
+    assert failed.is_error
+    assert _checkout(db_session, calling, "mine.md") == (artifact_id, 1)
+
+    [again] = _published(_call(LibraryCreateLibraryFileTool(turn), {"file": "mine.md"}))
+    assert again["status"] == "unchanged"
+    assert again["message"] == "No changes to save: your copy matches v2."
+    assert _checkout(db_session, calling, "mine.md") == (artifact_id, 2)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_conflict_whose_write_back_fails_shows_its_regions(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    owner = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(owner, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _materialize(turn, artifact_id, "work")
+    _add_version(artifact_id, _edited(_REPORT, 1, "theirs").encode(), owner)
+    mine = _edited(_REPORT, 1, "mine").encode()
+    _put_vm_file(node, ref, "work/report.md", mine)
+
+    def write_fails(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("the VM is gone")
+
+    monkeypatch.setattr(turn.sandbox, "write_file", write_fails)
+    [conflict] = _published(
+        _call(LibraryCreateLibraryFileTool(turn), {"file": "work/report.md"})
+    )
+    assert (conflict["status"], conflict["version_number"]) == ("conflict", 2)
+    db_session.expire_all()
+    head = db_session.get_one(ChatArtifactVersion, (artifact_id, 2))
+    assert conflict["file_id"] == head.file_id
+    assert conflict["message"] == (
+        "Not saved. 1 region in work/report.md overlaps with v2 (chat 'Q3 "
+        "notes'): lines 1-5. The markers were not written to your copy: it "
+        "changed meanwhile, or the write failed. The regions, with v2 first "
+        "and your copy second:\n"
+        "<<<<<<< library v2\ntheirs\n=======\nmine\n>>>>>>> your copy\n"
+        "Your copy is unchanged. Publish again to get the markers in it."
+    )
+    assert _vm_file(node, ref, "work/report.md") == mine
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 1)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_the_marker_guard_counts_only_our_labeled_markers(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """Git's own markers and one lone label in a new file publish. A copy
+    of a Library file with our markers is refused with their count, even
+    when it is over the merge limits."""
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    publish_tool = LibraryCreateLibraryFileTool(turn)
+    owner = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(owner, "report.md", _REPORT.encode()))
+    _materialize(turn, artifact_id, "work")
+    _put_vm_file(
+        node,
+        ref,
+        "git.md",
+        b"<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\nQuoted:\n>>>>>>> your copy\n",
+    )
+    [saved] = _published(_call(publish_tool, {"file": "git.md"}))
+    assert saved["status"] == "saved"
+
+    region = "<<<<<<< library v1\na\n=======\nb\n>>>>>>> your copy\n"
+    _put_vm_file(node, ref, "work/report.md", (region + "text\n" + region).encode())
+    monkeypatch.setattr(commit, "MERGE_MAX_BYTES", 10)
+    refused = _call(publish_tool, {"file": "work/report.md"})
+    assert refused.is_error
+    assert refused.content == (
+        "Resolve the 2 conflict regions in work/report.md first."
+    )
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+def test_a_copy_whose_checkout_is_not_recorded_is_an_item_error(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    user: User,
+) -> None:
+    owner = _chat(db_session, user, "Q3 notes")
+    first = _artifact_id(_publish(owner, "a.md", b"a\n"))
+    second = _artifact_id(_publish(owner, "b.md", b"b\n"))
+    calling = _chat(db_session, user, "Today")
+    real_upsert = artifact_operations.upsert_library_checkout
+    calls: list[str] = []
+
+    def upsert_fails_first(
+        chat_session_id: UUID, vm_path: str, file_id: UUID, base_version: int
+    ) -> None:
+        calls.append(vm_path)
+        if len(calls) == 1:
+            raise RuntimeError("the database is gone")
+        real_upsert(chat_session_id, vm_path, file_id, base_version)
+
+    monkeypatch.setattr(
+        artifact_operations, "upsert_library_checkout", upsert_fails_first
+    )
+    failed, copied = _items(
+        _call(
+            LibraryPrepareMaterializeTool(_turn(user, calling)),
+            {
+                "items": [
+                    {"library_file_id": str(first)},
+                    {"library_file_id": str(second)},
+                ],
+                "destination": {"directory": "work"},
+            },
+        )
+    )
+    assert failed["status"] == "error"
+    assert failed["error"] == (
+        "work/a.md was copied, but its version was not recorded; copy it again"
+    )
+    assert copied["status"] == "written"
+    assert _checkout(db_session, calling, "work/b.md") == (second, 1)

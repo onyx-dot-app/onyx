@@ -501,24 +501,26 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         every file (a working-directory path, or an
                                         absolute path under ONYX_VM_FILES_ROOT; a
                                         regular file of at most PUBLISH_FILES_MAX_BYTES,
-                                        100 MiB); a mergeable text that still holds
-                                        merge markers (library/merge.has_merge_markers)
-                                        is refused; _resolve_submission picks the target
+                                        100 MiB); _resolve_submission picks the target
                                         (the given file, else the chat's
                                         library_checkout row for the VM path, else the
                                         chat's own file at the path, else a new file in
                                         My Library or folder_id) and, for an existing
                                         target without force, the base (the checkout of
                                         the path, else the chat's one checkout of the
-                                        file, else expected_current_version or the url's
-                                        /vN, else the newest version this chat wrote of
-                                        its own file with no checkout; else the needs-
-                                        base tool error). Phase 2, per file: for a .pdf,
+                                        file and expected_current_version or the url's
+                                        /vN, the lower of the two, else the newest
+                                        version this chat wrote of its own file with no
+                                        checkout; else the needs-base tool error). A
+                                        text with our labeled markers is refused
+                                        (library/commit.marked_regions; a new file only
+                                        with both labels). Phase 2, per file: for a .pdf,
                                         .pptx or .docx of at most 20 MiB,
                                         HarnessSandbox.render_preview within one 30 s
                                         budget for the call; a new file goes through
                                         db/chat.save_chat_artifact at its path; an
-                                        existing one through
+                                        existing one first records a base that the
+                                        path's checkout lacks, then goes through
                                         library/commit.commit_version (saved, merged,
                                         unchanged or conflict; a file that does not
                                         merge and has a newer version is stale, a per-
@@ -529,8 +531,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         read), then upsert_library_checkout moves the
                                         checkout (to a merged or conflict head only
                                         after its write-back). An error or a Stop before
-                                        phase 3 deletes every version that the call
-                                        saved. The model gets ArtifactPublished with a
+                                        phase 3 deletes only the files that the call
+                                        created; a version saved onto an existing file
+                                        stays (versions are never deleted). The model gets ArtifactPublished with a
                                         status and message per file (publish_result; a
                                         call whose files are all stale is a tool error);
                                         the card (PublishedFiles) lists only the saved

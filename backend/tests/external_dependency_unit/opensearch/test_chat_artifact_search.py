@@ -28,6 +28,9 @@ from onyx.document_index.factory import (
     get_default_document_index,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+from onyx.library.models import (
+    ArtifactAtPath,
+)
 from onyx.server.features.library import api as library_api
 from onyx.server.features.library.api import (
     restore_library_items,
@@ -43,7 +46,6 @@ from onyx.server.query_and_chat.chat_backend import (
     delete_all_chat_sessions,
     delete_chat_session_by_id,
 )
-from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath
 from onyx.tools.tool_implementations.search import search_tool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE

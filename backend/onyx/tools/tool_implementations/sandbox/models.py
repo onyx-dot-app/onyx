@@ -26,6 +26,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.library.models import PublishedFile
 from onyx.prompts.browser_tools import (
     SCRIPT_DESCRIPTION_ARGUMENT,
     TAB_ARGUMENT,
@@ -264,30 +265,6 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         if self.title is not None and self.file is None:
             raise ValueError("title goes with file")
         return self
-
-
-class PublishedFile(BaseModel):
-    """A file that a publish (library_create_library_file, library_replace_library_file
-    or the artifact tool) copied from the VM to the file store."""
-
-    file_id: str
-    # The chat's artifact at this path and this file's version of it, from 1.
-    # Details saved without them have neither; such a file is an artifact of
-    # its own.
-    artifact_id: UUID | None = None
-    version: int | None = None
-    # The root chat that owns the artifact, which can be another chat than
-    # the one that published this version. Details saved without it have none.
-    chat_id: UUID | None = None
-    # The file name, which the download keeps.
-    name: str
-    title: str | None = None
-    path: str
-    size: int
-    mime_type: str
-    # A JPEG of the file's first page, for a PDF, PowerPoint or Word file
-    # that rendered; it downloads from /chat/file/{thumbnail_file_id}.
-    thumbnail_file_id: str | None = None
 
 
 def published_display_path(path: str) -> str:
@@ -531,50 +508,6 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         description="Only when the user asks to discard other chats' changes: "
         "save the file as it is, without a merge.",
     )
-
-
-class ArtifactAtPath(BaseModel):
-    """The root chat's artifact of a VM path, which the first publish of the
-    path creates."""
-
-    model_config = ConfigDict(frozen=True)
-
-    chat_session_id: UUID
-    path: str
-
-
-class ArtifactById(BaseModel):
-    """An artifact that exists; its path stays."""
-
-    model_config = ConfigDict(frozen=True)
-
-    artifact_id: UUID
-
-
-ArtifactTarget = ArtifactAtPath | ArtifactById
-
-
-class KeptTitle(Enum):
-    """The title of a new version that keeps the artifact's: its newest
-    available version's when the save holds the artifact's row lock."""
-
-    NEWEST = "newest"
-
-
-class ArtifactVersionConflict(Exception):
-    """A new version named a current version that is no longer the
-    artifact's newest available one; nothing was saved."""
-
-    def __init__(self, current_version: int) -> None:
-        super().__init__(f"The artifact's current version is {current_version}")
-        self.current_version = current_version
-
-
-class ArtifactNotFound(Exception):
-    """The artifact is gone, or its chat is deleted; nothing was saved."""
-
-    def __init__(self, artifact_id: UUID) -> None:
-        super().__init__(f"No published file {artifact_id} in your chats")
 
 
 class _CursorBase(BaseModel):

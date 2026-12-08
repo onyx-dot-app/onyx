@@ -59,6 +59,10 @@ from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
     send_chat_artifact_index_tasks,
 )
+from onyx.library.models import (
+    ArtifactNotFound,
+    ArtifactVersionConflict,
+)
 from onyx.server.features.library.models import (
     LIBRARY_PAGE_DEFAULT,
     LIBRARY_PAGE_MAX,
@@ -78,10 +82,6 @@ from onyx.server.features.library.models import (
     RestoreLibraryVersionRequest,
     UpdateLibraryFileRequest,
     UpdateLibraryFolderRequest,
-)
-from onyx.tools.tool_implementations.sandbox.models import (
-    ArtifactNotFound,
-    ArtifactVersionConflict,
 )
 
 router = APIRouter(prefix="/library")

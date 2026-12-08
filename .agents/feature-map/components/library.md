@@ -69,6 +69,16 @@
 - **Listings** of a folder, the Trash and the recent files are keyset pages
   (`next_cursor`). A folder page and a Trash page give every folder before
   the first file.
+- **Versions are permanent.** Only a whole-file purge
+  (`db/library.py:delete_chat_artifact`) deletes a version, so a version
+  number always names one text. An agent's checkout and the commit's
+  compare-and-swap name versions by number; a reused number would merge
+  against another text and lose a change. A failed publish deletes only the
+  files that it created (`db/chat.py:delete_created_chat_artifacts`).
+- **Commit models** (`backend/onyx/library/models.py`): the save target,
+  `PublishedFile`, the save errors and the commit results (`Saved`,
+  `Merged`, `Unchanged`, `Conflict`, `Stale`, each with the `write_back`
+  text that the VM copy gets). The database and tool layers import them.
 - **Trash** sets `trashed_at` and `trash_root_id` on the item's subtree,
   clears the files' VM path (so a republish at that path makes a new file)
   and marks them REMOVED. Purge deletes each file through

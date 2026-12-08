@@ -60,6 +60,9 @@ from onyx.file_store.models import (
     SessionFile,
 )
 from onyx.integrations.models import ApprovalMode
+from onyx.library.models import (
+    PublishedFile,
+)
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import (
@@ -108,7 +111,6 @@ from onyx.tools.tool_implementations.question.models import (
 )
 from onyx.tools.tool_implementations.sandbox.models import (
     BrowserTarget,
-    PublishedFile,
     VmChatFile,
 )
 from onyx.tools.tool_implementations.search.models import SearchContext

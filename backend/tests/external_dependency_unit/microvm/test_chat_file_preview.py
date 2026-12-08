@@ -61,6 +61,10 @@ from onyx.file_processing.file_types import (
 from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.file_store.utils import save_chat_output_file
+from onyx.library.models import (
+    ArtifactAtPath,
+    KeptTitle,
+)
 from onyx.microvm.agent_client import HostAgentErrorReason
 from onyx.microvm.generated.sandboxd.v1 import sandboxd_pb2
 from onyx.server.features.sandbox import harness_factory
@@ -76,7 +80,6 @@ from onyx.server.query_and_chat.chat_backend import (
     fetch_chat_file,
     make_chat_file_preview,
 )
-from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, KeptTitle
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
