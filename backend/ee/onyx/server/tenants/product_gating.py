@@ -60,7 +60,10 @@ def get_gated_tenants() -> set[str]:
     return {tenant_id.decode("utf-8") for tenant_id in gated_tenants_bytes}
 
 
-def is_tenant_gated(tenant_id: str) -> bool:
-    """Fast O(1) check if tenant is in gated set (multi-tenant only)."""
-    cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID, replica=True)
+def is_tenant_gated(tenant_id: str, read_replica: bool = True) -> bool:
+    """Fast O(1) check if tenant is in gated set (multi-tenant only).
+
+    Pass `read_replica=False` before a destructive step: the replica can lag
+    behind a recent ungating."""
+    cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID, replica=read_replica)
     return cache.set_contains(GATED_TENANTS_KEY, tenant_id)

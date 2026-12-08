@@ -26,9 +26,15 @@ def generate_data_plane_token() -> str:
     return token
 
 
-async def control_plane_dep(request: Request) -> None:
+CONTROL_PLANE_SCOPE_TENANT_CREATE = "tenant:create"
+CONTROL_PLANE_SCOPE_TENANT_DECOMMISSION = "tenant:decommission"
+
+
+def verify_control_plane_request(request: Request, required_scope: str) -> None:
+    """Check the control plane's API key and a JWT that grants `required_scope`."""
     api_key = request.headers.get("X-API-KEY")
-    if api_key != EXPECTED_API_KEY:
+    # An unset key must not let an empty header match.
+    if not EXPECTED_API_KEY or api_key != EXPECTED_API_KEY:
         logger.warning("Invalid API key")
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid API key")
 
@@ -40,12 +46,21 @@ async def control_plane_dep(request: Request) -> None:
     token = auth_header.split(" ")[1]
     try:
         payload = jwt.decode(token, DATA_PLANE_SECRET, algorithms=[JWT_ALGORITHM])
-        if payload.get("scope") != "tenant:create":
-            logger.warning("Insufficient permissions")
-            raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Insufficient permissions")
     except jwt.ExpiredSignatureError:
         logger.warning("Token has expired")
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Token has expired")
     except jwt.InvalidTokenError:
         logger.warning("Invalid token")
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid token")
+
+    if payload.get("scope") != required_scope:
+        logger.warning("Insufficient permissions")
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Insufficient permissions")
+
+
+async def control_plane_dep(request: Request) -> None:
+    verify_control_plane_request(request, CONTROL_PLANE_SCOPE_TENANT_CREATE)
+
+
+async def control_plane_decommission_dep(request: Request) -> None:
+    verify_control_plane_request(request, CONTROL_PLANE_SCOPE_TENANT_DECOMMISSION)

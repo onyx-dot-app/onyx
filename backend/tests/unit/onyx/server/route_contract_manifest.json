@@ -664,6 +664,7 @@
   "POST /tenants/create-checkout-session": "admin",
   "POST /tenants/create-customer-portal-session": "admin",
   "POST /tenants/create-subscription-session": "admin",
+  "POST /tenants/decommission": "control_plane_decommission_dep",
   "POST /tenants/leave-team": "admin",
   "POST /tenants/product-gating": "control_plane_dep",
   "POST /tenants/product-gating/full-sync": "control_plane_dep",
