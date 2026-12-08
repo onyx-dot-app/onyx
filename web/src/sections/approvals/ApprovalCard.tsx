@@ -184,7 +184,7 @@ export default function ApprovalCard({
         )}
         {subtitle &&
           (collapsible ? (
-            <span id={subtitleId} className="block leading-none">
+            <span id={subtitleId} dir="auto" className="block leading-none">
               <Text
                 font="main-ui-muted"
                 color="text-03"
@@ -194,14 +194,16 @@ export default function ApprovalCard({
               </Text>
             </span>
           ) : (
-            <Text
-              as="p"
-              font="main-ui-muted"
-              color="text-03"
-              wordWrap="wrap-anywhere"
-            >
-              {subtitle}
-            </Text>
+            <div dir="auto">
+              <Text
+                as="p"
+                font="main-ui-muted"
+                color="text-03"
+                wordWrap="wrap-anywhere"
+              >
+                {subtitle}
+              </Text>
+            </div>
           ))}
       </HeadlineBox>
       {deadline && (

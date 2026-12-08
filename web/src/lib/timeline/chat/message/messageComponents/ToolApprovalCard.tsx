@@ -12,6 +12,7 @@ import { isScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import PayloadView from "@/sections/approvals/PayloadView";
 import ScheduledTaskApprovalCard from "@/sections/scheduledTasks/ScheduledTaskApprovalCard";
+import { stripBidiControls } from "@onyx-ai/shared/utils";
 
 interface ToolApprovalCardProps {
   approval: ToolApproval;
@@ -71,7 +72,9 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
             body={<PayloadView payload={request.arguments} />}
             subtitle={
               approval.status === "autoApproved" && approval.reason
-                ? t("autoApprovedReason", { reason: approval.reason })
+                ? t("autoApprovedReason", {
+                    reason: stripBidiControls(approval.reason),
+                  })
                 : undefined
             }
             expiresAt={request.expires_at}

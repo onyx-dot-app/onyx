@@ -435,6 +435,8 @@ function RoleSelect({
             icon: SvgSlash,
             label: chatPreferences("taskModels.disableAutoApproval.label"),
           }}
+          // Picking Disable must record a choice even while none is made.
+          emitNullWhenEmpty={choice === undefined}
           providers={providers}
           value={value}
           grouped={grouped}
