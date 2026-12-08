@@ -162,7 +162,7 @@ resource "google_sql_database_instance" "this" {
     }
 
     insights_config {
-      query_insights_enabled = true
+      query_insights_enabled  = true
       record_client_address   = false
       record_application_tags = false
     }

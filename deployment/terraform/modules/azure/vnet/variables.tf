@@ -27,9 +27,9 @@ variable "subnets" {
     # Opt-in. Azure does not allow a NAT gateway on an Application Gateway
     # subnet, and a database subnet has no use for one, so a caller writing
     # their own map has to ask for egress rather than remember to refuse it.
-    nat_gateway = optional(bool, false)
-    delegation         = optional(string)
-    delegation_actions = optional(list(string), ["Microsoft.Network/virtualNetworks/subnets/join/action"])
+    nat_gateway                       = optional(bool, false)
+    delegation                        = optional(string)
+    delegation_actions                = optional(list(string), ["Microsoft.Network/virtualNetworks/subnets/join/action"])
     private_endpoint_network_policies = optional(string, "Disabled")
   }))
   description = "Subnets to create, keyed by purpose. Each key becomes a subnet named \"<name>-<key>\"."
