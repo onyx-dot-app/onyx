@@ -23,7 +23,7 @@ chrome.runtime.onInstalled.addListener((details) => {
       { [CHROME_SPECIFIC_STORAGE_KEYS.ONBOARDING_COMPLETE]: false },
       (result) => {
         if (!result[CHROME_SPECIFIC_STORAGE_KEYS.ONBOARDING_COMPLETE]) {
-          chrome.tabs.create({ url: "src/pages/welcome.html" });
+          chrome.tabs.create({ url: "ui/pages/welcome.html" });
         }
       }
     );
@@ -333,7 +333,9 @@ chrome.tabs.onUpdated.addListener(browserRelay.onTabUpdated);
 // A side panel holds a port with its window ID. When its last port closes,
 // the panel is gone and its chat loses access.
 const sidePanelPorts = new Map();
-browserRelay.setSidePanelCheck((windowId) => [...sidePanelPorts.values()].includes(windowId));
+browserRelay.setSidePanelCheck((windowId) =>
+  [...sidePanelPorts.values()].includes(windowId)
+);
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== SIDE_PANEL_PORT) return;
   port.onMessage.addListener((message) => {
@@ -346,7 +348,10 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => {
     const windowId = sidePanelPorts.get(port);
     sidePanelPorts.delete(port);
-    if (windowId !== undefined && ![...sidePanelPorts.values()].includes(windowId))
+    if (
+      windowId !== undefined &&
+      ![...sidePanelPorts.values()].includes(windowId)
+    )
       void browserRelay.onSidePanelClosed(windowId);
   });
 });

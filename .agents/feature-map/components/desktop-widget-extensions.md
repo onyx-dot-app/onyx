@@ -219,8 +219,14 @@ widget reads a `tokenProvider` at request time because the host page often
 sets it after the element mounts. In passthrough mode the backend verifies the
 JWT (RS256) in `backend/onyx/auth/jwt.py:verify_jwt_token`.
 
-**Chrome extension.** The extension has no bundler. Chrome loads the files as
-they are. `extensions/chrome/src/pages/panel.js` points an iframe at
+**Chrome extension.** The popup, options, welcome, side panel and new tab
+pages are React pages built with Opal (`extensions/chrome/src/ui/pages/`).
+Vite builds them into a gitignored `ui` folder that the manifest loads, so the extension needs `bun run build` before Chrome can load it. The
+service worker, the browser relay and driver, and the content scripts are
+plain JavaScript that Chrome loads as they are. The panel and new tab pages
+render their frame with React, then run `extensions/chrome/src/pages/panel.js`
+and `extensions/chrome/src/pages/onyx_home.js` for the iframe logic; their error and sign-in modals are in
+`extensions/chrome/src/ui/lib/modals.tsx`. `extensions/chrome/src/pages/panel.js` points an iframe at
 `{domain}/nrf/side-panel`. The selection icon
 (`extensions/chrome/src/utils/selection-icon.js`, a content script on every
 page) sends an `OPEN_SIDE_PANEL_WITH_INPUT` message to the service worker,

@@ -23,19 +23,19 @@
       "48": "public/icon48.png",
       "128": "public/icon128.png"
     },
-    "default_popup": "src/pages/popup.html"
+    "default_popup": "ui/pages/popup.html"
   },
   "icons": {
     "16": "public/icon16.png",
     "48": "public/icon48.png",
     "128": "public/icon128.png"
   },
-  "options_page": "src/pages/options.html",
+  "options_page": "ui/pages/options.html",
   "storage": {
     "managed_schema": "managed_schema.json"
   },
   "chrome_url_overrides": {
-    "newtab": "src/pages/onyx_home.html"
+    "newtab": "ui/pages/newtab.html"
   },
   "commands": {
     "toggleNewTabOverride": {
@@ -55,7 +55,7 @@
     }
   },
   "side_panel": {
-    "default_path": "src/pages/panel.html"
+    "default_path": "ui/pages/panel.html"
   },
   "omnibox": {
     "keyword": "onyx"
