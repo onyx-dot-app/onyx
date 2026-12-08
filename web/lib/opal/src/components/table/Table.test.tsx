@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -218,5 +219,36 @@ describe("Table selection", () => {
     await user.keyboard("{Enter}");
     expect(onSelectionChange).not.toHaveBeenCalled();
     expect(blocked).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("keeps a focused checkbox focused when its row's reason comes and goes", () => {
+    function renderWithReason(reason: string | null) {
+      return (
+        <Table
+          items={ROWS}
+          columns={[
+            {
+              kind: "qualifier",
+              selectLabel: (row) => `Select ${row.name}`,
+              selectDisabledReason: (row) => (row.id === "b" ? reason : null),
+            },
+            ...COLUMNS,
+          ]}
+          getRowId={(row) => row.id}
+          selectionBehavior="multi-select"
+        />
+      );
+    }
+    const { rerender } = render(renderWithReason("Row b is locked."));
+    const checkbox = screen.getByRole("checkbox", { name: "Select Row b" });
+    act(() => checkbox.focus());
+
+    rerender(renderWithReason(null));
+    expect(checkbox).toHaveFocus();
+    expect(checkbox).not.toHaveAttribute("aria-disabled");
+
+    rerender(renderWithReason("Row b is locked."));
+    expect(checkbox).toHaveFocus();
+    expect(checkbox).toHaveAttribute("aria-disabled", "true");
   });
 });
