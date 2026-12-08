@@ -278,7 +278,7 @@ interface FileNoticeProps {
 /** A line above the preview about what it shows, with one action. */
 function FileNotice({ text, action }: FileNoticeProps) {
   return (
-    <Card padding={2} border="solid">
+    <Card padding={2} border="solid" color="transparent">
       <Section
         flexDirection="row"
         justifyContent="between"
@@ -370,7 +370,7 @@ function FileDetails({ detail, readOnly }: FileDetailsProps) {
           </Text>
         )}
       </Section>
-      <Card padding={3} border="solid">
+      <Card padding={3} border="solid" color="transparent">
         <Section
           flexDirection="row"
           justifyContent="between"
@@ -465,33 +465,33 @@ function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
             key={version.version}
             padding={2}
             border={isShown ? "solid" : "none"}
+            color="transparent"
           >
-            <Section gap={1} alignItems="stretch" height="auto">
+            <Section
+              flexDirection="row"
+              justifyContent="between"
+              alignItems="start"
+              height="auto"
+              gap={2}
+            >
+              <Content
+                title={t("file.versions.number", { number: version.version })}
+                description={[version.version_reason, ago(version.created_at)]
+                  .filter(Boolean)
+                  .join(" · ")}
+                descriptionMaxLines={2}
+                badge={
+                  isLatest
+                    ? { title: t("file.versions.latest") }
+                    : isShown
+                      ? { title: t("file.versions.viewing"), color: "info" }
+                      : undefined
+                }
+              />
               <Section
                 flexDirection="row"
-                justifyContent="between"
-                alignItems="center"
-                height="auto"
-                gap={2}
-              >
-                <Content
-                  title={t("file.versions.number", { number: version.version })}
-                  description={[version.version_reason, ago(version.created_at)]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  descriptionMaxLines={2}
-                  badge={
-                    isLatest
-                      ? { title: t("file.versions.latest") }
-                      : isShown
-                        ? { title: t("file.versions.viewing"), color: "info" }
-                        : undefined
-                  }
-                />
-              </Section>
-              <Section
-                flexDirection="row"
-                justifyContent="start"
+                width="auto"
+                justifyContent="end"
                 alignItems="center"
                 height="auto"
                 gap={0.5}
