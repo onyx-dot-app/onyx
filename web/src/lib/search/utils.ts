@@ -51,16 +51,27 @@ export function documentFileId(document: MinimalOnyxDocument): string {
 
 // If we have a link, open it in a new tab (including if it's a file)
 // If above fails and we have a file, update the presenting document
+/** An uploaded file, or a document whose file Onyx stored (such as a CSV
+ * on a Windows file share), has a preview. Another document without a link
+ * has nothing to open. */
+export function hasDocumentPreview(document: {
+  source_type: ValidSources;
+  file_id?: string | null;
+}): boolean {
+  return (
+    document.source_type === ValidSources.File ||
+    document.source_type === ValidSources.UserFile ||
+    !!document.file_id
+  );
+}
+
 export const openDocument = (
   document: OnyxDocument,
   updatePresentingDocument?: (document: MinimalOnyxDocument) => void
 ) => {
   if (document.link) {
     openExternalLink(document.link);
-  } else if (
-    document.source_type === ValidSources.File ||
-    document.source_type === ValidSources.UserFile
-  ) {
+  } else if (hasDocumentPreview(document)) {
     updatePresentingDocument?.(document);
   }
 };

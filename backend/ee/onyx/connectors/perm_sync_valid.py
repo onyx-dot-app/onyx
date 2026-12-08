@@ -13,6 +13,12 @@ from ee.onyx.external_permissions.linear.capability_checks import (
     build_linear_doc_permission_sync_checks,
     build_linear_group_sync_checks,
 )
+from ee.onyx.external_permissions.smb.capability_checks import (
+    SHARE_PERMISSIONS_CHECK_ID,
+    SID_RESOLUTION_CHECK_ID,
+    build_smb_doc_permission_sync_checks,
+    build_smb_group_sync_checks,
+)
 from ee.onyx.external_permissions.youtrack.capability_checks import (
     build_youtrack_doc_permission_sync_checks,
     build_youtrack_group_sync_checks,
@@ -63,6 +69,7 @@ from onyx.connectors.sharepoint.capability_checks import (
     build_sharepoint_group_sync_checks,
 )
 from onyx.connectors.sharepoint.connector import SharepointConnector
+from onyx.connectors.smb.connector import SmbConnector
 from onyx.connectors.youtrack.config import YouTrackConnectorConfig
 from onyx.connectors.youtrack.connector import YouTrackConnector
 from onyx.connectors.zendesk.config import ZendeskConnectorConfig
@@ -304,6 +311,45 @@ def validate_azure_datalake_perm_sync(connector: AzureDataLakeConnector) -> None
             )
 
 
+def smb_check_context(connector: SmbConnector) -> CapabilityCheckContext:
+    return CapabilityCheckContext(
+        source=DocumentSource.SMB,
+        credential_json=connector.ops.credentials_provider.get_credentials(),
+        connector=connector,
+        connector_specific_config=connector.config().model_dump(mode="json"),
+        source_operations=connector.ops,
+    )
+
+
+def validate_smb_perm_sync(connector: SmbConnector) -> None:
+    """Scheduled syncs validate through here, so a service account that lost
+    its directory access fails the sync instead of emptying every group. The
+    share permissions check does not stop a sync: the doc sync removes
+    access on a share that is not shown to let in every domain user, which a
+    stopped sync could not do."""
+    context: CapabilityCheckContext = smb_check_context(connector)
+    # Checks mirrored across both capabilities share an id and run once. The
+    # SID check is for setup only: files whose readers Onyx cannot name get
+    # no access from the sync, which a stopped sync could not give them.
+    checks: dict[str, CapabilityCheck] = {
+        check.check_id: check
+        for check in build_smb_doc_permission_sync_checks()
+        + build_smb_group_sync_checks()
+        if check.check_id not in (SID_RESOLUTION_CHECK_ID, SHARE_PERMISSIONS_CHECK_ID)
+    }
+    for check in checks.values():
+        check.run(context)
+
+
+def validate_smb_group_sync(connector: SmbConnector) -> None:
+    """The group sync validates the directory only. The file checks read a
+    sample of access lists, and a sample that turned private must not stop
+    the group memberships from being refreshed."""
+    context: CapabilityCheckContext = smb_check_context(connector)
+    for check in build_smb_group_sync_checks():
+        check.run(context)
+
+
 def validate_zoom_perm_sync(connector: ZoomConnector) -> None:
     """
     Permission sync reads each recording's share settings, its registered
@@ -349,6 +395,7 @@ _VALIDATOR_BY_CONNECTOR_CLASS: dict[type[BaseConnector], Callable[[Any], None]] 
     HubSpotConnector: validate_hubspot_perm_sync,
     OneDriveConnector: validate_onedrive_perm_sync,
     SharepointConnector: validate_sharepoint_perm_sync,
+    SmbConnector: validate_smb_perm_sync,
     YouTrackConnector: validate_youtrack_perm_sync,
     ZendeskConnector: validate_zendesk_perm_sync,
     ZoomConnector: validate_zoom_perm_sync,

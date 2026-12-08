@@ -7,9 +7,11 @@ from typing import Any, Literal
 
 import httpx
 import pydantic_core
+from fastmcp.exceptions import ToolError
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.tools import ToolResult
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from mcp.types import ToolAnnotations
+from pydantic import BaseModel, ConfigDict
 
 from onyx.configs.app_configs import (
     MCP_SERVER_API_REQUEST_TIMEOUT_SECONDS,
@@ -19,8 +21,11 @@ from onyx.configs.app_configs import (
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import Tag
 from onyx.mcp_server.api import mcp_server
+from onyx.mcp_server.models import QueryMetadataOutput, WebSearchOutput
 from onyx.mcp_server.utils import (
     AgentEntry,
+    api_url,
+    document_uri,
     get_accessible_agents,
     get_accessible_document_sets,
     get_http_client,
@@ -50,7 +55,6 @@ from onyx.server.metrics.mcp_server import (
     record_mcp_server_tool_outcome,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.variable_functionality import build_api_server_url_for_http_requests
 
 logger = setup_logger()
 
@@ -74,6 +78,14 @@ async def _post_model(
     )
 
 
+_READ_ONLY_CLOSED_WORLD = ToolAnnotations(
+    readOnlyHint=True, idempotentHint=True, openWorldHint=False
+)
+_READ_ONLY_OPEN_WORLD = ToolAnnotations(
+    readOnlyHint=True, idempotentHint=True, openWorldHint=True
+)
+
+
 def _to_mcp_dict(result: SearchResult) -> dict[str, Any]:
     """Convert a search API result into the dict shape MCP clients receive.
 
@@ -84,6 +96,8 @@ def _to_mcp_dict(result: SearchResult) -> dict[str, Any]:
     return {
         "title": result.title,
         "url": result.link,
+        # Read the whole document through the `document` resource.
+        **({"uri": document_uri(result.document_id)} if result.document_id else {}),
         "source_type": result.source_type,
         "content": result.content,
         "updated_at": result.updated_at,
@@ -112,12 +126,17 @@ def _error_payload(error: str) -> dict[str, Any]:
     return {"error": error, "results": []}
 
 
+def _tool_error(payload: dict[str, Any]) -> ToolError:
+    """A failed call: the client gets isError with the error envelope as text."""
+    return ToolError(pydantic_core.to_json(payload, fallback=str).decode())
+
+
 def _as_tool_result(payload: dict[str, Any]) -> ToolResult:
-    """Send the payload once, as text, instead of text plus structuredContent."""
+    """Send the payload once, as text, instead of text plus structuredContent.
+    For tools that return document or page text: each main client reads only
+    one of the two, but a client that forwards the whole result pays twice."""
     return ToolResult(content=pydantic_core.to_json(payload, fallback=str).decode())
 
-
-_TIME_CUTOFF_ADAPTER: TypeAdapter[datetime | None] = TypeAdapter(datetime | None)
 
 # Listing the whole inventory duplicates the matching resource and costs tokens
 # on every failed call, so only name the alternatives while that is cheap.
@@ -286,7 +305,10 @@ def _record_requested_sources(source_types: list[str] | None) -> None:
         record_mcp_search_source(source)
 
 
-@mcp_server.tool()
+@mcp_server.tool(
+    title="Search company knowledge with filters",
+    annotations=_READ_ONLY_CLOSED_WORLD,
+)
 async def search_indexed_documents(
     query: str,
     source_types: list[str] | None = None,
@@ -317,7 +339,7 @@ async def search_indexed_documents(
     Take keys and values from the `metadata` of earlier results.
     `time_cutoff` accepts an ISO 8601 timestamp; only documents updated on or
     after that moment are returned. Naive (timezone-less) timestamps are
-    treated as UTC server-side.
+    treated as UTC server-side. Any other value fails the call.
     `skip_query_expansion` bypasses the LLM query-expansion step; useful when
     you already know the exact phrase to search for (faster, no LLM call for
     expansion).
@@ -333,9 +355,11 @@ async def search_indexed_documents(
     context on each side. Use it when you rank results yourself: it is faster and has no LLM
     cost. The server can force it on.
 
-    Returns ``{"results": [{title, url, source_type, content, updated_at,
+    Returns ``{"results": [{title, url, uri, source_type, content, updated_at,
     metadata}, ...]}``. ``metadata`` holds source fields such as a Jira
     reporter or assignee, and is omitted when the document has none.
+    ``uri`` is the `document` resource with the whole document's text: read it
+    when the returned sections are not enough. Live Slack results have none.
     Results are ordered by LLM-judged relevance. ``content`` is the full
     chunk of the document the LLM selected; in the rare case the LLM
     selection step yields no full chunk for a doc, it falls back to the
@@ -381,6 +405,7 @@ async def search_indexed_documents(
     document_set_names = document_set_names or None
     tags = tags or None
     agent = (agent or "").strip() or None
+    time_cutoff = (time_cutoff or "").strip() or None
 
     # Get authenticated user from FastMCP's access token
     access_token = require_access_token()
@@ -389,6 +414,19 @@ async def search_indexed_documents(
 
     try:
         try:
+            # fromisoformat, not a pydantic datetime: pydantic also reads a
+            # number such as "2026" as a Unix timestamp.
+            parsed_cutoff = (
+                datetime.fromisoformat(time_cutoff) if time_cutoff is not None else None
+            )
+        except ValueError as err:
+            raise _tool_error(
+                _error_payload(
+                    f"Invalid time_cutoff '{time_cutoff}'. Pass an ISO 8601 "
+                    "timestamp such as 2025-11-24T00:00:00Z, or omit it."
+                )
+            ) from err
+        try:
             filters = await _resolve_filters(
                 access_token=access_token,
                 source_types=source_types,
@@ -396,7 +434,7 @@ async def search_indexed_documents(
                 agent=agent,
             )
         except _FilterError as err:
-            return _as_tool_result(_error_payload(str(err)))
+            raise _tool_error(_error_payload(str(err))) from err
         except _NoIndexedSources:
             logger.info("Onyx MCP Server: No indexed sources available for tenant")
             outcome = MCPToolCallStatus.SUCCESS
@@ -407,16 +445,6 @@ async def search_indexed_documents(
                     "data through Onyx before calling search_indexed_documents."
                 )
             )
-
-        try:
-            parsed_cutoff = _TIME_CUTOFF_ADAPTER.validate_python(time_cutoff)
-        except ValidationError as err:
-            logger.warning(
-                "Onyx MCP Server: invalid time_cutoff '%s' (%s); continuing without time filter",
-                time_cutoff,
-                err,
-            )
-            parsed_cutoff = None
 
         request: SearchRequest | RawSearchRequest
         if use_retrieval_only:
@@ -440,10 +468,9 @@ async def search_indexed_documents(
                 skip_query_expansion=skip_query_expansion,
                 persona_id=filters.persona_id,
             )
-        endpoint = f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}{route}"
-        response = await _post_model(endpoint, request, access_token)
+        response = await _post_model(api_url(route), request, access_token)
         if not response.is_success:
-            return _as_tool_result(_error_payload(_extract_error_detail(response)))
+            raise _tool_error(_error_payload(_extract_error_detail(response)))
 
         payload = SearchResponse.model_validate_json(response.content)
         results = [_to_mcp_dict(result) for result in payload.results]
@@ -453,16 +480,23 @@ async def search_indexed_documents(
             "Onyx MCP Server: Internal search returned %s results", len(results)
         )
         return _as_tool_result({"results": results})
+    except ToolError:
+        raise
     except Exception as err:
         logger.error("Onyx MCP Server: Document search error: %s", err, exc_info=True)
-        return _as_tool_result(_error_payload(f"Document search failed: {str(err)}"))
+        raise _tool_error(
+            _error_payload(f"Document search failed: {str(err)}")
+        ) from err
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)
         if result_count is not None:
             record_mcp_search_results(tool, result_count)
 
 
-@mcp_server.tool()
+@mcp_server.tool(
+    title="Count and list document and chat metadata",
+    annotations=_READ_ONLY_CLOSED_WORLD,
+)
 async def query_metadata(
     table: Literal[
         "document", "hierarchy_node", "chat_session", "chat_message", "search_doc"
@@ -500,7 +534,7 @@ async def query_metadata(
     chat_message_id: int | None = None,
     cited_only: bool | None = None,
     agent: str | None = None,
-) -> dict[str, Any]:
+) -> QueryMetadataOutput:
     """
     Exact counts and listings over the metadata of the user's Onyx knowledge
     base, and over the user's own Onyx chat history. Use it for questions that
@@ -613,37 +647,34 @@ async def query_metadata(
         try:
             persona_id = await _resolve_agent(agent, access_token) if agent else None
         except _FilterError as err:
-            return _error_payload(str(err))
+            raise _tool_error(_error_payload(str(err))) from err
 
-        endpoint = (
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}"
-            "/search/postgres-query"
-        )
         response = await _post_model(
-            endpoint,
+            api_url("/search/postgres-query"),
             PostgresQueryRequest(arguments=arguments, persona_id=persona_id),
             access_token,
         )
         if not response.is_success:
-            return _error_payload(_extract_error_detail(response))
+            raise _tool_error(_error_payload(_extract_error_detail(response)))
         payload = PostgresQueryResponse.model_validate_json(response.content)
-        # A rejected query is a usable answer: it says how to fix the call.
-        outcome = MCPToolCallStatus.SUCCESS
         if payload.is_error:
-            return _error_payload(payload.result)
-        return {"result": payload.result}
+            raise _tool_error(_error_payload(payload.result))
+        outcome = MCPToolCallStatus.SUCCESS
+        return QueryMetadataOutput(result=payload.result)
+    except ToolError:
+        raise
     except Exception as err:
         logger.error("Onyx MCP Server: metadata query error: %s", err, exc_info=True)
-        return _error_payload(f"Metadata query failed: {str(err)}")
+        raise _tool_error(_error_payload(f"Metadata query failed: {str(err)}")) from err
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)
 
 
-@mcp_server.tool()
+@mcp_server.tool(title="Search the web", annotations=_READ_ONLY_OPEN_WORLD)
 async def search_web(
     query: str,
     limit: int = 5,
-) -> dict[str, Any]:
+) -> WebSearchOutput:
     """
     Search the public internet for general knowledge, current events, and publicly available information.
     Use this tool for information that is publicly available on the web,
@@ -669,40 +700,43 @@ async def search_web(
 
     try:
         response = await _post_model(
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/web-search/search-lite",
+            api_url("/web-search/search-lite"),
             WebSearchToolRequest(queries=[query], max_results=limit),
             access_token,
         )
         if not response.is_success:
-            return {
-                "error": _extract_error_detail(response),
-                "results": [],
-                "query": query,
-            }
+            raise _tool_error(
+                {
+                    "error": _extract_error_detail(response),
+                    "results": [],
+                    "query": query,
+                }
+            )
         payload = WebSearchToolResponse.model_validate_json(response.content)
         outcome = MCPToolCallStatus.SUCCESS
         result_count = len(payload.results)
-        return {
-            "results": [result.model_dump(mode="json") for result in payload.results],
-            "query": query,
-        }
+        return WebSearchOutput(results=payload.results, query=query)
+    except ToolError:
+        raise
     except Exception as e:
         logger.error("Onyx MCP Server: Web search error: %s", e, exc_info=True)
-        return {
-            "error": f"Web search failed: {str(e)}",
-            "results": [],
-            "query": query,
-        }
+        raise _tool_error(
+            {
+                "error": f"Web search failed: {str(e)}",
+                "results": [],
+                "query": query,
+            }
+        ) from e
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)
         if result_count is not None:
             record_mcp_search_results(tool, result_count)
 
 
-@mcp_server.tool()
+@mcp_server.tool(title="Open web pages", annotations=_READ_ONLY_OPEN_WORLD)
 async def open_urls(
     urls: list[str],
-) -> dict[str, Any]:
+) -> ToolResult:
     """
     Retrieve the complete text content from specific web URLs.
     Use this tool when you need to access full content from known URLs,
@@ -729,24 +763,28 @@ async def open_urls(
 
     try:
         if len(urls) > OPEN_URLS_MAX_URLS_PER_REQUEST:
-            return _error_payload(
-                f"Too many URLs ({len(urls)}); pass at most "
-                f"{OPEN_URLS_MAX_URLS_PER_REQUEST} per call."
+            raise _tool_error(
+                _error_payload(
+                    f"Too many URLs ({len(urls)}); pass at most "
+                    f"{OPEN_URLS_MAX_URLS_PER_REQUEST} per call."
+                )
             )
         response = await _post_model(
-            f"{build_api_server_url_for_http_requests(respect_env_override_if_set=True)}/web-search/open-urls",
+            api_url("/web-search/open-urls"),
             OpenUrlsToolRequest(urls=urls),
             access_token,
         )
         if not response.is_success:
-            return _error_payload(_extract_error_detail(response))
+            raise _tool_error(_error_payload(_extract_error_detail(response)))
         payload = OpenUrlsToolResponse.model_validate_json(response.content)
         outcome = MCPToolCallStatus.SUCCESS
-        return {
-            "results": [result.model_dump(mode="json") for result in payload.results],
-        }
+        return _as_tool_result(
+            {"results": [result.model_dump(mode="json") for result in payload.results]}
+        )
+    except ToolError:
+        raise
     except Exception as err:
         logger.error("Onyx MCP Server: URL fetch error: %s", err, exc_info=True)
-        return _error_payload(f"URL fetch failed: {str(err)}")
+        raise _tool_error(_error_payload(f"URL fetch failed: {str(err)}")) from err
     finally:
         record_mcp_server_tool_outcome(tool, _start, outcome)

@@ -502,6 +502,9 @@
         "azureDatalake": {
           "description": "Arquivos em contêineres do Azure Data Lake Storage"
         },
+        "smb": {
+          "description": "Arquivos em compartilhamentos de arquivos do Windows"
+        },
         "r2": {
           "description": "Buckets de armazenamento em nuvem"
         },
@@ -3068,9 +3071,13 @@
         "gmail": {
           "description": "Configurar conector do Gmail",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "Indexar caixas de entrada colaborativas",
+              "description": "Indexa uma única vez por grupo os e-mails dos Grupos do Google que têm a caixa de entrada colaborativa ativada. Se as permissões forem sincronizadas com o Gmail, as pessoas que podem ver as conversas de um grupo conseguem encontrar os e-mails dele. Requer uma conta de serviço com o escopo de configurações de grupos."
+            },
             "collaborative_inbox_groups": {
               "label": "Grupos com caixa de entrada colaborativa",
-              "description": "Informe os endereços dos Grupos do Google que têm a caixa de entrada colaborativa ativada. Os e-mails de cada grupo são indexados uma única vez. Se as permissões forem sincronizadas com o Gmail, as pessoas que podem ver as conversas do grupo conseguem encontrá-los. Requer uma conta de serviço com o escopo de configurações de grupos."
+              "description": "Para indexar apenas alguns grupos, informe os endereços deles. Deixe este campo vazio para indexar todos os grupos com caixa de entrada colaborativa do seu Google Workspace."
             }
           }
         },
@@ -3644,6 +3651,51 @@
             }
           }
         },
+        "smb": {
+          "description": "Configurar o conector de compartilhamento de arquivos do Windows (SMB)",
+          "fields": {
+            "host": {
+              "label": "Servidor de Arquivos",
+              "description": "O nome DNS ou o endereço IPv4 do servidor de arquivos, por ex. fs01.corp.example.com. Não adicione o nome do compartilhamento. O Kerberos precisa do nome DNS totalmente qualificado."
+            },
+            "share": {
+              "label": "Nome do Compartilhamento",
+              "description": "Apenas o nome do compartilhamento, por ex. `Plans` para `\\\\server\\Plans`."
+            },
+            "path_prefix": {
+              "label": "Prefixo de Caminho",
+              "description": "Uma pasta no compartilhamento, por ex. Projects/2026. Deixe vazio para indexar todo o compartilhamento."
+            },
+            "share_permissions_confirmed": {
+              "label": "Permissões de compartilhamento confirmadas",
+              "description": "Ative esta opção somente se as permissões de compartilhamento derem leitura a “Todos” ou “Usuários autenticados”, ou a “Usuários do domínio” enquanto cada usuário habilitado do domínio for membro, sem nenhuma entrada de negação. Elas ficam no servidor de arquivos, em Compartilhamento, Compartilhamento avançado, Permissões. O Onyx lê as permissões NTFS de cada arquivo. Se o compartilhamento admitir menos usuários, por exemplo apenas um grupo de RH, o Onyx mostraria seus arquivos a usuários que o compartilhamento recusa. Se a conta de serviço for administradora do servidor de arquivos, o Onyx lê as permissões de compartilhamento por conta própria e ignora esta configuração."
+            },
+            "excluded_paths": {
+              "label": "Pastas Excluídas",
+              "description": "Pastas a ignorar, como caminhos a partir da raiz do compartilhamento, por ex. Archive/2019. O Onyx não indexa essas pastas nem as pastas dentro delas."
+            },
+            "require_encryption": {
+              "label": "Exigir Criptografia",
+              "description": "Desative apenas para um servidor antigo sem criptografia SMB 3. A assinatura continua obrigatória."
+            },
+            "index_offline_files": {
+              "label": "Indexar Arquivos Offline",
+              "description": "Lê também os arquivos em armazenamento em camadas ou de arquivamento. Cada leitura recupera o arquivo desse armazenamento."
+            },
+            "port": {
+              "label": "Porta",
+              "description": "A porta SMB do servidor de arquivos. O padrão é 445."
+            },
+            "email_attribute": {
+              "label": "Atributo de e-mail",
+              "description": "O atributo do Active Directory que contém o e-mail com o qual um usuário entra no Onyx. A sincronização de permissões o usa para associar os usuários do domínio aos usuários do Onyx.",
+              "options": {
+                "mail": "mail, depois userPrincipalName",
+                "userPrincipalName": "apenas userPrincipalName"
+              }
+            }
+          }
+        },
         "r2": {
           "description": "Configurar conector do R2",
           "fields": {
@@ -4080,6 +4132,13 @@
         "password": "Senha do {source}",
         "subdomain": "Subdomínio do {source}",
         "domain": "Domínio do {source}",
+        "accountDomain": "Domínio da Conta",
+        "kerberosRealm": "Realm Kerberos",
+        "kerberosKdc": "KDC do Kerberos",
+        "ldapHost": "Host LDAP",
+        "ldapTls": "Criptografia LDAP",
+        "ldapPort": "Porta LDAP",
+        "ldapCaCert": "Certificado de CA do LDAP",
         "enterpriseId": "ID da empresa do {source}",
         "teamId": "ID da equipe do {source}",
         "applicationId": "ID do aplicativo do {source}",
@@ -4113,11 +4172,22 @@
         "lumappsServiceUser": "O usuário em nome do qual indexar.",
         "youtrackToken": "Um token permanente de um usuário do YouTrack que pode ler todos os projetos a indexar. Crie-o no seu perfil do YouTrack, em Segurança da conta.",
         "azureDatalakeAccountKey": "No portal do Azure, abra a conta de armazenamento, depois Segurança + rede, depois Chaves de acesso.",
+        "smbDomain": "Opcional. O nome NetBIOS ou DNS do domínio do Active Directory. Deixe vazio para uma conta local do servidor de arquivos.",
+        "smbKerberosRealm": "O nome DNS do domínio do Active Directory em maiúsculas, por exemplo CORP.EXAMPLE.COM.",
+        "smbKerberosKdc": "O nome do host de um controlador de domínio que emite tickets. Deixe vazio apenas se as configurações Kerberos do host do Onyx (/etc/krb5.conf) indicarem o KDC do realm.",
+        "smbLdapHost": "Somente para a sincronização de permissões. O nome DNS de um controlador de domínio, por exemplo dc01.corp.example.com. Ele deve corresponder ao nome no certificado TLS do controlador de domínio.",
+        "smbLdapTls": "Somente para a sincronização de permissões. Como o Onyx criptografa a conexão com o controlador de domínio. O padrão é LDAPS.",
+        "smbLdapPort": "Opcional. O padrão é 636 para LDAPS e 389 para StartTLS.",
+        "smbLdapCaCert": "Opcional. O certificado PEM da autoridade de certificação interna que assinou o certificado do controlador de domínio. Deixe vazio para usar o repositório de confiança do sistema.",
         "outlineBaseUrl": "Por exemplo, https://app.getoutline.com ou a URL da sua instância própria.",
         "pfxFile": "Envie o arquivo `.pfx` com a chave privada do registro do aplicativo. Deve ter menos de 10 KB.",
         "testrailBaseUrl": "Por exemplo, https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Envie ou cole a chave `.json` de uma conta de serviço do Google com delegação em todo o domínio.",
         "confluencePersonalAccessToken": "Cole o [token de acesso pessoal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) da sua conta de administrador do Confluence."
+      },
+      "options": {
+        "ldaps": "LDAPS",
+        "startTls": "StartTLS"
       },
       "methods": {
         "labels": {
@@ -4129,7 +4199,9 @@
           "iamRole": "Função do IAM",
           "assumeRole": "Assumir função",
           "serviceAccount": "Conta de serviço",
-          "oauth": "OAuth"
+          "oauth": "OAuth",
+          "ntlm": "NTLM",
+          "kerberos": "Kerberos"
         },
         "descriptions": {
           "sharepointClientSecret": "Neste modo, o conector do SharePoint usa um segredo do cliente para se autenticar. Você precisa informar o ID do cliente e o segredo do cliente.",
@@ -12708,7 +12780,7 @@
           "tooltip": "Boa resposta"
         },
         "regenerateButton": {
-          "tooltip": "Tentar novamente com"
+          "tooltip": "Regenerar"
         },
         "sourcesTag": {
           "label": "Fontes"
@@ -15887,7 +15959,8 @@
         "peopleTitle": "Pessoas com acesso",
         "published": {
           "title": "Organização",
-          "description": "Publicada. Todos na organização podem usar esta habilidade."
+          "description": "Publicada. Todos na organização podem usar esta habilidade.",
+          "reviewDescription": "Todos na organização podem usar esta habilidade depois que um administrador a aprovar."
         },
         "publishWarning": {
           "title": "A publicação não pode ser desfeita",
@@ -15921,7 +15994,8 @@
             "description": "Escolha como este plugin é instalado para todos com acesso."
           },
           "published": {
-            "description": "Publicado. Todos na organização podem usar este plugin."
+            "description": "Publicado. Todos na organização podem usar este plugin.",
+            "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar."
           },
           "publishWarning": {
             "description": "Depois de salvar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
@@ -15935,7 +16009,12 @@
         "groupsRetry": "Tentar novamente",
         "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização.",
         "generalAccessTitle": "Acesso geral",
-        "privateDescription": "Somente as pessoas com acesso podem usá-lo."
+        "privateDescription": "Somente as pessoas com acesso podem usá-lo.",
+        "pendingReview": {
+          "title": "Aguardando revisão do administrador",
+          "firstPublish": "Um administrador está revisando a solicitação para publicar v{number} na organização. Até lá, ele continua privado.",
+          "update": "Um administrador está revisando v{number}. A organização continua usando v{published} até a solicitação ser aprovada."
+        }
       },
       "tabs": {
         "details": "Detalhes",
@@ -15943,7 +16022,7 @@
         "versions": "Versões"
       },
       "versions": {
-        "versionLabel": "Versão {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Atual",
         "unknownAuthor": "Desconhecido",
         "restore": {
@@ -15974,7 +16053,9 @@
           "loadError": {
             "title": "Não foi possível carregar esta versão"
           }
-        }
+        },
+        "tableLabel": "Versões",
+        "open": "Abrir a versão {number}"
       }
     },
     "page": {
@@ -16129,7 +16210,21 @@
       "banner": {
         "title": "{count, plural, one {# habilidade aguarda publicação} other {# habilidades aguardam publicação}}",
         "review": "Revisar"
-      }
+      },
+      "files": {
+        "loadError": "Não foi possível carregar este arquivo.",
+        "notText": "Este arquivo não é texto ou tem mais de 1 MB. Baixe o ZIP para vê-lo.",
+        "removedNote": "Esta versão remove este arquivo.",
+        "truncated": "Mostrando as primeiras {count, number} linhas. Baixe o ZIP para ver o arquivo inteiro."
+      },
+      "changes": {
+        "status": {
+          "added": "Adicionado",
+          "removed": "Removido",
+          "modified": "Modificado"
+        }
+      },
+      "download": "Baixar ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16891,7 +16986,6 @@
         "instructionsOnly": "Só adiciona instruções para o agente"
       },
       "contents": {
-        "version": "{name} v{version} · atual",
         "edit": "Editar",
         "cancel": "Cancelar",
         "saveVersion": "Salvar versão",
@@ -16909,7 +17003,11 @@
         },
         "loadFailed": "Não foi possível carregar o conteúdo desta habilidade.",
         "retry": "Tentar novamente",
-        "reloadFailed": "Não foi possível carregar a versão mais recente. Suas alterações foram mantidas. Tente Recarregar novamente."
+        "reloadFailed": "Não foi possível carregar a versão mais recente. Suas alterações foram mantidas. Tente Recarregar novamente.",
+        "versionPicker": "Versão",
+        "currentVersion": "v{number} · atual",
+        "download": "Baixar ZIP",
+        "olderVersion": "Você está vendo a versão {number}. Para alterar a skill, edite a versão atual ou restaure esta versão na aba Versões."
       }
     },
     "integrationPage": {

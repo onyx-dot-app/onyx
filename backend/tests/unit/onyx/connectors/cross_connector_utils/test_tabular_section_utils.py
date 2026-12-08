@@ -119,6 +119,16 @@ class TestTabularFileToSections:
         ]
         assert staged == {}
 
+    def test_a_file_with_no_address_gets_no_link(self) -> None:
+        """An empty link falls back to the file name, which is not an address."""
+        _, fake_stage = _make_stage_callback()
+
+        sections = tabular_file_to_sections(
+            io.BytesIO(b"a,b\n1,2"), file_name="data.csv", stage=fake_stage, link=None
+        )
+
+        assert [section.link for section in sections] == [""]
+
     def test_skip_content_still_stages_the_raw_file(self) -> None:
         staged, fake_stage = _make_stage_callback()
 

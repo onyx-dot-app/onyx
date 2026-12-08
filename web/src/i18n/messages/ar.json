@@ -502,6 +502,9 @@
         "azureDatalake": {
           "description": "ملفات في حاويات Azure Data Lake Storage"
         },
+        "smb": {
+          "description": "ملفات على مشاركات ملفات Windows"
+        },
         "r2": {
           "description": "حاويات التخزين السحابي"
         },
@@ -3068,9 +3071,13 @@
         "gmail": {
           "description": "تهيئة موصل Gmail",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "فهرسة صناديق البريد الوارد التعاوني",
+              "description": "يفهرس بريد مجموعات Google التي فُعِّل فيها البريد الوارد التعاوني مرة واحدة لكل مجموعة. إذا كانت الأذونات تُزامَن مع Gmail، يمكن أن يعثر على بريد المجموعة من يحق لهم عرض محادثاتها. يتطلب حساب خدمة لديه نطاق إعدادات المجموعات."
+            },
             "collaborative_inbox_groups": {
               "label": "مجموعات البريد الوارد التعاوني",
-              "description": "أدخل عناوين مجموعات Google التي فُعِّل فيها البريد الوارد التعاوني. يُفهرس بريد كل مجموعة مرة واحدة. إذا كانت الأذونات تُزامَن مع Gmail، يمكن أن يعثر عليه من يحق لهم عرض محادثات المجموعة. يتطلب حساب خدمة لديه نطاق إعدادات المجموعات."
+              "description": "لفهرسة بعض المجموعات فقط، أدخل عناوينها. اترك هذا الحقل فارغًا لفهرسة كل مجموعات البريد الوارد التعاوني في Google Workspace لديك."
             }
           }
         },
@@ -3644,6 +3651,51 @@
             }
           }
         },
+        "smb": {
+          "description": "تكوين موصل مشاركة ملفات Windows (SMB)",
+          "fields": {
+            "host": {
+              "label": "خادم الملفات",
+              "description": "اسم DNS أو عنوان IPv4 لخادم الملفات، مثل fs01.corp.example.com. لا تُضف اسم المشاركة. يحتاج Kerberos إلى اسم DNS المؤهل بالكامل."
+            },
+            "share": {
+              "label": "اسم المشاركة",
+              "description": "اسم المشاركة فقط، مثل `Plans` للمسار `\\\\server\\Plans`."
+            },
+            "path_prefix": {
+              "label": "بادئة المسار",
+              "description": "مجلد في المشاركة، مثل Projects/2026. اتركه فارغًا لفهرسة المشاركة بأكملها."
+            },
+            "share_permissions_confirmed": {
+              "label": "تم تأكيد أذونات المشاركة",
+              "description": "فعّل هذا الخيار فقط إذا كانت أذونات المشاركة تمنح القراءة إلى Everyone أو Authenticated Users، أو إلى Domain Users ما دام كل مستخدم مفعّل في المجال عضوًا فيها، دون أي إدخال رفض. تجدها على خادم الملفات في المشاركة ثم المشاركة المتقدمة ثم الأذونات. يقرأ Onyx أذونات NTFS لكل ملف. إذا سمحت المشاركة بعدد أقل من المستخدمين، مثل مجموعة الموارد البشرية فقط، فسيعرض Onyx ملفاتها لمستخدمين ترفضهم المشاركة. عندما يكون حساب الخدمة مسؤولاً على خادم الملفات، يقرأ Onyx أذونات المشاركة بنفسه ويتجاهل هذا الإعداد."
+            },
+            "excluded_paths": {
+              "label": "المجلدات المستبعدة",
+              "description": "المجلدات المراد تخطيها، كمسارات من جذر المشاركة، مثل Archive/2019. لا يفهرس Onyx هذه المجلدات ولا المجلدات التي بداخلها."
+            },
+            "require_encryption": {
+              "label": "طلب التشفير",
+              "description": "أوقفه فقط لخادم قديم لا يدعم تشفير SMB 3. يبقى التوقيع مطلوبًا."
+            },
+            "index_offline_files": {
+              "label": "فهرسة الملفات غير المتصلة",
+              "description": "يقرأ أيضًا الملفات الموجودة في التخزين المتدرج أو تخزين الأرشيف. كل قراءة تسترجع الملف من ذلك التخزين."
+            },
+            "port": {
+              "label": "المنفذ",
+              "description": "منفذ SMB لخادم الملفات. القيمة الافتراضية هي 445."
+            },
+            "email_attribute": {
+              "label": "سمة البريد الإلكتروني",
+              "description": "سمة Active Directory التي تحتوي على البريد الإلكتروني الذي يسجّل به المستخدم الدخول إلى Onyx. تستخدمها مزامنة الأذونات لمطابقة مستخدمي النطاق مع مستخدمي Onyx.",
+              "options": {
+                "mail": "mail ثم userPrincipalName",
+                "userPrincipalName": "userPrincipalName فقط"
+              }
+            }
+          }
+        },
         "r2": {
           "description": "تهيئة موصل R2",
           "fields": {
@@ -4080,6 +4132,13 @@
         "password": "كلمة مرور {source}",
         "subdomain": "النطاق الفرعي لـ {source}",
         "domain": "نطاق {source}",
+        "accountDomain": "نطاق الحساب",
+        "kerberosRealm": "نطاق Kerberos",
+        "kerberosKdc": "KDC لـ Kerberos",
+        "ldapHost": "مضيف LDAP",
+        "ldapTls": "تشفير LDAP",
+        "ldapPort": "منفذ LDAP",
+        "ldapCaCert": "شهادة المرجع المصدّق لـ LDAP",
         "enterpriseId": "معرّف مؤسسة {source}",
         "teamId": "معرّف فريق {source}",
         "applicationId": "معرّف تطبيق {source}",
@@ -4113,11 +4172,22 @@
         "lumappsServiceUser": "المستخدم الذي تتم الفهرسة نيابةً عنه.",
         "youtrackToken": "رمز دائم لمستخدم YouTrack يمكنه قراءة كل المشاريع المراد فهرستها. أنشئه في ملفك الشخصي في YouTrack ضمن أمان الحساب.",
         "azureDatalakeAccountKey": "في مدخل Azure، افتح حساب التخزين، ثم الأمان + الشبكات، ثم مفاتيح الوصول.",
+        "smbDomain": "اختياري. اسم NetBIOS أو اسم DNS لنطاق Active Directory. اتركه فارغًا لحساب محلي على خادم الملفات.",
+        "smbKerberosRealm": "اسم DNS لنطاق Active Directory بأحرف كبيرة، مثل CORP.EXAMPLE.COM.",
+        "smbKerberosKdc": "اسم المضيف لوحدة تحكم بالمجال تصدر التذاكر. اتركه فارغًا فقط إذا كانت إعدادات Kerberos على مضيف Onyx (‎/etc/krb5.conf) تحدد KDC للنطاق.",
+        "smbLdapHost": "لمزامنة الأذونات فقط. اسم DNS لوحدة تحكم بالنطاق، مثل dc01.corp.example.com. يجب أن يطابق الاسم الوارد في شهادة TLS لوحدة التحكم بالنطاق.",
+        "smbLdapTls": "لمزامنة الأذونات فقط. طريقة تشفير Onyx للاتصال بوحدة التحكم بالنطاق. القيمة الافتراضية هي LDAPS.",
+        "smbLdapPort": "اختياري. القيمة الافتراضية هي 636 لـ LDAPS و389 لـ StartTLS.",
+        "smbLdapCaCert": "اختياري. شهادة PEM للمرجع المصدّق الداخلي الذي وقّع شهادة وحدة التحكم بالنطاق. اتركه فارغًا لاستخدام مخزن الثقة في النظام.",
         "outlineBaseUrl": "مثل https://app.getoutline.com، أو عنوان URL الخاص بخادمك المستضاف ذاتيًا.",
         "pfxFile": "ارفع ملف `.pfx` الذي يحتوي على المفتاح الخاص لتسجيل التطبيق. يجب أن يكون أصغر من 10 كيلوبايت.",
         "testrailBaseUrl": "مثل https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "ارفع أو الصق مفتاح `.json` لحساب خدمة Google مع التفويض على مستوى النطاق.",
         "confluencePersonalAccessToken": "الصق [رمز الوصول الشخصي](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) من حساب مسؤول Confluence."
+      },
+      "options": {
+        "ldaps": "LDAPS",
+        "startTls": "StartTLS"
       },
       "methods": {
         "labels": {
@@ -4129,7 +4199,9 @@
           "iamRole": "دور IAM",
           "assumeRole": "تولّي الدور",
           "serviceAccount": "حساب الخدمة",
-          "oauth": "OAuth"
+          "oauth": "OAuth",
+          "ntlm": "NTLM",
+          "kerberos": "Kerberos"
         },
         "descriptions": {
           "sharepointClientSecret": "إذا اخترت هذا الوضع، فسيستخدم موصل SharePoint سر العميل للمصادقة. ستحتاج إلى تقديم معرّف العميل وسر العميل.",
@@ -12708,7 +12780,7 @@
           "tooltip": "إجابة جيدة"
         },
         "regenerateButton": {
-          "tooltip": "إعادة المحاولة مع"
+          "tooltip": "إعادة التوليد"
         },
         "sourcesTag": {
           "label": "المصادر"
@@ -15887,7 +15959,8 @@
         "peopleTitle": "الأشخاص الذين لديهم حق الوصول",
         "published": {
           "title": "المؤسسة",
-          "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة."
+          "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة.",
+          "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذه المهارة بعد موافقة المسؤول."
         },
         "publishWarning": {
           "title": "لا يمكن التراجع عن النشر",
@@ -15921,7 +15994,8 @@
             "description": "اختر طريقة تثبيت هذا المكوّن الإضافي لكل من لديه حق الوصول."
           },
           "published": {
-            "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي."
+            "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي.",
+            "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد موافقة المسؤول."
           },
           "publishWarning": {
             "description": "بعد الحفظ، يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي. لا يمكنك جعله خاصًا مرة أخرى. لا يمكن حذفه إلا لمدير المهارات على مستوى المؤسسة.",
@@ -15935,7 +16009,12 @@
         "groupsRetry": "حاول مرة أخرى",
         "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة.",
         "generalAccessTitle": "الوصول العام",
-        "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه."
+        "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
+        "pendingReview": {
+          "title": "في انتظار مراجعة المسؤول",
+          "firstPublish": "يراجع المسؤول طلب نشر v{number} في المؤسسة. ويبقى خاصًا حتى ذلك الحين.",
+          "update": "يراجع المسؤول v{number}. تستمر المؤسسة في استخدام v{published} حتى تتم الموافقة على الطلب."
+        }
       },
       "tabs": {
         "details": "التفاصيل",
@@ -15943,7 +16022,7 @@
         "versions": "الإصدارات"
       },
       "versions": {
-        "versionLabel": "الإصدار {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "الحالي",
         "unknownAuthor": "غير معروف",
         "restore": {
@@ -15974,7 +16053,9 @@
           "loadError": {
             "title": "تعذّر تحميل هذا الإصدار"
           }
-        }
+        },
+        "tableLabel": "الإصدارات",
+        "open": "فتح الإصدار {number}"
       }
     },
     "page": {
@@ -16129,7 +16210,21 @@
       "banner": {
         "title": "{count, plural, zero {لا توجد مهارات بانتظار النشر} one {مهارة واحدة بانتظار النشر} two {مهارتان بانتظار النشر} few {# مهارات بانتظار النشر} many {# مهارة بانتظار النشر} other {# مهارة بانتظار النشر}}",
         "review": "مراجعة"
-      }
+      },
+      "files": {
+        "loadError": "تعذّر تحميل هذا الملف.",
+        "notText": "هذا الملف ليس نصًا، أو حجمه أكبر من 1 ميغابايت. نزّل ملف ZIP لعرضه.",
+        "removedNote": "يزيل هذا الإصدار هذا الملف.",
+        "truncated": "يتم عرض أول {count, number} سطر. نزّل ملف ZIP لعرض الملف كاملًا."
+      },
+      "changes": {
+        "status": {
+          "added": "مضاف",
+          "removed": "محذوف",
+          "modified": "معدّل"
+        }
+      },
+      "download": "تنزيل ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16891,7 +16986,6 @@
         "instructionsOnly": "تضيف تعليمات للوكيل فقط"
       },
       "contents": {
-        "version": "{name} الإصدار {version} · الحالي",
         "edit": "تعديل",
         "cancel": "إلغاء",
         "saveVersion": "حفظ الإصدار",
@@ -16909,7 +17003,11 @@
         },
         "loadFailed": "تعذّر تحميل محتويات هذه المهارة.",
         "retry": "إعادة المحاولة",
-        "reloadFailed": "تعذّر تحميل أحدث إصدار. تم الاحتفاظ بتغييراتك. جرّب إعادة التحميل مرة أخرى."
+        "reloadFailed": "تعذّر تحميل أحدث إصدار. تم الاحتفاظ بتغييراتك. جرّب إعادة التحميل مرة أخرى.",
+        "versionPicker": "الإصدار",
+        "currentVersion": "v{number} · الحالي",
+        "download": "تنزيل ZIP",
+        "olderVersion": "أنت تعرض الإصدار {number}. لتغيير المهارة، عدّل الإصدار الحالي، أو استعد هذا الإصدار من علامة تبويب الإصدارات."
       }
     },
     "integrationPage": {

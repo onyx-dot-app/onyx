@@ -25,7 +25,9 @@ from onyx.connectors.gmail.collaborative_inbox import (
     GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE,
     CollaborativeInboxLookup,
     get_rfc_message_id,
+    needs_groups_settings_scope,
 )
+from onyx.connectors.gmail.config import get_groups_to_index
 from onyx.connectors.google_utils.google_auth import get_google_creds
 from onyx.connectors.google_utils.google_utils import (
     PAGE_TOKEN_KEY,
@@ -85,10 +87,10 @@ REINDEX_THREAD_FIELDS = f"id, messages(id, labelIds, {PAYLOAD_FIELDS})"
 # threads.list leaves out Spam and Trash unless includeSpamTrash is set, and
 # the crawl does not set it.
 _CRAWL_EXCLUDED_LABELS = frozenset({"SPAM", "TRASH"})
-# Every header that picks the group and the document id. A header missing
+# The headers that pick the groups and the document id. A header missing
 # here drops the document from the listing, and pruning deletes it.
 _GROUP_MAIL_THREAD_FIELDS = "id, messages(id, payload(headers))"
-_GROUP_MAIL_HEADERS = ["List-ID", "X-BeenThere", "Message-ID"]
+_GROUP_MAIL_HEADERS = ["X-BeenThere", "Message-ID"]
 # Bounds the length of one threads.list query for a member of many groups.
 _GROUPS_PER_SEARCH_QUERY = 20
 # The most threads Gmail returns in one threads.list page.
@@ -327,24 +329,25 @@ def thread_to_documents(
     user_email: str,
     inbox_lookup: CollaborativeInboxLookup,
 ) -> list[Document]:
-    """One document per Collaborative Inbox message, which the group reads, and
-    one for the other messages of the thread, which the mailbox owner reads."""
+    """One document per group for each Collaborative Inbox message, which the
+    group reads, and one for the other messages of the thread, which the
+    mailbox owner reads."""
     group_documents: list[Document] = []
     personal_messages: list[dict[str, Any]] = []
     for message in full_thread.get("messages", []):
         group_mail_ids = _get_group_mail_ids(message, user_email, inbox_lookup)
-        if group_mail_ids is None:
+        if not group_mail_ids:
             personal_messages.append(message)
             continue
-        group_email, rfc_message_id = group_mail_ids
-        group_document = _messages_to_document(
-            document_id=_build_group_mail_document_id(group_email, rfc_message_id),
-            all_messages=[message],
-            external_access=get_group_mail_access(group_email),
-            section_link=_build_group_mail_link(rfc_message_id),
-        )
-        if group_document is not None:
-            group_documents.append(group_document)
+        for group_email, rfc_message_id in group_mail_ids:
+            group_document = _messages_to_document(
+                document_id=_build_group_mail_document_id(group_email, rfc_message_id),
+                all_messages=[message],
+                external_access=get_group_mail_access(group_email),
+                section_link=_build_group_mail_link(rfc_message_id),
+            )
+            if group_document is not None:
+                group_documents.append(group_document)
 
     personal_document = thread_to_document(
         {**full_thread, "messages": personal_messages}, user_email
@@ -358,16 +361,17 @@ def _get_group_mail_ids(
     message: dict[str, Any],
     user_email: str,
     inbox_lookup: CollaborativeInboxLookup,
-) -> tuple[str, str] | None:
-    """The group and the Message-ID that name the group document of this copy.
-    None when the copy is not Collaborative Inbox mail, or has no Message-ID."""
-    group_email = inbox_lookup.get_group(message, user_email)
-    if group_email is None:
-        return None
+) -> list[tuple[str, str]]:
+    """The group and the Message-ID that name each group document of this
+    copy. Empty when the copy is not Collaborative Inbox mail, or has no
+    Message-ID."""
     rfc_message_id = get_rfc_message_id(message)
     if rfc_message_id is None:
-        return None
-    return group_email, rfc_message_id
+        return []
+    return [
+        (group_email, rfc_message_id)
+        for group_email in inbox_lookup.get_groups(message, user_email)
+    ]
 
 
 def _messages_to_document(
@@ -635,10 +639,13 @@ class GmailConnector(
     def __init__(
         self,
         batch_size: int = INDEX_BATCH_SIZE,
+        index_collaborative_inboxes: bool = True,
         collaborative_inbox_groups: list[str] | None = None,
     ) -> None:
         self.batch_size = batch_size
-        self.collaborative_inbox_groups = collaborative_inbox_groups or []
+        self.inbox_groups_to_index = get_groups_to_index(
+            index_collaborative_inboxes, collaborative_inbox_groups
+        )
 
         self._creds: OAuthCredentials | ServiceAccountCredentials | None = None
         self._primary_admin_email: str | None = None
@@ -672,15 +679,18 @@ class GmailConnector(
     def inbox_lookup(self) -> CollaborativeInboxLookup:
         if self._inbox_lookup is None:
             self._inbox_lookup = CollaborativeInboxLookup(
-                self.creds, self.primary_admin_email, self.collaborative_inbox_groups
+                self.creds, self.primary_admin_email, self.inbox_groups_to_index
             )
         return self._inbox_lookup
 
     def validate_connector_settings(self) -> None:
-        if not self.collaborative_inbox_groups:
+        if not needs_groups_settings_scope(self.creds, self.inbox_groups_to_index):
             return
         if not self.inbox_lookup.has_settings_access():
             raise InsufficientPermissionsError(GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE)
+        # Validation runs in a request, and discovery reads every group.
+        if self.inbox_groups_to_index is None:
+            return
         unusable_groups = self.inbox_lookup.get_groups_without_collaborative_inbox()
         if unusable_groups:
             raise ConnectorValidationError(
@@ -876,6 +886,7 @@ class GmailConnector(
     ) -> CheckpointOutput[GmailCheckpoint]:
         if not checkpoint.user_emails:
             checkpoint.user_emails = self._get_all_user_emails()
+            self.inbox_lookup.warn_of_listed_groups_without_delivery()
         try:
 
             def set_page_token(page_token: str | None) -> None:
@@ -946,7 +957,7 @@ class GmailConnector(
 
             for user_email in self._get_all_user_emails():
                 group_thread_ids = self._list_group_thread_ids(user_email)
-                listed_group_thread_ids: list[str] = []
+                group_thread_docs: dict[str, SlimDocument] = {}
                 # Each call reads one page. List every page of this user,
                 # and start the next user from its first page. A listing
                 # that stops early would make pruning delete the threads
@@ -969,18 +980,22 @@ class GmailConnector(
                                 f"Gmail denied the group mail search of {user_email} "
                                 "but listed its threads"
                             )
-                        listed_group_thread_ids.extend(
-                            slim_doc.id
-                            for slim_doc in slim_doc_batch
-                            if isinstance(slim_doc, SlimDocument)
-                            and slim_doc.id in group_thread_ids
-                        )
-                        yield slim_doc_batch
-                    if len(listed_group_thread_ids) >= SLIM_BATCH_SIZE:
+                        other_docs: list[SlimDocument | HierarchyNode] = []
+                        for slim_doc in slim_doc_batch:
+                            if (
+                                isinstance(slim_doc, SlimDocument)
+                                and slim_doc.id in group_thread_ids
+                            ):
+                                group_thread_docs[slim_doc.id] = slim_doc
+                            else:
+                                other_docs.append(slim_doc)
+                        if other_docs:
+                            yield other_docs
+                    if len(group_thread_docs) >= SLIM_BATCH_SIZE:
                         yield from self._fetch_slim_group_mail(
-                            user_email, listed_group_thread_ids, callback
+                            user_email, group_thread_docs, callback
                         )
-                        listed_group_thread_ids = []
+                        group_thread_docs = {}
                     next_page_token = pt_dict[PAGE_TOKEN_KEY]
                     if next_page_token is None:
                         break
@@ -995,7 +1010,7 @@ class GmailConnector(
                         f"{MAX_SLIM_PAGES_PER_USER} pages without reaching the end"
                     )
                 yield from self._fetch_slim_group_mail(
-                    user_email, listed_group_thread_ids, callback
+                    user_email, group_thread_docs, callback
                 )
         except Exception as e:
             if MISSING_SCOPES_ERROR_STR in str(e):
@@ -1024,8 +1039,8 @@ class GmailConnector(
                     list_key="threads",
                     userId=user_email,
                     fields=THREAD_LIST_FIELDS,
-                    # Gmail's `list:` takes the group address and matches the
-                    # dotted List-ID.
+                    # Gmail's `list:` takes the group address. It also finds a
+                    # copy that a nested group delivered for the group.
                     q=" OR ".join(f"list:{email}" for email in group_email_batch),
                     includeSpamTrash=True,
                     maxResults=_MAX_THREADS_PER_PAGE,
@@ -1045,15 +1060,16 @@ class GmailConnector(
     def _fetch_slim_group_mail(
         self,
         user_email: str,
-        thread_ids: list[str],
+        thread_docs: dict[str, SlimDocument],
         callback: IndexingHeartbeatInterface | None,
     ) -> GenerateSlimDocumentOutput:
-        """The Collaborative Inbox documents in these threads of the mailbox."""
-        if not thread_ids:
+        """The slim documents of these threads: one per group for each group
+        message, and the thread's own."""
+        if not thread_docs:
             return
 
         gmail_service = get_google_service(GoogleService.GMAIL, self.creds, user_email)
-        for thread_id_batch in chunked(thread_ids, SLIM_BATCH_SIZE):
+        for thread_id_batch in chunked(list(thread_docs), SLIM_BATCH_SIZE):
             threads, errors = _batch_get_threads(
                 gmail_service,
                 user_email,
@@ -1070,22 +1086,29 @@ class GmailConnector(
                     f"{user_email} while listing group mail"
                 )
             slim_doc_batch: list[SlimDocument | HierarchyNode] = []
-            for thread in threads.values():
+            for thread_id, thread in threads.items():
+                has_other_mail = False
                 for message in thread.get("messages", []):
                     group_mail_ids = _get_group_mail_ids(
                         message, user_email, self.inbox_lookup
                     )
-                    if group_mail_ids is None:
-                        continue
-                    group_email, rfc_message_id = group_mail_ids
-                    slim_doc_batch.append(
+                    has_other_mail = has_other_mail or not group_mail_ids
+                    slim_doc_batch.extend(
                         SlimDocument(
                             id=_build_group_mail_document_id(
                                 group_email, rfc_message_id
                             ),
                             external_access=get_group_mail_access(group_email),
                         )
+                        for group_email, rfc_message_id in group_mail_ids
                     )
+                thread_doc = thread_docs[thread_id]
+                if not has_other_mail:
+                    # The crawl builds no document for a thread of only group
+                    # mail. Its id stays listed so pruning keeps a thread document
+                    # that predates group indexing, with no access to store.
+                    thread_doc = thread_doc.model_copy(update={"external_access": None})
+                slim_doc_batch.append(thread_doc)
             if slim_doc_batch:
                 yield slim_doc_batch
             if callback:
@@ -1159,8 +1182,7 @@ class GmailConnector(
         """The group and the Message-ID in the id of a group document. None
         when the id does not name a group of this connector."""
         group_email, _, rfc_message_id = document_id.partition(":")
-        listed_groups = {email.lower() for email in self.collaborative_inbox_groups}
-        if group_email not in listed_groups or not rfc_message_id:
+        if not rfc_message_id or group_email not in self.inbox_lookup.group_emails:
             return None
         return group_email, rfc_message_id
 

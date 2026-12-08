@@ -21,7 +21,7 @@
         ]
       },
       "name": "Qwen3-14B",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2025-04-28",
       "temperature": true,
@@ -175,7 +175,7 @@
       },
       "name": "Qwen 3 Coder 30B A3B Instruct",
       "open_weights": true,
-      "reasoning": true,
+      "reasoning": false,
       "release_date": "2025-07-31",
       "temperature": true,
       "tool_call": true
@@ -201,7 +201,7 @@
       },
       "name": "Qwen3 Coder Next",
       "open_weights": true,
-      "reasoning": true,
+      "reasoning": false,
       "release_date": "2026-02-03",
       "structured_output": true,
       "temperature": true,
@@ -753,7 +753,7 @@
       "family": "qwen",
       "limit": {
         "context": 262144,
-        "output": 32768
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -919,6 +919,35 @@
       "reasoning": true,
       "release_date": "2026-09-17",
       "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "alibaba/qwen4-35b-a3b": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "cache_write": 0.075,
+        "input": 0.06,
+        "output": 0.36
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1000000,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen 4 35B A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
       "temperature": true,
       "tool_call": true
     },
@@ -1192,6 +1221,34 @@
       "temperature": false,
       "tool_call": false
     },
+    "amazon/ergo-1.0": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.03,
+        "cache_write": 1.25,
+        "input": 1,
+        "output": 3
+      },
+      "family": "ergo",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ergo 1.0",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "temperature": true,
+      "tool_call": true
+    },
     "amazon/nova-2-lite": {
       "attachment": true,
       "cost": {
@@ -1219,7 +1276,7 @@
       "reasoning": true,
       "release_date": "2025-12-02",
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
     },
     "amazon/nova-lite": {
       "attachment": true,
@@ -2804,6 +2861,7 @@
     },
     "cohere/rerank-v5-fast": {
       "attachment": false,
+      "family": "cohere-rerank-fast",
       "limit": {
         "context": 32768,
         "output": 0
@@ -2825,6 +2883,7 @@
     },
     "cohere/rerank-v5-pro": {
       "attachment": false,
+      "family": "cohere-rerank-pro",
       "limit": {
         "context": 32768,
         "output": 0
@@ -2922,7 +2981,7 @@
       "release_date": "2025-12-01",
       "structured_output": true,
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
     },
     "deepseek/deepseek-v3.2-thinking": {
       "attachment": false,
@@ -3094,14 +3153,14 @@
     "deepseek/deepseek-v4.1-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.006,
+        "cache_read": 0.007,
         "input": 0.3,
         "output": 1.2
       },
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 384000
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -3183,9 +3242,9 @@
     "deepseek/deepseek-v4.1-flash-1017-ultrafast": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.048,
-        "input": 2.4,
-        "output": 9.6
+        "cache_read": 0.024,
+        "input": 1.2,
+        "output": 4.8
       },
       "family": "deepseek",
       "limit": {
@@ -3261,6 +3320,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-10-16",
+      "temperature": true,
       "tool_call": false
     },
     "fireworks/ember-1": {
@@ -3330,6 +3390,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2025-10-20",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": false
     },
@@ -3393,6 +3454,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2026-03-01",
+      "status": "deprecated",
       "temperature": false,
       "tool_call": false
     },
@@ -4031,9 +4093,9 @@
     "google/gemini-4-argon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "output": 20
       },
       "family": "gemini",
       "limit": {
@@ -4061,9 +4123,9 @@
     "google/gemini-4-carbon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "output": 20
       },
       "family": "gemini",
       "limit": {
@@ -4361,7 +4423,7 @@
       },
       "name": "Gemma 4 31B IT",
       "open_weights": true,
-      "reasoning": false,
+      "reasoning": true,
       "release_date": "2026-04-02",
       "structured_output": true,
       "temperature": true,
@@ -4803,9 +4865,10 @@
         ]
       },
       "name": "Ling 3.1 Flash 1019",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-30",
+      "temperature": true,
       "tool_call": true
     },
     "inference-net/schematron-v2-small": {
@@ -4889,7 +4952,7 @@
       "reasoning": true,
       "release_date": "2025-10-07",
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
     },
     "klingai/kling-v2.5-turbo-i2v": {
       "attachment": true,
@@ -5123,9 +5186,10 @@
         ]
       },
       "name": "LongCat 2.5",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-02",
+      "temperature": false,
       "tool_call": true
     },
     "meta/llama-3.1-70b": {
@@ -5992,7 +6056,7 @@
       "family": "minimax-m",
       "limit": {
         "context": 1000000,
-        "output": 512000
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -6037,6 +6101,34 @@
       "reasoning": true,
       "release_date": "2026-10-19",
       "temperature": true,
+      "tool_call": true
+    },
+    "minimax/minimax-m4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.05,
+        "input": 0.8,
+        "output": 3.1
+      },
+      "family": "minimax-m",
+      "limit": {
+        "context": 1000000,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "MiniMax M4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-03",
+      "temperature": false,
       "tool_call": true
     },
     "mistral/codestral": {
@@ -6115,7 +6207,7 @@
       "reasoning": false,
       "release_date": "2025-12-02",
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
     },
     "mistral/ministral-3b": {
       "attachment": true,
@@ -6221,7 +6313,7 @@
       "reasoning": false,
       "release_date": "2025-12-02",
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
     },
     "mistral/mistral-large-4": {
       "attachment": true,
@@ -6793,7 +6885,7 @@
       "reasoning": true,
       "release_date": "2026-03-11",
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
     },
     "nvidia/nemotron-3-ultra-550b-a55b": {
       "attachment": false,
@@ -10023,7 +10115,7 @@
       },
       "name": "Sonar",
       "open_weights": false,
-      "reasoning": false,
+      "reasoning": true,
       "release_date": "2025-02-19",
       "temperature": true,
       "tool_call": true
@@ -10340,11 +10432,37 @@
       "release_date": "2026-11-16",
       "tool_call": true
     },
-    "reflection/beam": {
+    "recursive/flint-v1.1": {
       "attachment": false,
       "cost": {
         "input": 0,
         "output": 0
+      },
+      "family": "flint",
+      "limit": {
+        "context": 262144,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Flint v1.1",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-02",
+      "tool_call": true
+    },
+    "reflection/beam": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.015,
+        "input": 0.125,
+        "output": 0.4
       },
       "family": "beam",
       "limit": {
@@ -10365,6 +10483,31 @@
       "release_date": "2026-10-05",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "reflection/beam-contributor": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "beam",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Beam 1.0 Contributor",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-01",
       "tool_call": true
     },
     "reflection/beam-free": {
@@ -10516,9 +10659,9 @@
     "sakana/namazu": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.15,
-        "input": 0.95,
-        "output": 4
+        "cache_read": 0.3,
+        "input": 1.9,
+        "output": 6
       },
       "family": "sakana-namazu",
       "limit": {
@@ -10616,6 +10759,30 @@
       "reasoning": false,
       "release_date": "2026-10-20",
       "tool_call": false
+    },
+    "scaledown/toolcall": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 0
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Toolcall",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2026-12-01",
+      "tool_call": true
     },
     "spacexai/grok-4.20-multi-agent": {
       "attachment": true,
@@ -11293,6 +11460,32 @@
       "release_date": "2026-10-07",
       "tool_call": true
     },
+    "stealth/tinsel-alpha": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Tinsel Alpha",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-04",
+      "tool_call": true
+    },
     "stepfun/step-3.7-flash": {
       "attachment": true,
       "cost": {
@@ -11322,6 +11515,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "stepfun/step-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "input": 1,
+        "output": 2.7
+      },
+      "family": "step",
+      "limit": {
+        "context": 1000000,
+        "input": 1000000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Step 5",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "stepfun/step-5-preview": {
       "attachment": true,
       "cost": {
@@ -11345,11 +11568,40 @@
       },
       "name": "Step 5 Preview",
       "open_weights": true,
-      "reasoning": false,
+      "reasoning": true,
       "release_date": "2026-09-16",
       "structured_output": true,
       "temperature": true,
-      "tool_call": false
+      "tool_call": true
+    },
+    "subquadratic/subq-savant-1.4": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "subq-savant",
+      "limit": {
+        "context": 4194304,
+        "output": 4194304
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "SubQ Savant 1.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-02",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
     },
     "tencent/hy-mt2-lite": {
       "attachment": false,
@@ -12543,7 +12795,7 @@
       "name": "GLM 5.3 FlashX",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-08-26",
+      "release_date": "2026-09-18",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -12573,6 +12825,35 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-02",
+      "temperature": true,
+      "tool_call": true
+    },
+    "zai/glm-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.18,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM 5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },

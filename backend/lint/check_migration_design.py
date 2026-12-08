@@ -20,6 +20,12 @@ _MARKERS = {
     _BACKEND / "alembic" / "versions": "ff11c4042c42",
     _BACKEND / "alembic_tenants" / "versions": "af8d808d89dd",
 }
+_INDEX_QUESTIONS = (
+    "Answer in the migration docstring: (1) How many rows can the table hold on the "
+    "largest deployment? (2) Who writes to it, and does a user notice when those "
+    "writes stop for the build? (3) Does the migration run once per tenant schema, "
+    "where a concurrent build waits for the transactions of every schema?"
+)
 _FIXES = {
     "not-valid": (
         "Use postgresql_not_valid=True. For a foreign key in add_column, add the "
@@ -27,15 +33,16 @@ _FIXES = {
         "op.create_foreign_key(..., postgresql_not_valid=True). "
         "Commit, then validate. See 9d8f310ac672. Only on a small table, add it "
         "valid in the migration transaction, in with_bounded_lock_wait from "
-        "onyx.db.engine.migration_lock_wait. Answer the questions in backend/AGENTS.md in the "
-        "migration docstring, and add "
-        "'# migration-design: allow not-valid - <expected table size and its writers>'."
+        "onyx.db.engine.migration_lock_wait, and add "
+        "'# migration-design: allow not-valid - <expected table size and its writers>'. "
+        + _INDEX_QUESTIONS
     ),
     "deferrable": "Remove deferrable=True and initially=DEFERRED. Check the constraint immediately.",
     "not-null": "Set a server_default or add a nullable column, backfill it, then set NOT NULL.",
     "blocking-index": (
-        "Decide whether to build this index concurrently, and answer the questions in "
-        "backend/AGENTS.md in the migration docstring. Only for a large table whose "
+        "Decide whether to build this index concurrently. "
+        + _INDEX_QUESTIONS
+        + " Only for a large table whose "
         "blocked writes users notice, commit and build the index CONCURRENTLY on an "
         "AUTOCOMMIT connection, as in 9d8f310ac672. For a unique or primary key constraint, "
         "add the constraint after the build with ADD CONSTRAINT ... USING INDEX in "
@@ -45,11 +52,44 @@ _FIXES = {
         "run it in with_bounded_lock_wait from onyx.db.engine.migration_lock_wait, and add "
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
+    "reflect-columns": (
+        "Read column names with column_names, or column types with column_types, "
+        "from onyx.db.engine.migration_catalog. "
+        "To read one enum or domain, query pg_type or pg_enum for that type name. "
+        "Column, enum, domain and table reflection loads every domain and enum in "
+        "the database from pg_type, once per tenant schema."
+    ),
+    "list-tables": (
+        "Check one table with table_exists from onyx.db.engine.migration_catalog. "
+        "A list of tables, views or sequences reads every row of pg_class in the "
+        "database, once per tenant schema."
+    ),
 }
+# These rules also apply to the revisions at and before the marker, because a
+# new tenant schema runs every revision.
+_EVERY_REVISION_RULES = {"reflect-columns", "list-tables"}
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
 _CONSTRAINTS = {
     "create_check_constraint": ("table_name", "schema"),
     "create_foreign_key": ("source_table", "source_schema"),
+}
+# Inspector methods and reflection that load all domains and enums of the database.
+_REFLECTS_COLUMNS = {
+    "get_columns",
+    "get_multi_columns",
+    "get_enums",
+    "get_domains",
+    "reflect",
+    "reflect_table",
+}
+# Inspector methods that read every row of pg_class.
+_LISTS_TABLES = {
+    "get_table_names",
+    "get_view_names",
+    "get_materialized_view_names",
+    "get_foreign_table_names",
+    "get_sequence_names",
+    "get_sorted_table_and_fkc_names",
 }
 _SA_CONSTRAINTS = {
     "CheckConstraint",
@@ -127,6 +167,12 @@ def _operation_rules(
 ) -> Iterator[str]:
     if _is_deferrable(call):
         yield "deferrable"
+    if _call_name(call) in _REFLECTS_COLUMNS or any(
+        keyword.arg == "autoload_with" for keyword in call.keywords
+    ):
+        yield "reflect-columns"
+    if _call_name(call) in _LISTS_TABLES:
+        yield "list-tables"
     name = _op_name(call)
     if name in _CONSTRAINTS:
         table_name, schema_name = _CONSTRAINTS[name]
@@ -324,9 +370,10 @@ def check_chain(directory: Path, marker: str) -> Iterator[str]:
             yield f"{path}:{line}: single-head: Rebase the new revision onto the current head or add a merge revision. Heads: {', '.join(sorted(heads))}."
 
     exempt = _ancestors(parents, marker)
-    for revision in files.keys() - exempt:
-        path, tree, source = files[revision]
+    for revision, (path, tree, source) in files.items():
         for line, rule in find_violations(tree, source):
+            if revision in exempt and rule not in _EVERY_REVISION_RULES:
+                continue
             yield f"{path}:{line}: {rule}: {_FIXES[rule]}"
 
 

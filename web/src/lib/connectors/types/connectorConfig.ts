@@ -64,6 +64,7 @@ export interface OneDriveConfig {
 }
 
 export interface GmailConfig {
+  index_collaborative_inboxes?: boolean;
   collaborative_inbox_groups?: string[];
 }
 

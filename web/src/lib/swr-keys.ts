@@ -331,6 +331,10 @@ export const SWR_KEYS = {
   pluginVersions: (pluginId: string) => `/api/plugins/${pluginId}/versions`,
   pluginVersion: (pluginId: string, versionId: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}`,
+  pluginVersionChanges: (pluginId: string, versionId: string) =>
+    `/api/plugins/${pluginId}/versions/${versionId}/changes`,
+  pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
+    `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",
   marketplace: (marketplaceId: string) => `/api/marketplaces/${marketplaceId}`,
 

@@ -368,6 +368,8 @@ class SearchDoc(BaseModel):
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
     is_internet: bool = False
+    # Mirrors `InferenceChunk.is_federated`: found at the source, not in the index.
+    is_federated: bool = False
 
     # Mirrors `InferenceChunk.file_id`. Only present once sections have been
     # run through `populate_file_ids_on_sections`.
@@ -406,6 +408,7 @@ class SearchDoc(BaseModel):
                 primary_owners=chunk.primary_owners,
                 secondary_owners=chunk.secondary_owners,
                 is_internet=False,
+                is_federated=chunk.is_federated,
                 file_id=chunk.file_id,
             )
             for item in items

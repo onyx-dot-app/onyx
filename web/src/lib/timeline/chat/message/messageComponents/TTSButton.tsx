@@ -83,7 +83,7 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
       icon={icon}
       onClick={handleClick}
       prominence="tertiary"
-      size="xs"
+      size="sm"
       tooltip={tooltip}
       data-testid="AgentMessage/tts-button"
     />

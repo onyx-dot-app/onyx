@@ -502,6 +502,9 @@
         "azureDatalake": {
           "description": "Azure Data Lake Storage 컨테이너의 파일"
         },
+        "smb": {
+          "description": "Windows 파일 공유의 파일"
+        },
         "r2": {
           "description": "클라우드 스토리지 버킷"
         },
@@ -3068,9 +3071,13 @@
         "gmail": {
           "description": "Gmail 커넥터 구성",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "공동작업 받은편지함 인덱싱",
+              "description": "공동작업 받은편지함이 사용 설정된 Google 그룹스 그룹의 메일을 그룹별로 한 번만 인덱싱합니다. 권한을 Gmail과 동기화하면 그룹의 대화를 볼 수 있는 사용자가 해당 메일을 찾을 수 있습니다. 그룹 설정 범위가 있는 서비스 계정이 필요합니다."
+            },
             "collaborative_inbox_groups": {
               "label": "공동작업 받은편지함 그룹",
-              "description": "공동작업 받은편지함이 사용 설정된 Google 그룹스 그룹의 주소를 입력하세요. 각 그룹의 메일은 한 번만 인덱싱됩니다. 권한을 Gmail과 동기화하면 그룹의 대화를 볼 수 있는 사용자가 찾을 수 있습니다. 그룹 설정 범위가 있는 서비스 계정이 필요합니다."
+              "description": "일부 그룹만 인덱싱하려면 해당 그룹의 주소를 입력하세요. 비워 두면 Google Workspace의 모든 공동작업 받은편지함 그룹이 인덱싱됩니다."
             }
           }
         },
@@ -3644,6 +3651,51 @@
             }
           }
         },
+        "smb": {
+          "description": "Windows 파일 공유(SMB) 커넥터 구성",
+          "fields": {
+            "host": {
+              "label": "파일 서버",
+              "description": "파일 서버의 DNS 이름 또는 IPv4 주소(예: fs01.corp.example.com). 공유 이름은 넣지 마세요. Kerberos에는 정규화된 DNS 이름이 필요합니다."
+            },
+            "share": {
+              "label": "공유 이름",
+              "description": "공유 이름만 입력합니다(예: `\\\\server\\Plans`의 경우 `Plans`)."
+            },
+            "path_prefix": {
+              "label": "경로 접두사",
+              "description": "공유의 폴더(예: Projects/2026). 전체 공유를 인덱싱하려면 비워 두세요."
+            },
+            "share_permissions_confirmed": {
+              "label": "공유 권한 확인됨",
+              "description": "공유 권한이 Everyone 또는 Authenticated Users에 읽기 권한을 부여하고(Domain Users는 활성화된 모든 도메인 사용자가 구성원인 경우에 한함) 거부 항목이 없는 경우에만 켜세요. 파일 서버의 [공유] → [고급 공유] → [권한]에서 확인할 수 있습니다. Onyx는 각 파일의 NTFS 권한을 읽습니다. 공유가 HR 그룹만 허용하는 경우처럼 더 적은 사용자만 허용하면, Onyx는 공유가 거부하는 사용자에게도 파일을 보여 주게 됩니다. 서비스 계정이 파일 서버의 관리자이면 Onyx가 공유 권한을 직접 읽고 이 설정을 무시합니다."
+            },
+            "excluded_paths": {
+              "label": "제외할 폴더",
+              "description": "건너뛸 폴더를 공유 루트부터의 경로로 입력합니다(예: Archive/2019). Onyx는 이 폴더와 그 하위 폴더를 인덱싱하지 않습니다."
+            },
+            "require_encryption": {
+              "label": "암호화 필수",
+              "description": "SMB 3 암호화를 지원하지 않는 오래된 서버에서만 끄세요. 서명은 계속 필수입니다."
+            },
+            "index_offline_files": {
+              "label": "오프라인 파일 인덱싱",
+              "description": "계층형 스토리지나 보관 스토리지에 있는 파일도 읽습니다. 읽을 때마다 해당 스토리지에서 파일을 다시 불러옵니다."
+            },
+            "port": {
+              "label": "포트",
+              "description": "파일 서버의 SMB 포트입니다. 기본값은 445입니다."
+            },
+            "email_attribute": {
+              "label": "이메일 특성",
+              "description": "사용자가 Onyx에 로그인할 때 쓰는 이메일을 담은 Active Directory 특성입니다. 권한 동기화는 이 특성으로 도메인 사용자와 Onyx 사용자를 연결합니다.",
+              "options": {
+                "mail": "mail, 그다음 userPrincipalName",
+                "userPrincipalName": "userPrincipalName만"
+              }
+            }
+          }
+        },
         "r2": {
           "description": "R2 커넥터 구성",
           "fields": {
@@ -4080,6 +4132,13 @@
         "password": "{source} 비밀번호",
         "subdomain": "{source} 서브도메인",
         "domain": "{source} 도메인",
+        "accountDomain": "계정 도메인",
+        "kerberosRealm": "Kerberos 영역",
+        "kerberosKdc": "Kerberos KDC",
+        "ldapHost": "LDAP 호스트",
+        "ldapTls": "LDAP 암호화",
+        "ldapPort": "LDAP 포트",
+        "ldapCaCert": "LDAP CA 인증서",
         "enterpriseId": "{source} 엔터프라이즈 ID",
         "teamId": "{source} 팀 ID",
         "applicationId": "{source} 애플리케이션 ID",
@@ -4113,11 +4172,22 @@
         "lumappsServiceUser": "대신 인덱싱할 사용자입니다.",
         "youtrackToken": "인덱싱할 모든 프로젝트를 읽을 수 있는 YouTrack 사용자의 영구 토큰입니다. YouTrack 프로필의 계정 보안에서 만드세요.",
         "azureDatalakeAccountKey": "Azure Portal에서 스토리지 계정을 열고 보안 + 네트워킹, 액세스 키를 차례로 엽니다.",
+        "smbDomain": "선택 사항입니다. Active Directory 도메인의 NetBIOS 또는 DNS 이름입니다. 파일 서버의 로컬 계정이면 비워 두세요.",
+        "smbKerberosRealm": "Active Directory 도메인의 DNS 이름(대문자)입니다. 예: CORP.EXAMPLE.COM.",
+        "smbKerberosKdc": "티켓을 발급하는 도메인 컨트롤러의 호스트 이름입니다. Onyx 호스트의 Kerberos 설정(/etc/krb5.conf)에 영역의 KDC가 지정된 경우에만 비워 두세요.",
+        "smbLdapHost": "권한 동기화에만 사용합니다. 도메인 컨트롤러의 DNS 이름입니다(예: dc01.corp.example.com). 도메인 컨트롤러의 TLS 인증서에 있는 이름과 일치해야 합니다.",
+        "smbLdapTls": "권한 동기화에만 사용합니다. Onyx가 도메인 컨트롤러 연결을 암호화하는 방식입니다. 기본값은 LDAPS입니다.",
+        "smbLdapPort": "선택 사항입니다. 기본값은 LDAPS의 경우 636, StartTLS의 경우 389입니다.",
+        "smbLdapCaCert": "선택 사항입니다. 도메인 컨트롤러의 인증서에 서명한 내부 인증 기관의 PEM 인증서입니다. 비워 두면 시스템 신뢰 저장소를 사용합니다.",
         "outlineBaseUrl": "예: https://app.getoutline.com 또는 자체 호스팅 URL.",
         "pfxFile": "앱 등록의 개인 키가 포함된 `.pfx` 파일을 업로드하세요. 10KB 미만이어야 합니다.",
         "testrailBaseUrl": "예: https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "도메인 전체 위임이 설정된 Google 서비스 계정의 `.json` 키를 업로드하거나 붙여 넣으세요.",
         "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요."
+      },
+      "options": {
+        "ldaps": "LDAPS",
+        "startTls": "StartTLS"
       },
       "methods": {
         "labels": {
@@ -4129,7 +4199,9 @@
           "iamRole": "IAM 역할",
           "assumeRole": "역할 수임",
           "serviceAccount": "서비스 계정",
-          "oauth": "OAuth"
+          "oauth": "OAuth",
+          "ntlm": "NTLM",
+          "kerberos": "Kerberos"
         },
         "descriptions": {
           "sharepointClientSecret": "이 모드를 선택하면 SharePoint 커넥터가 클라이언트 시크릿으로 인증합니다. 클라이언트 ID와 클라이언트 시크릿을 입력해야 합니다.",
@@ -12708,7 +12780,7 @@
           "tooltip": "좋은 응답"
         },
         "regenerateButton": {
-          "tooltip": "다른 모델로 다시 시도"
+          "tooltip": "다시 생성"
         },
         "sourcesTag": {
           "label": "출처"
@@ -15887,7 +15959,8 @@
         "peopleTitle": "액세스 권한이 있는 사용자",
         "published": {
           "title": "조직",
-          "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다."
+          "description": "게시됨. 조직의 모든 사용자가 이 스킬을 사용할 수 있습니다.",
+          "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 스킬을 사용할 수 있습니다."
         },
         "publishWarning": {
           "title": "게시는 취소할 수 없습니다",
@@ -15921,7 +15994,8 @@
             "description": "액세스 권한이 있는 모든 사용자에게 이 플러그인을 설치하는 방식을 선택하세요."
           },
           "published": {
-            "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다."
+            "description": "게시됨. 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다.",
+            "reviewDescription": "관리자가 승인하면 조직의 모든 사람이 이 플러그인을 사용할 수 있습니다."
           },
           "publishWarning": {
             "description": "저장하면 조직의 모든 사용자가 이 플러그인을 사용할 수 있습니다. 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다.",
@@ -15935,7 +16009,12 @@
         "groupsRetry": "다시 시도",
         "groupSharesLocked": "이 스킬은 관리하지 않는 그룹과 공유되어 있어 그룹 공유를 변경할 수 없습니다. 조직 전체 스킬 관리자에게 요청하세요.",
         "generalAccessTitle": "일반 액세스",
-        "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다."
+        "privateDescription": "액세스 권한이 있는 사용자만 사용할 수 있습니다.",
+        "pendingReview": {
+          "title": "관리자 검토 대기 중",
+          "firstPublish": "관리자가 v{number}을(를) 조직에 게시하는 요청을 검토하고 있습니다. 그때까지는 비공개로 유지됩니다.",
+          "update": "관리자가 v{number}을(를) 검토하고 있습니다. 요청이 승인될 때까지 조직은 v{published}을(를) 사용합니다."
+        }
       },
       "tabs": {
         "details": "세부 정보",
@@ -15943,7 +16022,7 @@
         "versions": "버전"
       },
       "versions": {
-        "versionLabel": "버전 {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "현재",
         "unknownAuthor": "알 수 없음",
         "restore": {
@@ -15974,7 +16053,9 @@
           "loadError": {
             "title": "이 버전을 불러올 수 없습니다"
           }
-        }
+        },
+        "tableLabel": "버전",
+        "open": "버전 {number} 열기"
       }
     },
     "page": {
@@ -16129,7 +16210,21 @@
       "banner": {
         "title": "{count, plural, other {스킬 #개가 게시를 기다리고 있습니다}}",
         "review": "검토"
-      }
+      },
+      "files": {
+        "loadError": "이 파일을 불러올 수 없습니다.",
+        "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
+        "removedNote": "이 버전에서 이 파일이 제거됩니다.",
+        "truncated": "처음 {count, number}줄을 표시합니다. 전체 파일을 보려면 ZIP을 다운로드하세요."
+      },
+      "changes": {
+        "status": {
+          "added": "추가됨",
+          "removed": "삭제됨",
+          "modified": "수정됨"
+        }
+      },
+      "download": "ZIP 다운로드"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16891,7 +16986,6 @@
         "instructionsOnly": "에이전트에 지침만 추가합니다"
       },
       "contents": {
-        "version": "{name} v{version} · 현재",
         "edit": "편집",
         "cancel": "취소",
         "saveVersion": "버전 저장",
@@ -16909,7 +17003,11 @@
         },
         "loadFailed": "이 스킬의 내용을 불러올 수 없습니다.",
         "retry": "다시 시도",
-        "reloadFailed": "최신 버전을 불러올 수 없습니다. 변경 사항은 유지됩니다. 다시 새로 고침해 보세요."
+        "reloadFailed": "최신 버전을 불러올 수 없습니다. 변경 사항은 유지됩니다. 다시 새로 고침해 보세요.",
+        "versionPicker": "버전",
+        "currentVersion": "v{number} · 현재",
+        "download": "ZIP 다운로드",
+        "olderVersion": "버전 {number}을(를) 보고 있습니다. 스킬을 변경하려면 현재 버전을 편집하거나 버전 탭에서 이 버전을 복원하세요."
       }
     },
     "integrationPage": {

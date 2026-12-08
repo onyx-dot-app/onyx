@@ -97,14 +97,22 @@ export function isRichNodes(value: unknown): value is RichNodes {
 }
 
 export function mergeRefs<T>(...refs: (Ref<T> | undefined)[]): RefCallback<T> {
-  return (node: T | null) => {
-    refs.forEach((ref) => {
+  return (node: T) => {
+    // A callback ref's own cleanup replaces its call with null on detach.
+    const cleanups = refs.map((ref) => {
       if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
-        (ref as MutableRefObject<T | null>).current = node;
+        const cleanup = ref(node);
+        return typeof cleanup === "function" ? cleanup : () => ref(null);
       }
+      if (ref) {
+        (ref as MutableRefObject<T | null>).current = node;
+        return () => {
+          (ref as MutableRefObject<T | null>).current = null;
+        };
+      }
+      return undefined;
     });
+    return () => cleanups.forEach((cleanup) => cleanup?.());
   };
 }
 

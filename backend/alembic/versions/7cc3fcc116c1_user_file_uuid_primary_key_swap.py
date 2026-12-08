@@ -13,6 +13,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as psql
 import logging
 
+from onyx.db.engine.migration_catalog import column_names
+
 logger = logging.getLogger("alembic.runtime.migration")
 
 # revision identifiers, used by Alembic.
@@ -29,7 +31,7 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
 
     # Verify we're in the expected state
-    user_file_columns = [col["name"] for col in inspector.get_columns("user_file")]
+    user_file_columns = column_names(bind, "user_file")
     if "new_id" not in user_file_columns:
         logger.warning(
             "user_file.new_id not found - migration may have already been applied"

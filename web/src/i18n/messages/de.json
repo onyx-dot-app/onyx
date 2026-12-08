@@ -502,6 +502,9 @@
         "azureDatalake": {
           "description": "Dateien in Azure Data Lake Storage-Containern"
         },
+        "smb": {
+          "description": "Dateien auf Windows-Dateifreigaben"
+        },
         "r2": {
           "description": "Cloud-Storage-Buckets"
         },
@@ -3068,9 +3071,13 @@
         "gmail": {
           "description": "Gmail-Konnektor konfigurieren",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "Gemeinsame Posteingänge indexieren",
+              "description": "Indexiert die E-Mails von Google Groups, bei denen der gemeinsame Posteingang aktiviert ist, einmal pro Gruppe. Wenn die Berechtigungen mit Gmail synchronisiert werden, sind die E-Mails einer Gruppe für alle auffindbar, die deren Unterhaltungen sehen dürfen. Erfordert ein Dienstkonto mit dem Bereich für Gruppeneinstellungen."
+            },
             "collaborative_inbox_groups": {
               "label": "Gruppen mit gemeinsamem Posteingang",
-              "description": "Geben Sie die Adressen der Google Groups ein, bei denen der gemeinsame Posteingang aktiviert ist. Die E-Mails jeder Gruppe werden einmal indexiert. Wenn die Berechtigungen mit Gmail synchronisiert werden, sind sie für alle auffindbar, die die Unterhaltungen der Gruppe sehen dürfen. Erfordert ein Dienstkonto mit dem Bereich für Gruppeneinstellungen."
+              "description": "Geben Sie Adressen ein, um nur bestimmte Gruppen zu indexieren. Lassen Sie das Feld leer, um alle Gruppen mit gemeinsamem Posteingang in Ihrem Google Workspace zu indexieren."
             }
           }
         },
@@ -3644,6 +3651,51 @@
             }
           }
         },
+        "smb": {
+          "description": "Connector für Windows-Dateifreigaben (SMB) konfigurieren",
+          "fields": {
+            "host": {
+              "label": "Dateiserver",
+              "description": "Der DNS-Name oder die IPv4-Adresse des Dateiservers, z. B. fs01.corp.example.com. Fügen Sie den Freigabenamen nicht hinzu. Kerberos benötigt den vollqualifizierten DNS-Namen."
+            },
+            "share": {
+              "label": "Freigabename",
+              "description": "Nur der Name der Freigabe, z. B. `Plans` für `\\\\server\\Plans`."
+            },
+            "path_prefix": {
+              "label": "Pfadpräfix",
+              "description": "Ein Ordner in der Freigabe, z. B. Projects/2026. Leer lassen, um die ganze Freigabe zu indizieren."
+            },
+            "share_permissions_confirmed": {
+              "label": "Freigabeberechtigungen bestätigt",
+              "description": "Aktivieren Sie diese Option nur, wenn die Freigabeberechtigungen „Jeder“ oder „Authentifizierte Benutzer“ Lesezugriff gewähren, oder „Domänen-Benutzer“, solange jeder aktivierte Domänenbenutzer Mitglied ist, und keinen Verweigern-Eintrag enthalten. Sie finden sie auf dem Dateiserver unter Freigabe, Erweiterte Freigabe, Berechtigungen. Onyx liest die NTFS-Berechtigungen jeder Datei. Lässt die Freigabe weniger Benutzer zu, zum Beispiel nur eine HR-Gruppe, würde Onyx ihre Dateien auch Benutzern zeigen, die die Freigabe abweist. Ist das Dienstkonto Administrator des Dateiservers, liest Onyx die Freigabeberechtigungen selbst und ignoriert diese Einstellung."
+            },
+            "excluded_paths": {
+              "label": "Ausgeschlossene Ordner",
+              "description": "Ordner, die übersprungen werden, als Pfade ab dem Stamm der Freigabe, z. B. Archive/2019. Onyx indiziert weder diese Ordner noch ihre Unterordner."
+            },
+            "require_encryption": {
+              "label": "Verschlüsselung erzwingen",
+              "description": "Nur für einen alten Server ohne SMB-3-Verschlüsselung ausschalten. Die Signierung bleibt erforderlich."
+            },
+            "index_offline_files": {
+              "label": "Offlinedateien indizieren",
+              "description": "Liest auch Dateien im mehrstufigen Speicher oder im Archivspeicher. Jeder Lesevorgang ruft die Datei aus diesem Speicher zurück."
+            },
+            "port": {
+              "label": "Port",
+              "description": "Der SMB-Port des Dateiservers. Der Standardwert ist 445."
+            },
+            "email_attribute": {
+              "label": "E-Mail-Attribut",
+              "description": "Das Active Directory-Attribut mit der E-Mail-Adresse, mit der sich ein Benutzer bei Onyx anmeldet. Die Berechtigungssynchronisierung ordnet damit Domänenbenutzer den Onyx-Benutzern zu.",
+              "options": {
+                "mail": "mail, dann userPrincipalName",
+                "userPrincipalName": "nur userPrincipalName"
+              }
+            }
+          }
+        },
         "r2": {
           "description": "R2-Konnektor konfigurieren",
           "fields": {
@@ -4080,6 +4132,13 @@
         "password": "{source}-Passwort",
         "subdomain": "{source}-Subdomain",
         "domain": "{source}-Domain",
+        "accountDomain": "Kontodomäne",
+        "kerberosRealm": "Kerberos-Realm",
+        "kerberosKdc": "Kerberos-KDC",
+        "ldapHost": "LDAP-Host",
+        "ldapTls": "LDAP-Verschlüsselung",
+        "ldapPort": "LDAP-Port",
+        "ldapCaCert": "LDAP-CA-Zertifikat",
         "enterpriseId": "{source}-Enterprise-ID",
         "teamId": "{source}-Team-ID",
         "applicationId": "{source}-Anwendungs-ID",
@@ -4113,11 +4172,22 @@
         "lumappsServiceUser": "Der Benutzer, in dessen Namen indexiert wird.",
         "youtrackToken": "Ein permanentes Token eines YouTrack-Benutzers, der alle zu indexierenden Projekte lesen kann. Erstellen Sie es in Ihrem YouTrack-Profil unter Kontosicherheit.",
         "azureDatalakeAccountKey": "Öffnen Sie im Azure-Portal das Speicherkonto, dann Sicherheit + Netzwerkbetrieb, dann Zugriffsschlüssel.",
+        "smbDomain": "Optional. Der NetBIOS- oder DNS-Name der Active Directory-Domäne. Leer lassen für ein lokales Konto des Dateiservers.",
+        "smbKerberosRealm": "Der DNS-Name der Active Directory-Domäne in Großbuchstaben, z. B. CORP.EXAMPLE.COM.",
+        "smbKerberosKdc": "Der Hostname eines Domänencontrollers, der Tickets ausstellt. Nur leer lassen, wenn die Kerberos-Einstellungen des Onyx-Hosts (/etc/krb5.conf) den KDC des Realms nennen.",
+        "smbLdapHost": "Nur für die Berechtigungssynchronisierung. Der DNS-Name eines Domänencontrollers, z. B. dc01.corp.example.com. Er muss mit dem Namen im TLS-Zertifikat des Domänencontrollers übereinstimmen.",
+        "smbLdapTls": "Nur für die Berechtigungssynchronisierung. So verschlüsselt Onyx die Verbindung zum Domänencontroller. Der Standardwert ist LDAPS.",
+        "smbLdapPort": "Optional. Der Standardwert ist 636 für LDAPS und 389 für StartTLS.",
+        "smbLdapCaCert": "Optional. Das PEM-Zertifikat der internen Zertifizierungsstelle, die das Zertifikat des Domänencontrollers signiert hat. Leer lassen, um den Vertrauensspeicher des Systems zu verwenden.",
         "outlineBaseUrl": "Zum Beispiel https://app.getoutline.com oder Ihre selbst gehostete URL.",
         "pfxFile": "Laden Sie die `.pfx`-Datei mit dem privaten Schlüssel der App-Registrierung hoch. Muss kleiner als 10 KB sein.",
         "testrailBaseUrl": "Zum Beispiel https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Laden Sie den `.json`-Schlüssel eines Google-Dienstkontos mit domainweiter Delegierung hoch oder fügen Sie ihn ein.",
         "confluencePersonalAccessToken": "Fügen Sie das [persönliche Zugriffstoken](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) Ihres Confluence-Administratorkontos ein."
+      },
+      "options": {
+        "ldaps": "LDAPS",
+        "startTls": "StartTLS"
       },
       "methods": {
         "labels": {
@@ -4129,7 +4199,9 @@
           "iamRole": "IAM-Rolle",
           "assumeRole": "Rolle übernehmen",
           "serviceAccount": "Dienstkonto",
-          "oauth": "OAuth"
+          "oauth": "OAuth",
+          "ntlm": "NTLM",
+          "kerberos": "Kerberos"
         },
         "descriptions": {
           "sharepointClientSecret": "In diesem Modus authentifiziert sich der SharePoint-Konnektor mit einem Client-Secret. Geben Sie die Client-ID und das Client-Secret an.",
@@ -12708,7 +12780,7 @@
           "tooltip": "Gute Antwort"
         },
         "regenerateButton": {
-          "tooltip": "Erneut versuchen mit"
+          "tooltip": "Neu generieren"
         },
         "sourcesTag": {
           "label": "Quellen"
@@ -15887,7 +15959,8 @@
         "peopleTitle": "Personen mit Zugriff",
         "published": {
           "title": "Organisation",
-          "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden."
+          "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden.",
+          "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt."
         },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
@@ -15921,7 +15994,8 @@
             "description": "Wählen Sie, wie dieses Plugin für alle mit Zugriff installiert wird."
           },
           "published": {
-            "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden."
+            "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
+            "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt."
           },
           "publishWarning": {
             "description": "Nach dem Speichern können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
@@ -15935,7 +16009,12 @@
         "groupsRetry": "Erneut versuchen",
         "groupSharesLocked": "Dieser Skill ist für eine Gruppe freigegeben, die Sie nicht verwalten. Daher können Sie die Gruppenfreigaben nicht ändern. Fragen Sie einen organisationsweiten Skill-Manager.",
         "generalAccessTitle": "Allgemeiner Zugriff",
-        "privateDescription": "Nur Personen mit Zugriff können es verwenden."
+        "privateDescription": "Nur Personen mit Zugriff können es verwenden.",
+        "pendingReview": {
+          "title": "Wartet auf Prüfung durch einen Admin",
+          "firstPublish": "Ein Admin prüft die Anfrage, v{number} in der Organisation zu veröffentlichen. Bis dahin bleibt es privat.",
+          "update": "Ein Admin prüft v{number}. Die Organisation nutzt v{published}, bis die Anfrage genehmigt ist."
+        }
       },
       "tabs": {
         "details": "Details",
@@ -15943,7 +16022,7 @@
         "versions": "Versionen"
       },
       "versions": {
-        "versionLabel": "Version {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "Aktuell",
         "unknownAuthor": "Unbekannt",
         "restore": {
@@ -15974,7 +16053,9 @@
           "loadError": {
             "title": "Diese Version konnte nicht geladen werden"
           }
-        }
+        },
+        "tableLabel": "Versionen",
+        "open": "Version {number} öffnen"
       }
     },
     "page": {
@@ -16129,7 +16210,21 @@
       "banner": {
         "title": "{count, plural, one {# Skill wartet auf Veröffentlichung} other {# Skills warten auf Veröffentlichung}}",
         "review": "Prüfen"
-      }
+      },
+      "files": {
+        "loadError": "Diese Datei konnte nicht geladen werden.",
+        "notText": "Diese Datei ist kein Text oder größer als 1 MB. Laden Sie das ZIP herunter, um sie anzusehen.",
+        "removedNote": "Diese Version entfernt diese Datei.",
+        "truncated": "Die ersten {count, number} Zeilen werden angezeigt. Laden Sie das ZIP herunter, um die ganze Datei zu sehen."
+      },
+      "changes": {
+        "status": {
+          "added": "Hinzugefügt",
+          "removed": "Entfernt",
+          "modified": "Geändert"
+        }
+      },
+      "download": "ZIP herunterladen"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16891,7 +16986,6 @@
         "instructionsOnly": "Fügt dem Agenten nur Anweisungen hinzu"
       },
       "contents": {
-        "version": "{name} v{version} · aktuell",
         "edit": "Bearbeiten",
         "cancel": "Abbrechen",
         "saveVersion": "Version speichern",
@@ -16909,7 +17003,11 @@
         },
         "loadFailed": "Der Inhalt dieses Skills konnte nicht geladen werden.",
         "retry": "Erneut versuchen",
-        "reloadFailed": "Die neueste Version konnte nicht geladen werden. Ihre Änderungen bleiben erhalten. Versuchen Sie erneut „Neu laden“."
+        "reloadFailed": "Die neueste Version konnte nicht geladen werden. Ihre Änderungen bleiben erhalten. Versuchen Sie erneut „Neu laden“.",
+        "versionPicker": "Version",
+        "currentVersion": "v{number} · aktuell",
+        "download": "ZIP herunterladen",
+        "olderVersion": "Sie sehen Version {number}. Um den Skill zu ändern, bearbeiten Sie die aktuelle Version oder stellen Sie diese Version auf dem Tab Versionen wieder her."
       }
     },
     "integrationPage": {

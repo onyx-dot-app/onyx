@@ -3961,6 +3961,11 @@ class ChatMessage(Base):
     is_deep_research: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # True if this assistant message is one answer of a multi-model turn. Set
+    # when the answers are reserved; a regeneration is never one.
+    is_multi_model_response: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     # Duration in seconds for processing this message (assistant messages only)
     processing_duration_seconds: Mapped[float | None] = mapped_column(
         Float, nullable=True
