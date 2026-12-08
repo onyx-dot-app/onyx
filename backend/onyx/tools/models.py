@@ -90,16 +90,7 @@ MemoryCommand = Literal[
     "view", "create", "str_replace", "append", "insert", "delete", "rename"
 ]
 # A memory step in the timeline: a memory command, or a past-chat search.
-MemoryStepCommand = Literal[
-    "view",
-    "create",
-    "str_replace",
-    "append",
-    "insert",
-    "delete",
-    "rename",
-    "search_chats",
-]
+MemoryStepCommand = MemoryCommand | Literal["search_chats"]
 
 
 class MemoryRequest(BaseModel):
@@ -205,8 +196,6 @@ class MemoryResult(BaseModel):
     type: Literal["memory_file_result"] = "memory_file_result"
     command: MemoryStepCommand
     path: str | None
-    removed: str | None = None
-    added: str | None = None
     query: str | None = None
     # The file's hash as the call left or showed it, so a later turn knows
     # what its model read (MemoryTool fills its read record from these).
@@ -218,9 +207,6 @@ class LegacyMemoryResult(BaseModel):
     a code mode program, so saved chats still load and replay the step."""
 
     type: Literal["memory_result"] = "memory_result"
-    memory_text: str | None = None
-    # "add" or "update".
-    operation: str | None = None
 
 
 class ToolConfiguration(BaseModel):

@@ -25,7 +25,7 @@ from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryRemovals,
     MemoryTool,
     MemoryToolError,
-    saved_memory_request,
+    memory_step,
 )
 
 MODULE = "onyx.tools.tool_implementations.memory.memory_tool"
@@ -162,7 +162,7 @@ def test_view_is_refused_when_memories_are_not_read(run_command: MagicMock) -> N
     run_command.assert_not_called()
 
 
-_SAVED = MemoryResult(command="append", path="MEMORY.md", added="- Prefers tea")
+_SAVED = MemoryResult(command="append", path="MEMORY.md")
 _VIEWED = MemoryResult(command="view", path="MEMORY.md")
 
 
@@ -403,26 +403,17 @@ def test_claude_removals_ask_for_approval(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.parametrize(
     "arguments, expected",
     [
-        (
-            {"command": "create", "path": "a.md", "content": "- a"},
-            MemoryRequest(command="create", path="a.md", content="- a"),
-        ),
-        (
-            {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
-            MemoryRequest(command="create", path="a.md", content="- a"),
-        ),
-        (
-            {"command": "view", "path": "/memories"},
-            MemoryRequest(command="view", path=None),
-        ),
+        ({"command": "create", "path": "a.md", "content": "- a"}, ("create", "a.md")),
+        ({"command": "create", "path": "/memories/a.md"}, ("create", "a.md")),
+        ({"command": "view", "path": "/memories"}, ("view", None)),
         (
             {"command": "rename", "old_path": "/memories/a.md", "new_path": "b.md"},
-            MemoryRequest(command="rename", path="a.md", new_path="b.md"),
+            ("rename", "b.md"),
         ),
         ({"command": "move"}, None),
     ],
 )
-def test_saved_calls_of_either_shape_read_back(
-    arguments: dict[str, JsonValue], expected: MemoryRequest | None
+def test_saved_calls_of_either_shape_name_their_step(
+    arguments: dict[str, JsonValue], expected: tuple[str, str | None] | None
 ) -> None:
-    assert saved_memory_request(arguments) == expected
+    assert memory_step(arguments) == expected

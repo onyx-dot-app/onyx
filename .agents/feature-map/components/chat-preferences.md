@@ -217,14 +217,14 @@ MemoryTool._run                              tools/tool_implementations/memory/m
   write in incognito?   -> error result to the model, nothing saved
   run_memory_command    -> view | create | str_replace | append | insert | delete | rename
     bad path, missing match, over a limit -> MemoryToolError, nothing saved
-  MemoryResult details  -> live packet (MemoryToolDelta: command, path, removed, added)
+  MemoryResult details  -> live packet (MemoryToolDelta: command, path)
 ```
 `rename` fails when the new path exists, and `MemoryEdit.rename` moves the
 file's `memory_line_source` rows with it. Replay rebuilds the step from the
 saved call arguments of either shape
-(`tools/tool_implementations/memory/memory_tool.py:saved_memory_request`, used by
-`server/query_and_chat/session_loading.py:_saved_memory_delta`), so it needs
-no stored diff.
+(`tools/tool_implementations/memory/memory_tool.py:memory_step`, used by
+`server/query_and_chat/session_loading.py:_saved_memory_delta` and the live
+`chat/renderer.py` start packet).
 
 **Two memory switches.** `use_memories` is a read switch.
 `chat/process_message.py:prepare_chat_turn` passes the full context to the

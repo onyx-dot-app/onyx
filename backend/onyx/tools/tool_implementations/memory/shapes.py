@@ -122,19 +122,3 @@ MEMORY_SHAPES: Mapping[ToolFamily, MemoryShape] = {
         strict=False,
     ),
 }
-
-# Arguments that only the Claude shape sends.
-_CLAUDE_ONLY_KEYS = frozenset(
-    {"view_range", "file_text", "insert_line", "insert_text", "old_path", "new_path"}
-)
-
-
-def saved_memory_shape(arguments: Mapping[str, JsonValue]) -> MemoryShape:
-    """The shape of a saved or streamed call. Both shapes have one name, so
-    a chat that changed models holds calls of each; the arguments tell them
-    apart."""
-    claude = arguments.get("command") in (
-        "insert",
-        "rename",
-    ) or not _CLAUDE_ONLY_KEYS.isdisjoint(arguments)
-    return MEMORY_SHAPES[ToolFamily.CLAUDE if claude else ToolFamily.OPENAI]

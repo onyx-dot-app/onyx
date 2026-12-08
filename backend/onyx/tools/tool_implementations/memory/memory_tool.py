@@ -1,11 +1,11 @@
 """The memory tool: the model reads and edits the user's memory files."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Literal
 from uuid import UUID
 
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter, ValidationError
 from typing_extensions import override
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation
@@ -31,6 +31,7 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
+    MemoryCommand,
     MemoryRequest,
     MemoryResult,
     ToolApprovalDetails,
@@ -43,7 +44,6 @@ from onyx.tools.tool_implementations.memory.shapes import (
     MEMORY_SHAPES,
     MEMORY_TOOL_NAME,
     MemoryShape,
-    saved_memory_shape,
 )
 from shared_configs.contextvars import get_current_incognito_record_mode
 
@@ -51,6 +51,7 @@ _PATH = re.compile(
     r"[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*){0,2}\.md"
 )
 MAX_MEMORY_PATH_CHARS = 120
+_MEMORY_COMMAND: TypeAdapter[MemoryCommand] = TypeAdapter(MemoryCommand)
 # Chat-format markers that some models leak into tool arguments, with their
 # reply after them; saved, they would load into every later chat.
 _LEAKED_FORMAT = re.compile(r"】【|<\|[a-z_]+\|>|\ufffd")
@@ -190,8 +191,8 @@ def _rename(
     )
 
 
-def _inserted(path: str, current: str | None, args: MemoryRequest) -> tuple[str, str]:
-    """The file after an insert, and the text it added."""
+def _inserted(path: str, current: str | None, args: MemoryRequest) -> str:
+    """The file after an insert."""
     if current is None:
         raise MemoryToolError(f"{path} does not exist. Make it with create.")
     addition = (args.content or "").strip("\n")
@@ -204,7 +205,7 @@ def _inserted(path: str, current: str | None, args: MemoryRequest) -> tuple[str,
             f"{path} has {len(lines)} lines. Give an `insert_line` from 0 "
             f"to {len(lines)}: 0 inserts at the top, {len(lines)} at the end."
         )
-    return "\n".join([*lines[:line], addition, *lines[line:]]), addition
+    return "\n".join([*lines[:line], addition, *lines[line:]])
 
 
 def apply_memory_command(
@@ -221,9 +222,7 @@ def apply_memory_command(
         if current is None:
             raise MemoryToolError(f"{path} does not exist.")
         del edit.files[path]
-        return f"Deleted {path}.", MemoryResult(
-            command="delete", path=path, removed=current
-        )
+        return f"Deleted {path}.", MemoryResult(command="delete", path=path)
 
     _check_clean(args.content)
     _check_clean(args.new_str)
@@ -233,16 +232,13 @@ def apply_memory_command(
                 f"{path} already exists. Change it with str_replace, or add to it."
             )
         new = (args.content or "").strip("\n")
-        removed, added = None, new
     elif args.command == "append":
         addition = (args.content or "").strip("\n")
         if not addition.strip():
             raise MemoryToolError("Give the `content` to append.")
         new = f"{current.rstrip(chr(10))}\n{addition}" if current else addition
-        removed, added = None, addition
     elif args.command == "insert":
-        new, added = _inserted(path, current, args)
-        removed = None
+        new = _inserted(path, current, args)
     elif args.command == "str_replace":
         if current is None:
             raise MemoryToolError(f"{path} does not exist.")
@@ -264,7 +260,6 @@ def apply_memory_command(
                 old_str = f"\n{old_str}"
         new = current.replace(old_str, new_str)
         edit.replacements.append((path, old_str, new_str))
-        removed, added = args.old_str, new_str or None
     else:
         raise MemoryToolError(f"`{args.command}` does not change memory.")
 
@@ -275,9 +270,7 @@ def apply_memory_command(
             "Add to an existing file or delete one first."
         )
     edit.files[path] = new
-    return f"Saved {path}.", MemoryResult(
-        command=args.command, path=path, removed=removed, added=added
-    )
+    return f"Saved {path}.", MemoryResult(command=args.command, path=path)
 
 
 # A hash of each file as a chat's model last saw it, by path; None means it
@@ -435,7 +428,7 @@ class MemoryTool(Tool):
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
-        # Its own call, so each change shows as a memory step with its diff.
+        # Its own call, so each change shows as a memory step.
         return CodeModeExposure.DIRECT
 
     @property
@@ -559,27 +552,20 @@ class MemoryTool(Tool):
         return ToolResult(content=text, details=details)
 
 
-def saved_memory_request(arguments: dict[str, JsonValue]) -> MemoryRequest | None:
-    """A saved call's request in either shape, with its paths normalized
-    where they are valid; None when the arguments do not parse."""
+def memory_step(
+    arguments: Mapping[str, JsonValue],
+) -> tuple[MemoryCommand, str | None] | None:
+    """The command of a saved or streamed call in either shape, and the file
+    it reads or makes (a rename's `new_path`), normalized where valid; None
+    for an unknown command."""
     try:
-        request = parse_tool_arguments(
-            saved_memory_shape(arguments).arguments, arguments
-        ).request()
-    except ToolCallException:
+        command = _MEMORY_COMMAND.validate_python(arguments.get("command"))
+    except ValidationError:
         return None
-
-    def normalized(path: str | None) -> str | None:
-        if is_memory_root(path):
-            return None
-        try:
-            return normalize_memory_path(path)
-        except MemoryToolError:
-            return path
-
-    return request.model_copy(
-        update={
-            "path": normalized(request.path),
-            "new_path": normalized(request.new_path),
-        }
-    )
+    path = arguments.get("new_path" if command == "rename" else "path")
+    if not isinstance(path, str) or is_memory_root(path):
+        return command, None
+    try:
+        return command, normalize_memory_path(path)
+    except MemoryToolError:
+        return command, path

@@ -59,7 +59,6 @@ from onyx.tools.models import (
     FileReadResult,
     LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryCommand,
     MemoryResult,
     ToolCallException,
     ToolExecutionError,
@@ -85,7 +84,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool, memory_step
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
@@ -184,7 +183,6 @@ ARGUMENT_REPORT_INTERVAL_SECONDS = 0.25
 
 _STRING = TypeAdapter(str)
 _OPTIONAL_STRING = TypeAdapter(str | None)
-_MEMORY_COMMAND = TypeAdapter(MemoryCommand | None)
 # The name of the earlier single-entry memory tool, in saved chats.
 _LEGACY_MEMORY_TOOL_NAME = "add_memory"
 _INT = TypeAdapter(int)
@@ -971,16 +969,8 @@ class ToolRenderer:
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
         elif name == MemoryTool.NAME:
-            command = _MEMORY_COMMAND.validate_python(args.get("command"))
-            objects = [
-                packets.MemoryToolStart(
-                    command=command,
-                    # A rename names the file it makes in `new_path`.
-                    path=_OPTIONAL_STRING.validate_python(
-                        args.get("new_path" if command == "rename" else "path")
-                    ),
-                )
-            ]
+            command, path = memory_step(args) or (None, None)
+            objects = [packets.MemoryToolStart(command=command, path=path)]
         elif name == _LEGACY_MEMORY_TOOL_NAME:
             objects = [packets.MemoryToolStart(command="append", path="MEMORY.md")]
         elif name == SearchChatsTool.NAME:
@@ -1101,8 +1091,7 @@ class ToolRenderer:
                 )
             )
         elif isinstance(details, (MemoryResult, LegacyMemoryResult)):
-            if delta := packets.MemoryToolDelta.from_details(details):
-                objects.append(delta)
+            objects.append(packets.MemoryToolDelta.from_details(details))
         elif isinstance(details, LlmPythonExecutionResult):
             # Saved results of the removed Python tool.
             stderr = details.stderr

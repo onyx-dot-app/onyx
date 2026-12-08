@@ -621,7 +621,4 @@ def test_a_saved_call_of_the_earlier_memory_tool_replays_as_a_memory_step() -> N
     renderer = ToolRenderer(call, Placement(turn_index=0))
     objects = [packet.obj for packet in renderer.start() + renderer.complete(stored)]
     assert objects[0] == MemoryToolStart(command="append", path="MEMORY.md")
-    assert (
-        MemoryToolDelta(command="str_replace", path="MEMORY.md", added="Prefers tea")
-        in objects
-    )
+    assert MemoryToolDelta(command="append", path="MEMORY.md") in objects

@@ -14,7 +14,7 @@ from onyx.server.query_and_chat.streaming_models import (
     MemoryToolStart,
     SectionEnd,
 )
-from onyx.tools.models import LegacyMemoryResult, MemoryResult
+from onyx.tools.models import LegacyMemoryResult
 from onyx.tools.tool_implementations.code_mode.models import CodeModeCallDetails
 
 
@@ -26,46 +26,23 @@ def _call(arguments: dict[str, JsonValue], response: str) -> ToolCall:
     "arguments, expected",
     [
         (
-            {
-                "command": "str_replace",
-                "path": "MEMORY.md",
-                "old_str": "- Likes coffee",
-                "new_str": "- Likes tea",
-            },
-            MemoryToolDelta(
-                command="str_replace",
-                path="MEMORY.md",
-                removed="- Likes coffee",
-                added="- Likes tea",
-            ),
-        ),
-        (
             {"command": "str_replace", "path": "MEMORY.md", "old_str": "- Old"},
-            MemoryToolDelta(command="str_replace", path="MEMORY.md", removed="- Old"),
+            MemoryToolDelta(command="str_replace", path="MEMORY.md"),
         ),
         (
             {"command": "append", "path": "notes.md", "content": "- Keeps bees"},
-            MemoryToolDelta(command="append", path="notes.md", added="- Keeps bees"),
+            MemoryToolDelta(command="append", path="notes.md"),
         ),
         ({"command": "view", "path": None}, MemoryToolDelta(command="view")),
         (
             {"memory": "Keeps bees"},
-            MemoryToolDelta(command="append", path="MEMORY.md", added="Keeps bees"),
+            MemoryToolDelta(command="append", path="MEMORY.md"),
         ),
         ({"command": "move", "path": "MEMORY.md"}, None),
         # Calls in the Claude shape, with /memories paths.
         (
             {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
-            MemoryToolDelta(command="create", path="a.md", added="- a"),
-        ),
-        (
-            {
-                "command": "insert",
-                "path": "/memories/a.md",
-                "insert_line": 0,
-                "insert_text": "- b",
-            },
-            MemoryToolDelta(command="insert", path="a.md", added="- b"),
+            MemoryToolDelta(command="create", path="a.md"),
         ),
         (
             {
@@ -89,7 +66,7 @@ def test_saved_arguments_rebuild_the_delta(
         ("Error: MEMORY.md would be 4,100 characters; the limit is 4,000.", None),
         (
             "Saved MEMORY.md.",
-            MemoryToolDelta(command="append", path="MEMORY.md", added="- x"),
+            MemoryToolDelta(command="append", path="MEMORY.md"),
         ),
     ],
 )
@@ -108,20 +85,6 @@ def test_delta_packet_sits_between_start_and_end(
     )
 
 
-def test_saved_details_replay_a_deleted_files_text() -> None:
-    """A delete's arguments name no text; the saved result keeps it."""
-    call = _call({"command": "delete", "path": "pets.md"}, "Deleted pets.md.")
-    call.result = StoredToolResult(
-        tool_call_id="call-1",
-        tool_name="memory",
-        content="Deleted pets.md.",
-        details=MemoryResult(command="delete", path="pets.md", removed="- Has a cat"),
-    )
-    assert _saved_memory_delta(call) == MemoryToolDelta(
-        command="delete", path="pets.md", removed="- Has a cat"
-    )
-
-
 def test_a_saved_program_with_a_call_of_the_earlier_memory_tool_loads() -> None:
     saved = {"type": "memory_result", "memory_text": "Likes tea", "operation": "add"}
     assert isinstance(
@@ -129,17 +92,7 @@ def test_a_saved_program_with_a_call_of_the_earlier_memory_tool_loads() -> None:
     )
 
 
-def test_a_call_of_the_earlier_tool_replays_what_it_saved() -> None:
-    call = _call(
-        {"memory": "likes tea"},
-        '{"memory_text": "Prefers tea", "operation": "update", "memory_id": 3}',
-    )
-    assert _saved_memory_delta(call) == MemoryToolDelta(
-        command="str_replace", path="MEMORY.md", added="Prefers tea"
-    )
-
-
-def test_a_saved_result_of_the_earlier_tool_replays_what_it_saved() -> None:
+def test_a_saved_result_of_the_earlier_tool_replays_as_an_addition() -> None:
     call = _call({"memory": "likes tea"}, "")
     call.result = StoredToolResult.model_validate(
         {
@@ -149,12 +102,12 @@ def test_a_saved_result_of_the_earlier_tool_replays_what_it_saved() -> None:
             "details": {
                 "type": "memory_result",
                 "memory_text": "Prefers tea",
-                "operation": "add",
+                "operation": "update",
                 "memory_id": 3,
                 "index": None,
             },
         }
     )
     assert _saved_memory_delta(call) == MemoryToolDelta(
-        command="append", path="MEMORY.md", added="Prefers tea"
+        command="append", path="MEMORY.md"
     )

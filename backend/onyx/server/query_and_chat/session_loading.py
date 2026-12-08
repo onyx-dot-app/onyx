@@ -66,7 +66,7 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 )
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryTool,
-    saved_memory_request,
+    memory_step,
 )
 from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
@@ -374,7 +374,7 @@ def create_fetch_packets(
 def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
     """The step's change: the saved result's details, else rebuilt from the
     call's arguments. None for a failed call. Calls saved before memory files
-    carry a single `memory`."""
+    carry a single `memory` and added it to MEMORY.md."""
     args = tool_call.tool_call_arguments or {}
     failed = tool_call.result.is_error if tool_call.result else False
     if failed or tool_call.tool_call_response.startswith("Error:"):
@@ -382,36 +382,10 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
     details = tool_call.result.details if tool_call.result else None
     if isinstance(details, (MemoryResult, LegacyMemoryResult)):
         return MemoryToolDelta.from_details(details)
-    legacy = args.get("memory")
-    if isinstance(legacy, str):
-        # The earlier tool saved what it stored, and whether it added or
-        # updated an entry, as its JSON response.
-        try:
-            saved = json.loads(tool_call.tool_call_response)
-        except ValueError:
-            saved = None
-        if isinstance(saved, dict) and isinstance(saved.get("memory_text"), str):
-            return MemoryToolDelta(
-                command="str_replace"
-                if saved.get("operation") == "update"
-                else "append",
-                path="MEMORY.md",
-                added=saved["memory_text"],
-            )
-        return MemoryToolDelta(command="append", path="MEMORY.md", added=legacy)
-    request = saved_memory_request(args)
-    if request is None:
-        return None
-    if request.command == "str_replace":
-        removed, added = request.old_str, request.new_str
-    else:
-        removed, added = None, request.content
-    return MemoryToolDelta(
-        command=request.command,
-        path=request.new_path if request.command == "rename" else request.path,
-        removed=removed or None,
-        added=added or None,
-    )
+    if isinstance(args.get("memory"), str):
+        return MemoryToolDelta(command="append", path="MEMORY.md")
+    step = memory_step(args)
+    return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
 
 
 def create_memory_packets(

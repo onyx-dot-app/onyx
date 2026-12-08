@@ -417,31 +417,17 @@ class MemoryToolDelta(BaseObj):
 
     command: MemoryStepCommand
     path: str | None = None
-    removed: str | None = None
-    added: str | None = None
     query: str | None = None
 
     @classmethod
     def from_details(
         cls, details: MemoryResult | LegacyMemoryResult
-    ) -> "MemoryToolDelta | None":
+    ) -> "MemoryToolDelta":
         """The step's change from a memory call's result; the earlier
-        single-entry tool saved only the text it stored in MEMORY.md."""
+        single-entry tool only added to MEMORY.md."""
         if isinstance(details, MemoryResult):
-            return cls(
-                command=details.command,
-                path=details.path,
-                removed=details.removed,
-                added=details.added,
-                query=details.query,
-            )
-        if not details.memory_text:
-            return None
-        return cls(
-            command="str_replace" if details.operation == "update" else "append",
-            path="MEMORY.md",
-            added=details.memory_text,
-        )
+            return cls(command=details.command, path=details.path, query=details.query)
+        return cls(command="append", path="MEMORY.md")
 
 
 class MemoryToolNoAccess(BaseObj):

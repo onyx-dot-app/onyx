@@ -91,16 +91,14 @@ def test_view_lists_files(user: User) -> None:
 def test_create_and_append(user: User, db_session: Session) -> None:
     text, details = _run(user.id, "create", "notes.md", "first\n")
     assert text == "Saved notes.md."
-    assert details == MemoryResult(command="create", path="notes.md", added="first")
+    assert details == MemoryResult(command="create", path="notes.md")
     with pytest.raises(MemoryToolError, match="already exists"):
         _run(user.id, "create", "notes.md", "again")
     assert memory_content(user.id, "notes.md", db_session) == "first"
 
     _run(user.id, "append", "MEMORY.md", "- Keeps bees")
     _, details = _run(user.id, "append", "MEMORY.md", "- Likes tea\n")
-    assert details == MemoryResult(
-        command="append", path="MEMORY.md", added="- Likes tea"
-    )
+    assert details == MemoryResult(command="append", path="MEMORY.md")
     assert memory_content(user.id, "MEMORY.md", db_session) == (
         "- Keeps bees\n- Likes tea"
     )
@@ -116,18 +114,14 @@ def test_str_replace(user: User, db_session: Session) -> None:
     _run(user.id, "create", "MEMORY.md", "- Keeps bees\n- Likes tea\n- Likes tea too")
 
     _, details = _run(user.id, "str_replace", "MEMORY.md", None, "bees", "wasps")
-    assert details == MemoryResult(
-        command="str_replace", path="MEMORY.md", removed="bees", added="wasps"
-    )
+    assert details == MemoryResult(command="str_replace", path="MEMORY.md")
     with pytest.raises(MemoryToolError, match="appears 0 times"):
         _run(user.id, "str_replace", "MEMORY.md", None, "coffee", "x")
     with pytest.raises(MemoryToolError, match="appears 2 times"):
         _run(user.id, "str_replace", "MEMORY.md", None, "Likes tea", "x")
 
     _, details = _run(user.id, "str_replace", "MEMORY.md", None, "- Keeps wasps", "")
-    assert details == MemoryResult(
-        command="str_replace", path="MEMORY.md", removed="- Keeps wasps"
-    )
+    assert details == MemoryResult(command="str_replace", path="MEMORY.md")
     assert memory_content(user.id, "MEMORY.md", db_session) == (
         "- Likes tea\n- Likes tea too"
     )
@@ -172,7 +166,7 @@ def test_delete(user: User, db_session: Session) -> None:
     _run(user.id, "create", "old.md", "stale")
     text, details = _run(user.id, "delete", "old.md")
     assert text == "Deleted old.md."
-    assert details == MemoryResult(command="delete", path="old.md", removed="stale")
+    assert details == MemoryResult(command="delete", path="old.md")
     assert memory_content(user.id, "old.md", db_session) is None
     with pytest.raises(MemoryToolError, match="does not exist"):
         _run(user.id, "delete", "old.md")
@@ -448,7 +442,7 @@ def test_insert(user: User, db_session: Session) -> None:
         user.id, "insert", "/memories/notes.md", "- e\n", insert_line=4
     )
     assert text == "Saved notes.md."
-    assert details == MemoryResult(command="insert", path="notes.md", added="- e")
+    assert details == MemoryResult(command="insert", path="notes.md")
     assert memory_content(user.id, "notes.md", db_session) == "- a\n- b\n- c\n- d\n- e"
 
     with pytest.raises(MemoryToolError, match="has 5 lines"):
