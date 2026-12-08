@@ -22,6 +22,12 @@ jest.mock("@opal/navigation", () => ({
   }),
 }));
 jest.mock("@/lib/sidebar/hooks", () => ({
+  useNewSessionLink: () => (userPrompt?: string) => ({
+    href: userPrompt
+      ? `/app?${new URLSearchParams({ "user-prompt": userPrompt })}`
+      : "/app",
+    onClick: jest.fn(),
+  }),
   useWindowHomes: () => ({
     chat: { href: "/app", onClick: jest.fn() },
     agents: { href: "/app/agents", onClick: jest.fn() },

@@ -37,10 +37,11 @@ type AppPositionType =
   // Chat ids are opaque; agent and project ids are rows.
   | { location: "chat"; id: string; scheduledTaskId?: string }
   | { location: "agent" | "project"; id: number }
+  // A prompt fills the new session's input without sending it.
+  | { location: "new-session"; userPrompt?: string }
   | {
       location:
         | "more-agents"
-        | "new-session"
         | "user-settings"
         | "shared-chat"
         | "customize"
@@ -84,8 +85,13 @@ function hrefFor(value: AppPositionType): Route {
       return "/app/scheduled-tasks";
     case "user-settings":
       return "/app/settings";
-    case "shared-chat":
     case "new-session":
+      return value.userPrompt === undefined
+        ? "/app"
+        : routeWithQuery("/app", {
+            [SEARCH_PARAM_NAMES.USER_PROMPT]: value.userPrompt,
+          });
+    case "shared-chat":
       return "/app";
   }
 }
@@ -160,8 +166,8 @@ class AppPosition {
     return this.linkTo({ location: "project", id: projectId });
   }
 
-  linkToNewSession(): AppLinkProps {
-    const link = this.linkTo({ location: "new-session" });
+  linkToNewSession(userPrompt?: string): AppLinkProps {
+    const link = this.linkTo({ location: "new-session", userPrompt });
     return {
       href: link.href,
       onClick: (event) => {

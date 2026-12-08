@@ -18,7 +18,6 @@ import {
 } from "@opal/icons";
 import { Content, Section } from "@opal/layouts";
 import { type LinkProps, useNavigation } from "@opal/navigation";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
   CHECKLIST_TASK_TEMPLATES,
@@ -27,7 +26,7 @@ import {
 } from "@/lib/playground-onboarding/checklist";
 import type { GettingStarted } from "@/lib/playground-onboarding/hooks";
 import { newScheduledTaskFromTemplateHref } from "@/lib/scheduledTasks/paths";
-import { useWindowHomes } from "@/lib/sidebar/hooks";
+import { useNewSessionLink, useWindowHomes } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
 
 /** When `"true"`, the card shows its header only, in this browser. */
@@ -61,6 +60,7 @@ export default function GettingStartedCard({
   const t = useTranslations("onboarding.playground.checklist");
   const navigation = useNavigation();
   const homes = useWindowHomes();
+  const newSessionLink = useNewSessionLink();
   const { user } = useUser();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const { useCase } = progress;
@@ -70,13 +70,10 @@ export default function GettingStartedCard({
     setCollapsed(!collapsed);
   }
 
-  const filePrompt = new URLSearchParams({
-    [SEARCH_PARAM_NAMES.USER_PROMPT]: t(`steps.file.prompt.${useCase}`),
-  });
   const links: Record<ChecklistStepId, LinkProps> = {
     source: navigation.linkTo(ADMIN_ROUTES.CONNECTORS.path),
     question: homes.chat,
-    file: navigation.linkTo(`/app?${filePrompt.toString()}`),
+    file: newSessionLink(t(`steps.file.prompt.${useCase}`)),
     agent: homes.agents,
     scheduledTask: navigation.linkTo(
       newScheduledTaskFromTemplateHref(CHECKLIST_TASK_TEMPLATES[useCase])
