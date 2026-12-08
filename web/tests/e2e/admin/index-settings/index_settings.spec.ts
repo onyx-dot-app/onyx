@@ -28,6 +28,7 @@ interface TestModelConfiguration {
   id: number | null;
   name: string;
   display_name?: string | null;
+  starter_display_name?: string | null;
   is_visible: boolean;
   [key: string]: unknown;
 }
@@ -107,7 +108,7 @@ function getVisibleLlmModels(
 }
 
 function modelDisplayName(model: TestModelConfiguration): string {
-  return model.display_name || model.name;
+  return model.display_name || model.starter_display_name || model.name;
 }
 
 // Legacy self-hosted models are not rendered unless current, so the first
