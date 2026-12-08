@@ -20,12 +20,9 @@ from mitmproxy.proxy import server_hooks
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
-from onyx.chat.auto_approval import (
-    AutoApprovalCall,
-    AutoApprovalVerdict,
-    decide_auto_approval,
-)
+from onyx.chat.auto_approval import decide_auto_approval
 from onyx.chat.incognito import incognito_llm_request_policy
+from onyx.chat.models import AutoApprovalCall, AutoApprovalVerdict
 from onyx.configs.sandbox_configs import (
     SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
 )
