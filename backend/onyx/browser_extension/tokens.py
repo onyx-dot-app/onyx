@@ -34,4 +34,5 @@ def redeem_extension_token(token: str) -> ExtensionTokenData | None:
     try:
         return ExtensionTokenData.model_validate_json(raw)
     except ValidationError:
+        # An unreadable record fails like an unknown token
         return None

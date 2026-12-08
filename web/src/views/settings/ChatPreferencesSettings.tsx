@@ -736,14 +736,14 @@ export default function ChatPreferencesSettings() {
           >
             <InputSingleSelect
               value={user?.preferences.default_browser ?? "SANDBOX"}
-              onValueChange={(value) => {
-                // SAFETY: the options are "SANDBOX" and "CHROME".
-                const browser = value as "SANDBOX" | "CHROME";
+              onValueChange={(value) =>
                 void updatePreferences(
-                  { default_browser: browser },
+                  {
+                    default_browser: value === "CHROME" ? "CHROME" : "SANDBOX",
+                  },
                   "/api/user/default-browser"
-                );
-              }}
+                )
+              }
               defaultOption="SANDBOX"
               placeholder={tInputSelect("placeholder.fallback")}
               aria-label={t("chats.defaultBrowser.title")}

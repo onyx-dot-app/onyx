@@ -633,31 +633,27 @@ def prepare_chat_turn(
                 else sandbox_tools_available()
             )
             # The browser tools drive the user's own Chrome (browser_extension/
-            # relay.py) or the sandbox's browser. The extension's side panel
-            # uses only Chrome and binds the chat to its window; a chat that
-            # holds a Chrome grant keeps it; else the user's default browser
-            # decides. Chrome needs no sandbox; the same owner rules hold.
-            browser_target: BrowserTarget | None = None
+            # relay.py) or the sandbox's browser. The side panel binds the chat
+            # to its window; a chat with a Chrome grant keeps it; else the
+            # user's default browser decides. Chrome needs no sandbox, and
+            # extension surfaces never get the sandbox's browser.
             tenant_id = get_current_tenant_id()
             chrome_ok = owned_turn and load_browser_enabled(chrome=True)
             installations = (
                 connected_installations(tenant_id, user.id) if chrome_ok else []
             )
-            chrome_context = new_msg_req.chrome_context
             from_extension = new_msg_req.origin == MessageOrigin.CHROME_EXTENSION
-            panel_presence = (
-                next(
-                    (
-                        presence
-                        for presence in installations
-                        if presence.installation_id == chrome_context.installation_id
-                    ),
-                    None,
-                )
-                if chrome_context is not None and from_extension
-                else None
+            panel = new_msg_req.chrome_context if from_extension else None
+            panel_presence = next(
+                (
+                    presence
+                    for presence in installations
+                    if panel and presence.installation_id == panel.installation_id
+                ),
+                None,
             )
             chat_title = chat_session.description or "Untitled chat"
+            browser_target: BrowserTarget | None = None
             # A parked response resumes on the browser that it used: an
             # approved call fails when that browser is gone, and never moves
             # to the other one.
@@ -675,15 +671,15 @@ def prepare_chat_turn(
                     and load_browser_enabled()
                 ):
                     browser_target = BrowserTarget.SANDBOX
-            elif chrome_context is not None and panel_presence is not None:
+            elif panel is not None and panel_presence is not None:
                 bind_chat(
                     tenant_id,
                     user.id,
                     chat_session.id,
                     panel_presence,
                     chat_title=chat_title,
-                    window_id=chrome_context.window_id,
-                    tab_id=chrome_context.tab_id,
+                    window_id=panel.window_id,
+                    tab_id=panel.tab_id,
                     side_panel=True,
                 )
                 browser_target = BrowserTarget.CHROME
@@ -725,16 +721,11 @@ def prepare_chat_turn(
                     chat_session.id,
                     installations[0],
                     chat_title=chat_title,
-                    window_id=None,
-                    tab_id=None,
-                    side_panel=False,
                 )
                 browser_target = BrowserTarget.CHROME
-            elif from_extension:
-                # Extension surfaces use only the user's Chrome.
-                browser_target = None
             elif (
                 sandbox_tools
+                and not from_extension
                 and browser_tools_available(resumed=parked_response_id is not None)
                 and load_browser_enabled()
             ):

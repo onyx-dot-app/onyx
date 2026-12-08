@@ -409,7 +409,7 @@ export default function ChatPreferencesPage() {
                     withLabel
                   >
                     <InputSwitch
-                      checked={s.chrome_browser_enabled ?? true}
+                      checked={s.chrome_browser_enabled ?? false}
                       onCheckedChange={(checked) => {
                         void saveSettings({ chrome_browser_enabled: checked });
                       }}
