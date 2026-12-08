@@ -12339,15 +12339,6 @@
           "updated": {
             "label": "{count, plural, =1 {メモリを更新しました} other {メモリを更新しました (#)}}"
           },
-          "deleted": {
-            "text": "このファイルを削除しました"
-          },
-          "renamed": {
-            "text": "このファイル名を変更しました"
-          },
-          "removed": {
-            "text": "エントリを削除しました"
-          },
           "view": {
             "tooltip": "メモリを表示"
           }

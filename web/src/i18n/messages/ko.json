@@ -12339,15 +12339,6 @@
           "updated": {
             "label": "{count, plural, =1 {메모리 업데이트됨} other {메모리 업데이트됨 (#)}}"
           },
-          "deleted": {
-            "text": "이 파일을 삭제했습니다"
-          },
-          "renamed": {
-            "text": "이 파일의 이름을 바꿨습니다"
-          },
-          "removed": {
-            "text": "항목 하나를 제거했습니다"
-          },
           "view": {
             "tooltip": "메모리 보기"
           }

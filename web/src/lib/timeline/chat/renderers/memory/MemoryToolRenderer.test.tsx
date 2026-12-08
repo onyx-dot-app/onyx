@@ -31,8 +31,6 @@ function call(end: End): MemoryToolPacket[] {
         type: PacketType.MEMORY_TOOL_DELTA,
         command: "append",
         path: "MEMORY.md",
-        removed: null,
-        added: "- Prefers short answers",
       },
     });
   if (end === "error")
@@ -90,8 +88,7 @@ test("a memory call the user stopped keeps its running title", () => {
 
 function savedCall(
   command: MemoryCommand,
-  path: string | null,
-  added: string | null
+  path: string | null
 ): MemoryToolPacket[] {
   return [
     { placement, obj: { type: PacketType.MEMORY_TOOL_START, command, path } },
@@ -101,8 +98,6 @@ function savedCall(
         type: PacketType.MEMORY_TOOL_DELTA,
         command,
         path,
-        removed: null,
-        added,
       },
     },
     { placement, obj: { type: PacketType.SECTION_END } },
@@ -139,41 +134,35 @@ function renderStep(packets: MemoryToolPacket[]) {
 test.each<{
   command: MemoryCommand;
   path: string | null;
-  added: string | null;
   title: string;
 }>([
   {
     command: "view",
     path: "projects/onyx.md",
-    added: null,
     title: "Checked memory",
   },
-  { command: "view", path: null, added: null, title: "Checked memory" },
+  { command: "view", path: null, title: "Checked memory" },
   {
     command: "insert",
     path: "projects/onyx.md",
-    added: "- Ships Fridays",
     title: "Updated memory",
   },
   {
     command: "rename",
     path: "trips/italy.md",
-    added: null,
     title: "Updated memory",
   },
   {
     command: "delete",
     path: "projects/onyx.md",
-    added: null,
     title: "Updated memory",
   },
 ])(
   "a done $command step is titled $title without a file or a diff",
-  ({ command, path, added, title }) => {
-    renderStep(savedCall(command, path, added));
+  ({ command, path, title }) => {
+    renderStep(savedCall(command, path));
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.queryByText(/\.md/)).not.toBeInTheDocument();
-    expect(screen.queryByText("- Ships Fridays")).not.toBeInTheDocument();
     expect(screen.getByTestId("body")).toBeEmptyDOMElement();
     // The step opens the memory window, to see what it read or changed.
     expect(

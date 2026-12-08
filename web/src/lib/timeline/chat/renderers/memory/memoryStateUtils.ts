@@ -6,12 +6,10 @@ import {
   MemoryToolStart,
 } from "@/app/app/services/streamingModels";
 
-/** One saved change to a memory file. */
+/** One finished memory call. */
 export interface MemoryChange {
   command: MemoryCommand;
   path: string | null;
-  removed: string | null;
-  added: string | null;
   query: string | null;
 }
 
@@ -54,18 +52,9 @@ export function constructCurrentMemoryState(
     command: delta?.command ?? start?.command ?? null,
     path: delta?.path ?? start?.path ?? null,
     query: delta?.query ?? start?.query ?? null,
-    // A replace with the same text saved nothing.
-    change:
-      delta &&
-      !(delta.command === "str_replace" && delta.removed === delta.added)
-        ? {
-            command: delta.command,
-            path: delta.path,
-            removed: delta.removed,
-            added: delta.added,
-            query: delta.query ?? null,
-          }
-        : null,
+    change: delta
+      ? { command: delta.command, path: delta.path, query: delta.query ?? null }
+      : null,
     isComplete,
   };
 }

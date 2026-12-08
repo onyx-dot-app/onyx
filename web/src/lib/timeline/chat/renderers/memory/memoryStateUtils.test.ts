@@ -16,23 +16,6 @@ function packets(...objs: MemoryToolObj[]): MemoryToolPacket[] {
 }
 
 describe("constructCurrentMemoryState", () => {
-  it("counts a replace with the same text as no change", () => {
-    const state = constructCurrentMemoryState(
-      packets(
-        { type: PacketType.MEMORY_TOOL_START, command: "str_replace" },
-        {
-          type: PacketType.MEMORY_TOOL_DELTA,
-          command: "str_replace",
-          path: "MEMORY.md",
-          removed: "- a",
-          added: "- a",
-        },
-        { type: PacketType.SECTION_END }
-      )
-    );
-    expect(state.change).toBeNull();
-  });
-
   it("reads the command and path from the start before the result", () => {
     const state = constructCurrentMemoryState(
       packets({
@@ -58,14 +41,12 @@ describe("constructCurrentMemoryState", () => {
           type: PacketType.MEMORY_TOOL_DELTA,
           command: "str_replace",
           path: "projects/onyx.md",
-          removed: "- Uses npm",
-          added: "- Uses pnpm",
         },
         { type: PacketType.SECTION_END }
       )
     );
     expect(state.path).toBe("projects/onyx.md");
-    expect(state.change?.added).toBe("- Uses pnpm");
+    expect(state.change?.path).toBe("projects/onyx.md");
     expect(state.isComplete).toBe(true);
     expect(state.change && isMemoryWrite(state.change)).toBe(true);
   });
@@ -84,15 +65,7 @@ describe("constructCurrentMemoryState", () => {
   it.each(["view", "search_chats"] as const)(
     "does not count %s as a write",
     (command) => {
-      expect(
-        isMemoryWrite({
-          command,
-          path: null,
-          removed: null,
-          added: null,
-          query: null,
-        })
-      ).toBe(false);
+      expect(isMemoryWrite({ command, path: null, query: null })).toBe(false);
     }
   );
 });

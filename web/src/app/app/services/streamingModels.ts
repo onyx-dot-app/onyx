@@ -367,8 +367,6 @@ export interface MemoryToolDelta extends BaseObj {
   type: "memory_tool_delta";
   command: MemoryCommand;
   path: string | null;
-  removed: string | null;
-  added: string | null;
   query?: string | null;
 }
 

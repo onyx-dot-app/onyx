@@ -12339,15 +12339,6 @@
           "updated": {
             "label": "{count, plural, =1 {已更新记忆} other {已更新记忆 (#)}}"
           },
-          "deleted": {
-            "text": "已删除此文件"
-          },
-          "renamed": {
-            "text": "已重命名此文件"
-          },
-          "removed": {
-            "text": "已移除一个条目"
-          },
           "view": {
             "tooltip": "查看记忆"
           }

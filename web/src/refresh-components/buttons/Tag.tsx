@@ -24,7 +24,8 @@ export interface TagProps {
   variant?: "display" | "editable";
   icon?: React.FunctionComponent<IconProps>;
   onRemove?: () => void;
-  onClick?: () => void;
+  /** Gets the mouse event on a click; none from the keyboard. */
+  onClick?: (event?: React.MouseEvent<HTMLDivElement>) => void;
   className?: string;
   ref?: React.Ref<HTMLDivElement>;
 }

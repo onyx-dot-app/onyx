@@ -12339,15 +12339,6 @@
           "updated": {
             "label": "{count, plural, one {Mémoire mise à jour} other {Mémoire mise à jour (#)}}"
           },
-          "deleted": {
-            "text": "Ce fichier a été supprimé"
-          },
-          "renamed": {
-            "text": "Ce fichier a été renommé"
-          },
-          "removed": {
-            "text": "Une entrée a été retirée"
-          },
           "view": {
             "tooltip": "Voir la mémoire"
           }

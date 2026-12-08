@@ -12339,15 +12339,6 @@
           "updated": {
             "label": "{count, plural, one {Erinnerung aktualisiert} other {Erinnerung aktualisiert (#)}}"
           },
-          "deleted": {
-            "text": "Diese Datei wurde gelöscht"
-          },
-          "renamed": {
-            "text": "Diese Datei wurde umbenannt"
-          },
-          "removed": {
-            "text": "Ein Eintrag wurde entfernt"
-          },
           "view": {
             "tooltip": "Erinnerungen ansehen"
           }
