@@ -37,6 +37,7 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     ModelRole,
+    record_mode_persists_content,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -95,6 +96,8 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     parse_signed_identity_header,
 )
 from onyx.tools.tool_name import connect_tool_name
+from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
+from onyx.tracing.framework.traces import TraceContentMode
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -982,20 +985,35 @@ class GateAddon:
                     else None
                 )
             # No database session is open while the model decides.
-            decision = decide_auto_approval(
-                partial(
-                    get_default_utility_llm,
-                    ModelRole.AUTO_APPROVAL,
-                    policy_fn=partial(incognito_llm_request_policy, record_mode),
+            with ensure_trace(
+                "sandbox_proxy_auto_approval",
+                group_id=str(ctx.session_id),
+                metadata=ChatTraceMetadata(
+                    chat_session_id=str(ctx.session_id),
+                    user_id=str(ctx.user_id),
+                ).model_dump(),
+                content_mode=(
+                    TraceContentMode.FULL
+                    if record_mode_persists_content(record_mode)
+                    else TraceContentMode.METADATA_ONLY
                 ),
-                AutoApprovalCall(
-                    tool_name=", ".join(a.action_type for a in asked),
-                    description=f"{matched_actions.app_name}: "
-                    + "; ".join(f"{a.display_name}: {a.description}" for a in asked),
-                    read_only=None,
-                    arguments=payload,
-                ),
-            )
+            ):
+                decision = decide_auto_approval(
+                    partial(
+                        get_default_utility_llm,
+                        ModelRole.AUTO_APPROVAL,
+                        policy_fn=partial(incognito_llm_request_policy, record_mode),
+                    ),
+                    AutoApprovalCall(
+                        tool_name=", ".join(a.action_type for a in asked),
+                        description=f"{matched_actions.app_name}: "
+                        + "; ".join(
+                            f"{a.display_name}: {a.description}" for a in asked
+                        ),
+                        read_only=None,
+                        arguments=payload,
+                    ),
+                )
             if decision.verdict is not AutoApprovalVerdict.SAFE:
                 return None
             with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:

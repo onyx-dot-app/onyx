@@ -63,6 +63,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CacheSandboxPlacementLookup,
 )
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
+from onyx.tracing.setup import setup_tracing
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import set_is_ee_if_available
@@ -321,6 +322,8 @@ def main() -> int:
     destination_policy = _build_destination_policy()
     relay_tls = build_relay_tls_listener()
     set_is_ee_if_available()
+    # The Auto Approve Model's calls record their generation spans.
+    setup_tracing()
     validate_encryption_configuration()
 
     logger.info(
