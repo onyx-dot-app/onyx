@@ -14358,8 +14358,8 @@
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
         "searchSelection": "Decisión de búsqueda predeterminada",
-        "memoryDreaming": "Memoria predeterminada",
         "stt": "STT predeterminado",
+        "memoryDreaming": "Memoria predeterminada",
         "tts": "TTS predeterminado"
       },
       "capabilities": {

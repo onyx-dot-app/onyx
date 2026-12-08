@@ -14358,8 +14358,8 @@
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
         "searchSelection": "默认搜索决策",
-        "memoryDreaming": "默认记忆",
         "stt": "默认 STT",
+        "memoryDreaming": "默认记忆",
         "tts": "默认 TTS"
       },
       "capabilities": {

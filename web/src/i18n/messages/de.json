@@ -14358,8 +14358,8 @@
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
         "searchSelection": "Standard-Suchentscheidung",
-        "memoryDreaming": "Standard-Gedächtnis",
         "stt": "Standard-STT",
+        "memoryDreaming": "Standard-Gedächtnis",
         "tts": "Standard-TTS"
       },
       "capabilities": {

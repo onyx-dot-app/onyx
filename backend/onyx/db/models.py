@@ -4562,7 +4562,7 @@ class LLMProvider(Base):
     # Auto mode: models, visibility, and defaults are managed by GitHub config
     is_auto_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # The one AI Providers section this row serves; its models carry only that
-    # section's capabilities (see PURPOSE_FLOW_TYPES in onyx/db/llm.py).
+    # section's capabilities (see PURPOSE_FLOW_TYPES in onyx/llm/capabilities.py).
     purpose: Mapped[LLMProviderPurpose] = mapped_column(
         Enum(LLMProviderPurpose, native_enum=False),
         nullable=False,
@@ -4667,8 +4667,35 @@ class ModelConfiguration(Base):
     )
 
     @property
-    def llm_model_flow_types(self) -> list[LLMModelFlowType]:
+    def stored_flow_types(self) -> list[LLMModelFlowType]:
+        """The flows stored on this row: the image-generation link, and the
+        capabilities of a model the static catalog does not know. Writers
+        diff against these; readers use `llm_model_flow_types`."""
         return [flow.llm_model_flow_type for flow in self.llm_model_flows]
+
+    @property
+    def llm_model_flow_types(self) -> list[LLMModelFlowType]:
+        """What the model can do on this row, resolved by
+        `onyx.llm.capabilities.row_model_capabilities`: the static catalog
+        first, stored facts only for a model it does not know."""
+        from onyx.llm.capabilities import row_model_capabilities
+
+        provider = self.llm_provider
+        if provider is None:
+            # A row not attached to a provider yet: only its stored flows.
+            return self.stored_flow_types
+        return sorted(
+            row_model_capabilities(
+                provider.provider,
+                # Unset until the row is flushed; the column defaults to chat.
+                provider.purpose or LLMProviderPurpose.CHAT,
+                self.name,
+                self.stored_flow_types,
+                # A saved row's stored flows are its facts, even when empty.
+                type_default=False,
+            ),
+            key=lambda flow: flow.value,
+        )
 
 
 class LLMModelFlow(Base):

@@ -198,8 +198,9 @@ def test_openai_provider_holds_chat_decision_and_voice_models(
         transaction,
     )
     assert provider.purpose == LLMProviderPurpose.CHAT
+    # A catalog model has the catalog's capabilities.
     assert _flows_by_name(transaction, provider.id) == {
-        "gpt-6-luna": {"chat", "decision"},
+        "gpt-6-luna": {"chat", "decision", "reasoning", "vision"},
         "whisper-1": {"stt"},
         "tts-1": {"tts"},
     }

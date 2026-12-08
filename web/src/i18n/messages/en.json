@@ -14358,8 +14358,8 @@
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
         "searchSelection": "Default Search Decision",
-        "memoryDreaming": "Default Memory",
         "stt": "Default STT",
+        "memoryDreaming": "Default Memory",
         "tts": "Default TTS"
       },
       "capabilities": {

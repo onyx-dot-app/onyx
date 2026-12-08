@@ -453,7 +453,9 @@ class TestEveryFlowDefaultIsGuarded:
         )
         assert model_config is not None
         db_session.refresh(model_config)
-        flows = set(model_config.llm_model_flow_types)
+        # The stored flow is reconciled away. Readers still see the catalog's
+        # vision for a model the catalog knows (llm/capabilities.py).
+        flows = set(model_config.stored_flow_types)
         assert LLMModelFlowType.VISION not in flows
 
         naming = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
@@ -470,8 +472,22 @@ class TestCapabilityChangesCannotEraseADefault:
         db_session: Session,
         provider_name: str,
     ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
+        """A model the catalog does not know keeps the capabilities it was
+        saved with, so removing one is a real change. (A catalog model always
+        has the catalog's.)"""
+        provider = _create_test_provider(
+            db_session,
+            provider_name,
+            [
+                ModelConfigurationUpsertRequest(
+                    name="custom-vision-model",
+                    is_visible=True,
+                    supports_image_input=True,
+                ),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+            ],
+        )
+        update_default_vision_provider(provider.id, "custom-vision-model", db_session)
 
         with pytest.raises(
             ValueError,
@@ -486,7 +502,7 @@ class TestCapabilityChangesCannotEraseADefault:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-sol",
+                            name="custom-vision-model",
                             is_visible=True,
                             supports_image_input=False,
                         ),
@@ -536,15 +552,28 @@ class TestCapabilityChangesCannotEraseADefault:
         provider_name: str,
     ) -> None:
         """The chat default is commonly the image processing default too. Every
-        role the model holds must be checked, not only the first found."""
-        provider = _create_test_provider(db_session, provider_name)
+        role the model holds must be checked, not only the first found. The
+        model is one the catalog does not know, so removing vision is a real
+        change."""
+        provider = _create_test_provider(
+            db_session,
+            provider_name,
+            [
+                ModelConfigurationUpsertRequest(
+                    name="custom-vision-model",
+                    is_visible=True,
+                    supports_image_input=True,
+                ),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+            ],
+        )
         set_role_model(
             db_session=db_session,
             role=ModelRole.CHAT,
             provider_id=provider.id,
-            model_name="gpt-6-sol",
+            model_name="custom-vision-model",
         )
-        update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
+        update_default_vision_provider(provider.id, "custom-vision-model", db_session)
 
         with pytest.raises(
             ValueError,
@@ -559,7 +588,7 @@ class TestCapabilityChangesCannotEraseADefault:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-sol",
+                            name="custom-vision-model",
                             is_visible=True,
                             supports_image_input=False,
                         ),

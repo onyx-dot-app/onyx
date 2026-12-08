@@ -231,7 +231,7 @@ and refuses an API base or custom config. Zoom Decisions is a separate
   providers with `ls backend/onyx/voice/providers/`. Implement
   `VoiceProviderInterface`, add the class to `get_voice_provider` and the type
   to `VOICE_TO_LLM_PROVIDER_TYPE` and its voice purpose to
-  `db/llm.py:_TYPE_PURPOSES`, and add its models to
+  `llm/capabilities.py:_TYPE_PURPOSES`, and add its models to
   `llm/model_catalog.py:VOICE_MODEL_CATALOG`. On the web, add a `PROVIDERS`
   entry with `voiceOnly` and `voice` settings in
   `web/src/lib/languageModels/constants.ts`, a modal on `VoiceProviderModal`,

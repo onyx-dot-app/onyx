@@ -1,11 +1,7 @@
 "use client";
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
-import {
-  CAPABILITY_ORDER,
-  CapabilityBadge,
-  type Capability,
-} from "@/lib/languageModels/capabilities";
+import { useDefaultRoleBadges } from "@/lib/badges/components";
 import { useState, useMemo, useEffect, useDeferredValue } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
@@ -22,7 +18,7 @@ import {
   toast,
   Section,
 } from "@opal/layouts";
-import { Button, MessageCard, SelectCard, Text } from "@opal/components";
+import { Badge, Button, MessageCard, SelectCard, Text } from "@opal/components";
 import { Hoverable, Disabled } from "@opal/core";
 import { SvgArrowExchange, SvgSettings, SvgTrash } from "@opal/icons";
 import { SettingsLayouts } from "@opal/layouts";
@@ -57,7 +53,6 @@ import {
   useDefaultCandidates,
   type DefaultChoices,
 } from "@/sections/modals/languageModels/defaults";
-import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 
 const route = ADMIN_ROUTES.AI_PROVIDERS;
 
@@ -95,28 +90,14 @@ function offerings(
 
 interface ExistingProviderCardProps {
   provider: LLMProviderView;
-  isDefaultText: boolean;
-  isDefaultImage: boolean;
-  isDefaultStt: boolean;
-  isDefaultTts: boolean;
   isLastProvider: boolean;
 }
 
 function ExistingProviderCard({
   provider,
-  isDefaultText,
-  isDefaultImage,
-  isDefaultStt,
-  isDefaultTts,
   isLastProvider,
 }: ExistingProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  const defaultCapabilities: Capability[] = [
-    ...(isDefaultText ? ["chat" as const] : []),
-    ...(isDefaultImage ? ["image" as const] : []),
-    ...(isDefaultStt ? ["stt" as const] : []),
-    ...(isDefaultTts ? ["tts" as const] : []),
-  ];
   const { mutate } = useSWRConfig();
   const providerModal = useCreateModal();
   const setIsOpen = providerModal.toggle;
@@ -149,6 +130,10 @@ function ExistingProviderCard({
 
   const affectedDefaults = useCurrentDefaults().filter(
     (current) => current.providerId === provider.id
+  );
+  // The defaults this provider holds, as the Models section's rows show them.
+  const roleBadges = useDefaultRoleBadges(
+    affectedDefaults.map((current) => current.role)
   );
   const { candidates: defaultCandidates, ready: candidatesReady } =
     useDefaultCandidates({ exclude: provider.id });
@@ -311,7 +296,7 @@ function ExistingProviderCard({
                       }}
                     />
                   </Section>
-                  {defaultCapabilities.length > 0 && (
+                  {roleBadges.length > 0 && (
                     <Section
                       flexDirection="row"
                       justifyContent="end"
@@ -323,13 +308,8 @@ function ExistingProviderCard({
                       // which sit 0.375rem inside their 1.75rem buttons.
                       padding={[0, 1.5, 1, 1.5]}
                     >
-                      {CAPABILITY_ORDER.filter((capability) =>
-                        defaultCapabilities.includes(capability)
-                      ).map((capability) => (
-                        <CapabilityBadge
-                          key={capability}
-                          capability={capability}
-                        />
+                      {roleBadges.map((badge) => (
+                        <Badge key={String(badge.title)} {...badge} />
                       ))}
                     </Section>
                   )}
@@ -475,13 +455,8 @@ export default function AIProvidersPage() {
   const t = useTranslations("admin.languageModels");
   const adminRouteTitle = useAdminRouteTitle();
   const settings = useSettings();
-  const {
-    llmProviders: existingLlmProviders,
-    defaultText,
-    defaultStt,
-    defaultTts,
-  } = useAdminLanguageModels();
-  const { defaultConfig: defaultImageConfig } = useImageGenerationConfigs();
+  const { llmProviders: existingLlmProviders, defaultText } =
+    useAdminLanguageModels();
   const { llmProviders: imageModelProviders } =
     useAdminLanguageModelsWithImageModels();
   const isConfigurationDisabled = usePHFeatureFlag(
@@ -671,12 +646,6 @@ export default function AIProvidersPage() {
                     <ExistingProviderCard
                       key={provider.id}
                       provider={provider}
-                      isDefaultText={defaultText?.provider_id === provider.id}
-                      isDefaultImage={
-                        defaultImageConfig?.llm_provider_id === provider.id
-                      }
-                      isDefaultStt={defaultStt?.provider_id === provider.id}
-                      isDefaultTts={defaultTts?.provider_id === provider.id}
                       isLastProvider={
                         chatProviderCount === 1 && isChatProvider(provider)
                       }

@@ -1,7 +1,8 @@
+from collections.abc import Iterable
 from enum import Enum, auto
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, load_only, selectinload
 
@@ -47,6 +48,15 @@ from onyx.db.persona import get_raw_personas_for_user
 from onyx.db.user_group import assert_not_shared_with_default_group
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.capabilities import (
+    NAMED_CAPABILITY_FLOW_TYPES,
+    PURPOSE_FLOW_TYPES,
+    VOICE_FLOW_TYPES,
+    catalog_names_with,
+    model_capabilities,
+    provider_purposes,
+    row_flow_types,
+)
 from onyx.llm.constants import (
     LLM_PROVIDER_MODEL_PAGE_SIZE,
     SOURCE_API_CONTEXT_LIMIT_PROVIDERS,
@@ -54,10 +64,7 @@ from onyx.llm.constants import (
 )
 from onyx.llm.model_capabilities import get_max_input_tokens
 from onyx.llm.model_catalog import (
-    model_supports_chat,
     model_supports_decisions,
-    model_supports_stt,
-    model_supports_tts,
     provider_supports_voice_direction,
     voice_catalog_model,
     voice_models_for_provider,
@@ -109,89 +116,37 @@ _VISIBLE_ROLES = frozenset(
 )
 
 
-# Speech to text and text to speech. Models with only these never show as
-# chat models, and catalog syncs never remove or hide them: they are not in
-# the chat catalog.
-VOICE_FLOW_TYPES: tuple[LLMModelFlowType, ...] = (
-    LLMModelFlowType.STT,
-    LLMModelFlowType.TTS,
-)
-
-# The capabilities a row's models may carry, by the row's purpose. A row
-# serves one section of AI Providers, so no model mixes these sets.
-PURPOSE_FLOW_TYPES: dict[LLMProviderPurpose, frozenset[LLMModelFlowType]] = {
-    LLMProviderPurpose.CHAT: frozenset(
-        {
-            LLMModelFlowType.CHAT,
-            LLMModelFlowType.VISION,
-            LLMModelFlowType.REASONING,
-            LLMModelFlowType.IMAGE_GENERATION,
-        }
-    ),
-    LLMProviderPurpose.DECISION: frozenset({LLMModelFlowType.DECISION}),
-    LLMProviderPurpose.VOICE: frozenset(VOICE_FLOW_TYPES),
-}
-
-# The purposes each provider type can serve. Types not listed serve chat only.
-_TYPE_PURPOSES: dict[str, tuple[LLMProviderPurpose, ...]] = {
-    LlmProviderNames.TYPESAFE.value: (LLMProviderPurpose.DECISION,),
-    LlmProviderNames.ZOOM_AI.value: (
-        LLMProviderPurpose.DECISION,
-        LLMProviderPurpose.VOICE,
-    ),
-    LlmProviderNames.AZURE_SPEECH.value: (LLMProviderPurpose.VOICE,),
-    LlmProviderNames.ELEVENLABS.value: (LLMProviderPurpose.VOICE,),
-    LlmProviderNames.OPENAI.value: (
-        LLMProviderPurpose.CHAT,
-        LLMProviderPurpose.DECISION,
-        LLMProviderPurpose.VOICE,
-    ),
-    LlmProviderNames.OPENROUTER.value: (
-        LLMProviderPurpose.CHAT,
-        LLMProviderPurpose.DECISION,
-    ),
-    LlmProviderNames.VERCEL_AI_GATEWAY.value: (
-        LLMProviderPurpose.CHAT,
-        LLMProviderPurpose.DECISION,
-    ),
-}
-
-
-def provider_purposes(provider_type: str) -> tuple[LLMProviderPurpose, ...]:
-    """The sections a provider type can serve, chat first when it can."""
-    return _TYPE_PURPOSES.get(provider_type, (LLMProviderPurpose.CHAT,))
-
-
-# The purpose of a type's one provider row that holds all of its models:
-# chat where the type chats, else voice (a decision row saves only through
-# upsert_decision_provider, which keeps only decision models).
-_MERGED_HOME_PURPOSE: dict[str, LLMProviderPurpose] = {
-    LlmProviderNames.OPENAI.value: LLMProviderPurpose.CHAT,
-    LlmProviderNames.OPENROUTER.value: LLMProviderPurpose.CHAT,
-    LlmProviderNames.VERCEL_AI_GATEWAY.value: LLMProviderPurpose.CHAT,
-    LlmProviderNames.ZOOM_AI.value: LLMProviderPurpose.VOICE,
-}
-
-
-def row_flow_types(
-    provider_type: str, purpose: LLMProviderPurpose
-) -> frozenset[LLMModelFlowType]:
-    """The capabilities a row's models may carry. A type's merged home row
-    holds every capability the type offers, so one provider serves its chat,
-    decision and voice models. Other rows (one row per section, as saved
-    before) keep their own section's."""
-    if _MERGED_HOME_PURPOSE.get(provider_type) != purpose:
-        return PURPOSE_FLOW_TYPES[purpose]
-    return frozenset().union(
-        *(PURPOSE_FLOW_TYPES[option] for option in provider_purposes(provider_type))
-    )
+def model_capability_clause(
+    flows: Iterable[LLMModelFlowType],
+) -> ColumnElement[bool]:
+    """SQL for a model_configuration whose capabilities include any of
+    `flows`, as `model_capabilities` resolves them: its stored flows, or, for
+    decision and voice, the static catalog by name (so a row saved before the
+    catalog listed the capability still matches)."""
+    wanted = list(flows)
+    clauses: list[ColumnElement[bool]] = [
+        ModelConfiguration.llm_model_flows.any(
+            LLMModelFlow.llm_model_flow_type.in_(wanted)
+        )
+    ]
+    for flow in wanted:
+        if flow not in NAMED_CAPABILITY_FLOW_TYPES:
+            continue
+        for provider_type, names in catalog_names_with(flow).items():
+            clauses.append(
+                and_(
+                    ModelConfiguration.llm_provider.has(
+                        LLMProviderModel.provider == provider_type
+                    ),
+                    ModelConfiguration.name.in_(names),
+                )
+            )
+    return or_(*clauses)
 
 
 def model_has_voice_flow() -> ColumnElement[bool]:
     """A model_configuration with an STT or TTS capability."""
-    return ModelConfiguration.llm_model_flows.any(
-        LLMModelFlow.llm_model_flow_type.in_(VOICE_FLOW_TYPES)
-    )
+    return model_capability_clause(VOICE_FLOW_TYPES)
 
 
 def voice_provider_clause() -> ColumnElement[bool]:
@@ -589,34 +544,31 @@ def _model_protocol_flows(
     stored_flows: set[LLMModelFlowType] | None,
     purpose: LLMProviderPurpose,
 ) -> set[LLMModelFlowType]:
-    """The stored protocol flows, else the catalog's, limited to the flows a
-    row of `purpose` may hold."""
-    allowed = row_flow_types(provider, purpose)
-    if stored_flows is not None:
-        return (
-            stored_flows
-            & {
-                LLMModelFlowType.CHAT,
-                LLMModelFlowType.DECISION,
-                LLMModelFlowType.STT,
-                LLMModelFlowType.TTS,
-            }
-            & allowed
+    """The model's protocol capabilities, from `model_capabilities` (the
+    static catalog, else the stored facts, else the type's default), limited
+    to the flows a row of `purpose` may hold."""
+    protocol = {
+        LLMModelFlowType.CHAT,
+        LLMModelFlowType.DECISION,
+        LLMModelFlowType.STT,
+        LLMModelFlowType.TTS,
+    }
+    # A saved row's stored flows are its facts, even when empty; only a new
+    # model takes the type's default.
+    return (
+        set(
+            model_capabilities(
+                provider, name, stored_flows or (), type_default=stored_flows is None
+            )
         )
-    flows: set[LLMModelFlowType] = set()
-    if model_supports_chat(provider, name):
-        flows.add(LLMModelFlowType.CHAT)
-    if model_supports_stt(provider, name):
-        flows.add(LLMModelFlowType.STT)
-    if model_supports_tts(provider, name):
-        flows.add(LLMModelFlowType.TTS)
-    if model_supports_decisions(provider, name):
-        flows.add(LLMModelFlowType.DECISION)
-    return flows & allowed
+        & protocol
+        & row_flow_types(provider, purpose)
+    )
 
 
 def _validate_provider_model_defaults(
     *,
+    provider_type: str,
     existing_by_name: dict[str, ModelConfiguration],
     roles_by_model_id: dict[int, set[ModelRole]],
     removed_ids: list[int],
@@ -650,8 +602,16 @@ def _validate_provider_model_defaults(
             )
         if name not in merged_capabilities:
             continue
+        # Check what the model can do after the save, as the resolver reads
+        # it: the catalog's capabilities for a model the catalog knows, else
+        # the flows the save stores.
+        resolved = set(
+            model_capabilities(
+                provider_type, name, merged_capabilities[name], type_default=False
+            )
+        )
         for role in held_roles:
-            if not model_can_hold_role(merged_capabilities[name], role):
+            if not model_can_hold_role(resolved, role):
                 raise ValueError(
                     f"Cannot remove the capabilities that the {role.value} "
                     f"role needs from '{name}'. Please change that default first."
@@ -707,7 +667,7 @@ def _provider_model_capabilities(
     visibility = {mc.name: mc.is_visible for mc in request.model_configurations}
     for mc_request in request.model_configurations:
         existing = existing_by_name.get(mc_request.name)
-        stored_flows = set(existing.llm_model_flow_types) if existing else set()
+        stored_flows = set(existing.stored_flow_types) if existing else set()
         merged = _model_protocol_flows(
             request.provider,
             mc_request.name,
@@ -977,17 +937,17 @@ def _first_visible_voice_model(
         select(ModelConfiguration).where(
             ModelConfiguration.llm_provider_id == provider_id,
             ModelConfiguration.is_visible.is_(True),
-            ModelConfiguration.llm_model_flows.any(
-                LLMModelFlow.llm_model_flow_type == flow
-            ),
+            model_capability_clause([flow]),
         )
     ).all()
     catalog_order = {
         model.name: index
         for index, model in enumerate(voice_models_for_provider(provider))
     }
+    # The SQL matches stored flows too; a catalog model whose resolved
+    # capabilities lack `flow` cannot hold the role.
     ordered = sorted(
-        models,
+        (mc for mc in models if flow in mc.llm_model_flow_types),
         key=lambda mc: (catalog_order.get(mc.name, len(catalog_order)), mc.name),
     )
     return ordered[0] if ordered else None
@@ -1144,6 +1104,7 @@ def upsert_llm_provider(
     }
 
     _validate_provider_model_defaults(
+        provider_type=llm_provider_upsert_request.provider,
         existing_by_name=existing_by_name,
         roles_by_model_id=roles_by_model_id,
         removed_ids=removed_ids,
@@ -1152,7 +1113,7 @@ def upsert_llm_provider(
         # An omitted image model keeps its row and only its image capability.
         merged_capabilities=merged_capabilities
         | {
-            mc.name: set(mc.llm_model_flow_types) & {LLMModelFlowType.IMAGE_GENERATION}
+            mc.name: set(mc.stored_flow_types) & {LLMModelFlowType.IMAGE_GENERATION}
             for mc in image_only_models
         },
     )
@@ -1408,7 +1369,7 @@ def sync_model_configurations(
 
         # Existing model: add newly-reported capability flags (additive only).
         # TODO(ENG-4233): durable admin flow removals.
-        existing_flows = set(existing.llm_model_flow_types)
+        existing_flows = set(existing.stored_flow_types)
         missing_flows: list[LLMModelFlowType] = []
         if model.supports_chat and LLMModelFlowType.CHAT not in existing_flows:
             missing_flows.append(LLMModelFlowType.CHAT)
@@ -1488,8 +1449,7 @@ def fetch_existing_models(
 ) -> list[ModelConfiguration]:
     models = (
         select(ModelConfiguration)
-        .join(LLMModelFlow)
-        .where(LLMModelFlow.llm_model_flow_type.in_(flow_types))
+        .where(model_capability_clause(flow_types))
         .options(selectinload(ModelConfiguration.llm_provider))
     )
 
@@ -1525,8 +1485,7 @@ def fetch_existing_llm_providers(
     if flow_type_filter:
         providers_with_flows = (
             select(ModelConfiguration.llm_provider_id)
-            .join(LLMModelFlow)
-            .where(LLMModelFlow.llm_model_flow_type.in_(flow_type_filter))
+            .where(model_capability_clause(flow_type_filter))
             .distinct()
         )
         stmt = stmt.where(LLMProviderModel.id.in_(providers_with_flows))
@@ -1593,11 +1552,7 @@ def fetch_model_configurations_page(
         ModelConfiguration.llm_provider_id.in_(provider_ids)
     )
     if flow_type is not None:
-        ranked_stmt = ranked_stmt.where(
-            ModelConfiguration.llm_model_flows.any(
-                LLMModelFlow.llm_model_flow_type == flow_type
-            )
-        )
+        ranked_stmt = ranked_stmt.where(model_capability_clause([flow_type]))
     if name_query:
         ranked_stmt = ranked_stmt.where(
             or_(
@@ -2459,7 +2414,7 @@ def update_model_configuration__no_commit(
     new_flows = {
         flow_type
         for flow_type in supported_flows
-        if flow_type not in model_configuration.llm_model_flow_types
+        if flow_type not in model_configuration.stored_flow_types
     }
     # Without this filter an ordinary provider update deletes them, and the
     # deployment default each one carries goes with it.
@@ -2474,7 +2429,7 @@ def update_model_configuration__no_commit(
     }
     removed_flows = {
         flow_type
-        for flow_type in model_configuration.llm_model_flow_types
+        for flow_type in model_configuration.stored_flow_types
         if flow_type not in supported_flows and flow_type in reconciled_flows
     }
 

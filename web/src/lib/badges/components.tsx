@@ -117,7 +117,7 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   tts: "tts",
 };
 
-/** The blue tags that say which roles a model holds, e.g. "Default Chat". */
+/** The blue tags that say which defaults a model holds, e.g. "Default Chat". */
 export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
   const t = useTranslations("common.badges.defaultRoles");
   return useMemo(

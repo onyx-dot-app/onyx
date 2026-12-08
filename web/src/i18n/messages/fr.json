@@ -14358,8 +14358,8 @@
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
         "searchSelection": "Décision de recherche par défaut",
-        "memoryDreaming": "Mémoire par défaut",
         "stt": "STT par défaut",
+        "memoryDreaming": "Mémoire par défaut",
         "tts": "TTS par défaut"
       },
       "capabilities": {
