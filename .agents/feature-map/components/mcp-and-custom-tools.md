@@ -564,6 +564,8 @@ gate below read the same policies.
 integrations/chat_tools.py:build_integration_chat_tools   once per model response
   (integrations/policy.py:resolve_action_policies for each integration and link)
   Blocked -> tool not offered    Ask -> tool.approval = ToolApprovalScope(integration_id, action_id)
+  Auto -> the same scope with auto=True and the action's read_only hint; with
+    no AUTO_APPROVAL model, Auto acts as Ask (Blocked with no approver)
 built-in tool: tool.approval = ToolApprovalScope(None, "onyx:<operation>"), set
   where the tool is built; no policy covers it
   Tool.bind -> AgentTool.approval_required
@@ -575,6 +577,16 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
         (default: the tool's display name and the call's arguments); a
         details action_id replaces the scope's key for this call, so its
         session grant covers only that key (the Chrome site approvals)
+     -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
+        run's thread with no database session (LLMFlow.AUTO_APPROVAL; no
+        model, an error, a timeout or a bad answer -> requires_input)
+        safe -> chat/tool_approvals.py:record_auto_approval   APPROVED row,
+          decided_via AUTO_MODEL, decision_reason (Blocked now -> disabled
+          result) -> ToolProgress(ToolAutoApproval) -> decide_call publishes
+          it on the call's card (tool_approval_request + tool_approval_resolved
+          "approved", auto_approved, reason) and the call runs
+        requires_input, run with no approver -> agents/tool_execution.py:
+          cannot_ask_result; interactive -> the Ask path below
      -> chat/tool_approvals.py:open_tool_approval
         session grant (action_now_blocked is false) -> run
         else ApprovalRequest row (headline, payload)
@@ -646,7 +658,8 @@ a run that ends: input_ended for each wait, with its recorded answer; a direct
 session load: db/chat_response.py:read_response_replay_data (ended and
   suspended responses; agents' requests at the call that started the agent)
   -> chat/presentation.py:replay_response   request + resolved on the call's
-     card; a root's questions the same way
+     card (an AUTO_MODEL row -> "approved", auto_approved, decision_reason); a
+     root's questions the same way
 ```
 
 A decision row is the only channel between the API pod that takes the
@@ -680,15 +693,20 @@ resolve the run's `ApprovalMode`, as
 `RUN_WITHOUT_ASKING` it sets no scope.
 
 **Policy order** (`integrations/policy.py`):
+strictness goes Allow < Auto < Ask < Blocked (`EffectivePolicy.stricter`).
 (1) the admin value: the admin row of the action, else the admin default row
 (action `''`), else `integration_action.default_policy`, else Allow for a
-read-only action and Ask otherwise; Auto counts as Ask. (2) The admin value is
+read-only action and Ask otherwise. (2) The admin value is
 locked when it is Blocked or `users_can_save_always_allow` is false. (3) The
 link setting of the agent or task: Blocked blocks; Ask asks unless the admin
-blocks; Allow allows unless locked; Inherit keeps the admin value. (4) The
-user's Always allow turns Ask into Allow unless locked. (5) A chat grant turns
-Ask into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked;
-`RUN_WITHOUT_ASKING` turns Ask into Allow. No link that holds the integration
+blocks; Auto and Allow replace the admin value unless locked, and when locked
+only make it stricter; Inherit keeps the admin value. (4) The user's Ask or
+Auto makes a less strict value stricter; the user's Allow or Auto replaces Ask
+or Auto unless locked (Ask -> Auto is a loosening). (5) A chat grant turns
+Ask or Auto into Allow. (6) `ApprovalMode.NO_APPROVER` turns Ask into Blocked
+and keeps Auto (a call that is not safe is refused at call time);
+`RUN_WITHOUT_ASKING` turns Ask and Auto into Allow, so evals never ask the
+model. An `always_asks` action never reaches the Auto Approve Model. No link that holds the integration
 blocks each action. `integrations/policy.py:decide_action_policy` applies the
 order to loaded values; `resolve_action_policies` loads the rows for the actions
 that its caller passes. The approval re-check
@@ -696,8 +714,8 @@ that its caller passes. The approval re-check
 the command approval re-check
 (`server/query_and_chat/command_approvals.py:_command_choice`) both use
 `integrations/policy.py:current_chat_action_policies` and `recheck_approval`
-(Blocked, or an action that asks now but did not ask before), with no chat
-grant. It reads the agent links that construction reads
+(Blocked, or an action that asks or is Auto now but did not ask before),
+with no chat grant. It reads the agent links that construction reads
 (`integrations/policy.py:agent_link_settings_by_integration`), so an
 integration that the user has no access to, or that the user turned off on the
 default agent, is Blocked.

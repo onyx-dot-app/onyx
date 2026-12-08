@@ -33,6 +33,7 @@ class LLMFlow(StrEnum):
     MEMORY_UPDATE = "memory_update"
     MEMORY_DREAMING = "memory_dreaming"
     SUGGESTED_QUESTIONS = "suggested_questions"
+    AUTO_APPROVAL = "auto_approval"
 
     LLM_GATEWAY = "llm_gateway"
 

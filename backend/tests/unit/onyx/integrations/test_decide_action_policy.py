@@ -52,6 +52,7 @@ class Case(BaseModel):
 NO = ApprovalMode.NO_APPROVER
 RUN = ApprovalMode.RUN_WITHOUT_ASKING
 E_ALLOW = EffectivePolicy.ALLOW
+E_AUTO = EffectivePolicy.AUTO
 E_ASK = EffectivePolicy.ASK
 E_BLOCKED = EffectivePolicy.BLOCKED
 
@@ -69,8 +70,8 @@ CASES: dict[str, Case] = {
         admin_default=BLOCKED, admin_action=ALLOW, expected=E_ALLOW
     ),
     "admin blocked": Case(admin_action=BLOCKED, expected=E_BLOCKED),
-    "auto counts as ask": Case(admin_action=AUTO, expected=E_ASK),
-    "auto action default counts as ask": Case(action_default=AUTO, expected=E_ASK),
+    "admin auto": Case(admin_action=AUTO, expected=E_AUTO),
+    "auto action default": Case(action_default=AUTO, expected=E_AUTO),
     "link blocked over admin allow": Case(
         admin_action=ALLOW, link=LinkValue.BLOCKED, expected=E_BLOCKED
     ),

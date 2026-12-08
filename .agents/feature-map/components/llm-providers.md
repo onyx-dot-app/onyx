@@ -146,7 +146,10 @@ the search settings ([[document-index]]).
 AUTO_APPROVAL (the Auto Approve Model) takes only a decision model. The admin
 sets and
 clears it with `POST`/`DELETE /admin/llm/default-auto-approval`, and the
-provider listing returns it as `default_auto_approval`. No code reads it yet.
+provider listing returns it as `default_auto_approval`. The chat run store
+builds it with `get_default_utility_llm` for each call of an Auto action
+([[mcp-and-custom-tools]] Chat approvals). It has no fallback: with no model,
+Auto acts as Ask, because the model that made a call must not judge it.
 
 `get_default_utility_llm` runs the managed-key cost check itself and skips the
 user access check. An admin designation applies

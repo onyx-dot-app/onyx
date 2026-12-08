@@ -70,7 +70,7 @@ from onyx.db.chat_inputs import pause_chat_queue__no_commit
 from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import record_mode_persists_content
+from onyx.db.enums import ModelRole, record_mode_persists_content
 from onyx.db.models import User
 from onyx.deep_research.agent import DeepResearchFeature
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
@@ -79,7 +79,11 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
-from onyx.llm.factory import get_llm_token_counter, get_search_selection_llm
+from onyx.llm.factory import (
+    get_default_utility_llm,
+    get_llm_token_counter,
+    get_search_selection_llm,
+)
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.models import (
     ModelResponseSlot,
@@ -1001,6 +1005,15 @@ def bind_run_store(
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
         browser_target=setup.browser_target,
+        approval_mode=setup.approval_mode,
+        auto_approval_llm=partial(
+            get_default_utility_llm,
+            ModelRole.AUTO_APPROVAL,
+            additional_headers=setup.litellm_additional_headers,
+            policy_fn=partial(
+                incognito_llm_request_policy, setup.incognito_record_mode
+            ),
+        ),
     )
 
     view = store.bind(

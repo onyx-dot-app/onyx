@@ -18,6 +18,11 @@ gives it to those runs (`ChatRunStore.reject_waiting_inputs`). The store
 closes the requests of a run that ends when it releases the run. A saved
 request gives the same answer to its call, and to its record in the saved
 response.
+
+A tool whose policy is Auto asks the Auto Approve Model first
+(`chat/auto_approval.py`). The store saves a call that the model finds safe
+as an approved request (`record_auto_approval`), and the call runs. Each
+other call asks, or is refused in a run with no approver.
 """
 
 from uuid import UUID
@@ -31,8 +36,9 @@ from onyx.agents.tools import (
     InputDecision,
     InputMode,
     PendingToolInput,
+    ToolProgress,
 )
-from onyx.chat.models import SavedToolApproval, ToolApprovalDenial
+from onyx.chat.models import SavedToolApproval, ToolApprovalDenial, ToolAutoApproval
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
@@ -47,7 +53,7 @@ from onyx.integrations.policy import (
     integration_action_always_asks,
     recheck_approval,
 )
-from onyx.llm.models import ToolResult
+from onyx.llm.models import ToolCall, ToolResult
 from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
@@ -118,6 +124,66 @@ def open_tool_approval(
         display_arguments=details.payload,
         app_name=app_name,
         can_approve_for_chat=can_approve_for_chat,
+    )
+
+
+def record_auto_approval(
+    *,
+    tenant_id: str,
+    chat_session_id: UUID,
+    response_id: int,
+    user_id: UUID,
+    tool_call_id: str,
+    call: ToolCall,
+    details: ToolApprovalDetails,
+    arguments: dict[str, JsonValue],
+    scope: ToolApprovalScope,
+    reason: str | None,
+) -> ToolProgress | ToolResult:
+    """Save the Auto Approve Model's approval of `call` as a decided request,
+    and give the progress that shows it on the call's card. An error result
+    when the current policies block the action. `tool_call_id` is as for
+    `open_tool_approval`."""
+    with get_session_with_tenant(tenant_id=tenant_id) as db_session:
+        if action_now_blocked(
+            db_session,
+            integration_id=scope.integration_id,
+            action_id=scope.action_id,
+            user_id=user_id,
+            chat_session_id=chat_session_id,
+        ):
+            return _disabled_result(call.name)
+        shown = arguments if details.payload is None else details.payload
+        approval_id = create_approval_request__no_commit(
+            db_session,
+            chat_session_id=chat_session_id,
+            chat_message_id=response_id,
+            integration_id=scope.integration_id,
+            action_id=scope.action_id,
+            tool_call_id=tool_call_id,
+            tool_name=call.name,
+            display_name=details.display_name,
+            arguments=shown,
+            auto_approved=True,
+            auto_approval_reason=reason,
+        )
+        integration = (
+            get_integration_by_id(scope.integration_id, db_session)
+            if scope.integration_id is not None
+            else None
+        )
+        app_name = integration.name if integration is not None else None
+        db_session.commit()
+    return ToolProgress(
+        details=ToolAutoApproval(
+            approval_id=str(approval_id),
+            tool_call_id=call.id,
+            tool_name=call.name,
+            display_name=details.display_name,
+            arguments=shown,
+            app_name=app_name,
+            reason=reason,
+        )
     )
 
 

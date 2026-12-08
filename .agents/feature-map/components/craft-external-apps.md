@@ -251,7 +251,7 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
    with no chat grant and no run mode. Allow goes out, and Blocked is denied.
-   Ask is held only while a call of the chat waits on the command
+   Auto is Ask here (`sandbox_proxy/addons/gate.py:_GATE_POLICY`). Ask is held only while a call of the chat waits on the command
    ([[#chat-command-approvals]]); otherwise, as for a background process, it is
    refused with `approval_needs_tool`, which names the chat tool
    (`integrations/kinds/api.py:chat_tool_name`: `custom__<id>__<action key>` for a REST or GraphQL app,

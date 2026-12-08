@@ -118,8 +118,8 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
 
 **"Auto"** means four things.
 - Auto mode: a router model picks the chat model ([[llm-providers]]).
-- `IntegrationActionPolicyValue.AUTO`: an action policy that no run mode answers yet; it counts as Ask.
-- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that will decide Auto actions ([[llm-providers]]).
+- `IntegrationActionPolicyValue.AUTO` (`EffectivePolicy.AUTO`, `LinkValue.AUTO`): an action policy between Allow and Ask. The Auto Approve Model decides each chat call: safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy still treats it as Ask.
+- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides Auto actions ([[llm-providers]]).
 - `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
 
 **"Sandbox"** means three things.
