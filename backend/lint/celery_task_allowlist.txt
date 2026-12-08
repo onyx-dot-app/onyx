@@ -120,6 +120,7 @@ task CLOUD_MONITOR_ALEMBIC: Beat check that every tenant is on the same Alembic 
 task CLOUD_MONITOR_CELERY_QUEUES: Beat metric of queue lengths across the cloud.
 task CLOUD_MONITOR_CELERY_PIDBOX: Beat cleanup of pidbox queues left by old workers.
 task CLOUD_CHECK_AVAILABLE_TENANTS: Beat check that keeps enough tenants provisioned in advance.
+task CLOUD_DECOMMISSION_TENANT: Deletes one idle gated tenant when the control plane asks; waits for connector deletion and is rate limited.
 
 # Beat entries
 beat check-for-indexing: Finds cc-pairs due for indexing every 15 seconds.

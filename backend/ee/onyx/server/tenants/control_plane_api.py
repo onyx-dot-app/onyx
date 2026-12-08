@@ -2,14 +2,27 @@
 updates and playground usage limits. Mounted on every multi-tenant deployment,
 the playground included. The billing routes in billing_api.py are not."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from ee.onyx.server.billing.billing_cache import invalidate_billing_cache
-from ee.onyx.server.tenants.access import control_plane_dep
+from ee.onyx.server.metrics.tenant_decommission_metrics import (
+    inc_decommission_refused,
+    inc_decommission_requested,
+)
+from ee.onyx.server.tenants.access import (
+    control_plane_decommission_dep,
+    control_plane_dep,
+)
+from ee.onyx.server.tenants.decommission import (
+    check_decommission_eligibility,
+    send_decommission_tenant_task,
+)
 from ee.onyx.server.tenants.models import (
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
     ProductGatingResponse,
+    TenantDecommissionRequest,
+    TenantDecommissionResponse,
     TenantUsageLimitState,
     TierUpdateRequest,
     TierUpdateResponse,
@@ -23,6 +36,8 @@ from ee.onyx.server.tenants.product_gating import (
 from ee.onyx.server.tenants.tier_management import update_tenant_tier
 from ee.onyx.server.tenants.usage_limit_cache import store_tenant_usage_limit_state
 from onyx.db.engine.tenant_utils import tenant_schema_exists
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import IS_PLAYGROUND
 
@@ -125,3 +140,41 @@ def push_usage_limit_overrides(
     return UsageLimitOverridesPushResponse(
         updated=False, error="Usage limit cache write failed"
     )
+
+
+@router.post("/decommission")
+def decommission_tenant(
+    decommission_request: TenantDecommissionRequest,
+    response: Response,
+    _: None = Depends(control_plane_decommission_dep),
+) -> TenantDecommissionResponse:
+    """Check that a tenant is gated and idle, then queue the deletion of its
+    data plane records. With dry_run, report the result and change nothing."""
+    tenant_id = decommission_request.tenant_id
+    dry_run = decommission_request.dry_run
+    inc_decommission_requested(dry_run)
+
+    reason = check_decommission_eligibility(tenant_id)
+    if reason is not None:
+        inc_decommission_refused(stage="api", reason=reason.value)
+        logger.info(
+            "Decommission refused: tenant=%s reason=%s dry_run=%s",
+            tenant_id,
+            reason.value,
+            dry_run,
+        )
+        if dry_run:
+            return TenantDecommissionResponse(status="refused", reason=reason.value)
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"Tenant cannot be decommissioned: {reason.value}",
+            extra={"status": "refused", "reason": reason.value},
+        )
+
+    if dry_run:
+        return TenantDecommissionResponse(status="would_decommission", reason=None)
+
+    send_decommission_tenant_task(tenant_id)
+    logger.info("Decommission accepted: tenant=%s", tenant_id)
+    response.status_code = 202
+    return TenantDecommissionResponse(status="accepted", reason=None)

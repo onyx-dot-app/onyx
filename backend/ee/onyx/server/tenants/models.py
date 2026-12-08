@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from ee.onyx.server.license.models import CustomerTier
 from onyx.db.usage import UsageType
@@ -24,6 +24,18 @@ class CreateTenantRequest(BaseModel):
 class ProductGatingRequest(BaseModel):
     tenant_id: str
     application_status: ApplicationStatus
+
+
+class TenantDecommissionRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    tenant_id: str
+    dry_run: bool
+
+
+class TenantDecommissionResponse(BaseModel):
+    status: Literal["would_decommission", "refused", "accepted"]
+    reason: str | None = None
 
 
 class ProductGatingFullSyncRequest(BaseModel):
