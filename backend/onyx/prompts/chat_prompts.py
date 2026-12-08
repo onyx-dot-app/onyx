@@ -1,7 +1,5 @@
 # ruff: noqa: E501, W605 start
 
-from onyx.prompts.constants import REMINDER_TAG_NO_HEADER
-
 DATETIME_REPLACEMENT_PAT = "{{CURRENT_DATETIME}}"
 CITATION_GUIDANCE_REPLACEMENT_PAT = "{{CITATION_GUIDANCE}}"
 REMINDER_TAG_REPLACEMENT_PAT = "{{REMINDER_TAG_DESCRIPTION}}"
@@ -133,20 +131,26 @@ NON_VISION_IMAGE_MARKER = (
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
-CHAT_NAMING_SYSTEM_PROMPT = f"""
-Given the conversation history, provide a SHORT name for the conversation. Focus the name on the important keywords to convey the topic of the conversation. \
-Make sure the name is in the same language as the user's first message.
+# The conversation is sent as data inside one message, not as the request's
+# own turns, so the model names it instead of continuing it, and the last
+# thing the model reads is the language rule.
+CHAT_NAMING_SYSTEM_PROMPT = """
+You write short names for conversations. The conversation between a user and an assistant is given inside <conversation> tags. \
+Name it with the important keywords that convey its topic.
 
-{REMINDER_TAG_NO_HEADER}
+Write the name in the language the user writes in. A product name, an acronym or a technical term does not change that language. \
+Never translate the name into another language.
 
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
 
 
-CHAT_NAMING_REMINDER = """
-Provide a short name for the conversation. Refer to other messages in the conversation (not including this one) to determine the language of the name.
+CHAT_NAMING_USER_PROMPT = """
+<conversation>
+{conversation}
+</conversation>
 
-IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
+Name the conversation above in the language its user writes in. Output only the name, in at most 5 words.
 """.strip()
 # ruff: noqa: E501, W605 end
 
