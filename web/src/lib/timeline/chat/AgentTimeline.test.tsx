@@ -196,14 +196,24 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
   });
 
-  it("says a knowledge-base query queried the knowledge base", () => {
+  // The query tool reads the knowledge base or, for these tables, past chats.
+  it.each([
+    {
+      table: "document",
+      summary: "Searched the web, queried the knowledge base",
+    },
+    {
+      table: "chat_message",
+      summary: "Searched the web, searched chat history",
+    },
+  ])("summarizes a query of $table by what it read", ({ table, summary }) => {
     const placement = { turn_index: MAX_HOISTED_STEPS, tab_index: 0 };
     const query: Packet[] = [
       {
         placement,
         obj: {
           type: PacketType.POSTGRES_TOOL_START,
-          query: { table: "document" },
+          query: { table },
         },
       },
       {
@@ -239,9 +249,7 @@ describe("AgentTimeline's collapsed run card", () => {
       />
     );
 
-    expect(
-      screen.getByText("Searched the web, queried the knowledge base")
-    ).toBeVisible();
+    expect(screen.getByText(summary)).toBeVisible();
   });
 
   it("leaves a poll of a running command out of the summary", () => {
