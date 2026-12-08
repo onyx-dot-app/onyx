@@ -723,7 +723,8 @@ def outcome_message(outcome: _Outcome) -> str:
         )
         start = (
             f"Not saved. {len(regions)} region{'' if len(regions) == 1 else 's'} "
-            f"in {path} overlap with v{result.head_version}"
+            f"in {path} overlap{'s' if len(regions) == 1 else ''} with "
+            f"v{result.head_version}"
             f"{_chats_text(result.writers)}: lines {spans}."
         )
         if not outcome.written_back:

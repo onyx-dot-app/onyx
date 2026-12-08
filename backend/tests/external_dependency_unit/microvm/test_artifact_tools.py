@@ -4812,7 +4812,7 @@ def test_a_conflict_in_a_multi_file_publish_keeps_the_others(
     )
     assert (conflict["status"], conflict["version_number"]) == ("conflict", 2)
     assert str(conflict["message"]).startswith(
-        "Not saved. 1 region in work/a.md overlap with v2 (chat 'Q3 notes'): "
+        "Not saved. 1 region in work/a.md overlaps with v2 (chat 'Q3 notes'): "
         "lines 1-5.\n<<<<<<< library v2\ntheirs\n=======\nmine\n>>>>>>> your copy\n"
     )
     assert str(conflict["message"]).endswith(
