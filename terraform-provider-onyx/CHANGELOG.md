@@ -21,11 +21,6 @@ BREAKING CHANGES:
   sets the same name; move it to `display_name`.
 * resource/onyx_connector: `refresh_freq` below 60 and `prune_freq` below 300 now fail at
   plan time. Onyx already rejected these values on write.
-* resource/onyx_llm_provider: `model_configurations.is_enabled` replaces `is_visible`, to match
-  the Onyx API. It means that the model is enabled on the provider, so model pickers show it.
-  `is_visible` is deprecated and sets the same value; move it to `is_enabled`. A model that sets
-  both to different values fails at plan time. The provider sends both names, so older Onyx
-  versions keep working.
 
 FEATURES:
 
@@ -39,6 +34,11 @@ FEATURES:
 
 DEPRECATIONS:
 
+* resource/onyx_llm_provider: `model_configurations.is_enabled` replaces `is_visible`, to match
+  the Onyx API. It means that the model is enabled on the provider, so model pickers show it.
+  `is_visible` is deprecated and sets the same value; move it to `is_enabled`. A model that sets
+  both to different values fails at plan time. The provider sends both names, so older Onyx
+  versions keep working.
 * resource/onyx_mcp_server: use `onyx_integration` with `server_url`. A later release removes it.
   `onyx_integration` cannot limit a server to a list of `users` and `groups`. Keep a server
   with `is_public = false` on `onyx_mcp_server` until Onyx supports that list.
