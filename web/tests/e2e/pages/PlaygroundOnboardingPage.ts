@@ -47,7 +47,11 @@ export class PlaygroundOnboardingPage {
   /** Confirms the company the lookup found, then picks the industry when
    * the company has none; picks it at once when the lookup found nothing. */
   async answerIndustry(industry: string): Promise<void> {
-    const choice = this.dialog.getByText(industry, { exact: true });
+    // The choices are buttons; the company card's text is not.
+    const choice = this.dialog.getByRole("button", {
+      name: industry,
+      exact: true,
+    });
     // The lookup shows a loader first, then the company or the choices.
     await expect(this.companyConfirm.or(choice)).toBeVisible();
     if (await this.companyConfirm.isVisible()) {

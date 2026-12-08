@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Button, Text } from "@opal/components";
 import { SvgArrowRight, SvgCheckCircle } from "@opal/icons";
 import { Content, Section } from "@opal/layouts";
@@ -34,8 +35,11 @@ export default function IndexingStep({
   // run to wait for.
   const waiting = ccPairs.length > 0 && !indexed;
 
-  // The connector list is read once per session, so ask again until a first
-  // run finishes.
+  // The connector list is read once per session, so read it again on arrival
+  // (a connector added since may be missing) and until a first run finishes.
+  useEffect(() => {
+    void refetch();
+  }, [refetch]);
   useVisibilityGatedInterval(() => void refetch(), waiting ? POLL_MS : null);
 
   const addAnother = withConnectorReturn(

@@ -392,6 +392,35 @@ describe("playground onboarding gate", () => {
     expect(uploads).toBe(1);
   });
 
+  test("an upload that fails after creating the connector still moves on", async () => {
+    let uploads = 0;
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
+      [`GET ${CAPS_URL}`]: { connectors: { used: 0, limit: 5 } },
+      [`GET ${CONNECTORS_URL}`]: () =>
+        uploads > 0 ? [{ cc_pair_id: 1, source: "file" }] : [],
+      [`GET ${FEDERATED_URL}`]: [],
+      [`POST ${UPLOAD_URL}`]: () => {
+        uploads += 1;
+        return UPLOADED;
+      },
+      ...CONNECTOR_CREATION,
+      [`POST /api/manage/admin/connector/run-once`]: () =>
+        new Response(JSON.stringify({ detail: "busy" }), { status: 500 }),
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "indexing" }),
+    });
+    render(<PlaygroundOnboardingGate />);
+
+    await uploadAFile(setupUser());
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        step: "indexing",
+      })
+    );
+    expect(uploads).toBe(1);
+  });
+
   test("Back from the file upload returns to the sources without a save", async () => {
     const fetchMock = mockFetch({
       [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
