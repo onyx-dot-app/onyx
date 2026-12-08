@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, MessageCard, Text, type BadgeProps } from "@opal/components";
 import { toast } from "@opal/layouts";
+import type { ContainerSizeVariants } from "@opal/types";
 import {
   isSkillVersionStale,
   publishPlugin,
@@ -19,6 +20,8 @@ interface SkillVersionActionsOptions {
   versions: readonly SkillVersion[];
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
+  /** The size of Publish update, to match the controls beside it. */
+  publishSize: ContainerSizeVariants;
   /** Reloads the skill after a restore or a publish changes it; false when
    * the changed skill did not load, and a restore then resolves to false. */
   onChanged: () => Promise<boolean | void>;
@@ -54,6 +57,7 @@ export default function useSkillVersionActions({
   skill,
   versions,
   canPublish,
+  publishSize,
   onChanged,
   refreshVersions,
   reloadStale = async () => (await onChanged()) !== false,
@@ -190,7 +194,7 @@ export default function useSkillVersionActions({
       </Text>
     ) : (
       <Button
-        size="sm"
+        size={publishSize}
         disabled={busy || isStale || !currentVersion}
         onClick={() => void publishUpdate()}
       >

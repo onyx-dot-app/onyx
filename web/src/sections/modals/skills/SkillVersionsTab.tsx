@@ -45,6 +45,8 @@ export default function SkillVersionsTab({
     skill,
     versions,
     canPublish,
+    // Like Restore in the other rows.
+    publishSize: "sm",
     onChanged,
     refreshVersions,
   });

@@ -53,6 +53,8 @@ test.describe("skill publishing", () => {
       await skills.openSkill(name);
       await skills.expectLiveVersion(created.current_version_number);
       await skills.openContentsTab();
+      await expect(skills.publishUpdateButton).toBeVisible();
+      await skills.expectPublishUpdateMatchesPicker();
       await skills.publishUpdate();
 
       await skills.expectToast(

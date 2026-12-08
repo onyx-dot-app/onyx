@@ -100,6 +100,15 @@ export class SkillsLibraryPage {
     return this.page.getByRole("button", { name: "Publish update" });
   }
 
+  /** Publish update is as tall as the version picker beside it. */
+  async expectPublishUpdateMatchesPicker(): Promise<void> {
+    const [picker, publish] = await Promise.all([
+      this.versionPicker.boundingBox(),
+      this.publishUpdateButton.boundingBox(),
+    ]);
+    expect(publish?.height).toBe(picker?.height);
+  }
+
   async publishUpdate(): Promise<void> {
     await this.publishUpdateButton.click();
   }

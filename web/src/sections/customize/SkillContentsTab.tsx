@@ -168,6 +168,8 @@ export default function SkillContentsTab({
     skill: edit?.detail,
     versions: edit?.versions ?? [],
     canPublish: edit?.canPublish ?? false,
+    // Like the version picker, Download and Edit in the toolbar.
+    publishSize: "lg",
     // Reloads the skill after a restore or a publish; a restore shows the
     // current version only once it loaded.
     onChanged: async () => {
