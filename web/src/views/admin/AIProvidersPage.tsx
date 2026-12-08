@@ -584,7 +584,12 @@ export default function AIProvidersPage() {
   // The next chat provider sets the chat default while none is set. A row
   // that holds only voice models (an OpenAI row can) sets none, and the
   // listing pages each row's models, so the default is the reliable signal.
-  const isFirstProvider = existingLlmProviders !== undefined && !defaultText;
+  // A default pointing at a provider that is gone counts as unset.
+  const isFirstProvider =
+    existingLlmProviders !== undefined &&
+    !existingLlmProviders.some(
+      (provider) => provider.id === defaultText?.provider_id
+    );
 
   // Providers made for an image model with its own key (legacy) are not in
   // the paged listing. They get a card too, with their image models left out

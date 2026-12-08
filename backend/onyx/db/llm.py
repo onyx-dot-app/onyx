@@ -1264,7 +1264,13 @@ def upsert_llm_provider(
             },
         )
     candidate = llm_provider_upsert_request.chat_default_candidate
-    if candidate is not None and ModelRole.CHAT not in default_changes:
+    # The candidate only fills an unset chat default: a modal opened before
+    # another admin set one must not replace it.
+    if (
+        candidate is not None
+        and ModelRole.CHAT not in default_changes
+        and fetch_role_model(db_session, ModelRole.CHAT) is None
+    ):
         db_session.flush()
         candidate_model = fetch_model_configuration_by_provider_id_and_name(
             db_session, existing_llm_provider.id, candidate
