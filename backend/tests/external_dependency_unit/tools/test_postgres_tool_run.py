@@ -3,7 +3,7 @@ DB query layer, and result formatting (counts, grouped counts, rows with
 ids/links, truncation notes).
 
 The fine-grained ACL/ownership behavior is covered by the DB-layer tests
-(test_postgres_tool_queries.py / test_postgres_tool_chat_queries.py); here we
+(test_postgres_tool_queries.py); here we
 exercise the tool end-to-end minus the LLM and HTTP layers, with a real
 Postgres.
 """
@@ -11,7 +11,7 @@ Postgres.
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue
@@ -19,19 +19,12 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.constants import (
-    ANONYMOUS_USER_EMAIL,
-    ANONYMOUS_USER_UUID,
     DocumentSource,
-    MessageType,
 )
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.models import (
-    ChatMessage,
-    ChatMessage__SearchDoc,
-    ChatSession,
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
-    SearchDoc,
     User,
 )
 from onyx.db.models import Document as DbDocument
@@ -87,26 +80,12 @@ def _run_error(tool: PostgresTool, **llm_kwargs: JsonValue) -> str:
     return result.content
 
 
-def _tool_excluding(env: "ToolEnv", chat_session_id: UUID) -> PostgresTool:
-    return PostgresTool(
-        user=env.user,
-        current_chat_session_id=chat_session_id,
-        scope=DocumentScope(),
-    )
-
-
 @dataclass
 class ToolEnv:
     tag: str
     tool: PostgresTool
     user: User
     cc_pair: ConnectorCredentialPair
-    session_current: ChatSession
-    session_other: ChatSession
-    msg_cited: ChatMessage  # in session_other; cites sd_a and sd_b, retrieved sd_c too
-    sd_a: SearchDoc
-    sd_b: SearchDoc
-    sd_c: SearchDoc
 
 
 @pytest.fixture()
@@ -140,77 +119,20 @@ def tool_env(
             )
         )
 
-    session_current = ChatSession(
-        user_id=user.id, description=f"Current conversation {tag}"
-    )
-    session_other = ChatSession(
-        user_id=user.id, description=f"Past scania conversation {tag}"
-    )
-    db_session.add_all([session_current, session_other])
-    db_session.flush()
-
-    search_docs = []
-    for idx in range(3):
-        sd = SearchDoc(
-            document_id=f"pgtool_run_sd_{idx}_{tag}",
-            chunk_ind=0,
-            semantic_id=f"Source Doc {idx} {tag}",
-            blurb="blurb",
-            boost=0,
-            source_type=DocumentSource.WEB,
-            hidden=False,
-            doc_metadata={},
-            score=0.5,
-            match_highlights=[],
-        )
-        db_session.add(sd)
-        search_docs.append(sd)
-    db_session.flush()
-    sd_a, sd_b, sd_c = search_docs
-
-    db_session.add(
-        ChatMessage(
-            chat_session_id=session_current.id,
-            message=f"the in-flight scania question {tag}",
-            token_count=10,
-            message_type=MessageType.USER,
-        )
-    )
-    msg_cited = ChatMessage(
-        chat_session_id=session_other.id,
-        message=f"scania answer with sources {tag}",
-        token_count=10,
-        message_type=MessageType.ASSISTANT,
-        citations={1: sd_a.id, 2: sd_b.id},
-    )
-    db_session.add(msg_cited)
-    db_session.flush()
-    for sd in search_docs:
-        db_session.add(
-            ChatMessage__SearchDoc(chat_message_id=msg_cited.id, search_doc_id=sd.id)
-        )
     db_session.commit()
 
-    tool = PostgresTool(user=user, current_chat_session_id=None, scope=DocumentScope())
+    tool = PostgresTool(user=user, scope=DocumentScope())
 
     yield ToolEnv(
         tag=tag,
         tool=tool,
         user=user,
         cc_pair=cc_pair,
-        session_current=session_current,
-        session_other=session_other,
-        msg_cited=msg_cited,
-        sd_a=sd_a,
-        sd_b=sd_b,
-        sd_c=sd_c,
     )
 
     # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_pair)
-    for session in (session_current, session_other):
-        db_session.delete(session)
     db_session.commit()
 
 
@@ -223,15 +145,18 @@ def test_validation_errors(tool_env: ToolEnv) -> None:
     message = _run_error(tool, table="user")
     assert "must be one of" in message
 
-    message = _run_error(tool, table="chat_session", title_contains="x")
-    assert "do not apply to table 'chat_session'" in message
-    assert "description_contains" in message
+    # The user's past chats are not a table of this tool.
+    message = _run_error(tool, table="chat_session")
+    assert "must be one of" in message
+
+    message = _run_error(tool, table="hierarchy_node", title_contains="x")
+    assert "do not apply to table 'hierarchy_node'" in message
 
     message = _run_error(tool, table="document", group_by="source")
     assert "requires count=true" in message
 
-    message = _run_error(tool, table="chat_session", count=True, group_by="owner")
-    assert "not valid for table 'chat_session'" in message
+    message = _run_error(tool, table="hierarchy_node", count=True, group_by="owner")
+    assert "not valid for table 'hierarchy_node'" in message
 
     message = _run_error(tool, table="document", updated_after="last tuesday")
     assert "not a valid ISO date" in message
@@ -239,31 +164,11 @@ def test_validation_errors(tool_env: ToolEnv) -> None:
     message = _run_error(tool, table="document", source_type="carrier_pigeon")
     assert "Invalid source_type" in message
 
-    message = _run_error(tool, table="search_doc")
-    assert "requires 'chat_message_id'" in message
-
-    message = _run_error(tool, table="chat_message", message_type="system")
-    assert "must be 'user' or 'assistant'" in message
-
     message = _run_error(tool, table="document", limit=0)
     assert "'limit' must be at least 1" in message
 
     message = _run_error(tool, table="document", frobnicate=1)
     assert "Unknown field" in message
-
-
-def test_anonymous_user_cannot_query_chat_history() -> None:
-    """All anonymous visitors share one user row, so chat history is off-limits."""
-    anonymous = User(id=UUID(ANONYMOUS_USER_UUID), email=ANONYMOUS_USER_EMAIL)
-    tool = PostgresTool(
-        user=anonymous, current_chat_session_id=None, scope=DocumentScope()
-    )
-    for args in (
-        {"table": "chat_session"},
-        {"table": "chat_message"},
-        {"table": "search_doc", "chat_message_id": 1},
-    ):
-        assert "unavailable to anonymous users" in _run_error(tool, **args)
 
 
 def test_document_rows_and_truncation(tool_env: ToolEnv) -> None:
@@ -339,7 +244,7 @@ def test_document_order_by(tool_env: ToolEnv) -> None:
         tool, table="document", count=True, order_by="title_asc"
     )
     assert "only to document listings" in _run_error(
-        tool, table="chat_session", order_by="title_asc"
+        tool, table="hierarchy_node", order_by="title_asc"
     )
 
 
@@ -370,7 +275,7 @@ def test_document_paging(tool_env: ToolEnv) -> None:
         tool, table="document", title_contains=tag, count=True, cursor=cursor
     )
     assert "only to document listings" in _run_error(
-        tool, table="chat_session", cursor=cursor
+        tool, table="hierarchy_node", cursor=cursor
     )
 
     # A cursor is tied to the agent's scope, too.
@@ -470,7 +375,7 @@ def test_group_by_owner_without_owners(db_session: Session, tool_env: ToolEnv) -
 
 
 def _scoped_tool(env: ToolEnv, scope: DocumentScope) -> PostgresTool:
-    return PostgresTool(user=env.user, current_chat_session_id=None, scope=scope)
+    return PostgresTool(user=env.user, scope=scope)
 
 
 def test_scoped_tool_counts_only_the_knowledge(tool_env: ToolEnv) -> None:
@@ -487,10 +392,6 @@ def test_scoped_tool_counts_only_the_knowledge(tool_env: ToolEnv) -> None:
     assert f"Runbook 0 {tag}" in listed
     assert f"Runbook 1 {tag}" not in listed
 
-    # Chat history is the user's own and is never scoped.
-    sessions = _run(tool, table="chat_session", description_contains=tag)
-    assert not sessions.startswith("Results are limited")
-
 
 def test_scope_that_matches_no_documents(tool_env: ToolEnv) -> None:
     tag = tool_env.tag
@@ -502,58 +403,3 @@ def test_scope_that_matches_no_documents(tool_env: ToolEnv) -> None:
     no_sources = _scoped_tool(tool_env, DocumentScope(source_types=[]))
     message = _run(no_sources, table="document", title_contains=tag)
     assert message.startswith("This chat's search filters exclude every source")
-
-
-def test_chat_session_query_excludes_current(tool_env: ToolEnv) -> None:
-    tag = tool_env.tag
-    text = _run(
-        _tool_excluding(tool_env, tool_env.session_current.id),
-        table="chat_session",
-        description_contains=tag,
-    )
-    assert f"Past scania conversation {tag}" in text
-    assert f"/chat/{tool_env.session_other.id}" in text
-    assert f"Current conversation {tag}" not in text
-
-    # Without the exclusion, both sessions match.
-    unexcluded = _run(tool_env.tool, table="chat_session", description_contains=tag)
-    assert f"Current conversation {tag}" in unexcluded
-
-
-def test_chat_message_query(tool_env: ToolEnv) -> None:
-    tag = tool_env.tag
-    text = _run(
-        _tool_excluding(tool_env, tool_env.session_current.id),
-        table="chat_message",
-        content_contains="scania",
-        chat_session_id=str(tool_env.session_other.id),
-    )
-    assert f"scania answer with sources {tag}" in text
-    assert f"message_id={tool_env.msg_cited.id}" in text
-    assert f"session_link=/chat/{tool_env.session_other.id}" in text
-
-
-def test_search_doc_cited_and_retrieved(tool_env: ToolEnv) -> None:
-    tag = tool_env.tag
-    cited = _run(
-        tool_env.tool, table="search_doc", chat_message_id=tool_env.msg_cited.id
-    )
-    assert "2 matching cited documents" in cited
-    assert f"[1] Source Doc 0 {tag}" in cited
-    assert f"[2] Source Doc 1 {tag}" in cited
-    assert f"Source Doc 2 {tag}" not in cited
-
-    retrieved = _run(
-        tool_env.tool,
-        table="search_doc",
-        chat_message_id=tool_env.msg_cited.id,
-        cited_only=False,
-    )
-    assert "3 matching retrieved documents" in retrieved
-
-    assert "2 matching cited documents." in _run(
-        tool_env.tool,
-        table="search_doc",
-        chat_message_id=tool_env.msg_cited.id,
-        count=True,
-    )

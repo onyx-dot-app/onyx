@@ -64,6 +64,7 @@ from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.memory import list_memory_files, list_memory_line_sources
 from onyx.db.models import User
 from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.pinned_personas import set_pinned_personas
@@ -76,8 +77,6 @@ from onyx.db.user_preferences import (
     fetch_user_preferences,
     get_all_user_assistant_specific_configs,
     get_latest_access_token_for_user,
-    get_memories_for_user,
-    replace_user_memories__no_commit,
     update_assistant_preferences,
     upsert_user_preferences__no_commit,
 )
@@ -127,7 +126,7 @@ from onyx.server.manage.models import (
     DefaultAppModeRequest,
     EmailInviteStatus,
     LanguageRequest,
-    MemoryItem,
+    MemoryFile,
     PersonalizationUpdateRequest,
     TenantInfo,
     TenantSnapshot,
@@ -1175,9 +1174,15 @@ def verify_user_logged_in(
             [],
         ),
     )
+    sources = list_memory_line_sources(user.id, db_session)
     memories = [
-        MemoryItem(id=memory.id, content=memory.memory_text)
-        for memory in get_memories_for_user(user.id, db_session)
+        MemoryFile(
+            path=f.path,
+            content=f.memory_text,
+            updated_at=f.updated_at,
+            sources=sources.get(f.path, []),
+        )
+        for f in list_memory_files(user.id, db_session)
     ]
 
     preferences = fetch_user_preferences(user, db_session)
@@ -1465,14 +1470,17 @@ def update_user_personalization_api(
         db_session,
         user.id,
         **request.model_dump(
-            include={"use_memories", "enable_memory_tool", "user_preferences"},
+            include={
+                "use_memories",
+                "enable_memory_tool",
+                "search_past_chats",
+                "user_preferences",
+            },
             by_alias=True,
             exclude_none=True,
         ),
     )
     update_user_profile__no_commit(db_session, user.id, **profile)
-    if request.memories is not None:
-        replace_user_memories__no_commit(db_session, user.id, request.memories)
     db_session.commit()
 
 

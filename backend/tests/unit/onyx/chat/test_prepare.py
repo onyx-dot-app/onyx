@@ -63,6 +63,7 @@ from onyx.file_store.models import (
 )
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
 from onyx.hooks.points.query_processing import QueryProcessingResponse
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     ReasoningEffort,
@@ -280,7 +281,10 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.fetch_user_preferences",
         lambda user, _db_session: UserPreferences(
-            user_id=user.id, use_memories=True, enable_memory_tool=True
+            user_id=user.id,
+            use_memories=True,
+            enable_memory_tool=True,
+            search_past_chats=True,
         ),
     )
     monkeypatch.setattr(
@@ -290,6 +294,11 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
+    )
+    # The chat's memory snapshot lives in the cache; a unit test has none.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.keep_chat_memory_prompt",
+        lambda _chat_session_id, memory: memory,
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_default_base_system_prompt",
@@ -1538,6 +1547,7 @@ def test_project_instructions_supplement_agent_prompt(
         results=[],
         previous_results=[],
         is_last_step=False,
+        tool_family=ToolFamily.OPENAI,
     )
     history = prepare_prompt(
         [UserMessage(content="Question")],

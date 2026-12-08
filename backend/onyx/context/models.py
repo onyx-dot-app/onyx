@@ -29,7 +29,12 @@ class UserMemoryContext(BaseModel):
     user_id: UUID | None = None
     user_info: UserInfo
     user_preferences: str | None = None
-    memories: tuple[str, ...] = ()
+    # MEMORY.md ("" when empty; None when memories are off), and the paths of
+    # the user's other memory files.
+    memory_index: str | None = None
+    # A hash of MEMORY.md as loaded; None when it does not exist.
+    memory_index_hash: str | None = None
+    memory_files: tuple[str, ...] = ()
 
     def without_memories(self) -> "UserMemoryContext":
         """Return a copy with memories cleared but user info/preferences intact."""
@@ -37,7 +42,6 @@ class UserMemoryContext(BaseModel):
             user_id=self.user_id,
             user_info=self.user_info,
             user_preferences=self.user_preferences,
-            memories=(),
         )
 
     def as_formatted_list(self) -> list[str]:
@@ -55,5 +59,10 @@ class UserMemoryContext(BaseModel):
             result.append(f"User's {label.lower()}: {value}")
         if self.user_preferences:
             result.append(f"User preferences: {self.user_preferences}")
-        result.extend(self.memories)
+        if self.memory_index:
+            result.extend(
+                line.removeprefix("- ")
+                for line in self.memory_index.splitlines()
+                if line.startswith("- ")
+            )
         return result

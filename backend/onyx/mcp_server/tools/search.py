@@ -498,11 +498,9 @@ async def search_indexed_documents(
     annotations=_READ_ONLY_CLOSED_WORLD,
 )
 async def query_metadata(
-    table: Literal[
-        "document", "hierarchy_node", "chat_session", "chat_message", "search_doc"
-    ],
+    table: Literal["document", "hierarchy_node"],
     count: bool = False,
-    group_by: Literal["source", "owner", "month"] | None = None,
+    group_by: Literal["source", "owner"] | None = None,
     limit: int | None = None,
     cursor: str | None = None,
     order_by: Literal[
@@ -523,21 +521,12 @@ async def query_metadata(
     name_contains: str | list[str] | None = None,
     parent_id: int | list[int] | None = None,
     node_type: str | list[str] | None = None,
-    description_contains: str | list[str] | None = None,
-    created_after: str | None = None,
-    created_before: str | None = None,
-    chat_session_id: str | list[str] | None = None,
     content_contains: str | list[str] | None = None,
-    message_type: Literal["user", "assistant"] | None = None,
-    sent_after: str | None = None,
-    sent_before: str | None = None,
-    chat_message_id: int | None = None,
-    cited_only: bool | None = None,
     agent: str | None = None,
 ) -> QueryMetadataOutput:
     """
     Exact counts and listings over the metadata of the user's Onyx knowledge
-    base, and over the user's own Onyx chat history. Use it for questions that
+    base. Use it for questions that
     top-k search cannot answer completely: "how many Jira tickets changed last
     week", "list every doc with 'pricing' in the title", "the 10 oldest
     Confluence pages", "documents by owner", "every doc that mentions
@@ -568,15 +557,6 @@ async def query_metadata(
       document index refuse it.
     - `hierarchy_node` (folders, spaces, channels): `source_type`,
       `name_contains`, `parent_id`, `node_type`.
-    - `chat_session`: `description_contains`, `created_after`,
-      `created_before`. `group_by`: `month`.
-    - `chat_message`: `chat_session_id`, `content_contains`, `message_type`,
-      `sent_after`, `sent_before`. `group_by`: `month`.
-    - `search_doc`: `chat_message_id` (required), `cited_only` — the
-      documents a past answer cited or retrieved.
-    The chat-history tables (`chat_session`, `chat_message`, `search_doc`)
-    need a token that allows `read:chat`. Apps connected before Onyx added
-    `read:chat`, and tokens with only `read:search`, get an error for them.
 
     List filters take one value or a list, and a list matches any of its
     values; different filters are all applied. Dates are ISO 8601 (`2026-06-01`); `*_before` bounds are
@@ -618,16 +598,7 @@ async def query_metadata(
             "name_contains": name_contains,
             "parent_id": parent_id,
             "node_type": node_type,
-            "description_contains": description_contains,
-            "created_after": created_after,
-            "created_before": created_before,
-            "chat_session_id": chat_session_id,
             "content_contains": content_contains,
-            "message_type": message_type,
-            "sent_after": sent_after,
-            "sent_before": sent_before,
-            "chat_message_id": chat_message_id,
-            "cited_only": cited_only,
         }.items()
         if value is not None
     }

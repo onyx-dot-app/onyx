@@ -1,6 +1,7 @@
 """Postgres query tool: structured, ACL-safe queries over a small allowlist
 of metadata tables, as an alternative to semantic search for questions about
-metadata, counting, structure, or the user's own chat history.
+metadata, counting or structure. The user's past chats are searched by the
+`search_chats` tool, behind the user's Search Past Chats preference.
 
 The LLM supplies fully-typed filter arguments (no NL-to-filter translation, so
 `run()` makes no LLM call). All queries go through the restricted query layer
@@ -14,43 +15,27 @@ import json
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
-from uuid import UUID
 
 from sqlalchemy.orm import Session
 from typing_extensions import override
 
 from onyx.access.hierarchy_access import get_user_external_group_ids
 from onyx.agents.tools import ToolInvocation
-from onyx.configs.constants import DocumentSource, MessageType
+from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.db.chat import translate_db_search_doc_to_saved_search_doc
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import HierarchyNodeType
-from onyx.db.models import (
-    ChatMessage,
-    ChatSession,
-    Document,
-    HierarchyNode,
-    User,
-)
+from onyx.db.models import Document, HierarchyNode, User
 from onyx.db.postgres_tool import (
     POSTGRES_TOOL_DEFAULT_LIMIT,
     POSTGRES_TOOL_MAX_LIMIT,
     DocumentGroupBy,
     PostgresToolQueryTimeoutError,
-    count_chat_messages_by_month_for_tool,
-    count_chat_messages_for_tool,
-    count_chat_sessions_by_month_for_tool,
-    count_chat_sessions_for_tool,
     count_documents_for_tool,
     count_documents_grouped_for_tool,
     count_hierarchy_nodes_for_tool,
-    count_search_docs_for_tool,
-    query_chat_messages_for_tool,
-    query_chat_sessions_for_tool,
     query_documents_for_tool,
     query_hierarchy_nodes_for_tool,
-    query_search_docs_for_tool,
     tool_transaction,
     try_count_documents_for_tool,
 )
@@ -84,15 +69,12 @@ from onyx.tools.tool_implementations.postgres.content import (
     date_field_for_order,
 )
 from onyx.tools.tool_implementations.postgres.models import (
-    CHAT_HISTORY_TABLES,
     PostgresQueryArgs,
     PostgresToolTable,
 )
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-
-_MESSAGE_SNIPPET_CHARS = 300
 
 # Programs get the same text the model sees; listed documents take citation
 # numbers from the block that code mode reserves for the call.
@@ -107,11 +89,6 @@ _CODE_MODE_RESULT = CodeModeResultSpec(
     ),
 )
 
-# The knowledge scope applies to documents and folders. Chat history is the
-# user's own and is never scoped.
-_SCOPED_TABLES = frozenset(
-    {PostgresToolTable.DOCUMENT, PostgresToolTable.HIERARCHY_NODE}
-)
 _SCOPE_NOTE = "Results are limited to this agent's knowledge and this chat's filters."
 _NO_SOURCES_MESSAGE = (
     "This chat's search filters exclude every source, so no documents or folders match."
@@ -139,37 +116,13 @@ _FILTER_FIELDS_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
     PostgresToolTable.HIERARCHY_NODE: frozenset(
         {"source_type", "name_contains", "parent_id", "node_type"}
     ),
-    PostgresToolTable.CHAT_SESSION: frozenset(
-        {"description_contains", "created_after", "created_before"}
-    ),
-    PostgresToolTable.CHAT_MESSAGE: frozenset(
-        {
-            "chat_session_id",
-            "content_contains",
-            "message_type",
-            "sent_after",
-            "sent_before",
-        }
-    ),
-    PostgresToolTable.SEARCH_DOC: frozenset({"chat_message_id", "cited_only"}),
 }
 
 _GROUP_BY_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
     PostgresToolTable.DOCUMENT: frozenset({"source", "owner"}),
-    PostgresToolTable.CHAT_SESSION: frozenset({"month"}),
-    PostgresToolTable.CHAT_MESSAGE: frozenset({"month"}),
 }
 
-_DATE_FIELDS = frozenset(
-    {
-        "updated_after",
-        "updated_before",
-        "created_after",
-        "created_before",
-        "sent_after",
-        "sent_before",
-    }
-)
+_DATE_FIELDS = frozenset({"updated_after", "updated_before"})
 
 # Filters that take one value or a list of values, any of which may match.
 _ANY_OF_FIELDS = frozenset(
@@ -181,8 +134,6 @@ _ANY_OF_FIELDS = frozenset(
         "name_contains",
         "parent_id",
         "node_type",
-        "description_contains",
-        "chat_session_id",
         "content_contains",
     }
 )
@@ -219,7 +170,7 @@ def _any_of_prop(
 _PARAMETER_SCHEMA: dict[str, dict[str, Any]] = {
     "table": _prop("string", "Which table to query.", [t.value for t in PostgresToolTable]),
     "count": _prop("boolean", "Return only the number of matching rows (default false)."),
-    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'; chat_session/chat_message: 'month'.", ["source", "owner", "month"]),
+    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'.", ["source", "owner"]),
     "limit": _prop("integer", f"Max rows to return (default {POSTGRES_TOOL_DEFAULT_LIMIT}, max {POSTGRES_TOOL_MAX_LIMIT}). For document listings, the page size."),
     "cursor": _prop("string", "document listings only: the next_cursor value from the previous page, to get the next page. Use the same filters and order_by as that call."),
     "order_by": _prop("string", "document listings only: row order (default 'updated_desc', newest first). With limit, gives the first N in that order in one call, e.g. the 10 oldest docs. Docs with no value sort last.", [o.value for o in DocumentOrder]),
@@ -232,25 +183,13 @@ _PARAMETER_SCHEMA: dict[str, dict[str, Any]] = {
     "name_contains": _any_of_prop("string", "hierarchy_node: case-insensitive name substring."),
     "parent_id": _any_of_prop("integer", "hierarchy_node: list child nodes of this node."),
     "node_type": _any_of_prop("string", "hierarchy_node: e.g. 'folder', 'shared_drive', 'source'."),
-    "description_contains": _any_of_prop("string", "chat_session: case-insensitive substring of the conversation title."),
-    "created_after": _prop("string", "chat_session: ISO date lower bound."),
-    "created_before": _prop("string", "chat_session: ISO date upper bound, exclusive."),
-    "chat_session_id": _any_of_prop("string", "chat_message: only messages in this session (UUID)."),
-    "content_contains": _any_of_prop("string", "chat_message: case-insensitive substring of the message text. document: documents whose text contains this word or phrase (with the default analyzer, matches are whole-word and case-insensitive, and word forms such as plurals match; the start of the title, the indexed metadata and any AI-generated summaries are matched together with the text as one string; Salesforce is searched only under public connectors; each indexed section of a document is matched on its own, so a phrase that crosses two sections can be missed). Slow on documents: use it only when the user wants an exhaustive list or count by content, add date, source or folder filters when you can, and use search to answer questions about what documents say. Document listings with it order by date only."),
-    "message_type": _prop("string", "chat_message: filter by author.", ["user", "assistant"]),
-    "sent_after": _prop("string", "chat_message: ISO date lower bound."),
-    "sent_before": _prop("string", "chat_message: ISO date upper bound, exclusive."),
-    "chat_message_id": _prop("integer", "search_doc (required): the past chat message whose sources to fetch."),
-    "cited_only": _prop("boolean", "search_doc: true (default) = only docs the answer actually cited, in citation order; false = everything retrieved."),
+    "content_contains": _any_of_prop("string", "document: documents whose text contains this word or phrase (with the default analyzer, matches are whole-word and case-insensitive, and word forms such as plurals match; the start of the title, the indexed metadata and any AI-generated summaries are matched together with the text as one string; Salesforce is searched only under public connectors; each indexed section of a document is matched on its own, so a phrase that crosses two sections can be missed). Slow on documents: use it only when the user wants an exhaustive list or count by content, add date, source or folder filters when you can, and use search to answer questions about what documents say. Document listings with it order by date only."),
 }
 # fmt: on
 
 _NOUN_BY_TABLE: dict[PostgresToolTable, str] = {
     PostgresToolTable.DOCUMENT: "documents",
     PostgresToolTable.HIERARCHY_NODE: "hierarchy nodes",
-    PostgresToolTable.CHAT_SESSION: "chat sessions",
-    PostgresToolTable.CHAT_MESSAGE: "chat messages",
-    PostgresToolTable.SEARCH_DOC: "documents",
 }
 
 
@@ -301,20 +240,7 @@ def _parse_filter_value(field: str, value: Any) -> Any:
                 f"Invalid node_type {value!r}. "
                 f"Examples: 'folder', 'shared_drive', 'source'."
             )
-    if field == "message_type":
-        if value not in (MessageType.USER.value, MessageType.ASSISTANT.value):
-            raise _reject("'message_type' must be 'user' or 'assistant'.")
-        return MessageType(value)
-    if field == "chat_session_id":
-        try:
-            return UUID(str(value))
-        except ValueError:
-            raise _reject(f"'chat_session_id' must be a UUID. Got: {value!r}.")
-    if field == "cited_only":
-        if not isinstance(value, bool):
-            raise _reject("'cited_only' must be a boolean.")
-        return value
-    if field in ("parent_hierarchy_node_id", "parent_id", "chat_message_id"):
+    if field in ("parent_hierarchy_node_id", "parent_id"):
         if isinstance(value, bool) or not isinstance(value, int):
             raise _reject(f"'{field}' must be an integer.")
         return value
@@ -450,12 +376,6 @@ def _parse_args(llm_kwargs: dict[str, Any]) -> PostgresQueryArgs:
     if table == PostgresToolTable.DOCUMENT and "content_contains" in parsed:
         _validate_document_content_filter(
             parsed["content_contains"], group_by, order_by
-        )
-
-    if table == PostgresToolTable.SEARCH_DOC and parsed.get("chat_message_id") is None:
-        raise _reject(
-            "Table 'search_doc' requires 'chat_message_id' — the past chat "
-            "message whose sources you want. Find it with a chat_message query."
         )
 
     return PostgresQueryArgs(**parsed)
@@ -617,25 +537,6 @@ def _format_hierarchy_node_row(node: HierarchyNode) -> str:
     )
 
 
-def _format_chat_session_row(session: ChatSession) -> str:
-    return (
-        f"- {session.description or 'Untitled'} | "
-        f"created={_date_or_unknown(session.time_created)} | "
-        f"link=/chat/{session.id}"
-    )
-
-
-def _format_chat_message_row(message: ChatMessage) -> str:
-    snippet = " ".join(message.message.split())
-    if len(snippet) > _MESSAGE_SNIPPET_CHARS:
-        snippet = snippet[:_MESSAGE_SNIPPET_CHARS] + "…"
-    return (
-        f"- [{message.message_type.value}] {snippet} | "
-        f"message_id={message.id} | sent={_date_or_unknown(message.time_sent)} | "
-        f"session_link=/chat/{message.chat_session_id}"
-    )
-
-
 def _format_count(count: int, noun: str) -> str:
     return f"{count} matching {noun}."
 
@@ -738,15 +639,11 @@ class PostgresTool(Tool):
     def __init__(
         self,
         user: User,
-        current_chat_session_id: UUID | None,
         scope: DocumentScope,
     ) -> None:
         self._user = user
         # The agent's search knowledge, applied to documents and folders.
         self._scope = scope
-        # The in-flight conversation: excluded from chat-history queries, which
-        # would otherwise top-hit the question the user just asked.
-        self._current_chat_session_id = current_chat_session_id
 
     @property
     def code_mode_exposure(self) -> CodeModeExposure:
@@ -787,13 +684,6 @@ class PostgresTool(Tool):
         context: ToolContext,
     ) -> ToolResult:
         args = _parse_args(dict(invocation.arguments))
-        # Every anonymous visitor shares one user row, so ownership scoping
-        # cannot separate their chat histories.
-        if self._user.is_anonymous and args.table in CHAT_HISTORY_TABLES:
-            raise _reject(
-                "Chat history is unavailable to anonymous users. Only the "
-                "'document' and 'hierarchy_node' tables can be queried."
-            )
 
         try:
             with (
@@ -819,29 +709,15 @@ class PostgresTool(Tool):
         call_index: int,
     ) -> ToolResult:
         noun = _NOUN_BY_TABLE[args.table]
-
-        if args.table in _SCOPED_TABLES:
-            if self._scope.source_types == []:
-                return ToolResult(content=_NO_SOURCES_MESSAGE)
-            if self._scope.matches_no_documents:
-                return ToolResult(content=_USER_FILES_ONLY_MESSAGE)
-            result = self._execute_scoped(db_session, args, noun, context, call_index)
-            if self._scope.is_unrestricted:
-                return result
-            return result.model_copy(
-                update={"content": f"{_SCOPE_NOTE}\n{result.content}"}
-            )
-        if args.table == PostgresToolTable.SEARCH_DOC:
-            return self._execute_search_doc(db_session, args, context, call_index)
-
-        exclude_id = self._current_chat_session_id
-        if args.table == PostgresToolTable.CHAT_SESSION:
-            return ToolResult(
-                content=self._execute_chat_session(db_session, args, noun, exclude_id)
-            )
-        return ToolResult(
-            content=self._execute_chat_message(db_session, args, noun, exclude_id)
-        )
+        # The agent's knowledge scope applies to every table.
+        if self._scope.source_types == []:
+            return ToolResult(content=_NO_SOURCES_MESSAGE)
+        if self._scope.matches_no_documents:
+            return ToolResult(content=_USER_FILES_ONLY_MESSAGE)
+        result = self._execute_scoped(db_session, args, noun, context, call_index)
+        if self._scope.is_unrestricted:
+            return result
+        return result.model_copy(update={"content": f"{_SCOPE_NOTE}\n{result.content}"})
 
     def _execute_scoped(
         self,
@@ -1070,110 +946,4 @@ class PostgresTool(Tool):
             [_format_hierarchy_node_row(n) for n in nodes],
             noun,
             min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
-        )
-
-    def _execute_chat_session(
-        self,
-        db_session: Session,
-        args: PostgresQueryArgs,
-        noun: str,
-        exclude_id: UUID | None,
-    ) -> str:
-        filters: dict[str, Any] = {
-            **_table_filters(args),
-            "exclude_chat_session_id": exclude_id,
-        }
-        if args.count and args.group_by is not None:
-            groups = count_chat_sessions_by_month_for_tool(
-                db_session, self._user.id, **filters
-            )
-            return _format_group_counts(groups, noun, args.group_by)
-        if args.count:
-            return _format_count(
-                count_chat_sessions_for_tool(db_session, self._user.id, **filters),
-                noun,
-            )
-        sessions = query_chat_sessions_for_tool(
-            db_session, self._user.id, limit=args.limit, **filters
-        )
-        return _format_rows(
-            [_format_chat_session_row(s) for s in sessions],
-            noun,
-            min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
-        )
-
-    def _execute_chat_message(
-        self,
-        db_session: Session,
-        args: PostgresQueryArgs,
-        noun: str,
-        exclude_id: UUID | None,
-    ) -> str:
-        filters: dict[str, Any] = {
-            **_table_filters(args),
-            "exclude_chat_session_id": exclude_id,
-        }
-        if args.count and args.group_by is not None:
-            groups = count_chat_messages_by_month_for_tool(
-                db_session, self._user.id, **filters
-            )
-            return _format_group_counts(groups, noun, args.group_by)
-        if args.count:
-            return _format_count(
-                count_chat_messages_for_tool(db_session, self._user.id, **filters),
-                noun,
-            )
-        messages = query_chat_messages_for_tool(
-            db_session, self._user.id, limit=args.limit, **filters
-        )
-        return _format_rows(
-            [_format_chat_message_row(m) for m in messages],
-            noun,
-            min(args.limit, POSTGRES_TOOL_MAX_LIMIT),
-        )
-
-    def _execute_search_doc(
-        self,
-        db_session: Session,
-        args: PostgresQueryArgs,
-        context: ToolContext,
-        call_index: int,
-    ) -> ToolResult:
-        chat_message_id = args.chat_message_id
-        if chat_message_id is None:
-            raise _reject("Table 'search_doc' requires 'chat_message_id'.")
-        noun = "cited documents" if args.cited_only else "retrieved documents"
-        if args.count:
-            return ToolResult(
-                content=_format_count(
-                    count_search_docs_for_tool(
-                        db_session,
-                        self._user.id,
-                        chat_message_id,
-                        cited_only=args.cited_only,
-                    ),
-                    noun,
-                )
-            )
-        db_docs = query_search_docs_for_tool(
-            db_session,
-            self._user.id,
-            chat_message_id,
-            cited_only=args.cited_only,
-            limit=args.limit,
-        )
-        if not db_docs:
-            return ToolResult(
-                content=(
-                    f"No {noun} for chat message {chat_message_id}. The "
-                    f"message may not exist, may not be yours, or cited nothing."
-                )
-            )
-        return _citable_rows_result(
-            [translate_db_search_doc_to_saved_search_doc(d) for d in db_docs],
-            lambda lines: _format_rows(
-                lines, noun, min(args.limit, POSTGRES_TOOL_MAX_LIMIT)
-            ),
-            context,
-            call_index,
         )

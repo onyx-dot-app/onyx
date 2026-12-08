@@ -182,8 +182,9 @@ from onyx.skills.models import SkillOmission
 from onyx.tools.models import (
     CustomToolCallSummary,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
+    MemoryResult,
     ToolExecutionError,
     ToolOptions,
 )
@@ -685,6 +686,10 @@ class UserPreferences(Base):
     enable_memory_tool: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
+    # Offers the search_chats tool.
+    search_past_chats: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
     # Free-text instructions that the chat prompt includes.
     instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -740,7 +745,10 @@ class Memory(Base):
     user_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
     )
+    # A file of the user's memory, such as "MEMORY.md" or "projects/onyx.md".
+    path: Mapped[str] = mapped_column(Text, nullable=False)
     memory_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # The chat that last wrote the file.
     conversation_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), nullable=True
     )
@@ -756,6 +764,32 @@ class Memory(Base):
     )
 
     user: Mapped["User"] = relationship("User", back_populates="memories")
+
+    __table_args__ = (Index("uq_memory_user_id_path", "user_id", "path", unique=True),)
+
+
+class MemoryLineSource(Base):
+    """A chat that taught one line of a user's memory file. No chat means the
+    nightly dream wrote the line."""
+
+    __tablename__ = "memory_line_source"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    line: Mapped[str] = mapped_column(Text, nullable=False)
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_memory_line_source_user_path", "user_id", "path"),)
 
 
 class ApiKey(Base):
@@ -4194,7 +4228,8 @@ SavedToolResultDetails = Annotated[
     | CustomToolCallSummary
     | FileReadResult
     | LlmPythonExecutionResult
-    | MemoryUpdated
+    | MemoryResult
+    | LegacyMemoryResult
     | ToolExecutionError
     | FinalImageGenerationResponse
     | CodeModeExecutionResult

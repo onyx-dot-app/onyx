@@ -27,10 +27,30 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   the user deletes it. The tab also shows the user's organization role and, on
   multi-tenant deployments, the tenant ID.
 - **A user** lets the assistant remember facts. With the memory tool on, the
-  assistant saves or updates a memory during a chat when it decides to, and the
-  user sees a memory event in the answer. The user can edit or delete memories
-  in Settings > Chat Preferences. When the tool adds a memory past the cap, it deletes the
-  oldest.
+  assistant edits the user's memory files (`MEMORY.md` plus topic files) during
+  a chat when it decides to. The step says only "Updating memory" or
+  "Checking memory", with no file name or diff, and a button that opens the
+  memory window at the file it touched. A call
+  that removes entries (a file delete, or an edit that leaves fewer entries)
+  waits for the user's approval ([[#memory-removals-need-approval]]).
+  Settings > Chat Preferences shows the files read-only, each with its last
+  update time, and links each line whose sources are known to the chats
+  that taught it; memories that the migration carried over have none
+  (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
+  takes the edit's chat, a rewritten line keeps the sources of the lines it
+  replaced). There is no change history or undo. To change memory, the
+  user asks the assistant; "Edit Memory" opens a new chat with a prefilled
+  message.
+- **A user** asks about an earlier chat. Every signed-in user's turn has the
+  `search_chats` tool
+  (`backend/onyx/tools/tool_implementations/memory/search_chats_tool.py`), which
+  returns ranked, dated excerpts of the user's other chats. It is the only
+  tool that reads past chats: `postgres_query` has no chat tables. Its read
+  runs in `postgres_query`'s read guard (`backend/onyx/db/postgres_tool.py:tool_transaction`:
+  one snapshot under the statement timeout). The user's own
+  "Search Past Chats" switch (`user_preferences.search_past_chats`) turns it
+  off; there is no admin control, and the memory switches do not affect it. It
+  shows as a memory step.
 - **A user** can turn off "reference memories". Saved memories then stay out
   of the prompt, but the memory tool can still write them. To stop new
   memories, the user turns off the memory tool.
@@ -70,7 +90,7 @@ chat retention needs Enterprise. The settings API enforces these tiers.
 This component owns:
 - the `user_preferences` table, its readers and writers, and how its values
   reach the prompt context each turn;
-- memories and the memory tool's write path;
+- memory files and the memory tool;
 - input prompts (shortcuts);
 - the workspace `Settings` store: the stored record, its read path with env
   overrides, the partial admin PATCH under the write lock, and the public read.
@@ -171,26 +191,50 @@ placeholders into the agent, project and task prompts on each step, and
 IdP field with the same key. [[context-assembly]] owns the prompt section
 where each value lands.
 
-**Memory write path.**
+**Memory files.** Each `memory` row is one file of a user, keyed by
+`(user_id, path)`. `MEMORY.md` is the index: `db/memory.py:get_memories` puts
+its text in `UserMemoryContext.memory_index`, and the other paths in
+`memory_files`. `build_user_information_prompt` shows both; the model reads
+other files with the tool. Limits are in `db/memory.py` (`MEMORY.md` 4,000
+characters, other files 20,000, 50 files). For Claude models
+(`LLMConfig.tool_family`), `build_chat_prompt` gives this section as a user
+message right after the system prompt, as Claude Code gives MEMORY.md; for
+other models it is a system message. It stays in the cacheable prefix either
+way. LiteLLM moves the later system messages (skills catalog, agent role) of
+an Anthropic request into its system block.
+
+The tool's arguments differ by model family
+(`tools/tool_implementations/memory/shapes.py:MEMORY_SHAPES`); both shapes
+name it `memory`. OpenAI models get `MemoryArguments` (`view | create |
+str_replace | append | delete`). Claude models get the arguments of
+Anthropic's memory tool (`view` with `view_range`, `create` with `file_text`,
+`str_replace`, `insert`, `delete`, `rename` with `old_path` and `new_path`,
+paths under `/memories/`). Each shape's `request()` gives one `MemoryRequest`,
+which the tool and the dream run.
+
 ```
 tool_constructor.py: enable_memory_tool (ChatTurnSetup) -> MemoryTool in every turn
 MemoryTool._run                              tools/tool_implementations/memory/memory_tool.py
-  incognito record mode set? -> error result to the model, nothing saved
-  no user id?                -> error result, nothing saved
-  process_memory_update      -> decides add or replace (LLM call, no DB write)
-  index_to_replace?          -> db/memory.py:update_memory_at_index
-       else                  -> db/memory.py:add_memory (drops the oldest past the cap)
-  MemoryUpdated details      -> live packet and replay
+  write in incognito?   -> error result to the model, nothing saved
+  run_memory_command    -> view | create | str_replace | append | insert | delete | rename
+    bad path, missing match, over a limit -> MemoryToolError, nothing saved
+  MemoryResult details  -> live packet (MemoryToolDelta: command, path)
 ```
+`rename` fails when the new path exists, and `MemoryEdit.rename` moves the
+file's `memory_line_source` rows with it. Replay rebuilds the step from the
+saved call arguments of either shape
+(`tools/tool_implementations/memory/memory_tool.py:memory_step`, used by
+`server/query_and_chat/session_loading.py:_saved_memory_delta` and the live
+`chat/renderer.py` start packet).
 
 **Two memory switches.** `use_memories` is a read switch.
 `chat/process_message.py:prepare_chat_turn` passes the full context to the
-run, so the memory tool can still see and change memories, and uses
+run, so the memory tool can still change memories, and uses
 `without_memories()` only for the token reservation.
 `chat/execution.py:create_chat_agent` passes `ChatTurnSetup.use_memories` as
 `inject_memories_in_prompt`; `chat/prompt_utils.py:build_chat_prompt` and
 `tools/tool_implementations/search/search_tool.py:SearchTool._run` strip
-memories when it is false.
+memories when it is false, and the memory tool refuses `view`.
 `enable_memory_tool` is the write switch.
 
 **Input prompts.** A user creates only private prompts (`POST /input_prompt`
@@ -219,53 +263,69 @@ paths read it; find them with `git grep -n load_settings backend`.
 1. `use-memories-read-only` **`use_memories=False` does not stop memory
    writes.** Only `enable_memory_tool` does. A user who asks Onyx to stop
    remembering must turn off the tool. Keep the two flags separate in the UI
-   and in the turn code (`inject_memories_in_prompt`).
+   and in the turn code (`inject_memories_in_prompt`). The admin setting
+   `memory_enabled` turns both off for every user;
+   `chat/process_message.py` applies it once, where it reads the preferences,
+   through `server/settings/store.py:load_memory_enabled`, which fails closed.
+   Past-chat search has only the user's `search_past_chats` preference.
 2. `memory-tool-ignores-tool-choice` **The memory tool ignores per-message tool
    choices.** A user who turns off every tool for one message still has the
    memory tool while `enable_memory_tool` is on
    (`tools/tool_constructor.py:construct_tools`, [[tools-framework]]).
-3. `memory-update-by-position` **Memory updates address a position, not an
-   id.** `db/memory.py:update_memory_at_index` uses the 0-based index in `id`
-   order, the same order as `get_memories`. A change to either order makes the
-   model replace the wrong memory. `MemoryTool._run` picks the index from
-   `ToolContext.user_memory_context`, the list that `chat/process_message.py`
-   reads once when the turn starts (a restored run reuses the saved copy). It
-   does not read the database again. So any memory change after the turn
-   starts can make it replace the wrong row: an earlier memory write in the
-   same turn, a cap eviction in `add_memory`, or a Settings edit. `get_memories` skips rows with empty text
-   and the update counts them, so an empty row shifts every later index. The
-   web drops empty memories before it saves; `PATCH /user/personalization`
-   does not.
+3. `memory-edit-by-text` **Memory edits match text, and need the latest
+   version.** `str_replace` needs `old_str` exactly once in the file's current
+   text. The memory tool refuses a write to a file whose text changed after
+   its model saw it (MEMORY.md in the prompt, a view, or its own write),
+   compared by `db/memory.py:memory_hash`, and returns the latest text, so one
+   retry succeeds. Writers for one user also take an advisory lock in
+   `edit_memory`, so two racing writers that saw the same text land one write
+   and refuse the other. With reading off
+   it allows only appends. Each agent keeps what its model saw in
+   `chat/agent.py:ChatFeature.memory_seen`, passed in `ToolContext`; the tool
+   object is shared by child and restored agents, so it must hold none.
+   The MEMORY.md in the prompt can be older than the file:
+   `db/memory.py:keep_chat_memory_prompt` keeps a chat's memory section for
+   an hour after its last turn, so a memory change does not rewrite the
+   prompt prefix and miss the provider's prompt cache. Do not load memory
+   into the prompt around it.
 4. `no-memory-write-in-incognito` **Never write a memory in incognito.** The
    check in `tools/tool_implementations/memory/memory_tool.py:MemoryTool._run`
-   must run before `add_memory` or `update_memory_at_index`. It reads the
+   must run before `run_memory_command` writes. It reads the
    record mode from a context variable that `chat/execution.py:start_chat_turn`
    sets, so it works only in threads that copy the turn's context. A new memory
    writer needs the same check and the explicit error result, so the model
    does not claim it saved something.
-5. `personalization-replaces-memory-set` **A personalization save replaces the
-   whole memory set.** `PATCH /user/personalization` with a `memories` list
-   deletes every row whose id is not in the list
-   (`db/user_preferences.py:replace_user_memories__no_commit`).
-   A request without `memories` keeps them.
-   `web/src/hooks/useUserPersonalization.ts` sends only the fields that a save
-   changes, so only a memory edit sends the list.
-6. `prompt-section-explicit-position` **A new prompt section needs an explicit
+5. `memory-read-only-outside-chat` **Every memory write goes through
+   `db/memory.py:edit_memory`.** It holds the user's advisory lock, so
+   concurrent writers lose no change. The memory tool is the only writer;
+   `PATCH /user/personalization` takes no memories. A new writer must apply
+   changes with `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`, so limits and path
+   rules hold.
+6. `memory-removals-need-approval` **Removing memory waits for the user.**
+   `MemoryTool.approval_details` gates a call that `removes_entries` (a delete,
+   or a `str_replace` whose new text has fewer non-empty lines; `insert` and
+   `rename` remove none). The turn's
+   approval mode picks `removals` in `tools/tool_constructor.py`: interactive
+   asks, an eval run allows, and a run with nobody to ask (bots, anonymous)
+   refuses the call. Adds and one-for-one updates never ask. A client that
+   sends chat messages through the API must answer the approval, or the
+   removal never runs.
+7. `prompt-section-explicit-position` **A new prompt section needs an explicit
    position.** Add it in `chat/prompt_utils.py:build_user_information_prompt` at
    a chosen place, not at the end, and run a prompt eval ([[context-assembly]]).
-7. `settings-fields-public` **Every `Settings` field is public.**
+8. `settings-fields-public` **Every `Settings` field is public.**
    `backend/onyx/server/settings/api.py:fetch_settings` returns the whole
    `UserSettings` to every user and to anonymous visitors. It hides nothing. Put
    an admin-only or secret value in its own store, or strip it in
    `fetch_settings`.
-8. `settings-write-under-lock` **Every read-modify-write of `Settings` holds the
+9. `settings-write-under-lock` **Every read-modify-write of `Settings` holds the
    lock and fails closed.** A writer outside the admin PATCH must wrap the load
    and the store in `server/settings/store.py:settings_write_lock` and load with
    `raise_on_error=True`, as `server/settings/store.py:clear_chat_retention`
    does. Without the lock, two writers drop each other's field. Without
    `raise_on_error`, a read error stores defaults over every field, including
    access-control fields such as `invite_only_enabled`.
-9. `settings-record-validates-whole` **One invalid field resets the whole
+10. `settings-record-validates-whole` **One invalid field resets the whole
    record on read.** `load_settings` validates the stored record as one
    `Settings` model. If a field's type or constraint changes so that an old
    stored value fails validation, readers without `raise_on_error` get every field
@@ -276,13 +336,13 @@ paths read it; find them with `git grep -n load_settings backend`.
    `configs/llm_configs.py:get_image_extraction_and_analysis_enabled` does.
    The default for image extraction is on. A failed read in a test without a
    database would otherwise start image extraction and its storage writes.
-10. `settings-field-removal-breaks-clients` **Do not remove a `Settings` field
+11. `settings-field-removal-breaks-clients` **Do not remove a `Settings` field
     that external clients still send or read.** Older Terraform provider
     releases send `image_analysis_max_size_mb` and read
     `opensearch_indexing_enabled`. The model keeps both, unused, so that those
     clients keep working. Remove such a field only after a provider release
     without it.
-11. `search-model-one-default` **Search reads only SEARCH_SELECTION.**
+12. `search-model-one-default` **Search reads only SEARCH_SELECTION.**
     `web/src/views/admin/ChatTaskModelSettings.tsx:SearchSelectionModelSetting`
     sets or clears the SEARCH_SELECTION default; search reads no other role
     ([[internal-search]]).
@@ -291,9 +351,18 @@ paths read it; find them with `git grep -n load_settings backend`.
 
 ## Decisions
 
-- **Memories are written without a confirmation.** The tool runs during the
-  turn and the answer shows the event. The cap (`MAX_MEMORIES_PER_USER`) keeps
-  the prompt section small.
+- **No memory history or undo**, as in Devin and the other memory products
+  (decided 2026-12-07).
+- **The latest-version check compares a hash of the text, not a stored
+  revision**, as Claude Managed Agents' `content_sha256` precondition does. A
+  file changed and changed back passes, which is safe because the model's
+  view is accurate again ([[#memory-edit-by-text]]).
+- **Memories are written without a confirmation**, as in Devin. The step
+  shows no diff (users need not know how memory is stored); its button opens
+  the memory window. The `MEMORY.md` limit keeps the prompt section small; detail
+  goes in topic files that load only when read.
+- **Users change memory only by chatting**, as in Devin. Settings shows the
+  files read-only.
 - **No public prompt creation.** Publishing to everyone needs its own
   authorization decision. `insert_input_prompt(is_public=True)` exists, but no
   route calls it that way.
@@ -308,10 +377,6 @@ paths read it; find them with `git grep -n load_settings backend`.
 
 ## Known issues
 
-- **A stale settings page can delete a new memory**
-  ([[#personalization-replaces-memory-set]]). A memory that the tool saved
-  after the page loaded its user data is not in the list, so the next save
-  deletes it.
 - **`anonymous_user_enabled` can turn itself off.** `load_settings` reads it
   from a cache key with a 30-day TTL, not from the stored record. Only
   `store_settings` refreshes the key. When it expires, the read writes `0` and
@@ -358,8 +423,8 @@ paths read it; find them with `git grep -n load_settings backend`.
   admin route, such as `server/security/store.py:get_security_settings`
   ([[auth-and-identity]]).
 - `setup-memories` **Set up memories for a test.** Turn on the memory tool for the user, then
-  ask the assistant to remember something, or write rows with
-  `db/memory.py:add_memory`. Check the `memory` table for the result.
+  ask the assistant to remember something, or write files with
+  `db/memory.py:write_memory_file`. Check the `memory` table for the result.
 
 ---
 

@@ -10,9 +10,7 @@ from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 
 
 def test_list_filters_take_one_value_or_a_list() -> None:
-    tool = PostgresTool(
-        user=MagicMock(), current_chat_session_id=None, scope=DocumentScope()
-    )
+    tool = PostgresTool(user=MagicMock(), scope=DocumentScope())
     stub = build_tool_stubs(OPENAI_CODE_MODE, [tool]).listed_text
     assert "title_contains: str | list[str] | None" in stub
     assert "parent_id: int | list[int] | None" in stub

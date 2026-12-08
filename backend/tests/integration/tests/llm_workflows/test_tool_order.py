@@ -61,10 +61,14 @@ class _FamilyTools(BaseModel):
     scheduled_tasks: list[str]
 
 
+# Memory tools stay direct calls in code mode, so each change shows as its
+# own step.
+_MEMORY_TOOLS = ["memory", "search_chats"]
+
 _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ToolFamily.OPENAI: _FamilyTools(
         code_mode=["execute_code", "wait"],
-        built_ins=["internal_search", "open_url", "postgres_query", "add_memory"],
+        built_ins=["internal_search", "open_url", "postgres_query"],
         skills=["skills_list", "skills_read"],
         agents=[
             "spawn_agent",
@@ -83,7 +87,7 @@ _FAMILIES: dict[ToolFamily, _FamilyTools] = {
     ),
     ToolFamily.CLAUDE: _FamilyTools(
         code_mode=["execute_code", "poll"],
-        built_ins=["internal_search", "web_fetch", "postgres_query", "add_memory"],
+        built_ins=["internal_search", "web_fetch", "postgres_query"],
         skills=["skills_list", "skill"],
         agents=["agent", "list_agents", "interrupt_agent", "send_message"],
         question="ask_user_question",
@@ -185,6 +189,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
                 *family.built_ins,
+                *_MEMORY_TOOLS,
                 *family.skills,
                 *family.agents,
                 family.question,
@@ -194,6 +199,7 @@ def test_the_model_reads_the_tools_in_rank_order(
             return
         assert offered == [
             *family.code_mode,
+            *_MEMORY_TOOLS,
             *family.agents,
             family.question,
             *family.scheduled_tasks,

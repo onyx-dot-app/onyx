@@ -1,6 +1,7 @@
 """Tool binding preserves domain outcomes and failure ownership."""
 
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 import requests
@@ -9,7 +10,8 @@ from onyx.agents.models import RunState
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
-from onyx.llm.interfaces import LLM, GenerationContext
+from onyx.llm.interfaces import GenerationContext
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
@@ -19,8 +21,7 @@ from onyx.llm.models import (
     ToolResultMessage,
 )
 from onyx.tools.models import (
-    MemoryOperation,
-    MemoryUpdated,
+    MemoryResult,
     ToolCallException,
     ToolContext,
     ToolExecutionError,
@@ -31,6 +32,16 @@ from onyx.tracing.flows import LLMFlow
 from onyx.utils.fleet_query_telemetry import CURRENT_QUERY_OBSERVATION, QueryObservation
 from onyx.utils.fleet_telemetry import ToolKind
 from tests.unit.onyx.agents.fakes import FakeModelClient, run_agent
+
+
+def _memory_tool() -> MemoryTool:
+    return MemoryTool(
+        tool_id=1,
+        user_id=uuid4(),
+        chat_session_id=None,
+        removals="allow",
+        tool_family=ToolFamily.OPENAI,
+    )
 
 
 @pytest.mark.parametrize("failure", ["domain", "defect", "cancel"])
@@ -45,7 +56,7 @@ def test_tool_binding_preserves_failure_policy(
         if failure == "defect"
         else AgentCancelled()
     )
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     monkeypatch.setattr(tool, "_run", MagicMock(side_effect=error))
     tool.result_from_children = MagicMock(side_effect=error)
     bound = tool.bind(lambda: ToolContext())
@@ -88,7 +99,7 @@ def test_tool_binding_preserves_failure_policy(
 def test_model_can_respond_after_tool_execution_failure(
     error: Exception, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     monkeypatch.setattr(tool, "_run", MagicMock(side_effect=error))
     observed: list[ToolResultMessage] = []
 
@@ -122,14 +133,9 @@ def test_model_can_respond_after_tool_execution_failure(
 def test_tool_binding_preserves_complete_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    details = MemoryUpdated(
-        memory_text="Prefers tea",
-        operation=MemoryOperation.ADD,
-        memory_id=42,
-        index=None,
-    )
+    details = MemoryResult(command="append", path="MEMORY.md")
     expected = ToolResult(content="Saved", details=details, terminate=True)
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     monkeypatch.setattr(tool, "_run", MagicMock(return_value=expected))
     bound_tool = tool.bind(lambda: ToolContext())
     assert bound_tool.result_from_children is None
@@ -149,7 +155,7 @@ def test_tool_binding_preserves_complete_result(
 def test_tool_binding_checks_cancellation_before_running(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     run = MagicMock()
     monkeypatch.setattr(tool, "_run", run)
     execute = tool.bind(lambda: ToolContext()).execute
@@ -171,7 +177,7 @@ def test_tool_binding_checks_cancellation_before_running(
 def test_binding_resolves_context_when_execution_and_completion_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     output = ToolResult(content="Done")
     run = MagicMock(return_value=output)
     monkeypatch.setattr(tool, "_run", run)
@@ -213,7 +219,7 @@ def test_binding_resolves_context_when_execution_and_completion_start(
 def test_child_completion_does_not_repeat_tool_start_telemetry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     result = ToolResult(content="Done")
     monkeypatch.setattr(tool, "_run", MagicMock(return_value=result))
     tool.result_from_children = MagicMock(return_value=result)
@@ -240,7 +246,7 @@ def test_child_completion_does_not_repeat_tool_start_telemetry(
 def test_tool_execution_error_keeps_explicit_display_choice(
     display_error: bool, complete_children: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     error = ToolExecutionException(
         "Provider rejected request", emit_error_packet=display_error
     )
@@ -284,7 +290,7 @@ def test_tool_failure_marks_span_with_diagnostics(
     monkeypatch.setattr(
         "onyx.tools.interface.function_span", MagicMock(return_value=span_context)
     )
-    tool = MemoryTool(tool_id=1, llm=MagicMock(spec=LLM))
+    tool = _memory_tool()
     monkeypatch.setattr(tool, "_run", MagicMock(side_effect=error))
 
     result = tool.bind(lambda: ToolContext()).execute(

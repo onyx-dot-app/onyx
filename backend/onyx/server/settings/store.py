@@ -146,6 +146,16 @@ def load_browser_enabled() -> bool:
         return False
 
 
+def load_memory_enabled() -> bool:
+    """The `memory_enabled` setting. False when the settings cannot be read,
+    so a read error never turns on memory that an admin turned off."""
+    try:
+        return load_settings(raise_on_error=True).memory_enabled
+    except Exception:
+        logger.exception("Could not load the memory setting; memory is off")
+        return False
+
+
 def clear_chat_retention() -> None:
     """Stops the retention task from deleting chats. Raises if the stored
     settings cannot be read, so a failed read never passes for cleared."""

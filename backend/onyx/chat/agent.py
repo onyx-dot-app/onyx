@@ -51,6 +51,7 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
+from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_request import estimate_text_tokens
@@ -76,6 +77,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
     CodeModeExposure,
+    MemorySeen,
     ToolContext,
     ToolPreference,
 )
@@ -247,6 +249,16 @@ class ChatFeature(AgentFeature):
         self.reasoning_effort = reasoning_effort
         self.memory = user_memory_context
         self.inject_memories = inject_memories_in_prompt
+        # What this agent's model has seen of memory: MEMORY.md as its prompt
+        # shows it, then what it views and writes. Each agent keeps its own,
+        # and a restored agent starts again from its saved prompt.
+        self.memory_seen = MemorySeen(
+            by_path=(
+                {MEMORY_INDEX_PATH: {user_memory_context.memory_index_hash}}
+                if user_memory_context is not None and inject_memories_in_prompt
+                else {}
+            )
+        )
         self.search_context = SearchContext()
         self.started = time.monotonic()
         self.preferred_tool = _offered_preference(preferred_tool, self.configured_tools)
@@ -574,6 +586,7 @@ class ChatFeature(AgentFeature):
             url_snippet_map=extract_url_snippet_map(self.gathered_documents.values()),
             called_name=self.called_name,
             inject_memories_in_prompt=self.inject_memories,
+            memory_seen=self.memory_seen,
             sandbox_search_files=self._sandbox_turn.search_files.offer
             if self._sandbox_turn is not None
             else None,
@@ -650,6 +663,7 @@ class ChatFeature(AgentFeature):
             called_name=self.called_name,
             code_mode_run_name=self.code_mode_run_name,
             timezone=self.timezone,
+            tool_family=self.llm.config.tool_family,
         )
         return PreparedStep(
             input_messages=received.messages,

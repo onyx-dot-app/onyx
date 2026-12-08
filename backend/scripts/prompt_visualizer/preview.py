@@ -448,14 +448,14 @@ def sample_tools(
             )
         )
     if MemoryTool in selected:
-        tools.append(MemoryTool(5, llm))
+        tools.append(MemoryTool(5, UUID(int=1), session_id, "ask", family))
     if ImageGenerationTool in selected:
         with patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider"
         ):
             tools.append(ImageGenerationTool(Mock(), 6, session_id))
     if PostgresTool in selected:
-        tools.append(PostgresTool(Mock(), session_id, Mock()))
+        tools.append(PostgresTool(Mock(), Mock()))
     if all_tools or configured == "File reader":
         tools.append(FileReaderTool(7, [session_id], []))
     skills_available = has_sample_skills(choices)
@@ -755,7 +755,7 @@ def preview(
                 placeholder_values={"department": "Engineering"},
             ),
             user_preferences="Use short checklists.",
-            memories=("I maintain the release checklist.",),
+            memory_index="- I maintain the release checklist.",
         )
         if personalization != "Language default"
         else None
@@ -892,6 +892,7 @@ def preview(
             preferred_tool=CapabilityEntry(tool_id=3)
             if pick("Preferred tool") == "Web search"
             else None,
+            tool_family=config.tool_family,
         )
 
     if pick("Between-step input") == "User follow-up":

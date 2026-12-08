@@ -34,7 +34,10 @@ from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileRea
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryRemovals,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -141,12 +144,18 @@ def should_disable_open_url_web_fetch(
     )
 
 
+_MEMORY_REMOVALS: dict[ApprovalMode, MemoryRemovals] = {
+    ApprovalMode.INTERACTIVE: "ask",
+    ApprovalMode.RUN_WITHOUT_ASKING: "allow",
+    ApprovalMode.NO_APPROVER: "refuse",
+}
+
+
 def postgres_query_tool_for_turn(
     tools: list[Tool],
     user: User,
     configuration: PersonaToolConfiguration,
     search_tool_config: SearchToolConfig | None,
-    custom_tool_config: CustomToolConfig | None,
 ) -> PostgresTool | None:
     """The postgres_query tool for a turn that has internal search, scoped to
     the same knowledge; None without search or when the deployment turns the
@@ -157,9 +166,6 @@ def postgres_query_tool_for_turn(
         return None
     return PostgresTool(
         user=user,
-        current_chat_session_id=(
-            custom_tool_config.chat_session_id if custom_tool_config else None
-        ),
         scope=build_document_scope(
             persona_search=configuration.search,
             user_selected_filters=(
@@ -401,7 +407,12 @@ def _construct_tools_impl(
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
             memory_tool = MemoryTool(
                 tool_id=memory_tool_db_model.id,
-                llm=llm,
+                user_id=user.id,
+                chat_session_id=(
+                    custom_tool_config.chat_session_id if custom_tool_config else None
+                ),
+                removals=_MEMORY_REMOVALS[approval_mode],
+                tool_family=llm.config.tool_family,
             )
             tools.append(memory_tool)
         except RuntimeError:
@@ -410,7 +421,7 @@ def _construct_tools_impl(
             )
 
     postgres_tool = postgres_query_tool_for_turn(
-        tools, user, configuration, search_tool_config, custom_tool_config
+        tools, user, configuration, search_tool_config
     )
     if postgres_tool is not None:
         tools.append(postgres_tool)

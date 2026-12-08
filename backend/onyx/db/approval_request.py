@@ -91,6 +91,25 @@ def approved_call_request(
     ).first()
 
 
+def approved_card_in_chat(
+    db_session: Session, chat_session_id: UUID, tool_call_id: str, action_id: str
+) -> JsonValue | None:
+    """The card the user approved for a call in the chat; None when the call
+    has no approved request. A tool that does not know its response finds the
+    call by its ID, which the model makes unique."""
+    return db_session.scalar(
+        select(ApprovalRequest.arguments)
+        .where(
+            ApprovalRequest.chat_session_id == chat_session_id,
+            ApprovalRequest.tool_call_id == tool_call_id,
+            ApprovalRequest.action_id == action_id,
+            ApprovalRequest.decision == ApprovalDecision.APPROVED,
+        )
+        .order_by(ApprovalRequest.created_at.desc())
+        .limit(1)
+    )
+
+
 def record_approval_decision__no_commit(
     db_session: Session,
     approval: ApprovalRequest,

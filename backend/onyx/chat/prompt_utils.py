@@ -80,7 +80,8 @@ from onyx.prompts.user_info import (
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
     USER_LANGUAGE_PROMPT,
-    USER_MEMORIES_PROMPT,
+    USER_MEMORY_FILES_PROMPT,
+    USER_MEMORY_PROMPT,
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
@@ -98,7 +99,8 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.shapes import MEMORY_SHAPES
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -202,12 +204,15 @@ def build_chat_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     timezone: str = "UTC",
+    tool_family: ToolFamily,
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. The date is on the clock of
-    `timezone`, the user's."""
+    `timezone`, the user's. Claude models (`tool_family`) get the user details
+    and memory as a user message after the system prompt, as Claude Code
+    gives CLAUDE.md and MEMORY.md; other models get a system message."""
     values = memory.user_info.placeholder_values if memory else {}
 
     def substitute(text: str | None) -> str | None:
@@ -298,7 +303,13 @@ def build_chat_prompt(
         reminder = "\n\n".join(part for part in (reminder, preference) if part)
     return ChatPrompt(
         system_prompt=SystemMessage(content=system) if system else None,
-        user_info_prompt=SystemMessage(content=user_info) if user_info else None,
+        user_info_prompt=(
+            None
+            if not user_info
+            else UserMessage(content=user_info)
+            if tool_family is ToolFamily.CLAUDE
+            else SystemMessage(content=user_info)
+        ),
         custom_prompt=UserMessage(content=custom) if custom else None,
         reminder=UserMessage(
             content=reminder, metadata=PromptMetadata(is_reminder=True)
@@ -374,7 +385,8 @@ def calculate_reserved_tokens(
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
-        MemoryTool.DESCRIPTION,
+        MEMORY_SHAPES[tool_family].description,
+        SearchChatsTool.description,
         *(
             tool.describe_in(sandbox.shell, str)
             for tool in with_browser_tools(sandbox.tools, browser=browser_tools)
@@ -521,10 +533,17 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                 USER_PREFERENCES_PROMPT.format(user_preferences=ctx.user_preferences)
             )
 
-        if ctx.memories:
-            formatted_memories = "\n".join(f"- {memory}" for memory in ctx.memories)
+        if ctx.memory_index is not None:
             sections.append(
-                USER_MEMORIES_PROMPT.format(user_memories=formatted_memories)
+                USER_MEMORY_PROMPT.format(
+                    memory_index=ctx.memory_index or "(MEMORY.md is empty.)"
+                )
+            )
+        if ctx.memory_files:
+            sections.append(
+                USER_MEMORY_FILES_PROMPT.format(
+                    memory_files=", ".join(ctx.memory_files)
+                )
             )
 
     return "\n".join(sections)

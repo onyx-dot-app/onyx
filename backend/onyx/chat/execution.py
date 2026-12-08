@@ -102,6 +102,7 @@ from onyx.tools.tool_constructor import (
     SearchToolConfig,
     construct_tools,
 )
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
@@ -1022,6 +1023,7 @@ def bind_run_store(
             llm=llm,
             tools=tools,
             user_identity=setup.user_identity,
+            use_memories=setup.use_memories,
             on_root_drained=on_root_drained,
             on_root_restored=on_root_restored,
             question_tool=lambda response_id, shape: QuestionTool(
@@ -1166,6 +1168,12 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
+        # A user's own setting offers chat search, whatever the agent's tool
+        # selection and the memory settings.
+        if setup.search_past_chats and not user.is_anonymous:
+            tools.append(
+                SearchChatsTool(user.id, setup.chat_session_id, llm.config.tool_family)
+            )
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills.

@@ -242,6 +242,15 @@ fills: with the tool's name, or in code mode with its program function
 (`ToolStubs.called_names`); `ChatFeature.called_name` gives the prompt the
 same names.
 
+**Past-chat search.** `chat/execution.py:construct_chat_tools` adds
+`search_chats` (`tools/tool_implementations/memory/search_chats_tool.py`) when
+the user's `search_past_chats` preference is on and the user is not anonymous,
+whatever the agent's tools and the memory settings. It has no tool row. Its
+arguments follow the tool family: Claude models get `query` and an optional
+`max_results`; OpenAI models get only `query`, in strict mode. It renders as a
+memory step (`MemoryToolStart` with `command="search_chats"`). Deep research
+does not get it.
+
 **Chat skill tools.** `chat/execution.py:construct_chat_tools` adds `skills_list`
 and the family's skill read tool, `skills_read` or `skill`
 (`tools/tool_implementations/skills/skill_tools.py`), to the
@@ -502,6 +511,10 @@ are plain `AgentTool` objects with no `Tool` row, and
    their `staged_files` are not saved. Only the unwired checkpoint handoff path reads the registry
    ([[agent-runtime]]), so a missing registration fails only that path and its
    tests. Saved rows and checkpoints keep the `type` value, so never rename it.
+   A saved top-level result with an unknown `type` loads as unavailable, and
+   its call does not replay; an unknown nested call `type` fails the whole
+   saved program result. When a tool's details change shape, keep a model with
+   the old literal in both unions, as `tools/models.py:LegacyMemoryResult` does.
 9. `parallel-by-default` **Calls in one step run in parallel and share one
    `ToolContext`.** `agents/tool_execution.py:ToolBatch` starts every call of a
    step together. `ChatFeature._tool_context` advances only after the step, so
@@ -535,7 +548,9 @@ are plain `AgentTool` objects with no `Tool` row, and
    tools, use `tools/tool_name.py:normalize_external_tool_name`. MCP names are
    `mcp__<server id>__<server name>__<tool>`; OpenAPI names are
    `custom__<tool id>__<operation>`. The ID comes first, so a user-chosen name
-   cannot make two tools collide.
+   cannot make two tools collide. Saved calls keep the name, so a renamed
+   tool needs its old name in `chat/renderer.py:ToolRenderer` too, or its
+   saved calls replay as a generic card (`add_memory` is one).
    Names fit 64 characters; sanitation and truncation add a stable hash.
    Execution retains the original upstream name. Users see the tool's
    `display_name`. Each call's `ToolExecutionRecord.display_name` keeps it,

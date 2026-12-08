@@ -2,6 +2,7 @@
 memories enter the prompt, the memory tool follows its setting, and the chat
 defaults reach the model factory."""
 
+import json
 from uuid import uuid4
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.memory import add_memory
+from onyx.db.memory import MEMORY_INDEX_PATH, write_memory_file
 from onyx.db.models import ChatSession, User
 from onyx.db.user_preferences import upsert_user_preferences__no_commit
 from onyx.llm.cancellation import CancellationSignal
@@ -89,7 +90,7 @@ def test_chat_turn_reads_saved_preferences(
     memories_on: bool,
 ) -> None:
     user = make_test_user("chat_user_preferences")
-    add_memory(user.id, MEMORY, db_session)
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
     upsert_user_preferences__no_commit(
         db_session,
         user.id,
@@ -117,7 +118,7 @@ def test_chat_turn_uses_defaults_without_saved_preferences(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user = make_test_user("chat_default_preferences")
-    add_memory(user.id, MEMORY, db_session)
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
     recorder = ChatTurnRecorder(monkeypatch)
 
     _send(_chat(db_session, user), user)
@@ -125,3 +126,53 @@ def test_chat_turn_uses_defaults_without_saved_preferences(
     assert recorder.user_defaults == [UserChatDefaults()]
     assert recorder.enable_memory_tool == [True]
     assert MEMORY in recorder.prompts[0]
+
+
+def test_admin_memory_switch_overrides_user_preferences(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("chat_memory_admin_off")
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
+    monkeypatch.setattr("onyx.chat.process_message.load_memory_enabled", lambda: False)
+    recorder = ChatTurnRecorder(monkeypatch)
+
+    _send(_chat(db_session, user), user)
+
+    assert recorder.enable_memory_tool == [False]
+    assert MEMORY not in recorder.prompts[0]
+
+
+def _user_details(prompt: str) -> str:
+    """The system message with the user's details, including MEMORY.md."""
+    request = json.loads(prompt)
+    return next(
+        m["content"]
+        for m in request["messages"]
+        if m.get("role") == "system" and "MEMORY.md" in json.dumps(m)
+    )
+
+
+def test_a_memory_change_keeps_the_chat_prompt_prefix(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A memory change mid-chat must not rewrite the prompt before the
+    history, or the next turn misses the provider's prompt cache."""
+    user = make_test_user("chat_memory_prefix")
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
+    recorder = ChatTurnRecorder(monkeypatch)
+    chat = _chat(db_session, user)
+
+    _send(chat, user)
+    write_memory_file(
+        user.id, MEMORY_INDEX_PATH, f"- {MEMORY}\n- Lives in Oslo", None, db_session
+    )
+    _send(chat, user)
+    _send(_chat(db_session, user), user)
+
+    first, second, new_chat = map(_user_details, recorder.prompts)
+    assert second == first
+    assert "Lives in Oslo" in new_chat

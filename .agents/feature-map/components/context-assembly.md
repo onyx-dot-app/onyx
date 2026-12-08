@@ -172,7 +172,9 @@ open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the
 only text that names one chat. Each built-in tool's
 own guidance is in its description (`prompts/tool_prompts.py`, for example
-`MEMORY_DESCRIPTION`), so it reaches code mode stubs too. `build_chat_prompt` calls it with
+`POSTGRES_QUERY_DESCRIPTION`), so it reaches code mode stubs too. Stubs clip a
+description at 2,000 characters
+(`tools/tool_implementations/code_mode/stubs.py:MAX_TOOL_DESCRIPTION_CHARS`). `build_chat_prompt` calls it with
 `include_user_info=False` and without `should_cite_documents`. The per-user
 block goes into a separate message from `build_user_information_prompt`, so the
 system message stays the same for every user. Two callers use
@@ -446,9 +448,9 @@ counts what is sent, not the stored token counts.
 ## Recipes
 
 - `tool-guidance-section` **New tool guidance.** Guidance about one tool goes in
-  that tool's description. Copy the memory tool: `MemoryTool.DESCRIPTION` is
-  `prompts/tool_prompts.py:MEMORY_DESCRIPTION`, which says "this tool" and
-  names no other tool. Add the longest description of a built-in tool to the
+  that tool's description. Copy the Postgres tool: `PostgresTool.DESCRIPTION`
+  is `prompts/tool_prompts.py:POSTGRES_QUERY_DESCRIPTION`, which names no other
+  tool. Add the longest description of a built-in tool to the
   descriptions that `calculate_reserved_tokens` counts. Guidance that spans
   tools goes in the `# Tools` section: add it to both branches of
   `build_system_prompt`, the live prompt by the offered tools' called names and

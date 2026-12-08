@@ -63,12 +63,8 @@ An empty result can be valid. Try a document that you know you can open in Onyx.
 ## Permissions and data access
 
 A connected app gets the `read:search` and `read:chat` scopes. It can search documents that you can access,
-query their metadata and your chat history, search the web, and open web pages.
-It cannot create API keys or use other Onyx APIs. Your document permissions still apply. All tools are read-only.
-They never change documents or settings.
-
-An app that you connected before Onyx added `read:chat` has only `read:search`, and it cannot query your chat history.
-To give it full access, disconnect the app and connect it again.
+query their metadata, search the web, and open web pages. It cannot create API keys or use other Onyx APIs.
+Your document permissions still apply. All tools are read-only. They never change documents or settings.
 
 Your AI client receives the content that Onyx returns. Use a client that your organization allows to receive it.
 
@@ -208,7 +204,7 @@ which can be a selected chunk rather than the entire document. There is no `limi
 
 ### query_metadata
 
-Get exact counts and lists from the metadata of the documents that you can access, and from your own Onyx chat history.
+Get exact counts and lists from the metadata of the documents that you can access.
 Use it for questions that a search cannot answer completely,
 such as "How many Jira tickets changed last week?" or "List every document with 'pricing' in the title".
 It reads titles, dates, owners, sources, and folders. With `content_contains`,
@@ -217,9 +213,9 @@ Use `search_indexed_documents` for questions about what documents say.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `table` | string | Yes | `document`, `hierarchy_node` (folders, spaces, and channels), `chat_session`, `chat_message`, or `search_doc` (the documents that a past answer used). The last three tables hold your chat history and need a token with the `read:chat` scope. |
+| `table` | string | Yes | `document` or `hierarchy_node` (folders, spaces, and channels). |
 | `count` | boolean | No | Defaults to `false`. Set `true` to get only the number of matches. |
-| `group_by` | string | No | With `count`: `source` or `owner` for documents, `month` for chat sessions and messages. |
+| `group_by` | string | No | With `count`: `source` or `owner` for documents. |
 | `limit` | integer | No | Number of rows or page size. Defaults to 25. The maximum is 100. |
 | `order_by` | string | No | Document lists only: `updated_desc` (default), `updated_asc`, `created_desc`, `created_asc`, `title_asc`, or `title_desc`. |
 | `cursor` | string | No | The `next_cursor` value from the previous page of a document list. Use the same filters and `order_by`. |

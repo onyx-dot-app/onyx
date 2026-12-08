@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -54,12 +54,20 @@ from onyx.server.query_and_chat.streaming_models import (
     SearchToolStart,
     SectionEnd,
 )
-from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
+from onyx.tools.models import (
+    CustomToolErrorInfo,
+    GeneratedImage,
+    LegacyMemoryResult,
+    MemoryResult,
+)
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryTool,
+    memory_step,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
@@ -363,42 +371,36 @@ def create_fetch_packets(
     return packets
 
 
+def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
+    """The step's change: the saved result's details, else rebuilt from the
+    call's arguments. None for a failed call. Calls saved before memory files
+    carry a single `memory` and added it to MEMORY.md."""
+    args = tool_call.tool_call_arguments or {}
+    failed = tool_call.result.is_error if tool_call.result else False
+    if failed or tool_call.tool_call_response.startswith("Error:"):
+        return None
+    details = tool_call.result.details if tool_call.result else None
+    if isinstance(details, (MemoryResult, LegacyMemoryResult)):
+        return MemoryToolDelta.from_details(details)
+    if isinstance(args.get("memory"), str):
+        return MemoryToolDelta(command="append", path="MEMORY.md")
+    step = memory_step(args)
+    return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
+
+
 def create_memory_packets(
-    memory_text: str,
-    operation: Literal["add", "update"],
-    memory_id: int | None,
+    delta: MemoryToolDelta | None,
     turn_index: int,
     tab_index: int = 0,
-    index: int | None = None,
 ) -> list[Packet]:
-    packets: list[Packet] = []
-
-    packets.append(
-        Packet(
-            placement=Placement(turn_index=turn_index, tab_index=tab_index),
-            obj=MemoryToolStart(),
-        )
+    placement = Placement(turn_index=turn_index, tab_index=tab_index)
+    start = MemoryToolStart(
+        command=delta.command if delta else None, path=delta.path if delta else None
     )
-
-    packets.append(
-        Packet(
-            placement=Placement(turn_index=turn_index, tab_index=tab_index),
-            obj=MemoryToolDelta(
-                memory_text=memory_text,
-                operation=operation,
-                memory_id=memory_id,
-                index=index,
-            ),
-        ),
-    )
-
-    packets.append(
-        Packet(
-            placement=Placement(turn_index=turn_index, tab_index=tab_index),
-            obj=SectionEnd(),
-        )
-    )
-
+    packets = [Packet(placement=placement, obj=start)]
+    if delta is not None:
+        packets.append(Packet(placement=placement, obj=delta))
+    packets.append(Packet(placement=placement, obj=SectionEnd()))
     return packets
 
 
@@ -677,21 +679,13 @@ def translate_assistant_message_to_packets(
                         )
 
                     elif tool.in_code_tool_id == MemoryTool.__name__:
-                        if tool_call.tool_call_response:
-                            memory_data = json.loads(tool_call.tool_call_response)
-                            turn_tool_packets.extend(
-                                create_memory_packets(
-                                    memory_text=memory_data["memory_text"],
-                                    operation=cast(
-                                        Literal["add", "update"],
-                                        memory_data["operation"],
-                                    ),
-                                    memory_id=memory_data.get("memory_id"),
-                                    turn_index=turn_num,
-                                    tab_index=tool_call.tab_index,
-                                    index=memory_data.get("index"),
-                                )
+                        turn_tool_packets.extend(
+                            create_memory_packets(
+                                delta=_saved_memory_delta(tool_call),
+                                turn_index=turn_num,
+                                tab_index=tool_call.tab_index,
                             )
+                        )
 
                     else:
                         # Custom tool or unknown tool

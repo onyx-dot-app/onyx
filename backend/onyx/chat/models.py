@@ -1059,6 +1059,7 @@ class ChatTurnSetup(BaseModel):
     # The user's memory settings as the turn started.
     use_memories: bool
     enable_memory_tool: bool
+    search_past_chats: bool
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool

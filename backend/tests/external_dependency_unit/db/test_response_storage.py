@@ -192,8 +192,7 @@ from onyx.tools.models import (
     FileReadResult,
     GeneratedImage,
     LlmPythonExecutionResult,
-    MemoryOperation,
-    MemoryUpdated,
+    MemoryResult,
     PythonExecutionFile,
     ToolCallInfo,
     ToolExecutionError,
@@ -1137,9 +1136,7 @@ def test_thinking_preserves_signed_content_and_final_display_text(
         LlmPythonExecutionResult(
             stdout="hello", stderr="", exit_code=0, timed_out=False, generated_files=[]
         ),
-        MemoryUpdated(
-            memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
-        ),
+        MemoryResult(command="append", path="MEMORY.md"),
         FileReadResult(
             file_name="notes.txt",
             file_id="notes",
@@ -2609,12 +2606,16 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
         implementation = SearchTool.__name__
     else:
         call = ToolCall(
-            id="call", name=MemoryTool.NAME, arguments={"memory": "Prefers tea"}
+            id="call",
+            name=MemoryTool.NAME,
+            arguments={
+                "command": "append",
+                "path": "MEMORY.md",
+                "content": "- Prefers tea",
+            },
         )
-        memory = MemoryUpdated(
-            memory_text="Prefers tea", operation=MemoryOperation.ADD, memory_id=12
-        )
-        result = ToolResult(content=memory.model_dump_json(), details=memory)
+        memory = MemoryResult(command="append", path="MEMORY.md")
+        result = ToolResult(content="Saved MEMORY.md.", details=memory)
         progress = ToolProgress(details=result.details)
         implementation = MemoryTool.__name__
     session = conversation
@@ -2799,10 +2800,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
                 for packet in packets
                 if isinstance(packet.obj, MemoryToolDelta)
             ]
-            assert len(memories) == 1
-            assert memories[0].memory_text == "Prefers tea"
-            assert memories[0].operation == "add"
-            assert memories[0].memory_id == 12
+            assert memories == [MemoryToolDelta(command="append", path="MEMORY.md")]
 
 
 def test_new_summary_replaces_previous_summary_on_selected_branch(
@@ -3737,7 +3735,14 @@ def test_projected_response_round_trip_replays_tool_and_answer(
             AssistantMessage(
                 content=[
                     ToolCall(
-                        id="remember", name="memory", arguments={"text": "Prefers tea"}
+                        id="remember",
+                        name="memory",
+                        arguments={
+                            "command": "str_replace",
+                            "path": "MEMORY.md",
+                            "old_str": "- Prefers coffee",
+                            "new_str": "- Prefers tea",
+                        },
                     )
                 ]
             ),
@@ -3745,10 +3750,9 @@ def test_projected_response_round_trip_replays_tool_and_answer(
                 tool_call_id="remember",
                 tool_name="memory",
                 content="Saved preference",
-                details=MemoryUpdated(
-                    memory_text="Prefers tea",
-                    operation=MemoryOperation.ADD,
-                    memory_id=7,
+                details=MemoryResult(
+                    command="str_replace",
+                    path="MEMORY.md",
                 ),
             ),
             AssistantMessage(content=[TextContent(text="I saved your preference.")]),
@@ -3801,10 +3805,12 @@ def test_projected_response_round_trip_replays_tool_and_answer(
     memory = [
         packet.obj for packet in packets if isinstance(packet.obj, MemoryToolDelta)
     ]
-    assert len(memory) == 1
-    assert memory[0].memory_text == "Prefers tea"
-    assert memory[0].memory_id == 7
-    assert memory[0].operation == "add"
+    assert memory == [
+        MemoryToolDelta(
+            command="str_replace",
+            path="MEMORY.md",
+        )
+    ]
 
 
 def test_response_stopped_before_its_answer_keeps_its_duration(

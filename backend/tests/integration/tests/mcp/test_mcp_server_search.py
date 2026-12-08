@@ -501,35 +501,3 @@ def _query_metadata_counts_and_lists_documents(
     assert (
         "only to document listings" in _extract_error_payload(rejected_result)["error"]
     )
-
-
-def test_mcp_query_metadata_needs_read_chat_for_chat_history(
-    admin_user: DATestUser,
-) -> None:
-    """A token with read:search only gets no chat history."""
-    with ExitStack() as cleanup:
-        headers = _pat_headers_with_cleanup(
-            cleanup,
-            admin_user,
-            "mcp-query-metadata-search-only",
-            scopes=[Permission.READ_SEARCH],
-        )
-        _query_chat_history_with_search_only_token(headers)
-
-
-def _query_chat_history_with_search_only_token(headers: dict[str, str]) -> None:
-
-    async def _action(session: ClientSession) -> list[CallToolResult]:
-        await session.initialize()
-        return [
-            await session.call_tool(
-                "query_metadata", {"table": "chat_session", "count": True}
-            ),
-            await session.call_tool(
-                "query_metadata", {"table": "document", "count": True}
-            ),
-        ]
-
-    chat_result, document_result = run_with_mcp_session(headers, _action)
-    assert "read:chat" in _extract_error_payload(chat_result)["error"]
-    assert "matching documents" in _extract_tool_payload(document_result)["result"]
