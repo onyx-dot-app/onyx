@@ -30,12 +30,7 @@ import DowngradeToCommunityLink from "@/app/admin/billing/DowngradeToCommunityLi
 import LicenseActivationCard from "./LicenseActivationCard";
 import "./billing.css";
 
-// sessionStorage key: value is a unix-ms expiry timestamp
 const BILLING_ACTIVATING_KEY = "billing_license_activating_until";
-
-// ----------------------------------------------------------------------------
-// Types
-// ----------------------------------------------------------------------------
 
 type BillingView = "plans" | "details" | "checkout" | null;
 
@@ -44,10 +39,6 @@ interface ViewConfig {
   title: string;
   showBackButton: boolean;
 }
-
-// ----------------------------------------------------------------------------
-// FooterLinks (inlined)
-// ----------------------------------------------------------------------------
 
 const SUPPORT_EMAIL = "support@onyx.app";
 
@@ -89,10 +80,6 @@ function FooterLinks({
   );
 }
 
-// ----------------------------------------------------------------------------
-// BillingPage
-// ----------------------------------------------------------------------------
-
 export default function BillingPage() {
   const t = useTranslations("admin.billing");
   const navigation = useNavigation();
@@ -123,10 +110,8 @@ export default function BillingPage() {
 
   const hasManualLicense = licenseData?.source === "manual_upload";
 
-  // Air-gapped: billing endpoint is unreachable (manual license + connectivity error)
   const isAirGapped = !!(hasManualLicense && billingError);
 
-  // Stripe error: auto-fetched license but billing endpoint is unreachable
   const hasStripeError = !!(
     isSelfHosted &&
     licenseData?.has_license &&
@@ -169,7 +154,6 @@ export default function BillingPage() {
     }
   }, []);
 
-  // Show license activation card when there's a Stripe error
   useEffect(() => {
     if (hasStripeError && !showLicenseActivationInput) {
       setLicenseCardAutoOpened(true);
@@ -177,7 +161,6 @@ export default function BillingPage() {
     }
   }, [hasStripeError, showLicenseActivationInput]);
 
-  // Handle return from checkout or customer portal
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
     const portalReturn = searchParams.get("portal_return");
@@ -206,7 +189,6 @@ export default function BillingPage() {
             navigation.refresh();
             mutate(SWR_KEYS.settings);
             mutate(SWR_KEYS.enterpriseSettings);
-            // Navigate to billing details now that the license is active
             changeView("details");
             lastError = null;
             break;
@@ -276,7 +258,6 @@ export default function BillingPage() {
     // effect runs at most once (when session_id/portal_return params are present).
   }, [searchParams, navigation, refreshBilling, refreshLicense]);
 
-  // Poll every 15s while activating, up to 2 minutes, to detect when the license arrives.
   useEffect(() => {
     if (!isActivating) return;
 
@@ -379,11 +360,9 @@ export default function BillingPage() {
     navigation.refresh();
     mutate(SWR_KEYS.settings);
     mutate(SWR_KEYS.enterpriseSettings);
-    // Navigate to billing details now that the license is active
     changeView("details");
   };
 
-  // View configuration
   const getViewConfig = (): ViewConfig => {
     if (isLoading || view === null) {
       return {
@@ -472,7 +451,6 @@ export default function BillingPage() {
     return <div className="w-full">{views[view]}</div>;
   };
 
-  // Render footer
   const renderFooter = () => {
     if (isLoading || view === null) return null;
     return (

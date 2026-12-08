@@ -22,7 +22,6 @@ import {
 } from "@/lib/timeline/components/bodies/diffLines";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 
-// git-style status letters for the changed files
 const CHANGE_MARKERS = {
   add: "A",
   update: "M",
@@ -83,8 +82,6 @@ export function ApplyPatchToolRenderer({
       ? null
       : codeSpan(stripBidiControls(progressPath));
 
-  // A call on one file names it: the file its patch reads, then the file
-  // its end reports. The preview can miss a target the backend accepts.
   const targets = useMemo(() => patchTargetCount(patch), [patch]);
   const [patchFile] =
     parsed?.files.length === 1 && parsed.omittedFiles === 0 && targets <= 1
@@ -132,8 +129,6 @@ export function ApplyPatchToolRenderer({
                   })
                 );
 
-  // The changed files, once the patch applied: a change marker (A, M or D)
-  // and the path, with its new path when it moved.
   const changedFiles =
     end !== null && error === null
       ? end.files

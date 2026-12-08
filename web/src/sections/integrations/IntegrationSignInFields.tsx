@@ -362,7 +362,6 @@ export function SignInMethodFields({
           </InputVertical>
         </>
       )}
-      {/* A preset's setup panel lists its scopes. */}
       {(draft.authMethod === "client_credentials" ||
         (draft.authMethod === "oauth2" && draft.providerMode !== "preset")) && (
         <InputVertical

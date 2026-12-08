@@ -11,8 +11,6 @@ import type { Credential } from "@/lib/credentials/types";
 import type { Connector } from "@/lib/connectors/types";
 import { ConnectorCredentialPairStatus } from "@/lib/connectors/types";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
-// Imported from the module itself, not the barrel: the barrel re-exports
-// shapes that import from here, and the enum is a runtime value.
 import { ValidSources } from "@/lib/connectors/types/source";
 
 export enum ThemePreference {
@@ -44,10 +42,8 @@ export interface UserPreferences {
   motion: Motion;
   popup_dismissal: PopupDismissal;
   dynamic_conversations: boolean;
-  // Input preferences
   paste_as_tile?: boolean;
   interrupt_on_send?: boolean;
-  // Voice preferences
   voice_auto_send?: boolean;
   voice_auto_playback?: boolean;
   voice_playback_speed?: number;
@@ -164,7 +160,6 @@ export interface User {
   personalization?: UserPersonalization;
   effective_permissions?: string[];
   is_admin?: boolean;
-  // True if the user manages any group (drives manager nav visibility).
   is_group_manager?: boolean;
   // effective tokens plus the scoped manager bundle; source for coarse admin-reach
   // checks (nav, page access). Server-computed so the client never re-derives policy.
@@ -479,8 +474,6 @@ export type ConnectorSummary = {
 
 export type GroupedConnectorSummaries = Record<ValidSources, ConnectorSummary>;
 
-// DELETION
-
 export interface DeletionAttemptSnapshot {
   connector_id: number;
   credential_id: number;
@@ -489,7 +482,6 @@ export interface DeletionAttemptSnapshot {
   started_at: string | null;
 }
 
-// DOCUMENT SETS
 export interface CCPairDescriptor<ConnectorType, CredentialType> {
   id: number;
   name: string;
@@ -510,7 +502,6 @@ export interface FederatedConnectorDescriptor {
   entities: Record<string, any>;
 }
 
-// Simplified interfaces with minimal data
 export interface CCPairSummary {
   id: number;
   name: string;
@@ -545,7 +536,6 @@ export interface Tag {
   source: ValidSources;
 }
 
-// STANDARD ANSWERS
 export interface StandardAnswerCategory {
   id: number;
   name: string;
@@ -559,8 +549,6 @@ export interface StandardAnswer {
   match_any_keywords: boolean;
   categories: StandardAnswerCategory[];
 }
-
-// SLACK BOT CONFIGS
 
 export type AnswerFilterOption =
   | "well_answered_postfilter"
@@ -633,7 +621,6 @@ export interface UserGroup {
   users: UserGroupMember[];
   member_count: number;
   active_member_count: number;
-  // ids of members who manage this group (drives the Make/Revoke Manager toggle)
   manager_ids: string[];
   cc_pairs: CCPairDescriptor<any, any>[];
   document_sets: DocumentSetSummary[];
@@ -701,7 +688,6 @@ export type AuditEventCategory =
   | "llm_gateway"
   | "file_download";
 
-// An OCSF class of the audit stream, or the credential-access stream.
 export type AuditStatusClass =
   | "authentication"
   | "account_change"
@@ -724,7 +710,6 @@ export interface AuditStreamStatus {
   classes: AuditClassStatus[];
 }
 
-// Federated Connector Types
 export interface ConfigurationFieldSpec {
   type: string;
   description: string;
@@ -739,7 +724,6 @@ export interface ConfigurationSchemaResponse {
   configuration: Record<string, ConfigurationFieldSpec>;
 }
 
-// The user's OAuth connection to a federated connector.
 export interface FederatedConnectorOAuthStatus {
   federated_connector_id: number;
   source: string;

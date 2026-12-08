@@ -892,7 +892,6 @@ describe("with stubbed server checks", () => {
       yield { stream_id: 995, next_cursor: 0, replay_complete: false };
       throw new TypeError("network error");
     });
-    // The continuation ended on the server.
     jest
       .spyOn(global, "fetch")
       .mockImplementation(async () =>
@@ -976,7 +975,6 @@ describe("with stubbed server checks", () => {
           .messageTree.get(2)?.packets
       ).toEqual([continued])
     );
-    // The idle snapshot still shows the answer waiting.
     jest.mocked(processRawChatHistory).mockReturnValue(new Map([[2, answer]]));
     page.resolve(savedSession([], null));
     await refresh;
@@ -1070,7 +1068,6 @@ describe("with stubbed server checks", () => {
     });
     jest
       .mocked(processRawChatHistory)
-      // The latest page no longer holds the older answer.
       .mockReturnValueOnce(
         new Map([
           [4, { ...message(4, "assistant", "Next answer"), messageId: 87 }],
@@ -1500,7 +1497,6 @@ describe("with a scripted fetch", () => {
         yield delta("Not acknowledged");
         yield approvalRequest("approval");
         yield { stream_id: 22, next_cursor: 3, replay_complete: true };
-        // The run waits for the decision.
         await new Promise<never>(() => {});
       });
     const controller = useChatSessionStore
@@ -1649,7 +1645,6 @@ describe("with a scripted fetch", () => {
         await new Promise<never>(() => {});
       });
 
-      // A continuation stream ID is not a message ID.
       followChatStream("session", stream(900, [82]), errorMessage);
 
       const session = () =>
@@ -2086,7 +2081,6 @@ describe("with a scripted fetch", () => {
     jest.spyOn(global, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith("/status")) return Response.json(statuses.shift());
-      // The saved answer was not parked.
       if (url.includes("/get-chat-session/"))
         return Response.json(savedSession(raw, null));
       return Response.json(
@@ -2270,8 +2264,6 @@ describe("with a scripted fetch", () => {
         },
       },
     ];
-    // The request was decided elsewhere: the latest page holds every reply
-    // with a waiting card, and this one is not among them.
     const page = {
       ...savedSession(history.slice(20), null),
       has_older_messages: true,

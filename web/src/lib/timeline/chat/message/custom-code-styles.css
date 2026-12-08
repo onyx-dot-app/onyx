@@ -1,8 +1,3 @@
-/* Soft fade-in for KaTeX math elements that mount during streaming. The
-   `.streaming-katex` wrapper is only applied to the in-flight markdown
-   subtree, so the fade fires when a `$$...$$` flips from streamed
-   plain-text source to a rendered formula — and never on already-loaded
-   chats, search panels, or route navigations. */
 @keyframes onyx-math-appear {
   from {
     opacity: 0;
@@ -12,17 +7,12 @@
   }
 }
 
-/* Only when motion is allowed: by the OS, and by the app's `data-motion`
-   attribute on <html>. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduced"]) .streaming-katex .katex {
     animation: onyx-math-appear 120ms ease-out;
   }
 }
 
-/* Map Tailwind Typography prose variables to the project's color tokens.
-   These auto-switch for dark mode via colors.css — no dark: modifier needed.
-   Note: text-05 = highest contrast, text-01 = lowest. */
 .prose-onyx {
   --tw-prose-body: var(--text-04);
   --tw-prose-headings: var(--text-04);
@@ -52,13 +42,11 @@ pre[class*="language-"] {
   padding: 0px; /* Override padding */
   margin: 0px;
 
-  /* Thin scrollbars for code in prose */
   ::-webkit-scrollbar {
     width: 8px; /* Vertical scrollbar width */
     height: 8px; /* Horizontal scrollbar height */
   }
 
-  /* Light mode scrollbar */
   ::-webkit-scrollbar-track {
     background: #e5e7eb; /* Light track background color */
   }
@@ -77,7 +65,6 @@ pre[class*="language-"] {
   scrollbar-color: #c9cdd1 #e5e7eb; /* thumb and track colors for light mode */
 }
 
-/* Light mode - highlight scrollbar when hovering code block */
 .prose
   :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
   ::-webkit-scrollbar-thumb {
@@ -91,7 +78,6 @@ pre[class*="language-"] {
   scrollbar-color: #9ca3af #e5e7eb;
 }
 
-/* Dark mode scrollbar for code blocks */
 .dark
   .prose
   :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)) {
@@ -112,7 +98,6 @@ pre[class*="language-"] {
   scrollbar-color: #374151 #1f2937; /* thumb and track colors for dark mode */
 }
 
-/* Dark mode - highlight scrollbar when hovering code block */
 .dark
   .prose
   :where(pre):not(:where([class~="not-prose"], [class~="not-prose"] *)):hover {
@@ -128,8 +113,6 @@ pre[class*="language-"] {
   scrollbar-color: #4b5563 #1f2937;
 }
 
-/* Card wrapper — holds the background, border-radius, padding, and fade overlay.
-   Does NOT scroll — the inner .markdown-table-breakout handles that. */
 .markdown-table-card {
   position: relative;
   background: var(--background-neutral-01);
@@ -137,14 +120,9 @@ pre[class*="language-"] {
   padding: 0.5rem 0;
 }
 
-/*
- * Scrollable table container — sits inside the card.
- */
 .markdown-table-breakout {
   overflow-x: auto;
 
-  /* The thumb shows whenever the table overflows, so the extra columns
-     are discoverable without hovering. */
   scrollbar-width: thin;
   scrollbar-color: var(--border-03) transparent;
 }
@@ -159,8 +137,6 @@ pre[class*="language-"] {
   border-radius: 3px;
 }
 
-/* Fade the scroll-end edge via an ::after overlay on the non-scrolling
-   card. Stays pinned while the table scrolls. */
 .markdown-table-card::after {
   content: "";
   position: absolute;
@@ -191,7 +167,6 @@ pre[class*="language-"] {
   opacity: 1;
 }
 
-/* Edge padding on the outer columns. */
 .markdown-table-breakout th:first-child,
 .markdown-table-breakout td:first-child {
   padding-inline-start: 0.75rem;
@@ -210,10 +185,6 @@ pre[class*="language-"] {
   padding-inline-end: 2.5rem;
 }
 
-/* The table sizes to its content and fills at least the column. Long text
-   wraps at 16rem, so several columns show at once and a wider table
-   scrolls instead of squeezing every column narrow. A table
-   narrower than the column spreads the spare width across its cells. */
 .markdown-table-breakout table {
   width: max-content;
   min-width: 100%;
@@ -221,17 +192,12 @@ pre[class*="language-"] {
 .markdown-table-breakout :is(th, td) {
   max-width: 16rem;
   vertical-align: top;
-  /* A long URL or path breaks inside the cell instead of widening it. */
   overflow-wrap: anywhere;
 }
-/* KaTeX lays formulas out on one line; let math cells keep their width. */
 .markdown-table-breakout :is(th, td):has(.katex) {
   max-width: none;
 }
 
-/* Copy button in the top inline-end corner, above the fade overlay. The
-   wrapper paints nothing and takes no clicks, so the header under it stays
-   readable and selectable while the button is hidden. */
 .markdown-table-copy {
   position: absolute;
   top: 0.25rem;
@@ -239,11 +205,9 @@ pre[class*="language-"] {
   z-index: 3;
   pointer-events: none;
 }
-/* Hoverable sets pointer-events: none on the item while it is hidden. */
 .markdown-table-copy > * {
   pointer-events: auto;
 }
-/* Inside the hover item, so the background hides with the button. */
 .markdown-table-copy-surface {
   border-radius: 0.5rem;
   background: var(--background-neutral-01);

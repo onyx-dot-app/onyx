@@ -142,21 +142,17 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Clear previous preview to free memory
     setUploadedImagePreview(null);
 
-    // Clear selected icon and remove_image flag when uploading an image
     setFieldValue("icon_name", null);
     setFieldValue("remove_image", false);
 
-    // Show preview immediately
     const reader = new FileReader();
     reader.onloadend = () => {
       setUploadedImagePreview(reader.result as string);
     };
     reader.readAsDataURL(file);
 
-    // Upload the file
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -219,7 +215,6 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
         <Dropdown.Trigger asChild>
           <Hoverable.Root group="inputAvatar" width="fit">
             <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
-              {/* We take the `InputAvatar`'s height/width (in REM) and multiply it by 16 (the REM -> px conversion factor). */}
               <CustomAgentAvatar
                 size={imageSrc ? 7.5 * 16 : 40}
                 src={imageSrc}
@@ -445,7 +440,6 @@ export default function AgentEditorPage({
   // current form state rather than a stale snapshot from when the upload began.
   const userFileIdsRef = useRef<string[]>([]);
 
-  // Labels are edited in the Share Agent section and saved with the form
   const { labels: allLabels, createLabel } = useAgentLabels();
   const [labelInputValue, setLabelInputValue] = useState("");
   const addAgentLabel = useCallback(
@@ -493,17 +487,12 @@ export default function AgentEditorPage({
     }
   }, [existingAgent, refreshAgent, refreshAgents, t]);
 
-  // Hooks for Knowledge section
   const { allRecentFiles, beginUpload } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  // Check if the *BUILT-IN* tools are available.
-  // The built-in tools are:
-  // - image-gen
-  // - web-search
   const { tools: availableTools, isLoading: isToolsLoading } =
     useAvailableTools();
   const searchTool = availableTools?.find(
@@ -524,22 +513,18 @@ export default function AgentEditorPage({
     : t("editor.actions.imageGeneration.unavailable.tooltip");
 
   const initialValues = {
-    // General
     icon_name: existingAgent?.icon_name ?? null,
     uploaded_image_id: existingAgent?.uploaded_image_id ?? null,
     remove_image: false,
     name: existingAgent?.name ?? "",
     description: existingAgent?.description ?? "",
 
-    // Prompts
     instructions: existingAgent?.system_prompt ?? "",
     starter_messages: Array.from(
       { length: STARTER_MESSAGES_COUNT },
       (_, i) => existingAgent?.starter_messages?.[i]?.message ?? ""
     ),
 
-    // Knowledge - enabled if the agent has the internal search tool attached
-    // or any knowledge sources attached.
     enable_knowledge:
       (existingAgent?.tools?.some(
         (tool) => tool.in_code_tool_id === SEARCH_TOOL_ID
@@ -550,16 +535,12 @@ export default function AgentEditorPage({
       (existingAgent?.attached_documents?.length ?? 0) > 0 ||
       (existingAgent?.user_file_ids?.length ?? 0) > 0,
     document_set_ids: existingAgent?.document_sets?.map((ds) => ds.id) ?? [],
-    // Individual document IDs from hierarchy browsing
     document_ids: existingAgent?.attached_documents?.map((doc) => doc.id) ?? [],
-    // Hierarchy node IDs (folders/spaces/channels) for scoped search
     hierarchy_node_ids:
       existingAgent?.hierarchy_nodes?.map((node) => node.id) ?? [],
     user_file_ids: existingAgent?.user_file_ids ?? [],
-    // Selected sources for the new knowledge UI - derived from document sets
     selected_sources: [] as ValidSources[],
 
-    // Advanced
     default_model_configuration_id:
       existingAgent?.default_model_configuration_id ?? null,
     knowledge_cutoff_date: existingAgent?.search_start_date
@@ -591,7 +572,6 @@ export default function AgentEditorPage({
         false),
     integrations: (existingAgent?.integrations ?? []).map(draftFromLink),
 
-    // Sharing
     shared_user_ids: existingAgent?.users?.map((user) => user.id) ?? [],
     shared_group_ids: existingAgent?.groups ?? [],
     is_public: existingAgent?.is_public ?? false,
@@ -603,7 +583,6 @@ export default function AgentEditorPage({
   };
 
   const validationSchema = Yup.object().shape({
-    // General
     icon_name: Yup.string().nullable(),
     remove_image: Yup.boolean().optional(),
     uploaded_image_id: Yup.string().nullable(),
@@ -617,7 +596,6 @@ export default function AgentEditorPage({
       )
       .optional(),
 
-    // Prompts
     instructions: Yup.string().optional(),
     starter_messages: Yup.array().of(
       Yup.string().max(
@@ -628,7 +606,6 @@ export default function AgentEditorPage({
       )
     ),
 
-    // Knowledge
     enable_knowledge: Yup.boolean(),
     document_set_ids: Yup.array().of(Yup.number()),
     document_ids: Yup.array().of(Yup.string()),
@@ -636,7 +613,6 @@ export default function AgentEditorPage({
     user_file_ids: Yup.array().of(Yup.string()),
     selected_sources: Yup.array().of(Yup.string()),
 
-    // Advanced
     default_model_configuration_id: Yup.number().nullable().optional(),
     knowledge_cutoff_date: Yup.date()
       .nullable()
@@ -652,7 +628,6 @@ export default function AgentEditorPage({
 
   async function handleSubmit(values: typeof initialValues) {
     try {
-      // Map conversation starters
       const starterMessages = values.starter_messages
         .filter((message: string) => message.trim() !== "")
         .map((message: string) => ({
@@ -663,7 +638,6 @@ export default function AgentEditorPage({
       // Send null instead of empty array if no starter messages
       const finalAgentStarterMessages =
         starterMessages.length > 0 ? starterMessages : null;
-
       // Always look up tools in availableTools to ensure we can find all tools
 
       const toolIds = [];
@@ -682,7 +656,6 @@ export default function AgentEditorPage({
         toolIds.push(openURLTool.id);
       }
 
-      // Build submission data
       const submissionData: AgentUpsertParameters = {
         name: values.name,
         description: values.description,
@@ -700,14 +673,12 @@ export default function AgentEditorPage({
         starter_messages: finalAgentStarterMessages,
         tool_ids: toolIds,
         integrations: values.integrations.map(toIntegrationInput),
-        // uploaded_image: null, // Already uploaded separately
         remove_image: values.remove_image ?? false,
         uploaded_image_id: values.uploaded_image_id,
         icon_name: values.icon_name,
         search_start_date: values.knowledge_cutoff_date || null,
         label_ids: values.label_ids,
         is_featured: values.is_featured,
-        // display_priority: ...,
 
         user_file_ids: values.enable_knowledge ? values.user_file_ids : [],
         hierarchy_node_ids: values.enable_knowledge
@@ -721,7 +692,6 @@ export default function AgentEditorPage({
         datetime_aware: existingAgent ? existingAgent.datetime_aware : false,
       };
 
-      // Call API
       let personaResponse;
       if (existingAgent) {
         personaResponse = await updateAgent(existingAgent.id, submissionData);
@@ -729,7 +699,6 @@ export default function AgentEditorPage({
         personaResponse = await createAgent(submissionData);
       }
 
-      // Handle response
       if (!personaResponse || !personaResponse.ok) {
         const detail = personaResponse
           ? await parseErrorDetail(
@@ -748,7 +717,6 @@ export default function AgentEditorPage({
         return;
       }
 
-      // Success
       const agent: Omit<Agent, "user_permission"> =
         await personaResponse.json();
 
@@ -785,13 +753,11 @@ export default function AgentEditorPage({
         })
       );
 
-      // Refresh agents list and the specific agent
       await refreshAgents();
       if (refreshAgent) {
         refreshAgent();
       }
 
-      // Immediately start a chat with this agent.
       appPosition.openAgent(agent.id);
     } catch (error) {
       console.error("Submit error:", error);
@@ -820,7 +786,6 @@ export default function AgentEditorPage({
     }
   }
 
-  // FilePickerPopover callbacks for Knowledge section
   function handlePickRecentFile(
     file: ProjectFile,
     currentFileIds: string[],
@@ -1128,7 +1093,6 @@ export default function AgentEditorPage({
                       divider
                     />
 
-                    {/* Agent Form Content */}
                     <SettingsLayouts.Body>
                       {/* Drafts only for new agents; edits are assumed minor. */}
                       {!existingAgent && (

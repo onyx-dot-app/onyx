@@ -2,7 +2,6 @@
 import { render, screen } from "@tests/setup/test-utils";
 import LineLayout from "@/views/admin/connectors/shared/LineLayout";
 
-// A line under 620 px, which is a card under 640 px once its border and padding are taken off.
 const BELOW_640 = String.raw`@max-\[(?:38\.75rem|620px)\]:`;
 
 function hasClass(element: Element, pattern: string): boolean {
@@ -20,7 +19,6 @@ function renderLine(variant: "row" | "run") {
       d={<span>part-d</span>}
     />
   );
-  // Each part is the marker's ancestor that is a direct child of the root or the third column.
   const d = screen.getByText("part-d").closest(".w-16");
   expect(d).not.toBeNull();
   const third = d!.parentElement!;
@@ -201,7 +199,6 @@ describe("LineLayout", () => {
       expect(unfolded.cElement).toBeEmptyDOMElement();
       expect(hasClass(unfolded.cElement!, `${BELOW_640}hidden`)).toBe(true);
       expect(hasClass(unfolded.bElement, `${BELOW_640}basis-full`)).toBe(true);
-      // B's content is B plus C's share of the third, the third less D's 64 px.
       const content = unfolded.bElement.firstElementChild!;
       expect(content).toHaveTextContent("part-b");
       expect(content).toHaveClass(

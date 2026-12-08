@@ -158,8 +158,6 @@ function sendsInterrupt(packets: Packet[]): boolean {
 
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
-  // A step that groups calls fails when every call failed, and ends when
-  // every call ended.
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
   const failed = calls.every((call) =>
@@ -184,8 +182,6 @@ export function runStatus(
 ): TimelineEntryStatus {
   const status = chatStepStatus(packets);
   if (!stopPacketSeen) return status;
-  // The end of the stream closes each open step with a synthetic end, which
-  // is not the step finishing.
   const closedByStop =
     status === "done" &&
     packets.some(
@@ -286,7 +282,6 @@ export function expandCodeModeSteps(
   const directTurns = new Map<number, number>();
   // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
-  // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
   const cellsWithCalls = new Set<string>();
   let nextTurn = 0;

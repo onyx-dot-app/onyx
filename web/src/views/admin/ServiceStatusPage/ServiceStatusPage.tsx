@@ -24,7 +24,6 @@ import PanelPageBody from "@/views/admin/connectors/shared/PanelPageBody";
 
 const route = ADMIN_ROUTES.SERVICE_STATUS;
 
-// PanelPageBody's stack point (51rem of page-body content) and panel width.
 const PANEL_BESIDE = "@min-[51rem]:w-100 @min-[51rem]:shrink-0";
 
 export default function ServiceStatusPage() {
@@ -47,7 +46,6 @@ export default function ServiceStatusPage() {
         mutateSwr(SWR_KEYS.serviceStatusSearches),
       ]);
     } catch {
-      // The last result stays on the page.
       toast.error(t("page.refreshFailed"));
     } finally {
       setRefreshing(false);
@@ -83,8 +81,6 @@ export default function ServiceStatusPage() {
         // Shows the loader, or the error when the first read fails.
         <SettingsLayouts.Body />
       ) : (
-        // The layout Indexing Status uses: the column, and the panel beside it
-        // from 816px of content and under it below.
         <PanelPageBody
           panel={
             showPanel && (
@@ -124,7 +120,6 @@ export default function ServiceStatusPage() {
             </Section>
             <ClusterSummaryCard />
             <SearchActivityCard />
-            {/* With the gaps on each side, 24px above each list, as in the design. */}
             <Spacer rem={0.5} />
             <DataNodesList />
             <Spacer rem={0.5} />

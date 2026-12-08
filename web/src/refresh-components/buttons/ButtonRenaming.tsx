@@ -34,7 +34,6 @@ export default function ButtonRenaming({
       return;
     }
 
-    // Close immediately for instant feedback
     onClose();
 
     // Proceed with the rename operation after closing

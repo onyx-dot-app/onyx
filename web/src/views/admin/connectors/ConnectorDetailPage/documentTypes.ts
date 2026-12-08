@@ -1,6 +1,5 @@
 import type { DocumentTypeCount } from "@/lib/connectors/types";
 
-// MIME types whose usual extension is not their subtype.
 const EXTENSION_BY_MIME = new Map([
   ["text/plain", "txt"],
   ["text/markdown", "md"],
@@ -89,7 +88,6 @@ function colorOf(
   // At most eleven types show, so a color is always free.
   const free = TYPE_COLORS.find((color) => !taken.has(color)) ?? OTHER_COLOR;
   taken.add(free);
-  // A type that left the top eleven gives its color up.
   for (const [other, color] of assigned) {
     if (color === free) assigned.delete(other);
   }

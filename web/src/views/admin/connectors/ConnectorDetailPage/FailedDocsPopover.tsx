@@ -48,7 +48,6 @@ import {
   SEARCH_MAX_LENGTH,
 } from "@/views/admin/connectors/shared/search";
 
-// The errors and sync-errors routes' largest page.
 const PAGE_SIZE = 100;
 const CLAMPED_LINES = 5;
 // Hidden until the row is hovered or focused. Touch screens always show it.

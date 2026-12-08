@@ -60,8 +60,6 @@ export function InlineCode({
   children,
 }: React.ComponentProps<"code"> & ExtraProps) {
   return (
-    // dir="ltr": code is always LTR, even inside RTL prose. The dir attribute
-    // also bidi-isolates the run from the surrounding text.
     <span
       dir="ltr"
       data-testid="code-block"

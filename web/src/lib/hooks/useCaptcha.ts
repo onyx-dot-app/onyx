@@ -19,7 +19,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-// Declare the global grecaptcha object
 declare global {
   interface Window {
     grecaptcha?: {
@@ -53,25 +52,21 @@ export function useCaptcha() {
       }
     };
 
-    // Check if the script is already loaded
     if (window.grecaptcha) {
       handleLoad();
       return;
     }
 
-    // Check if the script is already in the DOM (loading but not yet executed)
     const existingScript = document.querySelector<HTMLScriptElement>(
       `script[src="${scriptSrc}"]`
     );
     if (existingScript) {
-      // Script exists but hasn't loaded yet, wait for it
       existingScript.addEventListener("load", handleLoad);
       return () => {
         existingScript.removeEventListener("load", handleLoad);
       };
     }
 
-    // Load the reCAPTCHA script
     const script = document.createElement("script");
     script.src = scriptSrc;
     script.async = true;

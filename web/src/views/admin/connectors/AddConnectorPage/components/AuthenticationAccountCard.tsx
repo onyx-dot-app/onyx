@@ -180,7 +180,6 @@ export default function AuthenticationAccountCard({
   // Group edits not yet sent: they wait for the picker's blur, so a save
   // that lands meanwhile must not replace them.
   const unsentGroupEditsRef = useRef<boolean>(false);
-  // Read fresh: a change can queue while a save is awaited.
   function waitingSave() {
     return queuedSaveRef.current;
   }
@@ -239,8 +238,6 @@ export default function AuthenticationAccountCard({
 
   const addedOn: string = formatDateLog(credential.time_created);
 
-  // The creator, by display name where they set one. An account with no
-  // creator shows no owner.
   const ownerName: string | null =
     credential.user_id === null
       ? null
@@ -421,7 +418,6 @@ export default function AuthenticationAccountCard({
                   ))}
                 </Section>
               </Card>
-              {/* The one place the flow edits a saved account's sharing. */}
               <>
                 <Divider paddingParallel={2} paddingPerpendicular={0} />
                 <Tooltip
@@ -472,8 +468,6 @@ export default function AuthenticationAccountCard({
             gap={4}
             width="full"
           >
-            {/* Stretched, and free to shrink beside the buttons, so a long
-            name is cut at the column's edge rather than widening the card. */}
             <Section
               alignItems="stretch"
               gap={0}
@@ -494,7 +488,6 @@ export default function AuthenticationAccountCard({
                 suffix={t("sourceSuffix", { source: sourceName })}
                 description={t("addedOn.label", { date: addedOn })}
               />
-              {/* One-sided padding, which Section's own padding overrides. */}
               <div className="flex flex-row gap-4 ps-5.5 pt-2">
                 <Content
                   font="secondary-body"
@@ -517,7 +510,6 @@ export default function AuthenticationAccountCard({
                   />
                 )}
               </div>
-              {/* Not `selectable`: a selected unusable account stays so. */}
               {!credential.usable && credential.refusal_reason !== null && (
                 <div className="ps-5.5 pt-2">
                   <Text font="secondary-body" color="text-03">

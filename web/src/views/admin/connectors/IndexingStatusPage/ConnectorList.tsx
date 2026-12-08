@@ -150,7 +150,6 @@ export default function ConnectorList({
   const [status, setStatus] = useState<StatusFilter | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
-  // A connector's open popover steps the other connectors back.
   const focus = useFocusedRow<number>(onFocusChange);
   // One row opens at a time, so the page polls one pair's runs.
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -173,7 +172,6 @@ export default function ConnectorList({
 
   const totalItems = data?.total_items ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
-  // Polling can shrink the list under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -260,7 +258,6 @@ export default function ConnectorList({
           width="fit"
           height="fit"
         >
-          {/* A pill per filter that holds a pair under the search, whatever the status filter. A click filters to it, and again clears it. */}
           {[
             {
               filter: RUNNING,

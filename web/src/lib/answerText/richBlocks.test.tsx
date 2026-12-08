@@ -150,10 +150,8 @@ test("a summary keeps comparison text", () => {
 
 test.each([
   "Intro.\n\n<details>\n<summary>Show steps</summary>\n\n- one\n- two\n\n</details>\n\nAfter.",
-  // A blank line puts a lone `<` in a text paragraph
   "Intro.\n\n<details>\n\n<summary>Show steps</summary>\n\n- one\n\n</details>\n\nAfter.",
 ])("a details block shows no raw tags while it streams in: %j", (answer) => {
-  // From the end of the opener on, every prefix renders a disclosure
   const from = answer.indexOf("<details>") + "<details>".length;
   for (let end = from; end <= answer.length; end++) {
     const { container, unmount } = render(
@@ -269,9 +267,7 @@ test("a custom element named like details does not count as a disclosure", () =>
 });
 
 test.each([
-  // An inline pair whose closer sits in bold text
   "<details>\n<summary>Outer</summary>\n\nSee <details><summary>Inner</summary>**Example</details>**\n\n</details>\n\nAfter.",
-  // The outer closer itself sits in bold text
   "<details>\n<summary>Outer</summary>\n\n**Step one</details>** more\n\nAfter.",
 ])("a details tag inside formatting still counts: %j", (answer) => {
   const { container } = render(<AnswerMarkdown content={answer} />);

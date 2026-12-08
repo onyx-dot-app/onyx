@@ -199,9 +199,7 @@ test("every feature the server can restrict has a page, a toggle or a form optio
       .map((route) => route.featureKey)
       .filter((feature) => feature !== undefined)
   );
-  // Anonymous access is a switch on the Security page.
   const toggles = [PlaygroundRestrictedFeature.ANONYMOUS_ACCESS];
-  // The recursive crawl is a Scrape Method option on the web connector form.
   const formOptions = [PlaygroundRestrictedFeature.RECURSIVE_CRAWL];
   for (const feature of Object.values(PlaygroundRestrictedFeature)) {
     expect(

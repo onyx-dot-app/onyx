@@ -39,7 +39,6 @@ const Page = async (props: {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     if (!authTypeMetadata?.requiresVerification || currentUser.is_verified) {
       return redirect("/app");
@@ -48,7 +47,6 @@ const Page = async (props: {
   }
   const cloud = authTypeMetadata?.multiTenant === true;
 
-  // No auth metadata (backend unreachable), nothing to render here.
   if (authTypeMetadata?.multiTenant !== false && !cloud) {
     return redirect("/app");
   }

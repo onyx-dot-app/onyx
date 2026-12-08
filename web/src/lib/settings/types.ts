@@ -16,8 +16,6 @@ export enum QueryHistoryType {
   NORMAL = "normal",
 }
 
-// Who can publish skills to the organization. Organization-wide skill
-// managers always publish at once.
 export enum PluginPublishingPolicy {
   OPEN = "OPEN",
   REQUIRES_REVIEW = "REQUIRES_REVIEW",
@@ -41,8 +39,6 @@ export interface Settings {
   // Model selector shows one flat list instead of per-provider groups.
   hide_provider_grouping?: boolean;
 
-  // "Auto" picker item backed by the admin-chosen router.
-  // router model configuration (e.g. openrouter/auto).
   model_routing_enabled?: boolean;
   model_routing_model_configuration_id?: number | null;
   query_history_type: QueryHistoryType;
@@ -55,22 +51,18 @@ export interface Settings {
   search_ui_enabled?: boolean;
   auto_detect_search_filters?: boolean;
 
-  // Image processing settings
   image_extraction_and_analysis_enabled?: boolean;
 
   // Global limit on indexing embedding requests; null means no limit
   embedding_rate_limit_requests?: number | null;
   embedding_rate_limit_period_seconds?: number;
 
-  // User Knowledge settings
   user_knowledge_enabled?: boolean;
   user_file_max_upload_size_mb?: number | null;
   file_token_count_threshold_k?: number | null;
 
-  // Connector settings
   show_extra_connectors?: boolean;
 
-  // Default Assistant settings
   disable_default_assistant?: boolean;
 
   // Admin switch for the chat browser: the agent's browser tools and the
@@ -86,18 +78,13 @@ export interface Settings {
   // Workspace UI language for users without a stored language of their own.
   default_language: Locale;
 
-  // Workspace-wide switch for the LLM gateway (direct model API access via
-  // /api/gateway). When false, all gateway routes reject requests.
   llm_gateway_enabled?: boolean;
 
   oauth_provider_enabled?: boolean;
 
   plugin_publishing?: PluginPublishingPolicy;
-  // Whether members can share skills with people and groups. Admins always can.
   plugin_sharing?: boolean;
 
-  // Whether EE features are unlocked (user has a valid enterprise license).
-  // Controls UI visibility of EE features like user groups, analytics, RBAC.
   ee_features_enabled?: boolean;
   tier?: Tier;
 
@@ -105,9 +92,6 @@ export interface Settings {
   seat_count?: number | null;
   used_seats?: number | null;
 
-  // Vector DB availability flag - false when DISABLE_VECTOR_DB is set.
-  // When false, connectors, RAG search, document sets, and related features
-  // are unavailable.
   vector_db_enabled?: boolean;
 
   // HIDE_ONYX_BRANDING env var, honored only on the Enterprise tier.
@@ -116,29 +100,22 @@ export interface Settings {
   // True when hooks are available: single-tenant deployments only.
   hooks_enabled?: boolean;
 
-  // True on the playground deployment (IS_PLAYGROUND env var on the server).
   is_playground?: boolean;
   // The features the playground restricts. Empty off the playground.
   playground_restrictions?: PlaygroundRestrictedFeature[];
 
-  // Application version from the ONYX_VERSION env var on the server.
   version?: string | null;
-  // Git details of the server's build: commit, ISO 8601 commit date, tag or branch.
   commit?: string | null;
   commit_date?: string | null;
   git_ref?: string | null;
   // Hard ceiling for user_file_max_upload_size_mb, derived from env var.
   max_allowed_upload_size_mb?: number;
 
-  // Factory defaults for the restore button.
   default_pruning_freq?: number;
-  // A new connector's schedule as the create form fills it in, in seconds.
   default_refresh_freq?: number;
   default_user_file_max_upload_size_mb?: number;
   default_file_token_count_threshold_k?: number;
 
-  // True when the backend runs inside a container (Docker/Podman).
-  // Used to default local-service URLs to host.docker.internal.
   is_containerized?: boolean;
 
   // PostHog client key + host for the web app; null = analytics off.
@@ -159,10 +136,8 @@ export interface EnterpriseSettings {
   use_custom_logotype: boolean;
   logo_display_style: "logo_and_name" | "logo_only" | "name_only" | null;
 
-  // custom navigation
   custom_nav_items: NavigationItem[];
 
-  // custom Chat components
   custom_lower_disclaimer_content: string | null;
   custom_header_content: string | null;
   two_lines_for_chat_header: boolean | null;
@@ -174,7 +149,6 @@ export interface EnterpriseSettings {
   custom_greeting_message: string | null;
   custom_login_subtitle: string | null;
 
-  // Custom help link surfaced in the profile dropdown alongside "Help & FAQ".
   custom_help_link_url: string | null;
   custom_help_link_label: string | null;
 }

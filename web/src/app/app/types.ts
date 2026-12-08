@@ -81,10 +81,8 @@ export interface ChatSearchResponse {
   next_page: number | null;
 }
 
-// The number of messages to buffer on the client side.
 export const BUFFER_COUNT = 35;
 
-// Citation number -> Document ID (allows O(1) lookup when rendering citations)
 export type CitationMap = { [citation_num: number]: string };
 
 export enum ChatFileType {
@@ -160,7 +158,6 @@ export interface Message {
   messageId?: number;
   nodeId: number; // Unique identifier for tree structure (can be negative for temp messages)
   message: string;
-  // agent_results is the hidden question node of an automatic follow-up response.
   type: "user" | "assistant" | "agent_results" | "system" | "error"; // TODO: rename "assistant" to "agent" — https://linear.app/onyx-app/issue/ENG-3766
   retrievalType?: RetrievalType;
   researchType?: ResearchType;
@@ -170,7 +167,6 @@ export interface Message {
   // recorded mentions replace them.
   mentions?: ComposedMention[];
   toolCall: ToolCallMetadata | null;
-  // for rebuilding the message tree - these now use nodeId
   parentNodeId: number | null;
   childrenNodeIds?: number[];
   latestChildNodeId?: number | null;
@@ -183,13 +179,11 @@ export interface Message {
   overridden_model?: string;
   stopReason?: StreamStopReason | null;
 
-  // Multi-model answer generation
   preferredResponseId?: number | null;
   modelDisplayName?: string | null;
   /** One answer of a multi-model turn. A regeneration is never one. */
   isMultiModelResponse?: boolean;
 
-  // new gen
   packets: Packet[];
   packetCount?: number; // Tracks packet count for React memo comparison (avoids reading from mutated array)
 
@@ -204,7 +198,6 @@ export interface Message {
   documents?: OnyxDocument[] | null;
   citations?: CitationMap;
 
-  // feedback state
   currentFeedback?: FeedbackType | null;
 
   // Duration in seconds for processing this message (agent messages only)
@@ -236,7 +229,6 @@ export interface BackendChatSession {
 
   owner_name: string | null;
   packets: Packet[][];
-  // Set while a run is in flight and resumable via the resume-stream endpoint
   current_stream?: ChatStream | null;
   is_processing?: boolean;
   // True for sessions pinned to an incognito record mode.
@@ -249,7 +241,6 @@ export interface BackendChatSession {
   published_files?: PublishedFile[] | null;
   // The owner's saved tools and search filters; null means the agent's tools.
   tool_options?: ChatToolOptions | null;
-  // The status route's `approvals_version` for the requests this load shows.
   approvals_version?: string;
 }
 
@@ -278,7 +269,6 @@ export interface BackendMessage {
   latest_child_message: number | null;
   message: string;
   rephrased_query: string | null;
-  // Backend sends context_docs as a flat array of documents
   context_docs: OnyxDocument[] | null;
   time_sent: string;
   overridden_model: string;
@@ -286,7 +276,6 @@ export interface BackendMessage {
   chat_session_id: string;
   citations: CitationMap | null;
   files: FileDescriptor[];
-  // Absent from older servers.
   mentions?: RecordedMention[];
   tool_call: ToolCallFinalResult | null;
   current_feedback: string | null;
@@ -294,16 +283,13 @@ export interface BackendMessage {
   processing_duration_seconds?: number;
 
   sub_questions: SubQuestionDetail[];
-  // Keeping existing properties
   comments: any;
   parentMessageId: number | null;
   refined_answer_improvement: boolean | null;
   is_agentic: boolean | null;
-  // Multi-model answer generation
   preferred_response_id: number | null;
   model_display_name: string | null;
   is_multi_model_response: boolean;
-  // Non-null when the model errored during generation
   error: string | null;
   error_info?: StreamingError | null;
 }
@@ -311,7 +297,6 @@ export interface BackendMessage {
 export interface MessageResponseIDInfo {
   user_message_id: number | null;
   reserved_assistant_message_id: number; // TODO: rename to agent — https://linear.app/onyx-app/issue/ENG-3766
-  // Absent from older servers.
   mentions?: RecordedMention[];
 }
 

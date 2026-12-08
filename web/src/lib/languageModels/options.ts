@@ -20,10 +20,6 @@ import type {
 } from "@/lib/languageModels/types";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Sentinel option representing "no explicit model — use the global default."
  * Identified by modelConfigurationId === null and an empty modelName.
@@ -40,10 +36,6 @@ export const GLOBAL_DEFAULT_LLM_OPTION: LLMOption = {
   vendor: null,
 };
 
-// ---------------------------------------------------------------------------
-// llmOptionKey
-// ---------------------------------------------------------------------------
-
 /**
  * Stable identity key for a selectable model. Prefers the unique model
  * configuration id; the provider + model name fallback can collide when two
@@ -59,10 +51,6 @@ export function llmOptionKey(option: {
     ? `mc:${option.modelConfigurationId}`
     : `${option.provider}:${option.modelName}`;
 }
-
-// ---------------------------------------------------------------------------
-// buildLlmOptions
-// ---------------------------------------------------------------------------
 
 /**
  * Flattens an array of provider descriptors into a deduplicated list of
@@ -161,10 +149,6 @@ export function buildLlmOptions(
   return options;
 }
 
-// ---------------------------------------------------------------------------
-// buildModelProviderLookup
-// ---------------------------------------------------------------------------
-
 /**
  * Model identifier → provider slug map for icon resolution. Indexes by both
  * raw model name ("gpt-4.1") and display name ("GPT-4.1") so it resolves for
@@ -180,10 +164,6 @@ export function buildModelProviderLookup(
   }
   return map;
 }
-
-// ---------------------------------------------------------------------------
-// groupLlmOptions
-// ---------------------------------------------------------------------------
 
 /**
  * Groups a flat list of model options by provider, treating aggregator
@@ -239,10 +219,6 @@ export function groupLlmOptions(
   });
 }
 
-// ---------------------------------------------------------------------------
-// findModelConfigId
-// ---------------------------------------------------------------------------
-
 /**
  * Resolves a `{ provider, modelName }` pair to its `model_configuration_id`,
  * or `null` if not found. Used at callsites where the current selection is
@@ -261,10 +237,6 @@ export function findModelConfigId(
   }
   return null;
 }
-
-// ---------------------------------------------------------------------------
-// findLlmOptionById
-// ---------------------------------------------------------------------------
 
 /** The option behind a `model_configuration_id`, hidden models included. */
 export function findLlmOptionById(
@@ -300,10 +272,6 @@ export function findDefaultModelDisplayName(
   );
 }
 
-// ---------------------------------------------------------------------------
-// filterModelConfigurations
-// ---------------------------------------------------------------------------
-
 /**
  * Trims each provider's model list for a picker, dropping providers left
  * empty. Models an admin hid never show, except the current value (`keep`). The pure counterpart of the chat picker's own filtering, for a
@@ -333,10 +301,6 @@ export function filterModelConfigurations<T extends ModelOptionProvider>(
     }))
     .filter((provider) => provider.model_configurations.length > 0);
 }
-
-// ---------------------------------------------------------------------------
-// Model select options (SimpleModelSelector)
-// ---------------------------------------------------------------------------
 
 /** A model configuration id as an `InputSingleSelect` value; null is empty. */
 export function toSelectValue(modelConfigurationId: number | null): string {

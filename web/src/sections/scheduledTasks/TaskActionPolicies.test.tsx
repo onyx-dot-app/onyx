@@ -37,7 +37,6 @@ const LINEAR_MCP: TaskIntegrationView = {
       locked: false,
     },
   ],
-  // A new-task catalog turns each integration on, each action inherited.
   enabled: true,
   action_settings: { default: "inherit", actions: {} },
   runnable: true,

@@ -5,7 +5,6 @@ export const setupGmailOAuth = async ({
   appCredential,
 }: {
   isAdmin: boolean;
-  // OAuth app ({"web": {...}}) to store on the credential.
   appCredential: Record<string, unknown>;
 }): Promise<[string | null, string]> => {
   const credentialCreationResponse = await fetch("/api/manage/credential", {

@@ -228,8 +228,6 @@ export default function CustomizePluginsPage() {
             <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
               {t("plugins.empty.upload")}
             </Button>
-            {/* Only once the list loads empty: no flash for users who already
-                have marketplaces. */}
             {marketplaceList.marketplaces?.length === 0 && (
               <Button
                 prominence="secondary"
@@ -328,7 +326,6 @@ export default function CustomizePluginsPage() {
   }
   const installed: CatalogGroup[] = PLUGIN_GROUPS.map((group) => ({
     title: t(`skills.groups.${group}`),
-    // Two marketplaces can hold a plugin of one name.
     items: groups[group].map((entry) =>
       card(
         entry,

@@ -98,8 +98,6 @@ export function SpreadsheetPreview({ sheets }: SpreadsheetPreviewProps) {
                         </Text>
                       </td>
                     ))}
-                    {/* One empty cell spans the columns that a short row
-                        lacks; it holds no data to announce */}
                     {row.length < parsed.columns && (
                       <td
                         aria-hidden

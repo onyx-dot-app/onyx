@@ -49,7 +49,6 @@ import type {
 
 const route = ADMIN_ROUTES.SECURITY_HARDENING;
 
-// Technical literal, not copy — the characters the password policy accepts.
 const SPECIAL_PASSWORD_CHARACTERS = "!@#$%^&*()_+-=[]{}|;:,.<>?";
 
 // Write shape: a partial patch. The backend treats only the keys present in the
@@ -176,8 +175,6 @@ export default function SecurityHardeningPage() {
   const plans = usePlans();
   const { authTypeMetadata, isLoading: authTypeLoading } =
     useAuthTypeMetadata();
-  // Single-tenant at runtime, not just by build flag. The explicit === false
-  // waits for the fetch, metadata is undefined while loading or unreachable.
   const isSingleTenantRuntime =
     !authTypeLoading && authTypeMetadata?.multiTenant === false;
   // The kill switch only enforces on single-tenant deployments, so the
@@ -292,10 +289,7 @@ export default function SecurityHardeningPage() {
             // the draft now.
             if (fresh && savesQueued.current === 1) setDraft(fresh);
           }
-        } catch {
-          // If revalidation also fails (e.g. network down), the optimistic
-          // update stays until the next successful SWR refresh (e.g. focus).
-        }
+        } catch {}
         const message =
           error instanceof Error
             ? error.message
@@ -349,8 +343,6 @@ export default function SecurityHardeningPage() {
     label: domain,
   }));
 
-  // Show the domain allowlist when it's populated, or when the admin has
-  // explicitly turned the restriction on but not yet added a domain.
   const showDomains = forceShowDomains || draft.valid_email_domains.length > 0;
 
   function addDomain(value: string) {
@@ -382,7 +374,6 @@ export default function SecurityHardeningPage() {
       />
 
       <SettingsLayouts.Body>
-        {/* Authentication */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -420,8 +411,6 @@ export default function SecurityHardeningPage() {
                 }
               />
 
-              {/* The reason sits outside the dimmed row, so it keeps its
-                  contrast and a keyboard user reads it without the tooltip. */}
               {anonymousAccess.restricted && (
                 <MessageCard
                   icon={SvgLock}
@@ -429,8 +418,6 @@ export default function SecurityHardeningPage() {
                   description={anonymousAccess.description}
                 />
               )}
-              {/* The row appears once the setting is known, so it never
-                  shows a value it does not have. */}
               {anonymousAccess.known && (
                 <ToggleRow
                   title={t("authentication.anonymousUsers.title")}
@@ -478,7 +465,6 @@ export default function SecurityHardeningPage() {
                       if (checked) {
                         setForceShowDomains(true);
                       } else {
-                        // Clearing the allowlist disables the restriction.
                         setForceShowDomains(false);
                         void saveSettings({ valid_email_domains: [] });
                       }
@@ -664,7 +650,6 @@ export default function SecurityHardeningPage() {
           )}
         </div>
 
-        {/* Admin Controls */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -932,9 +917,6 @@ export default function SecurityHardeningPage() {
           </Card>
         </div>
 
-        {/* Network Safety. The env-injection toggle is always shown but locked
-            off in multi-tenant cloud; the SSRF policy is single-tenant only
-            (operator-controlled, env-driven in multi-tenant cloud). */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -1016,8 +998,6 @@ export default function SecurityHardeningPage() {
           </Card>
         </div>
 
-        {/* Audit logs reach a SIEM through the deployment's own log shipper,
-            so the section is self-hosted only, by build flag and at runtime. */}
         {!isMultiTenant && isSingleTenantRuntime && (
           <AuditLogsSection
             categories={draft.audit_event_categories}

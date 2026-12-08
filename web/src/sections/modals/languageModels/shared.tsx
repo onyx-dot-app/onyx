@@ -121,8 +121,6 @@ function useModalImageModels(
   return enabled ? models : [];
 }
 
-// ─── DisplayNameField ────────────────────────────────────────────────────────
-
 export interface DisplayNameFieldProps {
   disabled?: boolean;
   /** The provider cannot save without a name, so the field reads as
@@ -154,8 +152,6 @@ export function DisplayNameField({
   );
 }
 
-// ─── APIKeyField ─────────────────────────────────────────────────────────────
-
 export interface APIKeyFieldProps {
   /** Formik field name. @default "api_key" */
   name?: string;
@@ -171,7 +167,6 @@ export function APIKeyField({
 }: APIKeyFieldProps) {
   const t = useTranslations("admin.languageModels.modals");
   const { initialValues } = useFormikContext<BaseLLMFormValues>();
-  // On edit, the initial value is the backend's masked stored key.
   const storedValue: unknown = getIn(initialValues, name);
   const existingValue =
     typeof storedValue === "string" && storedValue ? storedValue : undefined;
@@ -200,8 +195,6 @@ export function APIKeyField({
     </InputPadder>
   );
 }
-
-// ─── APIBaseField ───────────────────────────────────────────────────────────
 
 /**
  * Builds the API Base URL `subDescription` for self-hosted and custom
@@ -262,8 +255,6 @@ export function APIBaseField({
   );
 }
 
-// ─── TargetUriField ─────────────────────────────────────────────────────────
-
 export interface TargetUriFieldProps {
   /** Formik field name. @default "target_uri" */
   name?: string;
@@ -285,18 +276,11 @@ export function TargetUriField({
         title={t("setup.targetUriField.title")}
         subDescription={subDescription}
       >
-        <InputTypeInField
-          name={name}
-          placeholder={placeholder}
-          // Both Azure services need the endpoint.
-          aria-required
-        />
+        <InputTypeInField name={name} placeholder={placeholder} aria-required />
       </InputVertical>
     </InputPadder>
   );
 }
-
-// ─── ModalTabs ──────────────────────────────────────────────────────────────
 
 export interface ModalTabsProps {
   value: string;
@@ -322,8 +306,6 @@ export function ModalTabs({ value, onValueChange, children }: ModalTabsProps) {
   );
 }
 
-// ─── ModelsAccessField ──────────────────────────────────────────────────────
-
 /** Prefix used to distinguish group IDs from agent IDs in the combobox. */
 const GROUP_PREFIX = "group:";
 const AGENT_PREFIX = "agent:";
@@ -342,7 +324,6 @@ export function ModelAccessField() {
   const selectedGroupIds = formikProps.values.groups ?? [];
   const selectedAgentIds = formikProps.values.personas ?? [];
 
-  // Build a flat list of combobox options from groups + agents
   const groupOptions =
     businessTier && !userGroupsIsLoading && userGroups
       ? userGroups.map((g) => ({
@@ -358,7 +339,6 @@ export function ModelAccessField() {
     description: t("access.agentOption.description"),
   }));
 
-  // Exclude already-selected items from the dropdown
   const selectedKeys = new Set([
     ...selectedGroupIds.map((id) => `${GROUP_PREFIX}${id}`),
     ...selectedAgentIds.map((id) => `${AGENT_PREFIX}${id}`),
@@ -368,7 +348,6 @@ export function ModelAccessField() {
     (opt) => !selectedKeys.has(opt.value)
   );
 
-  // Resolve selected IDs back to full objects for display
   const groupById = new Map((userGroups ?? []).map((g) => [g.id, g]));
   const agentMap = new Map(agents.map((a) => [a.id, a]));
 
@@ -559,8 +538,6 @@ export function ModelAccessField() {
   );
 }
 
-// ─── RefetchButton ──────────────────────────────────────────────────
-
 /**
  * Manages an AbortController so that clicking the button cancels any
  * in-flight fetch before starting a new one. Also aborts on unmount.
@@ -580,7 +557,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
   return (
     <Button
       prominence="tertiary"
-      // The Models header's buttons share one size.
       size="md"
       icon={isFetching ? IconLoader : SvgRefreshCw}
       aria-label={t("models.refetch.label")}
@@ -593,7 +569,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
         try {
           await onRefetch(controller.signal);
         } catch (err) {
-          // A fetch the next click or an unmount cancelled is no error.
           if (controller.signal.aborted) return;
           if (err instanceof DOMException && err.name === "AbortError") return;
           toast.error(
@@ -609,10 +584,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
     />
   );
 }
-
-// ─── ModelsField ─────────────────────────────────────────────────────
-
-// ─── Model metadata helpers (Nebius TokenFactory picker) ────────────────────
 
 function formatContextSize(tokens: number | null | undefined): string {
   if (!tokens || tokens <= 0) return "";
@@ -882,7 +853,6 @@ function useImageModelStaging() {
         "customDisplayName" in update
           ? update.customDisplayName
           : previous?.customDisplayName;
-      // The saved name, as the listing shows it, is no change.
       const customDisplayName =
         rawName === undefined ||
         (rawName ?? model.name) === (model.display_name || model.name)
@@ -1216,8 +1186,6 @@ export function ModelSelectionField({
   );
 }
 
-// ─── ModalWrapper ─────────────────────────────────────────────────────
-
 export interface ModalWrapperProps<
   T extends BaseLLMFormValues = BaseLLMFormValues,
 > {
@@ -1253,7 +1221,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     purpose === "chat"
   );
   const confirmModal = useCreateModal();
-  // A save waiting for its defaults to be chosen, with what it touches.
   const [pending, setPending] = useState<{
     values: T;
     helpers: FormikHelpers<T>;
@@ -1283,7 +1250,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
       .filter(([, change]) => !change.connect)
       .map(([name]) => name)
   );
-  // A model the save connects can take over the image default it frees.
   const connecting = (imageModels ?? []).filter(
     (m) =>
       m.image_provider_id === null &&
@@ -1401,15 +1367,8 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
             )}
           </Formik>
         )}
-        {/* Opened from inside the provider modal, the confirmation slides
-            in over it, and Cancel slides back to it. */}
         <confirmModal.Provider>
-          <Modal
-            open
-            // Cancel, the X and Escape return to the provider modal, as
-            // it was.
-            onOpenChange={(open) => !open && closeConfirmation()}
-          >
+          <Modal open onOpenChange={(open) => !open && closeConfirmation()}>
             <Modal.Content width="md">
               <Modal.Header
                 icon={SvgArrowExchange}

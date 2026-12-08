@@ -62,7 +62,6 @@ export function useScheduledTaskActions(
         mutate(SWR_KEYS.chatScheduledTasks),
         mutate(SWR_KEYS.chatScheduledTask(task.id)),
       ]);
-      // A resume of a task whose rule has ended completes it.
       return t(
         saved.status === "COMPLETED"
           ? "toasts.completed"
@@ -140,7 +139,6 @@ export default function ScheduledTaskMenu({ task }: ScheduledTaskMenuProps) {
             disabled: actions.busy,
             onSelect: actions.runNow,
           },
-          // A completed task has no more runs to resume.
           ...(task.status === "COMPLETED"
             ? []
             : [

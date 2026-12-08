@@ -59,31 +59,20 @@ import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 
 const route = ADMIN_ROUTES.AI_PROVIDERS;
 
-// ============================================================================
-// Provider grouping (keyed by provider name from the API)
-// ============================================================================
-
 // The "Add Provider" area is split into labeled groups. Provider names must
 // match the backend's WELL_KNOWN_PROVIDER_NAMES (minus any that lack a
 // dedicated modal); order within each group controls display order.
 interface ProviderGroup {
-  // Stable React key, independent of the translated title.
   id: string;
   title: string;
   description?: string;
-  // Emphasized (main-content) header vs. a lighter secondary sub-header.
   emphasis?: boolean;
   providerNames: string[];
-  // Append the custom-provider card to this group.
   includeCustom?: boolean;
   // The section a card of this group connects; it picks the modal. Voice
   // cards show the provider's voice product name.
   purpose: LLMProviderPurpose;
 }
-
-// ============================================================================
-// ExistingProviderCard — card for configured (existing) providers
-// ============================================================================
 
 interface ExistingProviderCardProps {
   provider: LLMProviderView;
@@ -103,7 +92,6 @@ function ExistingProviderCard({
   isLastProvider,
 }: ExistingProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  // The capabilities this provider holds a default model for.
   const defaultCapabilities: Capability[] = [
     ...(isDefaultText ? ["chat" as const] : []),
     ...(isDefaultImage ? ["image" as const] : []),
@@ -140,8 +128,6 @@ function ExistingProviderCard({
     });
   }, [fullProviderError, provider.id, mutate, t]);
 
-  // Defaults this provider holds: each moves to a chosen model, or, when no
-  // other model can take it over, is cleared with the provider.
   const affectedDefaults = useCurrentDefaults().filter(
     (current) => current.providerId === provider.id
   );
@@ -307,8 +293,6 @@ function ExistingProviderCard({
               }
             />
             {defaultCapabilities.length > 0 && (
-              // Lines up under the description: the ContentAction padding,
-              // then the content's icon box and gap.
               <div className="ps-2 pb-2">
                 <DefaultCapabilities
                   label={t("providerCard.defaultsFor")}
@@ -322,10 +306,6 @@ function ExistingProviderCard({
     </>
   );
 }
-
-// ============================================================================
-// NewProviderCard — card for the "Add Provider" list
-// ============================================================================
 
 interface NewProviderCardProps {
   providerName: string;
@@ -388,8 +368,6 @@ function NewProviderCard({
               setIsOpen(true);
             }}
           >
-            {/* A provider without a brand (OpenAI-compatible) is set up,
-                like the custom card, rather than connected. */}
             {providerEntry.copyKey
               ? t("newCustomProviderCard.setUpButton.label")
               : t("newProviderCard.connectButton.label")}
@@ -402,10 +380,6 @@ function NewProviderCard({
     </SelectCard>
   );
 }
-
-// ============================================================================
-// NewCustomProviderCard — card for adding a custom LLM provider
-// ============================================================================
 
 interface NewCustomProviderCardProps {
   isFirstProvider: boolean;
@@ -460,10 +434,6 @@ function NewCustomProviderCard({
     </>
   );
 }
-
-// ============================================================================
-// AIProvidersPage — connect, edit and remove providers
-// ============================================================================
 
 export default function AIProvidersPage() {
   const t = useTranslations("admin.languageModels");
@@ -648,9 +618,7 @@ export default function AIProvidersPage() {
         {!hasResults ? (
           <NoResults item={t("search.item")} />
         ) : (
-          // Arrow keys move between the cards of every section below.
           <Section ref={gridRef} gap={8} alignItems="stretch" height="fit">
-            {/* ── Available Providers, or a notice while none is connected ── */}
             {visibleProviders.length > 0 ? (
               <Section
                 gap={3}
@@ -694,7 +662,6 @@ export default function AIProvidersPage() {
               )
             )}
 
-            {/* ── LLM configuration disablement notice ── */}
             {isConfigurationDisabled && (
               <MessageCard
                 title={t("configurationDisabled.title")}
@@ -702,7 +669,6 @@ export default function AIProvidersPage() {
               />
             )}
 
-            {/* ── Add Provider groups (always visible) ── */}
             <Disabled disabled={isConfigurationDisabled}>
               <Section gap={8} alignItems="stretch" height="fit">
                 {visibleGroups.map((group) => (

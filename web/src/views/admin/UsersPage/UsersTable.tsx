@@ -28,10 +28,6 @@ import type {
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
 import { buildUserProfileImageUrl } from "@/lib/users/svc";
 
-// ---------------------------------------------------------------------------
-// Column renderers
-// ---------------------------------------------------------------------------
-
 function renderNameColumn(email: string, row: UserRow) {
   return (
     <Content
@@ -68,10 +64,6 @@ function renderLastActiveColumn(value: string | null, locale: string) {
     </Text>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
 
 interface ColumnLabels {
   name: string;
@@ -147,10 +139,6 @@ function buildColumns(
   ];
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 const PAGE_SIZE = 8;
 
 interface UsersTableProps {
@@ -211,7 +199,6 @@ export default function UsersTable({
     [refresh, t, locale]
   );
 
-  // Client-side filtering
   const filteredUsers = useMemo(() => {
     let result = users;
 

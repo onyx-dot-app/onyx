@@ -17,7 +17,6 @@ interface FileContainerProps {
 
 interface FileDisplayProps {
   files: FileDescriptor[];
-  // Opens a text file's preview, such as in the chat's right panel
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
 }
 

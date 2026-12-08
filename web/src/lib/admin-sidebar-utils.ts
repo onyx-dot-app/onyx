@@ -235,7 +235,6 @@ export function buildItems(
       restrictedFeatureKey,
     };
 
-    // INDEX_SETTINGS surfaces a reindexing-needed error indicator
     if (route.path === ADMIN_ROUTES.INDEX_SETTINGS.path) {
       item.error = settings?.needs_reindexing;
     }

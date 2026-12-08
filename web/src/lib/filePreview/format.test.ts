@@ -2,7 +2,6 @@ import { resolveFilePreviewFormat } from "@/lib/filePreview/format";
 
 test.each([
   ["script.py", "text/x-python", { kind: "code", language: "python" }],
-  // HTML and SVG render, with their source a toggle away
   [
     "page.html",
     "text/html",
@@ -39,7 +38,6 @@ test.each([
     { kind: "code", language: "plaintext" },
   ],
   ["config.json", "application/json", { kind: "code", language: "json" }],
-  // A data extension wins over a plain text type
   ["config.json", "text/plain", { kind: "code", language: "json" }],
   ["feed.xml", "text/plain", { kind: "code", language: "xml" }],
   // An extension wins over any MIME type, not only a plain text one

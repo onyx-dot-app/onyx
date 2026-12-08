@@ -51,7 +51,6 @@ interface BrowserViewState {
   // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
   fileChooser: BrowserFileChooser | null;
-  // The agent's last cursor, on the tab that was selected when it came
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
 
@@ -69,9 +68,7 @@ type BrowserViewAction =
   | { type: "socket"; state: BrowserSocketState }
   | { type: "message"; message: BrowserServerMessage }
   | { type: "answeredFileChooser"; id: string }
-  // The viewer closed its connection, to open a new one
   | { type: "reset" }
-  // The viewer moved to another chat
   | { type: "clear" };
 
 /** The view's state after a socket change or a message. */
@@ -91,7 +88,6 @@ function browserViewReducer(
         case "disabled":
         case "unreachable":
         case "error":
-          // The service releases a closed viewer's control and file chooser
           return {
             ...state,
             connection: action.state,
@@ -124,7 +120,6 @@ function browserViewReducer(
             connection: "live",
             tabs: message.tabs,
             selectedTabId: message.selected,
-            // The service offers the newly selected tab's chooser again
             fileChooser:
               message.selected === state.selectedTabId
                 ? state.fileChooser
@@ -188,9 +183,7 @@ interface UseBrowserStreamOptions {
 
 export interface BrowserStream {
   state: BrowserViewState;
-  // The canvas that the frames paint on
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  // Whether the canvas holds a frame of this connection
   hasFrame: boolean;
   send: (message: BrowserViewerMessage) => boolean;
   // Connects again after the connection stopped
@@ -218,7 +211,6 @@ export function useBrowserStream({
     INITIAL_BROWSER_VIEW
   );
   const [hasFrame, setHasFrame] = useState(false);
-  // Another chat's tabs are not this chat's
   const [viewedSessionId, setViewedSessionId] = useState(sessionId);
   if (viewedSessionId !== sessionId) {
     setViewedSessionId(sessionId);
@@ -327,9 +319,7 @@ function browserPageTab(pageId: string): string {
 }
 
 interface UseChatBrowserTabsOptions {
-  // The chat whose panel this is
   sessionId: string | null;
-  // The panel is open
   open: boolean;
   // The user may use the chat's browser
   available: boolean;
@@ -344,7 +334,6 @@ export interface ChatBrowserTab {
   // The page's title or host. Null for a page with neither, and for the tab
   // that stands for the browser until the stream lists its pages.
   title: string | null;
-  // The agent drives the page
   agent: boolean;
 }
 

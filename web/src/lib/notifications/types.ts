@@ -1,5 +1,4 @@
 export enum NotificationType {
-  // SvgAlertCircle
   PERSONA_SHARED = "persona_shared",
   REINDEX = "reindex",
   ASSISTANT_FILES_READY = "assistant_files_ready",
@@ -7,14 +6,12 @@ export enum NotificationType {
   CONNECTOR_INVALID = "connector_invalid",
   SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action",
 
-  // SvgAlertTriangle
   TRIAL_ENDS_TWO_DAYS = "two_day_trial_ending",
   LICENSE_EXPIRY_WARNING = "license_expiry_warning",
   SCHEDULED_TASK_FAILED = "scheduled_task_failed",
   SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval",
   OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue",
 
-  // SvgBullhorn
   RELEASE_NOTES = "release_notes",
   FEATURE_ANNOUNCEMENT = "feature_announcement",
   SYSTEM_ANNOUNCEMENT = "system_announcement",

@@ -186,13 +186,11 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }
   }, [posthog, fetchedUser]);
 
-  // Use the custom token refresh hook — on refresh failure, revalidate via SWR
   const onRefreshFail = useCallback(async () => {
     await mutateUser();
   }, [mutateUser]);
   useTokenRefresh(user, authTypeMetadataLoading, onRefreshFail);
 
-  // Sync user's theme preference from DB to next-themes on load
   const { setTheme, theme } = useTheme();
   const hasSyncedThemeRef = useRef(false);
 
@@ -200,17 +198,14 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     // Only sync once per session
     if (hasSyncedThemeRef.current) return;
 
-    // Wait for next-themes to initialize
     if (!theme) return;
 
-    // Wait for user data to load
     if (!user?.id) return;
 
     // Only sync if user has a saved preference
     const savedTheme = user?.preferences?.theme_preference;
     if (!savedTheme) return;
 
-    // Sync DB theme to localStorage
     setTheme(savedTheme);
     hasSyncedThemeRef.current = true;
   }, [user?.id, user?.preferences?.theme_preference, theme, setTheme]);
@@ -235,7 +230,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     mutateUser()
       .then(() => navigation.refresh())
       .catch((error: unknown) => {
-        // The next successful /me resolves the drift.
         console.error("Error reconciling the UI language:", error);
       });
   }, [user?.id, effectiveLanguage, navigation, mutateUser]);
@@ -297,7 +291,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           return undefined;
         },
         {
-          // Built on the displayed user, like updatePreferences.
           optimisticData: (_committed, displayed) =>
             displayed?.personalization
               ? {

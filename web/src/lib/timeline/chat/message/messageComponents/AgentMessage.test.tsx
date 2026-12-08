@@ -120,8 +120,6 @@ function seedSessionAwaitingAnswer() {
   store.setCurrentSession(SESSION_ID);
 }
 
-// Opens the run card when it is folded, then its steps, which start closed.
-// The card's fold button is named by the step count.
 async function openRun() {
   await act(async () => {});
   const fold = screen.queryByRole("button", { name: /^\d+ steps?$/ });
@@ -831,7 +829,6 @@ test("a program call whose stream stopped for approval shows a waiting header an
   });
   const cell = { turn_index: 0, tab_index: 0 };
   const nested = { ...cell, sub_turn_index: 0 };
-  // The program's call starts, then the request arrives at the cell's placement.
   const packets: Packet[] = [
     {
       placement: cell,
@@ -878,7 +875,6 @@ test("a program call whose stream stopped for approval shows a waiting header an
     expect(
       await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
@@ -1193,7 +1189,6 @@ test("an approval record whose call has no step of its own follows the turn's st
       placement: { ...cell, sub_turn_index: 1 },
       obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
     },
-    // A program's request arrives at the cell's placement, which has no step.
     ...approvalPackets(cell, "approval", "Close issue"),
   ];
   const view = render(
@@ -1264,10 +1259,8 @@ test("a question waits with a header, then a typed answer shows as the user's me
     expect(
       await screen.findByText("Waiting for your answer...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
     expect(screen.queryByTestId("tool-question-card")).not.toBeInTheDocument();
 
-    // The continuation's replay resolves the question, then answers.
     const answered: Packet[] = [
       asked[0]!,
       {
@@ -1523,7 +1516,6 @@ test("a running program shows working over a parallel turn", async () => {
     />
   );
   try {
-    // The parallel searches show as their own steps, still working.
     expect(
       await screen.findAllByText("Searching internal documents...")
     ).toHaveLength(2);
@@ -1582,7 +1574,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
     await openRun();
     const weather = await screen.findByText("sunny");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(
       renderMessage([
         ...packets,
@@ -1590,7 +1581,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
       ])
     );
 
-    // The new step starts closed.
     await screen.findByRole("button", {
       name: "Expand Executed lookup_refunds",
     });
@@ -1634,7 +1624,6 @@ test("a program without tool calls shows only a working header", async () => {
     expect(await screen.findByText(WORKING)).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/36|sum\(range|step/i);
 
-    // A finished response is no longer working, even with no final delta.
     view.rerender(
       renderMessage([
         ...running,
@@ -1841,7 +1830,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
     view.container.querySelector("[data-cursor-hidden]") !== null;
   expect(hidden()).toBe(true);
 
-  // The step ended and the next one has not come: the turn works on.
   view.rerender(renderMessage([start, end]));
   expect(hidden()).toBe(false);
 
@@ -1859,7 +1847,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
   view.rerender(renderMessage([start, laterText]));
   expect(hidden()).toBe(false);
 
-  // A citation of that text does not hide the cursor again.
   const citation: Packet = {
     placement: { turn_index: 1, tab_index: 0 },
     obj: {
@@ -2059,7 +2046,6 @@ test("a tool step after an accepted user message follows that message", async ()
   );
   try {
     const bubble = await screen.findByText("Use the latest report");
-    // Each search gets its own timeline, on its side of the user message.
     expect(screen.queryByText("2 steps")).not.toBeInTheDocument();
     const timelines = screen.getAllByRole("button", {
       name: "Expand Searched internal documents",

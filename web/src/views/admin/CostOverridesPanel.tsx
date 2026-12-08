@@ -66,7 +66,6 @@ function getOverrideProviderName(
   );
 }
 
-// Negotiated rates often go below a cent per 1M tokens ($0.075, $0.01875).
 const RATE_PRECISION: CurrencyPrecision = "unlimited";
 
 function formatRate(value: number, locale: string): string {
@@ -78,7 +77,6 @@ function formatRate(value: number, locale: string): string {
 
 // Shared add/edit modal. Mount it only while open, so each open starts from
 // fresh form state.
-
 interface OverrideFormValues {
   modelConfigId: number | null;
   inputRate: number | null;
@@ -202,7 +200,6 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
                     llmProviders,
                     existing.model_configuration_id
                   ) === null ? (
-                    // The loaded page of models does not hold this one.
                     <InputTypeIn
                       value={existing.model_display_name}
                       variant="readOnly"
@@ -301,7 +298,6 @@ function OverrideModal({ existing, onClose }: OverrideModalProps) {
 
 // One configured override, styled like the provider cards above it: the card
 // opens the edit modal, and delete asks for confirmation first.
-
 interface OverrideRowProps {
   override: CostOverride;
 }
@@ -445,8 +441,6 @@ function OverrideRow({ override }: OverrideRowProps) {
                 </Section>
               }
             />
-            {/* Lines up under the description: the ContentAction padding
-                (0.5rem), then the content's icon box and gap. */}
             <div className="ps-2 pb-2">
               <ContentIndent font="main-ui-action">
                 <Section
@@ -472,15 +466,10 @@ function OverrideRow({ override }: OverrideRowProps) {
   );
 }
 
-// Section embedded on the Language Models page.
-
 export default function CostOverridesPanel() {
   const t = useTranslations("admin.costOverrides");
   const { costOverrides, isLoading, error } = useCostOverrides();
   const { llmProviders, modelPaging } = useAdminLanguageModels();
-  // A model the add form can offer: listed in the picker, with no override
-  // yet. While loading, or while the picker can page in more models, the
-  // button stays enabled.
   const takenIds = new Set(
     (costOverrides ?? []).map((o) => o.model_configuration_id)
   );

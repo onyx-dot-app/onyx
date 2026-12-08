@@ -218,7 +218,6 @@ const BASE_COMPONENTS: Components = {
   details: AnswerDetails,
   summary: AnswerSummary,
   li: AnswerListItem,
-  // GFM's task box: `AnswerListItem` draws it.
   input: () => null,
   p: ({ dir, children }) => (
     <MemoizedParagraph dir={dir}>{children}</MemoizedParagraph>
@@ -313,8 +312,6 @@ export function AnswerMarkdown({
 
   return (
     <StreamingCodeContext.Provider value={streaming}>
-      {/* dir="auto" backstops renderers that do not forward the per-block
-          dir stamped by rehypeDirection. */}
       <div
         dir="auto"
         className={cn(
@@ -339,8 +336,6 @@ export function AnswerMarkdown({
             }
           />
         ))}
-        {/* The response's cursor fades out here instead of holding its
-            place above the code. */}
         {cursorHidden && inResponse && (
           <span hidden {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: "hidden" }} />
         )}

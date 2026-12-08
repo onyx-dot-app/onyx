@@ -70,7 +70,6 @@ describe("reduceOnInput", () => {
     expect(
       reduceOnInput(open(0, "foo", "@"), atEnd("@foox"), "@", hasMatches)
     ).toBe(INITIAL_PICKER_SESSION);
-    // `@fo|bar`: the query is the whole word, so `fo` alone does not match.
     expect(
       reduceOnInput(
         INITIAL_PICKER_SESSION,
@@ -79,7 +78,6 @@ describe("reduceOnInput", () => {
         hasMatches
       )
     ).toBe(INITIAL_PICKER_SESSION);
-    // Deleting back to a matching word opens it again.
     expect(
       reduceOnInput(INITIAL_PICKER_SESSION, atEnd("@foo"), "@", hasMatches)
     ).toEqual(open(0, "foo", "@"));

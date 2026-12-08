@@ -20,8 +20,6 @@ interface SSODomainVerificationProps {
   domains: string[];
 }
 
-// Both stay plain text: the label is interpolated into a "label: " prefix, and
-// the value is copied verbatim into the reader's DNS record.
 interface RecordRowProps {
   label: string;
   value: string;
@@ -209,9 +207,6 @@ export default function SSODomainVerification({
       withLabel
     >
       <Section flexDirection="column" alignItems="stretch" height="fit" gap={3}>
-        {/* Sits above the rows rather than replacing them: a failed refresh
-            keeps the last rows, and showing them as current would hide that
-            their verified state is no longer known. */}
         {error && (
           <Card border="solid" rounding={4}>
             <Section
@@ -234,7 +229,6 @@ export default function SSODomainVerification({
         )}
         {isLoading && rows.length === 0 ? (
           <Section flexDirection="row" alignItems="center" height="fit" gap={2}>
-            {/* The message beside it already announces the loading state. */}
             <IconLoader aria-hidden className="text-text-03" />
             <Text font="main-ui-body" color="text-03">
               {t("domainVerification.loading.message")}

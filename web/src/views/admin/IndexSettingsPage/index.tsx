@@ -230,10 +230,6 @@ function EmbeddingProviderInfo({ providerName }: EmbeddingProviderInfoProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Embedding model picker components
-// ---------------------------------------------------------------------------
-
 interface ProviderGroupProps {
   provider: EmbeddingProvider;
   /** The active embedding model, in this group or another one. */
@@ -827,7 +823,6 @@ function bannerModeFor(changes: IndexSettingsChanges): BannerMode {
   }
   if (changes.contextualDisabled) return "contextualDisableOnly";
   if (changes.contextualEnabled) return "contextualEnableOnly";
-  // Switched on with no model yet: the banner asks for one.
   if (changes.contextualToggleChanged) return "reindex";
   if (changes.contextualModelChanged) return "contextualModelOnly";
   if (changes.imageChanged) return "imageOnly";
@@ -945,8 +940,6 @@ export default function IndexSettingsPage() {
     wasReindexingRef.current = isReindexing;
   }, [isReindexing]);
 
-  // Shares the current-settings SWR key, which useCurrentSearchSettings
-  // below already polls while reindexing — one timer drives both hooks.
   const { data: currentEmbeddingModel, isLoading: isLoadingCurrentModel } =
     useCurrentEmbeddingModel();
 
@@ -1020,8 +1013,6 @@ export default function IndexSettingsPage() {
   const { matchesQuery, filteredSelfHostedProviders, customModelMatched } =
     useMemo(() => {
       const needle = query.trim().toLowerCase();
-      // `extraModelNames` covers the current and staged bring-your-own
-      // models, which are not in the registry.
       const matches = (
         provider: EmbeddingProvider,
         extraModelNames: string[] = []
@@ -1517,7 +1508,6 @@ export default function IndexSettingsPage() {
               const applyBlocked =
                 contextualRagModelMissing ||
                 (captioningModelMissing && changes.imageChanged);
-              // A change undone by hand leaves Formik dirty but stages nothing.
               const hasChanges = dirty && changes.any;
               const bannerMode = bannerModeFor(changes);
               // Forward-only modes offer the in-place apply beside the rebuild.
@@ -1803,8 +1793,6 @@ export default function IndexSettingsPage() {
                   {isReindexing ? (
                     secondarySearchSettings?.use_port_flow ||
                     isPortBackfilling ? (
-                      // Port-flow reindex, or an INSTANT-switchover backfill (already
-                      // swapped, no secondary) → the per-connector/user progress banner.
                       <ReindexProgressBanner
                         secondaryModelName={
                           secondarySearchSettings?.model_name ??
@@ -1819,7 +1807,6 @@ export default function IndexSettingsPage() {
                         }
                       />
                     ) : (
-                      // Non-port reindex has no PortAttempt progress → the original banner.
                       <MessageCard
                         variant="warning"
                         title={t("reindexBanner.title")}
@@ -1925,7 +1912,6 @@ export default function IndexSettingsPage() {
                                 </Section>
                               ) : (
                                 <div className="flex flex-row items-end gap-4 p-2">
-                                  {/* Cloud has no re-index strategies to pick. */}
                                   {!NEXT_PUBLIC_CLOUD_ENABLED && (
                                     <div className="flex-1 min-w-0">
                                       {switchoverStrategySelect}
@@ -1944,15 +1930,10 @@ export default function IndexSettingsPage() {
                     )
                   )}
 
-                  {/* Each section takes the re-index lock on its own, so the
-                      sections stay top level. Inner Disabled/CloudDisabled
-                      wrappers AND !isReindexing so opal's disabled opacity
-                      doesn't compound to 25% under this one. */}
                   <Disabled
                     disabled={isReindexing}
                     tooltip={t("reindexing.disabledTooltip")}
                   >
-                    {/* ── Embedding Model ── */}
                     <Section
                       gap={3}
                       height="fit"
@@ -2261,7 +2242,6 @@ export default function IndexSettingsPage() {
                     disabled={isReindexing}
                     tooltip={t("reindexing.disabledTooltip")}
                   >
-                    {/* ── Retrieval Optimization ── */}
                     <Section
                       gap={3}
                       height="fit"
@@ -2365,7 +2345,6 @@ export default function IndexSettingsPage() {
                     disabled={isReindexing}
                     tooltip={t("reindexing.disabledTooltip")}
                   >
-                    {/* ── Image Processing ── */}
                     <Section
                       gap={3}
                       height="fit"
@@ -2462,9 +2441,6 @@ export default function IndexSettingsPage() {
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <EmbeddingRateLimitCard />
 
-                  {/* The connector access update runs on its own and its mode is
-                      rarely changed, so it starts folded. Also outside the lock:
-                      the mode saves by itself, not through the banner. */}
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <Collapsible
                     defaultOpen={false}

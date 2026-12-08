@@ -17,20 +17,16 @@ export default function StatsOverlay() {
 
     // Dynamic import to avoid bundling in production
     import("stats.js").then((StatsModule) => {
-      // Guard against unmount during async import
       if (!isMounted) return;
 
       const Stats = StatsModule.default;
 
-      // Create Stats instances for FPS and MB
       const panels = [0, 2].map((panel) => {
-        // 0=FPS, 2=MB (memory)
         const stats = new Stats();
         stats.showPanel(panel);
         return stats;
       });
 
-      // Create container for all panels
       container = document.createElement("div");
       container.style.position = "fixed";
       container.style.top = "0";

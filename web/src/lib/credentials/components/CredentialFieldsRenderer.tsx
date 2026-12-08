@@ -135,8 +135,6 @@ function CredentialField({
     );
   }
 
-  // The checkbox stands in for the icon, left of the title. The label around
-  // it hands a click on the title or description to the checkbox.
   if (field.kind === "checkbox") {
     return (
       <Label>

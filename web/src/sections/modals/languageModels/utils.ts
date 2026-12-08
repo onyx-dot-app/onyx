@@ -21,8 +21,6 @@ export type LlmModalsTranslator = ReturnType<
   typeof useTranslations<"admin.languageModels.modals">
 >;
 
-// ─── modelsForPurpose ──────────────────────────────────────────────────────
-
 function isVoiceModel(model: ModelConfiguration): boolean {
   return model.supports_stt === true || model.supports_tts === true;
 }
@@ -66,8 +64,6 @@ export function modelsForPurpose<T extends ModelConfiguration>(
         );
   }
 }
-
-// ─── useInitialValues ─────────────────────────────────────────────────────
 
 /** Builds the merged model list from existing + well-known, deduped by name,
  *  keeping the models of the row's section. */
@@ -137,8 +133,6 @@ export function useInitialValues(
   };
 }
 
-// ─── buildValidationSchema ────────────────────────────────────────────────
-
 interface ValidationSchemaOptions {
   apiKey?: boolean;
   apiBase?: boolean;
@@ -193,8 +187,6 @@ export function buildValidationSchema(
     ...providerFields,
   });
 }
-
-// ─── Form value types ─────────────────────────────────────────────────────
 
 /** Base form values that all provider forms share. */
 export interface BaseLLMFormValues {
@@ -267,8 +259,6 @@ export function clampModelSettings<
   };
 }
 
-// ─── mergeFetchedModelConfigurations ──────────────────────────────────────
-
 /**
  * Merges a freshly-fetched model list with the current form state so that
  * refreshing the model list does not clobber the user's selections. Call it
@@ -320,8 +310,6 @@ export function withFetchedModels<
     ),
   });
 }
-
-// ─── Misc ─────────────────────────────────────────────────────────────────
 
 export type TestApiKeyResult =
   | { ok: true }

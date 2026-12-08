@@ -184,8 +184,6 @@ export function voiceValidationShape(
   };
 }
 
-// ─── APISecretField ─────────────────────────────────────────────────────────
-
 export interface APISecretFieldProps {
   entry: VoiceSettingsEntry;
   companyName: string;
@@ -218,8 +216,6 @@ export function APISecretField({ entry, companyName }: APISecretFieldProps) {
   );
 }
 
-// ─── SpeechTargetUriField ───────────────────────────────────────────────────
-
 /** Azure Speech's endpoint, stored as the provider's API base. */
 export function SpeechTargetUriField() {
   const t = useTranslations("admin.voice.setupModal");
@@ -238,8 +234,6 @@ export function SpeechTargetUriField() {
     />
   );
 }
-
-// ─── SpokenLanguagesField ───────────────────────────────────────────────────
 
 export interface SpokenLanguagesFieldProps {
   docsUrl: string;
@@ -265,8 +259,6 @@ export function SpokenLanguagesField({ docsUrl }: SpokenLanguagesFieldProps) {
     </InputPadder>
   );
 }
-
-// ─── SpokenLanguageField ────────────────────────────────────────────────────
 
 export interface SpokenLanguageFieldProps {
   entry: VoiceSettingsEntry;
@@ -298,8 +290,6 @@ export function SpokenLanguageField({ entry }: SpokenLanguageFieldProps) {
     </InputPadder>
   );
 }
-
-// ─── DefaultVoiceField ──────────────────────────────────────────────────────
 
 interface VoiceOptionResponse {
   id: string;
@@ -355,7 +345,6 @@ export function DefaultVoiceField({
   if (!showField) return null;
   return (
     <>
-      {/* Like every voice setting, set off from the group above it. */}
       <InputDivider />
       <InputPadder>
         <InputVertical

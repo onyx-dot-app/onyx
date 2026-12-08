@@ -101,7 +101,6 @@ function NodeRow({ entry }: NodeRowProps) {
       <Text
         maxLines={1}
         overflowTooltip
-        // A numeric key (a Confluence page ID) reads as an ID.
         font={
           /^\d+$/.test(entry.raw_node_id) ? "main-ui-mono" : "main-ui-action"
         }

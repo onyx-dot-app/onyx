@@ -75,7 +75,6 @@ interface ModelFixture {
 }
 
 const PROVIDER = { id: 1, name: "Provider", provider: "openai" };
-// A second provider makes the list render collapsible provider groups.
 const OTHER_PROVIDER = { id: 2, name: "Provider Two", provider: "anthropic" };
 
 const MODELS: Record<string, ModelFixture> = {
@@ -181,10 +180,6 @@ function renderPicker(names: string[], callbacks?: Callbacks) {
     <Harness initial={names.map(selected)} callbacks={callbacks} />
   );
 }
-
-// ---------------------------------------------------------------------------
-// Layout and popper position
-// ---------------------------------------------------------------------------
 
 const ROW = "row";
 const ADD = "add";
@@ -308,10 +303,6 @@ function holdExitAnimation(): HTMLElement {
 async function expectClosed() {
   await waitFor(() => expect(popperWrapper()).toBeNull());
 }
-
-// ---------------------------------------------------------------------------
-// Row, pill and pane queries
-// ---------------------------------------------------------------------------
 
 type User = ReturnType<typeof setupUser>;
 
@@ -484,10 +475,6 @@ describe("MultiModelSelector", () => {
     Reflect.deleteProperty(document.documentElement, "clientHeight");
   });
 
-  // -------------------------------------------------------------------------
-  // Anchoring
-  // -------------------------------------------------------------------------
-
   describe("anchoring", () => {
     test("+ opens the add list on + and the rect stays when + moves", async () => {
       const user = setupUser();
@@ -587,10 +574,6 @@ describe("MultiModelSelector", () => {
       expect(pill("Model A")).toBe(pillA);
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Add list
-  // -------------------------------------------------------------------------
 
   describe("add list", () => {
     test("adds once and closes", async () => {
@@ -740,10 +723,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Switch list
-  // -------------------------------------------------------------------------
-
   describe("switch list", () => {
     test("checks the pill's model, disables the other selected rows, enables the rest, no callbacks", async () => {
       const user = setupUser();
@@ -831,10 +810,6 @@ describe("MultiModelSelector", () => {
       await expectClosed();
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Closing and switching menus
-  // -------------------------------------------------------------------------
 
   describe("closing and switching", () => {
     test.each([
@@ -1007,10 +982,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Workspace flags
-  // -------------------------------------------------------------------------
-
   describe("flags", () => {
     test("multi-model off: no +, no x, pick replaces index 0 and closes", async () => {
       mockSettings = { ...DEFAULT_SETTINGS, multi_model_chat_enabled: false };
@@ -1086,10 +1057,6 @@ describe("MultiModelSelector", () => {
       await expectClosed();
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Keyboard
-  // -------------------------------------------------------------------------
 
   describe("keyboard", () => {
     test("Enter on +, a pill and a row", async () => {

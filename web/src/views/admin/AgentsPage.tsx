@@ -8,10 +8,6 @@ import { useTranslations } from "next-intl";
 
 import AgentsTable from "./AgentsPage/AgentsTable";
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function AgentsPage() {
   const t = useTranslations("admin.agents");
   const navigation = useNavigation();

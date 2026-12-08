@@ -71,24 +71,18 @@ interface ChatSessionData {
   rightPanel: ChatRightPanelState;
   hasSentLocalUserMessage: boolean;
 
-  // Session-specific state (previously global)
   isFetchingChatMessages: boolean;
-  // Paged loading: the current branch has messages above the loaded ones.
   hasOlderMessages: boolean;
   // An older page failed to load, so `hasOlderMessages` was turned off to
   // stop retrying; reopening the chat tries again.
   olderMessagesFailed: boolean;
-  // What the chat's loads gave of its published files
-  // (lib/chat/publishedFiles.ts)
   loadedPublishedFiles: LoadedPublishedFiles;
-  // The `approvals_version` of the load whose approval requests the chat shows.
   approvalsVersion?: string;
   isLoadingOlderMessages: boolean;
   uncaughtError: SessionError | null;
   loadingError: string | null;
   isReady: boolean;
 
-  // Session metadata
   lastAccessed: Date;
   isLoaded: boolean;
   description?: string;
@@ -105,7 +99,6 @@ interface ChatSessionData {
   // started before the latest one carries an older copy.
   toolOptionsVersion?: number;
 
-  // Streaming duration tracking
   streamingStartTime?: number;
 
   // True while the smooth-streaming typewriter is running its post-finish
@@ -116,11 +109,9 @@ interface ChatSessionData {
 }
 
 interface ChatSessionStore {
-  // Session management
   currentSessionId: string | null;
   sessions: Map<string, ChatSessionData>;
 
-  // Actions - Session Management
   setCurrentSession: (sessionId: string | null) => void;
   suppressRunMarkers: (sessionId?: string) => void;
   createSession: (
@@ -151,7 +142,6 @@ interface ChatSessionStore {
     messageTree: MessageTreeState
   ) => void;
 
-  // Actions - Message Management
   updateChatState: (sessionId: string, chatState: ChatState) => void;
   updateRegenerationState: (
     sessionId: string,
@@ -186,7 +176,6 @@ interface ChatSessionStore {
     hasSentLocalUserMessage: boolean
   ) => void;
 
-  // Convenience functions that automatically use current session ID
   updateCurrentSelectedNodeForDocDisplay: (
     selectedNodeForDocDisplay: number | null
   ) => void;
@@ -200,24 +189,20 @@ interface ChatSessionStore {
   updateCurrentCanContinue: (canContinue: boolean) => void;
   updateCurrentSubmittedMessage: (submittedMessage: string) => void;
 
-  // Actions - Session-specific State (previously global)
   setIsFetchingChatMessages: (sessionId: string, fetching: boolean) => void;
   setUncaughtError: (sessionId: string, error: SessionError | null) => void;
   setLoadingError: (sessionId: string, error: string | null) => void;
   setIsReady: (sessionId: string, ready: boolean) => void;
 
-  // Actions - Streaming Duration
   setStreamingStartTime: (sessionId: string, time: number | null) => void;
   getStreamingStartTime: (sessionId: string) => number | undefined;
 
   setIsStreamDraining: (sessionId: string, draining: boolean) => void;
 
-  // Actions - Abort Controllers
   setAbortController: (sessionId: string, controller: AbortController) => void;
   abortSession: (sessionId: string) => void;
   abortAllSessions: () => void;
 
-  // Utilities
   initializeSession: (
     sessionId: string,
     backendSession?: BackendChatSession,
@@ -282,7 +267,6 @@ const createInitialSessionData = (
   },
   hasSentLocalUserMessage: false,
 
-  // Session-specific state defaults
   isFetchingChatMessages: false,
   hasOlderMessages: false,
   olderMessagesFailed: false,
@@ -303,15 +287,12 @@ const createInitialSessionData = (
 const MAX_CACHED_SESSIONS = 10;
 
 export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
-  // Initial state
   currentSessionId: null,
   sessions: new Map<string, ChatSessionData>(),
 
-  // Session Management Actions
   setCurrentSession: (sessionId: string | null) => {
     set((state) => {
       if (sessionId && !state.sessions.has(sessionId)) {
-        // Create new session if it doesn't exist
         const newSession = createInitialSessionData(sessionId);
         const newSessions = new Map(state.sessions);
         newSessions.set(sessionId, newSession);
@@ -322,7 +303,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         };
       }
 
-      // Update last accessed for the new current session
       if (sessionId && state.sessions.has(sessionId)) {
         const session = state.sessions.get(sessionId)!;
         const updatedSession = { ...session, lastAccessed: new Date() };
@@ -415,7 +395,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
       const existingSession = state.sessions.get(sessionId);
       const session = existingSession || createInitialSessionData(sessionId);
 
-      // Update session with new message tree
       const updatedSession = {
         ...session,
         messageTree,
@@ -425,7 +404,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
       const newSessions = new Map(state.sessions);
       newSessions.set(sessionId, updatedSession);
 
-      // Return both updates in a single state change
       return {
         currentSessionId: sessionId,
         sessions: newSessions,
@@ -433,7 +411,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     });
   },
 
-  // Message Management Actions
   updateChatState: (sessionId: string, chatState: ChatState) => {
     get().updateSessionData(sessionId, { chatState });
   },
@@ -471,17 +448,14 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
         return state;
       }
 
-      // Create new message object with updated feedback (immutable update)
       const updatedMessage = {
         ...message,
         currentFeedback: feedback as FeedbackType | null,
       };
 
-      // Create new messageTree Map with updated message
       const newMessageTree = new Map(session.messageTree);
       newMessageTree.set(message.nodeId, updatedMessage);
 
-      // Create new session object with new messageTree
       const updatedSession = {
         ...session,
         messageTree: newMessageTree,
@@ -576,7 +550,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     }
   },
 
-  // Convenience functions that automatically use current session ID
   updateCurrentSelectedNodeForDocDisplay: (
     selectedNodeForDocDisplay: number | null
   ) => {
@@ -628,7 +601,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     }
   },
 
-  // Session-specific State Actions (previously global)
   setIsFetchingChatMessages: (
     sessionId: string,
     isFetchingChatMessages: boolean
@@ -648,7 +620,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     get().updateSessionData(sessionId, { isReady });
   },
 
-  // Streaming Duration Actions
   setStreamingStartTime: (sessionId: string, time: number | null) => {
     get().updateSessionData(sessionId, {
       streamingStartTime: time ?? undefined,
@@ -665,7 +636,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     get().updateSessionData(sessionId, { isStreamDraining: draining });
   },
 
-  // Abort Controller Actions
   setAbortController: (sessionId: string, controller: AbortController) => {
     get().updateSessionData(sessionId, {
       abortController: controller,
@@ -696,7 +666,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     });
   },
 
-  // Utilities
   initializeSession: (
     sessionId: string,
     backendSession?: BackendChatSession,
@@ -723,7 +692,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
     if (existingSession) {
       get().updateSessionData(sessionId, initialData);
-      // Panel changes made while the chat loaded
       if (
         existingSession.incognito === undefined &&
         initialData.incognito === false
@@ -761,7 +729,6 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
           ([, a], [, b]) => b.lastAccessed.getTime() - a.lastAccessed.getTime()
         );
       const keptBusy = state.sessions.size - evictable.length;
-      // The most recently used idle sessions fill the room the busy ones leave.
       const toRemove = evictable.slice(Math.max(maxSessions - keptBusy, 0));
       if (toRemove.length === 0) {
         return state;
@@ -814,7 +781,6 @@ export const useCurrentResponseStopped = () =>
       ? sessions.get(currentSessionId)
       : null;
     if (!currentSession) return false;
-    // Each model of a multi-model turn is a sibling that ends with its own stop.
     const turn = getLatestTurn(currentSession.messageTree);
     return (
       turn.length > 0 &&

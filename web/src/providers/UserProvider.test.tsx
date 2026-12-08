@@ -1,6 +1,4 @@
-// Guards the /api/me contract: unresolved reads as loading and failed auth fetches self-heal.
 import { act, render, screen, waitFor } from "@tests/setup/test-utils";
-// Relative import: jest's moduleNameMapper swaps the @/ path for the global stub.
 import { UserProvider, useUser } from "./UserProvider";
 import { FetchError } from "@/lib/fetcher";
 import { useCurrentUser } from "@/lib/users/hooks";
@@ -236,7 +234,6 @@ function PreferencesProbe() {
 }
 
 describe("UserProvider updatePreferences", () => {
-  // What GET /api/me returns once the queued responses run out.
   let serverPreferences: Partial<User["preferences"]>;
   let meResponses: Array<Promise<Response>>;
   let patchResponses: Map<string, Deferred<Response>>;
@@ -253,7 +250,6 @@ describe("UserProvider updatePreferences", () => {
 
   beforeEach(() => {
     mockToastError.mockClear();
-    // Failed saves log the error.
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     mockedUseCurrentUser.mockImplementation(
       jest.requireActual<typeof import("@/lib/users/hooks")>(

@@ -192,7 +192,6 @@ test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb
   });
   render(<CustomizePluginsPage />);
 
-  // The page lists no marketplaces itself.
   expect(
     screen.queryByRole("table", { name: "Marketplaces" })
   ).not.toBeInTheDocument();
@@ -361,7 +360,6 @@ describe("admin page", () => {
     expect(await screen.findByText("my-kit")).toBeInTheDocument();
     expect(screen.getByText("their-kit")).toBeInTheDocument();
     expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
-    // The marketplaces open in the drawer, as on the Customize tab.
     expect(
       await screen.findByRole("button", { name: "Manage marketplaces" })
     ).toBeInTheDocument();

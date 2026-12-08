@@ -78,8 +78,6 @@ export function ScrollableTable({
 
     const check = () => {
       const overflows = el.scrollWidth > el.clientWidth;
-      // Logical distance from the scroll start. RTL scrollLeft runs from
-      // 0 down to negative, and the CSS paints on inline edges to match.
       const maxScroll = el.scrollWidth - el.clientWidth;
       const fromStart =
         getComputedStyle(el).direction === "rtl"
@@ -91,8 +89,6 @@ export function ScrollableTable({
 
     check();
     el.addEventListener("scroll", check, { passive: true });
-    // Observe both the scroll container (parent resize) and the table
-    // itself (content growth during streaming).
     const ro = new ResizeObserver(check);
     ro.observe(el);
     if (table) ro.observe(table);
@@ -225,10 +221,7 @@ function MarkdownImageContent({ src, alt, title }: MarkdownImageProps) {
 }
 
 export const stripPartialCitations = (content: string): string =>
-  content
-    .replace(/\[\[\d+\]\]\([^)]*$/, "")
-    // A lone [[ or [[N] or [[N]] at the very end, before the URL arrives.
-    .replace(/\[\[(?:\d+\]?\]?)?$/, "");
+  content.replace(/\[\[\d+\]\]\([^)]*$/, "").replace(/\[\[(?:\d+\]?\]?)?$/, "");
 
 export const processContent = (content: string): string => {
   content = stripPartialCitations(content);

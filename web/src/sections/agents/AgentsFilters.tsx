@@ -54,28 +54,16 @@ import {
   SYSTEM_TOOL_ICONS,
 } from "@/lib/tools/constants";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ActionFilterItem = {
   toolId: number;
   name: string;
   systemIcon?: React.FC;
 };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 /** Returns true when the item is a built-in system tool (Search, Web Search, etc.). */
 function isSystemTool(item: ActionFilterItem): boolean {
   return !!item.systemIcon;
 }
-
-// ---------------------------------------------------------------------------
-// useAgentsFilters
-// ---------------------------------------------------------------------------
 
 interface UseAgentsFiltersReturn<T extends MinimalAgent> {
   /** The input agents with all active filters applied. */
@@ -102,16 +90,12 @@ export function useAgentsFilters<T extends MinimalAgent>(
   const { tools: allTools } = useAvailableTools();
   const { data: usersData } = useUsers({ includeApiKeys: false });
 
-  // -- Selection state -------------------------------------------------------
-
   const [selectedCreatorIds, setSelectedCreatorIds] = useState<Set<string>>(
     new Set()
   );
   const [selectedActionKeys, setSelectedActionKeys] = useState<Set<string>>(
     new Set()
   );
-
-  // -- Creator filter data ---------------------------------------------------
 
   /** All users in the organization, with the current user first. */
   const uniqueCreators = useMemo(() => {
@@ -136,8 +120,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
     return creators;
   }, [usersData, user]);
 
-  // -- Actions filter data ---------------------------------------------------
-
   /**
    * Unique actions derived from ALL available tools (not just those on the
    * passed-in agents). This ensures the dropdown is consistent across all
@@ -150,7 +132,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
     const individualTools = new Map<number, ActionFilterItem>();
 
     allTools.forEach((tool) => {
-      // Skip OpenURL — implicit tool, not user-facing
       if (
         tool.in_code_tool_id === OPEN_URL_TOOL_ID ||
         tool.name === OPEN_URL_TOOL_ID ||
@@ -179,14 +160,10 @@ export function useAgentsFilters<T extends MinimalAgent>(
     return [...systemItems, ...otherItems];
   }, [allTools]);
 
-  // -- Derived selection sets ------------------------------------------------
-
   const selectedToolIds = useMemo(
     () => new Set(Array.from(selectedActionKeys, Number)),
     [selectedActionKeys]
   );
-
-  // -- Filter button labels --------------------------------------------------
 
   const creatorFilterButtonText = useMemo(() => {
     if (selectedCreatorIds.size === 0) return t("filters.creator.all.label");
@@ -214,10 +191,7 @@ export function useAgentsFilters<T extends MinimalAgent>(
     });
   }, [selectedActionKeys, uniqueActions, t]);
 
-  // -- Filtered agents -------------------------------------------------------
-
   const filtered = useMemo(() => {
-    // No filters active — return the original array (preserves identity)
     if (selectedCreatorIds.size === 0 && selectedActionKeys.size === 0) {
       return agents;
     }
@@ -234,8 +208,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
       return creatorMatch && actionsMatch;
     });
   }, [agents, selectedCreatorIds, selectedActionKeys, selectedToolIds]);
-
-  // -- filterBar node --------------------------------------------------------
 
   const toggleIn =
     (setSelected: React.Dispatch<React.SetStateAction<Set<string>>>) =>
@@ -281,7 +253,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
 
   const filterBar = (
     <>
-      {/* Created By filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
           <SelectButton
@@ -304,7 +275,6 @@ export function useAgentsFilters<T extends MinimalAgent>(
         />
       </Dropdown>
 
-      {/* Actions filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
           <SelectButton

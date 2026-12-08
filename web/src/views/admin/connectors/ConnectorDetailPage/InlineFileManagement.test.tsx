@@ -73,7 +73,6 @@ test("lists one page of files and counts every file in the connector", async () 
     screen.queryByText(`file-${CONNECTOR_FILES_PAGE_SIZE}.txt`)
   ).not.toBeInTheDocument();
 
-  // The header and the pager count the connector, not the open page.
   expect(screen.getByText("Files (1,000 files)")).toBeInTheDocument();
   expect(
     screen.getByText(`1–${CONNECTOR_FILES_PAGE_SIZE}`)
@@ -100,7 +99,6 @@ test("asks the server for one page, then for the next one", async () => {
       screen.getByText(`file-${CONNECTOR_FILES_PAGE_SIZE}.txt`)
     ).toBeInTheDocument();
   });
-  // The page it left is gone from the DOM, not merely hidden.
   expect(screen.queryByText("file-0.txt")).not.toBeInTheDocument();
   expect(
     fetchSpy.mock.calls.some((call) => String(call[0]).includes("page_num=1"))

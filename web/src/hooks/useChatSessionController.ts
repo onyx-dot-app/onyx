@@ -52,19 +52,16 @@ interface UseChatSessionControllerProps {
   searchParams: URLSearchParams;
   firstMessage?: string;
 
-  // UI state setters
   setCurrentMessageFiles: (
     files: ProjectFile[] | ((prev: ProjectFile[]) => ProjectFile[])
   ) => void;
 
-  // Refs
   chatSessionIdRef: React.RefObject<string | null>;
   loadedIdSessionRef: React.RefObject<string | null>;
   chatInputBarRef: React.RefObject<AppInputBarHandle | null>;
   isInitialLoad: React.RefObject<boolean>;
   submitOnLoadPerformed: React.RefObject<boolean>;
 
-  // Actions
   refreshChatSessions: () => void;
   onSubmit: (
     params: ComposedMessage & {
@@ -98,7 +95,6 @@ export default function useChatSessionController({
   const tReadiness = useTranslations("chat.readiness");
   const [sessionFetchError, setSessionFetchError] =
     useState<SessionFetchError>(null);
-  // Store actions
   const updateSessionAndMessageTree = useChatSessionStore(
     (state) => state.updateSessionAndMessageTree
   );
@@ -129,12 +125,10 @@ export default function useChatSessionController({
   const { incognitoEnabled, setIncognitoEnabled, setIncognitoSessionId } =
     useIncognito();
   const { user } = useUser();
-  // Anonymous users and incognito chats have no server queue.
   const queue = useChatSessionQueue(
     !incognitoEnabled && !user?.is_anonymous_user
   );
 
-  // Fetch chat messages for the chat session
   useEffect(() => {
     const priorChatSessionId = chatSessionIdRef.current;
     const loadedSessionId = loadedIdSessionRef.current;
@@ -157,19 +151,16 @@ export default function useChatSessionController({
       setCurrentMessageFiles([]);
     }
 
-    // Each run owns its load: cleanup cancels the request and stops the run.
     const load = new AbortController();
 
     async function initialSessionFetch() {
       setSessionFetchError(null);
 
       if (existingChatSessionId === null) {
-        // Clear the current session in the store to show intro messages
         setCurrentSession(null);
 
         updateCurrentChatSessionSharedStatus(ChatSessionSharedStatus.Private);
 
-        // If we're supposed to submit on initial load, then do that here
         if (
           shouldSubmitOnLoad(searchParams) &&
           !submitOnLoadPerformedRef.current
@@ -235,9 +226,7 @@ export default function useChatSessionController({
         try {
           const errorBody: ErrorResponseBody = await response.json();
           detail = errorBody.detail || detail;
-        } catch {
-          // ignore parse errors
-        }
+        } catch {}
         const type =
           response.status === 404
             ? "not_found"
@@ -262,7 +251,6 @@ export default function useChatSessionController({
       // Ensure the current session is set to the actual session ID from the response
       setCurrentSession(chatSession.chat_session_id);
 
-      // Initialize session data including personaId
       initializeSession(
         chatSession.chat_session_id,
         chatSession,
@@ -347,8 +335,6 @@ export default function useChatSessionController({
           currentChatState == "cancelling"
         )
       ) {
-        // The answer the Sources showed stays, such as through a reload. A
-        // restored selection is already a message ID.
         const selected = localSession?.selectedNodeIdForDocDisplay ?? null;
         const selectedMessageId =
           selected === null
@@ -398,7 +384,6 @@ export default function useChatSessionController({
         });
       }
 
-      // If this is a seeded chat, then kick off the AI message generation
       if (
         newMessageHistory.length === 1 &&
         !submitOnLoadPerformedRef.current &&
@@ -418,7 +403,6 @@ export default function useChatSessionController({
           currentMessageFiles: [],
           deepResearch: false,
         });
-        // Force re-name if the chat session doesn't have one
         if (!chatSession.description) {
           await nameChatSession(existingChatSessionId);
           refreshChatSessions();
@@ -478,12 +462,7 @@ export default function useChatSessionController({
     }
 
     return () => load.abort();
-  }, [
-    existingChatSessionId,
-    searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID),
-    // Note: We're intentionally not including all dependencies to avoid infinite loops
-    // This effect should only run when existingChatSessionId or persona ID changes
-  ]);
+  }, [existingChatSessionId, searchParams?.get(SEARCH_PARAM_NAMES.AGENT_ID)]);
 
   const onMessageSelection = useCallback(
     (nodeId: number) => {

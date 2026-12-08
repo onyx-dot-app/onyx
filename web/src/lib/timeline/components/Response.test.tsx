@@ -2,8 +2,6 @@ import { act, render } from "@tests/setup/test-utils";
 import { ResponseCursorScope } from "@/lib/timeline/components/Response";
 import { ResponseCursorAnchor } from "@/lib/timeline/components/ResponseCursor";
 
-// jsdom has no layout: a marker sits where its wrapper's data-x/data-y say,
-// and the scope's root at the origin.
 function mockPositions() {
   jest
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -79,7 +77,6 @@ test("a cursor that was hidden appears at its marker instead of gliding there", 
       <Marker x={300} y={400} />
     </ResponseCursorScope>
   );
-  // Showing it again wakes the cursor through the mutation callback.
   await act(async () => {});
   const cursor = cursorOf(view.container);
   expect(cursor.style.transform).toBe("translate(300px, 400px)");
@@ -130,7 +127,6 @@ test("a marker that goes away mid-glide leaves the cursor at its place while the
     </ResponseCursorScope>
   );
   frames(32);
-  // Mid-glide: the cursor is on its way.
   expect(cursorOf(view.container).style.transform).not.toBe(
     "translate(200px, 100px)"
   );

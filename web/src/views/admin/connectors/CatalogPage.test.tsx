@@ -39,8 +39,6 @@ describe("CatalogPage at the playground's connector cap", () => {
   });
 
   it("keeps a source with a federated setup open", () => {
-    // Its form links to the federated setup, which adds no connector, and
-    // refuses an indexed connector itself.
     render(<CatalogPage />);
     const buttons = screen.getAllByRole("button", { name: "Connect Slack" });
     for (const button of buttons) expect(button).toBeEnabled();

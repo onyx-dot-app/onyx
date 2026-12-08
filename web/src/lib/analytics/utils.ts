@@ -18,8 +18,6 @@
 
 import posthog from "posthog-js";
 
-// ─── Event Registry ────────────────────────────────────────────────────────
-
 /**
  * All tracked PostHog event names.
  *
@@ -34,8 +32,6 @@ export enum AnalyticsEvent {
   CLICKED_SUGGESTED_QUESTION = "clicked_suggested_question",
 }
 
-// ─── Shared Enums ──────────────────────────────────────────────────────────
-
 /**
  * Identifies which surface triggered an LLM provider configuration.
  * Sent as a property of `AnalyticsEvent.CONFIGURED_LLM_PROVIDER`.
@@ -44,8 +40,6 @@ export enum LLMProviderConfiguredSource {
   ADMIN_PAGE = "admin_page",
   CHAT_ONBOARDING = "chat_onboarding",
 }
-
-// ─── Event Property Types ──────────────────────────────────────────────────
 
 /**
  * Maps each `AnalyticsEvent` to its required property shape.
@@ -85,8 +79,6 @@ interface AnalyticsEventProperties {
     private: boolean;
   };
 }
-
-// ─── Typed Track Function ──────────────────────────────────────────────────
 
 /**
  * Fire a PostHog analytics event.

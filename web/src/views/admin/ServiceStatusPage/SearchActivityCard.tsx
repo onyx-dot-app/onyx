@@ -17,7 +17,6 @@ interface HeadlineProps {
   title: string | RichStr;
   value: string;
   unit?: string | RichStr;
-  // What the value is, on the right of the value line.
   note?: string | RichStr;
 }
 
@@ -75,7 +74,6 @@ export default function SearchActivityCard() {
       minute: "2-digit",
       hourCycle: "h23",
     });
-  // The headline shows the number in bold and its unit with the muted text.
   const p90Parts =
     data.p90_ms === null
       ? null

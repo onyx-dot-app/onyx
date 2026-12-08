@@ -60,8 +60,6 @@ export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
         <Badge title={String(rows.length)} />
       </Section>
       <Section gap={0} alignItems="stretch" height="auto">
-        {/* Each wrapper takes its row's key, so filtering does not remount
-            the rows that stay. */}
         {rows.map((row, index) => (
           <Section
             key={isValidElement(row) && row.key !== null ? row.key : index}

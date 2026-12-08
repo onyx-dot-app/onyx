@@ -48,7 +48,6 @@ export function DetailsCloseButton({
 }: DetailsCloseButtonProps) {
   const ref = useRef<HTMLElement>(null);
   const inline = onClose !== undefined;
-  // Opening a card moves focus into it, as opening a popover did.
   useEffect(() => {
     if (inline) ref.current?.focus();
   }, [inline]);

@@ -33,8 +33,6 @@ import {
   FilePreviewScope,
 } from "@/sections/file-preview/FilePreview";
 
-// A text tile shows the start of its file: files up to this size
-// load for it
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
 // A chat file never changes, so a tile's preview loads once per session. A
@@ -49,9 +47,7 @@ const TILE_PREVIEW_SWR_OPTIONS = {
 
 interface TextTilePreviewProps {
   file: PublishedFile;
-  // How the text shows: an SVG draws as its image
   format: "text" | "markdown" | "svg";
-  // Shown when the text does not load
   fallback: ReactNode;
 }
 
@@ -127,7 +123,6 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
 interface PublishedFilesGridProps {
   // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
-  // Files to mark with the new-file marker
   unseenFileIds: string[];
   // Shown in place of the tiles when `files` is empty
   emptyLabel: string | RichStr;
@@ -226,8 +221,6 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
 });
 
 interface PublishedFilePreviewProps {
-  // The chat file to load, its name, which decides its format, and its
-  // title, which the preview's label prefers
   file: Pick<PublishedFile, "file_id" | "name" | "title">;
 }
 

@@ -102,7 +102,6 @@ function renderPackets(toolPackets: CustomToolPacket[]) {
               data-surface={result.surfaceBackground}
               data-collapsible={String(result.supportsCollapsible)}
             >
-              {/* The header a done step shows. */}
               {toPlainString(result.doneStatus ?? result.status ?? "")}
               {result.content}
             </div>
@@ -311,9 +310,7 @@ describe("CustomToolRenderer", () => {
   });
 
   test.each([
-    // A server name that contains `__`.
     ["mcp__3__my__srv__create_issue", "create_issue"],
-    // A long name that normalization truncated and hashed.
     [
       "mcp__3__a_very_long_server_name_for_the_issue_tracker_9f3a1c2b7d4e",
       "Create issue",

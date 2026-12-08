@@ -69,7 +69,6 @@ type ShareModalView = "share" | "transfer";
 
 // Layout of the access column and the general-access row. The row mirrors a
 // people row, so its icon, scope label and access menu line up with them.
-
 /** px per rem, to turn a px width into `Section`'s rem width. */
 const PX_PER_REM = 16;
 
@@ -164,7 +163,6 @@ async function refreshAgentShareCaches(agentId: number) {
   await Promise.all([
     mutate(SWR_KEYS.agents),
     mutate(SWR_KEYS.agent(agentId)),
-    // Paginated admin list keys carry query params — match by prefix
     mutate(
       (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
     ),
@@ -309,9 +307,7 @@ export function ShareAgentModal({
   ]);
 
   const effectiveState = useMemo(
-    () =>
-      // New picks join as viewers; each row's menu changes that
-      applyStagedShares(draftState, stagedUsers, stagedGroups, "VIEWER"),
+    () => applyStagedShares(draftState, stagedUsers, stagedGroups, "VIEWER"),
     [draftState, stagedGroups, stagedUsers]
   );
 
@@ -400,7 +396,6 @@ export function ShareAgentModal({
   );
 
   const removeUserShare = useCallback((userId: string) => {
-    // Covers staged entries too — Remove Access on a not-yet-saved row
     setStagedUsers((currentUsers) =>
       currentUsers.filter((user) => user.id !== userId)
     );
@@ -469,8 +464,6 @@ export function ShareAgentModal({
     }
   }
 
-  // Picking a shared row again in the search removes its access, like the
-  // row's own Remove action
   function unpickShareOption(value: string) {
     if (value.startsWith(USER_OPTION_PREFIX)) {
       const userId = value.slice(USER_OPTION_PREFIX.length);
@@ -828,7 +821,6 @@ export function ShareAgentModal({
       />
     );
 
-    // The card adds 0.5rem and each row's own padding the other 0.5rem
     return (
       <Card padding={2}>
         <Section gap={2} height="auto" alignItems="stretch">
@@ -847,13 +839,7 @@ export function ShareAgentModal({
             />
           ) : null}
 
-          {/* General access: the scope icon, the scope menu, and what that
-            scope may do. Shaped like a people row (12px corners, 4px inset)
-            with the access menu in a column-width slot, so it lines up
-            with the menus below. */}
           <Card padding={SCOPE_ROW_PADDING} color="background-tint-01">
-            {/* No gap: the 36px icon slot plus the menu's own 8px padding
-              put the scope label at the people rows' text x (50px). */}
             <Section
               flexDirection="row"
               justifyContent="start"
@@ -863,7 +849,6 @@ export function ShareAgentModal({
               <Section width="fit" height="auto" padding={SCOPE_ICON_PADDING}>
                 <IconContainer icon={scopeIcon} />
               </Section>
-              {/* Takes the space left over, and can shrink below its label */}
               <Section height="auto" className="min-w-0 flex-1">
                 {scopeMenu}
               </Section>
@@ -943,9 +928,6 @@ export function ShareAgentModal({
           )}
         </Modal.Body>
 
-        {/* Mock footer: Copy Link (share) / Back (transfer) pinned left,
-            action group right; transfer's Cancel appears once a target is
-            picked */}
         <Modal.Footer justifyContent="between">
           {view === "transfer" ? (
             <Button

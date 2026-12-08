@@ -11,7 +11,6 @@ import CustomModal from "@/sections/modals/languageModels/CustomModal";
 import { toast } from "@opal/layouts";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
-// Mock SWR's mutate function and useSWR
 const mockMutate = jest.fn();
 const MOCK_CUSTOM_PROVIDER_OPTIONS = [
   { value: "anthropic", label: "Anthropic" },
@@ -36,7 +35,6 @@ jest.mock("swr", () => {
   };
 });
 
-// Mock toast
 jest.mock("@opal/layouts/toast/store", () => {
   const success = jest.fn();
   const error = jest.fn();
@@ -89,7 +87,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     const nameInput = screen.getByPlaceholderText("Display Name");
     await user.type(nameInput, options.name);
 
-    // Select provider from the combo box dropdown
     const providerInput = screen.getByPlaceholderText(
       "Provider ID string as shown on LiteLLM"
     );
@@ -109,13 +106,11 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
 
-    // Mock POST /api/admin/llm/test
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({}),
     } as Response);
 
-    // Mock PUT /api/admin/llm/provider?is_creation=true
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -133,7 +128,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       modelName: "gpt-4",
     });
 
-    // Submit the form
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
@@ -148,7 +142,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       );
     });
 
-    // Verify create API was called
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
         "/api/admin/llm/provider?is_creation=true",
@@ -189,7 +182,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
 
-    // Mock POST /api/admin/llm/test (failure)
     fetchSpy.mockResolvedValueOnce({
       ok: false,
       status: 400,
@@ -204,11 +196,9 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       modelName: "gpt-4",
     });
 
-    // Submit the form
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
-    // Verify test API was called
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
         "/api/admin/llm/test",
@@ -218,12 +208,10 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       );
     });
 
-    // Verify error toast is displayed with the API error message
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Invalid API key");
     });
 
-    // Verify create API was NOT called
     expect(
       fetchSpy.mock.calls.find((call) =>
         call[0].includes("/api/admin/llm/provider")
@@ -281,7 +269,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     const modelInputs = screen.getAllByPlaceholderText("Model name");
     await user.type(modelInputs[0]!, "-updated");
 
-    // Submit — button says "Update" for existing providers
     const submitButton = screen.getByRole("button", { name: /update/i });
     await user.click(submitButton);
 
@@ -339,13 +326,11 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       deployment_name: null,
     };
 
-    // Mock POST /api/admin/llm/test
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({}),
     } as Response);
 
-    // Mock PUT /api/admin/llm/provider
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -371,7 +356,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       />
     );
 
-    // Add a new model by name from the Models card's footer
     await user.type(
       screen.getByPlaceholderText("Enter model name"),
       "nemotron"
@@ -413,13 +397,11 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
 
-    // Mock POST /api/admin/llm/test
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({}),
     } as Response);
 
-    // Mock PUT /api/admin/llm/provider?is_creation=true
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({
@@ -438,11 +420,9 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       modelName: "gpt-4",
     });
 
-    // Submit
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
-    // The provider save carries the model to make the chat default.
     await waitFor(() => {
       const saveCall = fetchSpy.mock.calls.find(([url]) =>
         String(url).startsWith("/api/admin/llm/provider")
@@ -502,13 +482,11 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
 
-    // Mock POST /api/admin/llm/test
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({}),
     } as Response);
 
-    // Mock PUT /api/admin/llm/provider?is_creation=true (failure)
     fetchSpy.mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -523,11 +501,9 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       modelName: "gpt-4",
     });
 
-    // Submit
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
-    // Verify error toast
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
         "Failed to enable provider: Database error"
@@ -540,13 +516,11 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       pointerEventsCheck: PointerEventsCheckLevel.Never,
     });
 
-    // Mock POST /api/admin/llm/test
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({}),
     } as Response);
 
-    // Mock PUT /api/admin/llm/provider?is_creation=true
     fetchSpy.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ id: 1, name: "Provider with Custom Config" }),
@@ -554,11 +528,9 @@ describe("Custom LLM Provider Configuration Workflow", () => {
 
     render(<CustomModal onOpenChange={() => {}} />);
 
-    // Fill basic fields
     const nameInput = screen.getByPlaceholderText("Display Name");
     await user.type(nameInput, "Cloudflare Provider");
 
-    // Select provider from the combo box dropdown
     const providerInput = screen.getByPlaceholderText(
       "Provider ID string as shown on LiteLLM"
     );
@@ -568,13 +540,11 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     });
     await user.click(providerOption);
 
-    // Click "Add Line" button for custom config (aria-label from KeyValueInput)
     const addLineButton = screen.getByRole("button", {
       name: /add key and value pair/i,
     });
     await user.click(addLineButton);
 
-    // Fill in custom config key-value pair
     const keyInputs = screen.getAllByRole("textbox", {
       name: /e\.g\. OPENAI_ORGANIZATION \d+/,
     });
@@ -583,15 +553,12 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     await user.type(keyInputs[0]!, "CLOUDFLARE_ACCOUNT_ID");
     await user.type(valueInputs[0]!, "my-account-id-123");
 
-    // Fill in model name
     const modelNameInput = screen.getByPlaceholderText("Model name");
     await user.type(modelNameInput, "@cf/meta/llama-2-7b-chat-int8");
 
-    // Submit
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
-    // Verify the custom config was included in the request
     await waitFor(() => {
       const createCall = fetchSpy.mock.calls.find((call) =>
         call[0].includes("/api/admin/llm/provider")

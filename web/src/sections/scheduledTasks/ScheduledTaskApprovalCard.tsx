@@ -23,7 +23,6 @@ import { skillIcon } from "@/sections/customize/skillIcon";
 
 // The prompt shows this many lines until the user asks for all of it.
 const PROMPT_PREVIEW_LINES = 2;
-// An icon stack shows at most this many icons.
 const STACK_ICONS = 3;
 // Each icon of a stack sits on a round chip of this many pixels, and the next
 // chip starts this many pixels later, so the chips overlap.
@@ -264,7 +263,6 @@ export default function ScheduledTaskApprovalCard({
       </Popover>
     );
 
-  // A paused task already has a page to open.
   const openTask = task.kind === "scheduled_task_resume" && (
     <Button
       prominence="tertiary"

@@ -144,7 +144,6 @@ export default function SkillPublishingCard() {
           responsive
         >
           {defaultAccessError ? (
-            // A failed read shows no level rather than a wrong one.
             <Section flexDirection="row" gap={1} height="auto" width="auto">
               <Text font="secondary-body" color="text-03">
                 {t("defaultAccess.loadFailed")}

@@ -174,8 +174,6 @@ test("the Sources search and the source filter narrow the list", async () => {
   });
   render(<SourcesPanel setPresentingDocument={jest.fn()} />);
 
-  // A connector's metadata shows in the row's details, as text: an address
-  // inside the row's button is no link
   expect(screen.getByText(/channel: pricing-launch/)).toBeVisible();
   expect(screen.getByText(/from: rachel\.kim@lumora\.example/)).toBeVisible();
   expect(screen.queryByRole("link")).toBeNull();
@@ -216,7 +214,6 @@ test("a connector filter with no documents in this answer hides none of them", (
   );
   render(<SourcesPanel setPresentingDocument={jest.fn()} />);
 
-  // This answer has no Slack documents: the filter does not apply
   expect(screen.getByText("Pricing decision")).toBeVisible();
   expect(screen.getByRole("button", { name: /All sources/ })).toBeVisible();
 });

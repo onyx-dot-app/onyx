@@ -82,8 +82,6 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-// ── Page ─────────────────────────────────────────────────────────────────────
-
 test("shows the three tabs and opens a tab in the URL", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail() });
   const u = user();
@@ -107,8 +105,6 @@ test("says when the integration does not exist", async () => {
   open();
   expect(await screen.findByText(detailCopy.notFound)).toBeInTheDocument();
 });
-
-// ── Overview ─────────────────────────────────────────────────────────────────
 
 test("shows the overview with no on/off switch", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail() });
@@ -151,7 +147,6 @@ test("Share holds the install setting and the group settings, and Save stores bo
     })
   );
   const dialog = within(await screen.findByRole("dialog"));
-  // An organization integration has no people shares to load.
   expect(
     fetchMock.mock.calls.some(([input]) =>
       String(input).endsWith("/api/integrations/1/access")
@@ -199,7 +194,6 @@ test("an integration that is off shows Off and Turn on", async () => {
       selector: "[data-opal-content-title]",
     })
   ).toBeInTheDocument();
-  // The header shows the actions as buttons, as plugin and skill pages do.
   await u.click(
     screen.getByRole("button", { name: detailCopy.overview.turnOn })
   );
@@ -299,8 +293,6 @@ test("hides Uninstall for an app that Onyx provides", async () => {
     screen.queryByRole("button", { name: detailCopy.overview.delete.label })
   ).not.toBeInTheDocument();
 });
-
-// ── Configuration ────────────────────────────────────────────────────────────
 
 test("saves the sign-in settings", async () => {
   const fetchMock = mockFetch({
@@ -460,7 +452,6 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
 
   await u.clear(endpoints);
   await u.type(endpoints, "GET /reports List all reports");
-  // The tool appends paths that start with "/".
   await u.type(
     view.getByRole("textbox", { name: copy.add.rest.baseUrl.title }),
     "/"
@@ -1236,7 +1227,6 @@ test("an unreadable schema upload blocks Save until it is removed", async () => 
   ).toBeInTheDocument();
   expect(save).toBeDisabled();
 
-  // An endpoint edit does not discard the refused upload.
   await u.type(
     view.getByRole("textbox", { name: copy.add.graphql.endpointUrl.title }),
     "/v2"

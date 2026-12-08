@@ -283,7 +283,6 @@ beforeEach(() => {
   }));
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   const store = useChatSessionStore.getState();
-  // The chat's load showed the requests of the status's version.
   store.createSession("session", { approvalsVersion: "1" });
   store.setCurrentSession("session");
   const history = new Map<number, Message>([
@@ -977,7 +976,6 @@ describe("while a question waits", () => {
         ).toEqual({ kind: "closed" })
       );
       await waitFor(() => expect(textbox).toHaveTextContent("Keep this draft"));
-      // Another answer can have continued the reply.
       expect(readChatSessionStatus).toHaveBeenCalledWith("session");
     }
   );
@@ -1219,7 +1217,6 @@ test.each([
   if (!send) throw new Error("Send button is missing");
   expect(send).toBeEnabled();
 
-  // The reader has the stop packet while the answer still renders.
   const tree = new Map(
     useChatSessionStore.getState().sessions.get("session")!.messageTree
   );
@@ -1233,7 +1230,6 @@ test.each([
   await user.click(send);
   expect(inputProps.stopGenerating).not.toHaveBeenCalled();
 
-  // Text typed now still reaches the server as pending input.
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("Next{Enter}");
   await waitFor(() => expect(pending).toHaveLength(2));
@@ -1365,7 +1361,6 @@ test("Send now works after a keyboard highlight", async () => {
     screen.getByRole("button", { name: "Send now: Queued follow-up" })
   );
   await waitFor(() => expect(interruptRequests()).toHaveLength(1));
-  // The interrupted message leaves the queue.
   await waitFor(() =>
     expect(screen.queryByTestId("queued-message-bar")).not.toBeInTheDocument()
   );
@@ -1390,7 +1385,6 @@ test("Enter on a highlighted message that left the queue does not reach the next
     "Queued follow-up"
   );
 
-  // A turn takes the highlighted head.
   pending = pending.slice(1);
   await act(async () => {
     await swrMutate(SWR_KEYS.pendingChatMessages("session"));
@@ -1604,14 +1598,12 @@ describe("approvals version in the status", () => {
     render(<ChatInput {...props("input")} initialMessage="" />);
     await waitFor(() => expect(statusReads()).toBe(1));
 
-    // The same version again: the chat already shows every request.
     await act(async () => {
       await swrMutate(SWR_KEYS.chatSessionStatus("session"));
     });
     expect(statusReads()).toBe(2);
     expect(fetchSettledChatSession).not.toHaveBeenCalled();
 
-    // A background agent opened or resolved a request.
     chatStatus = { ...IDLE_STATUS, approvals_version: "2" };
     await act(async () => {
       await swrMutate(SWR_KEYS.chatSessionStatus("session"));
@@ -1619,7 +1611,6 @@ describe("approvals version in the status", () => {
     await waitFor(() =>
       expect(fetchSettledChatSession).toHaveBeenCalledTimes(1)
     );
-    // The reload's version is the chat's new baseline.
     await waitFor(() =>
       expect(
         useChatSessionStore.getState().sessions.get("session")?.approvalsVersion

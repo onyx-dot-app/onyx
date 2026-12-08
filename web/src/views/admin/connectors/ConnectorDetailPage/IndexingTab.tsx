@@ -133,7 +133,6 @@ function DocumentIndexingCard({
               />
             </Section>
           </Section>
-          {/* The chart sits 12 px in from the card's sides and from the row above. */}
           <Section
             padding={2}
             alignItems="stretch"

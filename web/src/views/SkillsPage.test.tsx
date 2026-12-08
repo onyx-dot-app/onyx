@@ -255,7 +255,6 @@ describe("admin SkillsPage", () => {
       screen.getByRole("row", { name: "Open second-skill" })
     ).toBeInTheDocument();
 
-    // A skill published later does not bring the old filter back.
     skillsData = {
       ...skillsData,
       customs: skillsData.customs.map((skill, index) => ({
@@ -496,7 +495,6 @@ describe("admin SkillsPage", () => {
     expect(
       screen.queryByRole("row", { name: "Open first-skill" })
     ).not.toBeInTheDocument();
-    // A filter change clears the selection, as a search does.
     expect(screen.queryByText(/^\d+ selected$/)).not.toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText("Search skills..."), "first");
@@ -632,7 +630,6 @@ describe("admin SkillsPage", () => {
       expect(mockToastError).toHaveBeenCalledWith("Delete failed")
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    // The modal hides the rows from the accessibility tree.
     expect(
       screen.getByRole("row", { name: "Open invalid-skill", hidden: true })
     ).toBeInTheDocument();

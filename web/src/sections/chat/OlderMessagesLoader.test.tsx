@@ -31,8 +31,6 @@ test("with dynamic conversations off, every older page loads without a scroll", 
     store.setCurrentSession("session");
   });
 
-  // Outside a chat scroll container: nothing reports the loader near the
-  // viewport.
   render(
     <DynamicConversationsContext.Provider value={false}>
       <OlderMessagesLoader />

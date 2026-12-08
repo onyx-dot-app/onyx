@@ -10,10 +10,6 @@ import { Tier } from "@/lib/tiers/types";
 // The app's standard badges. Each is the small (size 4) Badge: callers pick
 // the kind, never the colour, icon or size, so every use reads the same.
 
-// ---------------------------------------------------------------------------
-// Lifecycle
-// ---------------------------------------------------------------------------
-
 /** Where a feature is in its life: a lowercase label in a status colour. */
 export type Lifecycle =
   | "alpha"
@@ -27,7 +23,6 @@ const LIFECYCLE_BADGES: Record<
   Lifecycle,
   {
     color: StatusColor;
-    // The label's key under `common.badges.lifecycle`.
     copyKey:
       | "alpha"
       | "beta"
@@ -57,10 +52,6 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
   }, [t, lifecycle]);
 }
 
-// ---------------------------------------------------------------------------
-// Label
-// ---------------------------------------------------------------------------
-
 /** A short fact about an item in a list, such as the default provider. */
 export type Label = "default";
 
@@ -68,7 +59,6 @@ const LABEL_BADGES: Record<
   Label,
   {
     color: StatusColor;
-    // The label's key under `common.badges.labels`.
     copyKey: Label;
   }
 > = {
@@ -93,10 +83,6 @@ export interface LabelBadgeProps {
 export function LabelBadge({ label, tooltip }: LabelBadgeProps) {
   return <Badge {...useLabelBadge(label)} tooltip={tooltip} />;
 }
-
-// ---------------------------------------------------------------------------
-// Default roles (capability badges live in @/lib/languageModels/capabilities)
-// ---------------------------------------------------------------------------
 
 /** A deployment role a model can hold, as the backend's `ModelRole`. */
 export type ModelRoleName =
@@ -144,10 +130,6 @@ export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
     [t, roles]
   );
 }
-
-// ---------------------------------------------------------------------------
-// Plan
-// ---------------------------------------------------------------------------
 
 const PLAN_BADGES: Record<
   Tier,

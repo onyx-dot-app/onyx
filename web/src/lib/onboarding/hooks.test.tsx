@@ -9,7 +9,6 @@ interface MockUser {
   personalization: { name: string; preferred_name: string };
 }
 
-// Mock underlying dependencies used by the inlined useOnboardingState
 let mockUser: MockUser | null = null;
 const mockRefreshUser = jest.fn<Promise<void>, []>();
 // The admin sequence; with no provider, only an admin is shown onboarding.
@@ -21,7 +20,6 @@ jest.mock("@/providers/UserProvider", () => ({
   }),
 }));
 
-// Configurable mock for useProviderStatus
 const mockProviderStatus = {
   llmProviders: [] as unknown[],
   isLoadingProviders: false,
@@ -53,7 +51,6 @@ function renderUseShowOnboarding(
     userId?: string;
   } = {}
 ) {
-  // Configure the provider mock based on overrides
   mockProviderStatus.isLoadingProviders = overrides.isLoadingProviders ?? false;
   mockProviderStatus.hasProviders = overrides.hasAnyProvider ?? false;
   mockProviderStatus.llmProviders = overrides.hasAnyProvider
@@ -77,7 +74,6 @@ describe("useShowOnboarding", () => {
     jest.clearAllMocks();
     localStorage.clear();
     mockUser = null;
-    // Reset mock to defaults
     mockProviderStatus.llmProviders = [];
     mockProviderStatus.isLoadingProviders = false;
     mockProviderStatus.hasProviders = false;
@@ -136,7 +132,6 @@ describe("useShowOnboarding", () => {
     });
     expect(result.current.showOnboarding).toBe(true);
 
-    // Simulate providers arriving — update the mock
     mockProviderStatus.hasProviders = true;
     mockProviderStatus.llmProviders = [{ provider: "openai" }];
 
@@ -159,7 +154,6 @@ describe("useShowOnboarding", () => {
     });
     expect(result.current.showOnboarding).toBe(true);
 
-    // Change to a new userId with providers available — update the mock
     mockProviderStatus.hasProviders = true;
     mockProviderStatus.llmProviders = [{ provider: "openai" }];
 
@@ -276,7 +270,6 @@ describe("useShowOnboarding", () => {
       expect(result1.current.onboardingDismissed).toBe(true);
       expect(localStorage.getItem("onyx:onboardingCompleted:1")).toBe("true");
 
-      // user-2 should still see onboarding
       const { result: result2 } = renderUseShowOnboarding({
         hasAnyProvider: false,
         chatSessionsCount: 0,

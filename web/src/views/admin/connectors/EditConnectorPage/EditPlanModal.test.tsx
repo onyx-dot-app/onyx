@@ -193,7 +193,6 @@ test("shows failed checks and unfinished ones as pending with the still-running 
   expect(screen.getByText("Missing scope")).toBeVisible();
   expect(screen.getByText("List file permissions")).toBeVisible();
   expect(screen.getByText("Queued")).toBeVisible();
-  // Required tags: the restart step, the failed check and the queued check.
   expect(screen.getAllByText("Required")).toHaveLength(3);
   expect(screen.getAllByText(stillRunning)).toHaveLength(1);
 });

@@ -108,7 +108,6 @@ export default function ProfilePhotoCropModal({
                   }
                   mediaProps={{
                     alt: "",
-                    // A damaged file of an allowed type does not decode.
                     onError: () => {
                       toast.error(t("profile.photo.errors.invalidType"));
                       onCancel();

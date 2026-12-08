@@ -18,7 +18,6 @@ async function botConfigFetcher(url: string): Promise<DiscordBotConfig | null> {
   const res = await fetch(url);
 
   if (res.status === 403) {
-    // Bot config is managed externally - return null to indicate not accessible
     return null;
   }
 
@@ -37,7 +36,6 @@ export function useDiscordBotConfig() {
   const swrResponse = useSWR<DiscordBotConfig | null>(url, botConfigFetcher);
   return {
     ...swrResponse,
-    // null = managed externally (403), undefined = loading
     isManaged: swrResponse.data === null,
     refreshBotConfig: () => swrResponse.mutate(),
   };

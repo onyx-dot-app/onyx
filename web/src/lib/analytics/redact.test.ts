@@ -68,7 +68,6 @@ describe("redactEventUrls", () => {
 
 describe("redactCapturedRequest", () => {
   test("hides the token in the URL a replay records, keeping the rest", () => {
-    // The recorder passes the page URL as a bare `{ name }`.
     const request = {
       name: "https://onyx.example.com/auth/magic-link?token=abc",
       method: "GET",

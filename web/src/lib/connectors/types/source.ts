@@ -77,7 +77,6 @@ export enum ValidSources {
   // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
 
-  // Federated Connectors
   FederatedSlack = "federated_slack",
 }
 
@@ -114,7 +113,6 @@ export const validAutoSyncSources = [
   ValidSources.Smb,
 ] as const;
 
-// Create a type from the array elements
 export type ValidAutoSyncSource = (typeof validAutoSyncSources)[number];
 
 export type ConfigurableSources = Exclude<
@@ -163,6 +161,5 @@ export interface SourceMetadata {
   selfHostedOnly?: boolean;
   uniqueKey?: string;
   searchAliases?: string[];
-  // For federated connectors, this stores the base source type for the icon
   baseSourceType?: ValidSources;
 }

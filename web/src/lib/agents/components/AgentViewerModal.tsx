@@ -83,7 +83,6 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
   const { appName } = useSettings();
   const { data: memberIntegrations } = useMemberIntegrations();
 
-  // A conversation starter opens a chat with this agent and sends it.
   const startChat = useCallback(
     (message: string) => {
       const params = new URLSearchParams({
@@ -125,7 +124,6 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
         />
 
         <Modal.Body>
-          {/* Metadata */}
           <Section flexDirection="row" justifyContent="start">
             {agent.is_featured && (
               <Content
@@ -153,12 +151,10 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             )}
           </Section>
 
-          {/* Description */}
           {agent.description && (
             <Text color="text-03">{agent.description}</Text>
           )}
 
-          {/* Knowledge */}
           <Divider paddingParallel={0} paddingPerpendicular={0} />
           <Section gap={2} alignItems="start">
             <Content
@@ -190,7 +186,6 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             )}
           </Section>
 
-          {/* Actions & Tools */}
           <Collapsible title={t("viewer.actions.title")}>
             {hasActions ? (
               <Section gap={2} alignItems="start">
@@ -213,7 +208,6 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             )}
           </Collapsible>
 
-          {/* More Info (Collapsible) */}
           <Divider paddingParallel={0} paddingPerpendicular={0} />
           <Collapsible title={t("viewer.moreInfo.title")}>
             <Section gap={2} alignItems="start">
@@ -256,7 +250,6 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             </Section>
           </Collapsible>
 
-          {/* Prompt Reminders */}
           {agent.task_prompt && (
             <>
               <Divider paddingParallel={0} paddingPerpendicular={0} />
@@ -268,7 +261,6 @@ export function AgentViewerModal({ agent, onClose }: AgentViewerModalProps) {
             </>
           )}
 
-          {/* Conversation Starters */}
           {agent.starter_messages && agent.starter_messages.length > 0 && (
             <>
               <Divider paddingParallel={0} paddingPerpendicular={0} />

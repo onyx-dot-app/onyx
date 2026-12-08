@@ -69,7 +69,6 @@ export function useChatFindHighlights({
       return;
     }
     if (range) {
-      // An unfolded bubble changes `data-chat-find-fold`, which repaints.
       if (revealFoldedMatch(range, container)) return;
       state.revealed = matchKey;
       scrollRangeIntoView(container, range, releaseFollowing);

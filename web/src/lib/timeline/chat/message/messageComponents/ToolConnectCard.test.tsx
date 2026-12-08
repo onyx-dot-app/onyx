@@ -43,7 +43,6 @@ jest.mock("@/lib/integrations/hooks", () => ({
     return { data: mockIntegrations.current };
   },
 }));
-// The card's status read: the list as it is now, or a failure.
 const mockRead: { current: () => Promise<unknown> } = {
   current: async () => mockIntegrations.current,
 };
@@ -135,7 +134,6 @@ afterEach(() => jest.restoreAllMocks());
 test("a connect request shows the connect card, not the agent's options", async () => {
   render(<Harness />);
   expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
-  // The connect button shows once the card has read the status again.
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();

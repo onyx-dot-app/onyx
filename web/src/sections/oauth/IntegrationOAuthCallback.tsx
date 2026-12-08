@@ -29,7 +29,6 @@ function IntegrationOAuthCallbackContent() {
   const navigation = useNavigation();
   const searchParams = useSearchParams();
   const [state, setState] = useState<CallbackState>({ phase: "processing" });
-  // The code is single-use: a second POST (Strict Mode, a remount) fails.
   const started = useRef(false);
 
   useEffect(() => {

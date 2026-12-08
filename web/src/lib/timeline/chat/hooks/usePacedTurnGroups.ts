@@ -4,7 +4,6 @@ import { PacketType } from "@/app/app/services/streamingModels";
 import { GroupedPacket } from "@/lib/timeline/chat/hooks/packetProcessor";
 import { TurnGroup, TransformedStep } from "@/lib/timeline/chat/transformers";
 
-// Delay between steps (ms)
 const PACING_DELAY_MS = 200;
 const NO_RESTORED_GROUPS: ReadonlyMap<string, number> = new Map();
 
@@ -48,21 +47,16 @@ function getStepPacketType(step: TransformedStep): PacketType | null {
  * Internal pacing state stored in ref (not triggering re-renders)
  */
 interface PacingState {
-  // Tracking revealed content
   revealedStepKeys: Set<string>;
   lastRevealedPacketType: PacketType | null;
 
-  // Queued content
   pendingSteps: TransformedStep[];
 
-  // Timer
   pacingTimer: ReturnType<typeof setTimeout> | null;
 
-  // Flags
   toolPacingComplete: boolean;
   stopPacketSeen: boolean;
 
-  // Track nodeId for reset detection
   nodeId: string | null;
 }
 
@@ -116,10 +110,8 @@ export function usePacedTurnGroups(
   pacedDisplayGroups: GroupedPacket[];
   pacedFinalAnswerComing: boolean;
 } {
-  // Stable nodeId string for comparison
   const nodeIdStr = String(nodeId);
 
-  // Ref-based pacing state (no re-renders)
   const stateRef = useRef<PacingState>(createInitialPacingState(nodeIdStr));
 
   // Track previous finalAnswerComing to detect tool-after-message transitions
@@ -157,8 +149,6 @@ export function usePacedTurnGroups(
     state.revealedStepKeys.size === 0 &&
     toolTurnGroups.length > 0;
 
-  // Handle revealing the next pending step
-  // Reveals ONE step per timer fire, always with delay between steps
   const revealNextPendingStep = useCallback(() => {
     const state = stateRef.current;
 
@@ -175,7 +165,6 @@ export function usePacedTurnGroups(
       }
     }
 
-    // No more pending steps - pacing complete
     state.toolPacingComplete = true;
     state.pacingTimer = null;
     publish();
@@ -223,9 +212,7 @@ export function usePacedTurnGroups(
     };
   }, [revealNextPendingStep, shouldBypassPacing, timerTrigger]);
 
-  // Process incoming turn groups
   useEffect(() => {
-    // Skip processing when bypassing pacing
     if (shouldBypassPacing) return;
 
     const state = stateRef.current;
@@ -249,17 +236,14 @@ export function usePacedTurnGroups(
     }
     prevFinalAnswerComingRef.current = finalAnswerComing;
 
-    // Handle STOP packet - flush everything immediately
     if (stopPacketSeen && !state.stopPacketSeen) {
       state.stopPacketSeen = true;
 
-      // Clear any pending timer
       if (state.pacingTimer) {
         clearTimeout(state.pacingTimer);
         state.pacingTimer = null;
       }
 
-      // Reveal all pending steps immediately
       for (const step of state.pendingSteps) {
         state.revealedStepKeys.add(step.key);
       }
@@ -270,7 +254,6 @@ export function usePacedTurnGroups(
       return;
     }
 
-    // Collect all steps from turn groups
     const allSteps: TransformedStep[] = [];
     for (const turnGroup of toolTurnGroups) {
       for (const step of turnGroup.steps) {
@@ -278,7 +261,6 @@ export function usePacedTurnGroups(
       }
     }
 
-    // Find new steps (not yet revealed or pending)
     const newSteps: TransformedStep[] = [];
     const pendingKeys = new Set(state.pendingSteps.map((s) => s.key));
 
@@ -289,15 +271,12 @@ export function usePacedTurnGroups(
     }
 
     if (newSteps.length === 0) {
-      // If there are no tool steps at all, mark pacing complete immediately
-      // This allows tool-less responses to render their displayGroups
       if (allSteps.length === 0 && !state.toolPacingComplete) {
         state.toolPacingComplete = true;
         publish();
         return;
       }
 
-      // Check if all steps are revealed (no pending, no new)
       if (
         state.pendingSteps.length === 0 &&
         !state.pacingTimer &&
@@ -314,7 +293,6 @@ export function usePacedTurnGroups(
       return;
     }
 
-    // Process new steps
     for (const step of newSteps) {
       const stepType = getStepPacketType(step);
 
@@ -328,20 +306,16 @@ export function usePacedTurnGroups(
         continue;
       }
 
-      // All subsequent steps - queue for paced reveal
       state.pendingSteps.push(step);
 
-      // Start timer if not already running
       if (!state.pacingTimer && state.pendingSteps.length === 1) {
         setTimerTrigger((t) => t + 1);
       }
     }
 
-    // Mark pacing incomplete while we have pending steps or timer
     if (state.pendingSteps.length > 0 || state.pacingTimer) {
       state.toolPacingComplete = false;
     }
-    // Render reads restored keys and pacing changes from the snapshot.
     publish();
   }, [
     toolTurnGroups,
@@ -355,9 +329,7 @@ export function usePacedTurnGroups(
     nodeIdStr,
   ]);
 
-  // Build paced turn groups from revealed step keys
   const buildPacedTurnGroups = (): TurnGroup[] => {
-    // Bypass: return all turn groups immediately
     if (shouldBypassPacing) return toolTurnGroups;
 
     const result: TurnGroup[] = [];
@@ -408,14 +380,12 @@ export function usePacedTurnGroups(
           );
         })
       ) {
-        // Reuse old object reference for this group
         result[i] = oldGroup;
       } else {
         allMatch = false;
       }
     }
     if (allMatch) {
-      // Every group matched — return the exact same array reference
       pacedTurnGroups = prev;
     }
   }

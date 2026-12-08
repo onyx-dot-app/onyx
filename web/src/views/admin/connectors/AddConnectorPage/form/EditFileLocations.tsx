@@ -65,7 +65,6 @@ export default function EditFileLocations({
     pageStart + CONNECTOR_FILES_PAGE_SIZE
   );
 
-  // Removing files can shrink the list under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);

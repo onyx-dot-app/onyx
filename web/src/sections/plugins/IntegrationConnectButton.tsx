@@ -55,7 +55,6 @@ export default function IntegrationConnectButton({
   const { state } = integration.status;
   const action = allowConnect ? connectAction(integration) : null;
   const askAdmin = !action && allowConnect && needsAdmin(integration);
-  // A broken connection offers Disconnect beside Reconnect.
   const canDisconnect =
     !askAdmin &&
     (state === "connected" || state === "needs_reconnect") &&
@@ -138,7 +137,6 @@ export default function IntegrationConnectButton({
         <span ref={connectRef} className="contents">
           <Button
             key="connect"
-            // As the Install button of a page it has the page buttons' size.
             size={label ? undefined : "md"}
             prominence={
               label || action === "reconnect" ? "primary" : "secondary"
@@ -180,7 +178,6 @@ export default function IntegrationConnectButton({
           onClose={() => {
             setCredentialsOpen(false);
             setBusy(true);
-            // Focus returns once the button is enabled again.
             void Promise.resolve(onConnectFailed?.()).finally(() => {
               setBusy(false);
               window.requestAnimationFrame(() =>

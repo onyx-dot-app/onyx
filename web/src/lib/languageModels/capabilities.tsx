@@ -6,9 +6,6 @@ import { Badge, Text, type BadgeProps } from "@opal/components";
 import { ContentIndent, Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 
-// Every capability a model or provider can have, with its badge. Model lists,
-// provider cards and model filters all read from here.
-
 /**
  * What a model or provider can do. Voice is two capabilities, one for each
  * direction: `stt` (speech to text) and `tts` (text to speech).

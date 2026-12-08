@@ -33,19 +33,15 @@ export function DefaultVoiceModelSetting({
 }: DefaultVoiceModelSettingProps) {
   const t = useTranslations("admin.voice.defaultModels");
   const { mutate } = useSWRConfig();
-  // The saved defaults come from the paged listing.
   const {
     defaultStt,
     defaultTts,
     isLoading: defaultsLoading,
     error: defaultsError,
   } = useAdminLanguageModels();
-  // The full listing: a voice model can sit past the paged listing's page.
   const { llmProviders, error } = useAdminLanguageModelsWithImageModels();
   const current = role === "stt" ? defaultStt : defaultTts;
   const providers = llmProviders ?? [];
-  // Nothing set up for this direction: disabled, like its section. Not
-  // while loading.
   const noModels =
     llmProviders !== undefined &&
     !providers.some((provider) =>

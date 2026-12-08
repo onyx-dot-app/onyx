@@ -50,7 +50,6 @@ export function useStreamingDuration(
       rafRef.current = requestAnimationFrame(updateElapsed);
     };
 
-    // Start the animation loop
     rafRef.current = requestAnimationFrame(updateElapsed);
 
     return () => {

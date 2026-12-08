@@ -17,7 +17,6 @@ jest.mock("next/navigation", () => ({
     new URLSearchParams(mockError === null ? {} : { error: mockError }),
 }));
 
-// The shell fetches workspace settings, which this page's behavior doesn't use.
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,

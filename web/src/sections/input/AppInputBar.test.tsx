@@ -82,7 +82,6 @@ jest.mock("@/providers/UserProvider", () => ({
   }),
 }));
 const NO_SKILLS: PickerSections = { skills: [], apps: [], mcpServers: [] };
-// Null uses the real hook, which fetches the skills.
 let mockChatSkills: PickerSections | null = NO_SKILLS;
 jest.mock("@/lib/skills/hooks", () => {
   const actual =
@@ -976,7 +975,6 @@ describe("`@` skill mentions", () => {
       render(<Composer />);
       await waitFor(() => expect(skillFetches()).toBe(1));
 
-      // A skill made in another tab or by another user.
       skills = [
         {
           name: "code-review",

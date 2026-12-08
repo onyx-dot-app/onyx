@@ -188,8 +188,6 @@ export default function ReindexErrorsModal({
             </Text>
           ) : (
             <div className="w-full">
-              {/* Modal.Body aligns children to the start; w-full stops the
-                  table shrinking to content and left-packing. */}
               <Table
                 items={rows}
                 columns={columns}

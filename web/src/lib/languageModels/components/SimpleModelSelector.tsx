@@ -213,8 +213,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
 }: SimpleModelSelectorProps<Nullable>) {
   const t = useTranslations("common.modelSelectors");
   const providerNames = useProviderNames();
-  // Every pick runs through one pending action: while a save is in flight
-  // the select is disabled, whatever the caller passes as `disabled`.
   const pick = usePendingAction((save: () => void | Promise<void>) => save());
   const decisionTitle = decisionSection?.title;
   const decisionProviders = decisionSection?.providers;
@@ -276,7 +274,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
           },
         ]
       : [];
-    // The router is offered as Auto, not under its own name.
     const shownModels: SelectOptions = autoValue
       ? models.flatMap((option): SelectOptions => {
           if (!("options" in option)) {
@@ -424,7 +421,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
 
   return (
     <InputSingleSelect
-      // Provider lists run long: the list always carries a search field.
       search
       value={selectValue}
       defaultOption={defaultOption}

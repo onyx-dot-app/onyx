@@ -72,9 +72,6 @@ export function useAvailableTools() {
   };
 }
 
-// Tool preferences, permissions, and source filters belong to the chat.
-// Sending a message preserves the selection.
-
 type ToolConfiguration = Readonly<Record<number, ToolState>>;
 /** The integrations switched off, by integration id. One not listed is on. */
 type IntegrationConfiguration = Readonly<Record<number, "disabled">>;
@@ -148,8 +145,6 @@ const OPTION_HALVES: readonly (readonly (keyof ChatToolOptions)[])[] = [
 // unsaved edits, then any made while that request ran, so the server ends with
 // the latest choice and requests never overlap.
 const toolOptionsSaves = new Map<string, Promise<void>>();
-// The configuration a send chose for the chat it created, picked up once by
-// the composer that moves onto that chat.
 const handedOffConfigurations = new Map<string, ChatConfiguration>();
 
 function chatKey(chatSessionId: string): string {
@@ -189,8 +184,6 @@ function withToolState(
   }
   if (next !== null) updated[toolId] = next;
 
-  // A change that changes nothing hands back what it was given. Callers read
-  // the result by identity to decide whether anything happened.
   const ids = Object.keys(updated);
   const same =
     ids.length === Object.keys(configuration).length &&
@@ -372,9 +365,7 @@ function clearConfiguration(key: string) {
   if (!store) return;
   try {
     store.removeItem(key);
-  } catch {
-    // Nothing to do; it will be overwritten or ignored.
-  }
+  } catch {}
 }
 
 function writeConfiguration(key: string, configuration: ChatConfiguration) {
@@ -383,10 +374,7 @@ function writeConfiguration(key: string, configuration: ChatConfiguration) {
   try {
     if (isNeutralConfiguration(configuration)) store.removeItem(key);
     else store.setItem(key, JSON.stringify(configuration));
-  } catch {
-    // Blocked or full. The configuration still holds for this composer; only
-    // surviving a reload is lost.
-  }
+  } catch {}
 }
 
 /** The options a chat runs with: the server's copy under unsaved edits. */
@@ -837,8 +825,6 @@ export function useToolConfiguration(
   // The integrations the user turned off for this agent. A chat that does not
   // exist yet starts with them; a switch in any chat saves them.
   const preferences = useAgentIntegrationPreferences(signedIn);
-  // The agent whose integrations this composer reads and saves: the agent viewer
-  // names its own.
   const configAgentId = newChatWithAgentId ?? activeAgent?.id;
   const preferredOff =
     configAgentId === undefined
@@ -908,8 +894,6 @@ export function useToolConfiguration(
     if (key !== null) clearConfiguration(key);
   }, [key]);
 
-  // A configuration handed to the chat a send just created becomes that
-  // chat's edits, which its composer then saves.
   useEffect(() => {
     if (
       key === null ||

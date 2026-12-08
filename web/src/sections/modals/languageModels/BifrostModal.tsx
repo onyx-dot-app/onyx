@@ -75,7 +75,6 @@ function BifrostModalInternals({
       | BifrostApiMode
       | undefined) ?? DEFAULT_API_MODE;
 
-  // The API key is optional.
   const canFetch = !!formikProps.values.api_base;
 
   const handleFetchModels = async (signal: AbortSignal) => {

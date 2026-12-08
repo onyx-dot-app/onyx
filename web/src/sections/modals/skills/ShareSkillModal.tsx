@@ -128,7 +128,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   );
   const skill = props.mode === "create" ? props.draft : loadedSkill;
   const t = useTranslations("skills.modals");
-  // A plugin gets the same text with "plugin" for "skill".
   const shareCopy =
     loadedSkill?.kind === "plugin"
       ? ("share.plugin" as const)
@@ -185,7 +184,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     useState<SkillSharePermission>("VIEWER");
   const [transferTarget, setTransferTarget] =
     useState<TransferOwnershipTarget>(null);
-  // Names the new owner already holds. Set from a refused transfer.
   const [transferTakenNames, setTransferTakenNames] = useState<string[]>([]);
   const [transferName, setTransferName] = useState("");
   // The selected recipient, read after an await to drop a stale refusal.
@@ -278,7 +276,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     );
   const canEditOrgVisibility =
     !!skill && canChangeOrganizationAccess(skill, isOrganizationManager);
-  // Publishing is one-way: a saved published skill shows no private option.
   const isPublished = props.mode === "edit" && initialState?.isPublic === true;
   const isPublishing = !!effectiveState?.isPublic && !isPublished;
   const canSetGroupSettings = props.mode === "edit" && isOrganizationManager;
@@ -299,7 +296,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     !skill.content_locked &&
     sharingAllowed &&
     (skill.user_permission === "OWNER" || (isAdmin && skill.ownership_vacant));
-  // With Sharing off, a member can remove a share but not change its level.
   const levelOptions = (current: SkillSharePermission) =>
     sharingAllowed
       ? permissionOptions

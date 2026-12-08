@@ -16,10 +16,7 @@ import { useEscapeInterrupt } from "@/hooks/useEscapeInterrupt";
 type ChatSidePanelPlacement =
   | { reserve?: undefined; covers?: undefined; className?: string }
   | {
-      // Pixels the page beside the panel gives up to it while it is open:
-      // also the panel's width beside the page
       reserve: number;
-      // The panel fills the row, over the page
       covers: boolean;
       className?: undefined;
     };
@@ -31,13 +28,10 @@ type ChatSidePanelProps = ChatSidePanelPlacement & {
   // Moves focus into the panel when it opens; a host that places focus
   // itself turns this off
   focusOnOpen?: boolean;
-  // What the panel shows, such as its active tab. An element outside the
-  // panel that switches it becomes the element that closing focuses.
   shows?: string;
   children: ReactNode;
 };
 
-// Closed, beside the page, or over it
 type PanelShape = "closed" | "beside" | "covers";
 
 /**

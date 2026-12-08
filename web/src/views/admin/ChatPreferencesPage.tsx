@@ -130,7 +130,6 @@ function NumericLimitField({
 
     const normalizedDisplay = String(parsed);
 
-    // Update the display to the canonical form (e.g. strip leading zeros).
     if (value !== normalizedDisplay) {
       setValue(normalizedDisplay);
     }
@@ -244,10 +243,8 @@ export default function ChatPreferencesPage() {
   const navigation = useNavigation();
   const settings = useSettings();
   const s = settings;
-  // Search Mode toggle is Business+.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
 
-  // Local state for text fields (save-on-blur)
   const [companyName, setCompanyName] = useState(s.company_name ?? "");
   const [companyDescription, setCompanyDescription] = useState(
     s.company_description ?? ""
@@ -276,7 +273,6 @@ export default function ChatPreferencesPage() {
     }
   }, [s.company_description]);
 
-  // Tools availability
   const { tools: availableTools } = useAvailableTools();
   const { vectorDbEnabled } = settings;
 
@@ -293,11 +289,9 @@ export default function ChatPreferencesPage() {
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
   );
 
-  // Connectors
   const { ccPairs } = useCCPairs();
   const uniqueSources = Array.from(new Set(ccPairs.map((p) => p.source)));
 
-  // Default agent configuration (system prompt)
   const {
     data: defaultAgentConfig,
     mutate: mutateDefaultAgent,
@@ -316,7 +310,6 @@ export default function ChatPreferencesPage() {
     void toggleTools([toolDbId], enabled);
   };
 
-  // System prompt modal state
   const [systemPromptModalOpen, setSystemPromptModalOpen] = useState(false);
 
   const saveSettings = useCallback(
@@ -356,7 +349,6 @@ export default function ChatPreferencesPage() {
         />
 
         <SettingsLayouts.Body>
-          {/* Chat */}
           <Card border="solid" rounding={4}>
             <Section alignItems="stretch">
               <InputHorizontal
@@ -432,8 +424,6 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
-              {/* Below Business, or with no connectors, the row stays as is;
-              only its switch is locked. */}
               <InputHorizontal
                 title={t("searchMode.title")}
                 tag={!businessTier ? plans[Tier.BUSINESS].tag : betaTag}
@@ -470,7 +460,6 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Team context */}
           <Section gap={4}>
             <InputVertical
               title={t("teamName.title")}
@@ -536,7 +525,6 @@ export default function ChatPreferencesPage() {
           <Disabled disabled={s.disable_default_assistant ?? false}>
             <div>
               <Section gap={6}>
-                {/* Connectors */}
                 <Section gap={3}>
                   <Section
                     flexDirection="row"
@@ -594,7 +582,6 @@ export default function ChatPreferencesPage() {
                   )}
                 </Section>
 
-                {/* Actions & Tools */}
                 <Collapsible
                   title={t("tools.title")}
                   description={t("tools.description")}
@@ -618,8 +605,6 @@ export default function ChatPreferencesPage() {
                         </Card>
                       )}
 
-                      {/* The card dims as a whole. allowClick keeps the row's
-                          hover, which shows the reason beside the switch. */}
                       <Disabled disabled={!imageGenTool} allowClick>
                         <Card border="solid" rounding={4}>
                           <InputHorizontal
@@ -709,7 +694,6 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Advanced Options */}
           <Collapsible defaultOpen={false} title={t("advanced.title")}>
             <Section gap={4}>
               <Card border="solid" rounding={4}>

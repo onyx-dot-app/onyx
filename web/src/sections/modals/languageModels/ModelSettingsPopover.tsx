@@ -194,7 +194,6 @@ export function ModelSettingsPopover({
   // Models that always reason omit "off", so neither the cap nor the default
   // may park below the floor.
   const minStop = minReasoningStop(model.supported_reasoning_efforts);
-  // No supported levels means the model takes no effort parameter at all.
   const showReasoning = model.supports_reasoning && supportedStop >= 0;
   // The backend pins reasoning models to 1, so the control renders disabled.
   const temperatureDisabled = model.supports_reasoning;

@@ -2,10 +2,6 @@ import { cn, clickOnKeyDown } from "@opal/utils";
 import type { WithoutStyles } from "@opal/types";
 import React from "react";
 
-// ============================================================================
-// TABLE LAYOUTS - For building table-like structures without raw divs
-// ============================================================================
-
 /**
  * TableRow - A horizontal row layout for tables/lists
  *

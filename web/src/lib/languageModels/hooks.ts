@@ -26,10 +26,6 @@ import type {
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-// ---------------------------------------------------------------------------
-// Display names
-// ---------------------------------------------------------------------------
-
 type ModelDisplayNameLabels = Record<ModelDisplayNameCode, string>;
 
 type DisplayNameFields = Pick<
@@ -113,10 +109,6 @@ type PageableProvider = {
   model_configurations: RawModelConfiguration[];
   next_model_configuration_offset?: number | null;
 };
-
-// ---------------------------------------------------------------------------
-// Model paging helpers
-// ---------------------------------------------------------------------------
 
 /** True while the listing holds only part of the provider's models. */
 function hasUnloadedModels(provider: PageableProvider): boolean {
@@ -278,10 +270,6 @@ function useModelPaging<P extends PageableProvider>(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Enrichment, private helpers
-// ---------------------------------------------------------------------------
-
 // Only the decision endpoint sends display_name_code, so only it passes labels.
 function enrichModelConfiguration(
   mc: RawModelConfiguration,
@@ -313,8 +301,6 @@ function enrichViews(
     ),
   }));
 }
-
-// ---------------------------------------------------------------------------
 
 /**
  * The user-scoped provider request behind the public list hooks. Private:
@@ -642,9 +628,6 @@ export function useLlmDefaults(): LlmDefaults {
       if (!llmProviders || !raw) return null;
       const provider = llmProviders.find((p) => p.id === raw.provider_id);
       if (!provider) return null;
-      // No name check: well-known providers are routinely saved with a null
-      // name, and dropping those defaults left the admin pickers showing
-      // nothing for a model that was in fact configured.
       return {
         providerId: provider.id,
         modelName: raw.model_name,

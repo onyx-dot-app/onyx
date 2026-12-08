@@ -225,7 +225,6 @@ test("the preview lists a plugin from another repository as checked during sync"
     screen.getByText("acme-plugins: 2 plugins to add")
   ).toBeInTheDocument();
   expect(screen.getByText("remote-kit")).toBeInTheDocument();
-  // Plugins Onyx adds or checks show no status badge.
   expect(screen.queryByText("Ready")).not.toBeInTheDocument();
   expect(
     screen.getByText("Plugins from another repository.")

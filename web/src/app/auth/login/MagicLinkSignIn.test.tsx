@@ -24,7 +24,6 @@ afterEach(() => {
 
 describe("MagicLinkSignIn", () => {
   test("asks for a link and says where it went", async () => {
-    // Mock POST /api/auth/magic-link/request
     const fetchMock = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(jsonResponse(202, { email: "bob@acme.com" }));
@@ -33,7 +32,6 @@ describe("MagicLinkSignIn", () => {
     await requestLink("  Bob@Acme.com ");
 
     expect(await screen.findByText("Check your email")).toBeInTheDocument();
-    // Announced: the same sentence lands in the hidden status region.
     expect(screen.getByRole("status")).toHaveTextContent(
       "We sent a sign-in link to bob@acme.com. It works once and expires in 15 minutes."
     );

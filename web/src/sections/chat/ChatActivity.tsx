@@ -1,7 +1,6 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
@@ -138,8 +137,6 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
           <div className="relative min-w-6">
             <Hoverable.Item group="chatActivityAgent" variant="appear-on-rest">
               <div className="text-end no-hover:invisible">
-                {/* Plain text: a button label animates its changes, so each
-                    tick would flash */}
                 {startedAt !== undefined && (
                   <Text
                     as="p"
@@ -166,7 +163,6 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
                   tooltip={t("stopTooltip")}
                   aria-label={t("stop", { name })}
                   onClick={(event) => {
-                    // The row opens the agent
                     event.stopPropagation();
                     void onStop(agent.id);
                   }}
@@ -232,7 +228,6 @@ export default function ChatActivity({
   const publishedFiles = usePublishedFiles("current");
   const files = showFiles ? publishedFiles : NO_FILES;
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
-  // Finished agents fold under one row, as their own list
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
   const liveAgents = agents.filter((agent) => !isFinished(agent));
@@ -261,7 +256,6 @@ export default function ChatActivity({
     previousLiveCount.current = liveCount;
   }, [liveCount, newAtLoad]);
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
-  // Beside a closed output panel, the chat makes room for the card
   const docked = !useRightPanelShown();
 
   if (waiting.length === 0 && agents.length === 0 && files.length === 0)

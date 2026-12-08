@@ -16,13 +16,8 @@ import GenericConfirmModal from "@/sections/modals/GenericConfirmModal";
 import { useTierAtLeast, useTierLockedOptions } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 
-// Retention presets offered directly in the dropdown, matching the Figma
-// design. Any other (positive) value is surfaced via "Custom Retention". The
-// backend stores maximum_chat_retention_days as a free-form number of days, so
-// these are purely UI (365 is labelled "1 year").
 const RETENTION_PRESET_DAYS = [7, 30, 60, 90, 365] as const;
-// FE-only guard: the backend imposes no upper bound, so cap absurd input.
-const MAX_RETENTION_DAYS = 36500; // ~100 years
+const MAX_RETENTION_DAYS = 36500;
 const CUSTOM_RETENTION_VALUE = "custom";
 const FOREVER_RETENTION_VALUE = "forever";
 
@@ -45,8 +40,8 @@ const isRetentionReduction = (
   current: number | null,
   next: number | null
 ): boolean => {
-  if (next === null) return false; // Forever is never a reduction
-  if (current === null) return true; // Forever → finite shortens retention
+  if (next === null) return false;
+  if (current === null) return true;
   return next < current;
 };
 
@@ -93,9 +88,6 @@ export default function RetentionField({
 
   const customInputRef = useRef<HTMLInputElement>(null);
   const focusCustomOnShowRef = useRef(false);
-  // "More" focuses and clicks the select's trigger once the select is back
-  // on screen: the Opal select has no controlled-open prop, and a button
-  // trigger opens on click, not on focus.
   const selectWrapperRef = useRef<HTMLDivElement>(null);
   const reopenPresetsRef = useRef(false);
   // True while the presets are open in place of a stored custom value. The
@@ -227,7 +219,6 @@ export default function RetentionField({
       requestPersist(null);
       return;
     }
-    // Invalid input reverts to the last persisted selection.
     if (!isValidCustomRetention(customDays)) {
       syncToValue(value);
       return;
@@ -245,7 +236,6 @@ export default function RetentionField({
     requestPersist(null);
   };
 
-  // More → leave custom mode and reopen the preset dropdown.
   const handleReopenPresets = () => {
     reopenPresetsRef.current = true;
     setPresetsReopened(true);
@@ -258,7 +248,6 @@ export default function RetentionField({
   };
 
   const handleCancelReduction = () => {
-    // Discard the pending change and restore the UI to the persisted value.
     reduceModal.toggle(false);
     syncToValue(value);
   };
@@ -338,9 +327,7 @@ export default function RetentionField({
             options={
               enterpriseTier
                 ? [foreverOption, ...presetOptions, { options: [customOption] }]
-                : // Below Enterprise every choice sits locked under an
-                  // upgrade link, the stored value selected.
-                  lockForEnterprise([
+                : lockForEnterprise([
                     foreverOption,
                     ...presetOptions,
                     customOption,

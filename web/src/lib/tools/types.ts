@@ -6,8 +6,6 @@ import type {
 } from "@/lib/searchFilters/types";
 
 export interface MethodSpec {
-  /* Defines a single method that is part of a custom tool. Each method maps to a single
-  action that the LLM can choose to take. */
   name: string;
   summary: string;
   path: string;
@@ -32,24 +30,19 @@ export interface ToolSnapshot {
   // only specified for Custom Tools. ID of the tool in the codebase.
   in_code_tool_id: string | null;
 
-  // whether to pass through the user's OAuth token as Authorization header
   passthrough_auth: boolean;
 
-  // OAuth configuration for this tool
   oauth_config_id?: number | null;
   oauth_config_name?: string | null;
 
-  // If this is an MCP tool, which server it belongs to
   mcp_server_id?: number | null;
   user_id?: string | null;
   // The integration of an OpenAPI or MCP tool; chat tool options name it.
   // Only the tool list sets it.
   integration_id?: number | null;
 
-  // Whether the tool is enabled
   enabled: boolean;
 
-  // Visibility settings from backend TOOL_VISIBILITY_CONFIG
   chat_selectable: boolean;
   agent_creation_selectable: boolean;
   default_enabled: boolean;
