@@ -10310,8 +10310,8 @@
         "notAvailable": "Privat. Nur der Eigentümer und die Personen, mit denen sie geteilt ist, nutzen sie.",
         "required": "Mitglieder, die sich mit ihrem eigenen Konto anmelden, müssen sie verbinden, bevor sie den Chat nutzen können.",
         "needsSetup": "Nicht verfügbar, bis die Einrichtung abgeschlossen ist.",
-        "off": "Für alle ausgeschaltet. Nur Admins sehen es.",
-        "globalOnly": "Nur ein organisationsweiter Admin ändert diese Einstellung.",
+        "off": "Für alle ausgeschaltet. Mitglieder sehen es als ausgeschaltet und können es nicht nutzen.",
+        "globalOnly": "Nur ein Benutzer mit der organisationsweiten Berechtigung „Aktionen verwalten“ kann diese Einstellung ändern.",
         "current": "Installationseinstellung von {name}: {policy}"
       },
       "ownedBy": "Eigentümer: {owner}",

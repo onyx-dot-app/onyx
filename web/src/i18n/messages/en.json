@@ -10310,8 +10310,8 @@
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
         "required": "Members who sign in with their own account must connect it before they can use chat.",
         "needsSetup": "Not available until its setup is finished.",
-        "off": "Turned off for everyone. Only an admin sees it.",
-        "globalOnly": "Only an organization-wide admin changes this setting.",
+        "off": "Turned off for everyone. Members see it as turned off and cannot use it.",
+        "globalOnly": "Only a user with the organization-wide Manage Actions permission can change this setting.",
         "current": "Install setting of {name}: {policy}"
       },
       "ownedBy": "Owned by {owner}",

@@ -25,6 +25,7 @@ import {
 } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,
+  IntegrationAvailability,
   IntegrationSharesView,
   MemberIntegration,
 } from "@/lib/integrations/types";
@@ -100,7 +101,10 @@ export default function ShareIntegrationModal({
   const storedAvailability = organization
     ? integrationAvailability(organization)
     : null;
-  const [availability, setAvailability] = useState(storedAvailability);
+  // Null until the admin picks one, so a refreshed detail shows through.
+  const [availabilityDraft, setAvailabilityDraft] =
+    useState<IntegrationAvailability | null>(null);
+  const availability = availabilityDraft ?? storedAvailability;
   const storedGroups: GroupSettingRow[] = (
     organization?.group_settings ?? []
   ).map((setting) => ({
@@ -171,10 +175,13 @@ export default function ShareIntegrationModal({
       }
       if (managesOrganization) {
         // Shares go first: only a private integration takes them.
-        if (availability !== storedAvailability && availability !== null)
+        if (
+          availabilityDraft !== null &&
+          availabilityDraft !== storedAvailability
+        )
           await setIntegrationAvailability(
             { ...organization, id: integration.id },
-            availability
+            availabilityDraft
           );
         const changes = groupSettingChanges(storedGroups, groupRows);
         if (changes.length > 0)
@@ -299,7 +306,7 @@ export default function ShareIntegrationModal({
                       options={availabilityOptions}
                       onValueChange={(picked) => {
                         if (isIntegrationAvailability(picked))
-                          setAvailability(picked);
+                          setAvailabilityDraft(picked);
                       }}
                     />
                   </Section>

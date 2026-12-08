@@ -10310,8 +10310,8 @@
         "notAvailable": "Privée. Seuls le propriétaire et les personnes avec qui elle est partagée l’utilisent.",
         "required": "Les membres qui se connectent avec leur propre compte doivent la connecter avant d'utiliser le chat.",
         "needsSetup": "Non disponible tant que la configuration n'est pas terminée.",
-        "off": "Désactivée pour tout le monde. Seuls les admins la voient.",
-        "globalOnly": "Seul un admin de toute l’organisation modifie ce réglage.",
+        "off": "Désactivée pour tout le monde. Les membres la voient désactivée et ne peuvent pas l’utiliser.",
+        "globalOnly": "Seul un utilisateur disposant de l'autorisation Gérer les actions pour toute l'organisation peut modifier ce réglage.",
         "current": "Paramètre d'installation de {name} : {policy}"
       },
       "ownedBy": "Propriété de {owner}",
