@@ -1,15 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { SidebarTab, Text } from "@opal/components";
+import { InputTypeIn, SidebarTab, Text } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { SvgBlocks, SvgLink, SvgPlug } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
-import { isInstalled } from "@/lib/customize/catalog";
+import { isInstalled, searchItems } from "@/lib/customize/catalog";
 import { installedIntegrations } from "@/lib/customize/integrations";
 import {
   CUSTOMIZE_TABS,
@@ -41,6 +41,8 @@ interface InstalledItem {
   name: string;
   /** Muted text at the end of the row, such as a plugin's skill count. */
   note?: string;
+  /** More text that the sidebar search matches. */
+  searchText?: string;
   href:
     | `/app/customize/skills/${string}`
     | PluginPagePath
@@ -55,19 +57,34 @@ interface InstalledListProps {
   items: InstalledItem[];
 }
 
-/** Everything the user has on the open tab. */
+/** Everything the user has on the open tab, with a search that filters it
+ * as the user types. */
 function InstalledList({ loading, items }: InstalledListProps) {
   const t = useTranslations("customize.installed");
   const pendingCopy = useTranslations("skills.modals.share.pendingReview");
   const navigation = useNavigation();
+  const locale = useLocale();
+  const [query, setQuery] = useState("");
   if (!loading && items.length === 0) return null;
+  const shown = searchItems(items, query, locale, (item) =>
+    [item.name, item.searchText ?? ""].join("\n")
+  );
   return (
     <SidebarLayouts.Section title={t("title")}>
       {loading ? (
         <SidebarLoader count={4} />
       ) : (
         <>
-          {items.map((item) => (
+          <InputTypeIn
+            variant="internal"
+            icon="search"
+            placeholder={t("search")}
+            aria-label={t("search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            clearButton
+          />
+          {shown.map((item) => (
             <SidebarTab
               key={item.key}
               icon={item.icon}
@@ -115,7 +132,7 @@ function InstalledSkills() {
   );
   const plugins = entries.filter((entry) => isInstalled(entry.state));
   // The standalone skills, then one row per installed plugin that opens
-  // its skills.
+  // its skills; a search finds a plugin by its skills' names too.
   return (
     <InstalledList
       loading={isLoading}
@@ -125,6 +142,8 @@ function InstalledSkills() {
             key: skill.id,
             icon: skillIcon(skill),
             name,
+            // A built-in is found by its display name and its own name.
+            searchText: skill.name,
             href: skillHref(skill.id),
             selected: pathname === skillHref(skill.id),
             pendingReview: awaitsReview(skill),
@@ -140,6 +159,7 @@ function InstalledSkills() {
                   icon: skillIcon(plugin),
                   name: plugin.name,
                   note: t("skillCount", { count: skills.length }),
+                  searchText: skills.map((skill) => skill.name).join("\n"),
                   href: pluginHref(plugin.id, "skills"),
                   selected: false,
                 },

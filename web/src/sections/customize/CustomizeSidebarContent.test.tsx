@@ -1,4 +1,4 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import {
   makeAccess,
@@ -10,6 +10,8 @@ import {
   customFixture,
 } from "@/lib/skills/__fixtures__/picker";
 import messages from "@/i18n/messages/en.json";
+
+const copy = messages.customize.installed;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -164,6 +166,31 @@ test("the Skills sidebar lists every installed skill, then one row per installed
   expect(screen.getByText("2 skills")).toBeVisible();
   expect(screen.queryByRole("link", { name: /idle/ })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "plan" })).not.toBeInTheDocument();
+});
+
+test("Search installed filters the rows and finds a plugin by its skills' names", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  mockFetch({
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        customFixture({ id: "notes", name: "meeting-notes" }),
+        installedPlugin("kit", "review-kit", ["budget-check"]),
+      ],
+    },
+  });
+  render(<CustomizeSidebarContent />);
+  const user = setupUser();
+
+  await user.type(
+    await screen.findByRole("searchbox", { name: copy.search }),
+    "budget"
+  );
+  expect(screen.getByRole("link", { name: /^review-kit/ })).toBeVisible();
+  expect(
+    screen.queryByRole("link", { name: "meeting-notes" })
+  ).not.toBeInTheDocument();
 });
 
 test("an integration whose organization sign-in expired stays in the sidebar", async () => {

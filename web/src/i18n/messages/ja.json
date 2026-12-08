@@ -17104,6 +17104,7 @@
     "search": "検索",
     "installed": {
       "title": "インストール済み",
+      "search": "インストール済みを検索",
       "skillCount": "{count, plural, other {# 件のスキル}}"
     },
     "catalog": {
