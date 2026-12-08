@@ -843,9 +843,9 @@ class _LibraryTool(SandboxTool):
     RUNS_AGAIN = True
     CODE_MODE_NAMESPACE = "library"
     CODE_MODE_NAMESPACE_DESCRIPTION = (
-        "Find and read the user's published files, copy them into this chat, "
-        "add versions to them, and change or delete them; create a file here "
-        "to give it to the user."
+        "Find and read the user's Library files, copy them into this chat, "
+        "add versions to them, organize them in folders, and change or trash "
+        "them; create a file here to give it to the user."
     )
     CODE_MODE_NAME: str
     RESULT: type[BaseModel]
@@ -887,8 +887,8 @@ class _LibraryTool(SandboxTool):
         the newest."""
         return (
             f"Current version is {error.current_version}, not the one you "
-            "named; nothing changed. Copy the newest version, merge your change "
-            "and try again, or omit expected_current_version"
+            "named; nothing changed. Read the newest version, redo your change "
+            "and try again"
         )
 
     def approval_details(
@@ -1017,8 +1017,8 @@ class ArtifactTool(_LibraryTool, _FileTool):
     NAME = "artifact"
     CODE_MODE_NAMESPACE = "artifact"
     CODE_MODE_NAMESPACE_DESCRIPTION = (
-        "Give files from the VM to the user, and find, read, copy, change and "
-        "delete the files published in this chat and the user's other chats."
+        "Give files from the VM to the user, and find, read, copy, change, "
+        "organize and trash the files in the user's Library."
     )
     CODE_MODE_NAME = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION
@@ -1033,9 +1033,8 @@ class ArtifactTool(_LibraryTool, _FileTool):
 
     def conflict_message(self, error: ArtifactVersionConflict) -> str:
         return (
-            f"Current version is {error.current_version}; read it with out_dir, "
-            "merge your change, then publish with the url from that result, or "
-            "pass force:true"
+            f"Current version is {error.current_version}; nothing changed. Read "
+            "it, redo your change and try again"
         )
 
     @property

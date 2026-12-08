@@ -169,6 +169,7 @@ from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_ROOT,
     TOOL_RESULTS_ROOT,
     ExecSessionNotFoundError,
+    HarnessSandboxError,
 )
 from onyx.server.features.sandbox.models import (
     CHAT_SKILLS_PATH,
@@ -547,6 +548,24 @@ def chat(
     )
     return SandboxChat(
         user=user, chat_session_id=chat_session.id, monkeypatch=monkeypatch
+    )
+
+
+def _publish_packets(parts: Sequence[object]) -> list[packets.PacketObj]:
+    """`_sandbox_packets` without the patch cards."""
+    patch_cards = (
+        packets.ApplyPatchStart,
+        packets.ApplyPatchEnd,
+        packets.FileToolProgress,
+    )
+    return _sandbox_packets(
+        [
+            part
+            for part in parts
+            if not isinstance(
+                part.obj if isinstance(part, packets.Packet) else part, patch_cards
+            )
+        ]
     )
 
 
@@ -2397,6 +2416,15 @@ def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_cha
                 },
             ),
             tool_step(
+                ApplyPatchTool.NAME,
+                "edit",
+                {
+                    "input": "*** Begin Patch\n*** Update File: out/report.csv\n"
+                    "@@\n a,b\n-1,2\n+9,9\n*** End Patch\n"
+                },
+            ),
+            # Publishing a changed path again adds a version of its artifact.
+            tool_step(
                 LibraryCreateLibraryFileTool.NAME,
                 "again",
                 {"file": report, "title": "Report"},
@@ -2406,7 +2434,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_cha
     )
     parts = chat.send(llm)
 
-    live = _sandbox_packets(parts)
+    live = _publish_packets(parts)
     ends = [obj for obj in live if isinstance(obj, packets.PublishFilesEnd)]
     published = [file for end in ends for file in end.files]
     assert [
@@ -2437,7 +2465,8 @@ def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_cha
         packets.SectionEnd(),
     ]
     [replayed] = chat.replayed(db_session)
-    assert _sandbox_packets(replayed) == live
+    assert _publish_packets(replayed) == live
+    # The model gets each file's version and link.
     assert [
         (file.file_id, file.version_number, file.path, file.url)
         for file in ArtifactPublished.model_validate_json(
@@ -2456,7 +2485,7 @@ def test_published_files_stream_replay_belong_to_the_message_and_outlive_the_cha
 
     store = get_default_file_store()
     for file, data in zip(
-        published, [b"a,b\n1,2\n", b"<svg/>", b"a,b\n1,2\n"], strict=True
+        published, [b"a,b\n1,2\n", b"<svg/>", b"a,b\n9,9\n"], strict=True
     ):
         record = store.read_file_record(file.file_id)
         assert record.file_origin == FileOrigin.CHAT_ARTIFACT
@@ -2855,8 +2884,19 @@ def test_a_failed_publish_keeps_a_file_whose_thumbnail_delete_fails(
         delete_file(self, file_id, *args, **kwargs)
 
     monkeypatch.setattr(store_type, "delete_file", failing_delete)
+    sandbox.write_file(tools.ref, "second.md", b"second")
+    real_save = artifact_operations.save_chat_artifact
 
-    result, _ = _run(tools.create_file, {"files": [first, "missing.md"]})
+    def save_fails_on_the_second(content: bytes, **kwargs: Any) -> PublishedFile:
+        if kwargs["name"] == "second.md":
+            raise RuntimeError("the database is gone")
+        return real_save(content, **kwargs)
+
+    monkeypatch.setattr(
+        artifact_operations, "save_chat_artifact", save_fails_on_the_second
+    )
+
+    result, _ = _run(tools.create_file, {"files": [first, "second.md"]})
 
     assert result.is_error
     [thumbnail_id] = _thumbnail_ids(db_session, first)
@@ -2945,12 +2985,14 @@ def test_a_publish_that_fails_on_one_file_publishes_none(
 
     assert result.is_error
     assert result.text.endswith(error)
-    # The file that the call copied first is deleted again, with its
-    # thumbnail, its preview and its artifact.
+    # Every file is read before any render or save, so nothing was rendered
+    # or saved.
     assert _published_records(db_session, tools.ref.session_id) == []
-    assert any(
-        execution.argv[0] == "soffice" and execution.argv[-1].endswith(f"/{first}")
-        for execution in node.agent.executions[str(tools.ref.sandbox_id)].values()
+    assert not any(
+        execution.argv[0] == "soffice"
+        for execution in node.agent.executions.get(
+            str(tools.ref.sandbox_id), {}
+        ).values()
     )
     assert _thumbnail_ids(db_session, first) == []
     assert _preview_ids(db_session, first) == []
@@ -3019,14 +3061,13 @@ def test_a_failed_publish_takes_an_artifact_indexed_meanwhile_out_of_the_index(
 ) -> None:
     """The indexing beat indexes the call's first file before its second
     file fails; the call's clean-up deletes that artifact's document."""
-    monkeypatch.setattr(artifact_operations, "PUBLISH_FILES_MAX_BYTES", 16)
     tools = make_tools(
         create_chat_session(
             db_session, "unpublished", user.id, persona_id=DEFAULT_PERSONA_ID
         ).id
     )
     sandbox.write_file(tools.ref, "a.md", b"Pelicans")
-    sandbox.write_file(tools.ref, "big.bin", b"x" * 17)
+    sandbox.write_file(tools.ref, "b.md", b"Herons")
     indexed_ids: list[UUID] = []
     save = artifact_operations.save_chat_artifact
     document_index = build_opensearch_document_index(
@@ -3038,6 +3079,8 @@ def test_a_failed_publish_takes_an_artifact_indexed_meanwhile_out_of_the_index(
         return bool(document_index.get_documents_with_any_chunk([str(indexed_ids[0])]))
 
     def save_then_index(*args: Any, **kwargs: Any) -> PublishedFile:
+        if kwargs["name"] == "b.md":
+            raise HarnessSandboxError("b.md failed")
         published = save(*args, **kwargs)
         if published.artifact_id is None:
             raise RuntimeError("save_chat_artifact always sets the artifact")
@@ -3052,10 +3095,10 @@ def test_a_failed_publish_takes_an_artifact_indexed_meanwhile_out_of_the_index(
 
     monkeypatch.setattr(artifact_operations, "save_chat_artifact", save_then_index)
     try:
-        result, _ = _run(tools.create_file, {"files": ["a.md", "big.bin"]})
+        result, _ = _run(tools.create_file, {"files": ["a.md", "b.md"]})
 
         assert result.is_error
-        assert result.text.endswith("'big.bin' is larger than the limit of 16 bytes")
+        assert result.text.endswith("b.md failed")
         assert len(indexed_ids) == 1
         assert not indexed()
     finally:
@@ -3171,7 +3214,10 @@ def test_a_program_publishes_files_that_belong_to_the_message(
     )
     chat.send(llm, code_mode=True)
 
-    assert "{'files': [{'library_file_id': " in last_tool_text(llm, "code")
+    # The program gets the publish result as a dict.
+    assert "{'files': [{'status': 'saved', 'message': 'Saved " in last_tool_text(
+        llm, "code"
+    )
     [cell] = saved_cells(db_session, chat.chat_session_id)
     [call] = cell.calls
     assert isinstance(call.details, PublishedFiles)

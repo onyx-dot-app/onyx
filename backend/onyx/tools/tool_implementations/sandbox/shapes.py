@@ -5,6 +5,7 @@ arguments model's pure `request` gives the operation's typed input."""
 
 from collections.abc import Mapping
 from typing import Literal, NamedTuple
+from uuid import UUID
 
 from pydantic import ConfigDict, Field, model_validator
 from pydantic_core import PydanticCustomError
@@ -221,7 +222,10 @@ SHELL_SHAPES_BY_NAME: Mapping[str, ShellShape] = {
 SHELL_TOOL_NAMES = frozenset(SHELL_SHAPES_BY_NAME)
 
 
-ArtifactAction = Literal["publish", "list", "read", "delete", "rename", "restore"]
+# The arguments that each action of the artifact tool takes.
+ArtifactAction = Literal[
+    "publish", "list", "read", "delete", "rename", "restore", "create_folder", "move"
+]
 ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     "publish": frozenset(
         {
@@ -232,6 +236,7 @@ ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
             "path",
             "force",
             "label",
+            "folder_id",
         }
     ),
     "list": frozenset({"scope", "type", "query", "limit", "after"}),
@@ -239,6 +244,8 @@ ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     "delete": frozenset({"url"}),
     "rename": frozenset({"url", "name"}),
     "restore": frozenset({"url", "label"}),
+    "create_folder": frozenset({"name", "folder_id"}),
+    "move": frozenset({"url", "folder_id"}),
 }
 
 
@@ -253,10 +260,11 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     action: ArtifactAction = Field(
         default="publish",
         description="publish (the default) gives files from the VM to the user; "
-        "list finds published files, by content with query; read shows their text, finds text in them "
-        "with query, or copies them into the VM with out_dir; delete deletes a "
-        "published file, after the user approves; rename renames a published "
-        "file; restore makes an older version the newest.",
+        "list finds published files, by content with query; read shows their "
+        "text, finds text in them with query, or copies them into the VM with "
+        "out_dir; delete moves a file to the Trash, after the user approves; "
+        "rename renames a file; restore makes an older version the newest; "
+        "create_folder makes a Library folder; move puts a file in a folder.",
     )
     file_path: EchoedText | None = Field(
         default=None,
@@ -280,20 +288,20 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         default=None,
         description="read: the url of a published file from an earlier result; "
         "one that ends in /v<N> names that version. publish with file_path: "
-        "the file to add a version to, by the url of the version you last saw. "
-        "delete: the file to delete, with all its versions, by the url of its "
-        "newest version. rename: the file to rename. restore: the version to "
-        "restore, ending in /v<N>.",
+        "the file to add a version to; its /v<N> is the version your file is "
+        "based on, and newer versions merge in. delete: the file to move to "
+        "the Trash, by the url of its newest version. rename, move: the file. "
+        "restore: the version to restore, ending in /v<N>.",
     )
     name: EchoedText | None = Field(
         default=None,
         description="rename: the new file name, not a path, with the current "
-        "extension.",
+        "extension. create_folder: the folder name.",
     )
     force: bool | None = Field(
         default=None,
-        description="publish with url: add the version even when the file has a "
-        "newer version than the url names. Older versions stay.",
+        description="publish with url: only when the user asks to discard other "
+        "chats' changes; saves your file as it is, without a merge.",
     )
     label: str | None = Field(
         default=None,
@@ -342,6 +350,12 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     after: str | None = Field(
         default=None, description="list: the next_cursor of the previous page."
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="publish: the Library folder of new files (default My "
+        "Library). create_folder: the parent folder. move: the folder to move "
+        "the file into. A folder_id comes from a create_folder result or the user.",
+    )
 
     @model_validator(mode="after")
     def _action_arguments(self) -> "ArtifactArguments":
@@ -361,12 +375,18 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     "takes": ", ".join(sorted(takes)),
                 },
             )
-        if self.action in ("delete", "rename", "restore") and self.url is None:
+        if self.action in ("delete", "rename", "restore", "move") and self.url is None:
             raise PydanticCustomError(
                 "action_arguments", "{action} takes url", {"action": self.action}
             )
         if self.action == "rename" and self.name is None:
             raise PydanticCustomError("action_arguments", "rename takes url and name")
+        if self.action == "create_folder" and self.name is None:
+            raise PydanticCustomError("action_arguments", "create_folder takes name")
+        if self.action == "move" and self.folder_id is None:
+            raise PydanticCustomError(
+                "action_arguments", "move takes url and folder_id"
+            )
         # One offset holds for one file's lines or matches.
         targets = [self.url, self.path, *(self.paths or [])]
         if self.offset is not None and len(targets) - targets.count(None) > 1:
@@ -390,16 +410,8 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                 "action_arguments", "{error}", {"error": str(error)}
             ) from error
         if self.action == "publish":
-            if reference is None and (self.force, self.label) != (None, None):
-                raise PydanticCustomError(
-                    "action_arguments", "force and label go with url"
-                )
-            if reference is not None and reference[1] is None and not self.force:
-                raise PydanticCustomError(
-                    "action_arguments",
-                    "Pass the url from your last result, which names the version "
-                    "you saw, or force:true",
-                )
+            if reference is None and self.label is not None:
+                raise PydanticCustomError("action_arguments", "label goes with url")
             if self.path is None and (
                 (self.file_path is None and not self.file_paths)
                 or (self.file_path is not None and self.file_paths is not None)
@@ -495,7 +507,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         validators above check them in this tool's argument names."""
         reference = None if self.url is None else parse_artifact_url(self.url)
         if self.action == "publish":
-            expected = None if reference is None or self.force else reference[1]
+            expected = None if reference is None else reference[1]
             if reference is not None and self.path is not None:
                 return ManageLibraryArguments.model_validate(
                     {
@@ -518,6 +530,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                         "expected_current_version": expected,
                         "title": self.title,
                         "version_reason": self.label,
+                        "force": bool(self.force),
                     }
                 )
             return LibraryCreateLibraryFileArguments.model_validate(
@@ -526,6 +539,31 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     "files": self.file_paths,
                     "title": self.title,
                     "description": self.description,
+                    "folder_id": self.folder_id,
+                }
+            )
+        if self.action == "create_folder":
+            return ManageLibraryArguments.model_validate(
+                {
+                    "operations": [
+                        {
+                            "operation": "create_folder",
+                            "name": self.name,
+                            "parent_folder_id": self.folder_id,
+                        }
+                    ]
+                }
+            )
+        if reference is not None and self.action == "move":
+            return ManageLibraryArguments.model_validate(
+                {
+                    "operations": [
+                        {
+                            "operation": "move",
+                            "target": {"library_file_id": reference[0]},
+                            "folder_id": self.folder_id,
+                        }
+                    ]
                 }
             )
         if reference is not None and self.action in ("delete", "rename", "restore"):

@@ -158,13 +158,20 @@ Usage:
 - The user sees the change as a diff. A successful call means the change is applied; a failed one returns an error.
 """
 
+# How an agent edits a Library file, for each tool that copies or publishes.
+_EDIT_IN_PLACE = "Edit in place; never rewrite whole files."
+_PUBLISH_RESULTS = """- Each file gets a `status` and a `message`: saved; merged (newer versions from other chats merged in, and your copy now holds the new version: read the changes that came in before you edit those lines); unchanged; conflict (not saved: your copy holds conflict markers; remove the markers, keep both intents, then publish again); stale (not saved: a file that does not merge changed; read the new version into your work directory and redo your change). A conflict or stale file does not stop the others.
+- After two conflicts in a row on one file, ask the user how to combine the changes."""
+
 LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION = f"""Publishes files from the VM for the user: this is how a file you made reaches the user. Each file shows as a download card in your reply.
 
 Usage:
 - Make and check files anywhere in the VM. Publish only finished deliverables, not drafts, scripts or intermediate files.
 - `file` is one file, with an optional `title`; `files` is up to {PUBLISH_FILES_MAX_FILES} files instead. Each must be a regular file of at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Copy a file from elsewhere into the working directory first.
-- If one file fails, the call publishes none.
-- Publishing the same path again adds a new version of that file; earlier cards keep their version. To add a version to a file of another chat, use {{replace}}.
+- If one file fails to read, the call publishes none.
+- Publishing the same path again adds a new version of that file; earlier cards keep their version. A file that you copied into the VM with {{materialize}} becomes a new version of its Library file, merged with any newer versions. {_EDIT_IN_PLACE}
+{_PUBLISH_RESULTS}
+- `folder_id` puts new files in a Library folder (from a create_folder result or the user); by default they go to My Library.
 - Do not paste the contents of a published file into your reply.
 - Do not tell the user that a file is available unless this tool succeeded.
 - Files published earlier, in this chat and in the user's other chats, can be found with {{list}} and copied into the VM with {{materialize}}.
@@ -195,29 +202,34 @@ LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION = f"""Copies published files from the us
 
 Usage:
 - Each item takes a `file_id` (that version) or a `library_file_id` (its newest version), from {{list}} or a {{create}} result.
+- To change a file, copy it straight into your work directory with `destination.directory` and edit that copy. Do not copy it elsewhere. {_EDIT_IN_PLACE} Then publish it with {{create}}: the publish knows which version your copy is based on and merges newer versions in.
 - By default, a copy goes to {ARTIFACT_FILES_DIR}/<short file ID>-<name>, and a second copy of the same file uses the one that is there. `destination.directory`, an item's `relative_directory` and `file_name` choose another place and name in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/.
 - `destination.conflict_policy` applies to every copy except one to the default {ARTIFACT_FILES_DIR}/<short file ID>-<name>. It decides what happens when a file is already there: dedupe (the default) adds " (N)" to the name, overwrite replaces it, error fails the item. Under every policy, a copy to the default {ARTIFACT_FILES_DIR}/<short file ID>-<name> uses the file that is there when its size matches, and writes it again otherwise.
 - One call copies at most {ARTIFACTS_MATERIALIZE_MAX_ITEMS} files. A failed item does not stop the others.
-- The chat does not keep files in {CHAT_FILES_DIR}/: a sandbox restart removes them. To change a file, copy it to a directory outside {CHAT_FILES_DIR}/, change it there, and add it as a new version with {{replace}}.
+- The chat does not keep files in {CHAT_FILES_DIR}/: a sandbox restart removes them.
 """
 
 LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION = f"""Adds a version to a published file of the user's chats, this chat included, from a file in the VM. The file keeps its name, type and place in its chat; earlier versions and their cards stay.
 
 Usage:
 - `library_file_id` is from {{list}} or a {{create}} result. `file` is the new content, at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}, with the published file's extension. For a file of another type, publish a new file instead.
-- Pass the version_number that you last read as `expected_current_version`. If the file has a newer version, the call fails and changes nothing: copy the newest version with {{materialize}}, merge your change, and replace again.
+- `expected_current_version` is the version your file is based on; newer versions merge in. A file you copied into the VM with {{materialize}} in this chat needs none. {_EDIT_IN_PLACE}
+{_PUBLISH_RESULTS}
+- `force` is only for when the user asks to discard other chats' changes.
 - The user sees a download card for the new version. `title` defaults to the current version's title. `version_reason` is a short note on why the version exists.
 """
 
-LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames and deletes published files of the user's chats, this chat included, restores older versions, and adds stored files as new versions.
+LIBRARY_MANAGE_LIBRARY_DESCRIPTION = f"""Renames, moves and trashes the user's Library files, makes folders, restores older versions, and adds stored files as new versions.
 
 Usage:
 - `operations` runs up to {MANAGE_LIBRARY_MAX_OPERATIONS} operations in order. Each gives one result; a failed operation does not stop the others.
 - rename: `{{{{"operation": "rename", "target": {{{{"library_file_id": ...}}}}, "new_name": "summary.md"}}}}`. `target` takes a `library_file_id` or the `file_id` of any version. The new name is a file name, not a path, with the current extension. Every version and later publishes of the same path keep it.
 - restore_version: `{{{{"operation": "restore_version", "library_file_id": ..., "version_number": 2}}}}` adds a copy of that version as the newest version, with its title. Earlier versions stay.
 - update: `{{{{"operation": "update", "library_file_id": ..., "file_uri": {{{{"file_id": ...}}}}}}}}` adds a copy of a version of any published file of the user, of the same type, as the file's newest version. `file_id` takes a file ID or a url. `file_name` renames the file, with the same extension.
-- delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` deletes the file with all its versions; its download cards stop working. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest.
-- Deleting asks the user, and the whole call waits for the answer. Put deletes in their own call.
+- create_folder: `{{{{"operation": "create_folder", "name": "Reports"}}}}` makes a folder in My Library, or in `parent_folder_id`. The result has its `folder_id`.
+- move: `{{{{"operation": "move", "target": {{{{"library_file_id": ...}}}}, "folder_id": ...}}}}` puts the file in that folder.
+- delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` moves the file with all its versions to the Trash, where the user can restore it. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest.
+- A delete asks the user, and the whole call waits for the answer. Put deletes in their own call.
 """
 
 _TEXT_SCOPE = f"""- The text is extracted on the server, without starting the VM: PDF pages, slides and spreadsheet sheets (one page per sheet), Word, HTML, text and other document formats. Images have no text. A file larger than {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB is not read here; copy it into the VM instead.
@@ -244,24 +256,28 @@ Usage:
 
 # The artifact tool (sandbox_tools.ArtifactTool). The code mode program search
 # matches its first sentence.
-ARTIFACT_DESCRIPTION = f"""Publish, replace, list, search, read, find in, rename, restore and delete the user's published files (artifacts). A published file shows as a download card in your reply, and its url opens it for the user.
+ARTIFACT_DESCRIPTION = f"""Publish, replace, list, search, read, find in, rename, restore, move and trash the user's published files (artifacts) in their Library. A published file shows as a download card in your reply, and its url opens it for the user.
 
 Actions:
 - publish (the default): gives `file_path`, or up to {PUBLISH_FILES_MAX_FILES} `file_paths`, from the VM to the user; all are published, or none. Each file is at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Publishing the same path again adds a new version. Publish only finished deliverables, and do not paste their contents into your reply.
-- publish with `url` and `file_path`: adds a version to that published file, also one of another chat; it keeps its name and type, so `file_path` needs its extension. Use the url from your last result: if the file has a newer version than the url names, the call fails and changes nothing. `force` adds the version anyway; older versions stay. `label` is a short note on why the version exists.
-- publish with `url` and `path`: adds a copy of the published file that `path` names (a file ID or a url), of the same type, as the url's newest version, with the same version rule.
+- publish of a file you read into the VM with `out_dir`: adds a version to its Library file, merged with any newer versions; no url is needed. {_EDIT_IN_PLACE} `folder_id` puts new files in a Library folder.
+- publish with `url` and `file_path`: adds a version to that file; it keeps its name and type, so `file_path` needs its extension. The url's /v<N> is the version your file is based on; newer versions merge in. `force` is only for when the user asks to discard other chats' changes. `label` is a short note on why the version exists.
+{_PUBLISH_RESULTS}
+- publish with `url` and `path`: adds a copy of the published file that `path` names (a file ID or a url), of the same type, as the url's newest version.
 - list: the user's published files from all their chats, newest first. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page. With `query`, list searches the content, names and titles of the files and gives the best matches first, with snippets of the matching text. A result with `content_indexed` false is not searchable by content yet, usually for a minute after its publish: it matches by name and title, and its content matches and snippets can come from its previous version.
 - read: shows the text of published files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result; one that ends in /v<N> names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
 - read with `query`: finds the lines that contain the text, in any case, with their line and page numbers; `limit` caps the matches and `offset` skips matches (`next_match_offset`).
-- read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} published files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. To change a file, read it into a directory outside {CHAT_FILES_DIR}/, change it there, and publish it with its url.
+- read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} published files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. To change a file, read it straight into your work directory with `out_dir` and edit that copy. Do not copy it elsewhere. Then publish that path.
 - rename: gives the file at `url` the file name `name`, not a path, with the current extension. Every version and later publishes keep it.
 - restore: adds a copy of the version at `url`, which ends in /v<N>, as the newest version. Earlier versions stay.
-- delete: deletes the file at `url` (the url of its newest version, or one without /v<N>) with all its versions, after the user approves; its download cards stop working.
+- create_folder: makes a Library folder named `name`, in `folder_id` or My Library. The result has its folder_id.
+- move: puts the file at `url` in the folder `folder_id`.
+- delete: moves the file at `url` (the url of its newest version, or one without /v<N>) with all its versions to the Trash, after the user approves. The user can restore it.
 - A url is a link the user can open; give it to the user to point at a file.
 """
 ARTIFACT_RESULTS = (
-    "publish: {files: [{library_file_id, file_id, version_number, file_name, "
-    "title, path, url}]}. list: {files: [{library_file_id, file_id, "
+    "publish: {files: [{status, message, library_file_id, file_id, "
+    "version_number, file_name, title, path, url}]}. list: {files: [{library_file_id, file_id, "
     "version_number, file_name, title, artifact_type, mime_type, "
     "file_size_bytes, created_at, modified_at, chat_id, chat_title, path, url}], "
     "next_cursor}. list with query: {results: [{file: {the list entry keys}, "
@@ -275,5 +291,7 @@ ARTIFACT_RESULTS = (
     "path, file_size_bytes, mime_type, url, status, error}]}. rename, restore "
     "and publish with path: {results: [{operation, ok, library_file_id, "
     "file_id, version_number, file_name, url, version_reason}]}. delete: "
-    "{results: [{operation, ok, library_file_id, file_name, deleted_versions}]}."
+    "{results: [{operation, ok, library_file_id, file_name, trashed}]}. "
+    "create_folder and move: {results: [{operation, ok, folder_id, "
+    "folder_name, ...}]}."
 )

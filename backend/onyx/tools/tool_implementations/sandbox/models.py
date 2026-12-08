@@ -250,6 +250,12 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         default=None,
         description="One sentence about the files. Accepted, not shown.",
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="A Library folder for the new files, from a create_folder "
+        "result or the user. Defaults to My Library. A file that already "
+        "exists stays where it is.",
+    )
 
     @model_validator(mode="after")
     def _one_source(self) -> "LibraryCreateLibraryFileArguments":
@@ -487,6 +493,13 @@ class LibraryListArguments(BaseModel):
     )
 
 
+# The version that an agent's copy of a Library file is based on.
+BASE_VERSION_DESCRIPTION = (
+    "The version your file is based on; newer versions merge in. Not needed "
+    "for a file you copied into the VM in this chat."
+)
+
+
 class LibraryReplaceLibraryFileArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -498,9 +511,7 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         "directory or absolute, with the library file's extension."
     )
     expected_current_version: int | None = Field(
-        default=None,
-        description="The version_number that you last read. The replace fails "
-        "when the library file has a newer one.",
+        default=None, description=BASE_VERSION_DESCRIPTION
     )
     title: str | None = Field(
         default=None,
@@ -508,6 +519,11 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         "current version's title.",
     )
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
+    force: bool = Field(
+        default=False,
+        description="Only when the user asks to discard other chats' changes: "
+        "save the file as it is, without a merge.",
+    )
 
 
 class ArtifactAtPath(BaseModel):
@@ -766,7 +782,8 @@ class LibraryFileTarget(ArtifactFileReference):
 # A delete removes every version, so a target that names a version names
 # the newest one.
 DELETE_OF_A_VERSION = (
-    "delete removes every version, so name the file by its newest version"
+    "delete moves the file with every version to the Trash, so name the file "
+    "by its newest version"
 )
 
 
@@ -788,8 +805,8 @@ class RenameOperation(BaseModel):
 
 
 _EXPECTED_CURRENT_VERSION = (
-    "The version_number that you last read. The operation fails when the "
-    "artifact has a newer one."
+    "The newest version_number that you read. The operation fails when the "
+    "file has a newer one; by default, the newest version when it runs."
 )
 _NEW_FILE_NAME = (
     "Also renames the artifact: a file name, not a path, with the current "
@@ -837,8 +854,31 @@ class UpdateOperation(BaseModel):
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
 
 
+class CreateFolderOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["create_folder"]
+    name: EchoedText = Field(description="The folder name.")
+    parent_folder_id: UUID | None = Field(
+        default=None, description="The parent folder. Defaults to My Library."
+    )
+
+
+class MoveOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["move"]
+    target: LibraryFileTarget
+    folder_id: UUID = Field(description="The folder to move the file into.")
+
+
 ManageOperation = Annotated[
-    DeleteOperation | RenameOperation | RestoreVersionOperation | UpdateOperation,
+    DeleteOperation
+    | RenameOperation
+    | RestoreVersionOperation
+    | UpdateOperation
+    | CreateFolderOperation
+    | MoveOperation,
     Field(discriminator="operation"),
 ]
 
@@ -857,7 +897,9 @@ class ManageResult(BaseModel):
     """The outcome of one library_manage_library operation, in the operations'
     order: the artifact as the operation left it, or the error."""
 
-    operation: Literal["delete", "rename", "restore_version", "update"]
+    operation: Literal[
+        "delete", "rename", "restore_version", "update", "create_folder", "move"
+    ]
     ok: bool
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
     library_file_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
@@ -866,8 +908,11 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A delete's: the versions that it deleted.
-    deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    # A delete's: the file is in the Trash, where the user can restore it.
+    trashed: Annotated[bool | None, OMITTED_WHEN_NONE] = None
+    # A create_folder's or a move's folder.
+    folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
+    folder_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
 class ManageResults(BaseModel):
@@ -1189,14 +1234,29 @@ LibraryRequest = (
 )
 
 
-class PublishedArtifact(BaseModel):
-    """A file that a publish gave the user."""
+# What a publish did with one file:
+# - saved: the file is the new version.
+# - merged: newer versions merged into the file, and the merge is the new
+#   version.
+# - unchanged: nothing to save.
+# - conflict: not saved; the file holds conflict markers.
+# - stale: not saved; a file that does not merge has a newer version.
+PublishStatus = Literal["saved", "merged", "unchanged", "conflict", "stale"]
 
+
+class PublishedArtifact(BaseModel):
+    """What a publish did with one file. `version_number` is the new
+    version, or the newest one when nothing was saved."""
+
+    status: PublishStatus = "saved"
+    message: Annotated[str | None, OMITTED_WHEN_NONE] = None
     library_file_id: UUID
     file_id: str
     version_number: int
     file_name: str
     title: str | None
+    # Your copy, relative to the working directory; for a version that an
+    # operation copied, published_display_path of the file's path.
     path: str
     url: str
 

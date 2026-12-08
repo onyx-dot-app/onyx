@@ -18,7 +18,7 @@ from typing import NamedTuple
 from uuid import UUID
 
 import regex
-from pydantic import BaseModel, JsonValue, TypeAdapter
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
@@ -35,7 +35,21 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.library import delete_chat_artifact, rename_library_file__no_commit
+from onyx.db.enums import LibraryItemKind
+from onyx.db.library import (
+    LibraryIndexChanges,
+    LibraryItemRef,
+    create_library_folder__no_commit,
+    get_chat_file_at_path,
+    get_library_checkouts,
+    get_library_folder_name,
+    move_library_file__no_commit,
+    newest_version_written_by_chat,
+    rename_library_file__no_commit,
+    trash_library_items__no_commit,
+    upsert_library_checkout,
+)
+from onyx.db.models import LibraryCheckout
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
@@ -49,6 +63,17 @@ from onyx.indexing.chat_artifact_index import (
     delete_chat_artifacts_from_index,
     send_chat_artifact_index_tasks,
 )
+from onyx.library.commit import (
+    Conflict,
+    Merged,
+    Saved,
+    Stale,
+    Unchanged,
+    commit_version,
+    mergeable_text,
+    sha256,
+)
+from onyx.library.merge import has_merge_markers
 from onyx.llm.cancellation import CancellationSignal, wait_for_future
 from onyx.llm.models import ToolResult
 from onyx.microvm.models import FileType
@@ -60,12 +85,14 @@ from onyx.server.features.sandbox.harness_base import (
     RENDER_PREVIEW_BUDGET_SECONDS,
     RENDER_PREVIEW_MAX_INPUT_BYTES,
     RENDER_PREVIEW_SUFFIXES,
+    HarnessSandbox,
     SandboxPathError,
     chat_file_name,
     safe_file_name,
     session_relative_path,
 )
 from onyx.server.features.sandbox.models import (
+    HarnessSandboxRef,
     RenderedPreview,
     RenderSessionFile,
     session_workspace,
@@ -95,7 +122,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PUBLISH_FILES_MAX_TITLE_CHARS,
     VERSION_REASON_MAX_CHARS,
     ArtifactAtPath,
-    ArtifactById,
     ArtifactCursor,
     ArtifactFileReference,
     ArtifactList,
@@ -103,6 +129,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactsFound,
     ArtifactsRead,
     ArtifactVersionConflict,
+    CreateFolderOperation,
     DeleteOperation,
     FoundText,
     KeptTitle,
@@ -126,9 +153,12 @@ from onyx.tools.tool_implementations.sandbox.models import (
     MaterializeDestination,
     MaterializedItem,
     MaterializedItems,
+    MoveOperation,
+    PublishedArtifact,
     PublishedFile,
     PublishedFiles,
     PublishFileArgument,
+    PublishStatus,
     ReadItem,
     ReadText,
     RenameOperation,
@@ -260,6 +290,141 @@ def _checked_name(new_name: str, current: str) -> str:
     return new_name
 
 
+class _Submission(BaseModel):
+    """One file of a publish call, resolved before any save: the copy's
+    bytes, the Library file it becomes a version of (None: a new file), and
+    the version the copy is based on (None: a new file, or an overwrite)."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    requested: PublishFileArgument
+    # Absolute and normalized, the checkout's key.
+    path: str
+    # Relative to the working directory, as results show it.
+    shown_path: str
+    data: bytes
+    target: ListedArtifact | None
+    base_version: int | None
+    rendered: RenderedPreview | None = None
+
+
+class _Outcome(BaseModel):
+    """What the commit of one submission gave."""
+
+    submission: _Submission
+    result: Saved | Merged | Unchanged | Conflict | None = None
+    stale: str | None = None
+    stale_version: int | None = None
+    # The text that the VM copy gets, and whether it got it.
+    write_back: str | None = None
+    written_back: bool = False
+
+
+def _relative_path(session_id: UUID, path: str) -> str:
+    workspace = session_workspace(session_id)
+    return (
+        posixpath.relpath(path, workspace)
+        if path == workspace or path.startswith(workspace + "/")
+        else path
+    )
+
+
+def _marker_regions(text: str) -> int:
+    return sum(
+        1
+        for line in text.splitlines()
+        if line.startswith("<<<<<<< ") and has_merge_markers(line)
+    )
+
+
+def _resolve_submission(
+    db_session: Session,
+    user_id: UUID,
+    chat_session_id: UUID,
+    checkouts: Sequence[LibraryCheckout],
+    submission: _Submission,
+    *,
+    explicit: ListedArtifact | None,
+    expected_version: int | None,
+    force: bool,
+) -> _Submission:
+    """The submission with its target and base (the write path's steps 3 and
+    4). A tool error when an existing file has no base to merge against."""
+    at_path = next(
+        (checkout for checkout in checkouts if checkout.vm_path == submission.path),
+        None,
+    )
+    own_file = get_chat_file_at_path(db_session, chat_session_id, submission.path)
+    target_id = (
+        explicit.library_file_id
+        if explicit is not None
+        else at_path.file_id
+        if at_path is not None
+        else own_file
+    )
+    if target_id is None:
+        return submission
+    target = (
+        explicit
+        if explicit is not None
+        else _published_file(
+            db_session, user_id, ArtifactFileReference(library_file_id=target_id)
+        )
+    )
+    check_same_type(target, submission.path)
+    if force:
+        return submission.model_copy(update={"target": target})
+    for_target = [c for c in checkouts if c.file_id == target_id]
+    base: int | None = None
+    if at_path is not None and at_path.file_id == target_id:
+        base = at_path.base_version
+    elif len(for_target) == 1:
+        base = for_target[0].base_version
+    elif expected_version is not None:
+        base = expected_version
+    elif target_id == own_file and not for_target:
+        base = newest_version_written_by_chat(db_session, target_id, chat_session_id)
+    if base is None:
+        raise tool_error(
+            f"{target.file_name} exists (v{target.latest_version_number}). Pass "
+            "expected_current_version = the version your file is based on, so "
+            "other changes merge in."
+        )
+    return submission.model_copy(update={"target": target, "base_version": base})
+
+
+def _write_back(
+    sandbox: HarnessSandbox, ref: HarnessSandboxRef, outcome: _Outcome
+) -> bool:
+    """Write the outcome's text into the VM copy, only while the copy still
+    holds the bytes that the publish read. False when it changed, or the
+    write fails."""
+    submission = outcome.submission
+    if outcome.write_back is None:
+        return False
+    try:
+        current = sandbox.read_file(
+            ref, submission.requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
+        )
+        if sha256(current) != sha256(submission.data):
+            return False
+        [info] = sandbox.stat_files(
+            ref, [session_relative_path(ref.session_id, submission.path)]
+        )
+        sandbox.write_file(
+            ref,
+            submission.requested.path,
+            outcome.write_back.encode("utf-8"),
+            **({} if info.mode is None else {"mode": info.mode}),
+        )
+    except Exception:
+        logger.warning(
+            "artifact_publish_write_back_failed path=%r", submission.path, exc_info=True
+        )
+        return False
+    return True
+
+
 def publish(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -267,72 +432,121 @@ def publish(
     *,
     artifact: ListedArtifact | None = None,
     expected_version: int | None = None,
+    force: bool = False,
     version_reason: str | None = None,
-) -> list[PublishedFile]:
-    """Copy files from the VM to the file store, each as the next version of
-    an artifact (`db/chat.py:save_chat_artifact`): the root chat's artifact
-    at the file's path, or `artifact`, whose name stays, and whose newest
-    version's title stays unless the file gives one, with the
-    `expected_version` check. Everyone who can read the artifact's chat can
-    download them (`access/access.py:user_can_access_chat_file`). The
-    response's save attaches them to its message
-    (`db/chat_response.py:save_chat_turn`), and a hard chat delete of the
-    artifact's chat deletes them, saved or not
-    (`db/chat.py:delete_messages_and_files_from_chat_session`). A PDF,
-    PowerPoint or Word file also gets a thumbnail of its first page, drawn
-    in the VM, and a PowerPoint or Word file the PDF of the same render,
-    which the preview shows. The renders of a call share one budget
-    (RENDER_PREVIEW_BUDGET_SECONDS); a file whose render fails or comes
-    after the budget publishes without them. A call publishes all of its
-    files or none."""
+    folder_id: UUID | None = None,
+) -> list[_Outcome]:
+    """Copy files from the VM into the Library, each as a new file or the
+    next version of an existing one (plans/library-build.md, "Agent write
+    path").
+
+    1. Read each file, refuse a text that holds conflict markers, and
+       resolve its target: `artifact`, else the chat's checkout of the path,
+       else the chat's own file at the path, else a new file in My Library
+       or `folder_id`. An existing target needs a base: the checkout of the
+       path, else the chat's one checkout of the file, else
+       `expected_version`, else the newest version that this chat wrote of
+       its own file; else the call is refused. `force` saves without a base.
+    2. Commit each file (`library/commit.py:commit_version`). A conflict or
+       a stale file does not stop the others.
+    3. After the last Stop check, write merged or conflict text back into
+       the VM copy, only while the copy still holds the bytes that the
+       publish read, and move each checkout. A checkout moves to a merged
+       or conflict head only when its write-back landed.
+
+    A PDF, PowerPoint or Word file also gets a thumbnail of its first page
+    and a PowerPoint or Word file its PDF preview, drawn in the VM within
+    one budget (RENDER_PREVIEW_BUDGET_SECONDS). An error, or a Stop before
+    step 3, deletes every version that the call saved."""
     sandbox = turn.sandbox
-    published: list[PublishedFile] = []
+    saved: list[PublishedFile] = []
+    outcomes: list[_Outcome] = []
     try:
         with artifact_errors("The publish"):
-            # The turn's chat session is the root chat's, whose readers
-            # may download the files; subagent runs share it.
+            # The turn's chat session is the root chat's; subagent runs
+            # share it.
             ref = turn.start_call()
-            # The budget starts once the first read has woken the VM.
-            render_until: float | None = None
+            chat_session_id = ref.session_id
+            submissions: list[_Submission] = []
             for requested in files:
                 cancellation.check()
                 data = sandbox.read_file(
                     ref, requested.path, max_bytes=PUBLISH_FILES_MAX_BYTES
                 )
-                if render_until is None:
-                    render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
                 path = posixpath.normpath(
-                    posixpath.join(session_workspace(ref.session_id), requested.path)
+                    posixpath.join(session_workspace(chat_session_id), requested.path)
                 )
-                name = (
-                    posixpath.basename(path) if artifact is None else artifact.file_name
+                shown_path = _relative_path(chat_session_id, path)
+                text = mergeable_text(posixpath.basename(path), data)
+                if text is not None and has_merge_markers(text):
+                    regions = _marker_regions(text)
+                    raise tool_error(
+                        f"Resolve the {regions} conflict region"
+                        f"{'' if regions == 1 else 's'} in {shown_path} first."
+                    )
+                submissions.append(
+                    _Submission(
+                        requested=requested,
+                        path=path,
+                        shown_path=shown_path,
+                        data=data,
+                        target=None,
+                        base_version=None,
+                    )
                 )
-                title = (
-                    KeptTitle.NEWEST
-                    if artifact is not None and requested.title is None
-                    else _short_text(requested.title, PUBLISH_FILES_MAX_TITLE_CHARS)
-                )
-                rendered: RenderedPreview | None = None
+            with get_session_with_current_tenant() as db_session:
+                checkouts = get_library_checkouts(db_session, chat_session_id)
+                submissions = [
+                    _resolve_submission(
+                        db_session,
+                        turn.user_id,
+                        chat_session_id,
+                        checkouts,
+                        submission,
+                        explicit=artifact,
+                        expected_version=expected_version,
+                        force=force,
+                    )
+                    for submission in submissions
+                ]
+            # The budget starts once the first read has woken the VM.
+            render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
+            reason = _short_text(version_reason, VERSION_REASON_MAX_CHARS)
+            for submission in submissions:
+                cancellation.check()
                 if (
-                    posixpath.splitext(path)[1].lower() in RENDER_PREVIEW_SUFFIXES
-                    and len(data) <= RENDER_PREVIEW_MAX_INPUT_BYTES
+                    posixpath.splitext(submission.path)[1].lower()
+                    in RENDER_PREVIEW_SUFFIXES
+                    and len(submission.data) <= RENDER_PREVIEW_MAX_INPUT_BYTES
                     and time.monotonic() < render_until
                 ):
                     try:
-                        rendered = sandbox.render_preview(
-                            RenderSessionFile(ref=ref, path=path),
+                        submission.rendered = sandbox.render_preview(
+                            RenderSessionFile(ref=ref, path=submission.path),
                             first_page=True,
                             budget_seconds=render_until - time.monotonic(),
                         )
                     except Exception:
                         logger.warning(
                             "artifact_publish_render_failed path=%r",
-                            path,
+                            submission.path,
                             exc_info=True,
                         )
-                published.append(
-                    save_chat_artifact(
-                        data,
+                rendered = submission.rendered
+                title = (
+                    KeptTitle.NEWEST
+                    if submission.target is not None
+                    and submission.requested.title is None
+                    else _short_text(
+                        submission.requested.title, PUBLISH_FILES_MAX_TITLE_CHARS
+                    )
+                )
+                outcome = _Outcome(submission=submission)
+                outcomes.append(outcome)
+                if submission.target is None:
+                    name = posixpath.basename(submission.path)
+                    file = save_chat_artifact(
+                        submission.data,
                         name=name,
                         mime_type=chat_output_file_type(name),
                         title=title,
@@ -340,35 +554,269 @@ def publish(
                         preview_pdf=None
                         if rendered is None or rendered.pdf is None
                         else BytesIO(rendered.pdf),
-                        target=ArtifactAtPath(chat_session_id=ref.session_id, path=path)
-                        if artifact is None
-                        else ArtifactById(artifact_id=artifact.library_file_id),
-                        expected_version=expected_version,
-                        version_reason=_short_text(
-                            version_reason, VERSION_REASON_MAX_CHARS
+                        target=ArtifactAtPath(
+                            chat_session_id=chat_session_id, path=submission.path
                         ),
+                        version_reason=reason,
+                        folder_id=folder_id,
                     )
+                    saved.append(file)
+                    outcome.result = Saved(file=file)
+                    continue
+                name = submission.target.file_name
+                try:
+                    result = commit_version(
+                        submission.target.library_file_id,
+                        submission.base_version,
+                        submission.data,
+                        name=name,
+                        mime_type=chat_output_file_type(name),
+                        title=title,
+                        chat_session_id=chat_session_id,
+                        user_id=turn.user_id,
+                        reason=reason,
+                        thumbnail=None if rendered is None else rendered.first_page,
+                        preview_pdf=None
+                        if rendered is None or rendered.pdf is None
+                        else BytesIO(rendered.pdf),
+                    )
+                except Stale as error:
+                    outcome.stale = str(error)
+                    outcome.stale_version = error.current_version
+                    continue
+                outcome.result = result
+                if isinstance(result, Saved | Merged):
+                    saved.append(result.file)
+                outcome.write_back = (
+                    result.merged_text
+                    if isinstance(result, Merged)
+                    else result.text
+                    if isinstance(result, Conflict)
+                    else result.write_back
+                    if isinstance(result, Unchanged)
+                    else None
                 )
+            # A Stop during the last commit publishes nothing.
             cancellation.check()
     except BaseException:
         # A failed clean-up must not replace the call's own error or Stop.
         try:
             # An indexing beat may have indexed an artifact that the
             # clean-up deletes.
-            delete_chat_artifacts_from_index(
-                delete_unpublished_chat_artifacts(published)
-            )
+            delete_chat_artifacts_from_index(delete_unpublished_chat_artifacts(saved))
         except Exception:
             logger.warning(
                 "artifact_publish_cleanup_failed files=%s",
-                [file.file_id for file in published],
+                [file.file_id for file in saved],
                 exc_info=True,
             )
         raise
     send_chat_artifact_index_tasks(
-        [file.artifact_id for file in published if file.artifact_id is not None]
+        [file.artifact_id for file in saved if file.artifact_id is not None]
     )
-    return published
+    for outcome in outcomes:
+        outcome.written_back = _write_back(sandbox, ref, outcome)
+        checkout = _checkout_after(outcome)
+        if checkout is None:
+            continue
+        try:
+            upsert_library_checkout(chat_session_id, outcome.submission.path, *checkout)
+        except Exception:
+            logger.warning(
+                "artifact_publish_checkout_failed path=%r",
+                outcome.submission.path,
+                exc_info=True,
+            )
+    return outcomes
+
+
+def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
+    """The file and base version that the VM copy has after the publish:
+    the new version when it is the copy or the copy got it, else the base
+    that the copy keeps."""
+    result = outcome.result
+    submission = outcome.submission
+    if result is None:
+        return None
+    if isinstance(result, Saved):
+        if result.file.artifact_id is None or result.file.version is None:
+            return None
+        return result.file.artifact_id, result.file.version
+    if submission.target is None:
+        return None
+    file_id = submission.target.library_file_id
+    if isinstance(result, Merged):
+        if outcome.written_back and result.file.version is not None:
+            return file_id, result.file.version
+    elif isinstance(result, Conflict):
+        if outcome.written_back:
+            return file_id, result.head_version
+    elif result.write_back is None or outcome.written_back:
+        return file_id, result.based_on
+    return (
+        None if submission.base_version is None else (file_id, submission.base_version)
+    )
+
+
+# The most lines of the changes that a merge result shows, and of the
+# conflict regions that a conflict result shows.
+_RESULT_DIFF_MAX_LINES = 40
+
+
+def _chats_text(writers: Sequence[str]) -> str:
+    if not writers:
+        return ""
+    names = ", ".join(
+        f"'{title}'" if title else "an untitled chat" for title in writers
+    )
+    return f" (chat{'' if len(writers) == 1 else 's'} {names})"
+
+
+def _versions_text(versions: Sequence[int]) -> str:
+    if len(versions) == 1:
+        return f"v{versions[0]}"
+    return f"v{versions[0]}–v{versions[-1]}"
+
+
+def _capped_lines(text: str, most: int) -> str:
+    lines = text.splitlines()
+    if len(lines) <= most:
+        return "\n".join(lines)
+    return "\n".join(lines[:most]) + f"\n[{len(lines) - most} more lines]"
+
+
+def outcome_message(outcome: _Outcome) -> str:
+    """The result text of one file (plans/library-build.md, "Result
+    texts")."""
+    submission = outcome.submission
+    result = outcome.result
+    path = submission.shown_path
+    if outcome.stale is not None:
+        return outcome.stale
+    if isinstance(result, Saved):
+        return f"Saved {result.file.name} v{result.file.version}."
+    if isinstance(result, Merged):
+        start = (
+            f"Merged with {_versions_text(result.merged_with)}"
+            f"{_chats_text(result.writers)} and saved v{result.file.version}."
+        )
+        if not outcome.written_back:
+            return (
+                f"{start} Your copy changed meanwhile, so it was not updated. "
+                "Your next publish merges."
+            )
+        return (
+            f"{start} Your copy at {path} now holds v{result.file.version}. "
+            "Changes that came in:\n"
+            f"{_capped_lines(result.incoming_diff, _RESULT_DIFF_MAX_LINES)}\n"
+            "Read it before you edit changed lines."
+        )
+    if isinstance(result, Conflict):
+        regions = result.regions
+        spans = ", ".join(
+            f"{region.start_line}-{region.end_line}" for region in regions
+        )
+        lines = result.text.splitlines()
+        shown = "\n".join(
+            "\n".join(lines[region.start_line - 1 : region.end_line])
+            for region in regions
+        )
+        start = (
+            f"Not saved. {len(regions)} region{'' if len(regions) == 1 else 's'} "
+            f"in {path} overlap with v{result.head_version}"
+            f"{_chats_text(result.writers)}: lines {spans}."
+        )
+        if not outcome.written_back:
+            return (
+                f"{start} Your copy changed meanwhile, so the markers were not "
+                "written. Publish again."
+            )
+        return (
+            f"{start}\n{_capped_lines(shown, _RESULT_DIFF_MAX_LINES)}\n"
+            "Remove the markers, keep both intents, then publish again. If you "
+            "can't tell which to keep, ask the user."
+        )
+    if isinstance(result, Unchanged):
+        if result.based_on < result.head_version:
+            return (
+                f"No changes to save. v{result.head_version} exists from "
+                f"{'another chat' if not result.head_writer else repr(result.head_writer)}"
+                f"; your copy is still based on v{result.based_on}."
+            )
+        if result.write_back is not None:
+            return (
+                f"No changes to save: v{result.head_version} already holds your "
+                "changes."
+                + (
+                    f" Your copy at {path} now holds v{result.head_version}."
+                    if outcome.written_back
+                    else ""
+                )
+            )
+        return f"No changes to save: your copy matches v{result.head_version}."
+    raise RuntimeError("Bug: a publish outcome without a result")
+
+
+def published_artifact(outcome: _Outcome) -> PublishedArtifact:
+    """The result entry of one file of a publish."""
+    submission = outcome.submission
+    result = outcome.result
+    message = outcome_message(outcome)
+    if isinstance(result, Saved | Merged):
+        file = result.file
+        if file.artifact_id is None or file.version is None:
+            raise RuntimeError("Bug: a saved version without its file")
+        return PublishedArtifact(
+            status=result.kind,
+            message=message,
+            library_file_id=file.artifact_id,
+            file_id=file.file_id,
+            version_number=file.version,
+            file_name=file.name,
+            title=file.title,
+            path=submission.shown_path,
+            url=artifact_url(file.artifact_id, file.version),
+        )
+    target = submission.target
+    if target is None:
+        raise RuntimeError("Bug: an unsaved file without its target")
+    status: PublishStatus
+    if isinstance(result, Unchanged | Conflict):
+        status, version = result.kind, result.head_version
+    else:
+        status = "stale"
+        version = outcome.stale_version or target.version_number
+    return PublishedArtifact(
+        status=status,
+        message=message,
+        library_file_id=target.library_file_id,
+        file_id=target.file_id,
+        version_number=version,
+        file_name=target.file_name,
+        title=target.title,
+        path=submission.shown_path,
+        url=artifact_url(target.library_file_id, version),
+    )
+
+
+def publish_result(outcomes: Sequence[_Outcome]) -> ToolResult:
+    """The tool result of a publish: each file's entry, and the publish card
+    of the versions it saved. A call whose files are all stale is a tool
+    error."""
+    if outcomes and all(outcome.stale is not None for outcome in outcomes):
+        raise tool_error("\n".join(outcome.stale or "" for outcome in outcomes))
+    return ToolResult(
+        content=ArtifactPublished(
+            files=[published_artifact(outcome) for outcome in outcomes]
+        ).model_dump_json(),
+        details=PublishedFiles(
+            files=[
+                outcome.result.file
+                for outcome in outcomes
+                if isinstance(outcome.result, Saved | Merged)
+            ]
+        ),
+    )
 
 
 def check_same_type(artifact: ListedArtifact, file: str) -> None:
@@ -390,13 +838,11 @@ def replace_file(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
     arguments: LibraryReplaceLibraryFileArguments,
-) -> PublishedFile:
-    """Publish a file from the VM as the next version of an artifact in any
-    listable chat of the user (`publish`), with its name, and its newest
-    version's title unless the arguments give one. The lookup and the type
-    check come first, so a refused replace never starts the VM. Raises
-    ArtifactVersionConflict when `expected_current_version` is not the
-    newest available version; each tool words it."""
+) -> list[_Outcome]:
+    """Publish a file from the VM as the next version of a Library file of
+    the user (`publish`), with its name, and its newest version's title
+    unless the arguments give one. The lookup and the type check come
+    first, so a refused replace never starts the VM."""
     with artifact_errors("The replace"):
         with get_session_with_current_tenant() as db_session:
             artifact = _published_file(
@@ -405,15 +851,15 @@ def replace_file(
                 ArtifactFileReference(library_file_id=arguments.library_file_id),
             )
     check_same_type(artifact, arguments.file)
-    [published] = publish(
+    return publish(
         turn,
         cancellation,
         [PublishFileArgument(path=arguments.file, title=arguments.title)],
         artifact=artifact,
         expected_version=arguments.expected_current_version,
+        force=arguments.force,
         version_reason=arguments.version_reason,
     )
-    return published
 
 
 _SEARCH_CURSOR = TypeAdapter(LibrarySearchCursor)
@@ -691,6 +1137,16 @@ def materialize(
                 url=artifact_url(file.library_file_id, file.version_number),
                 status="cached" if cached else "written",
             )
+            # The next publish of this copy merges against this version.
+            with artifact_errors("The copy"):
+                upsert_library_checkout(
+                    session_id,
+                    posixpath.normpath(
+                        posixpath.join(session_workspace(session_id), path)
+                    ),
+                    file.library_file_id,
+                    file.version_number,
+                )
     logger.info(
         "library_prepare_materialize statuses=%s",
         [result.status for result in results],
@@ -710,14 +1166,23 @@ def _card_path(file: ListedArtifact) -> str:
     return posixpath.join(posixpath.dirname(file.path), file.file_name)
 
 
-_OtherOperation = RenameOperation | RestoreVersionOperation | UpdateOperation
+_OtherOperation = (
+    RenameOperation
+    | RestoreVersionOperation
+    | UpdateOperation
+    | CreateFolderOperation
+    | MoveOperation
+)
 
 
-def _changed_file(operation: _OtherOperation) -> ArtifactFileReference:
-    """The file that an operation other than a delete changes."""
+def _changed_file(operation: _OtherOperation) -> ArtifactFileReference | None:
+    """The file that an operation other than a delete changes; None for a
+    new folder."""
+    if isinstance(operation, CreateFolderOperation):
+        return None
     return (
         operation.target
-        if isinstance(operation, RenameOperation)
+        if isinstance(operation, RenameOperation | MoveOperation)
         else ArtifactFileReference(library_file_id=operation.library_file_id)
     )
 
@@ -725,6 +1190,10 @@ def _changed_file(operation: _OtherOperation) -> ArtifactFileReference:
 def _other_operation_line(operation: _OtherOperation, name: str) -> str:
     """The card line of an operation that a delete's approval covers too,
     for the file named `name`."""
+    if isinstance(operation, CreateFolderOperation):
+        return f"create the folder {operation.name}"
+    if isinstance(operation, MoveOperation):
+        return f"move {name} to folder {operation.folder_id}"
     if isinstance(operation, RenameOperation):
         return f"rename {name} to {operation.new_name}"
     line = (
@@ -811,11 +1280,11 @@ def delete_approval_details(
                     entries[given] = (
                         name,
                         f"{name} (version {target.version_number} not published "
-                        "yet; the delete removes the file and every version)"
+                        "yet; the file moves to the Trash with every version)"
                         if target.version_number > newest.version_number
                         else f"{name} version {target.version_number} (not its "
-                        f"newest version, {newest.version_number}; the delete "
-                        "refuses it while it is not the newest)",
+                        f"newest version, {newest.version_number}; the move to "
+                        "the Trash refuses it while it is not the newest)",
                     )
                     continue
                 name = _card_path(file)
@@ -827,6 +1296,9 @@ def delete_approval_details(
                 )
             for operation in others:
                 changed = _changed_file(operation)
+                if changed is None:
+                    also.append(_other_operation_line(operation, ""))
+                    continue
                 try:
                     shown = shown_artifact(
                         _published_file(db_session, user_id, changed)
@@ -838,24 +1310,28 @@ def delete_approval_details(
     except Exception:
         logger.exception("artifacts_delete_approval_lookup_failed")
         also = [
-            _other_operation_line(operation, _reference_text(_changed_file(operation)))
+            _other_operation_line(
+                operation,
+                "" if changed is None else _reference_text(changed),
+            )
             for operation in others
+            for changed in [_changed_file(operation)]
         ]
         return ToolApprovalDetails(
-            display_name="Delete published files",
+            display_name="Move published files to the Trash",
             payload={
-                "Delete": [_reference_text(target) for target in deletes],
+                "Move to the Trash": [_reference_text(target) for target in deletes],
                 **({"Also in this call": also} if also else {}),
             },
         )
     names = [name for name, _line in entries.values()]
     lines: list[JsonValue] = [line for _name, line in entries.values()]
     return ToolApprovalDetails(
-        display_name=f"Delete {names[0]}"
+        display_name=f"Move {names[0]} to the Trash"
         if len(names) == 1
-        else f"Delete {len(names)} published files",
+        else f"Move {len(names)} published files to the Trash",
         payload={
-            "Delete": lines,
+            "Move to the Trash": lines,
             **({"Also in this call": also} if also else {}),
         },
     )
@@ -867,126 +1343,43 @@ def manage(
     arguments: ManageLibraryArguments,
     *,
     conflict_message: Callable[[ArtifactVersionConflict], str],
+    chat_session_id: UUID | None = None,
 ) -> ManageResults:
-    """Run the operations on the artifacts of the user's listable chats in
-    order, each in its own transaction, with one result for each; from the
-    database and the file store only, so it never starts the VM. It fails
-    only when no operation succeeds. A Stop ends the call, as in
-    materialize: a started operation ends, and the next one does not
-    start. A delete removes the artifact with every version
-    (delete_chat_artifact), also the versions published since the user
-    approved it; the tools ask first (delete_approval_details). A rename
-    sets the artifact's name (_checked_name). A restore_version or an
-    update copies a published file, a version of this artifact or of
-    another one of the user's, of the artifact's type (check_same_type), as
-    the artifact's next version (append_copied_artifact_version), with the
-    expected_current_version check, whose error `conflict_message` words for
-    the calling tool. The name stays unless file_name renames it within its
-    type; the title is the restored version's, or for an update the newest
-    version's. After its commit, each operation sends the artifact's
-    indexing task, or deletes the removed artifact from the search index."""
+    """Run the operations on the user's Library files in order, each in its
+    own transaction, with one result for each; from the database and the
+    file store only, so it never starts the VM. It fails only when no
+    operation succeeds. A Stop ends the call, as in materialize: a started
+    operation ends, and the next one does not start.
+
+    - delete moves the file with every version to the Trash
+      (trash_library_items__no_commit), where the user can restore it; the
+      tools ask first (delete_approval_details).
+    - rename sets the file's name (_checked_name).
+    - restore_version and update copy a published file, a version of this
+      file or of another one of the user's, of the file's type
+      (check_same_type), as the file's next version
+      (append_copied_artifact_version). They are deliberate overwrites: the
+      save compares and swaps on expected_current_version, by default the
+      newest version that the operation read, and `conflict_message` words a
+      lost compare for the calling tool. The name stays unless file_name
+      renames it within its type; the title is the restored version's, or
+      for an update the newest version's. The version records
+      `chat_session_id` as its writer.
+    - create_folder makes a folder, and move puts a file into a folder.
+
+    After its commit, each operation sends the file's indexing task, or
+    removes the trashed file from the search index."""
     results: list[ManageResult] = []
     for operation in arguments.operations:
         cancellation.check()
         try:
             with artifact_errors(f"The {operation.operation}"):
-                if isinstance(operation, RestoreVersionOperation | UpdateOperation):
-                    with get_session_with_current_tenant() as db_session:
-                        artifact = _published_file(
-                            db_session,
-                            user_id,
-                            ArtifactFileReference(
-                                library_file_id=operation.library_file_id
-                            ),
-                        )
-                        source = _published_file(
-                            db_session,
-                            user_id,
-                            ArtifactFileReference(
-                                library_file_id=operation.library_file_id,
-                                version_number=operation.version_number,
-                            )
-                            if isinstance(operation, RestoreVersionOperation)
-                            else parse_file_reference(operation.file_uri.file_id),
-                        )
-                    check_same_type(artifact, source.file_name)
-                    version_reason = _short_text(
-                        operation.version_reason, VERSION_REASON_MAX_CHARS
-                    )
-                    try:
-                        [added] = ArtifactPublished.of(
-                            [
-                                append_copied_artifact_version(
-                                    source,
-                                    artifact_id=artifact.library_file_id,
-                                    name=artifact.file_name
-                                    if operation.file_name is None
-                                    else _checked_name(
-                                        operation.file_name, artifact.file_name
-                                    ),
-                                    rename=operation.file_name is not None,
-                                    title=source.title
-                                    if isinstance(operation, RestoreVersionOperation)
-                                    else KeptTitle.NEWEST,
-                                    expected_version=operation.expected_current_version,
-                                    version_reason=version_reason,
-                                )
-                            ]
-                        ).files
-                    except ArtifactVersionConflict as error:
-                        raise tool_error(conflict_message(error)) from error
-                    send_chat_artifact_index_tasks([added.library_file_id])
-                    result = ManageResult(
-                        operation=operation.operation,
-                        ok=True,
-                        library_file_id=added.library_file_id,
-                        file_id=added.file_id,
-                        version_number=added.version_number,
-                        file_name=added.file_name,
-                        url=added.url,
-                        version_reason=version_reason,
-                    )
-                else:
-                    with get_session_with_current_tenant() as db_session:
-                        file = (
-                            _published_file(db_session, user_id, operation.target)
-                            if isinstance(operation, RenameOperation)
-                            else _deleted_file(db_session, user_id, operation.target)
-                        )
-                    if isinstance(operation, RenameOperation):
-                        name = _checked_name(operation.new_name, file.file_name)
-                        with get_session_with_current_tenant() as db_session:
-                            rename_library_file__no_commit(
-                                db_session, file.library_file_id, name
-                            )
-                            db_session.commit()
-                            newest = _published_file(
-                                db_session,
-                                user_id,
-                                ArtifactFileReference(
-                                    library_file_id=file.library_file_id
-                                ),
-                            )
-                        send_chat_artifact_index_tasks([file.library_file_id])
-                        result = ManageResult(
-                            operation=operation.operation,
-                            ok=True,
-                            library_file_id=newest.library_file_id,
-                            file_id=newest.file_id,
-                            version_number=newest.version_number,
-                            file_name=newest.file_name,
-                            url=newest.url,
-                        )
-                    else:
-                        deleted_versions = delete_chat_artifact(file.library_file_id)
-                        delete_chat_artifacts_from_index([file.library_file_id])
-                        result = ManageResult(
-                            operation=operation.operation,
-                            ok=True,
-                            library_file_id=file.library_file_id,
-                            file_name=file.file_name,
-                            deleted_versions=deleted_versions,
-                        )
+                result = _manage_one(
+                    user_id,
+                    operation,
+                    conflict_message=conflict_message,
+                    chat_session_id=chat_session_id,
+                )
         except ToolCallException as error:
             result = ManageResult(
                 operation=operation.operation,
@@ -1005,6 +1398,141 @@ def manage(
             + "\n".join(f"- {result.error}" for result in results)
         )
     return ManageResults(results=results)
+
+
+def _manage_one(
+    user_id: UUID,
+    operation: DeleteOperation | _OtherOperation,
+    *,
+    conflict_message: Callable[[ArtifactVersionConflict], str],
+    chat_session_id: UUID | None,
+) -> ManageResult:
+    if isinstance(operation, CreateFolderOperation):
+        with get_session_with_current_tenant() as db_session:
+            folder = create_library_folder__no_commit(
+                db_session, user_id, operation.parent_folder_id, operation.name
+            )
+            db_session.commit()
+            return ManageResult(
+                operation=operation.operation,
+                ok=True,
+                folder_id=folder.id,
+                folder_name=folder.name,
+            )
+    if isinstance(operation, RestoreVersionOperation | UpdateOperation):
+        with get_session_with_current_tenant() as db_session:
+            artifact = _published_file(
+                db_session,
+                user_id,
+                ArtifactFileReference(library_file_id=operation.library_file_id),
+            )
+            source = _published_file(
+                db_session,
+                user_id,
+                ArtifactFileReference(
+                    library_file_id=operation.library_file_id,
+                    version_number=operation.version_number,
+                )
+                if isinstance(operation, RestoreVersionOperation)
+                else parse_file_reference(operation.file_uri.file_id),
+            )
+        check_same_type(artifact, source.file_name)
+        version_reason = _short_text(operation.version_reason, VERSION_REASON_MAX_CHARS)
+        try:
+            [added] = ArtifactPublished.of(
+                [
+                    append_copied_artifact_version(
+                        source,
+                        artifact_id=artifact.library_file_id,
+                        name=artifact.file_name
+                        if operation.file_name is None
+                        else _checked_name(operation.file_name, artifact.file_name),
+                        rename=operation.file_name is not None,
+                        title=source.title
+                        if isinstance(operation, RestoreVersionOperation)
+                        else KeptTitle.NEWEST,
+                        expected_version=artifact.latest_version_number
+                        if operation.expected_current_version is None
+                        else operation.expected_current_version,
+                        version_reason=version_reason,
+                        writer_chat_session_id=chat_session_id,
+                        writer_user_id=user_id,
+                    )
+                ]
+            ).files
+        except ArtifactVersionConflict as error:
+            raise tool_error(conflict_message(error)) from error
+        send_chat_artifact_index_tasks([added.library_file_id])
+        return ManageResult(
+            operation=operation.operation,
+            ok=True,
+            library_file_id=added.library_file_id,
+            file_id=added.file_id,
+            version_number=added.version_number,
+            file_name=added.file_name,
+            url=added.url,
+            version_reason=version_reason,
+        )
+    with get_session_with_current_tenant() as db_session:
+        file = (
+            _deleted_file(db_session, user_id, operation.target)
+            if isinstance(operation, DeleteOperation)
+            else _published_file(db_session, user_id, operation.target)
+        )
+    if isinstance(operation, DeleteOperation):
+        with get_session_with_current_tenant() as db_session:
+            changes = trash_library_items__no_commit(
+                db_session,
+                user_id,
+                [LibraryItemRef(kind=LibraryItemKind.FILE, id=file.library_file_id)],
+            )
+            db_session.commit()
+        delete_chat_artifacts_from_index(changes.remove_ids)
+        return ManageResult(
+            operation=operation.operation,
+            ok=True,
+            library_file_id=file.library_file_id,
+            file_name=file.file_name,
+            trashed=True,
+        )
+    folder_name: str | None = None
+    changes = LibraryIndexChanges()
+    with get_session_with_current_tenant() as db_session:
+        if isinstance(operation, MoveOperation):
+            changes = move_library_file__no_commit(
+                db_session, user_id, file.library_file_id, operation.folder_id
+            )
+            folder_name = get_library_folder_name(db_session, operation.folder_id)
+        else:
+            rename_library_file__no_commit(
+                db_session,
+                file.library_file_id,
+                _checked_name(operation.new_name, file.file_name),
+            )
+        db_session.commit()
+        # The target can name an older version.
+        newest = _published_file(
+            db_session,
+            user_id,
+            ArtifactFileReference(library_file_id=file.library_file_id),
+        )
+    delete_chat_artifacts_from_index(changes.remove_ids)
+    send_chat_artifact_index_tasks(
+        changes.index_ids
+        if isinstance(operation, MoveOperation)
+        else [file.library_file_id]
+    )
+    return ManageResult(
+        operation=operation.operation,
+        ok=True,
+        library_file_id=newest.library_file_id,
+        file_id=newest.file_id,
+        version_number=newest.version_number,
+        file_name=newest.file_name,
+        url=newest.url,
+        folder_id=operation.folder_id if isinstance(operation, MoveOperation) else None,
+        folder_name=folder_name,
+    )
 
 
 # Room in a read or find item's JSON for the numbers that its lines,
@@ -1539,46 +2067,42 @@ def run_operation(
     `conflict_message` words a new version's version conflict for the calling
     tool."""
     if isinstance(request, LibraryCreateLibraryFileArguments):
-        published = publish(
-            turn,
-            cancellation,
-            [PublishFileArgument(path=request.file, title=request.title)]
-            if request.file is not None
-            else [PublishFileArgument(path=path) for path in request.files or []],
+        return publish_result(
+            publish(
+                turn,
+                cancellation,
+                [PublishFileArgument(path=request.file, title=request.title)]
+                if request.file is not None
+                else [PublishFileArgument(path=path) for path in request.files or []],
+                folder_id=request.folder_id,
+            )
         )
-    elif isinstance(request, LibraryReplaceLibraryFileArguments):
-        try:
-            published = [replace_file(turn, cancellation, request)]
-        except ArtifactVersionConflict as error:
-            raise tool_error(conflict_message(error)) from error
-    elif isinstance(request, ManageLibraryArguments):
+    if isinstance(request, LibraryReplaceLibraryFileArguments):
+        return publish_result(replace_file(turn, cancellation, request))
+    if isinstance(request, ManageLibraryArguments):
         return ToolResult(
             content=manage(
                 turn.user_id,
                 cancellation,
                 request,
                 conflict_message=conflict_message,
+                chat_session_id=turn.chat_session_id,
             ).model_dump_json()
         )
-    elif isinstance(request, LibraryListArguments):
+    if isinstance(request, LibraryListArguments):
         return ToolResult(
             content=list_artifacts(turn.user_id, request).model_dump_json()
         )
-    elif isinstance(request, LibrarySearchArguments):
+    if isinstance(request, LibrarySearchArguments):
         return ToolResult(
             content=search_artifacts(
                 turn.user_id, cancellation, request
             ).model_dump_json()
         )
-    elif isinstance(request, LibraryReadArguments):
+    if isinstance(request, LibraryReadArguments):
         return ToolResult(content=read(turn.user_id, request).model_dump_json())
-    elif isinstance(request, LibraryFindArguments):
+    if isinstance(request, LibraryFindArguments):
         return ToolResult(content=find(turn.user_id, request).model_dump_json())
-    else:
-        return ToolResult(
-            content=materialize(turn, cancellation, request).model_dump_json()
-        )
     return ToolResult(
-        content=ArtifactPublished.of(published).model_dump_json(),
-        details=PublishedFiles(files=published),
+        content=materialize(turn, cancellation, request).model_dump_json()
     )

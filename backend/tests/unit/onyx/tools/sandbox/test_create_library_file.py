@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -9,7 +11,6 @@ from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.microvm.agent_client import HostAgentError
-from onyx.server.features.sandbox.harness_base import HarnessSandboxError
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
     RenderedPreview,
@@ -28,6 +29,21 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
 )
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_SHAPES
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+
+
+@pytest.fixture(autouse=True)
+def no_library_rows(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Every publish here makes new files: no checkouts and no earlier file
+    at the path."""
+    monkeypatch.setattr(
+        artifact_operations,
+        "get_session_with_current_tenant",
+        lambda: nullcontext(MagicMock()),
+    )
+    monkeypatch.setattr(artifact_operations, "get_library_checkouts", lambda *_: [])
+    monkeypatch.setattr(artifact_operations, "get_chat_file_at_path", lambda *_: None)
+    monkeypatch.setattr(artifact_operations, "upsert_library_checkout", lambda *_: None)
+    yield
 
 
 def test_a_title_is_stored_trimmed_without_nul_and_within_its_limit(
@@ -111,6 +127,8 @@ def test_a_pdf_or_office_file_is_saved_with_its_rendered_first_page(
         thumbnails[name] = thumbnail
         return PublishedFile(
             file_id=name,
+            artifact_id=uuid4(),
+            version=1,
             name=name,
             path=target.path,
             size=len(content),
@@ -232,6 +250,8 @@ def test_the_renders_of_a_call_share_one_budget(
     ) -> PublishedFile:
         return PublishedFile(
             file_id=name,
+            artifact_id=uuid4(),
+            version=1,
             name=name,
             path=target.path,
             size=len(content),
@@ -281,8 +301,8 @@ def test_the_renders_of_a_call_share_one_budget(
 def test_a_failed_clean_up_keeps_the_stop_or_the_error_of_the_call(
     monkeypatch: pytest.MonkeyPatch, stopped: bool
 ) -> None:
-    """The first file saves; then a Stop or a read error fails the call, and
-    the clean-up of the saved file fails too."""
+    """The first file saves; then a Stop or a failed save fails the call,
+    and the clean-up of the saved file fails too."""
     signal = CancellationSignal()
     cleaned: list[list[str]] = []
 
@@ -294,10 +314,14 @@ def test_a_failed_clean_up_keeps_the_stop_or_the_error_of_the_call(
         target: ArtifactAtPath,
         **_: object,
     ) -> PublishedFile:
+        if name == "b.md":
+            raise RuntimeError("the save failed")
         if stopped:
             signal.cancel("user")
         return PublishedFile(
             file_id=name,
+            artifact_id=uuid4(),
+            version=1,
             name=name,
             path=target.path,
             size=len(content),
@@ -308,11 +332,6 @@ def test_a_failed_clean_up_keeps_the_stop_or_the_error_of_the_call(
         cleaned.append([file.file_id for file in published])
         raise RuntimeError("the database is gone")
 
-    def read_file(_ref: HarnessSandboxRef, path: str, **_: object) -> bytes:
-        if path == "b.md":
-            raise HarnessSandboxError("b.md is not a regular file")
-        return b"data"
-
     monkeypatch.setattr(artifact_operations, "save_chat_artifact", save)
     monkeypatch.setattr(
         artifact_operations, "delete_unpublished_chat_artifacts", clean_up
@@ -322,7 +341,7 @@ def test_a_failed_clean_up_keeps_the_stop_or_the_error_of_the_call(
     turn.start_call.return_value = HarnessSandboxRef(
         tenant_id="tenant", sandbox_id=uuid4(), session_id=uuid4()
     )
-    turn.sandbox.read_file.side_effect = read_file
+    turn.sandbox.read_file.return_value = b"data"
 
     with pytest.raises(AgentCancelled if stopped else ToolCallException):
         LibraryCreateLibraryFileTool(turn)._run(
@@ -358,6 +377,8 @@ def test_an_unexpected_save_failure_is_a_tool_error_and_cleans_up(
             raise RuntimeError("the database is gone")
         return PublishedFile(
             file_id=name,
+            artifact_id=uuid4(),
+            version=1,
             name=name,
             path=target.path,
             size=len(content),

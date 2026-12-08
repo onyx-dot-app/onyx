@@ -564,7 +564,8 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
         (
             {"file_path": "a.md", "out_dir": "x"},
             "Invalid tool arguments: Action publish does not take out_dir; it "
-            "takes description, file_path, file_paths, force, label, path, title, url",
+            "takes description, file_path, file_paths, folder_id, force, label, path, "
+            "title, url",
         ),
         (
             {
@@ -600,26 +601,14 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
         ),
         (
             {
-                "file_path": "a.md",
-                "url": "/app/artifacts/5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b",
-            },
-            "Invalid tool arguments: Pass the url from your last result, which names the version you "
-            "saw, or force:true",
-        ),
-        (
-            {
                 "file_paths": ["a.md"],
                 "url": "/app/artifacts/5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b/v1",
             },
             "Invalid tool arguments: title and url go with file_path",
         ),
         (
-            {"file_path": "a.md", "force": True},
-            "Invalid tool arguments: force and label go with url",
-        ),
-        (
             {"file_path": "a.md", "label": "why"},
-            "Invalid tool arguments: force and label go with url",
+            "Invalid tool arguments: label goes with url",
         ),
         ({}, "Invalid tool arguments: publish takes file_path or file_paths"),
         (

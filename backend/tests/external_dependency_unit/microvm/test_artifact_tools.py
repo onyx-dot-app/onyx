@@ -17,7 +17,7 @@ from collections.abc import Callable, Generator, Sequence
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from itertools import product
-from typing import IO
+from typing import IO, Any
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
@@ -27,7 +27,7 @@ from fastapi import Request
 from openpyxl.worksheet.worksheet import Worksheet
 from pydantic import BaseModel, JsonValue
 from reportlab.pdfgen import canvas
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunStatus
@@ -57,12 +57,12 @@ from onyx.db.models import (
     ChatMessage,
     ChatSession,
     FileRecord,
+    LibraryCheckout,
     User,
 )
 from onyx.db.sandbox import get_or_create_sandbox
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
-from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing import extract_file_text
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.file_store.file_store import FileStore, get_default_file_store
@@ -98,7 +98,6 @@ from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.chat_backend import (
     decide_approval,
     delete_chat_session_by_id,
-    fetch_chat_file,
 )
 from onyx.server.query_and_chat.models import (
     ChatApprovalDecisionRequest,
@@ -132,6 +131,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     DeleteOperation,
     FileUri,
     FoundText,
+    KeptTitle,
     LibraryFileTarget,
     LibraryListFilters,
     LibrarySearchResult,
@@ -243,6 +243,11 @@ def _trash(db_session: Session, user: User, file_id: str | UUID) -> None:
         db_session, user.id, [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
     )
     db_session.commit()
+
+
+def _trashed(db_session: Session, artifact_id: UUID) -> bool:
+    db_session.expire_all()
+    return db_session.get_one(ChatArtifact, artifact_id).trashed_at is not None
 
 
 def _chat(db_session: Session, owner: User, title: str = "A chat") -> UUID:
@@ -1608,7 +1613,7 @@ class _Family:
         reason: str | None = None,
     ) -> Delta:
         """A new version of the artifact from `file`, by a caller that last
-        saw version `seen`; `force` adds it whatever the newest version."""
+        saw version `seen`; `force` saves it as it is, without a merge."""
         raise NotImplementedError
 
     def delete(
@@ -1746,7 +1751,8 @@ class _Library(_Family):
             {
                 "library_file_id": str(artifact_id),
                 "file": file,
-                "expected_current_version": None if force else seen,
+                "expected_current_version": seen,
+                "force": force,
                 "version_reason": reason,
             },
         )
@@ -2010,13 +2016,11 @@ class _Artifact(_Family):
 
 
 _LIBRARY_CONFLICT = (
-    "Current version is 2, not the one you named; nothing changed. Copy "
-    "the newest version, merge your change and try again, or omit "
-    "expected_current_version"
+    "Current version is 2, not the one you named; nothing changed. Read the "
+    "newest version, redo your change and try again"
 )
 _ARTIFACT_CONFLICT = (
-    "Current version is 2; read it with out_dir, merge your change, then "
-    "publish with the url from that result, or pass force:true"
+    "Current version is 2; nothing changed. Read it, redo your change and try again"
 )
 
 
@@ -2453,55 +2457,65 @@ def test_a_replace_that_names_a_version_above_the_newest_says_they_differ(
     )
     chat.send(llm)
 
-    message = last_tool_text(llm, "ahead")
-    assert message.startswith("Current version is 2, not the one you named")
-    assert "newer" not in message
+    assert last_tool_text(llm, "ahead") == (
+        "report.md has no version 5; its newest is v2. Read v2 into your work "
+        "directory and edit that copy."
+    )
 
 
 @pytest.mark.usefixtures("node")
-def test_a_stale_replace_writes_nothing_and_force_adds_the_version(
+def test_a_replace_from_an_old_base_conflicts_and_force_overwrites(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     sandbox: FirecrackerHarnessSandbox,
     user: User,
     family: _Family,
 ) -> None:
+    """A replace based on v1 of a file whose v2 changed the same line saves
+    nothing and gets the markers; force saves the copy as it is."""
     source = _chat(db_session, user, "Reports")
     _publish(source, "report.md", b"v1")
-    newest = _publish(source, "report.md", b"v2")
-    artifact_id = _artifact_id(newest)
+    artifact_id = _artifact_id(_publish(source, "report.md", b"v2"))
     chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
-    sandbox.write_file(chat.ref(db_session), "mine.md", b"mine")
+    ref = chat.ref(db_session)
+    sandbox.write_file(ref, "mine.md", b"mine")
     records = db_session.scalars(select(func.count(FileRecord.file_id))).one()
     llm = family.llm(
         [
             family.replace("stale", artifact_id, "mine.md", 1, False),
+            Delta(content="Done."),
+        ]
+    )
+    chat.send(llm)
+
+    [conflict] = ArtifactPublished.model_validate_json(
+        last_tool_text(llm, "stale")
+    ).files
+    assert (conflict.status, conflict.version_number) == ("conflict", 2)
+    assert sandbox.read_file(ref, "mine.md", max_bytes=1000) == (
+        b"<<<<<<< library v2\nv2\n=======\nmine\n>>>>>>> your copy\n"
+    )
+    db_session.expire_all()
+    # The conflict left no file record.
+    assert db_session.scalars(select(func.count(FileRecord.file_id))).one() == records
+
+    sandbox.write_file(ref, "mine.md", b"mine")
+    llm = family.llm(
+        [
             family.replace("forced", artifact_id, "mine.md", 1, True),
             Delta(content="Done."),
         ]
     )
     parts = chat.send(llm)
-
-    assert last_tool_text(llm, "stale") == (
-        _LIBRARY_CONFLICT if isinstance(family, _Library) else _ARTIFACT_CONFLICT
-    )
-    db_session.expire_all()
-    versions = db_session.scalars(
-        select(ChatArtifactVersion.version)
-        .where(ChatArtifactVersion.artifact_id == artifact_id)
-        .order_by(ChatArtifactVersion.version)
-    ).all()
-    assert versions == [1, 2, 3]
-    # The stale call left no file record; the forced one added its file.
-    assert (
-        db_session.scalars(select(func.count(FileRecord.file_id))).one() == records + 1
-    )
-    [stale_end, forced_end] = [
+    [forced] = ArtifactPublished.model_validate_json(
+        last_tool_text(llm, "forced")
+    ).files
+    assert (forced.status, forced.version_number) == ("saved", 3)
+    [forced_end] = [
         obj
         for obj in _publish_packets(parts)
         if isinstance(obj, packets.PublishFilesEnd)
     ]
-    assert stale_end.files == [] and stale_end.error is not None
     assert [file.version for file in forced_end.files] == [3]
 
 
@@ -2529,11 +2543,12 @@ def test_a_replace_reads_the_type_from_the_normalized_path(
     )
     parts = chat.send(llm)
 
+    # The second call names the same file, which already is v2.
     assert [
         (obj.error, [file.version for file in obj.files])
         for obj in _publish_packets(parts)
         if isinstance(obj, packets.PublishFilesEnd)
-    ] == [(None, [2]), (None, [3])]
+    ] == [(None, [2]), (None, [])]
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -2627,15 +2642,15 @@ def _report(chat_session_id: UUID, data: bytes) -> PublishedFile:
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_delete_from_another_chat_asks_then_removes_every_version(
+def test_a_delete_from_another_chat_asks_then_moves_the_file_to_the_trash(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     user: User,
     family: _Family,
 ) -> None:
     """The card names the file, its version count and its chat; after the
-    approval, the versions, thumbnails and rows are gone, the owning chat's
-    panel and the list leave the file out, and its download is not found."""
+    approval, the file is in the Trash with its versions, and the owning
+    chat's panel leaves it out."""
     chat_a = _chat(db_session, user, "Q3 planning")
     first = _report(chat_a, b"v1")
     second = _report(chat_a, b"v2")
@@ -2651,8 +2666,12 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
 
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
-        "Delete report.pdf",
-        {"Delete": ["report.pdf (2 versions) from chat \u201cQ3 planning\u201d"]},
+        "Move report.pdf to the Trash",
+        {
+            "Move to the Trash": [
+                "report.pdf (2 versions) from chat \u201cQ3 planning\u201d"
+            ]
+        },
     )
     assert (
         request.integration_id,
@@ -2663,30 +2682,20 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
-    assert (result.ok, result.file_name, result.deleted_versions) == (
+    assert (result.ok, result.file_name, result.trashed) == (
         True,
         "report.pdf",
-        2,
+        True,
     )
     db_session.expire_all()
-    file_ids = [
-        first.file_id,
-        second.file_id,
-        first.thumbnail_file_id,
-        second.thumbnail_file_id,
-    ]
-    assert not db_session.scalars(
-        select(FileRecord.file_id).where(FileRecord.file_id.in_(file_ids))
-    ).all()
-    assert db_session.get(ChatArtifact, artifact_id) is None
-    assert get_chat_published_files(chat_a, db_session) == []
-    with pytest.raises(OnyxError):
-        fetch_chat_file(
-            second.file_id,
-            Request({"type": "http", "headers": []}),
-            parsed=False,
-            user=user,
+    trashed = db_session.get_one(ChatArtifact, artifact_id)
+    assert trashed.trashed_at is not None
+    assert db_session.scalars(
+        select(FileRecord.file_id).where(
+            FileRecord.file_id.in_([first.file_id, second.file_id])
         )
+    ).all()
+    assert get_chat_published_files(chat_a, db_session) == []
 
 
 @pytest.mark.usefixtures("node", "sandbox")
@@ -2710,8 +2719,8 @@ def test_a_delete_of_a_file_that_is_not_yours_asks_with_only_its_id(
 
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
-        f"Delete {theirs}",
-        {"Delete": [f"{theirs} (not found yet)"]},
+        f"Move {theirs} to the Trash",
+        {"Move to the Trash": [f"{theirs} (not found yet)"]},
     )
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     assert f"No published file {theirs} in your chats" in last_tool_text(llm, "theirs")
@@ -2746,8 +2755,8 @@ def test_a_chat_grant_from_one_family_covers_a_delete_of_the_other(
 
     assert '"ok":true' in last_tool_text(artifact_llm, "two")
     db_session.expire_all()
-    assert db_session.get(ChatArtifact, first) is None
-    assert db_session.get(ChatArtifact, second) is None
+    assert _trashed(db_session, first)
+    assert _trashed(db_session, second)
     [request] = _requests(db_session, chat.chat_session_id)
     assert request.decision is ApprovalDecision.APPROVED
 
@@ -2780,72 +2789,31 @@ def test_a_turn_that_runs_without_asking_deletes_without_a_card(
     assert '"ok":true' in last_tool_text(llm, "delete")
     assert _requests(db_session, chat_session_id) == []
     db_session.expire_all()
-    assert db_session.get(ChatArtifact, artifact_id) is None
-
-
-def _waits_on_a_lock() -> bool:
-    with get_session_with_current_tenant() as session:
-        return bool(
-            session.scalar(
-                text(
-                    "SELECT count(*) FROM pg_stat_activity "
-                    "WHERE wait_event_type = 'Lock' AND query ILIKE '%chat_artifact%'"
-                )
-            )
-        )
+    assert _trashed(db_session, artifact_id)
 
 
 @pytest.mark.usefixtures("sandbox")
-def test_a_publish_during_a_delete_makes_a_new_file(
-    monkeypatch: pytest.MonkeyPatch, db_session: Session, user: User
+def test_a_publish_after_a_delete_makes_a_new_file(
+    db_session: Session, user: User
 ) -> None:
-    """The delete holds the artifact's row lock, so a publish of its path
-    waits and then makes a new artifact: no link of the deleted file opens
-    the new content."""
+    """A trashed file loses its VM path, so a publish of that path makes a
+    new file: no link of the trashed file opens the new content."""
     source = _chat(db_session, user, "Reports")
     artifact_id = _artifact_id(_publish(source, "a.md", b"v1"))
-    published: list[str] = []
-    publishes: list[threading.Thread] = []
-    published_before_the_delete: list[bool] = []
-    real_delete_files = library_db.delete_chat_artifact_files
-
-    def publish_meanwhile(
-        file_ids: Sequence[str],
-    ) -> None:
-        # The publish starts while the versions still exist, so only the
-        # delete's row lock can keep it from adding a version to the artifact.
-        if not publishes:
-            publish = threading.Thread(
-                target=lambda: published.append(_publish(source, "a.md", b"v2"))
-            )
-            publish.start()
-            publishes.append(publish)
-            _wait_until(lambda: bool(published) or _waits_on_a_lock())
-            published_before_the_delete.append(bool(published))
-        real_delete_files(file_ids)
-
-    monkeypatch.setattr(library_db, "delete_chat_artifact_files", publish_meanwhile)
-    try:
-        result = _call(
-            LibraryManageLibraryTool(_turn(user, _chat(db_session, user))),
-            {
-                "operations": [
-                    {
-                        "operation": "delete",
-                        "target": {"library_file_id": str(artifact_id)},
-                    }
-                ]
-            },
-        )
-    finally:
-        for publish in publishes:
-            publish.join(timeout=30)
-
-    assert published_before_the_delete == [False], "the publish did not wait"
+    result = _call(
+        LibraryManageLibraryTool(_turn(user, _chat(db_session, user))),
+        {
+            "operations": [
+                {
+                    "operation": "delete",
+                    "target": {"library_file_id": str(artifact_id)},
+                }
+            ]
+        },
+    )
     assert not result.is_error, result.content
-    db_session.expire_all()
-    assert db_session.get(ChatArtifact, artifact_id) is None
-    [file_id] = published
+    assert _trashed(db_session, artifact_id)
+    file_id = _publish(source, "a.md", b"v2")
     version = db_session.scalars(
         select(ChatArtifactVersion).where(ChatArtifactVersion.file_id == file_id)
     ).one()
@@ -2863,14 +2831,16 @@ def test_a_stop_after_the_first_delete_keeps_the_next_file(
     first = _artifact_id(_publish(source, "a.md", b"a"))
     second = _artifact_id(_publish(source, "b.md", b"b"))
     signal = CancellationSignal()
-    real_delete = artifact_operations.delete_chat_artifact
+    real_trash = artifact_operations.trash_library_items__no_commit
 
-    def delete_then_stop(artifact_id: UUID) -> int:
-        deleted = real_delete(artifact_id)
+    def trash_then_stop(*args: Any) -> library_db.LibraryIndexChanges:
+        trashed = real_trash(*args)
         signal.cancel("user")
-        return deleted
+        return trashed
 
-    monkeypatch.setattr(artifact_operations, "delete_chat_artifact", delete_then_stop)
+    monkeypatch.setattr(
+        artifact_operations, "trash_library_items__no_commit", trash_then_stop
+    )
     with pytest.raises(AgentCancelled):
         _call(
             LibraryManageLibraryTool(_turn(user, _chat(db_session, user))),
@@ -2883,9 +2853,8 @@ def test_a_stop_after_the_first_delete_keeps_the_next_file(
             signal,
         )
 
-    db_session.expire_all()
-    assert db_session.get(ChatArtifact, first) is None
-    assert db_session.get(ChatArtifact, second) is not None
+    assert _trashed(db_session, first)
+    assert not _trashed(db_session, second)
 
 
 def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
@@ -2934,14 +2903,14 @@ def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
 
     assert both is not None and one is not None
     assert both.payload == {
-        "Delete": [
+        "Move to the Trash": [
             "q3/report.md (1 version) from chat \u201cReports\u201d",
             "q4/report (2).md (1 version) from chat \u201cReports\u201d",
         ]
     }
-    assert one.display_name == "Delete q3/report.md"
+    assert one.display_name == "Move q3/report.md to the Trash"
     assert one.payload == {
-        "Delete": ["q3/report.md (1 version) from chat \u201cReports\u201d"],
+        "Move to the Trash": ["q3/report.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
             "rename q4/report (2).md from chat \u201cReports\u201d to a.md"
         ],
@@ -2977,7 +2946,7 @@ def test_the_delete_card_names_the_chat_of_each_other_operations_file(
 
     assert card is not None
     assert card.payload == {
-        "Delete": ["notes.md (1 version) from chat \u201cReports\u201d"],
+        "Move to the Trash": ["notes.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
             "rename notes (2).md from chat \u201cDrafts\u201d to final.md"
         ],
@@ -3012,10 +2981,10 @@ def test_a_delete_of_a_file_that_is_not_found_yet_still_asks(
     )
 
     assert card is not None
-    assert card.display_name == "Delete 2 published files"
+    assert card.display_name == "Move 2 published files to the Trash"
     assert card.payload == {
-        "Delete": [
-            "a.md (version 2 not published yet; the delete removes the file and every version)",
+        "Move to the Trash": [
+            "a.md (version 2 not published yet; the file moves to the Trash with every version)",
             f"{missing} (not found yet)",
         ]
     }
@@ -3064,9 +3033,9 @@ def test_the_delete_card_cuts_a_long_path_and_chat_title_as_the_list_does(
     )
 
     assert card is not None
-    assert card.display_name == f"Delete {shown[0]}"
+    assert card.display_name == f"Move {shown[0]} to the Trash"
     assert card.payload == {
-        "Delete": [
+        "Move to the Trash": [
             f"{shown[0]} (1 version) from chat "
             f"\u201c{title[:ARTIFACTS_CHAT_TITLE_MAX_CHARS]}\u201d"
         ],
@@ -3109,8 +3078,8 @@ def test_a_delete_of_the_version_that_an_earlier_update_makes_asks(
 
     assert card is not None
     assert card.payload == {
-        "Delete": [
-            "a.md (version 2 not published yet; the delete removes the file and every version)"
+        "Move to the Trash": [
+            "a.md (version 2 not published yet; the file moves to the Trash with every version)"
         ],
         "Also in this call": [
             f"add {other} as a new version of a.md from chat \u201cReports\u201d"
@@ -3265,9 +3234,9 @@ def test_a_delete_by_the_newest_version_asks_then_removes_the_file(
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
-    assert (result.ok, result.deleted_versions) == (True, 2)
+    assert (result.ok, result.trashed) == (True, True)
     db_session.expire_all()
-    assert db_session.get(ChatArtifact, artifact_id) is None
+    assert db_session.get_one(ChatArtifact, artifact_id).trashed_at is not None
 
 
 @pytest.mark.usefixtures("node", "sandbox")
@@ -3291,10 +3260,10 @@ def test_a_delete_by_an_older_version_asks_and_is_refused(
 
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
-        "Delete a.md",
+        "Move a.md to the Trash",
         {
-            "Delete": [
-                "a.md version 1 (not its newest version, 2; the delete refuses it "
+            "Move to the Trash": [
+                "a.md version 1 (not its newest version, 2; the move to the Trash refuses it "
                 "while it is not the newest)"
             ]
         },
@@ -3488,7 +3457,7 @@ def test_the_delete_card_lists_the_other_operations_of_the_call(
 
     assert details is not None
     assert details.payload == {
-        "Delete": ["old.md (1 version) from chat \u201cReports\u201d"],
+        "Move to the Trash": ["old.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
             "rename draft.md from chat \u201cReports\u201d to final.md",
             "restore version 1 of draft.md from chat \u201cReports\u201d",
@@ -3603,7 +3572,7 @@ def test_a_delete_batched_with_a_rename_runs_both_only_after_approval(
     assert _stops(chat.send(llm)) == [packets.AWAITING_USER]
 
     [request] = _requests(db_session, chat.chat_session_id)
-    assert request.display_name == "Delete old.md"
+    assert request.display_name == "Move old.md to the Trash"
     db_session.expire_all()
     assert db_session.get_one(ChatArtifact, kept).name == "notes.md"
     assert db_session.get(ChatArtifact, doomed) is not None
@@ -3611,7 +3580,7 @@ def test_a_delete_batched_with_a_rename_runs_both_only_after_approval(
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     db_session.expire_all()
     assert db_session.get_one(ChatArtifact, kept).name == "summary.md"
-    assert db_session.get(ChatArtifact, doomed) is None
+    assert _trashed(db_session, doomed)
 
 
 def _versions(
@@ -4662,3 +4631,362 @@ def test_without_a_search_index_only_names_and_titles_match(
     assert _names(found) == [f"{word}.md"]
     assert found.content_search == "unavailable"
     assert not found.results[0].content_indexed
+
+
+# --- The agent write path: checkouts, merges, conflicts and write-backs ---
+
+_REPORT = "".join(f"line {n}\n" for n in range(1, 11))
+
+
+def _edited(text: str, line: int, new: str) -> str:
+    lines = text.splitlines(keepends=True)
+    lines[line - 1] = new + "\n"
+    return "".join(lines)
+
+
+def _published(result: ToolResult) -> list[dict[str, JsonValue]]:
+    assert not result.is_error, result.content
+    return json.loads(result.content)["files"]
+
+
+def _checkout(
+    db_session: Session, chat_session_id: UUID, path: str
+) -> tuple[UUID, int]:
+    db_session.expire_all()
+    checkout = db_session.get_one(
+        LibraryCheckout,
+        (chat_session_id, f"{session_workspace(chat_session_id)}/{path}"),
+    )
+    return checkout.file_id, checkout.base_version
+
+
+def _add_version(artifact_id: UUID, data: bytes, chat_session_id: UUID) -> None:
+    """Another chat's save of the next version."""
+    save_chat_artifact(
+        data,
+        name="report.md",
+        mime_type="text/markdown",
+        title=KeptTitle.NEWEST,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=artifact_id),
+        writer_chat_session_id=chat_session_id,
+    )
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_copied_file_publishes_as_its_library_file_and_merges_newer_versions(
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """A file read into the VM and published without a url becomes the next
+    version of the file it came from. A later publish merges another chat's
+    version, writes the merge into the VM copy and moves the checkout."""
+    other = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(other, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    [copied] = _items(
+        _call(
+            LibraryPrepareMaterializeTool(turn),
+            {
+                "items": [{"library_file_id": str(artifact_id)}],
+                "destination": {"directory": "work"},
+            },
+        )
+    )
+    assert copied["path"] == "work/report.md"
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 1)
+
+    publish_tool = LibraryCreateLibraryFileTool(turn)
+    mine = _edited(_REPORT, 2, "mine")
+    _put_vm_file(node, ref, "work/report.md", mine.encode())
+    [saved] = _published(_call(publish_tool, {"file": "work/report.md"}))
+    assert (saved["status"], saved["library_file_id"], saved["version_number"]) == (
+        "saved",
+        str(artifact_id),
+        2,
+    )
+    assert saved["message"] == "Saved report.md v2."
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 2)
+
+    theirs = _edited(mine, 9, "theirs")
+    _add_version(artifact_id, theirs.encode(), other)
+    again = _edited(mine, 3, "again")
+    _put_vm_file(node, ref, "work/report.md", again.encode())
+    [merged] = _published(_call(publish_tool, {"file": "work/report.md"}))
+    expected = _edited(theirs, 3, "again")
+    assert (merged["status"], merged["version_number"]) == ("merged", 4)
+    assert str(merged["message"]).startswith(
+        "Merged with v3 (chat 'Q3 notes') and saved v4. Your copy at "
+        "work/report.md now holds v4. Changes that came in:\n"
+    )
+    assert "+theirs" in str(merged["message"])
+    assert _vm_file(node, ref, "work/report.md") == expected.encode()
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 4)
+
+    # The merged copy is the head: nothing to save.
+    [unchanged] = _published(_call(publish_tool, {"file": "work/report.md"}))
+    assert unchanged["status"] == "unchanged"
+    assert unchanged["message"] == "No changes to save: your copy matches v4."
+
+
+@pytest.mark.usefixtures("node")
+def test_a_replace_without_a_base_is_refused_with_the_needs_base_text(
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+) -> None:
+    artifact_id = _artifact_id(
+        _publish(_chat(db_session, user, "Reports"), "report.md", b"v1")
+    )
+    calling = _chat(db_session, user, "Today")
+    sandbox.write_file(_ref(db_session, user, calling), "mine.md", b"mine")
+    result = _call(
+        LibraryReplaceLibraryFileTool(_turn(user, calling)),
+        {"library_file_id": str(artifact_id), "file": "mine.md"},
+    )
+    assert result.is_error
+    assert result.content == (
+        "report.md exists (v1). Pass expected_current_version = the version "
+        "your file is based on, so other changes merge in."
+    )
+    # With the base, the same replace saves.
+    [saved] = _published(
+        _call(
+            LibraryReplaceLibraryFileTool(_turn(user, calling)),
+            {
+                "library_file_id": str(artifact_id),
+                "file": "mine.md",
+                "expected_current_version": 1,
+            },
+        )
+    )
+    assert (saved["status"], saved["version_number"]) == ("saved", 2)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_conflict_in_a_multi_file_publish_keeps_the_others(
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """One file of the call conflicts: it gets the markers in its VM copy
+    and is not saved; the other file saves. A copy that still holds the
+    markers is refused."""
+    other = _chat(db_session, user, "Q3 notes")
+    first = _artifact_id(_publish(other, "a.md", _REPORT.encode()))
+    second = _artifact_id(_publish(other, "b.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _items(
+        _call(
+            LibraryPrepareMaterializeTool(turn),
+            {
+                "items": [
+                    {"library_file_id": str(first)},
+                    {"library_file_id": str(second)},
+                ],
+                "destination": {"directory": "work"},
+            },
+        )
+    )
+    save_chat_artifact(
+        _edited(_REPORT, 1, "theirs").encode(),
+        name="a.md",
+        mime_type="text/markdown",
+        title=KeptTitle.NEWEST,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=first),
+        writer_chat_session_id=other,
+    )
+    _put_vm_file(node, ref, "work/a.md", _edited(_REPORT, 1, "mine").encode())
+    _put_vm_file(node, ref, "work/b.md", _edited(_REPORT, 5, "mine").encode())
+    publish_tool = LibraryCreateLibraryFileTool(turn)
+    conflict, saved = _published(
+        _call(publish_tool, {"files": ["work/a.md", "work/b.md"]})
+    )
+    assert (conflict["status"], conflict["version_number"]) == ("conflict", 2)
+    assert str(conflict["message"]).startswith(
+        "Not saved. 1 region in work/a.md overlap with v2 (chat 'Q3 notes'): "
+        "lines 1-5.\n<<<<<<< library v2\ntheirs\n=======\nmine\n>>>>>>> your copy\n"
+    )
+    assert str(conflict["message"]).endswith(
+        "Remove the markers, keep both intents, then publish again. If you "
+        "can't tell which to keep, ask the user."
+    )
+    assert (saved["status"], saved["version_number"]) == ("saved", 2)
+    marked = _vm_file(node, ref, "work/a.md")
+    assert marked is not None and marked.startswith(b"<<<<<<< library v2\n")
+    # The conflict copy is now based on the head that it shows.
+    assert _checkout(db_session, calling, "work/a.md") == (first, 2)
+
+    refused = _call(publish_tool, {"file": "work/a.md"})
+    assert refused.is_error
+    assert refused.content == "Resolve the 1 conflict region in work/a.md first."
+
+    _put_vm_file(
+        node, ref, "work/a.md", _edited(_REPORT, 1, "theirs and mine").encode()
+    )
+    [resolved] = _published(_call(publish_tool, {"file": "work/a.md"}))
+    assert (resolved["status"], resolved["version_number"]) == ("saved", 3)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_copy_that_changed_during_the_publish_keeps_its_text_and_base(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    other = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(other, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    _items(
+        _call(
+            LibraryPrepareMaterializeTool(turn),
+            {
+                "items": [{"library_file_id": str(artifact_id)}],
+                "destination": {"directory": "work"},
+            },
+        )
+    )
+    _add_version(artifact_id, _edited(_REPORT, 9, "theirs").encode(), other)
+    _put_vm_file(node, ref, "work/report.md", _edited(_REPORT, 2, "mine").encode())
+    real_commit = artifact_operations.commit_version
+    meanwhile = _edited(_REPORT, 2, "mine, edited again").encode()
+
+    def commit_then_edit(*args: Any, **kwargs: Any) -> object:
+        result = real_commit(*args, **kwargs)
+        _put_vm_file(node, ref, "work/report.md", meanwhile)
+        return result
+
+    monkeypatch.setattr(artifact_operations, "commit_version", commit_then_edit)
+    [merged] = _published(
+        _call(LibraryCreateLibraryFileTool(turn), {"file": "work/report.md"})
+    )
+    assert (merged["status"], merged["version_number"]) == ("merged", 3)
+    assert merged["message"] == (
+        "Merged with v2 (chat 'Q3 notes') and saved v3. Your copy changed "
+        "meanwhile, so it was not updated. Your next publish merges."
+    )
+    assert _vm_file(node, ref, "work/report.md") == meanwhile
+    assert _checkout(db_session, calling, "work/report.md") == (artifact_id, 1)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_chats_own_file_without_a_checkout_merges_from_its_newest_version(
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """A file that old code published has no checkout: its base is the
+    newest version that this chat wrote."""
+    calling = _chat(db_session, user, "Today")
+    artifact_id = _artifact_id(_publish(calling, "report.md", _REPORT.encode()))
+    other = _chat(db_session, user, "Q3 notes")
+    _add_version(artifact_id, _edited(_REPORT, 9, "theirs").encode(), other)
+    ref = _ref(db_session, user, calling)
+    sandbox.write_file(ref, "report.md", _edited(_REPORT, 1, "mine").encode())
+    [merged] = _published(
+        _call(LibraryCreateLibraryFileTool(_turn(user, calling)), {"file": "report.md"})
+    )
+    assert (merged["status"], merged["version_number"]) == ("merged", 3)
+    assert (
+        _vm_file(node, ref, "report.md")
+        == _edited(_edited(_REPORT, 9, "theirs"), 1, "mine").encode()
+    )
+
+
+@pytest.mark.usefixtures("sandbox", "node")
+def test_a_rename_or_update_into_a_taken_name_is_a_clean_tool_error(
+    db_session: Session,
+    user: User,
+) -> None:
+    chat = _chat(db_session, user, "Reports")
+    _publish(chat, "taken.md", b"taken")
+    first = _publish(chat, "report.md", b"v1")
+    artifact_id = _artifact_id(first)
+    tool = LibraryManageLibraryTool(_turn(user, chat))
+    rename = _call(
+        tool,
+        {
+            "operations": [
+                {
+                    "operation": "rename",
+                    "target": {"library_file_id": str(artifact_id)},
+                    "new_name": "TAKEN.md",
+                }
+            ]
+        },
+    )
+    assert (
+        rename.content
+        == "No operation succeeded:\n- 'TAKEN.md' already exists in this folder"
+    )
+    update = _call(
+        tool,
+        {
+            "operations": [
+                {
+                    "operation": "update",
+                    "library_file_id": str(artifact_id),
+                    "file_uri": {"file_id": first},
+                    "file_name": "taken.md",
+                }
+            ]
+        },
+    )
+    assert (
+        update.content
+        == "No operation succeeded:\n- 'taken.md' already exists in this folder"
+    )
+
+
+@pytest.mark.usefixtures("node")
+def test_folders_take_new_files_and_moves(
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+) -> None:
+    chat = _chat(db_session, user, "Reports")
+    turn = _turn(user, chat, ToolFamily.CLAUDE)
+    tool = ArtifactTool(turn)
+    created = json.loads(
+        _call(tool, {"action": "create_folder", "name": "Q3"}).content
+    )["results"][0]
+    assert (created["ok"], created["folder_name"]) == (True, "Q3")
+    folder_id = UUID(created["folder_id"])
+    ref = _ref(db_session, user, chat)
+    sandbox.write_file(ref, "plan.md", b"# Plan\n")
+    sandbox.write_file(ref, "notes.md", b"# Notes\n")
+    [plan] = _published(
+        _call(tool, {"file_path": "plan.md", "folder_id": str(folder_id)})
+    )
+    [notes] = _published(_call(tool, {"file_path": "notes.md"}))
+    moved = json.loads(
+        _call(
+            tool,
+            {
+                "action": "move",
+                "url": f"/app/artifacts/{notes['library_file_id']}",
+                "folder_id": str(folder_id),
+            },
+        ).content
+    )["results"][0]
+    assert (moved["ok"], moved["folder_name"]) == (True, "Q3")
+    db_session.expire_all()
+    for entry in (plan, notes):
+        assert (
+            db_session.get_one(
+                ChatArtifact, UUID(str(entry["library_file_id"]))
+            ).folder_id
+            == folder_id
+        )

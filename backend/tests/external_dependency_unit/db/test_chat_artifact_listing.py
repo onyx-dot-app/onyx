@@ -45,6 +45,7 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.utils import save_chat_output_file
+from onyx.library.commit import Saved
 from onyx.llm.cancellation import CancellationSignal
 from onyx.server.features.sandbox.harness_base import chat_file_name
 from onyx.server.features.sandbox.models import (
@@ -871,9 +872,9 @@ def test_the_expected_version_is_the_newest_available_one(
 def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     db_session: Session, owner: User
 ) -> None:
-    """A replace with no title takes the newest version's title when it
-    saves, so a new title that another chat publishes while the replace
-    reads its file stays. The version names the artifact's chat, not the
+    """A forced replace with no title takes the newest version's title when
+    it saves, so a new title that another chat publishes while the replace
+    reads its file stays. The card names the artifact's chat, not the
     replacing one."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md", "Old")
@@ -901,11 +902,15 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     )
     turn.sandbox.read_file.side_effect = read_during_a_retitle
 
-    replaced = replace_file(
+    [outcome] = replace_file(
         turn,
         CancellationSignal(),
-        LibraryReplaceLibraryFileArguments(library_file_id=artifact_id, file="a.md"),
+        LibraryReplaceLibraryFileArguments(
+            library_file_id=artifact_id, file="a.md", force=True
+        ),
     )
+    assert isinstance(outcome.result, Saved)
+    replaced = outcome.result.file
 
     assert (replaced.version, replaced.title, replaced.chat_id) == (
         3,
@@ -925,9 +930,8 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
 def test_a_replace_of_a_file_trashed_during_it_writes_no_version(
     db_session: Session, owner: User
 ) -> None:
-    """The file's trash is checked under the row lock: a file trashed while
-    the replace reads its content gets the not-found error and no
-    version."""
+    """A file trashed while the replace reads its content gets the Trash
+    error and no version."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md")
     artifact_id = first.artifact_id
@@ -951,12 +955,12 @@ def test_a_replace_of_a_file_trashed_during_it_writes_no_version(
     )
     turn.sandbox.read_file.side_effect = read_during_a_delete
 
-    with pytest.raises(ToolCallException, match="No published file"):
+    with pytest.raises(ToolCallException, match="a.md is in the Trash"):
         replace_file(
             turn,
             CancellationSignal(),
             LibraryReplaceLibraryFileArguments(
-                library_file_id=artifact_id, file="a.md"
+                library_file_id=artifact_id, file="a.md", force=True
             ),
         )
 
@@ -967,12 +971,12 @@ def test_a_replace_of_a_file_trashed_during_it_writes_no_version(
     ).all() == [1]
 
 
-def test_an_update_keeps_a_title_published_after_its_lookup(
+def test_an_update_after_a_newer_version_than_its_lookup_writes_nothing(
     db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An update takes the newest version's title when it saves, so a new
-    title that another chat publishes after the update looked the file up
-    stays."""
+    """An update compares and swaps on the newest version that its lookup
+    read: a version that another chat publishes after the lookup fails the
+    update, which writes nothing."""
     first = _publish(db_session, _chat(db_session, owner), "/w/a.md", "Old")
     source = _publish(db_session, _chat(db_session, owner), "/w/b.md", "Source")
     artifact_id = first.artifact_id
@@ -992,30 +996,30 @@ def test_an_update_keeps_a_title_published_after_its_lookup(
         check(artifact, file)
 
     monkeypatch.setattr(artifact_operations, "check_same_type", check_after_a_retitle)
-    [result] = artifact_operations.manage(
-        owner.id,
-        CancellationSignal(),
-        ManageLibraryArguments(
-            operations=[
-                UpdateOperation(
-                    operation="update",
-                    library_file_id=artifact_id,
-                    file_uri=FileUri(file_id=source.file_id),
-                )
-            ]
-        ),
-        conflict_message=str,
-    ).results
+    with pytest.raises(ToolCallException, match="now v2"):
+        artifact_operations.manage(
+            owner.id,
+            CancellationSignal(),
+            ManageLibraryArguments(
+                operations=[
+                    UpdateOperation(
+                        operation="update",
+                        library_file_id=artifact_id,
+                        file_uri=FileUri(file_id=source.file_id),
+                    )
+                ]
+            ),
+            conflict_message=lambda error: f"now v{error.current_version}",
+        )
 
-    assert (result.ok, result.version_number) == (True, 3)
-    assert (
-        db_session.scalar(
-            select(ChatArtifactVersion.title).where(
-                ChatArtifactVersion.file_id == result.file_id
+    db_session.expire_all()
+    assert sorted(
+        db_session.scalars(
+            select(ChatArtifactVersion.version).where(
+                ChatArtifactVersion.artifact_id == artifact_id
             )
         )
-        == "New"
-    )
+    ) == [1, 2]
 
 
 def test_a_rename_clears_a_title_that_repeated_the_old_name(

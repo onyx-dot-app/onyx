@@ -719,7 +719,7 @@ def test_a_changed_artifact_is_indexed_again(
                 turn,
                 CancellationSignal(),
                 LibraryReplaceLibraryFileArguments(
-                    library_file_id=artifact_id, file="egrets.md"
+                    library_file_id=artifact_id, file="egrets.md", force=True
                 ),
             )
         elif operation == "rename":
