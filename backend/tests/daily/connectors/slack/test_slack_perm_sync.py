@@ -13,7 +13,6 @@ PRIVATE_CHANNEL_NAME = "#private-channel"
 PRIVATE_CHANNEL_USERS = [
     "admin@onyx-test.com",
     "test_user_1@onyx-test.com",
-    # user 2 added via a group
     "test_user_2@onyx-test.com",
 ]
 
@@ -48,7 +47,6 @@ def test_load_from_checkpoint_access__public_channel(
         include_permissions=True,
     ).documents
 
-    # We should have at least some documents
     assert len(docs) > 0, "Expected to find at least one document"
 
     for doc in docs:
@@ -87,7 +85,6 @@ def test_load_from_checkpoint_access__private_channel(
         include_permissions=True,
     ).documents
 
-    # We should have at least some documents
     assert len(docs) > 0, "Expected to find at least one document"
 
     for doc in docs:
@@ -126,14 +123,12 @@ def test_slim_documents_access__public_channel(
         end=time.time(),
     )
 
-    # Collect all slim documents from the generator
     all_slim_docs: list[SlimDocument] = []
     for slim_doc_batch in slim_docs_generator:
         all_slim_docs.extend(
             [doc for doc in slim_doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # We should have at least some slim documents
     assert len(all_slim_docs) > 0, "Expected to find at least one slim document"
 
     for slim_doc in all_slim_docs:
@@ -162,14 +157,12 @@ def test_slim_documents_access__private_channel(
         end=time.time(),
     )
 
-    # Collect all slim documents from the generator
     all_slim_docs: list[SlimDocument] = []
     for slim_doc_batch in slim_docs_generator:
         all_slim_docs.extend(
             [doc for doc in slim_doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # We should have at least some slim documents
     assert len(all_slim_docs) > 0, "Expected to find at least one slim document"
 
     for slim_doc in all_slim_docs:

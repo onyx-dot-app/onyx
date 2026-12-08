@@ -56,10 +56,6 @@ from onyx.db.models import HierarchyNode as DBHierarchyNode
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 from onyx.kg.models import KGStage
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 TEST_SOURCE = DocumentSource.SLACK
 
 CHANNEL_A_ID = "C_GENERAL"
@@ -70,11 +66,6 @@ CHANNEL_C_ID = "C_ENGINEERING"
 CHANNEL_C_NAME = "#engineering"
 
 SLIM_DOC_IDS = ["msg-001", "msg-002", "msg-003"]
-
-
-# ---------------------------------------------------------------------------
-# Mock connector
-# ---------------------------------------------------------------------------
 
 
 def _make_hierarchy_nodes() -> list[PydanticHierarchyNode]:
@@ -155,11 +146,6 @@ class MockSlimConnectorWithPermSync(SlimConnectorWithPermSync):
 
         # Second batch: remaining slim docs only (no hierarchy nodes)
         yield _make_slim_docs()[1:]
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _create_cc_pair(
@@ -254,11 +240,6 @@ def _create_test_documents(db_session: Session) -> list[DbDocument]:
     return docs
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_pruning_extracts_hierarchy_nodes(
     db_session: Session,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
@@ -271,7 +252,6 @@ def test_pruning_extracts_hierarchy_nodes(
     # raw_id_to_parent should contain ONLY document IDs, not hierarchy node IDs
     assert result.raw_id_to_parent.keys() == set(SLIM_DOC_IDS)
 
-    # Hierarchy nodes should be the 3 channels
     assert len(result.hierarchy_nodes) == 3
     extracted_raw_ids = {n.raw_node_id for n in result.hierarchy_nodes}
     assert extracted_raw_ids == {CHANNEL_A_ID, CHANNEL_B_ID, CHANNEL_C_ID}
@@ -285,12 +265,10 @@ def test_pruning_upserts_hierarchy_nodes_to_db(db_session: Session) -> None:
     # Step 1: ensure the SOURCE node exists (mirrors what the pruning task does)
     source_node = ensure_source_node_exists(db_session, TEST_SOURCE, commit=True)
 
-    # Step 2: extract from mock connector
     connector = MockSlimConnectorWithPermSync()
     result = extract_ids_from_runnable_connector(connector, callback=None)
     assert len(result.hierarchy_nodes) == 3
 
-    # Step 3: upsert hierarchy nodes (public connector = False)
     upserted = upsert_hierarchy_nodes_batch(
         db_session=db_session,
         nodes=result.hierarchy_nodes,
@@ -300,20 +278,15 @@ def test_pruning_upserts_hierarchy_nodes_to_db(db_session: Session) -> None:
     )
     assert len(upserted) == 3
 
-    # Step 4: verify DB state
     all_nodes = get_all_hierarchy_nodes_for_source(db_session, TEST_SOURCE)
-    # 3 channel nodes + 1 SOURCE node
     assert len(all_nodes) == 4
 
-    # Verify each channel node
     channel_a = get_hierarchy_node_by_raw_id(db_session, CHANNEL_A_ID, TEST_SOURCE)
     assert channel_a is not None
     assert channel_a.display_name == CHANNEL_A_NAME
     assert channel_a.node_type == HierarchyNodeType.CHANNEL
     assert channel_a.link == "https://slack.example.com/channels/general"
-    # Parent should be the SOURCE node (raw_parent_id was None)
     assert channel_a.parent_id == source_node.id
-    # Permission fields for channel A (private, has user emails)
     assert channel_a.is_public is False
     assert channel_a.external_user_emails is not None
     assert set(channel_a.external_user_emails) == {
@@ -325,7 +298,6 @@ def test_pruning_upserts_hierarchy_nodes_to_db(db_session: Session) -> None:
     assert channel_b is not None
     assert channel_b.display_name == CHANNEL_B_NAME
     assert channel_b.parent_id == source_node.id
-    # Channel B has no external_access -> defaults to not public, no emails/groups
     assert channel_b.is_public is False
     assert channel_b.external_user_emails is None
     assert channel_b.external_user_group_ids is None
@@ -334,7 +306,6 @@ def test_pruning_upserts_hierarchy_nodes_to_db(db_session: Session) -> None:
     assert channel_c is not None
     assert channel_c.display_name == CHANNEL_C_NAME
     assert channel_c.parent_id == source_node.id
-    # Channel C is public and has a group
     assert channel_c.is_public is True
     assert channel_c.external_user_group_ids is not None
     assert set(channel_c.external_user_group_ids) == {
@@ -363,10 +334,8 @@ def test_pruning_upserts_hierarchy_nodes_public_connector(
     )
     assert len(upserted) == 3
 
-    # Every node should be public
     for node in upserted:
         assert node.is_public is True
-        # Public connector forces emails/groups to None
         assert node.external_user_emails is None
         assert node.external_user_group_ids is None
 
@@ -392,7 +361,6 @@ def test_pruning_hierarchy_node_upsert_idempotency(db_session: Session) -> None:
     all_after_first = get_all_hierarchy_nodes_for_source(db_session, TEST_SOURCE)
     count_after_first = len(all_after_first)
 
-    # Second upsert with the same nodes
     second_result = upsert_hierarchy_nodes_batch(
         db_session=db_session,
         nodes=nodes,
@@ -404,9 +372,7 @@ def test_pruning_hierarchy_node_upsert_idempotency(db_session: Session) -> None:
     all_after_second = get_all_hierarchy_nodes_for_source(db_session, TEST_SOURCE)
     count_after_second = len(all_after_second)
 
-    # No new rows should have been created
     assert count_after_first == count_after_second
-    # Same DB primary keys should have been returned
     assert first_ids == second_ids
 
 
@@ -431,7 +397,6 @@ def test_pruning_hierarchy_node_upsert_updates_fields(db_session: Session) -> No
         is_connector_public=False,
     )
 
-    # Now upsert again with updated display_name and permissions
     updated_node = PydanticHierarchyNode(
         raw_node_id=CHANNEL_A_ID,
         raw_parent_id=None,
@@ -529,11 +494,6 @@ def test_hierarchy_node_upsert_creates_node_without_read_access(
     assert db_node.external_user_group_ids is None
 
 
-# ---------------------------------------------------------------------------
-# Document-to-hierarchy-node linkage tests
-# ---------------------------------------------------------------------------
-
-
 def test_extraction_preserves_parent_hierarchy_raw_node_id(
     db_session: Session,  # noqa: ARG001
 ) -> None:
@@ -547,7 +507,6 @@ def test_extraction_preserves_parent_hierarchy_raw_node_id(
             f"raw_id_to_parent[{doc_id}] should be {expected_parent}"
         )
 
-    # Hierarchy node IDs should NOT be in raw_id_to_parent
     for channel_id in [CHANNEL_A_ID, CHANNEL_B_ID, CHANNEL_C_ID]:
         assert channel_id not in result.raw_id_to_parent
 
@@ -567,12 +526,10 @@ def test_update_document_parent_hierarchy_nodes(db_session: Session) -> None:
     )
     node_id_by_raw = {n.raw_node_id: n.id for n in upserted}
 
-    # Create documents with no parent set
     docs = _create_test_documents(db_session)
     for doc in docs:
         assert doc.parent_hierarchy_node_id is None
 
-    # Build resolved map (same logic as _resolve_and_update_document_parents)
     resolved: dict[str, int | None] = {}
     for doc_id, raw_parent in DOC_PARENT_MAP.items():
         resolved[doc_id] = node_id_by_raw.get(raw_parent, source_node.id)
@@ -584,7 +541,6 @@ def test_update_document_parent_hierarchy_nodes(db_session: Session) -> None:
     )
     assert updated == len(SLIM_DOC_IDS)
 
-    # Verify each document now points to the correct hierarchy node
     db_session.expire_all()
     for doc_id, raw_parent in DOC_PARENT_MAP.items():
         tmp_doc = db_session.get(DbDocument, doc_id)
@@ -692,7 +648,6 @@ def test_link_hierarchy_nodes_to_documents_for_confluence(
     _cleanup_test_data(db_session)
     confluence_source = DocumentSource.CONFLUENCE
 
-    # Clean up any existing Confluence hierarchy nodes
     db_session.query(DBHierarchyNode).filter(
         DBHierarchyNode.source == confluence_source
     ).delete()
@@ -719,12 +674,10 @@ def test_link_hierarchy_nodes_to_documents_for_confluence(
         is_connector_public=False,
     )
 
-    # Verify the node exists but has no document_id yet
     db_node = get_hierarchy_node_by_raw_id(db_session, page_node_id, confluence_source)
     assert db_node is not None
     assert db_node.document_id is None
 
-    # Create a document with the same ID as the hierarchy node
     doc = DbDocument(
         id=page_node_id,
         semantic_id="Test Page",
@@ -733,7 +686,6 @@ def test_link_hierarchy_nodes_to_documents_for_confluence(
     db_session.add(doc)
     db_session.commit()
 
-    # Link nodes to documents
     linked = link_hierarchy_nodes_to_documents(
         db_session=db_session,
         document_ids=[page_node_id],
@@ -742,13 +694,11 @@ def test_link_hierarchy_nodes_to_documents_for_confluence(
     )
     assert linked == 1
 
-    # Verify the hierarchy node now has document_id set
     db_session.expire_all()
     db_node = get_hierarchy_node_by_raw_id(db_session, page_node_id, confluence_source)
     assert db_node is not None
     assert db_node.document_id == page_node_id
 
-    # Cleanup
     db_session.query(DbDocument).filter(DbDocument.id == page_node_id).delete()
     db_session.query(DBHierarchyNode).filter(
         DBHierarchyNode.source == confluence_source
@@ -768,11 +718,6 @@ def test_link_hierarchy_nodes_skips_non_hierarchy_sources(
         commit=False,
     )
     assert linked == 0
-
-
-# ---------------------------------------------------------------------------
-# Join table + pruning tests
-# ---------------------------------------------------------------------------
 
 
 def test_upsert_hierarchy_node_cc_pair_entries(db_session: Session) -> None:
@@ -898,7 +843,6 @@ def test_multi_cc_pair_prevents_premature_deletion(db_session: Session) -> None:
     )
     all_ids = [n.id for n in upserted]
 
-    # cc_pair 1 owns all 3
     upsert_hierarchy_node_cc_pair_entries(
         db_session=db_session,
         hierarchy_node_ids=all_ids,
@@ -906,7 +850,6 @@ def test_multi_cc_pair_prevents_premature_deletion(db_session: Session) -> None:
         credential_id=cc_pair_1.credential_id,
         commit=True,
     )
-    # cc_pair 2 also owns all 3
     upsert_hierarchy_node_cc_pair_entries(
         db_session=db_session,
         hierarchy_node_ids=all_ids,
@@ -932,7 +875,6 @@ def test_multi_cc_pair_prevents_premature_deletion(db_session: Session) -> None:
     )
     assert deleted == []
 
-    # All 3 nodes + SOURCE should still exist
     remaining = get_all_hierarchy_nodes_for_source(db_session, TEST_SOURCE)
     assert len(remaining) == 4
 
@@ -944,7 +886,6 @@ def test_reparent_orphaned_children(db_session: Session) -> None:
     source_node = ensure_source_node_exists(db_session, TEST_SOURCE, commit=True)
     cc_pair = _create_cc_pair(db_session)
 
-    # Create a parent node and a child node
     parent_node = PydanticHierarchyNode(
         raw_node_id="PARENT",
         raw_parent_id=None,
@@ -988,7 +929,6 @@ def test_reparent_orphaned_children(db_session: Session) -> None:
     )
     assert "PARENT" in deleted
 
-    # Child should now have parent_id=NULL (SET NULL cascade)
     db_session.expire_all()
     child_db = get_hierarchy_node_by_raw_id(db_session, "CHILD", TEST_SOURCE)
     assert child_db is not None

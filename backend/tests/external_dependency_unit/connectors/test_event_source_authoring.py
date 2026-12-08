@@ -66,11 +66,6 @@ SLUG = "zoomlike"
 SECRET_TOKEN = "zoom-secret-token"
 
 
-# --------------------------------------------------------------------------
-# Everything below is what a real source author writes. One file.
-# --------------------------------------------------------------------------
-
-
 def verify(request: WebhookRequest, secrets: Mapping[str, str]) -> None:
     """Zoom signs `v0:<timestamp>:<body>` with the secret token."""
     token = secrets.get("webhook_secret_token")
@@ -153,11 +148,6 @@ SPEC = WebhookSourceSpec(
     # verifies before it is answered, like everything else.
     challenge_responder=answer_challenge,
 )
-
-
-# --------------------------------------------------------------------------
-# The exercise.
-# --------------------------------------------------------------------------
 
 
 def _claim_the_source() -> None:
@@ -315,7 +305,6 @@ def test_a_recording_becomes_a_searchable_document(
     assert [document.id for document in documents] == ["zoom-meeting-uuid-1"]
     # The parser's payload survived to the handler.
     assert documents[0].semantic_identifier == "Quarterly review"
-    # Claimed, not completed: the row settles on this attempt's outcome.
     assert count_events_by_status(db_session, pair.id) == {
         ConnectorEventStatus.IN_PROGRESS: 1
     }

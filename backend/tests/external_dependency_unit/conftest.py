@@ -72,8 +72,6 @@ from tests.external_dependency_unit.full_setup import ensure_full_deployment_set
 from tests.external_dependency_unit.session_state_guard import (
     reset_leaked_session_settings,
 )
-
-# Opt into the shared @pytest.mark.secrets / test_secrets infrastructure.
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -196,7 +194,6 @@ def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
     statements: list[str] = []
 
     def capture_statement(statement: str, **_event: object) -> None:
-        # SQLAlchemy supplies the unused connection, cursor, and execution parameters.
         statements.append(statement)
 
     engine = db_session.get_bind()
@@ -243,7 +240,6 @@ def full_deployment_setup() -> Generator[None, None, None]:
 @pytest.fixture(scope="function")
 def tenant_context() -> Generator[None, None, None]:
     """Set up tenant context for testing"""
-    # Set the tenant context for the test
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
     try:
         yield

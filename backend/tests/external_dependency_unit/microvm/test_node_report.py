@@ -233,10 +233,8 @@ def test_report_adopts_keeps_clears_and_stops_orphans(
     # A record whose VM is gone: clear it (after the second List).
     gone_id = new_sandbox_id()
     _place(shared_cache, tenant_cache, gone_id, node.node_id, generation=1)
-    # A record whose VM is in the ended list: clear it.
     ended_id = new_sandbox_id()
     _place(shared_cache, tenant_cache, ended_id, node.node_id, attempt=4, generation=8)
-    # A VM of an older attempt than its record: stop it.
     stale_id = new_sandbox_id()
     stale_vm = agent.add_vm(sandbox_id=str(stale_id), tenant_id=TENANT_ID, attempt=1)
     assert write_sandbox_placement(
@@ -320,7 +318,6 @@ def test_bad_tokens_are_rejected_and_change_nothing(
     token = _token(node, body)
     assert _post(api, body, token).status_code == 200
     assert get_sandbox_placement(tenant_cache, lost_id) is not None
-    # A token is single use.
     assert _post(api, body, token).status_code == 401
 
 
@@ -424,7 +421,6 @@ def test_each_accepted_report_keeps_its_node_live(
     registry.record_node_report(shared_cache, node.node_id, now - timeout - 1)
     assert registry.get_live_node(shared_cache, node.node_id, now) is None
 
-    # Recorded even when another replica holds the lease.
     held = node_report_lease(shared_cache, node.node_id, 30)
     assert held.acquire(blocking=False)
     try:
@@ -468,7 +464,6 @@ def test_missing_mtls_settings_end_the_report_with_one_error(
     assert result.reconciled is False
     errors = [r for r in caplog.records if r.levelname == "ERROR"]
     assert len(errors) == 1 and "mTLS is not configured" in errors[0].getMessage()
-    # The lease is free for the next report.
     lease = node_report_lease(shared_cache, node.node_id, 30)
     assert lease.acquire(blocking=False)
     lease.release()

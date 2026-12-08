@@ -40,12 +40,10 @@ _VALIDATE_TOOL_BODY: dict[str, Any] = {
 # Sampled across every method, because a GET-only list would miss a mutating
 # route losing its gate.
 ENDPOINTS: list[Endpoint] = [
-    # custom tools
     ("POST", "/admin/tool/custom", _VALIDATE_TOOL_BODY),
     ("PUT", "/admin/tool/custom/999999", _VALIDATE_TOOL_BODY),
     ("DELETE", "/admin/tool/custom/999999", None),
     ("POST", "/admin/tool/custom/validate", _VALIDATE_TOOL_BODY),
-    # integrations
     ("GET", "/admin/integrations", None),
     ("GET", "/admin/integrations/presets", None),
     ("GET", "/admin/integrations/999999", None),

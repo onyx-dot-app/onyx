@@ -128,7 +128,6 @@ class TestSkillVisibility:
         before_ids = {s.id for s in _user_skills(user, db_session)}
         assert private_skill.id in before_ids
 
-        # Yank the user out of the shared group.
         db_session.delete(membership)
         db_session.flush()
 
@@ -146,22 +145,17 @@ class TestSkillVisibility:
         curator = make_user(db_session, is_group_manager=True)
         basic = make_user(db_session, standard_account=True)
 
-        # A private skill shared with a group the curator is NOT in.
         other_group = make_group(db_session)
         private_skill = make_skill(db_session, is_public=False)
         share_skill_with_group(db_session, private_skill, other_group)
 
-        # A public skill — both should see it.
         public_skill = make_skill(db_session, is_public=True)
 
         curator_ids = {s.id for s in _user_skills(curator, db_session)}
         basic_ids = {s.id for s in _user_skills(basic, db_session)}
 
-        # Curator does NOT get admin bypass: invisible private skill is
-        # invisible for both.
         assert private_skill.id not in curator_ids
         assert private_skill.id not in basic_ids
-        # And the public skill is visible to both.
         assert public_skill.id in curator_ids
         assert public_skill.id in basic_ids
 

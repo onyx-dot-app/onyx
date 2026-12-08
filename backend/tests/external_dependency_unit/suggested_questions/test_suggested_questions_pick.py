@@ -77,7 +77,6 @@ def company(
         name: f"sq-pick-{name}-{suffix}"
         for name in ("handbook", "hidden", "alice-record", "gone")
     }
-    # make_test_user deletes the people and the uploads they own afterwards.
     alice = make_test_user("sq_alice")
     bob = make_test_user("sq_bob")
     upload_id = uuid4()
@@ -183,7 +182,6 @@ def test_each_person_sees_only_the_questions_they_may_open(
         )
         return {q.id: q.private for q in result.questions}
 
-    # Not the hidden document, and not the one that is gone.
     assert shown("alice") == {
         f"q-{company['upload_id']}": True,
         f"q-{ids['alice-record']}": True,

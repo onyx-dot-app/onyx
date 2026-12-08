@@ -21,7 +21,6 @@ _TEMPLATE = "templates/craft-fc-host-agent.yaml"
 _CONFIGMAP_TEMPLATE = "templates/configmap.yaml"
 _PROXY_POLICY_TEMPLATE = "templates/sandbox-proxy/networkpolicy.yaml"
 _PREFLIGHT_TEMPLATE = "templates/craft-fc-preflight.yaml"
-# The default sandbox node selector and toleration (values.yaml sandboxPod).
 _SANDBOX_NODE_SELECTOR = {"onyx.app/workload": "sandbox"}
 _SANDBOX_TOLERATION = {
     "key": "workload",
@@ -36,7 +35,6 @@ _KVM_TOLERATION = {
     "value": "true",
     "effect": "NoSchedule",
 }
-# The pods that call the agents get the mTLS client certificate.
 _CLIENT_TEMPLATES = [
     "templates/api-deployment.yaml",
     "templates/celery-worker-heavy.yaml",
@@ -135,7 +133,6 @@ def test_agent_pod_spec() -> None:
     assert spec["tolerations"] == [_SANDBOX_TOLERATION, _KVM_TOLERATION]
     assert "runtimeClassName" not in spec
     assert spec["hostPID"] is True
-    # The drain watch reads the Node: the token of the agent's own account.
     assert spec["automountServiceAccountToken"] is True
     assert spec["serviceAccountName"] == "onyx-craft-fc-host-agent"
     assert container["securityContext"]["privileged"] is True
@@ -150,7 +147,6 @@ def test_agent_pod_spec() -> None:
     ]
     assert container["resources"]["requests"] == {"cpu": "250m", "memory": "256Mi"}
 
-    # The jailer runs in the host mount namespace: same path on both sides.
     assert mounts["data"]["mountPath"] == "/var/lib/craft-fc"
     assert volumes["data"]["hostPath"] == {
         "path": "/var/lib/craft-fc",
@@ -176,7 +172,6 @@ def test_agent_pod_spec() -> None:
     assert "--slice-memory-percent=85" in args
     assert "--starting-mem-divisor=2" in args
     assert not [a for a in args if a.startswith("--client-allowed-sans")]
-    # The agent joins $POD_IP and the listen port itself (it brackets IPv6).
     assert not [a for a in args if a.startswith("--advertise-address")]
     assert env["POD_IP"]["valueFrom"]["fieldRef"]["fieldPath"] == "status.podIP"
     # The relays reach sandbox-proxy only on its mTLS relay port.
@@ -189,7 +184,6 @@ def test_agent_pod_spec() -> None:
     assert any(a.startswith("--api-server-url=http") for a in args)
     assert env["NODE_NAME"]["valueFrom"]["fieldRef"]["fieldPath"] == "spec.nodeName"
     assert "--watch-node-drain" in args
-    # The cluster autoscaler taints a node it removes and does not cordon it.
     assert (
         "--drain-taints=node.kubernetes.io/unschedulable,ToBeDeletedByClusterAutoscaler"
         in args
@@ -388,7 +382,6 @@ def test_egress_ca_is_read_from_the_sandbox_proxy_configmap() -> None:
         "args"
     ]
 
-    # sandbox-proxy writes the public CA into SANDBOX_NAMESPACE.
     assert role["metadata"]["namespace"] == "onyx-sandboxes"
     assert role["rules"] == [
         {
@@ -848,7 +841,6 @@ def test_agent_kvm_toleration_is_not_doubled() -> None:
         f"craft.hostAgent.tolerations=[{json.dumps(_KVM_TOLERATION)}]",
     ]
     assert _daemonset_spec(args, _TEMPLATE)["tolerations"] == [_KVM_TOLERATION]
-    # An explicit agent list still gets the KVM toleration.
     custom = {"key": "dedicated", "operator": "Equal", "value": "fc"}
     custom_args = [
         *_FIRECRACKER,
@@ -859,7 +851,6 @@ def test_agent_kvm_toleration_is_not_doubled() -> None:
         custom,
         _KVM_TOLERATION,
     ]
-    # A KVM-key toleration with another effect does not cover NoSchedule.
     no_execute = {"key": "onyx.app/kvm", "operator": "Exists", "effect": "NoExecute"}
     no_execute_args = [
         *_FIRECRACKER,

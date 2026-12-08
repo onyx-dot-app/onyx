@@ -34,7 +34,6 @@ TEST_TENANT_ID = "tenant-tier-test"
 @pytest.fixture(autouse=True)
 def _clean_tier_cache(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Wipe the tier cache before and after each test so runs are isolated."""
-    # Read from the primary: a replica can lag behind the write under test.
     monkeypatch.setattr(
         "ee.onyx.server.tenants.tier_management.get_cache_backend",
         lambda *, tenant_id, replica=False: get_cache_backend(  # noqa: ARG005
@@ -128,7 +127,6 @@ def test_cache_miss_lazy_refresh_caches_contractual_tier() -> None:
     cached = get_cached_tier(TEST_TENANT_ID)
     assert cached is not None
     assert cached.customer_tier == CustomerTier.BUSINESS
-    # Allow microsecond drift from ISO round-trip.
     assert cached.trial_end is not None
     assert abs((cached.trial_end - future).total_seconds()) < 1
 
@@ -140,7 +138,6 @@ def test_cached_naive_trial_end_is_treated_as_none() -> None:
     payload = json.dumps(
         {
             "customer_tier": CustomerTier.BUSINESS.value,
-            # Note: no offset → naive.
             "trial_end": "2099-01-01T12:00:00",
         }
     )
@@ -151,7 +148,6 @@ def test_cached_naive_trial_end_is_treated_as_none() -> None:
     assert cached.customer_tier == CustomerTier.BUSINESS
     assert cached.trial_end is None
 
-    # End-to-end: resolves the contractual BUSINESS.
     assert tier_module.get_tier(TEST_TENANT_ID) == Tier.BUSINESS
 
 

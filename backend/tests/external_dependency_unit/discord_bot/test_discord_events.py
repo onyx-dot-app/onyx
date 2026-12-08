@@ -63,7 +63,6 @@ class TestGuildRegistrationCommand:
 
         assert result is True
         mock_discord_message.reply.assert_called()
-        # Check that success message was sent
         call_args = mock_discord_message.reply.call_args
         assert "Successfully registered" in str(call_args)
 
@@ -329,7 +328,6 @@ class TestSyncChannelsCommand:
         )
 
         assert result is True
-        # On failure: DM the author and react with ❌
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "permission" in str(call_args).lower()
@@ -344,13 +342,11 @@ class TestSyncChannelsCommand:
         """Sync in unregistered guild gets DM and reaction."""
         mock_discord_message.content = "!sync-channels"
 
-        # tenant_id is None = not registered
         result = await handle_sync_channels_command(
             mock_discord_message, None, mock_discord_bot
         )
 
         assert result is True
-        # On failure: DM the author and react with ❌
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "not registered" in str(call_args).lower()
@@ -420,7 +416,6 @@ class TestMessageHandling:
             bot_user=mock_bot_user,
         )
 
-        # Should still complete and send reply
         mock_discord_message.reply.assert_called()
 
     @pytest.mark.asyncio
@@ -456,7 +451,6 @@ class TestThreadCreationAndResponseRouting:
 
         await send_response(msg, "Test response", thread_only_mode=False)
 
-        # Should send to thread, not create new thread
         thread.send.assert_called()
         msg.create_thread.assert_not_called()
 
@@ -471,7 +465,6 @@ class TestThreadCreationAndResponseRouting:
         mock_thread.send = AsyncMock()
         mock_discord_message.create_thread = AsyncMock(return_value=mock_thread)
 
-        # Make sure it's not a thread
         mock_discord_message.channel = MagicMock(spec=discord.TextChannel)
 
         await send_response(
@@ -488,7 +481,6 @@ class TestThreadCreationAndResponseRouting:
         mock_bot_user: MagicMock,  # noqa: ARG002
     ) -> None:
         """thread_only_mode=false uses message.reply()."""
-        # Make sure it's not a thread
         mock_discord_message.channel = MagicMock(spec=discord.TextChannel)
 
         await send_response(
@@ -621,7 +613,6 @@ class TestBotLifecycle:
             bot._cache_refresh_task = None
             bot.ready = True
 
-            # Mock parent close
             async def mock_super_close() -> None:
                 pass
 

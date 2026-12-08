@@ -121,7 +121,6 @@ def test_overview_counts_the_readable_pairs_and_the_window(
     assert response.indexing_connectors == before.indexing_connectors + 2
     assert response.active_connectors == before.active_connectors + 3
     assert response.recent_docs_indexed == before.recent_docs_indexed + 90
-    # The new pairs hold no documents.
     assert response.total_docs_indexed == before.total_docs_indexed
     assert sum(response.throughput.docs_indexed) == response.recent_docs_indexed
     assert len(response.throughput.runs) == len(before.throughput.runs) + 3
@@ -182,7 +181,6 @@ def test_the_overview_counts_paused_pairs(db_session: Session) -> None:
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.PAUSED)
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.PAUSED)
     _create_cc_pair(db_session)
-    # A deleting pair is neither active nor paused.
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.DELETING)
 
     with throughput_clock_at(now):

@@ -198,7 +198,6 @@ def _seed(conn: Connection) -> Seeded:
         "VALUES (:name, true, false) RETURNING id",
         name=f"u1-agent-group-{s}",
     )
-    # Stands in for Admin: a default group other than Basic.
     default_group = _insert(
         conn,
         "INSERT INTO user_group (name, is_up_to_date, is_up_for_deletion, "
@@ -327,15 +326,12 @@ def _seed(conn: Connection) -> Seeded:
             template=json.dumps(template),
         )
 
-    # Same name as the public MCP server: both go to the Organization library.
     app_slack = app(names["shared"], "SLACK", {"Authorization": "Bearer {token}"})
     app_custom = app(f"u1-custom-{s}", "CUSTOM", {})
-    # The admin turned the custom app off. Each other app is on.
     conn.execute(
         text("UPDATE external_app SET enabled = (id <> :off) WHERE id = ANY(:ids)"),
         {"off": app_custom, "ids": [app_slack, app_custom]},
     )
-    # The organization fills the key of one app. A user fills it for the other.
     app_org_key = app(f"u1-org-key-{s}", "CUSTOM", {"X-Key": "{api_key}"})
     app_user_key = app(f"u1-user-key-{s}", "CUSTOM", {"X-Key": "{api_key}"})
     conn.execute(
@@ -346,7 +342,6 @@ def _seed(conn: Connection) -> Seeded:
         ),
         {"a": app_user_key, "u": users["other"], "secret": b"user-key"},
     )
-    # A credential of a deactivated user is not copied.
     conn.execute(
         text(
             "INSERT INTO external_app_user_credential (external_app_id, user_id, "
@@ -397,7 +392,6 @@ def _seed(conn: Connection) -> Seeded:
     # The newer of two configs of a user wins; the email matches in any case.
     mcp_config(mcp_public, other_email.upper(), b"other-old", 1)
     mcp_config(mcp_public, other_email, b"other-new", 2)
-    # No active user has this email.
     mcp_config(mcp_public, f"u1-gone-{s}@example.com", b"gone", 3)
     mcp_config(mcp_user_key, other_email, b"other-key", 1)
 
@@ -482,7 +476,6 @@ def _seed(conn: Connection) -> Seeded:
     custom_admin = custom(f"u1-custom-admin-{s}", None, None, owner="admin")
     custom_public = custom(f"u1-custom-public-{s}", None, None)
 
-    # The agents that give a private server to their users.
     shared_persona = persona(users["other"], "shared-persona")
     for user_key in ("agent_user",):
         conn.execute(
@@ -503,7 +496,6 @@ def _seed(conn: Connection) -> Seeded:
         text("INSERT INTO persona__user (persona_id, user_id) VALUES (:p, :u)"),
         {"p": unlisted_persona, "u": users["unlisted_user"]},
     )
-    # The owner group of an agent has it also when the agent is not listed.
     agent_owner_group = _insert(
         conn,
         "INSERT INTO user_group (name, is_up_to_date, is_up_for_deletion) "
@@ -553,7 +545,6 @@ def _seed(conn: Connection) -> Seeded:
         (0, tool_selected),
         (0, custom_default),
         (0, custom_disabled),
-        # Default Chat has the private server with no owner.
         (0, tool_agent_orphan),
         (own_persona, custom_disabled),
     ):
@@ -623,8 +614,6 @@ def _seed(conn: Connection) -> Seeded:
         ),
         {"u": users["other"], "s": mcp_private},
     )
-    # The user turned off every tool the agent has of the public server, and
-    # one of the two tools on the own agent.
     for persona_id, user_id, disabled in (
         (other_persona, users["other"], [tool_read]),
         (own_persona, users["owner"], [tool_write]),
@@ -687,7 +676,6 @@ def _seed(conn: Connection) -> Seeded:
         "CAST(:selection AS jsonb)) RETURNING id",
         id=uuid4(),
         u=users["owner"],
-        # A deleted tool id is left out.
         selection=json.dumps(
             {
                 "allowed_tool_ids": [
@@ -776,7 +764,6 @@ def _seed(conn: Connection) -> Seeded:
         )
         return skill_id
 
-    # One app has one custom skill. One app has two.
     only_skill = app_skill(app_user_key, "only")
     shared_skills = [app_skill(app_org_key, "one"), app_skill(app_org_key, "two")]
 
@@ -1146,8 +1133,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
         ).scalar_one()
         assert next_id > max(c.id for c in custom.values())
 
-        # The copy makes no plugin and no marketplace, and the schema has
-        # no table or column that names an integration by a plugin.
         assert _fingerprint(engine, PLUGIN_TABLES) == plugins_before
         for table in (
             "plugin__integration",
@@ -1170,7 +1155,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
         )
         assert slack.name == public.name == seeded.names["shared"]
 
-        # Each kind table points at its integration.
         for table, row_id, copied in (
             ("mcp_server", seeded.mcp_public, public),
             ("mcp_server", seeded.mcp_private, private),
@@ -1200,7 +1184,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             "cimd_enabled": True,
             "client_id": None,
             "client_secret": None,
-            # The OAuth client of an MCP server is in its admin configuration.
             "registration": b"public-admin",
             "legacy_format": "mcp_config",
         }
@@ -1258,8 +1241,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
         assert (app_custom.auth_mode, app_custom.auth_method) == ("none", None)
         assert _oauth_client(conn, app_custom.id) is None
         assert _actions(conn, app_custom.id) == []
-        # A custom app with a header template: a saved user credential shows
-        # that each user signs in. With none, the organization holds the key.
         app_integration = "i.external_app_id = :a"
         org_key = _copied(conn, app_integration, a=seeded.app_org_key)
         user_key = _copied(conn, app_integration, a=seeded.app_user_key)
@@ -1284,7 +1265,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             "additional_params": None,
             "pkce": True,
             "cimd_enabled": False,
-            # The bytes of oauth_config, in the same encrypted string format.
             "client_id": b"oauth-client-id",
             "client_secret": b"oauth-client-secret",
             "registration": None,
@@ -1302,9 +1282,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             None: (b"private-admin", "mcp_config", None),
         }
 
-        # A per-user API key server: the template of its encrypted admin
-        # config, with no denylisted header, and a field for each placeholder
-        # that a user fills.
         assert (per_user_mcp.auth_mode, per_user_mcp.auth_method) == (
             "individual",
             "api_key",
@@ -1356,8 +1333,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
         assert list(headers) == [None]
         assert json.loads(headers[None][0]) == [{"key": "X-Key", "value": "secret"}]
         assert headers[None][1] == "tool_headers"
-        # Static headers of an OpenAPI tool that signs in with OAuth become
-        # literal values of the header template, with each brace doubled.
         assert custom["oauth"].header_template == {
             "X-Team": "platform",
             "X-Literal": "a{{b}}c",
@@ -1373,7 +1348,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             == 0
         )
 
-        # Policies.
         policies = {
             (row.integration_id, row.action, row.user_id): row.policy
             for row in conn.execute(
@@ -1386,7 +1360,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
         }
         assert policies == {
             (public.id, "create_issue", None): "ask",
-            # Available in Craft: the admin Always allow stays an admin value.
             (public.id, "list_issues", None): "allow",
             # The admin did not select drop_table: blocked wins over its
             # saved Always allow.
@@ -1404,7 +1377,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             "default": "blocked",
             "actions": {"query": "allow", "drop_table": "inherit"},
         }
-        # Chat runs a custom tool with no question: the default row is allow.
         assert {
             (row.integration_id, row.action, row.user_id, row.policy)
             for row in conn.execute(
@@ -1415,9 +1387,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
                 {"ids": [c.id for c in custom.values()]},
             )
         } == {(c.id, "", None, "allow") for c in custom.values()}
-        # The integration holds its own access. Its owner is the person who
-        # set it up. An integration of the organization is Available, or what
-        # its source gives. Each other integration is private.
         assert private.owner_user_id == seeded.owner
         assert public.owner_user_id == seeded.owner
         assert orphan.owner_user_id is None and slack.owner_user_id is None
@@ -1431,19 +1400,16 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             **{f"custom_{key}": c.installation_policy for key, c in custom.items()},
         } == {
             "public": "AVAILABLE",
-            # An enabled app was on for each user.
             "slack": "DEFAULT",
             "app_custom": "NOT_AVAILABLE",
             "private": "NOT_AVAILABLE",
             "orphan": "NOT_AVAILABLE",
             "custom_private": "NOT_AVAILABLE",
-            # On an agent of other people: an agent gives no access.
             "custom_shared": "NOT_AVAILABLE",
             "custom_default": "DEFAULT",
             # Only an agent of its owner has it.
             "custom_oauth": "NOT_AVAILABLE",
             "custom_disabled": "NOT_AVAILABLE",
-            # Each user had these: an admin made one, a public agent has one.
             "custom_admin": "AVAILABLE",
             "custom_public": "AVAILABLE",
         }
@@ -1456,8 +1422,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
         assert _integration_shares(
             conn, "integration__user_group", "user_group_id", private.id
         ) == {seeded.group}
-        # A server of a public agent stays private with no share: an agent
-        # gives no access.
         agent_public = _copied(conn, "i.id = :id", id=seeded.gated["mcp_agent_public"])
         assert agent_public.installation_policy == "NOT_AVAILABLE"
         assert (
@@ -1490,7 +1454,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
                 {"i": agent_orphan.id},
             )
         } >= {seeded.other, seeded.admin}
-        # No copied group row holds an install setting.
         assert (
             conn.execute(
                 text(
@@ -1500,7 +1463,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             ).scalar_one()
             == 0
         )
-        # An integration that is not a private MCP server gets no share.
         assert (
             conn.execute(
                 text(
@@ -1512,7 +1474,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             == 0
         )
 
-        # The old tool selection of a chat, as tool options.
         tool_options = conn.execute(
             text("SELECT tool_options FROM chat_session WHERE id = :id"),
             {"id": seeded.chat_session},
@@ -1534,14 +1495,12 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             },
             "internal_search_filters": {"source_type": ["web"]},
         }
-        # The app reads the stored value: its models forbid an unknown key.
         assert ToolOptions.model_validate(tool_options).allowed_integrations() == {
             public.id: frozenset({"list_issues"}),
             custom["shared"].id: None,
         }
         assert _has_tool_selection(conn) is False
 
-        # Choices of users.
         assert {
             row.integration_id: (row.enabled, row.enabled_at)
             for row in conn.execute(
@@ -1608,7 +1567,6 @@ def test_copies_each_integration(engine: Engine, seeded: Seeded) -> None:
             )
             is None
         )
-        # The bot freeze.
         assert _settings(
             conn, "persona__integration", "persona_id", seeded.bot_persona, public.id
         ) == {"default": "blocked", "actions": {"create_issue": "allow"}}
@@ -1775,7 +1733,6 @@ def test_downgrade_then_upgrade_gives_the_same_rows(
             ).scalar_one()
             == 0
         )
-        # The downgrade deletes it, then gated_app_id is required again.
         assert (
             conn.execute(
                 text("SELECT count(*) FROM approval_request WHERE id = :id"),
@@ -1794,7 +1751,6 @@ def test_downgrade_then_upgrade_gives_the_same_rows(
             ).scalar_one()
             == "NO"
         )
-    # The downgrade leaves each plugin, also the plugin of a skill.
     assert _fingerprint(engine, PLUGIN_TABLES) == plugins
     assert _fingerprint(engine, OLD_TABLES) == old
 
@@ -1809,9 +1765,7 @@ def test_each_integration_has_one_row_of_its_kind(
     deleting that row deletes the integration."""
     _migrate("upgrade", "head")
     for row in (
-        # No row of its kind.
         {"tool_id": None},
-        # An MCP integration that points at a tool row.
         {"tool_id": seeded.tool_read},
     ):
         with engine.begin() as conn, pytest.raises(IntegrityError):

@@ -129,7 +129,6 @@ def test_match_action_off_catalog_requires_approval(
     db_session: Session,
     test_user: User,  # noqa: ARG001 — for tenant context
 ) -> None:
-    # Unknown managed actions still require approval.
     app = _connect_app(db_session, ExternalAppType.SLACK)
     request = ProxiedRequest(method="POST", path="/api/some.unknownMethod")
     assert (

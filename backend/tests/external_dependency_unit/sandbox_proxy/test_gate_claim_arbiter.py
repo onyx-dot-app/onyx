@@ -211,7 +211,6 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
         addon._save_parked_approval(ctx, matched_actions, matched_actions.payload)
     )
 
-    # A command's row is announced to the call that waits on the command.
     assert announced == [(approval_id, command_id)]
     if not announce_fails:
         assert (
@@ -253,7 +252,6 @@ def test_claim_succeeds_when_pending(
 
     assert decision == ApprovalDecision.EXPIRED
 
-    # Re-read to confirm the arbiter's commit is visible to other readers.
     db_session.expire(row)
     db_session.refresh(row)
     assert row.decision == ApprovalDecision.EXPIRED

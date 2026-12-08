@@ -12,10 +12,8 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def test_tag_creation_and_update(reset: None) -> None:  # noqa: ARG001
-    # create admin user
     admin_user: DATestUser = UserManager.create(email="admin@onyx.app")
 
-    # create a minimal file connector
     cc_pair = CCPairManager.create_from_scratch(
         name="KG-Test-FileConnector",
         source=DocumentSource.FILE,
@@ -31,7 +29,6 @@ def test_tag_creation_and_update(reset: None) -> None:  # noqa: ARG001
     api_key.headers.update(admin_user.headers)
     LLMProviderManager.create(user_performing_action=admin_user)
 
-    # create document
     doc1_expected_metadata: dict[str, str | list[str]] = {
         "value": "val",
         "multiple_list": ["a", "b", "c"],
@@ -52,11 +49,9 @@ def test_tag_creation_and_update(reset: None) -> None:  # noqa: ARG001
         api_key=api_key,
     )
 
-    # these are added by the connector
     doc1_expected_metadata["document_id"] = "doc1"
     doc1_expected_tags.add(("document_id", "doc1", False))
 
-    # get document from db
     with get_session_with_current_tenant() as db_session:
         doc1_db = db_session.query(Document).filter(Document.id == doc1.id).first()
         assert doc1_db is not None
@@ -64,18 +59,15 @@ def test_tag_creation_and_update(reset: None) -> None:  # noqa: ARG001
 
         doc1_tags = doc1_db.tags
 
-    # check tags
     doc1_tags_data: set[tuple[str, str, bool]] = {
         (tag.tag_key, tag.tag_value, tag.is_list) for tag in doc1_tags
     }
     assert doc1_tags_data == doc1_expected_tags
 
-    # check structured tags
     with get_session_with_current_tenant() as db_session:
         doc1_metadata = get_structured_tags_for_document(doc1.id, db_session)
     assert doc1_metadata == doc1_expected_metadata
 
-    # update metadata
     doc1_new_expected_metadata: dict[str, str | list[str]] = {
         "value": "val2",
         "multiple_list": ["a", "d"],
@@ -96,11 +88,9 @@ def test_tag_creation_and_update(reset: None) -> None:  # noqa: ARG001
     )
     assert doc1_new.id == doc1.id
 
-    # these are added by the connector
     doc1_new_expected_metadata["document_id"] = "doc1"
     doc1_new_expected_tags.add(("document_id", "doc1", False))
 
-    # get new document from db
     with get_session_with_current_tenant() as db_session:
         doc1_new_db = db_session.query(Document).filter(Document.id == doc1.id).first()
         assert doc1_new_db is not None
@@ -108,23 +98,19 @@ def test_tag_creation_and_update(reset: None) -> None:  # noqa: ARG001
 
         doc1_new_tags = doc1_new_db.tags
 
-    # check tags
     doc1_new_tags_data: set[tuple[str, str, bool]] = {
         (tag.tag_key, tag.tag_value, tag.is_list) for tag in doc1_new_tags
     }
     assert doc1_new_tags_data == doc1_new_expected_tags
 
-    # check structured tags
     with get_session_with_current_tenant() as db_session:
         doc1_new_metadata = get_structured_tags_for_document(doc1.id, db_session)
     assert doc1_new_metadata == doc1_new_expected_metadata
 
 
 def test_tag_sharing(reset: None) -> None:  # noqa: ARG001
-    # create admin user
     admin_user: DATestUser = UserManager.create(email="admin@onyx.app")
 
-    # create a minimal file connector
     cc_pair = CCPairManager.create_from_scratch(
         name="KG-Test-FileConnector",
         source=DocumentSource.FILE,
@@ -140,7 +126,6 @@ def test_tag_sharing(reset: None) -> None:  # noqa: ARG001
     api_key.headers.update(admin_user.headers)
     LLMProviderManager.create(user_performing_action=admin_user)
 
-    # create documents
     doc1_expected_metadata: dict[str, str | list[str]] = {
         "value": "val",
         "list": ["a", "b"],
@@ -179,13 +164,11 @@ def test_tag_sharing(reset: None) -> None:  # noqa: ARG001
         api_key=api_key,
     )
 
-    # these are added by the connector
     doc1_expected_metadata["document_id"] = "doc1"
     doc1_expected_tags.add(("document_id", "doc1", False))
     doc2_expected_metadata["document_id"] = "doc2"
     doc2_expected_tags.add(("document_id", "doc2", False))
 
-    # get documents from db
     with get_session_with_current_tenant() as db_session:
         doc1_db = db_session.query(Document).filter(Document.id == doc1.id).first()
         doc2_db = db_session.query(Document).filter(Document.id == doc2.id).first()
@@ -197,7 +180,6 @@ def test_tag_sharing(reset: None) -> None:  # noqa: ARG001
         doc1_tags = doc1_db.tags
         doc2_tags = doc2_db.tags
 
-    # check tags
     doc1_tags_data: set[tuple[str, str, bool]] = {
         (tag.tag_key, tag.tag_value, tag.is_list) for tag in doc1_tags
     }
@@ -208,7 +190,6 @@ def test_tag_sharing(reset: None) -> None:  # noqa: ARG001
     }
     assert doc2_tags_data == doc2_expected_tags
 
-    # check tag sharing
     doc1_tagkv_id: dict[tuple[str, str], int] = {
         (tag.tag_key, tag.tag_value): tag.id for tag in doc1_tags
     }

@@ -709,7 +709,6 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
 
     assert isinstance(matched, AllMatchedActions)
     assert matched.target.integration_id == app.id
-    # A URL-pattern app has no chat tool that the gate can name.
     assert matched.target.api_shape is ApiShape.URL_PATTERN
     assert _evaluate(request, user) is None
     assert (
@@ -750,7 +749,6 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
     with pytest.raises(CredentialUnavailableError):
         _headers(request, no_key, _evaluate(request, no_key))
 
-    # The other user's chat links the app, which this user turned off.
     turn_off_integrations(db_session, user.id, [app])
     agent = create_test_persona(db_session, other)
     link_persona(db_session, agent.id, app.id)

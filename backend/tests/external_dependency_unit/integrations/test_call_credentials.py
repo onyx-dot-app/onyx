@@ -88,7 +88,6 @@ def test_a_rejected_key_needs_reconnect_but_its_replacement_stays(
         )
     rejected_call = _credentials(db_session, integration, rejected)
     replaced_call = _credentials(db_session, integration, replaced)
-    # The user saves a new key while the call with the old key runs.
     replacement = add_connection(
         db_session, integration, replaced.id, ConnectionSecret(fields={"api_key": "b"})
     )
@@ -254,7 +253,6 @@ def test_a_rejected_renewed_token_needs_reconnect_but_a_new_grant_stays(
                 db_session, integration, user.id, ConnectionSecret(access_token="old")
             )
             calls.append(_credentials(db_session, integration, user))
-            # The call renews the token, and the server rejects the new one.
             add_connection(
                 db_session, integration, user.id, ConnectionSecret(access_token="new")
             )

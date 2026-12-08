@@ -12,9 +12,7 @@ class MockResponse(BaseModel):
     status: int
     body: bytes = b""
     headers: dict[str, str] = Field(default_factory=dict)
-    # The drive item whose bytes this response served, for the stats.
     downloaded_item_id: str | None = None
-    # Set on an RU rejection.
     throttled: bool = False
 
 

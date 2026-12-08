@@ -291,7 +291,6 @@ def test_resync_fixes_version_drift_from_old_code(
     other_group = make_group(migration_session)
     tag = uuid4().hex[:6]
 
-    # State when the plugin tables were backfilled.
     kept = _add_skill(migration_session, name=f"kept-{tag}", minutes=0, author=owner)
     gone = _add_skill(migration_session, name=f"gone-{tag}", minutes=1, author=owner)
     edited = _add_skill(
@@ -338,7 +337,6 @@ def test_resync_fixes_version_drift_from_old_code(
     with _migration_ops(migration_session):
         backfill.backfill_plugins_from_skills()
 
-    # unpublished starts in the Organization library, clash in "My uploads".
     assert _plugin(migration_session, clash.id).name == clash.name
 
     # New code adds a version with a file list. The re-sync must keep it.
@@ -408,7 +406,6 @@ def test_resync_fixes_version_drift_from_old_code(
     assert fresh_plugin.marketplace_id == user_uploads_id(owner.id)
     assert _plugin(migration_session, gone.id) is None
 
-    # A changed bundle gets a new version, published in the library.
     edited_plugin = _plugin(migration_session, edited.id)
     new_version_id = _resync_version_id(edited.id, f"bundle-edited-{tag}")
     assert edited_plugin.current_version_id == new_version_id
@@ -433,7 +430,6 @@ def test_resync_fixes_version_drift_from_old_code(
         {"id": new_version_id},
     ).scalar_one() == {"name": edited.name, "description": edited_description}
 
-    # A version from new code stays current: its bundle is the skill bundle.
     new_code_plugin = _plugin(migration_session, new_code.id)
     assert new_code_plugin.description == "written by new code"
     assert (
@@ -444,7 +440,6 @@ def test_resync_fixes_version_drift_from_old_code(
         == 2
     )
 
-    # Shares and choices equal the skill rows.
     rows = _plugin_rows(migration_session, [shared.id])
     assert [(r.user_id, r.permission) for r in rows["user_shares"]] == [
         (editor.id, "EDITOR")
@@ -472,7 +467,6 @@ def test_resync_fixes_version_drift_from_old_code(
     kept_plugin = _plugin(migration_session, kept.id)
     assert kept_plugin.current_version_id == kept.id
 
-    # A classification of the same bundle reaches its version.
     assert (
         migration_session.execute(
             text("SELECT is_valid FROM plugin_version WHERE id = :id"),
@@ -481,7 +475,6 @@ def test_resync_fixes_version_drift_from_old_code(
         is False
     )
 
-    # A second run changes nothing.
     ids = [
         kept.id,
         edited.id,
@@ -519,7 +512,6 @@ def test_resync_fixes_access_drift_from_old_code(
     group = make_group(db_session)
     tag = uuid4().hex[:6]
 
-    # State when the plugin tables were backfilled.
     shared = _add_skill(db_session, name=f"shared-{tag}", minutes=0, author=owner)
     published = _add_skill(db_session, name=f"pub-{tag}", minutes=1, author=owner)
     unpublished = _add_skill(
@@ -580,12 +572,10 @@ def test_resync_fixes_access_drift_from_old_code(
     assert plugin_access_mismatches(db_session, ids) == []
     assert _plugin(db_session, gone.id) is None
     assert _plugin(db_session, published.id).marketplace_id == ORGANIZATION_LIBRARY_ID
-    # The unpublished plugin goes back to "My uploads", where clash has its name.
     assert _plugin(db_session, unpublished.id).name == f"{unpublished.name}-2"
     assert _plugin(db_session, moved.id).marketplace_id == user_uploads_id(new_owner.id)
     assert _version_count(db_session, edited.id) == 2
 
-    # A second run changes nothing.
     before = _plugin_rows(db_session, ids)
     with _migration_ops(db_session):
         resync.upgrade()

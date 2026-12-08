@@ -29,18 +29,15 @@ def test_reactivated_user_retains_default_group(
     admin_user: DATestUser = UserManager.create(name="admin_user")
     basic_user: DATestUser = UserManager.create(name="basic_user")
 
-    # Verify user is in Basic group initially
     basic_emails = _get_default_group_member_emails(admin_user, "Basic")
     assert basic_user.email in basic_emails
 
-    # Deactivate the user
     UserManager.set_status(
         user_to_set=basic_user,
         target_status=False,
         user_performing_action=admin_user,
     )
 
-    # Reactivate the user
     UserManager.set_status(
         user_to_set=basic_user,
         target_status=True,

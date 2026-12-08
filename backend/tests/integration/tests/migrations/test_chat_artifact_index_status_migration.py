@@ -94,7 +94,6 @@ def test_existing_artifacts_become_pending_or_removed(engine: Engine) -> None:
             artifact_id: ("PENDING", 0),
             removed_artifact_id: ("REMOVED", 0),
         }
-        # The later migrations run on the seeded rows.
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
     finally:
         with engine.begin() as conn:

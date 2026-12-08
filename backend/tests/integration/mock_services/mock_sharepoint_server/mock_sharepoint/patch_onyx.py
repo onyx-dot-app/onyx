@@ -34,8 +34,6 @@ import requests
 GRAPH_HOST = "graph.microsoft.com"
 LOGIN_HOST = "login.microsoftonline.com"
 SHAREPOINT_SUFFIX = ".sharepoint.com"
-# A public address of SharePoint Online. Nothing connects to it: the redirect
-# sends the traffic to the mock.
 _SHAREPOINT_ADDRESS = "13.107.136.10"
 
 

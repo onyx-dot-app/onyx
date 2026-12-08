@@ -61,7 +61,6 @@ def get_user_document_access_via_acl(
     Returns:
         List of document IDs that the user can access
     """
-    # Get the actual User object from the database
     user = fetch_user_by_id(db_session, UUID(test_user.id))
     if not user:
         logger.error("Could not find user with ID %s", test_user.id)
@@ -70,7 +69,6 @@ def get_user_document_access_via_acl(
     user_acl = get_user_acl(user, db_session)
     logger.info("User %s ACL entries: %s", user.email, user_acl)
 
-    # Get document access information
     doc_access_map = _get_access_for_documents(document_ids, db_session)
     logger.info("Found access info for %s documents", len(doc_access_map))
 
@@ -79,7 +77,6 @@ def get_user_document_access_via_acl(
         doc_acl = doc_access.to_acl()
         logger.info("Document %s ACL: %s", doc_id, doc_acl)
 
-        # Check if user has any matching ACL entry
         if user_acl.intersection(doc_acl):
             accessible_docs.append(doc_id)
             logger.info("User %s has access to document %s", user.email, doc_id)

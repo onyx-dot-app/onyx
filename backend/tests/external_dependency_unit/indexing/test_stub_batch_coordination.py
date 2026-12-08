@@ -93,11 +93,9 @@ def test_claim_stops_at_stored_and_window(db_session: Session, attempt_id: int) 
         1,
         2,
     ]
-    # Nothing more is stored.
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == []
 
     _store(db_session, attempt_id, 5)
-    # Three in flight and a window of 4: one more.
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == [3]
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == []
 
@@ -109,7 +107,6 @@ def test_claim_stops_at_stored_and_window(db_session: Session, attempt_id: int) 
     ]
 
 
-# No attempt in the public schema has this id.
 _TENANT_ATTEMPT_ID = 2_000_000_001
 
 
@@ -209,7 +206,6 @@ def test_converted_never_passes_sent(db_session: Session, attempt_id: int) -> No
     _store(db_session, attempt_id, 2)
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 1) == [0]
     assert IndexingCoordination.record_stub_batch_converted(db_session, attempt_id) == 1
-    # A redelivered task counts nothing.
     assert IndexingCoordination.record_stub_batch_converted(db_session, attempt_id) == 1
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 1) == [1]
 

@@ -279,7 +279,6 @@ def test_published_skill_cannot_be_made_private(
     SkillManager.share(skill, basic_user, is_public=True)
     assert SkillManager.get_for_user(str(skill_id), unshared_user).id == skill_id
 
-    # Publishing is one-way. The whole request is refused, shares included.
     with pytest.raises(httpx.HTTPStatusError) as exc_info:
         SkillManager.share(
             skill,

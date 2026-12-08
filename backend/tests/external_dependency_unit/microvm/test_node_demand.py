@@ -120,7 +120,6 @@ def test_full_nodes_scale_up(report_node: ReportNode, apps_api: MagicMock) -> No
     report_node(60)
     report_node(45)
     tasks.scale_sandbox_fc_node_demand_task()
-    # ceil((105 + 30) / 60)
     assert _patched_replicas(apps_api) == 3
     assert NODE_DEMAND_DESIRED_NODES._value.get() == 3
 

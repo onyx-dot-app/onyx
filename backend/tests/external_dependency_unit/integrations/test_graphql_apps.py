@@ -187,7 +187,6 @@ def test_proxy_matches_a_script_request_by_root_field(
     assert _matched_keys(
         db_session, integration, 'mutation { ticketClose(id: "7") { id } }'
     ) == ["mutation.ticketClose"]
-    # An unknown root field next to a known one also asks.
     assert _matched_keys(
         db_session, integration, '{ ticket(id: "7") { id } other { id } }'
     ) == ["query.ticket", "unspecified"]

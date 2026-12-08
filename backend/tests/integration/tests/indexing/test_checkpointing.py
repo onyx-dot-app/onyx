@@ -29,7 +29,6 @@ def test_mock_connector_basic_flow(
     admin_user: DATestUser,
 ) -> None:
     """Test that the mock connector can successfully process documents and failures"""
-    # Set up mock server behavior
     doc_uuid = uuid.uuid4()
     test_doc = create_test_document(doc_id=f"test-doc-{doc_uuid}")
 
@@ -47,7 +46,6 @@ def test_mock_connector_basic_flow(
     )
     assert response.status_code == 200
 
-    # create CC Pair + index attempt
     cc_pair = CCPairManager.create_from_scratch(
         name=f"mock-connector-{uuid.uuid4()}",
         source=DocumentSource.MOCK_CONNECTOR,
@@ -59,20 +57,17 @@ def test_mock_connector_basic_flow(
         user_performing_action=admin_user,
     )
 
-    # wait for index attempt to start
     index_attempt = IndexAttemptManager.wait_for_index_attempt_start(
         cc_pair_id=cc_pair.id,
         user_performing_action=admin_user,
     )
 
-    # wait for index attempt to finish
     IndexAttemptManager.wait_for_index_attempt_completion(
         index_attempt_id=index_attempt.id,
         cc_pair_id=cc_pair.id,
         user_performing_action=admin_user,
     )
 
-    # validate status
     finished_index_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -80,7 +75,6 @@ def test_mock_connector_basic_flow(
     )
     assert finished_index_attempt.status == IndexingStatus.SUCCESS
 
-    # Verify results
     with get_session_with_current_tenant() as db_session:
         chunks = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -121,7 +115,6 @@ def test_mock_connector_with_failures(
     )
     assert response.status_code == 200
 
-    # Create a CC Pair for the mock connector
     cc_pair = CCPairManager.create_from_scratch(
         name=f"mock-connector-failure-{uuid.uuid4()}",
         source=DocumentSource.MOCK_CONNECTOR,
@@ -133,7 +126,6 @@ def test_mock_connector_with_failures(
         user_performing_action=admin_user,
     )
 
-    # Wait for the index attempt to start and then complete
     index_attempt = IndexAttemptManager.wait_for_index_attempt_start(
         cc_pair_id=cc_pair.id,
         user_performing_action=admin_user,
@@ -145,7 +137,6 @@ def test_mock_connector_with_failures(
         user_performing_action=admin_user,
     )
 
-    # validate status
     finished_index_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -153,7 +144,6 @@ def test_mock_connector_with_failures(
     )
     assert finished_index_attempt.status == IndexingStatus.COMPLETED_WITH_ERRORS
 
-    # Verify results: doc1 should be indexed and doc2 should have an error entry
     with get_session_with_current_tenant() as db_session:
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -180,7 +170,6 @@ def test_mock_connector_failure_recovery(
 ) -> None:
     """Test that a failed document can be successfully indexed in a subsequent attempt
     while maintaining previously successful documents."""
-    # Create test documents and failure
     doc1 = create_test_document()
     doc2 = create_test_document()
     doc2_failure = create_test_document_failure(doc_id=doc2.id)
@@ -213,7 +202,6 @@ def test_mock_connector_failure_recovery(
     )
     assert response.status_code == 200
 
-    # Create CC Pair and run initial indexing attempt
     cc_pair = CCPairManager.create_from_scratch(
         name=f"mock-connector-{uuid.uuid4()}",
         source=DocumentSource.MOCK_CONNECTOR,
@@ -236,7 +224,6 @@ def test_mock_connector_failure_recovery(
         user_performing_action=admin_user,
     )
 
-    # validate status
     finished_index_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=initial_index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -244,7 +231,6 @@ def test_mock_connector_failure_recovery(
     )
     assert finished_index_attempt.status == IndexingStatus.COMPLETED_WITH_ERRORS
 
-    # Verify initial state: doc1 indexed, doc2 failed
     with get_session_with_current_tenant() as db_session:
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -267,7 +253,6 @@ def test_mock_connector_failure_recovery(
     assert error_entity.failure_message == entity_failure_msg
     assert not error_entity.is_resolved
 
-    # Update mock server to return success for both documents
     response = mock_server_client.post(
         "/set-behavior",
         json=[
@@ -308,7 +293,6 @@ def test_mock_connector_failure_recovery(
     )
     assert finished_second_index_attempt.status == IndexingStatus.SUCCESS
 
-    # Verify both documents are now indexed
     with get_session_with_current_tenant() as db_session:
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -320,7 +304,6 @@ def test_mock_connector_failure_recovery(
     assert doc2.id in document_ids
     assert doc1.id in document_ids
 
-    # Verify original failures were marked as resolved
     errors = IndexAttemptManager.get_index_attempt_errors_for_cc_pair(
         cc_pair_id=cc_pair.id,
         user_performing_action=admin_user,
@@ -340,7 +323,6 @@ def test_mock_connector_checkpoint_recovery(
 ) -> None:
     """Test that checkpointing works correctly when an unhandled exception occurs
     and that subsequent runs pick up from the last successful checkpoint."""
-    # Create test documents
     docs_batch_1 = [create_test_document() for _ in range(100)]
     doc2 = create_test_document()
     doc3 = create_test_document()
@@ -404,7 +386,6 @@ def test_mock_connector_checkpoint_recovery(
         user_performing_action=admin_user,
     )
 
-    # validate status
     finished_index_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=initial_index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -429,7 +410,6 @@ def test_mock_connector_checkpoint_recovery(
     )
     all_prior_attempt_ids = [ia.id for ia in prior_attempts]
 
-    # Verify initial state: both docs should be indexed
     with get_session_with_current_tenant() as db_session:
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -444,7 +424,6 @@ def test_mock_connector_checkpoint_recovery(
     # assert doc2.id in document_ids
     # assert all(doc.id in document_ids for doc in docs_batch_1)
 
-    # Get the checkpoints that were sent to the mock server
     response = mock_server_client.get("/get-checkpoints")
     assert response.status_code == 200
     initial_checkpoints = response.json()
@@ -461,11 +440,9 @@ def test_mock_connector_checkpoint_recovery(
     }
     assert initial_checkpoints[2] == {"has_more": True, "last_document_id": doc2.id}
 
-    # Reset the mock server for the next run
     response = mock_server_client.post("/reset")
     assert response.status_code == 200
 
-    # Set up mock server behavior for recovery run - should succeed fully this time
     response = mock_server_client.post(
         "/set-behavior",
         json=[
@@ -480,7 +457,6 @@ def test_mock_connector_checkpoint_recovery(
     )
     assert response.status_code == 200
 
-    # Set the manual indexing trigger, then unpause to allow the recovery run.
     num_triggers = CCPairManager.run_once(
         cc_pair, from_beginning=False, user_performing_action=admin_user
     )
@@ -497,7 +473,6 @@ def test_mock_connector_checkpoint_recovery(
         user_performing_action=admin_user,
     )
 
-    # validate status
     finished_recovery_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=recovery_index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -505,7 +480,6 @@ def test_mock_connector_checkpoint_recovery(
     )
     assert finished_recovery_attempt.status == IndexingStatus.SUCCESS
 
-    # Verify results
     with get_session_with_current_tenant() as db_session:
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -518,11 +492,9 @@ def test_mock_connector_checkpoint_recovery(
     assert doc2.id in document_ids
     assert all(doc.id in document_ids for doc in docs_batch_1)
 
-    # Get the checkpoints from the recovery run
     response = mock_server_client.get("/get-checkpoints")
     assert response.status_code == 200
     recovery_checkpoints = response.json()
 
-    # Verify the recovery run started from the last successful checkpoint
     assert len(recovery_checkpoints) == 1
     assert recovery_checkpoints[0] == {"has_more": True, "last_document_id": doc2.id}

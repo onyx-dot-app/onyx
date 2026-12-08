@@ -66,7 +66,6 @@ def test_each_interval_counts_once(
 
     first = meter_running_sandboxes(HarnessBackend.FIRECRACKER, sandboxes, now)
     assert first == {TENANT_ID: pytest.approx(60)}
-    # The same pass again (another replica with the same report) adds nothing.
     assert meter_running_sandboxes(HarnessBackend.FIRECRACKER, sandboxes, now) == {}
     later = now + timedelta(seconds=20)
     second = meter_running_sandboxes(HarnessBackend.FIRECRACKER, sandboxes, later)

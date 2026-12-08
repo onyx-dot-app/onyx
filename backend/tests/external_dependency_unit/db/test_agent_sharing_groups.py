@@ -53,7 +53,6 @@ def test_owner_group_members_get_owner_access(db_session: Session) -> None:
         get_persona_access_level(persona, member, {group.id})
         == PersonaAccessLevel.OWNER
     )
-    # Group-owned but unshared still reads as SHARED, not PRIVATE (ENG-4175)
     assert derive_persona_sharing_status(persona) == PersonaSharingStatus.SHARED
 
 

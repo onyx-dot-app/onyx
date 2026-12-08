@@ -197,7 +197,6 @@ def test_stored_override_is_not_nulled_by_a_save_matching_the_lookup(
     stored = _stored(db_session, provider_name, model)
     # The override survives as an override. This is what the guard buys.
     assert stored is not None
-    # And the submitted value is honoured — an admin editing the field means it.
     assert stored == resolved
 
 

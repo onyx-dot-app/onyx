@@ -11,7 +11,6 @@ from onyx.utils import fleet_telemetry
 from onyx.utils.fleet_telemetry import BoundedTelemetry
 
 TEST_KEY: str = "a" * 64
-# What the fleet service answers to `/v1/enroll`.
 TEST_ENROLLMENT: dict[str, str] = {
     "customer_uuid": "11111111-1111-4111-8111-111111111111",
     "deployment_id": "auto-11111111111141118111111111111111",

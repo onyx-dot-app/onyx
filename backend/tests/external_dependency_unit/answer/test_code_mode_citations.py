@@ -107,8 +107,6 @@ def test_code_mode_citations_stream_save_reload_and_continue(
     file_store, file_id = connector_file
     internal_doc = "GOOGLE_DRIVE_q2"
 
-    # Turn 1: a program searches, a later program searches again, and the
-    # answer cites the search result.
     first = ChatLLM(
         [
             code_step(
@@ -172,7 +170,6 @@ def test_code_mode_citations_stream_save_reload_and_continue(
         if tool["function"]["name"] == "execute_code"
     ]
     assert CODE_MODE_SEARCH_USAGE in description
-    # The search tool's own guidance is in its stub, not the system prompt.
     assert INTERNAL_SEARCH_DESCRIPTION.replace("\n", "\n        ") in description
     for line in INTERNAL_SEARCH_DESCRIPTION.splitlines():
         assert line not in system
@@ -183,7 +180,6 @@ def test_code_mode_citations_stream_save_reload_and_continue(
     assert rephrase.call_count == 1
     assert _citations(parts) == [(1, internal_doc)]
     assert _documents(parts) == [internal_doc]
-    # A result with citations asks the model to cite.
     assert any(
         REQUIRE_CITATION_GUIDANCE.strip() in str(message.content)
         for message in first.requests[1]["prompt"]
@@ -197,7 +193,6 @@ def test_code_mode_citations_stream_save_reload_and_continue(
     [replayed] = detail.packets
     assert _documents(replayed) == [internal_doc]
     assert _citations(replayed) == [(1, internal_doc)]
-    # Replay shows the saved output and store keys of each program.
     finals = [
         packet.obj
         for packet in replayed

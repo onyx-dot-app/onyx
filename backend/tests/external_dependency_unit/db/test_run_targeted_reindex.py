@@ -369,7 +369,6 @@ def test_targets_to_connector_failures_rehydrates_error_context(
         for f in failures
         if f.failed_document is not None
     }
-    # Failure-derived target carries the original error's link + message.
     rehydrated = by_doc["from-error"]
     assert rehydrated.failure_message == "403 forbidden"
     assert (

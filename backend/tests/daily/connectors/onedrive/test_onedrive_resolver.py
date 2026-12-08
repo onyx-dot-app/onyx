@@ -39,7 +39,6 @@ pytestmark = [
     ),
 ]
 
-# Well-formed OneDrive item id that no drive contains.
 BOGUS_ITEM_ID = "01VDPSAMAAAAAAAAAAAAAAAAAAAAAAAAAA"
 UNPARSEABLE_ITEM_ID = "not a drive item/../id?"
 
@@ -174,7 +173,6 @@ def test_reindex_multiple_files_across_drives(
     assert failures == []
     assert sorted(doc.id for doc in docs) == sorted(item.id for item in targets)
     node_ids = [node.raw_node_id for node in nodes]
-    # Shared ancestors are emitted once per call.
     assert len(node_ids) == len(set(node_ids))
     assert drive_root_id(state.drive.id) in node_ids
     assert drive_root_id(state.second_drive.id) in node_ids

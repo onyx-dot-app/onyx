@@ -130,7 +130,6 @@ def tool_env(
         cc_pair=cc_pair,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_pair)
     db_session.commit()
@@ -207,7 +206,6 @@ def test_list_filters(tool_env: ToolEnv) -> None:
     assert "at most 20 values" in _run_error(
         tool, table="document", title_contains=[str(i) for i in range(21)]
     )
-    # Each value is checked like a single one.
     assert "Invalid source_type" in _run_error(
         tool, table="document", source_type=["web", "not-a-source"]
     )
@@ -278,7 +276,6 @@ def test_document_paging(tool_env: ToolEnv) -> None:
         tool, table="hierarchy_node", cursor=cursor
     )
 
-    # A cursor is tied to the agent's scope, too.
     scoped = _scoped_tool(
         tool_env, DocumentScope(attached_document_ids=[f"pgtool_run_doc_1_{tag}"])
     )

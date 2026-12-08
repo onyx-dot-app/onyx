@@ -92,7 +92,6 @@ def test_a_deactivated_standard_answer_does_not_block_the_delete(
         )
         is None
     )
-    # The link went with the category rather than being left dangling.
     remaining = db_session.scalars(
         select(StandardAnswer__StandardAnswerCategory).where(
             StandardAnswer__StandardAnswerCategory.standard_answer_category_id

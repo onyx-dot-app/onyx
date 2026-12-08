@@ -77,7 +77,6 @@ _IMAGE = os.environ.get(
 )
 _TENANT = POSTGRES_DEFAULT_SCHEMA
 _STUB_PROXY_READY_SECONDS = 60.0
-# Answers each proxied request with its Proxy-Authorization header.
 _STUB_PROXY = """
 import http.server, sys
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -392,7 +391,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     first = get_container_record(tenant_cache, ref.sandbox_id)
     assert first is not None
 
-    # Busy: a command runs, then a turn is in progress.
     _make_idle(tenant_cache, ref)
     assert sandbox.stop_if_idle(ref.tenant_id, ref.sandbox_id) is IdleStopOutcome.BUSY
     _run(sandbox.write_stdin(ref, running.session_id, "\x03", yield_time_ms=5000))
@@ -420,7 +418,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     save = get_session_save(tenant_cache, ref.session_id)
     assert save is not None and save.file_id is not None
 
-    # The next call starts a new container and restores the session.
     assert sandbox.read_file(ref, "work/result.txt", max_bytes=100) == b"kept"
     second = get_container_record(tenant_cache, ref.sandbox_id)
     assert second is not None and second.attempt == first.attempt + 1

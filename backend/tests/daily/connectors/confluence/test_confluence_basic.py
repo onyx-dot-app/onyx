@@ -111,14 +111,13 @@ def _test_confluence_connector_basic(
         f"Nodes: {[(n.raw_node_id, n.node_type, n.display_name) for n in hierarchy_nodes]}"
     )
 
-    # Verify hierarchy node structure
     space_node = next(
         (n for n in hierarchy_nodes if n.node_type.value == "space"), None
     )
     assert space_node is not None, "Space hierarchy node not found"
     assert space_node.raw_node_id == "DailyConne"
     assert space_node.display_name == "DailyConnectorTestSpace"
-    assert space_node.raw_parent_id is None  # Space is root
+    assert space_node.raw_parent_id is None
 
     if expect_attachments:
         home_page_node = next(
@@ -126,7 +125,7 @@ def _test_confluence_connector_basic(
         )
         assert home_page_node is not None, "Home page hierarchy node not found"
         assert home_page_node.display_name == "DailyConnectorTestSpace Home"
-        assert home_page_node.raw_parent_id == "DailyConne"  # Parent is the space
+        assert home_page_node.raw_parent_id == "DailyConne"
 
     page_within_a_page_doc: Document | None = None
     page_doc: Document | None = None
@@ -168,9 +167,7 @@ def _test_confluence_connector_basic(
     assert page_doc.metadata["labels"] == ["testlabel"]
     assert page_doc.primary_owners
     assert page_doc.primary_owners[0].email == "hagen@danswer.ai"
-    assert (
-        len(page_doc.sections) == 1
-    )  # just page text, attachment text is separate doc
+    assert len(page_doc.sections) == 1
 
     page_section = page_doc.sections[0]
     assert (

@@ -124,7 +124,6 @@ def test_pre_upgrade_history_expires_without_blocking_new_turns(
     session_id = uuid4()
     admission = ChatTurnAdmission(get_cache_backend())
     admission.claim(session_id)
-    # The deployed v2 schema has no root output IDs.
     payload = {
         "messages": [
             {"role": "user", "id": "chat:1", "content": "Old question"},
@@ -576,7 +575,6 @@ def test_terminal_write_waiting_on_teardown_cannot_restore_replay_state() -> Non
                 )
                 assert acquire_started.wait(timeout=2)
                 assert not future.done()
-                # Commit teardown while the writer waits for the same session lock.
                 get_cache_backend().set(_tombstone_key(session_id), 1)
                 get_cache_backend().delete(_context_key(session_id))
         with pytest.raises(RuntimeError, match="session ended"):

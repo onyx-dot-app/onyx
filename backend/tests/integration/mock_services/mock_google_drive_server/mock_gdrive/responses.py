@@ -10,7 +10,6 @@ class MockResponse(BaseModel):
     status: int
     body: bytes = b""
     headers: dict[str, str] = Field(default_factory=dict)
-    # The content file this response served, for the throughput stats.
     content_file_id: str | None = None
     # Set on a quota rejection.
     rate_limited: bool = False

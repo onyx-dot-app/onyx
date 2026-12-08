@@ -470,7 +470,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
     now = datetime.now(timezone.utc)
     fresh, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     stale, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
-    # Started a day ago, but it began to wait for approval an hour ago.
     resumed, resumed_response = _run_with_response(
         db_session, task, RunStatus.SUSPENDED
     )
@@ -491,7 +490,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
     assert stale.status == ScheduledTaskRunStatus.CANCELLED
     assert stale.error_class == "approval_timeout"
     assert response.response_status == RunStatus.CANCELLED
-    # The chat says the approval wait expired, not that the user stopped it.
     assert response.response_failure is not None
     assert response.response_failure.kind == RunFailureKind.APPROVAL_EXPIRED
     assert _system_stop_reason(response) == APPROVAL_EXPIRED
@@ -884,7 +882,6 @@ def test_a_fire_skips_while_a_parked_run_cannot_be_cancelled(
     parked, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     sync_chat_run__no_commit(db_session, parked)
     db_session.commit()
-    # The response saved SUSPENDED but its owner has not let go yet.
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
@@ -1032,7 +1029,6 @@ def test_a_fire_skips_while_a_prior_run_is_running(
 ) -> None:
     task = _task(db_session, owner, due=True)
     running, response = _run_with_response(db_session, task, RunStatus.RUNNING)
-    # A live worker owns the response.
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
@@ -1086,7 +1082,6 @@ def test_a_run_counts_its_time_from_its_start_not_its_queue_time(
     before_start = datetime.now(timezone.utc)
     assert _start_run(run.id) is not None
     db_session.expire_all()
-    # The response does not exist yet: the turn has not begun.
     _sync_chat_runs(
         db_session, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, datetime.now(timezone.utc)
     )

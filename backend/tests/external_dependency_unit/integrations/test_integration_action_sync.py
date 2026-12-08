@@ -199,9 +199,6 @@ def _assert_idempotent(db_session: Session, integration: Integration) -> Snapsho
     return first
 
 
-# OpenAPI tool
-
-
 def test_openapi_discover_actions_equal_the_method_specs(
     db_session: Session, created: Created
 ) -> None:
@@ -257,7 +254,6 @@ def test_openapi_sync_reads_the_settings_committed_before_its_lock(
 ) -> None:
     integration, tool = _openapi_tool(db_session, created)
     _sync(db_session, integration)
-    # This session holds the old schema in memory.
     assert tool.openapi_schema is not None
     assert "/orders/{order_id}" in tool.openapi_schema["paths"]
 
@@ -280,9 +276,6 @@ def test_openapi_sync_reads_the_settings_committed_before_its_lock(
     assert set(_snapshot(db_session, integration.id)) == {"listOrders", "createOrder"}
 
 
-# External apps
-
-
 def test_preset_discover_actions_equal_the_catalog(
     db_session: Session, created: Created
 ) -> None:
@@ -292,7 +285,6 @@ def test_preset_discover_actions_equal_the_catalog(
 
     specs = ApiKindHandler().discover_actions(integration, db_session)
 
-    # The catalog, then the action for each request that is none of them.
     *catalog_specs, other = specs
     catalog = get_endpoint_catalog(ExternalAppType.LINEAR)
     assert [(s.key, s.display_name, s.description) for s in catalog_specs] == [
@@ -334,9 +326,6 @@ def test_custom_app_sync_writes_one_other_request_action(
     (action,) = list_integration_actions(integration.id, db_session)
     assert action.display_name == integration.name
     assert action.default_policy is IntegrationActionPolicyValue.ASK
-
-
-# The replace function
 
 
 def _spec(key: str, description: str) -> IntegrationActionSpec:

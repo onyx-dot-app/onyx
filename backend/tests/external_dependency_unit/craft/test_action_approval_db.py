@@ -201,7 +201,6 @@ def test_deleting_app_preserves_action_approval(
         assert row.decision is None
         assert row.decided_via is None
         assert row.decided_at is None
-    # Deleting the app deletes its integration.
     db_session.execute(delete(ExternalApp).where(ExternalApp.id == app.id))
     db_session.commit()
     db_session.refresh(row)

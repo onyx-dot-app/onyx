@@ -89,7 +89,6 @@ def test_full_run_indexes_every_file_and_page(mock_sharepoint: MockSharepoint) -
         summary["drive_web_urls"]
     )
 
-    # A run with no permission sync reads no permissions.
     stats = mock_sharepoint.stats()
     assert not [op for op in stats["ops"] if op.startswith("rest.")]
     assert "graph.item.permissions" not in stats["ops"]
@@ -136,7 +135,6 @@ def test_perm_sync_run_gives_the_corpus_access(
     expected = _expected_document_access(mock_sharepoint)
     actual = {document.id: document.external_access for document in output.documents}
     assert actual == expected
-    # The corpus has each kind of access.
     assert any(access.is_public for access in expected.values())
     assert any(access.external_user_emails for access in expected.values())
     assert len({frozenset(a.external_user_group_ids) for a in expected.values()}) > 2
@@ -221,7 +219,6 @@ def test_reindex_fetches_a_drive_item_and_a_site_page(
     assert documents[page_id].parent_hierarchy_raw_node_id in nodes
     stats = mock_sharepoint.stats()
     assert stats["item_downloads"] == {file_id: 1}
-    # The page is read one time for its metadata and one time with its canvas.
     assert stats["ops"]["graph.site.page.get"]["count"] == 2
     assert stats["ops"]["graph.site.page.get"]["canvas_expanded"] == 1
 
@@ -254,7 +251,6 @@ def test_incremental_run_indexes_only_the_changed_files(
 ) -> None:
     connector = own_mock_sharepoint.build_connector(include_site_pages=False)
     load_all_from_connector(connector, 0, time.time())
-    # The delta token has whole seconds.
     poll_start = float(int(time.time()) - 1)
     touched = sorted(own_mock_sharepoint.supported_file_ids())[:3]
     own_mock_sharepoint.touch(touched)

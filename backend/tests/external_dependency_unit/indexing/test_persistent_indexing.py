@@ -49,10 +49,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# ---------------------------------------------------------------------------
-# Mock checkpointed connector with configurable failure behavior
-# ---------------------------------------------------------------------------
-
 
 class _MockCheckpoint(ConnectorCheckpoint):
     """Minimal checkpoint type for the mock connector."""
@@ -114,11 +110,6 @@ class MockCheckpointedConnector(CheckpointedConnector[_MockCheckpoint]):
 
     def retrieve_all_slim_documents(self) -> GenerateSlimDocumentOutput:
         yield from []
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_doc(doc_id: str) -> Document:
@@ -201,11 +192,6 @@ def _teardown_attempt(
         cleanup_cc_pair(db_session, cc_pair)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def register_mock_connector(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Inject MockCheckpointedConnector into the production factory cache."""
@@ -219,11 +205,6 @@ def register_mock_connector(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         yield
     finally:
         _reset_mock_behavior()
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_unhandled_exception_default_marks_attempt_failed(
@@ -329,7 +310,6 @@ def test_threshold_disabled_in_persistent_mode(
 
     try:
         mock_app = MagicMock()
-        # No raise expected — threshold guard early-returns.
         run_docfetching_entrypoint(
             app=mock_app,
             index_attempt_id=attempt_id,
@@ -342,10 +322,8 @@ def test_threshold_disabled_in_persistent_mode(
         assert attempt is not None
         assert attempt.status != IndexingStatus.FAILED
 
-        # All 10 failures recorded.
         errors = get_index_attempt_errors(attempt_id, db_session)
         assert len(errors) == 10
-        # All are document failures (what the connector yielded).
         for err in errors:
             assert err.document_id is not None
             assert err.entity_id is None

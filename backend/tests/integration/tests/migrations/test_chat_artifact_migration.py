@@ -70,7 +70,6 @@ def test_upgrade_creates_and_downgrade_drops_the_artifact_tables() -> None:
 
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
         assert _tables(engine) == ("chat_artifact", "chat_artifact_version")
-        # "n": a deleted thumbnail file clears the link.
         assert _thumbnail_link(engine) == ("file_record", "n", True)
 
         downgrade_postgres(

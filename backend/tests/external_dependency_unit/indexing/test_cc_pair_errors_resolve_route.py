@@ -257,7 +257,6 @@ def test_ac3_resolve_closes_the_pairs_chosen_errors_without_retry(
     _assert_open(db_session, not_chosen)
     _assert_open(db_session, other_pairs)
     assert _closure(db_session, already_resolved)[:3] == (True, None, None)
-    # A second admin resolving the same errors resolves nothing.
     assert _resolve_errors(db_session, admin, pair, [first, second]) == 0
 
 

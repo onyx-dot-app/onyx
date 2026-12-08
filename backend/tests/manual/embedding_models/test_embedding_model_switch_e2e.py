@@ -108,7 +108,6 @@ FACTS: list[tuple[str, str]] = [
 @pytest.fixture(scope="module", autouse=True)
 def _live_api_server() -> Generator[None, None, None]:
     """Point the shared Manager client at the target stack."""
-    # The Managers fall back to port 8080, the port of the normal dev stack.
     if (
         API_SERVER_PORT == "8080"
         and os.environ.get("ONYX_EMBEDDING_E2E_ALLOW_PORT_8080") != "true"
@@ -134,7 +133,6 @@ def admin() -> DATestUser:
             email=os.environ["ONYX_E2E_ADMIN_EMAIL"],
             password=os.environ["ONYX_E2E_ADMIN_PASSWORD"],
             headers=dict(GENERAL_HEADERS),
-            # login_as_user sets the real values from /me.
             is_admin=False,
             is_active=True,
         )
@@ -173,7 +171,6 @@ def seeded_facts(admin: DATestUser) -> Generator[None, None, None]:
         DocumentSearchManager.search_documents(FACTS[0][1], admin, hybrid_alpha=1.0)
         yield
     finally:
-        # The deletion task removes the seeded documents.
         CCPairManager.delete(cc_pair, user_performing_action=admin)
 
 
@@ -292,7 +289,6 @@ def test_switch_to_model(spec: EmbeddingModelSpec, admin: DATestUser) -> None:
         spec.model_dim,
     )
 
-    # The new index and the model server can take a short time to settle.
     deadline = time.monotonic() + 60
     missed = _missed_queries(admin)
     while missed and time.monotonic() < deadline:

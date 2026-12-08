@@ -112,10 +112,8 @@ def test_tag_batch_sets_replaces_and_removes(db_session: Session, run_id: str) -
     }
     _upsert(first)
     assert _stored_tags(db_session, run_id) == _expected_tags(first)
-    # The value that is too long makes no tag.
     assert db_session.scalars(select(Tag.id).where(Tag.tag_key == note)).all() == []
 
-    # The same value as a single tag and as a list tag gives two tags.
     second: dict[str, _Metadata] = {
         doc_a: {team: "blue", labels: ["y", "z"]},
         doc_b: {labels: "y"},

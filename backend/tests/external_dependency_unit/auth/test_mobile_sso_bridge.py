@@ -145,8 +145,6 @@ def _callback(client: TestClient, state: str) -> httpx.Response:
     # Every callback test resolves the tenant the same way; centralize the patch.
     with patch(
         "onyx.auth.users.fetch_ee_implementation_or_noop",
-        # Dispatch arity varies by target. This test guards the mobile bridge,
-        # not the resolver signature.
         return_value=lambda *_args: "tenant_1",
     ):
         return client.get(
@@ -287,14 +285,9 @@ def test_authorize_pkce_provider_rejects_missing_challenge() -> None:
     login_mock.assert_not_awaited()
 
 
-# The mobile branch in the shared complete_login_flow also runs the success path
-# for PKCE providers (OIDC), which share this router and the same mobile branch.
-
-
 def test_mobile_callback_pkce_path_returns_deep_link_with_consumable_code() -> None:
     client, _, login_mock, _ = _build_test_client(enable_pkce=True)
     verifier, challenge = generate_pkce_pair()
-    # authorize sets the IdP-leg PKCE verifier cookie (carried by the client).
     state = _authorize_and_get_state(
         client,
         {

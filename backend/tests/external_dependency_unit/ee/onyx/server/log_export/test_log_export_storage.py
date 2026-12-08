@@ -32,18 +32,15 @@ pytestmark = pytest.mark.usefixtures(
 
 
 def test_collect_uploads_piece_and_receipt(tmp_path: Path) -> None:
-    # Precondition.
     (tmp_path / "onyx_debug.log").write_text("debug line\n")
     export_id = uuid4().hex
 
-    # Under test.
     receipt = collect_logs_into_file_store(
         export_id=export_id,
         worker_name="primary",
         log_directories=[tmp_path],
     )
 
-    # Postcondition.
     assert receipt.status is LogExportReceiptStatus.UPLOADED
     assert receipt.file_count == 1
     file_store = get_default_file_store()
@@ -62,7 +59,6 @@ def test_collect_uploads_piece_and_receipt(tmp_path: Path) -> None:
 
 
 def test_second_worker_on_same_host_dedupes(tmp_path: Path) -> None:
-    # Precondition.
     (tmp_path / "onyx_debug.log").write_text("debug line\n")
     export_id = uuid4().hex
     collect_logs_into_file_store(
@@ -71,14 +67,12 @@ def test_second_worker_on_same_host_dedupes(tmp_path: Path) -> None:
         log_directories=[tmp_path],
     )
 
-    # Under test.
     receipt = collect_logs_into_file_store(
         export_id=export_id,
         worker_name="light",
         log_directories=[tmp_path],
     )
 
-    # Postcondition.
     assert receipt.status is LogExportReceiptStatus.DUPLICATE_HOST
     assert receipt.file_count == 0
     assert receipt.size_bytes == 0
@@ -92,17 +86,14 @@ def test_second_worker_on_same_host_dedupes(tmp_path: Path) -> None:
 
 
 def test_empty_directory_reports_no_logs_found(tmp_path: Path) -> None:
-    # Precondition.
     export_id = uuid4().hex
 
-    # Under test.
     receipt = collect_logs_into_file_store(
         export_id=export_id,
         worker_name="monitoring",
         log_directories=[tmp_path],
     )
 
-    # Postcondition: a receipt but no piece.
     assert receipt.status is LogExportReceiptStatus.NO_LOGS_FOUND
     file_store = get_default_file_store()
     file_ids = [
@@ -113,10 +104,8 @@ def test_empty_directory_reports_no_logs_found(tmp_path: Path) -> None:
 
 
 def test_collection_failure_writes_failed_receipt(tmp_path: Path) -> None:
-    # Precondition.
     export_id = uuid4().hex
 
-    # Under test.
     with patch(
         "ee.onyx.server.log_export.storage.build_log_zip",
         side_effect=OSError("disk exploded"),
@@ -127,7 +116,6 @@ def test_collection_failure_writes_failed_receipt(tmp_path: Path) -> None:
             log_directories=[tmp_path],
         )
 
-    # Postcondition: the failure is recorded in a persisted receipt.
     assert receipt.status is LogExportReceiptStatus.FAILED
     assert receipt.error is not None
     assert "disk exploded" in receipt.error
@@ -139,7 +127,6 @@ def test_collection_failure_writes_failed_receipt(tmp_path: Path) -> None:
 def test_cleanup_deletes_only_expired_exports(
     tmp_path: Path, db_session: Session
 ) -> None:
-    # Precondition: two exports, one aged past retention.
     (tmp_path / "onyx_debug.log").write_text("debug line\n")
     old_export_id = uuid4().hex
     fresh_export_id = uuid4().hex
@@ -157,7 +144,6 @@ def test_cleanup_deletes_only_expired_exports(
     ).update({"created_at": expired_at}, synchronize_session=False)
     db_session.commit()
 
-    # Under test.
     deleted_count = delete_expired_log_exports()
 
     # Postcondition: the aged export is gone, the fresh one is intact. Leftovers

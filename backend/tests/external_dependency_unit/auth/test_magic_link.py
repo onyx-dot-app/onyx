@@ -100,9 +100,7 @@ class TestSendLimit:
         email = f"limit_{uuid4().hex[:8]}@example.com"
         claim = await reserve_send(email)
         assert claim is not None
-        # The same address, in any case, waits for the window.
         assert await reserve_send(email.upper()) is None
-        # Someone else's claim does not free the slot.
         await release_send(email, "not-this-requests-claim")
         assert await reserve_send(email) is None
 
@@ -161,7 +159,6 @@ class TestMagicLinkLogin:
         assert user.is_active
         assert user.account_type == AccountType.STANDARD
         assert user.hashed_password
-        # on_after_register put the user in a default group.
         assert user.effective_permissions
 
     @pytest.mark.asyncio

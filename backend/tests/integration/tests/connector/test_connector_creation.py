@@ -22,7 +22,6 @@ def test_connector_creation(reset: None) -> None:  # noqa: ARG001
     # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -59,7 +58,6 @@ def test_overlapping_connector_creation(reset: None) -> None:  # noqa: ARG001
     # when the indexing should have started
     now = datetime.now(timezone.utc)
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.CONFLUENCE,
         connector_specific_config=config,
@@ -118,7 +116,6 @@ def test_connector_pause_while_indexing(reset: None) -> None:  # noqa: ARG001
     # when the indexing should have started
     datetime.now(timezone.utc)
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.CONFLUENCE,
         connector_specific_config=config,

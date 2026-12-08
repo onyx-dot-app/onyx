@@ -30,7 +30,6 @@ def test_preferred_image_action(
         assert image_generation_tool is not None, "ImageGenerationTool must exist"
         image_generation_tool_id = image_generation_tool.id
 
-    # Create a chat session
     chat_session = ChatSessionManager.create(user_performing_action=basic_user)
 
     message = "Generate an image of a small blue boat on a calm lake."
@@ -54,6 +53,4 @@ def test_preferred_image_action(
 
 
 if __name__ == "__main__":
-    # Run with: python -m dotenv -f .vscode/.env run --
-    # python -m pytest backend/tests/integration/tests/tools/test_preferred_image_action.py -v -s
     pytest.main([__file__, "-v", "-s"])

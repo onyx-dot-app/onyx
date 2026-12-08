@@ -163,7 +163,6 @@ def test_chat_skills_use_the_version_each_user_runs(
     assert author_files is not None and org_files is not None
     assert author_files.version != org_files.version
 
-    # Each skill has its version's description and short description.
     assert (
         author_skills[name].description,
         author_skills[name].short_description,
@@ -172,7 +171,6 @@ def test_chat_skills_use_the_version_each_user_runs(
         org_skills[name].description,
         org_skills[name].short_description,
     ) == ("Skill one", None)
-    # The whole SKILL.md of each version, frontmatter included.
     skill_md = read_versions_skill_md(
         [(author_skills[name].version_id, ""), (org_skills[name].version_id, "")],
         author.id,

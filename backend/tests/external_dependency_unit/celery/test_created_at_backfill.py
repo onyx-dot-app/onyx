@@ -64,7 +64,6 @@ def test_extraction_captures_doc_created_at() -> None:
         _MockSlimConnector(docs), callback=None
     )
 
-    # both docs are enumerated for pruning...
     assert result.raw_id_to_parent.keys() == {"doc-a", "doc-b"}
     # ...but only the one carrying a value contributes a created_at
     assert result.id_to_created_at == {"doc-a": _CREATED_AT}
@@ -155,7 +154,6 @@ def test_backfill_skips_doc_without_chunk_count(db_session: Session) -> None:
         db_session.expire_all()
         row = db_session.get(DbDocument, doc_id)
         assert row is not None
-        # not persisted, not dirtied → retried on a later sweep
         assert row.doc_created_at is None
         assert row.last_modified == old_modified
     finally:

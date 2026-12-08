@@ -281,7 +281,6 @@ def chat(
         name=f"approvals_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    # The default agent uses each plugin the user runs.
     give_access(
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
     )
@@ -648,7 +647,6 @@ def test_a_session_grant_decides_every_request_and_the_run_resumes_once(
         gated=[tool],
     )
     assert resumed is not None
-    # Another pod that also tries finds the run claimed.
     assert (
         _resume(
             chat,
@@ -691,7 +689,6 @@ def test_a_decision_and_a_stop_of_the_live_turn_keep_the_first(
 
     if first == "decision":
         chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
-    # Saves the rejection, gives it to the run, and cancels the run.
     owned.owner.reject_waiting_inputs()
     assert owned.run.wait_for_idle(10)
     assert owned.run.status == RunStatus.CANCELLED
@@ -994,8 +991,6 @@ def _foreground_agent(
 
 # These reads use their own sessions: expiring the test's session would
 # reload the chat's user while runs read it on their threads.
-
-
 def _status(response_id: int) -> RunStatus | None:
     with get_session_with_tenant(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -1132,7 +1127,6 @@ def test_a_stop_rejects_the_requests_of_a_foreground_agent_that_parked(
         assert row.decided_via == ApprovalDecidedVia.USER
     finally:
         release.set()
-    # The cancelled root ends once its other call returns.
     until(lambda: _poll(owned) and not owned.owner.has_owned_work)
 
 

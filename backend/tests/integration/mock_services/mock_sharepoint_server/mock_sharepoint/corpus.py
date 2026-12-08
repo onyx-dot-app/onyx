@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field
 from . import content as content_mod
 from .settings import SUPPORTED_MIMES, UNSUPPORTED_MIMES, CorpusSettings
 
-# SharePoint RoleTypeKind values.
 ROLE_KINDS: dict[str, int] = {
     "limited": 1,
     "read": 2,
@@ -27,12 +26,10 @@ ROLE_KINDS: dict[str, int] = {
     "edit": 6,
 }
 LIMITED_ACCESS_KINDS = frozenset({1, 9})
-# SharePoint PrincipalType values.
 USER_TYPE = 1
 ENTRA_GROUP_TYPE = 4
 SITE_GROUP_TYPE = 8
 ONMICROSOFT = ".onmicrosoft"
-# Graph gives this URL form for Office documents.
 _DOC_ASPX_EXTENSIONS = frozenset({"docx", "pptx"})
 _OFFICE_DOCUMENT_URL = (
     "{site}/_layouts/15/Doc.aspx?sourcedoc=%7B{unique_id}%7D&file={name}"
@@ -91,7 +88,6 @@ class MockEntraGroup(BaseModel):
     id: str
     sp_id: int
     display_name: str
-    # False for a Microsoft 365 group and for a distribution list.
     security_enabled: bool
     m365: bool = False
     member_user_ids: list[str] = Field(default_factory=list)
@@ -124,9 +120,7 @@ class MockItem(BaseModel):
     is_folder: bool
     mime_type: str | None = None
     supported: bool = False
-    # The size Graph reports: the size of the text the content is made from.
     size: int = 0
-    # Text a test gave for the content. None renders generated content.
     text: str | None = None
     version: int = 1
     created: datetime
@@ -134,15 +128,12 @@ class MockItem(BaseModel):
     modified_by: str
     list_item_id: int
     unique_id: str
-    # None means the item inherits its parent's role assignments.
     unique_assignments: list[RoleAssignment] | None = None
     sharing_links: list[SharingLink] = Field(default_factory=list)
     deleted: bool = False
     changed_seq: int = 0
     changed_at: datetime
-    # The sequence number of the last permission change, 0 for none.
     sharing_changed_seq: int = 0
-    # The time of the last permission change, None for none.
     sharing_changed_at: datetime | None = None
 
     @property
@@ -157,9 +148,7 @@ class MockItem(BaseModel):
 class MockDrive(BaseModel):
     id: str
     site_name: str
-    # The library title Graph returns, such as "Documents".
     name: str
-    # The library's URL segment, such as "Shared Documents".
     url_name: str
     list_id: str
     root_id: str
@@ -215,7 +204,6 @@ class PermissionRequest(BaseModel):
     item_id: str | None = None
     page_id: str | None = None
     drive_id: str | None = None
-    # True removes the unique assignments: the securable inherits again.
     inherit: bool = False
     # Start from the parent's assignments, as SharePoint does when it breaks
     # inheritance. False starts from none.
@@ -263,7 +251,6 @@ class Corpus:
         self.items: dict[str, MockItem] = {}
         self.pages: dict[str, MockPage] = {}
         self.children: dict[str, list[str]] = {}
-        # Lower-case unique id -> item id, and (drive id, list item id) -> item id.
         self._by_unique_id: dict[str, str] = {}
         self._by_list_item: dict[tuple[str, int], str] = {}
         # Drive id -> (sequence number, item id) of each change, in order. An
@@ -274,8 +261,6 @@ class Corpus:
         self._next_list_item_id: dict[str, int] = {}
         self.tenant_id = _guid(self._rng)
         self._generate()
-
-    # --- generation ---
 
     def _sp_id(self) -> int:
         self._next_sp_id += 1
@@ -319,8 +304,6 @@ class Corpus:
             self.entra_groups[group.id] = group
             security.append(group)
         if len(security) >= 2:
-            # A nested security group, and a distribution list that grants
-            # nothing in SharePoint.
             security[0].member_group_ids.append(security[1].id)
             distribution_list = MockEntraGroup(
                 id=_guid(rng),
@@ -658,8 +641,6 @@ class Corpus:
         )
         self._add_limited_access(site, [grant])
 
-    # --- reads ---
-
     @property
     def sharepoint_host(self) -> str:
         return self.settings.sharepoint_host
@@ -787,8 +768,6 @@ class Corpus:
                 return self.drives[drive_id]
         return None
 
-    # --- permissions ---
-
     def drive_assignments(self, drive: MockDrive) -> list[RoleAssignment]:
         if drive.unique_assignments is not None:
             return drive.unique_assignments
@@ -889,7 +868,6 @@ class Corpus:
         give for a site: each group with a grant on the web, and each group
         inside one."""
         result: dict[str, set[str]] = {}
-        # (principal, login name, external group name)
         queue: deque[tuple[Principal, str, str]] = deque()
         for assignment in site.assignments:
             kinds = assignment.role_kinds
@@ -936,8 +914,6 @@ class Corpus:
                         )
                     )
         return {name: sorted(emails) for name, emails in sorted(result.items())}
-
-    # --- changes ---
 
     def _changed(self, item: MockItem, now: datetime) -> None:
         self.seq += 1
@@ -1129,8 +1105,6 @@ class Corpus:
         if isinstance(target, MockPage):
             return self.page_assignments(target)
         return self.drive_assignments(target)
-
-    # --- control views ---
 
     def folder_web_url(self, item: MockItem) -> str:
         """The raw id of the folder's hierarchy node."""

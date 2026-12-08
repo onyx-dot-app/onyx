@@ -251,7 +251,6 @@ def test_scope_widening_writes_the_config_and_queues_a_backfill_ending_at_apply(
     assert pending.backfill.window_end > before_apply
     assert pending.backfill.connector_config_override == {"channels": ["new"]}
     assert pending.requested_at == pending.backfill.window_end
-    # Nothing else is requested.
     assert slack_pair.indexing_trigger is None
     assert slack_pair.prune_requested_at is None
 
@@ -260,7 +259,6 @@ def test_scope_widening_writes_the_config_and_queues_a_backfill_ending_at_apply(
     assert record_kwargs["cc_pair_id"] == slack_pair.id
     assert record_kwargs["connector_specific_config"] == _WIDENED_CONFIG
 
-    # Single use.
     assert load_edit_plan(stored.plan_id, slack_pair.id) is None
     with pytest.raises(OnyxError) as exc:
         load_plan_for_user(stored.plan_id, slack_pair.id, admin)
@@ -457,7 +455,6 @@ def test_failed_validation_writes_nothing(
     assert slack_pair.connector.connector_specific_config == _STORED_CONFIG
     assert slack_pair.name != "renamed"
     assert slack_pair.prune_requested_at is None
-    # The admin can fix the source and apply the same plan.
     assert load_edit_plan(stored.plan_id, slack_pair.id) is not None
 
 
@@ -650,7 +647,6 @@ def test_config_edit_supersedes_an_outstanding_scoped_backfill(
         db_session, slack_pair, admin, connector_specific_config=_NARROWED_CONFIG
     )
 
-    # The required re-index does not merge with the optional prune.
     [reindex, prune] = stored.plan.steps
     assert reindex.kind == EditStepKind.FULL_REINDEX
     assert reindex.required
@@ -677,7 +673,6 @@ def test_authorization_rejections(
     db_session.add_all([hidden, github])
     db_session.commit()
     try:
-        # Not an Editor of the pair.
         with pytest.raises(OnyxError) as exc:
             _authorize_pair_edit(db_session, basic, slack_pair.id)
         assert exc.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
@@ -870,7 +865,6 @@ def test_second_apply_of_a_settings_only_plan_is_refused(
     stored = _plan(db_session, slack_pair, admin, name="renamed")
     loaded = load_plan_for_user(stored.plan_id, slack_pair.id, admin)
 
-    # Another apply of the plan holds the claim.
     assert claim_edit_plan_for_apply(stored.plan_id)
     with pytest.raises(OnyxError) as exc:
         apply_connector_edit(

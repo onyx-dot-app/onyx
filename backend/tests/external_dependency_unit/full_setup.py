@@ -37,7 +37,6 @@ def ensure_full_deployment_setup(
 
     tenant = tenant_id or POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
-    # Initialize engine (noop if already initialized)
     SqlEngine.init_engine(pool_size=10, max_overflow=5)
 
     # Avoid warm-up network calls during setup

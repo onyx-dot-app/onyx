@@ -51,7 +51,6 @@ def _run_migrations(
     revision: str = "head",
     schema: str = "public",
 ) -> None:
-    # hide info logs emitted during migration
     alembic_logger = logging.getLogger("alembic")
     level = alembic_logger.level
     alembic_logger.setLevel(logging.CRITICAL)
@@ -66,7 +65,6 @@ def _run_migrations(
         # env.py ignores sqlalchemy.url and reads this attribute instead.
         alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = database_url
 
-        # Run the migration
         if direction == "upgrade":
             command.upgrade(alembic_cfg, revision)
         elif direction == "downgrade":
@@ -115,7 +113,6 @@ def downgrade_postgres(
         cur.execute(f"DROP SCHEMA {schema} CASCADE;")
         cur.execute(f"CREATE SCHEMA {schema};")
 
-        # Restore default privileges
         cur.execute(f"GRANT ALL ON SCHEMA {schema} TO postgres;")
         cur.execute(f"GRANT ALL ON SCHEMA {schema} TO public;")
 
@@ -124,7 +121,6 @@ def downgrade_postgres(
 
         return
 
-    # Downgrade to base
     conn_str = build_connection_string(
         db=database,
         user=POSTGRES_USER,
@@ -214,7 +210,6 @@ def drop_multitenant_postgres_task(dbname: str) -> None:
     cur = conn.cursor()
 
     logger.info("Selecting tenant schemas.")
-    # Get all tenant schemas
     cur.execute("""
         SELECT schema_name
         FROM information_schema.schemata

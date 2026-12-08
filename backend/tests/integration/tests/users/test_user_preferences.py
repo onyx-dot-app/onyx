@@ -172,7 +172,6 @@ def test_every_setting_round_trips(
     _patch(user, "/temperature-default", {"temperature_default": None})
     # A null voice setting keeps the saved value.
     _patch(user, "/voice/settings", {"auto_send": None, "auto_playback": False})
-    # Playback speeds outside 0.5-2.0 are rejected.
     too_fast = client.patch(
         f"{API_SERVER_URL}/voice/settings",
         json={"playback_speed": 5.0},

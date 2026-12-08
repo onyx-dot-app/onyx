@@ -89,7 +89,6 @@ def test_legacy_index_with_title_vector_still_works(
             settings=DocumentSchema.get_index_settings_based_on_environment(),
         )
         try:
-            # A chunk written by older code carries a stored title_vector.
             document_index.index(
                 chunks=[_chunk(_LEGACY_DOC_ID, _unit_vector(0))],
                 indexing_metadata=make_indexing_metadata(
@@ -108,7 +107,6 @@ def test_legacy_index_with_title_vector_still_works(
             )
             assert planted == 1
 
-            # Startup re-puts the current mapping, which no longer has the field.
             document_index.verify_and_create_index_if_necessary(
                 embedding_dim=EMBEDDING_DIM
             )

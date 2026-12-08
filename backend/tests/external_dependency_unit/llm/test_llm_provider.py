@@ -114,10 +114,8 @@ class TestLLMConfigurationEndpoint:
                     db_session=db_session,
                 )
 
-            # Verify test_llm was called
             assert len(captured_llms) == 1, "test_llm should have been called once"
 
-            # Verify the LLM was configured with the correct model
             assert captured_llms[0].config.model_name == "gpt-6-luna"
             assert captured_llms[0].config.model_provider == LlmProviderNames.OPENAI
 
@@ -190,7 +188,6 @@ class TestLLMConfigurationEndpoint:
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
-                # Test with api_key_changed=False - should use stored key
                 run_test_llm_configuration(
                     test_llm_request=LLMTestRequest(
                         id=provider.id,
@@ -204,7 +201,6 @@ class TestLLMConfigurationEndpoint:
                     db_session=db_session,
                 )
 
-            # Verify test_llm was called with the original API key
             assert len(captured_llms) == 1
             assert captured_llms[0].config.api_key == original_api_key
 
@@ -239,7 +235,6 @@ class TestLLMConfigurationEndpoint:
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
-                # Test with api_key_changed=True - should use new key
                 run_test_llm_configuration(
                     test_llm_request=LLMTestRequest(
                         id=provider.id,
@@ -253,7 +248,6 @@ class TestLLMConfigurationEndpoint:
                     db_session=db_session,
                 )
 
-            # Verify test_llm was called with the new API key
             assert len(captured_llms) == 1
             assert captured_llms[0].config.api_key == new_api_key
 
@@ -300,7 +294,6 @@ class TestLLMConfigurationEndpoint:
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
-                # Test with custom_config_changed=False - should use stored config
                 run_test_llm_configuration(
                     test_llm_request=LLMTestRequest(
                         id=provider.id,
@@ -315,7 +308,6 @@ class TestLLMConfigurationEndpoint:
                     db_session=db_session,
                 )
 
-            # Verify test_llm was called with the original custom_config
             assert len(captured_llms) == 1
             assert captured_llms[0].config.custom_config == original_custom_config
 
@@ -355,7 +347,6 @@ class TestLLMConfigurationEndpoint:
                         db_session=db_session,
                     )
 
-            # Verify all models were tested
             assert len(captured_llms) == len(test_models)
 
             for i, llm in enumerate(captured_llms):
@@ -423,7 +414,6 @@ class TestDefaultProviderEndpoint:
                 db_session=db_session,
             )
 
-            # Set provider 1 as the default provider explicitly
             set_role_model(
                 db_session=db_session,
                 role=ModelRole.CHAT,
@@ -431,7 +421,6 @@ class TestDefaultProviderEndpoint:
                 model_name=provider_1_initial_model,
             )
 
-            # Step 2: Call run_test_default_provider - should use provider 1's default model
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
@@ -442,7 +431,6 @@ class TestDefaultProviderEndpoint:
             assert captured_llms[0].config.api_key == provider_1_api_key
             captured_llms.clear()
 
-            # Step 3: Create provider 2 (not default)
             provider_2 = upsert_llm_provider(
                 LLMProviderUpsertRequest(
                     name=provider_2_name,
@@ -461,7 +449,6 @@ class TestDefaultProviderEndpoint:
                 db_session=db_session,
             )
 
-            # Step 4: Call run_test_default_provider - should still use provider 1
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
@@ -472,7 +459,6 @@ class TestDefaultProviderEndpoint:
             assert captured_llms[0].config.api_key == provider_1_api_key
             captured_llms.clear()
 
-            # Step 5: Update provider 1's default model
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
                     id=provider_1.id,
@@ -490,7 +476,6 @@ class TestDefaultProviderEndpoint:
                 db_session=db_session,
             )
 
-            # Set provider 1's default model to the updated model
             set_role_model(
                 db_session=db_session,
                 role=ModelRole.CHAT,
@@ -498,7 +483,6 @@ class TestDefaultProviderEndpoint:
                 model_name=provider_1_updated_model,
             )
 
-            # Step 6: Call run_test_default_provider - should use new model on provider 1
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
@@ -509,7 +493,6 @@ class TestDefaultProviderEndpoint:
             assert captured_llms[0].config.api_key == provider_1_api_key
             captured_llms.clear()
 
-            # Step 7: Change the default provider to provider 2
             set_role_model(
                 db_session=db_session,
                 role=ModelRole.CHAT,
@@ -517,7 +500,6 @@ class TestDefaultProviderEndpoint:
                 model_name=provider_2_default_model,
             )
 
-            # Step 8: Call run_test_default_provider - should use provider 2
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_capture
             ):
@@ -552,7 +534,6 @@ class TestDefaultProviderEndpoint:
             for provider in existing_providers:
                 remove_llm_provider(db_session, provider.id)
 
-            # Now run_test_default_provider should fail
             with pytest.raises(OnyxError) as exc_info:
                 run_test_default_provider(_=_create_mock_admin())
 
@@ -577,7 +558,6 @@ class TestDefaultProviderEndpoint:
             return error_message
 
         try:
-            # Create a provider and set it as default
             provider = upsert_llm_provider(
                 LLMProviderUpsertRequest(
                     name=provider_name,
@@ -599,7 +579,6 @@ class TestDefaultProviderEndpoint:
                 model_name="gpt-6-luna",
             )
 
-            # Test should fail
             with patch(
                 "onyx.server.manage.llm.api.test_llm", side_effect=mock_test_llm_failure
             ):

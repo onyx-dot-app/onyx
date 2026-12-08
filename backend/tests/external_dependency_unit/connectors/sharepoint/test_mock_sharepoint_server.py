@@ -162,7 +162,6 @@ def test_delta_pages_end_with_a_delta_link_for_later_changes(
     items, delta_link = _delta_pages(mock, page["@odata.nextLink"])
     items = page["value"] + items
 
-    # Each page holds $top items, and each link names the real Graph host.
     assert len(page["value"]) == 4
     assert page["@odata.nextLink"].startswith(
         f"{GRAPH_BASE}/drives/{drive['id']}/root/delta?"
@@ -171,7 +170,6 @@ def test_delta_pages_end_with_a_delta_link_for_later_changes(
     ids = [item["id"] for item in items]
     assert len(ids) == len(set(ids))
     assert set(ids) == _drive_item_ids(mock, drive["id"]) | {drive["root_id"]}
-    # $select is honored.
     files = [item for item in items if "file" in item]
     assert all("webUrl" not in item and "size" not in item for item in items)
     assert all("@microsoft.graph.downloadUrl" in item for item in files)
@@ -188,11 +186,9 @@ def test_delta_pages_end_with_a_delta_link_for_later_changes(
         f"/drives/{drive['id']}/root:"
     )
 
-    # With no change, the delta link gives no items.
     unchanged, delta_link = _delta_pages(mock, delta_link)
     assert unchanged == []
 
-    # A later change and a later deletion come from the saved delta link.
     touched, deleted = files[0]["id"], files[1]["id"]
     mock.touch([touched])
     mock.delete_file(deleted)
@@ -245,14 +241,12 @@ def test_an_expired_delta_token_answers_410_with_a_resync_location(
     assert gone.json()["error"]["code"] == "resyncRequired"
     location = gone.headers["location"]
     assert location == f"{GRAPH_BASE}{path}?$top=5"
-    # The location starts a full enumeration.
     resynced, _ = _delta_pages(mock, location)
     assert {item["id"] for item in resynced} == (
         _drive_item_ids(mock, drive["id"]) | {drive["root_id"]}
     )
     assert mock.graph_get(path, params={"token": "not-a-token"}).status_code == 410
 
-    # The fault expires each token that starts an incremental read.
     mock.patch_config({"faults": {"expire_delta_tokens": True}})
     assert (
         mock.graph_get(path, params={"token": "2025-01-01T00:00:00+00:00"}).status_code
@@ -260,7 +254,6 @@ def test_an_expired_delta_token_answers_410_with_a_resync_location(
     )
     assert mock.graph_get(path, params={"token": "latest"}).status_code == 200
 
-    # The connector then reads the drive again from its start.
     connector = mock.build_connector(include_site_pages=False)
     mock.reset_stats()
     output = load_all_from_connector(connector, time.time() - 60, time.time())
@@ -362,7 +355,6 @@ def test_each_call_uses_the_resource_units_of_its_kind(
     }
     assert stats["ru_by_app"] == {_app(mock): 15}
 
-    # Each app has its own count.
     other = mock.access_token(_GRAPH, client_id="another-client")
     mock.client.get(
         f"/graph/v1.0{item}", headers={"Authorization": f"Bearer {other}"}
@@ -413,7 +405,6 @@ def test_an_app_over_its_budget_is_paused(
     assert over_budget.status_code == status
     assert over_budget.headers["retry-after"] == "30"
     assert over_budget.json()["error"]["code"] == code
-    # Each call of the app in the pause is refused, with the time that is left.
     assert in_pause.status_code == status
     assert 1 <= int(in_pause.headers["retry-after"]) <= 30
     assert rest_in_pause.status_code == status
@@ -423,7 +414,6 @@ def test_an_app_over_its_budget_is_paused(
     assert stats["calls_during_pause_total"] == 2
     assert stats["throttled"] == 3
     assert stats["throttled_by_app"] == {_app(mock): 3}
-    # A throttled call also uses its RU: 3 + 1 for Graph, 2 for REST.
     assert stats["ru_by_app"][_app(mock)] == 3 + 1 + 1 + 2
 
 
@@ -484,7 +474,6 @@ def test_an_expired_download_url_makes_the_connector_use_content(
     files = mock.supported_file_ids()
     assert {document.id for document in output.documents} == files
     stats = mock.stats()
-    # Each file: one refused download URL, then /content and its redirect.
     assert stats["ops"]["graph.item.content"]["count"] == len(files)
     assert stats["ops"]["download_url.get"]["errors"] == len(files)
     assert stats["ops"]["download_url.get"]["count"] == 2 * len(files)
@@ -567,7 +556,6 @@ def test_a_corrupt_canvas_fails_the_expanded_page_listing(
     assert [page["id"] for page in listed.json()["value"]] == site["page_ids"]
     assert all("canvasLayout" not in page for page in listed.json()["value"])
 
-    # The connector then expands each page by itself, and indexes each one.
     mock.reset_stats()
     connector = mock.build_connector(include_site_documents=False)
     output = load_all_from_connector(connector, 0, time.time())
@@ -661,7 +649,6 @@ def test_permission_changes_show_in_the_access_and_in_delta(
     # Graph gives an empty facet to an item whose sharing changed to inherited.
     assert restored[0]["shared"] == {}
 
-    # A time cursor shows the same sharing change.
     since_time, _ = _delta_pages(
         mock, f"{path}?token={before_restore}".replace("+", "%2B"), headers=prefer
     )
@@ -714,7 +701,6 @@ def test_site_reads_page_and_name_the_real_hosts(
         params={"$select": "id,name,webUrl,driveType", "$expand": "list($select=id)"},
     ).json()["value"]
 
-    # The listing has the personal sites, which the connector leaves out.
     assert summary["personal_site_urls"]
     assert web_urls == summary["site_urls"] + summary["personal_site_urls"]
     connector = mock.build_connector()
@@ -753,7 +739,6 @@ def test_directory_reads_give_the_group_members(
     assert {member.id for member in members} == (
         set(parent["member_user_ids"]) | set(parent["member_group_ids"])
     )
-    # A distribution list is a member, but it is not a security group.
     assert {group["security_enabled"] for group in nested} == {True, False}
     assert [group.id for group in nested_security] == [
         group["id"] for group in nested if group["security_enabled"]

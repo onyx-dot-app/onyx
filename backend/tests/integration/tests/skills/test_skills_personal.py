@@ -198,7 +198,6 @@ def test_other_user_cannot_mutate_personal_skill(
         SkillManager.delete_personal(skill, other_basic_user)
     assert exc_info.value.response.status_code == 404
 
-    # still intact for the owner
     assert name in _user_custom_names(basic_user)
 
 
@@ -238,7 +237,6 @@ def test_a_shared_skill_with_the_name_of_an_own_skill_turns_on_too(
 ) -> None:
     name = f"personal-switch-{uuid4().hex[:6]}"
     first = SkillManager.create_personal(basic_user, name=name)
-    # A skill of another user with the same name, shared with this user.
     second = SkillManager.create_personal(other_basic_user, name=name)
     SkillManager.share(
         second,
@@ -255,7 +253,6 @@ def test_a_shared_skill_with_the_name_of_an_own_skill_turns_on_too(
         for skill in SkillManager.list_for_user(basic_user).customs
         if skill.id == second.id
     ] == [False]
-    # The sharer's handle: the local part of their email as one name segment.
     sharer = other_basic_user.email.split("@")[0].replace("_", "-")
 
     SkillManager.set_enabled(second, basic_user, True)
@@ -354,7 +351,6 @@ def test_owner_can_toggle_personal_skill(
     assert toggled.enabled is False
     assert toggled.is_personal is True
 
-    # still listed for the owner (greyed out in the UI), enabled=False
     own = [
         skill
         for skill in SkillManager.list_for_user(basic_user).customs
@@ -363,7 +359,6 @@ def test_owner_can_toggle_personal_skill(
     assert len(own) == 1
     assert own[0].enabled is False
 
-    # still invisible to everyone else
     assert name not in _user_custom_names(other_basic_user)
     with pytest.raises(httpx.HTTPStatusError) as exc_info:
         SkillManager.set_enabled(skill, other_basic_user, True)

@@ -38,7 +38,6 @@ from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionRe
 from onyx.tools.tool_implementations.code_mode.shapes import CodeModeShape
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
-# A step is a fixed reply, or a reply built from the prompt.
 Step = Delta | Callable[[list[ChatCompletionMessage]], Delta]
 
 

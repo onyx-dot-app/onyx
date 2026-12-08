@@ -28,14 +28,12 @@ def test_admin_can_create_credential(
     reset_multitenant: None,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
     """Test that an admin user can create a credential in their tenant."""
-    # Create admin user
     unique = uuid4().hex
     test_user: DATestUser = UserManager.create(
         name=f"test_{unique}", email=f"test_{unique}@example.com"
     )
     assert UserManager.is_admin(test_user)
 
-    # Create credential
     test_credential = CredentialManager.create(
         name="admin_test_credential",
         source=DocumentSource.FILE,
@@ -49,14 +47,12 @@ def test_admin_can_create_connector(
     reset_multitenant: None,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
     """Test that an admin user can create a connector in their tenant."""
-    # Create admin user
     unique = uuid4().hex
     test_user: DATestUser = UserManager.create(
         name=f"test_{unique}", email=f"test_{unique}@example.com"
     )
     assert UserManager.is_admin(test_user)
 
-    # Create connector
     test_connector = ConnectorManager.create(
         name="admin_test_connector",
         source=DocumentSource.FILE,
@@ -70,14 +66,12 @@ def test_admin_can_create_and_verify_cc_pair(
     reset_multitenant: None,  # noqa: ARG001
 ) -> None:
     """Test that an admin user can create and verify a connector-credential pair in their tenant."""
-    # Create admin user
     unique = uuid4().hex
     test_user: DATestUser = UserManager.create(
         name=f"test_{unique}", email=f"test_{unique}@example.com"
     )
     assert UserManager.is_admin(test_user)
 
-    # Create credential
     test_credential = CredentialManager.create(
         name="admin_test_credential",
         source=DocumentSource.FILE,
@@ -85,7 +79,6 @@ def test_admin_can_create_and_verify_cc_pair(
         user_performing_action=test_user,
     )
 
-    # Create connector
     test_connector = ConnectorManager.create(
         name="admin_test_connector",
         source=DocumentSource.FILE,
@@ -93,7 +86,6 @@ def test_admin_can_create_and_verify_cc_pair(
         user_performing_action=test_user,
     )
 
-    # Create cc_pair
     test_cc_pair = CCPairManager.create(
         connector_id=test_connector.id,
         credential_id=test_credential.id,
@@ -103,7 +95,6 @@ def test_admin_can_create_and_verify_cc_pair(
     )
     assert test_cc_pair is not None
 
-    # Verify cc_pair
     CCPairManager.verify(cc_pair=test_cc_pair, user_performing_action=test_user)
 
 
@@ -125,21 +116,17 @@ def test_image_gen_config_created_on_tenant_provision(
     )
     assert UserManager.is_admin(test_user)
 
-    # Check if image gen config was created during tenant provisioning
     all_configs = ImageGenerationConfigManager.get_all(user_performing_action=test_user)
 
-    # Should have at least one config created during provisioning
     assert len(all_configs) > 0, (
         "Image generation config should be created during tenant provisioning"
     )
 
-    # Verify a default config exists
     default_configs = [c for c in all_configs if c.is_default]
     assert len(default_configs) == 1, (
         "Exactly one default image generation config should exist"
     )
 
-    # Verify expected properties
     default_config = default_configs[0]
     assert default_config.image_provider_id == "openai_gpt_image_2_5_flare"
     assert default_config.model_name == "gpt-image-2.5-flare"

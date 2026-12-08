@@ -386,7 +386,6 @@ def test_cancellable_model_completes_normally(
             model_name="harness-model",
             max_input_tokens=4096,
             api_base=None if from_environment else url,
-            # The factory sends LM Studio credentials as an explicit header.
             extra_headers={"Authorization": "Bearer local-test-key"}
             if provider == "lm_studio" and not from_environment
             else None,

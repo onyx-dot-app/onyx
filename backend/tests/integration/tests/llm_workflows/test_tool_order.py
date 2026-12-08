@@ -51,8 +51,6 @@ class _FamilyTools(BaseModel):
     """The names that a model family gets, each list in rank order."""
 
     code_mode: list[str]
-    # Internal search brings postgres_query, and the user's memory tool
-    # setting is on by default.
     built_ins: list[str]
     # The user has a skill, so the skill tools are offered.
     skills: list[str]

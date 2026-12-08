@@ -69,8 +69,6 @@ def _looks_like_vertex_credentials_payload(
     if normalized_type not in {"service_account", "external_account"}:
         return False
 
-    # Service account JSON usually includes private_key/client_email, while external
-    # account JSON includes credential_source. Either shape should be accepted.
     has_service_account_markers = any(
         key in normalized_keys for key in {"private_key", "client_email"}
     )
@@ -260,7 +258,6 @@ def default_api_base_for_provider(provider: str) -> str | None:
     if provider == "openrouter":
         return "https://openrouter.ai/api/v1"
     if provider == "ollama_chat":
-        # host.docker.internal works when tests are running inside the integration test container.
         return "http://host.docker.internal:11434"
     return None
 

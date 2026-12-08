@@ -72,7 +72,6 @@ def _detail(session_id: UUID, user: DATestUser) -> ChatSessionDetailResponse:
 
 def _answered(session_id: UUID, user: DATestUser, text: str) -> Callable[[], bool]:
     def answered() -> bool:
-        # Reading the status dispatches work that waits, as clients poll it.
         client.get(
             f"{API_SERVER_URL}/chat/chat-session/{session_id}/status",
             headers=user.headers,
@@ -225,13 +224,11 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
         )
         assert first.error is None, first.error
         assert first.full_message == "Started the first agent."
-        # The agent answers once the root's turn ended.
         mock_llm.release_gate(first_task)
         _wait_until(
             _answered(session.id, admin_user, "The first agent finished."),
             "the first agent's result is answered",
         )
-        # The second agent's follow-up uses the chat's model.
         _use_model(session.id, claude_mock_llm, admin_user)
         second = ChatSessionManager.send_message(
             session.id,
@@ -282,8 +279,6 @@ def test_each_family_calls_agents_skills_and_pages_by_its_own_shape(
     assert "Call `wait_agent` to wait for them." in openai_request.prompt_text
     assert "wait_agent" not in claude_request.prompt_text
     assert "End your response to wait" in claude_request.prompt_text
-    # The agents got their tasks, and messages reach agents by each
-    # family's argument.
     assert [request.prompt_text for request in mock_llm.requests_in(first_task)]
     assert [request.prompt_text for request in mock_llm.requests_in(second_task)]
     assert NO_AGENT in (requests[1].tool_result("send-first") or "")
@@ -409,7 +404,6 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
     provider = mock_llm_of_family(family)
     session = ChatSessionManager.create(user_performing_action=admin_user)
     if provider is not None:
-        # The follow-ups use the chat's model.
         _use_model(session.id, provider, admin_user)
     try:
         started = ChatSessionManager.send_message(
@@ -430,7 +424,6 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
                 lambda finished=index + 1: _finished_children(session.id) >= finished,
                 f"agent {index} finishes",
             )
-            # A result that no wait holds starts a response at once.
             _wait_until(
                 _answered(session.id, admin_user, f"Agent {index} finished."),
                 f"the result of agent {index} is answered",
@@ -451,7 +444,6 @@ def test_each_family_answers_each_result_of_its_agents_with_those_still_running(
         "Agent 1 finished.",
         "Agent 2 finished.",
     ]
-    # Every turn of the chat used the family's model, the follow-ups too.
     assert {request.body["model"] for request in mock_llm.requests_in(nonce)} == {
         MOCK_LLM_MODEL_NAME if provider is None else CLAUDE_MOCK_LLM_MODEL_NAME
     }

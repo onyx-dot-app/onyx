@@ -128,11 +128,9 @@ def use_mock_search_pipeline(
     def mock_check_federated_connectors_exist(
         db_session: Session,  # noqa: ARG001
     ) -> bool:
-        # For now, federated connectors are not mocked as available
         return False
 
     def mock_check_user_files_exist(db_session: Session) -> bool:  # noqa: ARG001
-        # For now, user files are not mocked as available
         return False
 
     def mock_fetch_unique_document_sources(
@@ -202,7 +200,6 @@ def use_mock_search_pipeline(
             "onyx.db.connector.fetch_unique_document_sources",
             new=mock_fetch_unique_document_sources,
         ),
-        # Mock the pre-fetch phase of SearchTool.run()
         patch(
             "onyx.tools.tool_implementations.search.search_tool.get_session_with_current_tenant",
             new=mock_get_session,

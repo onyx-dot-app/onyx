@@ -146,7 +146,6 @@ def test_period_mapping_proration_and_merge(engine: Engine) -> None:
         cost_budget_cents=900,
         group_ids=(group_id,),
     )
-    # Same period and scope, but a different group set: no merge.
     two_groups = _insert_limit(
         engine,
         "USER_GROUP",
@@ -154,11 +153,9 @@ def test_period_mapping_proration_and_merge(engine: Engine) -> None:
         token_budget=70,
         group_ids=(group_id, other_group_id),
     )
-    # token_budget * 30 overflows a 32-bit integer.
     large_budget = _insert_limit(
         engine, "GLOBAL", 45 * 24, token_budget=100_000_000, enabled=False
     )
-    # 3 days and 7 days both become WEEKLY for user scope: they merge.
     three_days = _insert_limit(engine, "USER", 72, token_budget=100)
     week = _insert_limit(engine, "USER", 168, token_budget=200, cost_budget_cents=300)
     # Disabled rows never merge.
