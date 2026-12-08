@@ -24,6 +24,7 @@ from onyx.db.chat import (
 )
 from onyx.db.connector_credential_pair import (
     has_added_cc_pairs,
+    has_first_index_pending_cc_pairs,
     has_indexed_added_cc_pairs,
 )
 from onyx.db.enums import (
@@ -202,12 +203,15 @@ def test_an_indexed_connector_ticks_the_source_step(db_session: Session) -> None
         name=connector.name,
         status=ConnectorCredentialPairStatus.ACTIVE,
         access_type=AccessType.PUBLIC,
-        last_successful_index_time=datetime.now(timezone.utc),
     )
     db_session.add(pair)
     db_session.commit()
     try:
         assert has_added_cc_pairs(db_session)
+        assert has_first_index_pending_cc_pairs(db_session)
+
+        pair.last_successful_index_time = datetime.now(timezone.utc)
+        db_session.commit()
         assert has_indexed_added_cc_pairs(db_session)
     finally:
         for row in (pair, connector, credential):

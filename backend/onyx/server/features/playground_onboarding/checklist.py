@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.invited_users import get_invited_users
 from onyx.db.connector_credential_pair import (
     has_added_cc_pairs,
+    has_first_index_pending_cc_pairs,
     has_indexed_added_cc_pairs,
 )
 from onyx.db.federated import has_federated_connectors
@@ -42,5 +43,6 @@ def checklist_status(db_session: Session, owner_user_id: UUID) -> ChecklistStatu
         # Only read while the card can show it: before the first question.
         still_indexing=added_pairs
         and not question
+        and has_first_index_pending_cc_pairs(db_session)
         and not has_indexed_added_cc_pairs(db_session),
     )

@@ -255,7 +255,8 @@ Once onboarding is done, the creator's Chats panel shows a getting-started card
 published file, a custom agent, a scheduled task, and an invite or a second
 active user. Deleted evidence un-ticks its step. Nothing is stored. The file step
 shows only while `sandbox_tools_available()` is true. Before the first question,
-while no added connector has finished an index, the status says `still_indexing`
+while an added connector that can run waits for its first index and none has
+finished one, the status says `still_indexing`
 and the card offers the agent.
 Once all steps are done, "Hide" sets `checklist_hidden` on the record, and the card
 never shows again, whatever is deleted later.
