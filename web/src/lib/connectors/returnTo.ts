@@ -3,8 +3,8 @@ import { isAppRoute, useSearchParams } from "@opal/navigation";
 import type { Route } from "next";
 import { validateInternalRedirect } from "@/lib/auth/utils";
 import {
-  CONNECTOR_RETURN_COOKIE_NAME,
   CONNECTOR_RETURN_PARAM,
+  connectorReturnCookieName,
 } from "@/lib/constants";
 
 /** `path` with the page to go back to, or `path` alone when there is none.
@@ -32,15 +32,19 @@ export function useConnectorReturn(): Route | null {
 /** Keeps the page to go back to across a Google sign-in, for the callback
  * route to pass on; clears one left by an earlier sign-in when there is
  * none. */
-export function keepConnectorReturnForSignIn(returnTo: Route | null): void {
+export function keepConnectorReturnForSignIn(
+  connector: "gmail" | "google-drive",
+  returnTo: Route | null
+): void {
+  const name = connectorReturnCookieName(connector);
   if (returnTo) {
     // Ten minutes, as the sign-in's own credential cookie.
-    Cookies.set(CONNECTOR_RETURN_COOKIE_NAME, returnTo, {
+    Cookies.set(name, returnTo, {
       expires: 1 / 144,
       path: "/",
       sameSite: "lax",
     });
   } else {
-    Cookies.remove(CONNECTOR_RETURN_COOKIE_NAME, { path: "/" });
+    Cookies.remove(name, { path: "/" });
   }
 }

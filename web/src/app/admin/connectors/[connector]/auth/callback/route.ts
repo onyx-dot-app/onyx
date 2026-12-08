@@ -5,8 +5,8 @@ import { cookies } from "next/headers";
 import { processCookies } from "@/lib/users/svcSS";
 import { validateInternalRedirect } from "@/lib/auth/utils";
 import {
-  CONNECTOR_RETURN_COOKIE_NAME,
   CONNECTOR_RETURN_PARAM,
+  connectorReturnCookieName,
 } from "@/lib/constants";
 
 export const GET = async (
@@ -33,12 +33,13 @@ export const GET = async (
   // connector is added.
   const back = new URL(`/admin/connectors/${connector}`, getDomain(request));
   if (!response.ok) back.searchParams.set("message", "oauth_failed");
+  const returnCookie = connectorReturnCookieName(connector);
   const returnTo = validateInternalRedirect(
-    request.cookies.get(CONNECTOR_RETURN_COOKIE_NAME)?.value
+    request.cookies.get(returnCookie)?.value
   );
   if (returnTo) back.searchParams.set(CONNECTOR_RETURN_PARAM, returnTo);
 
   const redirect = NextResponse.redirect(back);
-  redirect.cookies.delete(CONNECTOR_RETURN_COOKIE_NAME);
+  redirect.cookies.delete(returnCookie);
   return redirect;
 };
