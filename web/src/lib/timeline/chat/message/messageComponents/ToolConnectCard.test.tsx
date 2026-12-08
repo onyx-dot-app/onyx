@@ -52,20 +52,6 @@ jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   useSWRConfig: () => ({ mutate: mockMutate }),
 }));
-jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
-  __esModule: true,
-  default: ({
-    integration,
-    size,
-  }: {
-    integration: MemberIntegration;
-    size?: string;
-  }) => (
-    <button type="button" data-size={size}>
-      Connect {integration.name}
-    </button>
-  ),
-}));
 
 const request: ToolQuestionRequest = {
   type: PacketType.TOOL_QUESTION_REQUEST,
@@ -142,11 +128,25 @@ afterEach(() => jest.restoreAllMocks());
 test("a connect request shows the connect card, not the agent's options", async () => {
   render(<Harness />);
   expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
-  // Connect has the size of "Not now" beside it, an Opal button's default.
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
-  ).toHaveAttribute("data-size", "lg");
+  ).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+/** The class that sets an Opal button's height. */
+function heightClass(button: HTMLElement): string | undefined {
+  return [...button.classList].find((name) => name.startsWith("h-"));
+}
+
+test("Connect has the height of Not now and the prominence of Continue", async () => {
+  render(<Harness />);
+  const connect = await screen.findByRole("button", { name: "Connect Linear" });
+  expect(heightClass(connect)).toBeDefined();
+  expect(heightClass(connect)).toBe(
+    heightClass(screen.getByRole("button", { name: "Not now" }))
+  );
+  expect(connect).toHaveAttribute("data-interactive-prominence", "primary");
 });
 
 test("Not now answers the request and follows the response", async () => {

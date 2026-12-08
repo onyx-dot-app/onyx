@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
+import { Button, Text, type ButtonProps } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgKey } from "@opal/icons";
@@ -36,6 +36,9 @@ interface IntegrationConnectButtonProps {
   /** Size of Connect and Reconnect. Default: the page buttons' size with a
    * `label`, else "md". */
   size?: ContainerSizeVariants;
+  /** Prominence of Connect and Reconnect. Default: "primary" with a `label`
+   * or for Reconnect, else "secondary". */
+  prominence?: ButtonProps["prominence"];
   onBeforeConnect?: () => Promise<void>;
 }
 
@@ -50,6 +53,7 @@ export default function IntegrationConnectButton({
   onRedirect,
   label,
   size = label ? "lg" : "md",
+  prominence,
   onBeforeConnect,
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
@@ -144,7 +148,8 @@ export default function IntegrationConnectButton({
             key="connect"
             size={size}
             prominence={
-              label || action === "reconnect" ? "primary" : "secondary"
+              prominence ??
+              (label || action === "reconnect" ? "primary" : "secondary")
             }
             icon={busy ? IconLoader : label ? undefined : SvgKey}
             disabled={busy}

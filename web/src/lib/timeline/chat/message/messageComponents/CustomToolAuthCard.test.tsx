@@ -13,26 +13,33 @@ jest.mock("@/lib/tools/hooks", () => ({
   useAvailableTools: () => ({ tools: mockTools.current }),
 }));
 
-jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
-  __esModule: true,
-  default: ({
-    integration,
-    returnPath,
-    onConnected,
-  }: {
-    integration: MemberIntegration;
-    returnPath: string;
-    onConnected: () => void;
-  }) => (
-    <button type="button" data-return-path={returnPath} onClick={onConnected}>
-      Connect {integration.name}
-    </button>
-  ),
-}));
+// True: the card renders the real button, not the stand-in.
+const mockRealButton = { current: false };
+jest.mock("@/sections/plugins/IntegrationConnectButton", () => {
+  const Real = jest.requireActual<
+    typeof import("@/sections/plugins/IntegrationConnectButton")
+  >("@/sections/plugins/IntegrationConnectButton").default;
+  return {
+    __esModule: true,
+    default: (props: React.ComponentProps<typeof Real>) =>
+      mockRealButton.current ? (
+        <Real {...props} />
+      ) : (
+        <button
+          type="button"
+          data-return-path={props.returnPath}
+          onClick={props.onConnected}
+        >
+          Connect {props.integration.name}
+        </button>
+      ),
+  };
+});
 
 let integrationsFetch: jest.SpyInstance;
 
 beforeEach(() => {
+  mockRealButton.current = false;
   integrationsFetch = mockFetch({ [SWR_KEYS.integrations]: [] });
 });
 
@@ -147,6 +154,46 @@ test("links to the page for a sign-in that only an admin can fix", async () => {
   );
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
   fetchMock.mockRestore();
+});
+
+test("Connect in place looks like the link to the page", async () => {
+  mockTools.current = [];
+  mockRealButton.current = true;
+  const look = (control: HTMLElement) => ({
+    height: [...control.classList].find((name) => name.startsWith("h-")),
+    prominence: control.getAttribute("data-interactive-prominence"),
+  });
+  const card = (integration: MemberIntegration) => {
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockImplementation(
+        async () => new Response(JSON.stringify([integration]))
+      );
+    const view = render(
+      <CustomToolAuthCard toolName="GitHub" toolId={null} integrationId={9} />
+    );
+    return () => {
+      view.unmount();
+      fetchMock.mockRestore();
+    };
+  };
+
+  const github = { id: 9, name: "GitHub" };
+  const closeLink = card(
+    makeMemberIntegration({ ...github, auth_mode: "shared" })
+  );
+  await screen.findByText("GitHub not connected");
+  const link = look(screen.getByRole("link", { name: /connect/i }));
+  closeLink();
+
+  const closeButton = card(makeMemberIntegration(github));
+  const button = look(
+    await screen.findByRole("button", { name: "Connect GitHub" })
+  );
+  closeButton();
+
+  expect(link.height).toBeDefined();
+  expect(button).toEqual(link);
 });
 
 function Statuses() {
