@@ -220,11 +220,18 @@ export function filesSharingALabel(
  */
 export type ChatArtifactAccess = "owner" | "chat_reader" | "file_only";
 
-/** A version of a published file, with the chat that owns it. */
-export interface ChatArtifactFile extends PublishedFile {
-  chat_id: string;
-  access: ChatArtifactAccess;
-}
+/**
+ * A version of a published file, with the chat that made the file: null
+ * once that chat is deleted. A chat reader reads that chat, so it exists.
+ */
+export type ChatArtifactFile = PublishedFile &
+  (
+    | { access: "chat_reader"; chat_id: string }
+    | {
+        access: Exclude<ChatArtifactAccess, "chat_reader">;
+        chat_id: string | null;
+      }
+  );
 
 /** An artifact link's artifact and version (null: the newest). */
 export interface ArtifactLink {

@@ -38,7 +38,8 @@ interface Page {
 
 /** The loaded pages of a paged library listing, joined. */
 function usePages<T extends Page>(
-  key: (cursor: string | null) => string | null
+  key: (cursor: string | null) => string | null,
+  { keepPreviousData = false }: { keepPreviousData?: boolean } = {}
 ) {
   const pages = useSWRInfinite<T, Error>(
     (index, previous: T | null) =>
@@ -48,7 +49,7 @@ function usePages<T extends Page>(
           ? key(previous.next_cursor)
           : null,
     errorHandlingFetcher,
-    { revalidateAll: true }
+    { revalidateAll: true, keepPreviousData }
   );
   const { mutate: refetch, setSize, size } = pages;
   const revalidate = useCallback(async () => {
@@ -88,13 +89,14 @@ export function useLibraryFolder(folderId: string | null, sort: LibrarySort) {
   };
 }
 
-/** Files across the whole library that match `query`. Null waits. */
+/** Files across the whole library that match `query`, a page at a time.
+ * Null waits. */
 export function useLibrarySearch(query: string | null, sort: LibrarySort) {
-  return useSWR<LibraryFilePage, Error>(
-    query ? SWR_KEYS.libraryRecent(query, sort) : null,
-    errorHandlingFetcher,
+  const { pages, ...rest } = usePages<LibraryFilePage>(
+    (cursor) => (query ? SWR_KEYS.libraryRecent(query, sort, cursor) : null),
     { keepPreviousData: true }
   );
+  return { ...rest, data: pages && pages.flatMap((page) => page.items) };
 }
 
 export function useLibraryFile(fileId: string) {

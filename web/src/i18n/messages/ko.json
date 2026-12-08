@@ -18093,6 +18093,9 @@
       "title": "이 폴더는 비어 있습니다",
       "description": "파일을 여기로 옮기거나 새로 만드세요."
     },
+    "folderTrashed": {
+      "notice": "이 폴더는 휴지통에 있습니다. 내용을 열려면 복원하세요."
+    },
     "search": {
       "noResults": "“{query}”와 일치하는 파일이 없습니다"
     },
@@ -18207,7 +18210,8 @@
         "compareFailed": "버전을 불러오지 못했습니다.",
         "restored": "v{number}을(를) 최신 버전으로 복원했습니다",
         "showing": "v{number}을(를) 보고 있습니다.",
-        "backToLatest": "최신 보기"
+        "backToLatest": "최신 보기",
+        "noChanges": "변경 사항이 없습니다. 이 버전들의 텍스트가 같습니다."
       },
       "trashed": "이 파일은 휴지통에 있습니다. 변경하려면 복원하세요."
     },

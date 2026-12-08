@@ -87,6 +87,9 @@ export interface Settings {
   chat_browser_available?: boolean;
   // The user's chats can use the user's own Chrome (the Onyx extension)
   chrome_browser_available?: boolean;
+  // Chats on this deployment get sandbox tools, so they can make Library
+  // files. The Library tab shows only then; /app/library stays reachable.
+  chat_sandbox_available?: boolean;
 
   // Workspace UI language for users without a stored language of their own.
   default_language: Locale;

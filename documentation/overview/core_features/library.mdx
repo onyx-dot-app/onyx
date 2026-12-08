@@ -15,7 +15,9 @@ Onyx makes files only in chats that have sandbox tools. See [Chat](/overview/cor
 
 ## Open your Library
 
-Select **Library** in the rail at the left of the app. The **My Library** tab shows your folders, then your files.
+Select **Library** in the rail at the left of the app.
+The rail shows **Library** only when chats on your deployment have sandbox tools. Without them,
+you can still open your Library at `/app/library`. The **My Library** tab shows your folders, then your files.
 Each file shows as a card with a preview of its first page, its kind, and the time of its last change.
 The **Trash** tab shows the items that you moved to the trash.
 
@@ -27,12 +29,13 @@ A link to a file in a chat message also opens its Library page.
 | **Search**     | Finds files in all your folders by name.                                      |
 | **Sort**       | Sorts by **Recent** (the newest change first) or by **Name**.                 |
 | **New folder** | Makes a folder in the folder that you have open.                              |
-| **Load more**  | Shows the next page of items when a folder has more items than the page shows. |
+| **Load more**  | Shows the next page of items when a folder or a search has more items than the page shows. |
 
 ## Make a new file
 
 Under **Make something new**, select a tile: **Doc**, **Slides**, **Sheet**, **Web page**, or **Chart**.
-Onyx opens a new chat with the start of a prompt in the input. Finish the prompt, then send it.
+The tiles show only when chats have sandbox tools. Onyx opens a new chat with the start of a prompt in the input.
+Finish the prompt, then send it.
 
 If you select a tile in a folder, the prompt tells Onyx to save the file in that folder. In other chats,
 Onyx saves new files at the top of **My Library**, unless you ask for a folder.
@@ -75,7 +78,7 @@ Open the **Versions** tab of the file page to see all versions, newest first.
 - Select **Open** on a version to view it. A banner shows the version that you see. Select **View latest** to go back.
 - Select **Restore** on a version to save a copy of it as the newest version. The versions after it stay.
 - Select **Compare** on a version to see its changes against the newest version.
-  Compare works for text files only.
+  Compare works for text files only. When the two versions have the same text, it shows **No changes**.
 
 If a different version was saved while the page was open, the restore fails and nothing changes.
 Reload the page and try again.
@@ -96,16 +99,18 @@ the agent must read the newest version and make its change again.
 ## Trash
 
 Items in the Trash do not show in **My Library** or in search, and chats cannot open them.
-A file in the Trash is read-only until you restore it.
+A file in the Trash is read-only until you restore it. Select a folder in the Trash to open it.
+A folder in the Trash shows a notice with **Restore** and does not show its items.
 
 <Warning>
   Onyx deletes items that are in the Trash for more than 30 days, with all their versions.
   You cannot get them back after that.
 </Warning>
 
-- Select **Restore** to put an item back where it was. If its folder is still in the Trash,
+- Select **Restore** to put an item back where it was. You can also restore one file or folder
+  that went to the Trash with its folder: open its page, then select **Restore**. If its folder is still in the Trash,
   the item goes to the top of **My Library**. If an item in that place has the same name,
-  Onyx adds a number to the name, for example `Report (2).docx`.
+  Onyx adds a number to the name, for example `Report (2).docx`. The confirmation message shows the new name.
 - Select **Delete forever** to delete the item and all its versions at once. You cannot undo this.
 
 When you move an item to the trash, the confirmation message also has **Restore**.

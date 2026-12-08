@@ -18093,6 +18093,9 @@
       "title": "Dieser Ordner ist leer",
       "description": "Verschiebe Dateien hierher oder erstelle eine neue."
     },
+    "folderTrashed": {
+      "notice": "Dieser Ordner liegt im Papierkorb. Stelle ihn wieder her, um seinen Inhalt zu öffnen."
+    },
     "search": {
       "noResults": "Keine Dateien passen zu „{query}“"
     },
@@ -18207,7 +18210,8 @@
         "compareFailed": "Die Versionen wurden nicht geladen.",
         "restored": "v{number} als neueste Version wiederhergestellt",
         "showing": "Du siehst v{number}.",
-        "backToLatest": "Neueste anzeigen"
+        "backToLatest": "Neueste anzeigen",
+        "noChanges": "Keine Änderungen. Diese Versionen haben denselben Text."
       },
       "trashed": "Diese Datei liegt im Papierkorb. Stelle sie wieder her, um sie zu ändern."
     },

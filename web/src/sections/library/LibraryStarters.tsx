@@ -11,6 +11,7 @@ import {
   newChatWithPromptHref,
 } from "@/lib/library/starters";
 import type { LibraryCrumb } from "@/lib/library/types";
+import { useSettings } from "@/lib/settings/hooks";
 
 interface LibraryStartersProps {
   // The folder shown: a new file goes there. Null at My Library.
@@ -18,10 +19,13 @@ interface LibraryStartersProps {
 }
 
 /** "Make something new": a tile for each kind of file. Each opens a new
- * chat with a starter prompt in the input, not sent, for the user to finish. */
+ * chat with a starter prompt in the input, not sent, for the user to finish.
+ * Without chat sandboxes no chat can make a file, so it shows nothing. */
 export function LibraryStarters({ folder }: LibraryStartersProps) {
   const t = useTranslations("library.starters");
   const navigation = useNavigation();
+  const available = useSettings().chat_sandbox_available ?? false;
+  if (!available) return null;
   return (
     <Section gap={2} alignItems="stretch" height="auto">
       <Text as="h2" font="secondary-body" color="text-03">

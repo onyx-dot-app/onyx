@@ -10,7 +10,7 @@ import {
   SettingsLayouts,
 } from "@opal/layouts";
 import { LineLoader } from "@opal/loaders";
-import { SvgFolderPlus, SvgSearch, SvgSort } from "@opal/icons";
+import { SvgFolderPlus, SvgRevert, SvgSearch, SvgSort } from "@opal/icons";
 import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation } from "@opal/navigation";
@@ -40,6 +40,7 @@ import {
 import { LibraryBreadcrumb } from "@/sections/library/LibraryBreadcrumb";
 import { libraryFileKind } from "@/lib/library/fileKind";
 import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
+import { LibraryNotice } from "@/sections/library/LibraryNotice";
 import { LibraryStarters } from "@/sections/library/LibraryStarters";
 
 export type LibraryView =
@@ -64,6 +65,9 @@ export default function LibraryPage({ view }: LibraryPageProps) {
       ? (view.folderId ?? root.data?.folder.id ?? null)
       : null;
   const tab = view.kind === "trash" ? "trash" : "files";
+  // SWR shares this with LibraryFolderView: a trashed folder is read-only.
+  const shownFolder = useLibraryFolder(folderId, sort).data?.folder;
+  const readOnly = view.kind === "trash" || !!shownFolder?.trashed_at;
   const focusOnMount = useCallback(
     (input: HTMLInputElement | null) => input?.focus(),
     []
@@ -73,69 +77,68 @@ export default function LibraryPage({ view }: LibraryPageProps) {
   const hasItems =
     !!root.data && root.data.file_count + root.data.folder_count > 0;
 
-  const toolbar =
-    view.kind === "trash" ? null : (
-      <Section
-        flexDirection="row"
-        alignItems="center"
-        width="auto"
-        height="auto"
-        gap={0.5}
-      >
-        {hasItems && (
-          <>
-            <Button
-              icon={SvgSearch}
-              prominence="tertiary"
-              aria-label={t("toolbar.search.label")}
-              tooltip={t("toolbar.search.label")}
-              aria-pressed={searchOpen}
-              onClick={() => {
-                setSearchOpen((open) => !open);
-                setQuery("");
-              }}
-            />
-            <Dropdown align="end" width={40}>
-              <Dropdown.Trigger asChild>
-                <Button
-                  icon={SvgSort}
-                  prominence="tertiary"
-                  aria-label={t("toolbar.sort.label")}
-                  tooltip={t("toolbar.sort.label")}
-                />
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("toolbar.sort.label")}
-                value={sort}
-                onSelect={(option) =>
-                  setSort(option.value === "name" ? "name" : "recent")
-                }
-                items={[
-                  {
-                    kind: "option",
-                    value: "recent",
-                    title: t("toolbar.sort.recent"),
-                  },
-                  {
-                    kind: "option",
-                    value: "name",
-                    title: t("toolbar.sort.name"),
-                  },
-                ]}
+  const toolbar = readOnly ? null : (
+    <Section
+      flexDirection="row"
+      alignItems="center"
+      width="auto"
+      height="auto"
+      gap={0.5}
+    >
+      {hasItems && (
+        <>
+          <Button
+            icon={SvgSearch}
+            prominence="tertiary"
+            aria-label={t("toolbar.search.label")}
+            tooltip={t("toolbar.search.label")}
+            aria-pressed={searchOpen}
+            onClick={() => {
+              setSearchOpen((open) => !open);
+              setQuery("");
+            }}
+          />
+          <Dropdown align="end" width={40}>
+            <Dropdown.Trigger asChild>
+              <Button
+                icon={SvgSort}
+                prominence="tertiary"
+                aria-label={t("toolbar.sort.label")}
+                tooltip={t("toolbar.sort.label")}
               />
-            </Dropdown>
-          </>
-        )}
-        <Button
-          icon={SvgFolderPlus}
-          prominence="tertiary"
-          aria-label={t("toolbar.new.folder")}
-          tooltip={t("toolbar.new.folder")}
-          disabled={!folderId}
-          onClick={() => folderId && actions.newFolder(folderId)}
-        />
-      </Section>
-    );
+            </Dropdown.Trigger>
+            <Dropdown.Data
+              label={t("toolbar.sort.label")}
+              value={sort}
+              onSelect={(option) =>
+                setSort(option.value === "name" ? "name" : "recent")
+              }
+              items={[
+                {
+                  kind: "option",
+                  value: "recent",
+                  title: t("toolbar.sort.recent"),
+                },
+                {
+                  kind: "option",
+                  value: "name",
+                  title: t("toolbar.sort.name"),
+                },
+              ]}
+            />
+          </Dropdown>
+        </>
+      )}
+      <Button
+        icon={SvgFolderPlus}
+        prominence="tertiary"
+        aria-label={t("toolbar.new.folder")}
+        tooltip={t("toolbar.new.folder")}
+        disabled={!folderId}
+        onClick={() => folderId && actions.newFolder(folderId)}
+      />
+    </Section>
+  );
 
   return (
     <SettingsLayouts.Root
@@ -161,7 +164,7 @@ export default function LibraryPage({ view }: LibraryPageProps) {
               <Tabs.Trigger value="trash">{t("tabs.trash")}</Tabs.Trigger>
             </Tabs.List>
           </Tabs>
-          {searchOpen && view.kind === "folder" && (
+          {searchOpen && !readOnly && (
             <InputTypeIn
               icon="search"
               clearButton
@@ -181,7 +184,7 @@ export default function LibraryPage({ view }: LibraryPageProps) {
         </Section>
         {view.kind === "trash" ? (
           <LibraryTrashView actions={actions} />
-        ) : query.trim() ? (
+        ) : query.trim() && !readOnly ? (
           <LibrarySearchResults
             query={query.trim()}
             sort={sort}
@@ -319,6 +322,31 @@ function LibraryFolderView({
       </Section>
     );
 
+  if (data.folder.trashed_at)
+    return (
+      <Section gap={4} alignItems="stretch" height="auto">
+        <LibraryBreadcrumb
+          trail={data.breadcrumb.slice(0, -1)}
+          current={data.folder}
+        />
+        <LibraryNotice
+          text={t("folderTrashed.notice")}
+          action={
+            <Button
+              size="sm"
+              prominence="secondary"
+              icon={SvgRevert}
+              onClick={() =>
+                void actions.restore({ kind: "folder", item: data.folder })
+              }
+            >
+              {t("actions.restore")}
+            </Button>
+          }
+        />
+      </Section>
+    );
+
   const { folders, files } = data;
   const atRoot = data.folder.is_root;
   const empty = folders.length === 0 && files.length === 0;
@@ -372,7 +400,10 @@ function LibrarySearchResults({
   actions,
 }: LibrarySearchResultsProps) {
   const t = useTranslations("library");
-  const { data, error } = useLibrarySearch(query, sort);
+  const { data, error, hasMore, loadingMore, loadMore } = useLibrarySearch(
+    query,
+    sort
+  );
   if (error)
     return (
       <IllustrationContent
@@ -382,14 +413,19 @@ function LibrarySearchResults({
       />
     );
   if (!data) return <GridSkeleton />;
-  if (data.items.length === 0)
+  if (data.length === 0)
     return (
       <IllustrationContent
         illustration={SvgNoResult}
         title={t("search.noResults", { query })}
       />
     );
-  return <FileGrid files={data.items} actions={actions} />;
+  return (
+    <Section gap={6} alignItems="stretch" height="auto">
+      <FileGrid files={data} actions={actions} />
+      {hasMore && <LoadMore loading={loadingMore} onLoad={loadMore} />}
+    </Section>
+  );
 }
 
 interface LibraryTrashViewProps {
@@ -433,6 +469,7 @@ function LibraryTrashView({ actions }: LibraryTrashViewProps) {
               key={folder.id}
               folder={folder}
               meta={trashedAgo(folder.trashed_at ?? folder.updated_at)}
+              onOpen={() => navigation.go(libraryFolderHref(folder.id))}
               menu={actions.trashMenu({ kind: "folder", item: folder })}
             />
           ))}

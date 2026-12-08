@@ -18093,6 +18093,9 @@
       "title": "此文件夹为空",
       "description": "把文件移到这里，或新建一个。"
     },
+    "folderTrashed": {
+      "notice": "此文件夹在回收站中。恢复后才能打开其中的内容。"
+    },
     "search": {
       "noResults": "没有与“{query}”匹配的文件"
     },
@@ -18207,7 +18210,8 @@
         "compareFailed": "版本未能加载。",
         "restored": "已将 v{number} 恢复为最新版本",
         "showing": "你正在查看 v{number}。",
-        "backToLatest": "查看最新"
+        "backToLatest": "查看最新",
+        "noChanges": "没有更改。这些版本的文本相同。"
       },
       "trashed": "此文件在回收站中。恢复后才能更改。"
     },

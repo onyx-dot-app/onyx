@@ -24,6 +24,7 @@ import {
 } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
 import GettingStartedRailTab from "@/sections/playground-onboarding/GettingStartedRailTab";
+import { useSettings } from "@/lib/settings/hooks";
 
 const RAIL_LOGO_SIZE_PX = 28;
 
@@ -49,6 +50,7 @@ export default function AppRail() {
   const { hasAdminAccess, user } = useUser();
   // Customize holds the user's own settings; an anonymous user has none.
   const anonymous = !!user?.is_anonymous_user;
+  const libraryAvailable = useSettings().chat_sandbox_available ?? false;
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
@@ -112,15 +114,20 @@ export default function AppRail() {
           {t("appRail.agents.label")}
         </SidebarTab>
       </SidebarLayouts.RailPeek>
-      <SidebarLayouts.RailPeek peekKey="library" data-testid="AppRail/library">
-        <SidebarTab
-          icon={SvgFiles}
-          {...tab("library")}
-          selected={activeWindow === "library"}
+      {libraryAvailable && (
+        <SidebarLayouts.RailPeek
+          peekKey="library"
+          data-testid="AppRail/library"
         >
-          {t("appRail.library.label")}
-        </SidebarTab>
-      </SidebarLayouts.RailPeek>
+          <SidebarTab
+            icon={SvgFiles}
+            {...tab("library")}
+            selected={activeWindow === "library"}
+          >
+            {t("appRail.library.label")}
+          </SidebarTab>
+        </SidebarLayouts.RailPeek>
+      )}
       <SidebarLayouts.RailPeek
         peekKey="scheduled"
         data-testid="AppRail/scheduled"

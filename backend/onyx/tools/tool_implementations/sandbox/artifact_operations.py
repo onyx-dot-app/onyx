@@ -277,29 +277,14 @@ def _short_text(text: str | None, max_chars: int) -> str | None:
     return sanitize_string(text or "").strip()[:max_chars].rstrip() or None
 
 
-def _checked_name(new_name: str, current: str) -> str:
-    """`new_name` as the new name of the artifact named `current`: a name
-    that safe_file_name keeps, so the file keeps it in the VM, with the
-    extension of `current` by the list's last-dot rule
-    (`artifact_extension`), in any case, after a non-empty name, which gives
-    the file's type."""
+def _checked_name(new_name: str) -> str:
+    """`new_name` when safe_file_name keeps it, so the file keeps it in the
+    VM. The Library checks the rest (db/library.py:_require_kept_extension)."""
     if safe_file_name([new_name]) != new_name:
         raise tool_error(
             f"{new_name!r} is not a file name that the VM keeps; "
             f"try {safe_file_name([new_name])!r}"
         )
-    extension = artifact_extension(current)
-    if artifact_extension(new_name) != extension:
-        raise tool_error(
-            f"The file's content is {current}, so its name "
-            + (
-                "must have no extension"
-                if extension is None
-                else f"must end in {'.' + extension!r}"
-            )
-        )
-    if new_name.rpartition(".")[:2] == ("", "."):
-        raise tool_error(f"{new_name!r} has no name before its extension")
     return new_name
 
 
@@ -1571,7 +1556,7 @@ def _manage_one(
                         artifact_id=artifact.library_file_id,
                         name=artifact.file_name
                         if operation.file_name is None
-                        else _checked_name(operation.file_name, artifact.file_name),
+                        else _checked_name(operation.file_name),
                         rename=operation.file_name is not None,
                         title=source.title
                         if isinstance(operation, RestoreVersionOperation)
@@ -1636,7 +1621,7 @@ def _manage_one(
                 db_session,
                 user_id,
                 file.library_file_id,
-                _checked_name(operation.new_name, file.file_name),
+                _checked_name(operation.new_name),
             )
         db_session.commit()
         # The target can name an older version.

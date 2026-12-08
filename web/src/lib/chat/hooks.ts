@@ -1336,7 +1336,7 @@ export function useOpenArtifactFromUrl(
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
-    } else if (!file || file.chat_id !== loadedChatId) {
+    } else if (!file || !file.chat_id || file.chat_id !== loadedChatId) {
       return;
     } else {
       openFile(file, pinVersion);

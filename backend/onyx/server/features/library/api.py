@@ -5,7 +5,6 @@ not exist, is the same 404."""
 import base64
 import binascii
 import json
-import posixpath
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -76,6 +75,8 @@ from onyx.server.features.library.models import (
     LibraryFolderSnapshot,
     LibraryItemsRequest,
     LibraryOkResponse,
+    LibraryRestoredItemSnapshot,
+    LibraryRestoreResponse,
     LibraryRootResponse,
     LibrarySort,
     LibraryTrash,
@@ -287,9 +288,19 @@ def get_library_folder(
     db_session: Session = Depends(get_session),
 ) -> LibraryFolderContents:
     """One page of the folder's live child folders, then its live files,
-    newest change first (`recent`) or by name."""
+    newest change first (`recent`) or by name. A trashed folder lists
+    nothing: everything in it is trashed too, and the page shows it read
+    only with its `trashed_at`."""
     with _library_errors():
         folder = get_owned_library_folder(db_session, user.id, folder_id)
+    if folder.trashed_at is not None:
+        return LibraryFolderContents(
+            folder=_folder_snapshot(folder),
+            breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
+            folders=[],
+            files=[],
+            next_cursor=None,
+        )
     by_name = sort == "name"
     folders, files, next_cursor = _folders_then_files(
         cursor,
@@ -446,12 +457,6 @@ def update_library_file(
         if file.trashed_at is not None:
             raise LibraryInvalidOperation("A file in the Trash cannot be changed")
         if request.name is not None:
-            old_extension = posixpath.splitext(file.name or "")[1].lower()
-            new_extension = posixpath.splitext(request.name.strip())[1].lower()
-            if old_extension != new_extension:
-                raise LibraryInvalidOperation(
-                    f"Keep the file's extension ({old_extension or 'none'})"
-                )
             rename_library_file__no_commit(db_session, user.id, file_id, request.name)
             changes.index_ids.append(file_id)
         if request.folder_id is not None:
@@ -539,14 +544,21 @@ def restore_library_items(
     request: LibraryItemsRequest,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
-) -> LibraryOkResponse:
+) -> LibraryRestoreResponse:
+    """Restore trashed items; a name that a live sibling took gets " (n)",
+    so the response has each item's final name."""
     with _library_errors():
-        changes = restore_library_items__no_commit(
+        result = restore_library_items__no_commit(
             db_session, user.id, _item_refs(request)
         )
         db_session.commit()
-    _apply_index_changes(changes)
-    return LibraryOkResponse()
+    _apply_index_changes(result)
+    return LibraryRestoreResponse(
+        items=[
+            LibraryRestoredItemSnapshot(kind=item.kind, id=item.id, name=item.name)
+            for item in result.restored
+        ]
+    )
 
 
 @router.delete("/trash")

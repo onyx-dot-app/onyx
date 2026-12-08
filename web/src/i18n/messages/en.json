@@ -18093,6 +18093,9 @@
       "title": "This folder is empty",
       "description": "Move files here, or make a new one."
     },
+    "folderTrashed": {
+      "notice": "This folder is in Trash. Restore it to open what is in it."
+    },
     "search": {
       "noResults": "No files match “{query}”"
     },
@@ -18207,7 +18210,8 @@
         "compareFailed": "The versions did not load.",
         "restored": "Restored v{number} as the newest version",
         "showing": "You are viewing v{number}.",
-        "backToLatest": "View latest"
+        "backToLatest": "View latest",
+        "noChanges": "No changes. These versions have the same text."
       },
       "trashed": "This file is in Trash. Restore it to change it."
     },

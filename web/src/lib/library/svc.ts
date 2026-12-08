@@ -4,6 +4,7 @@ import type {
   LibraryFileDetail,
   LibraryFolder,
   LibraryItemRef,
+  LibraryRestoreResult,
 } from "@/lib/library/types";
 
 const BASE = "/api/library";
@@ -87,7 +88,9 @@ export function moveToTrash(items: LibraryItemRef[]): Promise<void> {
   return request(`${BASE}/trash`, "POST", { items });
 }
 
-export function restoreFromTrash(items: LibraryItemRef[]): Promise<void> {
+export function restoreFromTrash(
+  items: LibraryItemRef[]
+): Promise<LibraryRestoreResult> {
   return request(`${BASE}/trash/restore`, "POST", { items });
 }
 

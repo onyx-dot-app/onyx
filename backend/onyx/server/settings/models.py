@@ -188,6 +188,9 @@ class UserSettings(Settings):
     # True when the user's chats can use the user's own Chrome: a signed-in
     # user, and browser_enabled and chrome_browser_enabled are on.
     chrome_browser_available: bool = False
+    # True when chats on this deployment get sandbox tools, so they can
+    # publish Library files. The web app shows the Library tab on it.
+    chat_sandbox_available: bool = False
     # True when hooks are available: single-tenant EE deployments only.
     hooks_enabled: bool = False
     # True on the playground deployment (IS_PLAYGROUND env var). The web app

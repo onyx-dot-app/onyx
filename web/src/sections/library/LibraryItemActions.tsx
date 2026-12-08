@@ -88,19 +88,37 @@ export function useLibraryItemActions({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
 
-  async function run<T>(work: () => Promise<T>, success: string) {
+  /** Runs `work` with a toast for its outcome; true when it succeeded. */
+  async function run<T>(
+    work: () => Promise<T>,
+    success: string | ((result: T) => string)
+  ): Promise<boolean> {
     try {
-      await work();
-      toast.success(success);
+      const result = await work();
+      toast.success(typeof success === "string" ? success : success(result));
+      return true;
     } catch (error) {
-      toast.error(
-        t("toasts.error", {
-          detail: error instanceof Error ? error.message : "",
-        })
-      );
+      toast.error(errorText(error));
+      return false;
     } finally {
       await revalidateLibrary();
     }
+  }
+
+  function errorText(error: unknown): string {
+    return t("toasts.error", {
+      detail: error instanceof Error ? error.message : "",
+    });
+  }
+
+  /** Restore from the Trash; the toast names the item as it came back, with
+   * " (n)" when a live item took its name. */
+  function restore(target: LibraryItem) {
+    return run(
+      () => restoreFromTrash([ref(target)]),
+      ({ items }) =>
+        t("toasts.restored", { name: items[0]?.name ?? target.item.name })
+    );
   }
 
   function trash(target: LibraryItem) {
@@ -115,19 +133,12 @@ export function useLibraryItemActions({
             label: t("actions.restore"),
             onClick: () => {
               toast.dismiss(id);
-              void run(
-                () => restoreFromTrash([ref(target)]),
-                t("toasts.restored", { name })
-              );
+              void restore(target);
             },
           },
         });
       } catch (error) {
-        toast.error(
-          t("toasts.error", {
-            detail: error instanceof Error ? error.message : "",
-          })
-        );
+        toast.error(errorText(error));
       } finally {
         await revalidateLibrary();
       }
@@ -221,18 +232,13 @@ export function useLibraryItemActions({
   }
 
   function trashMenu(target: LibraryItem): DropdownMenuItem[] {
-    const name = target.item.name;
     return [
       {
         kind: "action",
         id: "restore",
         title: t("actions.restore"),
         icon: SvgRevert,
-        onSelect: () =>
-          void run(
-            () => restoreFromTrash([ref(target)]),
-            t("toasts.restored", { name })
-          ),
+        onSelect: () => void restore(target),
       },
       {
         kind: "action",
@@ -252,16 +258,13 @@ export function useLibraryItemActions({
         submitLabel={t("modals.rename.submit")}
         initialName={dialog.target.item.name}
         onClose={close}
-        onSubmit={(name) =>
-          run(
-            async () => {
-              if (dialog.target.kind === "file")
-                await updateFile(dialog.target.item.id, { name });
-              else await updateFolder(dialog.target.item.id, { name });
-            },
-            t("toasts.renamed", { name })
-          )
-        }
+        onSubmit={async (name) => {
+          if (dialog.target.kind === "file")
+            await updateFile(dialog.target.item.id, { name });
+          else await updateFolder(dialog.target.item.id, { name });
+          toast.success(t("toasts.renamed", { name }));
+          await revalidateLibrary();
+        }}
       />
     ) : dialog.kind === "newFolder" ? (
       <NameModal
@@ -270,12 +273,11 @@ export function useLibraryItemActions({
         initialName=""
         placeholder={t("modals.newFolder.placeholder")}
         onClose={close}
-        onSubmit={(name) =>
-          run(
-            () => createFolder(dialog.parentId, name),
-            t("toasts.folderCreated", { name })
-          )
-        }
+        onSubmit={async (name) => {
+          await createFolder(dialog.parentId, name);
+          toast.success(t("toasts.folderCreated", { name }));
+          await revalidateLibrary();
+        }}
       />
     ) : dialog.kind === "move" ? (
       <MoveModal
@@ -332,6 +334,7 @@ export function useLibraryItemActions({
     fileMenu,
     folderMenu,
     trashMenu,
+    restore,
     newFolder: (parentId: string) => setDialog({ kind: "newFolder", parentId }),
     dialogs,
   };
@@ -343,10 +346,12 @@ interface NameModalProps {
   initialName: string;
   placeholder?: string;
   onClose: () => void;
+  // Throws to keep the dialog open with the error
   onSubmit: (name: string) => Promise<void>;
 }
 
-/** Rename and New folder: one name field. */
+/** Rename and New folder: one name field. A failed save keeps the dialog
+ * open with the typed name and the error under it. */
 function NameModal({
   title,
   submitLabel,
@@ -358,6 +363,7 @@ function NameModal({
   const t = useTranslations("library.modals");
   const [name, setName] = useState(initialName);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // The dialog opens on the name; Radix would focus the close button first.
   useEffect(() => {
@@ -370,8 +376,13 @@ function NameModal({
     event.preventDefault();
     if (!changed || saving) return;
     setSaving(true);
-    await onSubmit(trimmed);
-    onClose();
+    try {
+      await onSubmit(trimmed);
+      onClose();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+      setSaving(false);
+    }
   }
 
   return (
@@ -384,13 +395,20 @@ function NameModal({
         />
         <form onSubmit={submit}>
           <Modal.Body>
-            <InputVertical title={t("name.label")} withLabel="library-name">
+            <InputVertical
+              title={t("name.label")}
+              withLabel="library-name"
+              error={error ?? undefined}
+            >
               <InputTypeIn
                 id="library-name"
                 ref={inputRef}
                 value={name}
                 placeholder={placeholder}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setError(null);
+                }}
                 onFocus={(event) => {
                   // Select the name without its extension, as a file
                   // manager does.
@@ -420,7 +438,8 @@ function NameModal({
 interface MoveModalProps {
   target: LibraryItem;
   onClose: () => void;
-  onMove: (folder: LibraryFolder) => Promise<void>;
+  // False keeps the dialog open
+  onMove: (folder: LibraryFolder) => Promise<boolean>;
 }
 
 /** Move: walk the folders from My Library and move the item into one. */
@@ -512,8 +531,8 @@ function MoveModal({ target, onClose, onMove }: MoveModalProps) {
             onClick={async () => {
               if (!here) return;
               setMoving(true);
-              await onMove(here);
-              onClose();
+              if (await onMove(here)) onClose();
+              else setMoving(false);
             }}
           >
             {t("move.submit")}

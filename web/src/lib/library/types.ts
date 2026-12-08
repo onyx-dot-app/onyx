@@ -94,6 +94,16 @@ export interface LibraryItemRef {
   id: string;
 }
 
+export interface LibraryRestoredItem extends LibraryItemRef {
+  // The name it came back under: " (n)" when a live item took the old one
+  name: string;
+}
+
+export interface LibraryRestoreResult {
+  // In request order
+  items: LibraryRestoredItem[];
+}
+
 export interface LibraryTrash {
   // Newest trash first; files follow every folder
   folders: LibraryFolder[];

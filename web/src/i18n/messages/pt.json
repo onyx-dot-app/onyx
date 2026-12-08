@@ -18093,6 +18093,9 @@
       "title": "Esta pasta está vazia",
       "description": "Mova arquivos para cá ou crie um novo."
     },
+    "folderTrashed": {
+      "notice": "Esta pasta está na lixeira. Restaure-a para abrir o conteúdo."
+    },
     "search": {
       "noResults": "Nenhum arquivo corresponde a “{query}”"
     },
@@ -18207,7 +18210,8 @@
         "compareFailed": "As versões não carregaram.",
         "restored": "v{number} restaurada como a versão mais recente",
         "showing": "Você está vendo a v{number}.",
-        "backToLatest": "Ver a mais recente"
+        "backToLatest": "Ver a mais recente",
+        "noChanges": "Sem alterações. Estas versões têm o mesmo texto."
       },
       "trashed": "Este arquivo está na lixeira. Restaure-o para alterá-lo."
     },

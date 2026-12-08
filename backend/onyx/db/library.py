@@ -255,6 +255,26 @@ def check_library_name(name: str) -> str:
     return name
 
 
+def _require_kept_extension(current: str | None, name: str) -> None:
+    """A renamed file keeps its type: `name` has the extension of `current`
+    (the text after the last dot, in any case), after a non-empty stem."""
+    if current is None:
+        return
+    _, dot, extension = current.rpartition(".")
+    stem, new_dot, new_extension = name.rpartition(".")
+    if (dot, extension.lower()) != (new_dot, new_extension.lower()):
+        raise LibraryInvalidOperation(
+            f"The file's content is {current}, so its name "
+            + (
+                f"must end in '.{extension.lower()}'"
+                if dot
+                else "must have no extension"
+            )
+        )
+    if new_dot and not stem:
+        raise LibraryInvalidOperation(f"'{name}' has no name before its extension")
+
+
 def _live_sibling_names(
     db_session: Session,
     folder_id: UUID,
@@ -324,17 +344,23 @@ def _require_free_name(
 
 
 def require_free_file_name(db_session: Session, file_id: UUID, name: str) -> str:
-    """`name`, checked (`check_library_name`), when no other live file of the
-    file's folder has it; else LibraryNameTaken. A rename that races this
-    one still hits the unique index, which `rename_library_file__no_commit`
-    and `save_chat_artifact` turn into LibraryNameTaken too."""
+    """`name`, checked (`check_library_name`, `_require_kept_extension`),
+    when no other live file of the file's folder has it; else
+    LibraryNameTaken. A rename that races this one still hits the unique
+    index, which `rename_library_file__no_commit` and `save_chat_artifact`
+    turn into LibraryNameTaken too."""
     name = check_library_name(name)
-    folder_id = db_session.scalar(
-        select(ChatArtifact.folder_id).where(ChatArtifact.id == file_id)
-    )
-    if folder_id is not None:
+    file = db_session.execute(
+        select(ChatArtifact.folder_id, ChatArtifact.name).where(
+            ChatArtifact.id == file_id
+        )
+    ).one_or_none()
+    if file is None:
+        return name
+    _require_kept_extension(file.name, name)
+    if file.folder_id is not None:
         _require_free_name(
-            db_session, folder_id, name, LibraryItemKind.FILE, exclude_id=file_id
+            db_session, file.folder_id, name, LibraryItemKind.FILE, exclude_id=file_id
         )
     return name
 
@@ -533,22 +559,20 @@ def delete_versionless_artifacts(
     """Delete the files matching `where` that have no version, and return
     their ids. The lock waits for a concurrent publish of a file to commit,
     and the delete's new snapshot then sees its version."""
+    versionless = ~(
+        select(ChatArtifactVersion.artifact_id)
+        .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
+        .exists()
+    )
     db_session.execute(
         select(ChatArtifact.id)
-        .where(*where)
+        .where(*where, versionless)
         .order_by(ChatArtifact.id)
         .with_for_update()
     )
     return list(
         db_session.scalars(
-            delete(ChatArtifact)
-            .where(
-                *where,
-                ~select(ChatArtifactVersion.artifact_id)
-                .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
-                .exists(),
-            )
-            .returning(ChatArtifact.id)
+            delete(ChatArtifact).where(*where, versionless).returning(ChatArtifact.id)
         )
     )
 
@@ -817,13 +841,13 @@ def adopt_unplaced_files(db_session: Session) -> AdoptResult:
     creator's My Library root, under a free name, at most ADOPT_BATCH_SIZE a
     run. A file whose chat is deleted goes there already in the Trash, as
     the migration (ac494296dcae_add_library) places such files: old code
-    hid it, so it does not come back as a live file. Deletes the versionless
-    rows that an interrupted delete left, and returns the unplaced rows
-    without a creator (orphans of an old-code user delete), which the
-    caller purges. Commits once per drive."""
-    deleted_ids = delete_versionless_artifacts(
-        db_session, ChatArtifact.folder_id.is_(None)
-    )
+    hid it, so it does not come back as a live file. Deletes every
+    versionless row, placed or not: an interrupted delete leaves one, and so
+    does an old-code hard chat delete during a rolling deploy, which deletes
+    the chat's versions but not a file that new code placed. Returns the
+    unplaced rows without a creator (orphans of an old-code user delete),
+    which the caller purges. Commits once per drive."""
+    deleted_ids = delete_versionless_artifacts(db_session)
     db_session.commit()
     orphan_ids = list(
         db_session.scalars(
@@ -1065,9 +1089,10 @@ def rename_library_file__no_commit(
     """Give the file `file_id` of the user's drive the name `name`, and bump
     its updated_at as a publish does, which makes it PENDING for the search
     index. Its file records keep their names. A file that is gone or
-    trashed raises LibraryNotFound, and a name that a live file of its
-    folder has raises LibraryNameTaken. The caller checks the user's access
-    and the extension, commits, and sends its indexing task.
+    trashed raises LibraryNotFound, a name with another extension
+    (`_require_kept_extension`) LibraryInvalidOperation, and a name that a
+    live file of its folder has LibraryNameTaken. The caller checks the
+    user's access, commits, and sends its indexing task.
 
     A version title that is the file's old name only repeats the file name,
     so the rename clears it and the label shows the new name. It locks the
@@ -1081,6 +1106,7 @@ def rename_library_file__no_commit(
     ).one_or_none()
     if old is None:
         raise LibraryNotFound("File not found")
+    _require_kept_extension(old.name, name)
     if old.folder_id is not None:
         _require_free_name(
             db_session, old.folder_id, name, LibraryItemKind.FILE, exclude_id=file_id
@@ -1286,23 +1312,34 @@ def trash_library_items__no_commit(
     return LibraryIndexChanges(remove_ids=removed)
 
 
+class LibraryRestoredItem(LibraryItemRef):
+    """A restored item and the name it came back under."""
+
+    name: str
+
+
+class LibraryRestoreResult(LibraryIndexChanges):
+    restored: list[LibraryRestoredItem] = []
+
+
 def restore_library_items__no_commit(
     db_session: Session, user_id: UUID, items: Sequence[LibraryItemRef]
-) -> LibraryIndexChanges:
-    """Restore items that the user moved to the Trash, with everything that
-    went with them. An item whose folder is still in the Trash goes to the
-    drive root, and a name that a live sibling took gets " (n)". Returns the
+) -> LibraryRestoreResult:
+    """Restore trashed items, each with everything that went to the Trash
+    with it. An item that went with a folder can come back alone. An item
+    whose folder is still in the Trash goes to the drive root, and a name
+    that a live sibling took gets " (n)". Returns the final names and the
     index work for after the commit."""
     root = _lock_root(db_session, user_id)
-    pending: list[UUID] = []
-    removed: list[UUID] = []
+    result = LibraryRestoreResult()
     for item in items:
         if item.kind == LibraryItemKind.FOLDER:
             folder = _lock_owned_folder(db_session, user_id, item.id)
-            if folder.trash_root_id != folder.id:
+            if folder.trashed_at is None or folder.parent_id is None:
                 raise LibraryInvalidOperation(
-                    "Only an item that was moved to the Trash can be restored"
+                    "Only an item in the Trash can be restored"
                 )
+            trash_root_id = folder.trash_root_id
             parent = db_session.get_one(LibraryFolder, folder.parent_id)
             if parent.trashed_at is not None:
                 _move_folder_to_root__no_commit(db_session, folder, root)
@@ -1322,14 +1359,20 @@ def restore_library_items__no_commit(
             )
             db_session.execute(
                 update(LibraryFolder)
-                .where(LibraryFolder.trash_root_id == folder.id)
+                .where(
+                    _subtree_folder_ids(folder),
+                    LibraryFolder.trash_root_id == trash_root_id,
+                )
                 .values(trashed_at=None, trash_root_id=None)
                 .execution_options(synchronize_session=False)
             )
             restored = list(
                 db_session.scalars(
                     update(ChatArtifact)
-                    .where(ChatArtifact.trash_root_id == folder.id)
+                    .where(
+                        _files_in_subtree(folder),
+                        ChatArtifact.trash_root_id == trash_root_id,
+                    )
                     .values(trashed_at=None, trash_root_id=None)
                     .returning(ChatArtifact.id)
                     .execution_options(synchronize_session=False)
@@ -1339,9 +1382,9 @@ def restore_library_items__no_commit(
             file = db_session.get(ChatArtifact, item.id)
             if file is None or not owns_library_item(user_id, file):
                 raise LibraryNotFound("File not found")
-            if file.trash_root_id != file.id or file.folder_id is None:
+            if file.trashed_at is None or file.folder_id is None:
                 raise LibraryInvalidOperation(
-                    "Only an item that was moved to the Trash can be restored"
+                    "Only an item in the Trash can be restored"
                 )
             folder_id = file.folder_id
             parent = db_session.get_one(LibraryFolder, folder_id)
@@ -1363,13 +1406,16 @@ def restore_library_items__no_commit(
                 .execution_options(synchronize_session=False)
             )
             restored = [file.id]
+        result.restored.append(
+            LibraryRestoredItem(kind=item.kind, id=item.id, name=name)
+        )
         db_session.expire_all()
         item_removed, item_pending = _sync_search_state(
             db_session, ChatArtifact.id.in_(restored)
         )
-        removed += item_removed
-        pending += item_pending
-    return LibraryIndexChanges(remove_ids=removed, index_ids=pending)
+        result.remove_ids += item_removed
+        result.index_ids += item_pending
+    return result
 
 
 def _move_folder_to_root__no_commit(
@@ -1771,6 +1817,7 @@ def list_library_trash_folders(
             _keyset_page(
                 select(LibraryFolder).where(
                     LibraryFolder.root_id == root_id,
+                    LibraryFolder.trashed_at.is_not(None),
                     LibraryFolder.trash_root_id == LibraryFolder.id,
                 ),
                 LibraryFolder.trashed_at,
@@ -1794,6 +1841,7 @@ def list_library_trash_files(
     (`library_file_rows`, with `sort_key`), newest trash first."""
     statement, _ = library_file_rows(
         ChatArtifact.root_id == root_id,
+        ChatArtifact.trashed_at.is_not(None),
         ChatArtifact.trash_root_id == ChatArtifact.id,
     )
     return list(

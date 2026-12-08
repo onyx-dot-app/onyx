@@ -68,7 +68,9 @@ describe("ArtifactLinkPage", () => {
 
   test("a reader of the chat goes to its shared view", async () => {
     renderPage();
-    await act(async () => respond({ ...FILE, access: "chat_reader" }));
+    await act(async () =>
+      respond({ ...FILE, access: "chat_reader", chat_id: "chat-1" })
+    );
     expect(mockGo).toHaveBeenCalledTimes(1);
     expect(mockGo.mock.calls[0]?.[0]).toContain("/app/shared/chat-1");
   });

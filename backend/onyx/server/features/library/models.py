@@ -120,6 +120,16 @@ class LibraryOkResponse(BaseModel):
     pass
 
 
+class LibraryRestoredItemSnapshot(LibraryItemReference):
+    # The name it came back under: " (n)" when a live sibling took it.
+    name: str
+
+
+class LibraryRestoreResponse(BaseModel):
+    # In request order.
+    items: list[LibraryRestoredItemSnapshot]
+
+
 class CreateLibraryFolderRequest(BaseModel):
     # None: the user's My Library root.
     parent_id: UUID | None = None

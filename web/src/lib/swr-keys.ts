@@ -535,8 +535,11 @@ export const SWR_KEYS = {
     if (cursor) params.set("cursor", cursor);
     return `/api/library/folders/${folderId}?${params}`;
   },
-  libraryRecent: (query: string, sort: string) =>
-    `/api/library/recent?${new URLSearchParams({ q: query, sort })}`,
+  libraryRecent: (query: string, sort: string, cursor: string | null) => {
+    const params = new URLSearchParams({ q: query, sort });
+    if (cursor) params.set("cursor", cursor);
+    return `/api/library/recent?${params}`;
+  },
   libraryFile: (fileId: string) => `/api/library/files/${fileId}`,
   libraryTrash: (cursor: string | null) =>
     cursor

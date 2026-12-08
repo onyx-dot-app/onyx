@@ -6,14 +6,20 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
-from onyx.db.library import library_root_id
-from onyx.db.models import ChatArtifact, ChatSession, FileRecord, LibraryFolder
+from onyx.db.library import adopt_unplaced_files, library_root_id
+from onyx.db.models import (
+    ChatArtifact,
+    ChatArtifactVersion,
+    ChatSession,
+    FileRecord,
+    LibraryFolder,
+)
 from onyx.library.models import (
     ArtifactAtPath,
     ArtifactById,
@@ -244,10 +250,19 @@ def test_trash_restore_and_delete_forever() -> None:
     assert [entry["id"] for entry in trash["folders"]] == [folder["id"]]
     assert trash["files"] == []
     assert _get(owner, "/library/recent").json()["items"] == []
-    # Only the item the user trashed comes back from the Trash.
-    assert (
-        _send(owner, "POST", "/library/trash/restore", _items("folder", inner["id"]))
-    ).status_code == 400
+    # A trashed folder's page is read only: its state, and nothing listed.
+    trashed = _get(owner, f"/library/folders/{inner['id']}").json()
+    assert trashed["folder"]["trashed_at"] is not None
+    assert (trashed["folders"], trashed["files"], trashed["next_cursor"]) == (
+        [],
+        [],
+        None,
+    )
+    assert [crumb["id"] for crumb in trashed["breadcrumb"]] == [
+        root_id,
+        folder["id"],
+        inner["id"],
+    ]
     # The trash freed the VM path: a new publish there is a new file.
     republished = _publish(chat_id, "report.md")
     assert republished.artifact_id != file_id
@@ -264,10 +279,13 @@ def test_trash_restore_and_delete_forever() -> None:
     ]
 
     # A file whose folder is still in the Trash comes back to the root, under
-    # a free name.
+    # a free name, which the response names.
     _send(owner, "POST", "/library/trash", _items("file", file_id))
     _send(owner, "POST", "/library/trash", _items("folder", folder["id"]))
-    _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
+    response = _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
+    assert response.json() == {
+        "items": [{"kind": "file", "id": str(file_id), "name": "report (2).md"}]
+    }
     restored = _get(owner, f"/library/files/{file_id}").json()["file"]
     assert (restored["folder_id"], restored["name"]) == (root_id, "report (2).md")
 
@@ -286,6 +304,110 @@ def test_trash_restore_and_delete_forever() -> None:
         "files": [],
         "next_cursor": None,
     }
+
+
+def test_an_item_trashed_with_its_folder_restores_alone() -> None:
+    owner = _user()
+    published = _publish(_chat(owner), "inside.md")
+    file_id = published.artifact_id
+    root_id = UUID(_get(owner, "/library/root").json()["folder"]["id"])
+    outer = _new_folder(owner, "Outer")
+    inner = _new_folder(owner, "Inner", outer)
+    deep = _new_folder(owner, "Deep", inner)
+    _send(owner, "PATCH", f"/library/files/{file_id}", {"folder_id": str(inner)})
+    assert (
+        _send(owner, "POST", "/library/trash", _items("folder", outer))
+    ).status_code == 200
+
+    # The file went with Outer; its page offers Restore, which takes it to
+    # the root, because its folder is still in the Trash.
+    response = _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
+    assert response.status_code == 200, response.text
+    restored = _get(owner, f"/library/files/{file_id}").json()["file"]
+    assert (restored["folder_id"], restored["trashed_at"]) == (str(root_id), None)
+
+    # Inner comes back alone too, with what went to the Trash with it.
+    response = _send(owner, "POST", "/library/trash/restore", _items("folder", inner))
+    assert response.status_code == 200, response.text
+    assert _ancestors(inner) == [root_id]
+    assert _ancestors(deep) == [root_id, inner]
+    assert _get(owner, f"/library/folders/{deep}").json()["folder"]["trashed_at"] is (
+        None
+    )
+    assert _get(owner, f"/library/folders/{outer}").json()["folder"]["trashed_at"]
+    # A live item is not in the Trash.
+    assert (
+        _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
+    ).status_code == 400
+
+
+def test_a_rename_keeps_the_extension() -> None:
+    owner = _user()
+    file_id = _publish(_chat(owner), "plan.md").artifact_id
+
+    def rename(name: str) -> httpx.Response:
+        return _send(owner, "PATCH", f"/library/files/{file_id}", {"name": name})
+
+    refused = rename("plan.txt")
+    assert refused.status_code == 400
+    assert "must end in '.md'" in refused.text
+    assert "no name before its extension" in rename(".md").text
+    assert rename("plan").status_code == 400
+    # The extension matches in any case.
+    renamed = rename("Roadmap.MD")
+    assert (renamed.status_code, renamed.json()["name"]) == (200, "Roadmap.MD")
+
+
+def test_searchable_and_the_recent_search() -> None:
+    owner = _user()
+    chat_id = _chat(owner)
+    ids = [_publish(chat_id, f"memo-{index}.md").artifact_id for index in range(3)]
+    _publish(chat_id, "other.md")
+
+    # Search pages like the folder lists, newest change first.
+    pages = _all_pages(owner, "/library/recent?q=MEMO&limit=2")
+    assert [len(page["items"]) for page in pages] == [2, 1]
+    assert [item["id"] for page in pages for item in page["items"]] == [
+        str(file_id) for file_id in reversed(ids)
+    ]
+    by_name = _all_pages(owner, "/library/recent?q=memo&sort=name&limit=2")
+    assert [item["name"] for page in by_name for item in page["items"]] == [
+        "memo-0.md",
+        "memo-1.md",
+        "memo-2.md",
+    ]
+
+    def status(file_id: UUID | None) -> str:
+        with get_session_with_current_tenant() as db_session:
+            return db_session.get_one(ChatArtifact, file_id).index_status
+
+    off = _send(owner, "PATCH", f"/library/files/{ids[0]}", {"searchable": False})
+    assert off.json()["searchable"] is False
+    assert status(ids[0]) == "REMOVED"
+    on = _send(owner, "PATCH", f"/library/files/{ids[0]}", {"searchable": True})
+    assert on.json()["searchable"] is True
+    assert status(ids[0]) in ("PENDING", "INDEXED")
+
+
+def test_adopt_deletes_placed_files_without_a_version() -> None:
+    """An old-code hard chat delete during a rolling deploy deletes a
+    chat's versions but leaves a file that new code placed."""
+    owner = _user()
+    kept = _publish(_chat(owner), "kept.md")
+    orphan = _publish(_chat(owner), "orphan.md")
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            delete(ChatArtifactVersion).where(
+                ChatArtifactVersion.artifact_id == orphan.artifact_id
+            )
+        )
+        db_session.commit()
+        adopted = adopt_unplaced_files(db_session)
+    assert orphan.artifact_id in adopted.deleted_ids
+    assert kept.artifact_id not in adopted.deleted_ids
+    with get_session_with_current_tenant() as db_session:
+        assert db_session.get(ChatArtifact, orphan.artifact_id) is None
+        assert db_session.get(ChatArtifact, kept.artifact_id) is not None
 
 
 def _ancestors(folder_id: object) -> list[UUID]:

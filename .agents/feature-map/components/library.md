@@ -16,14 +16,19 @@
   makes folders, and turns Searchable off on a file or a folder. Searchable
   off takes the file, or every file below the folder, out of search.
 - **Trash.** A trashed item and everything below it leave the drive, search
-  and every reader. Restore brings it back; a name a live sibling took gets
-  " (n)", and an item whose folder is still in the Trash comes back to the
-  root. Items trashed more than 30 days ago are purged daily, and "Delete
+  and every reader. Restore brings it back, with what went with it; an item
+  that went with a folder can come back alone. A name a live sibling took
+  gets " (n)" (the response names the final name), and an item whose folder
+  is still in the Trash comes back to the root. A trashed folder's page lists
+  nothing and offers Restore. Items trashed more than 30 days ago are purged daily, and "Delete
   forever" purges at once.
 - **Shared chats.** A reader of a shared chat opens only the versions that
   chat wrote, never a trashed file, and nothing once the chat is deleted.
 - **Any other user** gets the same 404 for an item as for a missing one.
 - **User delete** purges the user's drive with its stored files.
+- **The rail tab** shows when chats get sandbox tools
+  (`UserSettings.chat_sandbox_available`), as do the starter tiles;
+  `/app/library` opens without it.
 
 ## Scope
 
@@ -57,6 +62,8 @@
   (`db/chat.py:save_chat_artifact`, `db/library.py:lock_folder_for_new_file`).
   A row left unplaced by old code is placed by its next publish or by
   `adopt_unplaced_files`, which the artifact indexing beat runs each tick.
+  Adopt also deletes every versionless row, placed or not, with its search
+  document: an old-code hard chat delete in a rolling deploy leaves one.
   A file of a soft-deleted chat, which old code hid, is placed already in
   the Trash, by the migration and by adopt.
 - **Locks.** Root, then folders, then files, then versions. Folder create,

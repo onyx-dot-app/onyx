@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { Button, Card, InputSwitch, Modal, Tabs, Text } from "@opal/components";
@@ -21,6 +21,7 @@ import {
   SvgRevert,
   SvgSparkle,
 } from "@opal/icons";
+import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
@@ -41,11 +42,7 @@ import {
   libraryFolderHref,
 } from "@/lib/library/paths";
 import { newChatWithPromptHref } from "@/lib/library/starters";
-import {
-  restoreFromTrash,
-  restoreVersion,
-  updateFile,
-} from "@/lib/library/svc";
+import { restoreVersion, updateFile } from "@/lib/library/svc";
 import type { LibraryFileDetail, LibraryVersion } from "@/lib/library/types";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import {
@@ -53,6 +50,7 @@ import {
   useLibraryTimeAgo,
 } from "@/sections/library/LibraryCards";
 import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
+import { LibraryNotice } from "@/sections/library/LibraryNotice";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -171,29 +169,16 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
         {detail && file && shown && (
           <>
             {trashed ? (
-              <FileNotice
+              <LibraryNotice
                 text={t("file.trashed")}
                 action={
                   <Button
                     size="sm"
                     prominence="secondary"
                     icon={SvgRevert}
-                    onClick={async () => {
-                      try {
-                        await restoreFromTrash([{ kind: "file", id: file.id }]);
-                        toast.success(
-                          t("toasts.restored", { name: file.name })
-                        );
-                      } catch (error) {
-                        toast.error(
-                          t("toasts.error", {
-                            detail: error instanceof Error ? error.message : "",
-                          })
-                        );
-                      } finally {
-                        await revalidateLibrary();
-                      }
-                    }}
+                    onClick={() =>
+                      void actions.restore({ kind: "file", item: file })
+                    }
                   >
                     {t("actions.restore")}
                   </Button>
@@ -201,7 +186,7 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
               />
             ) : (
               !isLatest && (
-                <FileNotice
+                <LibraryNotice
                   text={t("file.versions.showing", { number: shown.version })}
                   action={
                     <Button
@@ -267,33 +252,6 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
         )}
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
-  );
-}
-
-interface FileNoticeProps {
-  text: string;
-  action: ReactNode;
-}
-
-/** A line above the preview about what it shows, with one action. */
-function FileNotice({ text, action }: FileNoticeProps) {
-  return (
-    <Card padding={2} border="solid" color="transparent">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        alignItems="center"
-        height="auto"
-        gap={2}
-      >
-        <div className="ps-2">
-          <Text font="main-ui-body" color="text-04">
-            {text}
-          </Text>
-        </div>
-        {action}
-      </Section>
-    </Card>
   );
 }
 
@@ -591,6 +549,11 @@ function CompareModal({ name, from, to, onClose }: CompareModalProps) {
             />
           ) : !data ? (
             <LineLoader lines={6} />
+          ) : data.oldText === data.newText ? (
+            <IllustrationContent
+              illustration={SvgEmpty}
+              title={t("noChanges")}
+            />
           ) : (
             <DiffBody
               title={name}

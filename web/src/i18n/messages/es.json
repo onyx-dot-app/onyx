@@ -18093,6 +18093,9 @@
       "title": "Esta carpeta está vacía",
       "description": "Mueve archivos aquí o crea uno nuevo."
     },
+    "folderTrashed": {
+      "notice": "Esta carpeta está en la papelera. Restáurala para abrir su contenido."
+    },
     "search": {
       "noResults": "Ningún archivo coincide con «{query}»"
     },
@@ -18207,7 +18210,8 @@
         "compareFailed": "Las versiones no se cargaron.",
         "restored": "v{number} restaurada como la versión más reciente",
         "showing": "Estás viendo v{number}.",
-        "backToLatest": "Ver la más reciente"
+        "backToLatest": "Ver la más reciente",
+        "noChanges": "Sin cambios. Estas versiones tienen el mismo texto."
       },
       "trashed": "Este archivo está en la papelera. Restáuralo para cambiarlo."
     },
