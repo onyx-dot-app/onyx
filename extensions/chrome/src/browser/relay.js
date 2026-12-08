@@ -11,6 +11,11 @@ const GRANT_KEY = "onyxBrowserGrant";
 const STATUS_KEY = "onyxBrowserStatus";
 // Stops that Onyx has not heard yet: sent on the next welcome.
 const PENDING_ENDS_KEY = "onyxBrowserPendingEnds";
+// The Onyx group that the side panel made in each window, by window ID
+const PANEL_GROUPS_KEY = "onyxPanelGroups";
+// The tabs that the side panel put in a chat's group of each window, with
+// that group
+const PANEL_TABS_KEY = "onyxPanelTabs";
 const PING_MS = 20_000;
 const MAX_BACKOFF_MS = 60_000;
 const WAKE_MS = 5_000;
@@ -407,11 +412,15 @@ async function groupNow(tabId, grantId, move) {
   };
   const grant = await owned();
   if (!grant) return;
-  const groupIds = await groupTab(tabId, grant.group_ids ?? [], owned);
+  // A tab joins the side panel's group of its window too, which the panel
+  // keeps: the grant's end leaves it.
+  const panelGroups = Object.values(await readSession(PANEL_GROUPS_KEY, {}));
+  const groupIds = await groupTab(tabId, [...(grant.group_ids ?? []), ...panelGroups], owned);
   await serial(async () => {
     const current = await owned();
     if (current) {
-      await setGrant({ ...current, group_ids: [...new Set([...(current.group_ids ?? []), ...groupIds])] });
+      const own = groupIds.filter((groupId) => !panelGroups.includes(groupId));
+      await setGrant({ ...current, group_ids: [...new Set([...(current.group_ids ?? []), ...own])] });
       return;
     }
     const tab = await chrome.tabs.get(tabId).catch(() => null);
@@ -598,10 +607,67 @@ export function setSidePanelCheck(check) {
 }
 
 /** The side panel of a window closed: its chat loses access. */
-export function onSidePanelClosed(windowId) {
-  return serial(async () => {
+export async function onSidePanelClosed(windowId) {
+  await serial(async () => {
     const grant = await getGrant();
     if (grant?.side_panel && grant.window_id === windowId) await endGrantNow(true);
+  });
+  // The panel's own group goes with it, unless the panel opened again
+  // meanwhile and uses the group.
+  await groupQueue(async () => {
+    if (sidePanelOpen(windowId)) return;
+    const stored = await readSession(PANEL_GROUPS_KEY, {});
+    const groupId = stored[windowId];
+    if (groupId !== undefined) {
+      const { [windowId]: _closed, ...rest } = stored;
+      await chrome.storage.session.set({ [PANEL_GROUPS_KEY]: rest });
+      const tabs = await chrome.tabs.query({ groupId }).catch(() => []);
+      if (tabs.length > 0) await chrome.tabs.ungroup(tabs.map((tab) => tab.id)).catch(() => {});
+    }
+    // A tab that the panel put in a chat's group leaves it, unless the chat uses it.
+    const lent = await readSession(PANEL_TABS_KEY, {});
+    const tabIds = lent[windowId] ?? [];
+    if (tabIds.length === 0) return;
+    const { [windowId]: _returned, ...others } = lent;
+    await chrome.storage.session.set({ [PANEL_TABS_KEY]: others });
+    const grant = await getGrant();
+    for (const { tabId, groupId: lentTo } of tabIds) {
+      if (grant?.tabs.includes(tabId)) continue;
+      // A tab that the user moved to another group stays there.
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (tab?.groupId === lentTo) await chrome.tabs.ungroup(tabId).catch(() => {});
+    }
+  });
+}
+
+/** The side panel opened in a window: its active tab joins an Onyx group, a
+ * chat's group of that window or one that the panel makes. A tab in a group
+ * already stays there. */
+export function onSidePanelOpened(windowId) {
+  return groupQueue(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, windowId }).catch(() => []);
+    if (tab?.id === undefined) return;
+    const stored = await readSession(PANEL_GROUPS_KEY, {});
+    const known = [...((await getGrant())?.group_ids ?? []), ...Object.values(stored)];
+    const groupIds = await groupTab(tab.id, known);
+    const made = groupIds.find((groupId) => !known.includes(groupId));
+    if (made !== undefined) {
+      await chrome.storage.session.set({ [PANEL_GROUPS_KEY]: { ...stored, [windowId]: made } });
+      return;
+    }
+    // The tab joined a chat's group: the panel takes it back out on close.
+    const joined = await chrome.tabs.get(tab.id).catch(() => null);
+    if (tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE || !joined || !known.includes(joined.groupId)) return;
+    const lent = await readSession(PANEL_TABS_KEY, {});
+    await chrome.storage.session.set({
+      [PANEL_TABS_KEY]: {
+        ...lent,
+        [windowId]: [
+          ...(lent[windowId] ?? []).filter((entry) => entry.tabId !== tab.id),
+          { tabId: tab.id, groupId: joined.groupId },
+        ],
+      },
+    });
   });
 }
 

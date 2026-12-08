@@ -239,10 +239,16 @@ browser methods with `extensions/chrome/src/browser/driver.js`, which drives the
 input, dialogs, and an origin check on every call. A `bind` message from
 the server makes the grant (chat, window, tabs); each `command` carries the
 allowed `origins`, which the driver enforces. The debugger attaches to a tab
-on first use. The grant lives in `chrome.storage.session`. The side panel
+on first use. `extensions/chrome/src/browser/driver.js:showCursor` draws the agent's cursor in the
+page (an isolated world, a closed shadow root, `pointer-events: none`) and waits
+for its glide only while the tab shows. `checkPoint` hit-tests as input does, so
+it skips the cursor. `detach` removes the cursor, and it removes itself after
+`CURSOR_IDLE_MS` without actions. The grant lives in `chrome.storage.session`. The side panel
 (`extensions/chrome/src/pages/panel.js`) sends its window and active tab to the app
-(`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`); when the port
-closes, the service worker ends that window's grant. The backend half is `backend/onyx/browser_extension/relay.py` and
+(`BROWSER_CONTEXT`) and holds a port (`onyx-side-panel`). The window's first port makes
+`extensions/chrome/src/browser/relay.js:onSidePanelOpened` put the active tab in an Onyx
+group; when the last port closes, the service worker ends that window's grant and
+`onSidePanelClosed` removes the panel's group. The backend half is `backend/onyx/browser_extension/relay.py` and
 `backend/onyx/server/query_and_chat/chrome_browser.py`.
 
 **Framed sign-in.** In an iframe,
