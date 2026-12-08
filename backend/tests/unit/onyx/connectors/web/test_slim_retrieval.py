@@ -343,7 +343,13 @@ def test_slim_raises_when_a_page_fails_temporarily(failure: int | Exception) -> 
 
 @pytest.mark.parametrize(
     "failure",
-    [403, 404, 410, PlaywrightError("net::ERR_TOO_MANY_REDIRECTS")],
+    [
+        403,
+        404,
+        410,
+        PlaywrightError("net::ERR_TOO_MANY_REDIRECTS"),
+        PlaywrightError("net::ERR_BLOCKED_BY_CLIENT"),
+    ],
 )
 def test_slim_omits_a_page_that_is_gone(failure: int | Exception) -> None:
     assert _crawl_with_page2([failure]) == {BASE_URL + "/", BASE_URL + "/page3"}

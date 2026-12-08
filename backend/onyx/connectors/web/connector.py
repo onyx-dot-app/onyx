@@ -146,8 +146,10 @@ def _is_temporary_status(status: int) -> bool:
 def _is_temporary_fetch_error(e: Exception) -> bool:
     """True when the page can still exist, so a crawl must not report it as gone."""
     if isinstance(e, PlaywrightError):
-        # A download link and a redirect loop fail the same way every time.
-        return not (_is_download_error(e) or "ERR_TOO_MANY_REDIRECTS" in str(e))
+        # These fail the same way every time: a download link, a redirect loop,
+        # and a page that the guard blocks (its address or its size).
+        permanent = ("ERR_TOO_MANY_REDIRECTS", "ERR_BLOCKED_BY_CLIENT")
+        return not (_is_download_error(e) or any(code in str(e) for code in permanent))
     return isinstance(
         e,
         (

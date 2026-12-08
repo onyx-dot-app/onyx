@@ -146,6 +146,7 @@ A [prune](/admins/connectors/overview) removes the pages that the crawl no longe
 If a page fails with a temporary error on all 3 attempts (a timeout, a connection error, or HTTP 408, 429 or 5xx),
 the prune fails and deletes nothing. A page that fails each time blocks every prune,
 so fix the page or remove the links to it. Pages that return HTTP 403, 404 or 410 are removed.
+So are pages that are too large to render and pages that lead to a blocked address.
 
 ## Troubleshooting
 
