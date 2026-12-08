@@ -240,14 +240,13 @@ choice, score) with probabilities, through
 `llm/decisions/client.py:DecisionClient`, not through LiteLLM. Decision
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
-decision rows. It stores the selected models with only the DECISION
-capability, visible (a decision row's selection is `is_visible`), with their
-admin names (`display_names`), and removes a deselected model, except one
-with a cost override, which keeps its row hidden and without the capability. It applies the save's `default_changes` in the same
+decision rows. As on every other row, each listed model keeps a row with the
+DECISION capability and its admin name (`display_names`), and `is_visible` is
+its selection: deselecting hides a model and never deletes it. It applies the save's `default_changes` in the same
 transaction. On the web,
 `web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
 standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
-selects models with `is_visible`, and `submitProvider` sends the selection
+selects models with `is_visible`, and `submitProvider` sends every listed model and the selection
 to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
 AI Gateway it lists the decision models from the vendor's catalog
 (`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery

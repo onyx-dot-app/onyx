@@ -245,9 +245,12 @@ class DecisionProviderConnection(BaseModel):
 
 class DecisionProviderUpsertRequest(DecisionProviderConnection):
     selected_model_names: list[str]
-    # The names selected models show, by model name. None shows the model's
-    # name. A selected model left out keeps its stored name, or takes its
-    # starter name when new.
+    # Every model the form lists, selected or not; each keeps a row, hidden
+    # when unselected. Saved models left out keep their rows.
+    listed_model_names: list[str] | None = None
+    # The names listed models show, by model name. None shows the model's
+    # name. A model left out keeps its stored name, or takes its starter name
+    # when new.
     display_names: dict[str, str | None] = {}
     # Defaults this save moves or clears, as in LLMProviderUpsertRequest.
     default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}

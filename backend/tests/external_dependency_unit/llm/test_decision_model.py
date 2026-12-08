@@ -45,7 +45,7 @@ def db_session() -> Generator[Session, None, None]:
                 for name in (
                     "llm_provider",
                     "model_configuration",
-                    # A decision save keeps a deselected model with an override.
+                    # Model rows carry cost overrides.
                     "model_cost_override",
                     "llm_model_flow",
                     "model_role",
@@ -112,11 +112,14 @@ def test_decision_row_takes_models_only_from_the_decision_save(
     db_session.expire_all()
     stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
     assert stored is not None
-    # The deselected model is removed; the selected one is decision-only.
+    # The deselected model stays hidden; both are decision-only.
     assert {
-        model.name: set(model.llm_model_flow_types)
+        model.name: (set(model.llm_model_flow_types), model.is_visible)
         for model in stored.model_configurations
-    } == {"jev-future": {LLMModelFlowType.DECISION}}
+    } == {
+        "jev-latest": ({LLMModelFlowType.DECISION}, False),
+        "jev-future": ({LLMModelFlowType.DECISION}, True),
+    }
 
     # The general provider save never edits a decision row.
     with pytest.raises(OnyxError, match="decision provider API"):

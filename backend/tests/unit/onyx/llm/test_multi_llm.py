@@ -4039,7 +4039,7 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
         )
         return 1.0, 1.0
 
-    monkeypatch.setattr("onyx.llm.multi_llm.compute_cost_cents", _compute)
+    monkeypatch.setattr("onyx.llm.cost.compute_cost_cents", _compute)
     monkeypatch.setattr("onyx.db.usage.increment_usage", MagicMock())
     usage = Usage(
         prompt_tokens=10,
