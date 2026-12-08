@@ -294,7 +294,8 @@ def _apply(
         edit.files[path] = before
         del edit.replacements[replaced:]
         return str(error)
-    edit.replacements[replaced:] = [(path, line, new) for line in olds]
+    news = new.split("\n") if new else []
+    edit.replacements[replaced:] = [(path, [line], news) for line in olds]
     return None
 
 
