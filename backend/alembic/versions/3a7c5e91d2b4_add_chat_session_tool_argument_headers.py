@@ -1,7 +1,7 @@
 """add tool argument header columns
 
 Revision ID: 3a7c5e91d2b4
-Revises: 6fb778103ec0
+Revises: 3cf78418e86f
 Create Date: 2026-12-03 20:00:00.000000
 
 Adds nullable JSONB columns with the request header values that the agent's
@@ -24,7 +24,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "3a7c5e91d2b4"
-down_revision = "6fb778103ec0"
+down_revision = "3cf78418e86f"
 branch_labels = None
 depends_on = None
 
