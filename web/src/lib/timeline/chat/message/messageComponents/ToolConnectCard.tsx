@@ -162,6 +162,9 @@ export default function ToolConnectCard({
                 <IntegrationConnectButton
                   integration={integration}
                   returnPath={locationKey(pathname, searchParams.toString())}
+                  // The look of Continue and Try again, which take its place.
+                  size="lg"
+                  prominence="primary"
                 />
               )
             )}

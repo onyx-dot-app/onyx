@@ -56,6 +56,9 @@ function CustomToolAuthCard({
             integration={integration}
             returnPath={locationKey(pathname, searchParams.toString())}
             onConnected={() => setConnectedHere(true)}
+            // The look of the link to the page, which takes its place.
+            size="lg"
+            prominence="primary"
           />
         ) : (
           <Button
