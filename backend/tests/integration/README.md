@@ -124,6 +124,32 @@ belong in `tests/external_dependency_unit/` with `MockLLM`.
 The Playwright stack runs the same server as a compose service
 (`deployment/docker_compose/docker-compose.mock-llm-test.yml`). See `web/tests/e2e/README.md`.
 
+## Playground limit tests
+
+`common_utils/usage_limit_cases.py` lists the playground's limits, one `LimitCase` each. A case uses a
+tenant's allowance up, then tries one more. Two tests run every case:
+
+- `playground_tests/test_usage_limit_overrides.py` runs with the playground on. The control plane sets the
+  limit for a new tenant, and the test expects a refusal. The tests in this folder are collected only when
+  `IS_PLAYGROUND=true`.
+- `multitenant_tests/usage_limits/test_no_playground_limits.py` runs with the playground off and expects no
+  refusal. It skips a case with `calls_llm=True`, because there the attempt calls a real LLM.
+
+To test a new limit, write its `fill` and `attempt` helpers if no existing one fits, then add a
+`LimitCase` to `LIMIT_CASES`.
+
+The playground tests start a mock control plane (`mock_services/mock_control_plane/server.py`) at
+`CONTROL_PLANE_API_BASE_URL`. To run them locally, use the multi-tenant settings and add the lines below.
+`DEV_MODE=true` stops sign-up from calling the control plane's `POST /tenants/create`, which the mock does not have.
+
+```sh
+DEV_MODE=true
+IS_PLAYGROUND=true
+DATA_PLANE_SECRET=pg-test-secret
+EXPECTED_API_KEY=pg-test-key
+CONTROL_PLANE_API_BASE_URL=http://127.0.0.1:18099
+```
+
 ## Current Testing Limitations
 
 ### Test coverage
