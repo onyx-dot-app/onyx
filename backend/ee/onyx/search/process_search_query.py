@@ -18,6 +18,7 @@ from onyx.context.search.models import (
     BaseFilters,
     ChunkSearchRequest,
     InferenceChunk,
+    InferenceSection,
     UserAccessFilters,
 )
 from onyx.context.search.pipeline import merge_individual_chunks, search_pipeline
@@ -35,9 +36,17 @@ from onyx.federated_connectors.federated_retrieval import (
     FederatedRetrievalInfo,
     get_federated_retrieval_functions,
 )
-from onyx.llm.factory import get_default_llm, get_search_selection_llm
+from onyx.llm.factory import (
+    get_default_llm,
+    get_search_selection_decision_client,
+    get_search_selection_llm,
+)
 from onyx.llm.interfaces import LLM
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
+from onyx.secondary_llm_flows.decision_rerank_expansion import (
+    MAX_DECISION_QUESTIONS,
+    rank_sections_listwise,
+)
 from onyx.secondary_llm_flows.document_filter import select_sections_for_expansion
 from onyx.tools.tool_implementations.search.search_utils import (
     weighted_reciprocal_rank_fusion,
@@ -99,6 +108,27 @@ def _run_single_search(
 
 
 @telemetry_query(mode=QueryMode.SEARCH)
+def _select_with_decision_model(
+    sections: list[InferenceSection], user_query: str
+) -> list[InferenceSection] | None:
+    """The top sections by the decision-only Search Selection model's ranking,
+    or None when that model is unset, can chat, or fails."""
+    try:
+        client = get_search_selection_decision_client()
+        if client is None:
+            return None
+        pool = sections[:MAX_DECISION_QUESTIONS]
+        scores = rank_sections_listwise(pool, user_query, client)
+    except Exception:
+        logger.warning(
+            "Decision-model selection failed, using LLM selection", exc_info=True
+        )
+        return None
+    # A stable sort keeps retrieval order among equal probabilities.
+    ranked = sorted(zip(pool, scores, strict=True), key=lambda item: -item[1])
+    return [section for section, _ in ranked[:TARGET_NUM_SECTIONS_FOR_LLM_SELECTION]]
+
+
 def stream_search_query(
     request: SendSearchQueryRequest,
     user: User,
@@ -277,13 +307,22 @@ def stream_search_query(
                 else get_search_selection_llm(fallback=primary_llm)
             )
             sections_to_evaluate = sections[: request.num_docs_fed_to_llm_selection]
-            selected_sections, _ = select_sections_for_expansion(
-                sections=sections_to_evaluate,
-                user_query=original_query,
-                llm=selection_llm,
-                max_sections=TARGET_NUM_SECTIONS_FOR_LLM_SELECTION,
-                try_to_fill_to_max=True,
-                enforce_llm_input_budget=selection_llm is not primary_llm,
+            # A decision-only Search Selection model ranks the sections; the
+            # selection LLM selects when there is none or the call fails.
+            decision_selected = _select_with_decision_model(
+                sections_to_evaluate, original_query
+            )
+            selected_sections = (
+                decision_selected
+                if decision_selected is not None
+                else select_sections_for_expansion(
+                    sections=sections_to_evaluate,
+                    user_query=original_query,
+                    llm=selection_llm,
+                    max_sections=TARGET_NUM_SECTIONS_FOR_LLM_SELECTION,
+                    try_to_fill_to_max=True,
+                    enforce_llm_input_budget=selection_llm is not primary_llm,
+                )[0]
             )
             # Extract unique document IDs from selected sections (may be empty)
             llm_selected_doc_ids = list(

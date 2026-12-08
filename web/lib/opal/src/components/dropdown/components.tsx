@@ -1,5 +1,6 @@
 "use client";
 
+import type { RichStr } from "@opal/types";
 import "@opal/components/dropdown/styles.css";
 import React, {
   useCallback,
@@ -410,7 +411,7 @@ interface DropdownDataBaseProps {
   /** What the list says when a search matches nothing. Opal's own text when left out. */
   noMatchText?: string;
   /** What the list says when it has no rows at all. Opal's own text when left out. */
-  emptyText?: string;
+  emptyText?: string | RichStr;
   /**
    * The rows scrolled near their end. `shown` is the options on show, a
    * folded group's rows left out, so a caller pages in only what is being

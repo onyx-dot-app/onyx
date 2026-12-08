@@ -193,6 +193,8 @@ def search(
                 if not request.provider
                 else None
             ),
+            # A named model selects the sections itself.
+            use_decision_model=not request.provider,
             primary_llm_cost_checked=primary_provider_checked,
             document_index=get_default_document_index(
                 get_current_search_settings(db_session), None

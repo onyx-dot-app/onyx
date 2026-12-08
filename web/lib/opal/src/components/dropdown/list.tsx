@@ -1,5 +1,6 @@
 "use client";
 
+import type { RichStr } from "@opal/types";
 import React, {
   forwardRef,
   useContext,
@@ -86,7 +87,7 @@ interface DropdownListProps {
   create?: { text: string; onCreate: (text: string) => void };
   maxHeight?: string;
   noMatchText?: string;
-  emptyText?: string;
+  emptyText?: string | RichStr;
   /** The rows scrolled to within SCROLL_END_THRESHOLD_PX of their end. */
   onReachEnd?: () => void;
   /**
@@ -440,7 +441,7 @@ interface CardProps {
   create?: { text: string; onCreate: (text: string) => void };
   maxHeight?: string;
   noMatchText?: string;
-  emptyText?: string;
+  emptyText?: string | RichStr;
   onReachEnd?: () => void;
   searchField?: DropdownListProps["searchField"];
 }

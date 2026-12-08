@@ -878,6 +878,7 @@ def test_selected_documents_are_published_before_context_expansion() -> None:
         center_chunk=chunk, chunks=[chunk], combined_content="Evidence"
     )
     updates: list[ToolProgress] = []
+    expanded: list[bool] = []
 
     def expand(
         section: InferenceSection,
@@ -887,7 +888,10 @@ def test_selected_documents_are_published_before_context_expansion() -> None:
         expand_override: bool,  # noqa: ARG001
         enforce_llm_input_budget: bool = False,  # noqa: ARG001
         decision_client: object = None,  # noqa: ARG001
+        user: object = None,  # noqa: ARG001
+        llm_fallback: bool = True,  # noqa: ARG001
     ) -> InferenceSection:
+        expanded.append(True)
         details = updates[-1].details
         assert isinstance(details, SearchDocsResponse)
         assert details.displayed_docs is not None
@@ -918,6 +922,8 @@ def test_selected_documents_are_published_before_context_expansion() -> None:
             sections=[section],
         )
     expansion.assert_called_once()
+    # The body ran, so the publication checks above ran too.
+    assert expanded == [True]
     first = updates[0].details
     assert isinstance(first, SearchDocsResponse)
     assert first.displayed_docs is None
@@ -1125,9 +1131,12 @@ def _run_selection(
     decision_client: MagicMock | None,
     expand_effect: Callable[..., InferenceSection] = lambda **kwargs: kwargs["section"],
     published: list[tuple[ToolProgress, str]] | None = None,
+    before_teardown: Callable[[], None] | None = None,
 ) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
     """Run a search that reaches selection; returns the mocks for LLM selection,
-    expansion, overlap merging and search-doc conversion."""
+    expansion, overlap merging and search-doc conversion. `before_teardown`
+    runs while the mocks are still in place, to join background workers that
+    the search does not wait for."""
     with (
         patch.object(tool, "_resolve_decision_client", return_value=decision_client),
         patch(f"{MODULE}.populate_file_ids_on_sections"),
@@ -1156,6 +1165,8 @@ def _run_selection(
             sections=sections,
             published=published,
         )
+        if before_teardown is not None:
+            before_teardown()
     return select, expand, merge, to_docs
 
 
@@ -1263,11 +1274,20 @@ def test_decision_rerank_does_not_wait_for_unselected_expansions() -> None:
     scores = [1.0] * 12
     scores[9] = 0.0
     release = threading.Event()
+    doc9_done = threading.Event()
+    elapsed: list[float] = []
 
     def expand(**kwargs: Any) -> InferenceSection:
         if kwargs["section"].center_chunk.document_id == "doc-9":
             release.wait(timeout=10)
+            doc9_done.set()
         return kwargs["section"]
+
+    def finish() -> None:
+        # Time the search before releasing the hung worker, then join it.
+        elapsed.append(time.monotonic() - started)
+        release.set()
+        assert doc9_done.wait(timeout=10)
 
     started = time.monotonic()
     try:
@@ -1277,11 +1297,12 @@ def test_decision_rerank_does_not_wait_for_unselected_expansions() -> None:
             MagicMock(return_value=scores),
             MagicMock(),
             expand_effect=expand,
+            before_teardown=finish,
         )
     finally:
         release.set()
 
-    assert time.monotonic() - started < 5
+    assert elapsed and elapsed[0] < 5
     picked = [s.center_chunk.document_id for s in merge.call_args.args[0]]
     assert "doc-9" not in picked
 
@@ -1291,12 +1312,23 @@ def test_failed_background_expansion_costs_no_llm_call() -> None:
     sections = [_section(f"doc-{index}") for index in range(12)]
     # doc-8 and doc-9 are expanded in the background but not selected.
     scores = [0.9] * 8 + [0.0, 0.0] + [0.9, 0.9]
+    background_lock = threading.Lock()
+    background_count = [0]
+    all_background_entered = threading.Event()
 
     def expand(**kwargs: Any) -> InferenceSection:
         # The decision model is down: decision-only calls fail.
         if kwargs.get("llm_fallback") is False:
+            with background_lock:
+                background_count[0] += 1
+                if background_count[0] == 10:
+                    all_background_entered.set()
             raise RuntimeError("decision model down")
         return kwargs["section"]
+
+    def wait_for_background() -> None:
+        # The search does not wait on unselected background expansions.
+        assert all_background_entered.wait(timeout=10)
 
     _, expand_mock, merge, _ = _run_selection(
         tool,
@@ -1304,6 +1336,7 @@ def test_failed_background_expansion_costs_no_llm_call() -> None:
         MagicMock(return_value=scores),
         MagicMock(),
         expand_effect=expand,
+        before_teardown=wait_for_background,
     )
 
     background = [

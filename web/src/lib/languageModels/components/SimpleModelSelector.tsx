@@ -308,8 +308,9 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       : shownModelRows;
     // With no model to offer, the rows above say why in a disabled row, so
     // the select stays open to them. With no row at all, `emptyText` says it.
+    // A router that matched is offered as Auto, so it counts as a model.
     const modelRows: SelectOptions =
-      shownModels.length > 0
+      shownModels.length > 0 || shownModelRows.length > 0
         ? shownModels
         : [
             {

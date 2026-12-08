@@ -371,6 +371,10 @@ class SearchTool(Tool):
         # query. When False, only user/persona-selected filters are applied.
         auto_detect_filters: bool = True,
         selection_llm_factory: Callable[[], LLM] | None = None,
+        # False when the caller named the model that selects sections (an API
+        # search with `provider`/`model`): the decision model must not
+        # replace it.
+        use_decision_model: bool = True,
         primary_llm_cost_checked: bool = True,
         include_link: bool = False,
         # Make no LLM or decision-model calls and search the query as written.
@@ -384,6 +388,7 @@ class SearchTool(Tool):
         self.persona_search_info = persona_search_info
         self.llm = llm
         self._selection_llm_factory = selection_llm_factory
+        self._use_decision_model = use_decision_model
         self._primary_llm_cost_checked = primary_llm_cost_checked
         self.document_index = document_index
         self.user_selected_filters = user_selected_filters
@@ -405,7 +410,7 @@ class SearchTool(Tool):
         the selection LLM selects and expands."""
         # The decision client carries no incognito request policy, so turns
         # that must not persist content keep LLM selection.
-        if not current_turn_persists_content():
+        if not self._use_decision_model or not current_turn_persists_content():
             return None
         try:
             return get_search_selection_decision_client(timeout=DECISION_TIMEOUT_S)

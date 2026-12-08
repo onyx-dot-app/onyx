@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
@@ -22,11 +22,14 @@ from onyx.db.model_configuration import (
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import ModelConfiguration, Persona, SearchSettings, User
 from onyx.db.search_settings import get_current_search_settings
+from onyx.db.usage import UsageType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import VOICE_ONLY_PROVIDER_NAMES, LlmProviderNames
+from onyx.llm.cost import compute_cost_cents
 from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
 from onyx.llm.decisions.factory import build_decision_client
+from onyx.llm.decisions.models import DecisionUsage
 from onyx.llm.interfaces import LLM, LlmRequestPolicy
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
@@ -605,7 +608,60 @@ def get_search_selection_decision_client(
             },
             model_configuration_id=model.id,
             timeout=timeout,
+            on_usage=partial(
+                _track_managed_decision_cost,
+                provider.provider,
+                api_key,
+                provider.custom_config,
+                model.name,
+                model.id,
+            ),
         )
+
+
+def _track_managed_decision_cost(
+    provider: str,
+    api_key: str,
+    custom_config: dict[str, str] | None,
+    model: str,
+    model_configuration_id: int | None,
+    usage: DecisionUsage,
+    served_model: str,
+) -> None:
+    """Charge a decision call on an Onyx-managed key to the tenant's LLM cost
+    allowance, as `LitellmLLM._track_llm_cost` does for LLM calls."""
+    # Imported here, as in LitellmLLM._track_llm_cost, to avoid import cycles.
+    from onyx.server.usage_limits import (
+        is_onyx_managed_provider,
+        is_usage_limits_enabled,
+        record_usage,
+    )
+
+    if not is_usage_limits_enabled() or not is_onyx_managed_provider(
+        provider, api_key, custom_config
+    ):
+        return
+    try:
+        with get_session_with_current_tenant() as db_session:
+            input_cents, output_cents = compute_cost_cents(
+                model=model,
+                served_model=served_model,
+                provider=provider,
+                model_configuration_id=model_configuration_id,
+                prompt_tokens=usage.input_tokens,
+                completion_tokens=usage.output_tokens,
+                db_session=db_session,
+            )
+            cost_cents = input_cents + output_cents
+            if cost_cents <= 0:
+                return
+            record_usage(
+                db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
+            )
+            db_session.commit()
+    except Exception as e:
+        # Tracking never fails the decision call.
+        logger.warning("Failed to track decision cost: %s", e)
 
 
 def get_llm(

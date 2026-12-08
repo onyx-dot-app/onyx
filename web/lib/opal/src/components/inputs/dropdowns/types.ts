@@ -151,7 +151,7 @@ export type InputSingleSelectProps = InputSingleBaseProps & {
   onReachEnd?: (shown: SelectOption[]) => void;
   /** What the open list says when it has no options at all, e.g. why. Opal's
    *  own text when left out. */
-  emptyText?: string;
+  emptyText?: string | RichStr;
   /**
    * Shown while empty, and the field's accessible name when `aria-label` is
    * unset, so it is required even with a `defaultOption` that keeps the

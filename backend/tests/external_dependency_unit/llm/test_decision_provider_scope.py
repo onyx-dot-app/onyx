@@ -100,7 +100,8 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
             ModelConfiguration.llm_provider_id == decision.id
         )
     )
-    assert model is not None and model.is_visible is False
+    # A decision row's selected models are visible.
+    assert model is not None and model.is_visible is True
 
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
