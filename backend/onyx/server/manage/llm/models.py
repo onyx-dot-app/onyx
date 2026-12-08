@@ -416,8 +416,8 @@ class ModelConfigurationUpsertRequest(BaseModel):
     max_input_tokens: int | None = None
     supports_image_input: bool | None = None
     supports_reasoning: bool | None = None
-    # The name the model shows; null shows its `name`. Omitted keeps a saved
-    # model's name, and gives a new model its starter name.
+    # The admin's name for the model; null shows its suggested name. Omitted
+    # keeps a saved model's name.
     display_name: str | None = None
     # Deprecated: Terraform providers before the display_name contract send
     # the admin's name here. See `_accept_legacy_custom_display_name`.
@@ -492,6 +492,16 @@ class ModelConfigurationUpsertRequest(BaseModel):
         return "temperature_default" in self.model_fields_set
 
 
+def suggested_display_name(provider_name: str, model_name: str) -> str | None:
+    """The name a model shows while it has no admin name."""
+    # Imported here: the provider options build these views.
+    from onyx.llm.well_known_providers.llm_provider_options import (
+        starter_display_name,
+    )
+
+    return starter_display_name(provider_name, model_name)
+
+
 class ModelConfigurationView(BaseModel):
     id: int | None = None
     name: str
@@ -517,13 +527,13 @@ class ModelConfigurationView(BaseModel):
     temperature_default: float | None = None
     is_router: bool = False
     is_recommended_default: bool = False
-    # The stored name the model shows, or null to show `name`. Sent as stored.
+    # The name an admin gave the model, or null to show the suggested name.
     display_name: str | None = None
     # Deprecated: the name older Terraform providers last saved, which they
     # read back. Newer clients use `display_name`.
     custom_display_name: str | None = None
-    # The suggested name for a model with no saved row (a catalog or discovered
-    # model), which the rename field starts from. Saved models never carry it.
+    # The suggested name (curated, else built from the id), which the model
+    # shows while display_name is null. Computed when read, never stored.
     starter_display_name: str | None = None
     vendor: str | None = None
     version: str | None = None
@@ -556,6 +566,9 @@ class ModelConfigurationView(BaseModel):
             return cls(
                 id=model_configuration_model.id,
                 name=model_configuration_model.name,
+                starter_display_name=suggested_display_name(
+                    provider_name, model_configuration_model.name
+                ),
                 supports_chat=False,
                 supports_stt=LLMModelFlowType.STT in flows,
                 supports_tts=LLMModelFlowType.TTS in flows,
@@ -577,6 +590,9 @@ class ModelConfigurationView(BaseModel):
             return cls(
                 id=model_configuration_model.id,
                 name=model_configuration_model.name,
+                starter_display_name=suggested_display_name(
+                    provider_name, model_configuration_model.name
+                ),
                 supports_decisions=LLMModelFlowType.DECISION
                 in model_configuration_model.llm_model_flow_types,
                 supports_chat=LLMModelFlowType.CHAT
@@ -646,6 +662,9 @@ class ModelConfigurationView(BaseModel):
         return cls(
             id=model_configuration_model.id,
             name=model_configuration_model.name,
+            starter_display_name=suggested_display_name(
+                provider_name, model_configuration_model.name
+            ),
             supports_decisions=LLMModelFlowType.DECISION
             in model_configuration_model.llm_model_flow_types,
             supports_chat=LLMModelFlowType.CHAT

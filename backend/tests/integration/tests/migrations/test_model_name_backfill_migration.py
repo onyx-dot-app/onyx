@@ -1,7 +1,6 @@
-"""Migration 7c2e9b1d4f60 stores the name each model showed before it, so
-nothing changes on screen: the admin's custom name, else the stored name, else
-the readable name the API built (a voice model's catalog name, else the model
-map's name). A name equal to the model's own name is stored as null."""
+"""Migration 7c2e9b1d4f60 copies each admin name from `custom_display_name`
+into `display_name`. Rows with no admin name keep their stored name, or stay
+null and show their suggested name, which the API computes."""
 
 from collections.abc import Generator
 from uuid import uuid4
@@ -131,16 +130,13 @@ def test_backfill_keeps_the_names_models_showed(engine: Engine, suffix: str) -> 
 
     with engine.connect() as conn:
         assert _names(conn, openai_id) == {
-            # The admin's custom name wins, trimmed.
+            # The admin's name wins, trimmed.
             "gpt-6-luna": "My Luna",
-            # Else the stored name.
+            # Else the stored name stays.
             "gpt-6-sol": "Stored Sol",
-            # A name equal to the model's own name is stored as null.
-            "my-model": None,
-            # A prefixed voice row keeps its voice-catalog name.
-            "openai/whisper-1": "Whisper v1",
-            # A voice row the catalog does not know showed its own name.
+            "my-model": "my-model",
+            # No name stays null: the API shows the suggested name.
+            "openai/whisper-1": None,
             "transcription-prod": None,
         }
-        # A catalog model with no stored name keeps the catalog's name.
-        assert _names(conn, cohere_id) == {"c4ai-aya-expanse-32b": "Aya Expanse 32B"}
+        assert _names(conn, cohere_id) == {"c4ai-aya-expanse-32b": None}

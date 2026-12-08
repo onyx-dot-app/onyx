@@ -894,8 +894,8 @@ function imageModelStaging(
   return { changes, isChecked, stage };
 }
 
-/** The name an image model has before any staged rename: its stored name,
- *  or for a model with no saved row its starter name; null shows its id. */
+/** The name an image model shows before any staged rename: the admin's
+ *  name, else its suggested name; null shows its id. */
 function imageModelShownName(
   model: ImageGenerationProviderModel
 ): string | null {
@@ -908,8 +908,11 @@ function imageModelTitle(
   changes: Record<string, ImageModelChange>
 ): string {
   const staged = changes[model.name]?.displayName;
+  // A cleared rename shows the suggested name again.
   return (
-    (staged === undefined ? imageModelShownName(model) : staged) || model.name
+    (staged === undefined ? imageModelShownName(model) : staged) ||
+    model.starter_display_name ||
+    model.name
   );
 }
 

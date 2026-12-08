@@ -340,10 +340,8 @@ def list_llm_provider_image_models(
                 ImageGenerationProviderModel(
                     name=name,
                     display_name=stored.display_name if stored else None,
-                    starter_display_name=(
-                        None
-                        if stored
-                        else starter_display_name(llm_provider.provider, name)
+                    starter_display_name=starter_display_name(
+                        llm_provider.provider, name
                     ),
                     is_recommended=is_recommended_image_model(
                         llm_provider.provider, name
@@ -422,12 +420,8 @@ def link_config(
         model_name=model_name,
         is_default=config_link.is_default,
         # A name sent, even null, is the admin's; an omitted one keeps a saved
-        # model's name and gives a new one its starter name.
-        display_name=(
-            stored_display_name(model_name, config_link.display_name)
-            if "display_name" in config_link.model_fields_set
-            else starter_display_name(llm_provider.provider, model_name)
-        ),
+        # model's name. No name shows the suggested one.
+        display_name=stored_display_name(model_name, config_link.display_name),
         rename_existing="display_name" in config_link.model_fields_set,
     )
     db_session.commit()

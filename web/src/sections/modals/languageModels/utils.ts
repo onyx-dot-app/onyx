@@ -90,11 +90,9 @@ function buildModelConfigurations(
 
   return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
     clampModelSettings(
-      withStarterName(
-        purpose === "decision" && savedDecisionModels.has(m.name)
-          ? { ...m, is_visible: true }
-          : m
-      )
+      purpose === "decision" && savedDecisionModels.has(m.name)
+        ? { ...m, is_visible: true }
+        : m
     )
   );
 }
@@ -236,16 +234,6 @@ export interface ImageModelChange {
   displayName?: string | null;
 }
 
-/**
- * A model as a form holds it: a model with no saved row (no id) starts from
- * its starter name, which is what it saves as unless the admin renames or
- * clears it. A saved model keeps its stored name.
- */
-export function withStarterName<T extends ModelConfiguration>(model: T): T {
-  if (model.id != null || model.display_name != null) return model;
-  return { ...model, display_name: model.starter_display_name ?? null };
-}
-
 /** Bound stored policy by current capability, which can shrink after a save. */
 export function clampModelSettings<
   T extends Pick<
@@ -293,16 +281,11 @@ export function mergeFetchedModelConfigurations(
   // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
   if (existing.length === 0)
-    return sectionModels.map((model) =>
-      clampModelSettings(withStarterName(model))
-    );
+    return sectionModels.map((model) => clampModelSettings(model));
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
-    if (!prior)
-      return clampModelSettings(
-        withStarterName({ ...model, is_visible: false })
-      );
+    if (!prior) return clampModelSettings({ ...model, is_visible: false });
     // Unsaved edits live only in form state, so a refetch has to carry them.
     return clampModelSettings({
       ...model,

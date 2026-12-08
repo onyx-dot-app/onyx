@@ -61,9 +61,6 @@ def assert_response_is_equivalent(
             model_key = f"{provider_name}/{model_key}"
         parsed = parse_litellm_model_name(model_key)
 
-        # A model saved without a name takes its starter name.
-        display_name = starter_display_name(provider_name, req.name)
-
         filled_with_max_input_tokens = ModelConfigurationUpsertRequest(
             name=req.name,
             is_visible=req.is_visible,
@@ -91,9 +88,10 @@ def assert_response_is_equivalent(
             ],
             "is_recommended_default": req.name
             == fetch_default_model_for_provider(provider_name),
-            "display_name": display_name,
-            # Saved models carry no starter name.
-            "starter_display_name": None,
+            # A model saved without a name stores none and shows its
+            # suggested name.
+            "display_name": None,
+            "starter_display_name": starter_display_name(provider_name, req.name),
             "vendor": parsed.vendor,
             "region": parsed.region,
             "version": parsed.version,

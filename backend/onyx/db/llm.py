@@ -877,11 +877,8 @@ def upsert_decision_provider(
                 supported_flows=[LLMModelFlowType.DECISION],
                 is_visible=False,
                 max_input_tokens=None,
-                display_name=(
-                    stored_display_name(name, request.display_names[name])
-                    if name in request.display_names
-                    else starter_display_name(request.provider, name)
-                ),
+                # No name shows the suggested one.
+                display_name=stored_display_name(name, request.display_names.get(name)),
             )
             for name in sorted(selected_names - existing.keys())
         ],
@@ -1175,15 +1172,9 @@ def upsert_llm_provider(
                         # New row, so there is no stored override to preserve.
                         existing_max_input_tokens=None,
                     ),
-                    # An omitted name gives a new model its starter name.
-                    display_name=(
-                        stored_display_name(
-                            model_config.name, model_config.display_name
-                        )
-                        if "display_name" in model_config.model_fields_set
-                        else starter_display_name(
-                            llm_provider_upsert_request.provider, model_config.name
-                        )
+                    # No name shows the suggested one.
+                    display_name=stored_display_name(
+                        model_config.name, model_config.display_name
                     ),
                     reasoning_effort_max=model_config.reasoning_effort_max,
                     reasoning_effort_default=model_config.reasoning_effort_default,
@@ -2091,7 +2082,6 @@ def sync_auto_mode_models(
     provider: LLMProviderModel,
     released_model_names: list[str],
     retired_model_names: set[str],
-    display_names: dict[str, str] | None = None,
 ) -> int:
     """Apply a lab's model releases and retirements to an auto-update provider.
 
@@ -2130,11 +2120,8 @@ def sync_auto_mode_models(
             ),
             is_visible=True,
             max_input_tokens=None,
-            display_name=stored_display_name(
-                model_name,
-                (display_names or {}).get(model_name)
-                or starter_display_name(provider.provider, model_name),
-            ),
+            # No name shows the suggested one.
+            display_name=None,
         )
         existing_names.add(model_name)
         changes += 1
@@ -2247,23 +2234,12 @@ def _apply_legacy_custom_name(
     existing.custom_display_name = model_config.custom_display_name
 
 
-def stored_display_name(model_name: str, display_name: str | None) -> str | None:
-    """A display name as stored: none for an empty one, or one equal to the
-    model's name, so null is the one way to show the model's name."""
+def stored_display_name(model_name: str, display_name: str | None) -> str | None:  # noqa: ARG001
+    """An admin's display name as stored: trimmed, and null for an empty one.
+    Null shows the model's suggested name, computed when read."""
     if display_name is None:
         return None
-    stripped = display_name.strip()
-    return stripped if stripped and stripped != model_name else None
-
-
-def starter_display_name(provider: str, model_name: str) -> str | None:
-    """The name a model takes when first saved without one. See
-    `llm_provider_options.starter_display_name`."""
-    from onyx.llm.well_known_providers.llm_provider_options import (
-        starter_display_name as catalog_starter_display_name,
-    )
-
-    return catalog_starter_display_name(provider, model_name)
+    return display_name.strip() or None
 
 
 class NewModelConfiguration(BaseModel):
@@ -2462,8 +2438,6 @@ def apply_image_model_changes__no_commit(
             db_session, llm_provider_id
         )
     }
-    provider = fetch_existing_llm_provider_by_id(llm_provider_id, db_session)
-    provider_type = provider.provider if provider else ""
     connected: list[int] = []
     for image_model in image_models:
         name = image_model.name.strip()
@@ -2478,7 +2452,6 @@ def apply_image_model_changes__no_commit(
                 image_provider_id=linked_image_provider_id(llm_provider_id, name),
                 llm_provider_id=llm_provider_id,
                 model_name=name,
-                display_name=starter_display_name(provider_type, name),
             )
             if renames:
                 rename_image_generation_model__no_commit(

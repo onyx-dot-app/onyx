@@ -53,12 +53,11 @@ export interface ModelConfiguration {
   /** Virtual entry that delegates model selection to a routing layer
    *  (openrouter/auto, a Portkey config) rather than naming a model. */
   is_router?: boolean;
-  /** The stored name the model shows; null shows `name`. In a form, a model
-   *  with no saved row holds its starter name here until the admin edits it.
-   *  Render a model's title with `modelTitle`. */
+  /** The admin's name for the model; null shows its suggested name. Render a
+   *  model's title with `modelTitle`. */
   display_name?: string | null;
-  /** The suggested name of a model with no saved row (a catalog or discovered
-   *  model), which the rename field starts from. Saved models never carry it. */
+  /** The suggested name (curated, else built from the id), shown while
+   *  `display_name` is null. The API computes it; it is never saved. */
   starter_display_name?: string | null;
   vendor?: string;
   version?: string;
