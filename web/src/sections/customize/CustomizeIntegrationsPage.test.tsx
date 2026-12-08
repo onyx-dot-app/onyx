@@ -99,7 +99,7 @@ test("each installed card shows its kind", async () => {
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
-test("the page is the catalog, with no Installed pill", async () => {
+test("the page is the catalog, with an Installed pill that opens the installed view", async () => {
   mockFetch({ "/api/integrations": integrations });
   const user = setupUser();
   render(<CustomizeIntegrationsPage />);
@@ -119,9 +119,10 @@ test("the page is the catalog, with no Installed pill", async () => {
   expect(screen.getByRole("button", { name: "All" })).toBeVisible();
   expect(screen.getAllByText("Shared with you")).toHaveLength(2);
 
-  expect(
-    screen.queryByRole("button", { name: /^Installed \(/ })
-  ).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Installed (1)" }));
+  expect(window.location.pathname).toBe(
+    "/app/customize/integrations/installed"
+  );
 });
 
 test("+ on an integration that needs no sign-in installs it in one click", async () => {

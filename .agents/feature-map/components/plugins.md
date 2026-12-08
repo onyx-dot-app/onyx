@@ -97,8 +97,8 @@ Group or user restriction needs EE.
   with you, which also holds organization items, then each other source; pills
   that overflow scroll and fade at the right edge). The admin Skills, Plugins
   and Integrations pages share `sections/customize/CustomizeList.tsx:AdminListLayout` for the
-  header and pills. The Installed view, opened from View all in the sidebar and shown
-  there as a selected Installed (N) pill, is the route
+  header and pills. The Installed view, opened from View all in the sidebar or from the
+  Installed (N) pill (always the last pill, selected on that view), is the route
   `/app/customize/{tab}/installed` (`lib/customize/paths.ts:installedHref`):
   the same header, with the installed items as cards in sections by group
   (integrations by kind) and a filter button over those groups. The catalog has one section per source (its title opens the source; at most 9 cards),

@@ -26,7 +26,11 @@ import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
 import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { useNavigation, usePathname } from "@opal/navigation";
-import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
+import {
+  customizeTabHref,
+  installedHref,
+  type CustomizeTab,
+} from "@/lib/customize/paths";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -86,8 +90,9 @@ interface CatalogPillsProps {
   /** The pills after All. */
   sources: { value: string; title: string }[];
   onChange: (value: string | null) => void;
-  /** The title of a last pill, selected, for the `/installed` view. */
-  installed?: string;
+  /** The last pill, which opens the `/installed` view and is selected
+   * there. */
+  installed?: { title: string; selected: boolean; onOpen: () => void };
   /** Shown after the pills, such as a link to manage the sources. */
   trailing?: ReactNode;
 }
@@ -102,14 +107,16 @@ function CatalogPills({
 }: CatalogPillsProps) {
   const t = useTranslations("customize.catalog");
   const scroller = useRef<HTMLDivElement>(null);
-  // With one source there is nothing to pick; the trailing control still
-  // shows.
+  // With no source and no Installed pill there is nothing to pick; the
+  // trailing control still shows.
   const options =
     sources.length > 0 || installed
       ? [
           { value: ALL_TAB, title: t("all") },
           ...sources,
-          ...(installed ? [{ value: INSTALLED_TAB, title: installed }] : []),
+          ...(installed
+            ? [{ value: INSTALLED_TAB, title: installed.title }]
+            : []),
         ]
       : [];
   // Pills cut off at the right edge fade out, so the row reads as one that
@@ -132,7 +139,7 @@ function CatalogPills({
     };
   }, [options.length]);
   if (options.length === 0 && !trailing) return null;
-  const selected = installed ? INSTALLED_TAB : (value ?? ALL_TAB);
+  const selected = installed?.selected ? INSTALLED_TAB : (value ?? ALL_TAB);
   return (
     <Section flexDirection="row" alignItems="center" height="auto" gap={1}>
       {/* The pills scroll sideways; the trailing control stays at the end. */}
@@ -168,8 +175,8 @@ function CatalogPills({
                 variant="select-heavy"
                 state={option.value === selected ? "selected" : "empty"}
                 onClick={() => {
-                  if (option.value !== INSTALLED_TAB)
-                    onChange(option.value === ALL_TAB ? null : option.value);
+                  if (option.value === INSTALLED_TAB) installed?.onOpen();
+                  else onChange(option.value === ALL_TAB ? null : option.value);
                 }}
               >
                 {option.title}
@@ -366,15 +373,15 @@ export function CustomizeCatalog({
             setSource(next);
             if (showInstalled) navigation.go(customizeTabHref(tab));
           }}
-          // The Installed view opens from View all in the sidebar; there
-          // its pill shows where the user is.
-          installed={
-            showInstalled
-              ? t("installed.link", {
-                  count: groups.reduce((n, g) => n + g.items.length, 0),
-                })
-              : undefined
-          }
+          installed={{
+            title: t("installed.link", {
+              count: groups.reduce((n, g) => n + g.items.length, 0),
+            }),
+            selected: showInstalled,
+            onOpen: () => {
+              if (!showInstalled) navigation.go(installedHref(tab));
+            },
+          }}
           trailing={trailing}
         />
       }

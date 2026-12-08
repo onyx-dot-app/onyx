@@ -27,7 +27,8 @@
   shows at most 9 cards. A card has the icon, name, description and a + button
   that installs in one click. Each skill of a plugin the user has not
   installed is a card under the plugin's source group ("from <plugin>"), and
-  its + installs the whole plugin; the Plugins page still lists the plugin. View all in the sidebar opens
+  its + installs the whole plugin; the Plugins page still lists the plugin. The Installed (N) pill, always
+  last, and View all in the sidebar open
   `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
   the installed skills as cards in groups, with the header search and a group
   filter. A marketplace card also names its marketplace. Share and Uninstall
