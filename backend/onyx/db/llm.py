@@ -1264,10 +1264,11 @@ def upsert_llm_provider(
             llm_provider_upsert_request.provider,
             set(default_changes),
         )
-    # Selecting an image model turns image generation on when nothing else
-    # holds it, unless this save clears it on purpose.
+    # Selecting one image model turns image generation on when nothing else
+    # holds it, unless this save clears it on purpose. A save that selects
+    # several leaves the choice to the admin.
     if (
-        selected_image_model_ids
+        len(selected_image_model_ids) == 1
         and ModelRole.IMAGE_GENERATION not in default_changes
         and fetch_default_image_model_configuration_id(db_session) is None
     ):
