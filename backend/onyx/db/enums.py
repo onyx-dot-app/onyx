@@ -407,10 +407,45 @@ class UserFileStatus(str, PyEnum):
     DELETING = "DELETING"
 
 
+class LibraryGrantPrincipal(str, PyEnum):
+    """Who a Library grant (LibraryGrant) gives access to."""
+
+    USER = "USER"
+    GROUP = "GROUP"
+    ORG = "ORG"
+
+
+class LibraryRole(str, PyEnum):
+    """What a Library grant allows."""
+
+    READ = "READ"
+    EDIT = "EDIT"
+
+
+class LibraryAdminActionType(str, PyEnum):
+    """An admin action on Library content, logged in LibraryAdminAction."""
+
+    QUARANTINE = "QUARANTINE"
+    RELEASE = "RELEASE"
+    OPEN_AS_ADMIN = "OPEN_AS_ADMIN"
+    CHANGE_SETTINGS = "CHANGE_SETTINGS"
+
+
+class LibraryAdminTargetKind(str, PyEnum):
+    """The kind of item a LibraryAdminAction acts on."""
+
+    FILE = "FILE"
+    FOLDER = "FOLDER"
+    PROJECT = "PROJECT"
+    USER = "USER"
+    SETTINGS = "SETTINGS"
+
+
 class ChatArtifactIndexStatus(str, PyEnum):
     """Where a published file's newest version stands in the search index.
-    INDEXED means its document holds that version. REMOVED means its chat is
-    deleted and it has no document; nothing indexes it again."""
+    INDEXED means its document holds that version. REMOVED means it has no
+    document because it is trashed or not searchable; a restore or Searchable
+    on makes it PENDING again."""
 
     PENDING = "PENDING"
     INDEXED = "INDEXED"

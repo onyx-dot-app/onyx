@@ -118,6 +118,10 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     InterfaceFont,
+    LibraryAdminActionType,
+    LibraryAdminTargetKind,
+    LibraryGrantPrincipal,
+    LibraryRole,
     LinkValue,
     LLMModelFlowType,
     LLMProviderPurpose,
@@ -5802,27 +5806,137 @@ class FileContent(Base):
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
 
 
+class LibraryFolder(Base):
+    """A folder of a Library drive. A drive's root folder (parent_id NULL,
+    root_id = id) is a user's My Library (owner_user_id). Every folder
+    carries its root and its ancestors, so a subtree query is one GIN check
+    on ancestor_ids, and an ownership check is one primary-key read of the
+    root."""
+
+    __tablename__ = "library_folder"
+    __table_args__ = (
+        # Names are unique among live siblings, in any case.
+        Index(
+            "ix_library_folder_parent_id_name",
+            "parent_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("trashed_at IS NULL"),
+        ),
+        # Child lists and the CASCADE when a trashed folder is purged.
+        Index("ix_library_folder_parent_id", "parent_id"),
+        # One My Library for each user.
+        Index(
+            "ix_library_folder_owner_user_id",
+            "owner_user_id",
+            unique=True,
+            postgresql_where=text("owner_user_id IS NOT NULL"),
+        ),
+        Index("ix_library_folder_ancestor_ids", "ancestor_ids", postgresql_using="gin"),
+        # The Trash view and the purge beat.
+        Index(
+            "ix_library_folder_root_id_trashed_at",
+            "root_id",
+            "trashed_at",
+            postgresql_where=text("trashed_at IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    root_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    parent_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("library_folder.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    # Root first, the folder itself excluded.
+    ancestor_ids: Mapped[list[UUID]] = mapped_column(
+        postgresql.ARRAY(PGUUID(as_uuid=True)),
+        nullable=False,
+        server_default="{}",
+    )
+    # Set only on a My Library root. NO ACTION: a user delete purges the
+    # drive first (db/library.py:purge_user_library__no_commit).
+    owner_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    searchable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=true()
+    )
+    trashed_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The item that the user moved to the Trash, which took this one with it.
+    trash_root_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), nullable=True
+    )
+    quarantined_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class ChatArtifact(Base):
-    """A file that the model published from its sandbox (artifact_operations) into a
-    root chat, across its versions (ChatArtifactVersion): every publish of one
-    VM path in the chat. Its files inherit the chat's access, and a hard chat
-    delete deletes them
-    (db/chat.py:delete_messages_and_files_from_chat_session) before the
-    cascade from the chat removes the rows. Its newest available version is
-    one search document, visible only to the owner; every path that removes
-    the row or deletes its chat removes the document after its commit
+    """A Library file: a file that the model published from its sandbox
+    (artifact_operations), across its versions (ChatArtifactVersion). It
+    lives in a folder of its owner's My Library (folder_id, root_id) and
+    outlives the chat that made it (chat_session_id, the origin). Only the
+    root's owner opens it; a reader of a chat opens the versions that chat
+    wrote (db/library.py:can_read_version). A row that old code inserted has
+    no folder until the indexing beat places it
+    (db/library.py:adopt_unplaced_files). Its newest available version is
+    one search document, visible only to the drive owner; every path that
+    trashes or purges it removes the document after its commit
     (indexing/chat_artifact_index.py:delete_chat_artifacts_from_index)."""
 
     __tablename__ = "chat_artifact"
     __table_args__ = (
-        # Also the index of the chat's artifacts
+        # A chat's VM path to its file, and the old publish's ON CONFLICT
+        # target. A trashed file has no path.
         UniqueConstraint("chat_session_id", "path"),
-        # The user's artifacts by latest change (library_list).
+        # Names are unique among the live files of a folder, in any case.
         Index(
-            "ix_chat_artifact_user_id_updated_at",
-            "user_id",
-            desc("updated_at"),
+            "ix_chat_artifact_folder_id_name",
+            "folder_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("trashed_at IS NULL"),
         ),
+        # A folder's files, trashed ones included, and the folder FK check.
+        Index("ix_chat_artifact_folder_id", "folder_id"),
+        # The rows that adopt_unplaced_files places.
+        Index(
+            "ix_chat_artifact_unplaced",
+            "id",
+            postgresql_where=text("folder_id IS NULL"),
+        ),
+        # Recent and drive lists.
+        Index("ix_chat_artifact_root_id_updated_at", "root_id", desc("updated_at")),
+        # The Trash view and the purge beat.
+        Index(
+            "ix_chat_artifact_root_id_trashed_at",
+            "root_id",
+            "trashed_at",
+            postgresql_where=text("trashed_at IS NOT NULL"),
+        ),
+        Index(
+            "ix_chat_artifact_needs_acl_sync",
+            "id",
+            postgresql_where=text("needs_acl_sync"),
+        ),
+        # The SET NULL on a user delete and the adopt beat.
+        Index("ix_chat_artifact_user_id", "user_id"),
         # The artifacts that the indexing beat sends.
         Index(
             "ix_chat_artifact_index_pending",
@@ -5834,22 +5948,47 @@ class ChatArtifact(Base):
     id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid4
     )
-    # The root chat: a subagent run publishes into its root chat.
-    chat_session_id: Mapped[UUID] = mapped_column(
+    # NULL only until adopt_unplaced_files places a row that old code
+    # inserted. NO ACTION: a folder's purge deletes its files first.
+    folder_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("library_folder.id"), nullable=True
+    )
+    # The drive root; NULL with folder_id.
+    root_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    # The origin chat: a subagent run publishes into its root chat. NULL
+    # after the chat's hard delete.
+    chat_session_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("chat_session.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("chat_session.id", ondelete="SET NULL"),
+        nullable=True,
     )
-    # The chat's owner
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    # The creator, which gives no access; the root's owner owns the file.
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
-    # The absolute, normalized VM path
-    path: Mapped[str] = mapped_column(Text, nullable=False)
-    # The name that a rename gave it; NULL: the newest available version's
-    # file name (db/chat.py:_newest_available_version reads the effective
-    # name).
+    # The absolute, normalized VM path in the origin chat. NULL after a trash.
+    path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The file's name, unique in its folder. New code sets it at create and
+    # changes it only by a rename. NULL only on a row that old code inserted:
+    # then the newest available version's file name (db/chat.py:
+    # _newest_available_version reads the effective name).
     name: Mapped[str | None] = mapped_column(String, nullable=True)
+    searchable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=true()
+    )
+    trashed_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The item that the user moved to the Trash, which took this one with it.
+    trash_root_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), nullable=True
+    )
+    quarantined_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    needs_acl_sync: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
     # The first publish
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -5860,8 +5999,8 @@ class ChatArtifact(Base):
     )
     # The search index's copy of the newest available version. Every publish
     # sets PENDING (save_chat_artifact), the indexing task sets INDEXED
-    # (background/celery/tasks/chat_artifact_indexing), and a chat delete sets
-    # REMOVED (stop_indexing_chat_artifacts__no_commit).
+    # (background/celery/tasks/chat_artifact_indexing), and a trash or
+    # Searchable off sets REMOVED (db/library.py).
     index_status: Mapped[ChatArtifactIndexStatus] = mapped_column(
         Enum(
             ChatArtifactIndexStatus,
@@ -5883,6 +6022,21 @@ class ChatArtifactVersion(Base):
     order."""
 
     __tablename__ = "chat_artifact_version"
+    __table_args__ = (
+        # The shared-chat version rule, a chat's published files, and the
+        # SET NULL on a chat delete.
+        Index(
+            "ix_chat_artifact_version_chat_session_id",
+            "chat_session_id",
+            postgresql_where=text("chat_session_id IS NOT NULL"),
+        ),
+        # The SET NULL on a user delete.
+        Index(
+            "ix_chat_artifact_version_created_by_user_id_created_at",
+            "created_by_user_id",
+            desc("created_at"),
+        ),
+    )
 
     artifact_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
@@ -5921,6 +6075,167 @@ class ChatArtifactVersion(Base):
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+    # The root chat that wrote it. Its readers open this version
+    # (db/library.py:can_read_version). NULL for a restore by a person.
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    # The hex SHA-256 of the file. NULL on a migrated row: compute it when
+    # needed.
+    content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class LibraryGrant(Base):
+    """Access to a Library file or folder for a user, a group or the
+    organization. Empty until sharing ships. Code keeps the rules: exactly
+    one target, and principal columns that match principal_kind."""
+
+    __tablename__ = "library_grant"
+    __table_args__ = (
+        # One grant for each target and principal; also the upsert target.
+        Index(
+            "ix_library_grant_target_principal",
+            func.coalesce(text("file_id::text"), text("folder_id::text")),
+            "principal_kind",
+            func.coalesce(
+                text("user_id::text"), text("user_group_id::text"), text("''")
+            ),
+            unique=True,
+        ),
+        Index("ix_library_grant_user_id", "user_id"),
+        Index("ix_library_grant_user_group_id", "user_group_id"),
+        Index(
+            "ix_library_grant_folder_id",
+            "folder_id",
+            postgresql_where=text("folder_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_library_grant_file_id",
+            "file_id",
+            postgresql_where=text("file_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    file_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    folder_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("library_folder.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    principal_kind: Mapped[LibraryGrantPrincipal] = mapped_column(
+        Enum(LibraryGrantPrincipal, native_enum=False, length=5), nullable=False
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), nullable=True
+    )
+    user_group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user_group.id", ondelete="CASCADE"), nullable=True
+    )
+    role: Mapped[LibraryRole] = mapped_column(
+        Enum(LibraryRole, native_enum=False, length=4), nullable=False
+    )
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class LibraryView(Base):
+    """When a user last opened a Library file. Nothing writes it yet."""
+
+    __tablename__ = "library_view"
+    __table_args__ = (
+        Index(
+            "ix_library_view_user_id_last_opened_at",
+            "user_id",
+            desc("last_opened_at"),
+        ),
+        Index(
+            "ix_library_view_file_id_last_opened_at",
+            "file_id",
+            desc("last_opened_at"),
+        ),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    last_opened_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class LibraryCheckout(Base):
+    """A copy of a Library file in a chat's VM: the version it is based on,
+    which the next publish from that path merges against."""
+
+    __tablename__ = "library_checkout"
+    __table_args__ = (Index("ix_library_checkout_file_id", "file_id"),)
+
+    # The root chat whose VM holds the copy.
+    chat_session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # The absolute VM path, as written.
+    vm_path: Mapped[str] = mapped_column(Text, primary_key=True)
+    file_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    base_version: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class LibraryAdminAction(Base):
+    """An admin action on Library content. Never purged, and without a
+    foreign key to its target, so the log outlives its targets. Empty until
+    admin controls ship."""
+
+    __tablename__ = "library_admin_action"
+    __table_args__ = (
+        Index("ix_library_admin_action_created_at", desc("created_at")),
+        Index("ix_library_admin_action_actor_user_id", "actor_user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    actor_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[LibraryAdminActionType] = mapped_column(
+        Enum(LibraryAdminActionType, native_enum=False), nullable=False
+    )
+    target_kind: Mapped[LibraryAdminTargetKind] = mapped_column(
+        Enum(LibraryAdminTargetKind, native_enum=False), nullable=False
+    )
+    # A uuid or an int, as text.
+    target_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
 
