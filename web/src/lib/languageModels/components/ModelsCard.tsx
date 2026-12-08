@@ -8,7 +8,6 @@ import {
   Dropdown,
   InputCheckbox,
   InputTypeIn,
-  ShadowDiv,
   type BadgeProps,
   type DropdownItem,
 } from "@opal/components";
@@ -38,7 +37,7 @@ export interface ModelsCardProps {
   hasMatches: boolean;
   /** Under "No models": how to get some. Defaults to the shared hint. */
   emptyDescription?: string | RichStr;
-  /** The rows, stacked in a capped scroll area while some model matches. */
+  /** The rows, stacked while some model matches. */
   children: React.ReactNode;
   /** Below the rows, shown in every state, e.g. an add-a-model field. */
   footer?: React.ReactNode;
@@ -86,15 +85,9 @@ export function ModelsCard({
           }
           fillPage={false}
         >
-          <ShadowDiv
-            containerClassName="-mx-2"
-            className="max-h-[32rem] px-2"
-            variant={{ top: "shadow", bottom: "mask" }}
-          >
-            <Section gap={1} alignItems="stretch" height="auto">
-              {children}
-            </Section>
-          </ShadowDiv>
+          <Section gap={1} alignItems="stretch" height="auto">
+            {children}
+          </Section>
         </SearchableListBody>
         {footer}
       </Section>
