@@ -14,6 +14,11 @@ Onyx creates or reuses a Dropbox shared link and uses it as the document link.
 After the first run, Onyx checks Dropbox for new and changed files every 30 minutes by default.
 You can change **Refresh Every** on the connector.
 
+Onyx finds a new or changed file by the time that Dropbox received it, not by the time of the last edit on your device.
+An older file that you upload today is therefore indexed on the next run.
+An earlier version of Onyx could skip such a file. To index the skipped files,
+select **Full Re-index** in the connector's [Manage Index](/admins/connectors/overview) menu.
+
 Permission sync is not available for Dropbox.
 Everyone who can see the connector's documents in Onyx can see every indexed file.
 
