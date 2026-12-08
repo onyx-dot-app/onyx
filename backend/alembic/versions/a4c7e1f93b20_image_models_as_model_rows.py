@@ -178,7 +178,7 @@ def downgrade() -> None:
                   WHERE f.model_configuration_id = mc.id
                     AND f.llm_model_flow_type = 'IMAGE_GENERATION'
               )
-            -- The image default's model first, so it keeps the legacy id.
+            -- The image default's model first, so it keeps an id two rows share.
             ORDER BY EXISTS (
                 SELECT 1 FROM model_role AS r
                 WHERE r.model_configuration_id = mc.id
@@ -188,15 +188,22 @@ def downgrade() -> None:
         )
     ).all()
     configs: dict[str, dict[str, object]] = {}
+    # The previous release deletes an owned config's whole provider, so only a
+    # legacy provider with one image model gets an owned config back; one with
+    # several gets linked configs, and deleting one leaves the others.
+    image_models_per_provider: dict[int, int] = {}
+    for _, _, provider_id, _, _ in rows:
+        image_models_per_provider[provider_id] = (
+            image_models_per_provider.get(provider_id, 0) + 1
+        )
     for model_id, model_name, provider_id, provider_name, owned in rows:
         legacy_id = (
             provider_name[len(_LEGACY_PROVIDER_PREFIX) :]
-            if owned and (provider_name or "").startswith(_LEGACY_PROVIDER_PREFIX)
+            if owned
+            and (provider_name or "").startswith(_LEGACY_PROVIDER_PREFIX)
+            and image_models_per_provider[provider_id] == 1
             else None
         )
-        # A legacy provider owned one model. Its first model (the image
-        # default's, when it holds it) takes the legacy id; any other model
-        # gets a linked config with its own id.
         is_owned = legacy_id is not None and legacy_id not in configs
         image_provider_id = (
             legacy_id

@@ -20,9 +20,12 @@ import {
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
 
-/** The staged image model changes, as the provider save's `image_models`. */
+/** The staged image model changes, as the provider save's `image_models`.
+ *  A model has one `is_enabled`, so a model the chat list disables in the
+ *  same save stays disabled; a staged image rename does not re-enable it. */
 function imageModelsRequest(
-  changes: Record<string, ImageModelChange> | undefined
+  changes: Record<string, ImageModelChange> | undefined,
+  disabledInChat: ReadonlySet<string>
 ): {
   name: string;
   is_enabled: boolean;
@@ -30,11 +33,26 @@ function imageModelsRequest(
 }[] {
   return Object.entries(changes ?? {}).map(([name, change]) => ({
     name,
-    is_enabled: change.isEnabled,
+    is_enabled: change.isEnabled && !disabledInChat.has(name),
     ...(change.displayName !== undefined && {
       display_name: change.displayName,
     }),
   }));
+}
+
+/** The models this save unchecks in the chat list. */
+function disabledInChat(
+  initial: ModelConfiguration[],
+  current: ModelConfiguration[]
+): Set<string> {
+  const wasEnabled = new Set(
+    initial.filter((m) => m.is_enabled).map((m) => m.name)
+  );
+  return new Set(
+    current
+      .filter((m) => !m.is_enabled && wasEnabled.has(m.name))
+      .map((m) => m.name)
+  );
 }
 
 const submitLlmTestRequest = async (
@@ -404,7 +422,13 @@ export async function submitProvider<T extends BaseLLMFormValues>({
               id: existingLlmProvider?.id,
               default_changes: defaultChanges ?? {},
               chat_default_candidate: chatDefaultCandidate,
-              image_models: imageModelsRequest(imageModelChanges),
+              image_models: imageModelsRequest(
+                imageModelChanges,
+                disabledInChat(
+                  initialValues.model_configurations,
+                  values.model_configurations
+                )
+              ),
             }),
           }
         );
