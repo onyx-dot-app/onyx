@@ -269,9 +269,12 @@ def test_403_applies_5s_wait(
     page.wait_for_timeout.assert_called_with(5000)
 
 
-def _crawl_with_page2(page2_responses: list[int | Exception]) -> set[str]:
+def _crawl_with_page2(
+    page2_responses: list[int | Exception], redirect_to: str | None = None
+) -> set[str]:
     """Slim-crawl a root page that links to /page2 and /page3. Each visit to
-    /page2 takes the next status or error; the last one repeats."""
+    /page2 takes the next status or error; the last one repeats. With
+    ``redirect_to``, /page2 redirects there and the target takes them."""
     responses = list(page2_responses)
     html = {BASE_URL + "/": RECURSIVE_ROOT_HTML}
     context = MagicMock()
@@ -284,6 +287,7 @@ def _crawl_with_page2(page2_responses: list[int | Exception]) -> set[str]:
             outcome: int | Exception = 200
             if url == BASE_URL + "/page2":
                 outcome = responses.pop(0) if len(responses) > 1 else responses[0]
+                page.url = redirect_to or url
             if isinstance(outcome, Exception):
                 raise outcome
             response = MagicMock()
@@ -349,5 +353,18 @@ def test_slim_lists_a_page_that_recovers_on_retry() -> None:
     assert _crawl_with_page2([503, 200]) == {
         BASE_URL + "/",
         BASE_URL + "/page2",
+        BASE_URL + "/page3",
+    }
+
+
+def test_slim_raises_when_a_redirect_target_fails_temporarily() -> None:
+    with pytest.raises(RuntimeError, match="crawl is incomplete"):
+        _crawl_with_page2([503], redirect_to=BASE_URL + "/current")
+
+
+def test_slim_lists_a_redirect_target_that_recovers_on_retry() -> None:
+    assert _crawl_with_page2([503, 200], redirect_to=BASE_URL + "/current") == {
+        BASE_URL + "/",
+        BASE_URL + "/current",
         BASE_URL + "/page3",
     }

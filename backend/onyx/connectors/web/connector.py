@@ -578,7 +578,8 @@ class WebConnector(LoadConnector, SlimConnector):
                 pass
 
             final_url = page.url
-            if final_url != initial_url:
+            redirected = final_url != initial_url
+            if redirected:
                 protected_url_check(final_url)
                 initial_url = final_url
                 storage_url = _rewrite_url(initial_url, session_ctx.url_rewrites)
@@ -593,7 +594,6 @@ class WebConnector(LoadConnector, SlimConnector):
                     return result
 
                 logger.info("%s: %s redirected to %s", index, initial_url, final_url)
-                session_ctx.visited_links.add(initial_url)
 
             # If we got here, the request was successful
             if not slim and self.scroll_before_scraping:
@@ -652,6 +652,11 @@ class WebConnector(LoadConnector, SlimConnector):
                 result.retry = True
                 result.temporary_failure = _is_temporary_status(page_response.status)
                 return result
+
+            # Only after a good read: a retry that finds its own target here
+            # would take the page as already read.
+            if redirected:
+                session_ctx.visited_links.add(initial_url)
 
             if slim:
                 result.doc = Document(
