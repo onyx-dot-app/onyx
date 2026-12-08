@@ -964,7 +964,10 @@ the app from the same rule
     `mcpServers`. Each `commands/**/<name>.md` becomes a skill
     (`skills/plugin_commands.py`): the stored bundle gets a generated
     `onyx-commands/<name>/SKILL.md`, rebuilt on every read so a restored
-    version reads the same; a skill of the same name wins. The hook config
+    version reads the same (a second command file of one name gets a folder
+    suffix). A command whose name a skill also has still loads:
+    `skills/naming.py` orders a plugin's own skills first, so the skill keeps
+    the name and the command gets a suffix. The hook config
     (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
     read by `skills/plugin_hooks.py:read_plugin_hooks` into
     `plugin_version.hooks`: every entry, with `unsupported_reason` for one

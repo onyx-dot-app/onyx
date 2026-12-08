@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import zipfile
@@ -222,7 +223,7 @@ def test_commands_load_as_skills() -> None:
     assert PluginUnusedPart.COMMANDS not in bundle.manifest.unused_parts
 
 
-def test_a_skill_wins_over_a_command_of_the_same_name() -> None:
+def test_a_command_with_the_name_of_a_skill_or_command_still_loads() -> None:
     bundle = read_plugin_bundle(
         _zip(
             {
@@ -231,13 +232,20 @@ def test_a_skill_wins_over_a_command_of_the_same_name() -> None:
                     "---\nname: review\ndescription: The skill.\n---\n\nSteps.\n"
                 ),
                 "commands/review.md": "The command.",
+                "commands/team/review.md": "The team command.",
             }
         )
     )
-    assert [skill.content.path for skill in bundle.skills] == ["skills/review"]
-    assert bundle.warnings == [
-        "Onyx skips the command 'review'. A skill of the plugin has that name."
+    suffix = hashlib.sha256(b"commands/team/review.md").hexdigest()[:6]
+    # Skill names clash; skills/naming.py gives each its own name.
+    assert sorted(
+        (skill.content.path, skill.content.name) for skill in bundle.skills
+    ) == [
+        ("onyx-commands/review", "review"),
+        (f"onyx-commands/review-{suffix}", "review"),
+        ("skills/review", "review"),
     ]
+    assert bundle.warnings == []
 
 
 def test_reading_a_stored_bundle_again_gives_the_same_bundle() -> None:

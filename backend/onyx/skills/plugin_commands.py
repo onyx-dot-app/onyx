@@ -3,25 +3,25 @@
 A Claude Code command is a markdown prompt in ``commands/<name>.md``, with
 optional frontmatter (``description``, ``argument-hint``). Onyx loads each one
 as a skill named after the file: the bundle gets a generated
-``onyx-commands/<name>/SKILL.md``, so the skill loads like any other.
+``onyx-commands/<name>/SKILL.md``, so the skill loads like any other. A name
+that a skill or another command also has loads with a suffix
+(``skills/naming.py``).
 """
 
+import hashlib
 import io
 import json
 import re
 import zipfile
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from typing import Final
 
 from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import SKILL_MD_NAME, build_skill_md, check_skill_md_size
 from onyx.skills.metadata import parse_skill_md_frontmatter
-from onyx.skills.naming import name_error
+from onyx.skills.naming import COMMAND_SKILLS_DIR, name_error
 
 COMMANDS_DIR: Final = "commands"
-# The bundle folder of the generated skills. Onyx writes it on every read, so
-# files that an upload puts there are replaced.
-COMMAND_SKILLS_DIR: Final = "onyx-commands"
 _ARGUMENTS_PLACEHOLDER: Final = "$ARGUMENTS"
 _PLUGIN_ROOT_VARIABLE: Final = "CLAUDE_PLUGIN_ROOT"
 # Authors often write `argument-hint: [pr-number] [priority]` without quotes,
@@ -32,8 +32,11 @@ _ARGUMENT_HINT_LINE: Final = re.compile(
 _ZIP_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
 
 
-def command_skill_folder(name: str) -> str:
-    return f"{COMMAND_SKILLS_DIR}/{name}"
+def command_skill_folder(folder: str) -> str:
+    """The bundle folder of a generated command skill. Onyx writes the
+    ``COMMAND_SKILLS_DIR`` folder on every read, so files that an upload puts
+    there are replaced."""
+    return f"{COMMAND_SKILLS_DIR}/{folder}"
 
 
 def _command_skill_md(
@@ -109,14 +112,14 @@ def _frontmatter(text: str) -> tuple[dict[object, object], str, str | None]:
 
 
 def command_skill_files(
-    files: Mapping[str, bytes], skill_names: Collection[str], plugin_name: str
+    files: Mapping[str, bytes], plugin_name: str
 ) -> tuple[dict[str, bytes], list[str]]:
     """The generated SKILL.md files for the commands in ``files``, by bundle
-    path, and a warning for each command Onyx skips. A command whose name a
-    skill of the plugin already uses is skipped: the skill wins."""
+    path, and a warning for each command Onyx skips. Two commands with one
+    file name, in different folders, get their own skill folders."""
     generated: dict[str, bytes] = {}
     warnings: list[str] = []
-    seen: dict[str, str] = {}
+    folders: set[str] = set()
     for path in sorted(files):
         if not path.startswith(f"{COMMANDS_DIR}/") or not path.endswith(".md"):
             continue
@@ -124,22 +127,15 @@ def command_skill_files(
         if (error := name_error(name, f"command name '{name}'")) is not None:
             warnings.append(f"Onyx skips {path}. {error}")
             continue
-        if name in skill_names:
-            warnings.append(
-                f"Onyx skips the command '{name}'. A skill of the plugin has that name."
-            )
-            continue
-        if name in seen:
-            warnings.append(
-                f"Onyx skips {path}. {seen[name]} already holds the command '{name}'."
-            )
-            continue
         skill_md, warning = _command_skill_md(name, files[path], plugin_name)
         if warning is not None:
             warnings.append(warning)
             continue
-        seen[name] = path
-        generated[f"{command_skill_folder(name)}/{SKILL_MD_NAME}"] = (
+        folder = name
+        if folder in folders:
+            folder = f"{name}-{hashlib.sha256(path.encode()).hexdigest()[:6]}"
+        folders.add(folder)
+        generated[f"{command_skill_folder(folder)}/{SKILL_MD_NAME}"] = (
             skill_md or ""
         ).encode("utf-8")
     return generated, warnings

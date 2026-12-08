@@ -31,9 +31,8 @@ from onyx.skills.models import (
     PluginUnusedPart,
     strip_bidi_controls,
 )
-from onyx.skills.naming import name_error
+from onyx.skills.naming import COMMAND_SKILLS_DIR, name_error
 from onyx.skills.plugin_commands import (
-    COMMAND_SKILLS_DIR,
     COMMANDS_DIR,
     command_skill_files,
     command_skill_folder,
@@ -325,7 +324,6 @@ def _commands_and_hooks(
     file_paths: list[str],
     raw_manifest: dict[str, JsonValue],
     manifest_path: str,
-    skill_names: set[str],
     plugin_name: str,
 ) -> tuple[dict[str, bytes], list[PluginHook], list[str]]:
     """The generated command skill files, the hook entries, and a warning for
@@ -336,7 +334,6 @@ def _commands_and_hooks(
             for path in file_paths
             if path.startswith(f"{COMMANDS_DIR}/") and path.endswith(".md")
         },
-        skill_names,
         plugin_name,
     )
 
@@ -426,7 +423,6 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
             file_paths,
             raw_manifest,
             manifest_path,
-            {skill.content.name for skill in skills},
             manifest.name,
         )
         warnings.extend(part_warnings)
