@@ -5,7 +5,6 @@
  */
 
 export interface BrowserDialog {
-  // "alert", "confirm", "prompt" or "beforeunload"
   type: string;
   message: string;
   // The asking frame's origin, such as "https://example.com"; null when

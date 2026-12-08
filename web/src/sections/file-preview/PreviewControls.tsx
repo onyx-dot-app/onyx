@@ -18,14 +18,12 @@ interface DocumentToolbarProps {
   thumbnailsLabel: string;
   previousLabel: string;
   nextLabel: string;
-  // The page or slide counter between the arrows
   counter: string | RichStr;
   page: number;
   pageCount: number;
   showThumbnails: boolean;
   onToggleThumbnails: () => void;
   onPageChange: (page: number) => void;
-  // Controls at the toolbar's end, such as zoom
   children?: ReactNode;
 }
 
@@ -46,7 +44,6 @@ export function DocumentToolbar({
   onPageChange,
   children,
 }: DocumentToolbarProps) {
-  // The chevrons mirror in a right-to-left page on their own
   return (
     <div
       role="toolbar"
@@ -97,18 +94,15 @@ export function DocumentToolbar({
 
 const MIN_SIDEBAR_WIDTH = 88;
 const MAX_SIDEBAR_WIDTH = 320;
-// The most of the preview's width that the sidebar takes
 const MAX_SIDEBAR_SHARE = 0.4;
 const KEY_STEP = 10;
 
 interface PreviewSidebarProps {
-  // The resize handle's label
   label: string;
   initialWidth: number;
   // The preview's width (`useThumbnailColumn`); 0 when not measured
   previewWidth: number;
   hidden: boolean;
-  // The thumbnails
   children: ReactNode;
 }
 

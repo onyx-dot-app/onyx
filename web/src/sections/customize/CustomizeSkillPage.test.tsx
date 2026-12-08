@@ -956,9 +956,6 @@ test("an owner can uninstall a skill that is not installed from the menu", async
   ).toBeVisible();
 });
 
-// ---------------------------------------------------------------------------
-// Install: optimistic state and rollback
-
 describe("Install", () => {
   const installCopy = messages.customize.skills.menu;
 

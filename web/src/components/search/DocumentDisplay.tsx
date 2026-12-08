@@ -25,7 +25,6 @@ export const buildDocumentSummaryDisplay = (
     return blurb;
   }
 
-  // content, isBold, isContinuation
   let sections = [] as [string, boolean, boolean][];
   matchHighlights.forEach((matchHighlight, matchHighlightIndex) => {
     if (!matchHighlight) {

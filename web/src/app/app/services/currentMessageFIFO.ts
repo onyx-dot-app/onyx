@@ -29,8 +29,6 @@ export class CurrentMessageFIFO {
 
   push(packetBunch: PacketType) {
     this.stack.push(packetBunch);
-    // A sent turn streams under its response, or under the question of a
-    // multi-model turn.
     if ("reserved_assistant_message_id" in packetBunch) {
       const responseId = packetBunch.reserved_assistant_message_id;
       this.resolveAdmission({

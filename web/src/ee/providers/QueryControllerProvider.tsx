@@ -35,7 +35,6 @@ export function QueryControllerProvider({
   const searchUiEnabled = useIsSearchModeAvailable();
   const { user } = useUser();
 
-  // ── Merged query state (discriminated union) ──────────────────────────
   const [state, setState] = useState<QueryState>({
     phase: "idle",
     appMode: "chat",
@@ -47,7 +46,6 @@ export function QueryControllerProvider({
   // Read by reset, so its identity, and the navigation reset, stay stable.
   const searchAvailableRef = useRef(false);
 
-  // ── App mode sync from user preferences ───────────────────────────────
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
@@ -78,7 +76,6 @@ export function QueryControllerProvider({
     [businessTier, searchUiEnabled, state.phase]
   );
 
-  // ── Ancillary state ───────────────────────────────────────────────────
   const [query, setQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchDocWithContent[]>(
     []
@@ -88,7 +85,6 @@ export function QueryControllerProvider({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Abort controllers for in-flight requests
   const classifyAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -218,7 +214,6 @@ export function QueryControllerProvider({
         return;
       }
 
-      // Search mode: immediately show SearchUI with loading state
       if (currentAppMode === "search") {
         setState({ phase: "searching" });
         try {
@@ -286,8 +281,6 @@ export function QueryControllerProvider({
   const reset = useCallback(
     (appMode?: AppMode) => {
       abortPendingRequests();
-      // Unlike setAppMode, this applies outside idle too, e.g. from search
-      // results.
       if (appMode && searchAvailableRef.current) {
         appModeRef.current = appMode;
       }
@@ -323,7 +316,6 @@ export function QueryControllerProvider({
     ]
   );
 
-  // Sync state with navigation context
   useEffect(reset, [appPosition, reset]);
 
   return (

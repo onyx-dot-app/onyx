@@ -135,7 +135,6 @@ export const SettingsPanel = ({
         onClick={toggleSettings}
       />
 
-      {/* Settings panel */}
       <div
         className={cn(
           "fixed top-0 end-0 w-100 h-full z-50",
@@ -148,7 +147,6 @@ export const SettingsPanel = ({
             : "translate-x-full rtl:-translate-x-full"
         )}
       >
-        {/* Header */}
         <div className="sticky top-0 z-10 bg-linear-to-b from-background-tint-02 to-transparent pb-4">
           <div className="flex items-center justify-between px-6 pt-6 pb-2">
             <div className="flex items-center gap-3">
@@ -160,7 +158,6 @@ export const SettingsPanel = ({
               </Text>
             </div>
             <div className="flex items-center gap-3">
-              {/* Theme Toggle */}
               <Button
                 icon={isDark ? SvgMoon : SvgSun}
                 onClick={() =>
@@ -184,7 +181,6 @@ export const SettingsPanel = ({
         </div>
 
         <div className="px-6 pb-8 flex flex-col gap-8">
-          {/* General Section */}
           <section className="flex flex-col gap-3">
             <div className="uppercase tracking-wider">
               <Text font="secondary-action" color="text-03">
@@ -203,7 +199,6 @@ export const SettingsPanel = ({
             </div>
           </section>
 
-          {/* Background Section */}
           <section className="flex flex-col gap-3">
             <div className="uppercase tracking-wider">
               <Text font="secondary-action" color="text-03">

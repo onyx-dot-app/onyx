@@ -43,10 +43,6 @@ import type {
   PrivatePlugin,
 } from "@/views/admin/UsersPage/types";
 
-// ---------------------------------------------------------------------------
-// Shared helper
-// ---------------------------------------------------------------------------
-
 async function runAction(
   action: () => Promise<void>,
   successMessage: string,
@@ -78,10 +74,6 @@ function emailTag(chunks: ReactNode) {
     </Text>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Cancel Invite Modal
-// ---------------------------------------------------------------------------
 
 interface CancelInviteModalProps {
   email: string;
@@ -139,10 +131,6 @@ export function CancelInviteModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Deactivate User Modal
-// ---------------------------------------------------------------------------
-
 interface DeactivateUserModalProps {
   email: string;
   onClose: () => void;
@@ -198,10 +186,6 @@ export function DeactivateUserModal({
     </ConfirmationModalLayout>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Activate User Modal
-// ---------------------------------------------------------------------------
 
 interface ActivateUserModalProps {
   email: string;
@@ -481,10 +465,6 @@ export function DeleteUserModal({
     </ConfirmationModalLayout>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Reset Password Modal
-// ---------------------------------------------------------------------------
 
 interface ResetPasswordModalProps {
   email: string;

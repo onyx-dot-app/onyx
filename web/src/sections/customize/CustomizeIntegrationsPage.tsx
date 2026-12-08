@@ -170,7 +170,6 @@ export default function CustomizeIntegrationsPage() {
   }
 }
 
-// Organization-wide and shared integrations are both "Shared with you".
 const CATALOG_GROUPS = ["shared", "mine", "onyx"] as const;
 
 function catalogGroup(integration: MemberIntegration): "shared" | "mine" {

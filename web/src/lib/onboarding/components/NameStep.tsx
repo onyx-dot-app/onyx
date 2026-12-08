@@ -28,7 +28,6 @@ const NameStep = React.memo(function NameStep({
     setButtonActive(hasFullName);
   }, [hasFullName, setButtonActive]);
 
-  // Full Name is ready to type in as soon as the step appears.
   const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     cardRef.current?.querySelector("input")?.focus();

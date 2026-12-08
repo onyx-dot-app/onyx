@@ -294,13 +294,11 @@ describe("model select options", () => {
   });
 
   describe("buildModelSelectOptions", () => {
-    // Rows of a divider, or the entry itself when it is a loose row.
     const rowsOf = (entry: SelectOption | SelectDivider) =>
       "options" in entry ? entry.options : [entry];
 
     test("renders every model given, hidden ones included, under a divider per provider", () => {
       const dividers = buildModelSelectOptions(providers);
-      // A nameless provider groups under its product name.
       expect(dividers.map((d) => d.title)).toEqual(["Claude", "OpenAI"]);
       expect(rowsOf(dividers[1]!).map((o) => [o.value, o.title])).toEqual([
         ["11", "GPT-6 Sol"],

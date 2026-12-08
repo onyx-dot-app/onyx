@@ -4,11 +4,9 @@ export const HOST_URL = process.env.WEB_DOMAIN || "http://localhost:3000";
 
 export const INTERNAL_URL = process.env.INTERNAL_URL || "http://localhost:8080";
 
-// Documentation URLs
 export const DOCS_BASE_URL = "https://docs.onyx.app";
 export const DOCS_ADMINS_PATH = `${DOCS_BASE_URL}/admins`;
 
-// The landing page's contact-sales form.
 export const CONTACT_SALES_URL = "https://www.onyx.app/contact-sales";
 
 export const MCP_INTERNAL_URL =
@@ -61,8 +59,6 @@ export const NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED =
 export const NEXT_PUBLIC_TEST_ENV =
   process.env.NEXT_PUBLIC_TEST_ENV?.toLowerCase() === "true";
 
-// Cookie controlling the per-character typewriter reveal in chat.
-// "false" disables smooth streaming — chunks render as they arrive.
 export const SMOOTH_STREAMING_COOKIE_NAME = "smoothStreamingEnabled";
 
 export const NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK =
@@ -72,7 +68,6 @@ export const NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK =
 // Restrict markdown links to safe protocols
 export const ALLOWED_URL_PROTOCOLS = ["http:", "https:", "mailto:"] as const;
 
-// Agent/Persona related constants
 export const MAX_CHARACTERS_PERSONA_DESCRIPTION = 5000000;
 export const MAX_CHARACTERS_AGENT_DESCRIPTION = 500;
 export const MAX_STARTER_MESSAGES = 4;
@@ -84,7 +79,6 @@ export const STARTER_MESSAGES_EXAMPLES = [
   "Summarize my goals for today.",
 ];
 
-//Credential form data key constants
 export const CREDENTIAL_NAME = "name";
 export const CREDENTIAL_SOURCE = "source";
 export const CREDENTIAL_UPLOADED_FILE = "uploaded_file";
@@ -101,8 +95,6 @@ export const GENERAL_ASSISTANT_ID = -1;
 export const IMAGE_ASSISTANT_ID = -2;
 export const ART_ASSISTANT_ID = -3;
 
-// Used in the File Picker to show a max number of files.
-// The rest will be hidden behind an "All Recent Files" button.
 export const MAX_FILES_TO_SHOW = 3;
 
 // SIZES — sidebar breakpoints are canonical in Opal; imported here for app consumers

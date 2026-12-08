@@ -55,8 +55,6 @@ import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatew
 import TrueFoundryModal from "@/sections/modals/languageModels/TrueFoundryModal";
 import type { ProviderEntry } from "@/lib/languageModels/types";
 
-// ─── Text (LLM) providers ────────────────────────────────────────────────────
-
 export const PROVIDERS: Record<string, ProviderEntry> = {
   [LLMProviderName.TYPESAFE]: {
     decisionOnly: true,
@@ -287,8 +285,6 @@ export const AGGREGATOR_PROVIDERS = new Set([
   LLMProviderName.TRUEFOUNDRY,
   LLMProviderName.VERTEX_AI,
 ]);
-
-// ─── Model icons ─────────────────────────────────────────────────────────────
 
 export const MODEL_ICON_MAP: Record<string, IconFunctionComponent> = {
   [LLMProviderName.TYPESAFE]: SvgTypeSafe,

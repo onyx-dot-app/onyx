@@ -86,7 +86,6 @@ export default function LicenseActivationCard({
 
   if (!isOpen) return null;
 
-  // License status view (when license exists and not editing)
   if (hasLicense && !showInput) {
     return (
       <Card border="solid" padding={4} rounding={4}>
@@ -143,11 +142,9 @@ export default function LicenseActivationCard({
     );
   }
 
-  // License input form
   return (
     <Card border="solid" padding={0} rounding={4}>
       <Section alignItems="stretch" height="fit" gap={0}>
-        {/* Header */}
         <Section
           flexDirection="column"
           alignItems="stretch"
@@ -177,7 +174,6 @@ export default function LicenseActivationCard({
           </Text>
         </Section>
 
-        {/* Content */}
         <div className="billing-content-area">
           <Section
             flexDirection="column"
@@ -244,7 +240,6 @@ export default function LicenseActivationCard({
           </Section>
         </div>
 
-        {/* Footer */}
         <Section flexDirection="row" justifyContent="end" padding={4}>
           <Button
             disabled={isActivating || !licenseKey.trim() || success}

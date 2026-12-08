@@ -55,10 +55,6 @@ import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
 interface ChatTitleProps {
   sessionId: string;
   title: string;
@@ -85,7 +81,6 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
     );
   return (
     <Section flexDirection="row" justifyContent="start" gap={0.5} height="fit">
-      {/* The chat's title gives way to the subagent's */}
       <Section alignItems="stretch" height="fit" grow={0}>
         <NavLink
           href={hrefFor(null)}
@@ -130,7 +125,6 @@ function Header() {
   const settings = useSettings();
   const { isMobile } = useScreenSize();
   const { setFolded } = useSidebarState();
-  // The store's chat, whose requests, agents and files the activity card shows
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
   const {
     incognitoAvailable,
@@ -225,9 +219,6 @@ function Header() {
         isMobile) &&
         !appPosition.isSharedChat() && (
           <RootLayout.Header>
-            {/* A chat's header keeps out of the room for the chat's right
-                panel toggle, which the closed panel places over the header's
-                end */}
             <div
               className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
               style={
@@ -236,11 +227,6 @@ function Header() {
                   : undefined
               }
             >
-              {/*
-          Left:
-          - (mobile) sidebar toggle
-          - app-mode (for Unified S+C [EE gated])
-        */}
               <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
                 {isMobile && (
                   <Button
@@ -326,11 +312,6 @@ function Header() {
                   )}
               </div>
 
-              {/*
-          Center:
-          - custom-header-content
-          - Wraps to its own row below left/right on mobile when content is present
-        */}
               {showHeaderContent && (
                 <div className="flex flex-col items-center overflow-hidden order-last basis-full py-2 sm:py-0 sm:order-0 sm:basis-auto sm:flex-1">
                   <span className="text-center w-full">
@@ -339,11 +320,6 @@ function Header() {
                 </div>
               )}
 
-              {/*
-          Right:
-          - share menu
-          - activity card toggle
-        */}
               {/* Without center content, the left side takes the free room */}
               <div
                 className={cn(
@@ -375,8 +351,6 @@ function Header() {
                     )}
                   </FrostedDiv>
                 )}
-                {/* Only for the chat on screen: during a navigation to another
-                    chat, the URL's session is still the one these act on. */}
                 {appPosition.isChat() &&
                   currentChatSession &&
                   currentChatSession.id === appPosition.chat() &&
@@ -411,8 +385,6 @@ function Header() {
                       </Dropdown>
                     </FrostedDiv>
                   )}
-                {/* After the share menu. Once the store holds the chat on
-                    screen, also for a chat outside the loaded Recents */}
                 {appPosition.isChat() &&
                   storeSessionId !== null &&
                   storeSessionId === appPosition.chat() &&
@@ -431,10 +403,6 @@ function Header() {
     </>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Footer
-// ---------------------------------------------------------------------------
 
 function Footer() {
   const appPosition = useAppPosition();
@@ -481,10 +449,6 @@ function Footer() {
     </RootLayout.Footer>
   );
 }
-
-// ---------------------------------------------------------------------------
-// AppChrome
-// ---------------------------------------------------------------------------
 
 export interface AppChromeProps {
   children: React.ReactNode;
@@ -596,8 +560,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                   : undefined
               }
             >
-              {/* Effect 1 — Vignette overlay for custom backgrounds (disabled in light mode).
-              z-[-1] keeps overlays below the normal-flow header/content/footer. */}
               {showBackground && !isLightMode && (
                 <div
                   className="absolute z-[-1] inset-0 pointer-events-none"
@@ -609,7 +571,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                   }}
                 />
               )}
-              {/* Effect 2 — Semi-transparent overlay for readability when background is set */}
               {showBackground && appPosition.isChat() && (
                 <>
                   <div className="absolute z-[-1] inset-0 backdrop-blur-[1px] pointer-events-none" />
@@ -635,7 +596,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </>
               )}
 
-              {/* Header */}
               <Header />
               <RootLayout.MainContent>
                 <PendingRoute base="/app" loader={<AppChromeLoader />}>
@@ -645,7 +605,6 @@ export default function AppChrome({ children }: AppChromeProps) {
               <Footer />
               <div ref={setActivitySlot} />
             </div>
-            {/* The slot's panel measures the workspace and covers the page */}
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>
         </div>

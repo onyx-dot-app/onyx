@@ -96,7 +96,6 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
         ]
       : urls.map(urlToSourceInfo);
 
-  // HIGHLIGHT mode: header embedded in content, no RunStep
   if (isHighlight) {
     return children([
       {

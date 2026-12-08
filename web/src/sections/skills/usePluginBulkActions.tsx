@@ -45,7 +45,6 @@ export function usePluginBulkActions({
 }: PluginBulkActionsOptions): PluginBulkActions {
   const bulkCopy = useTranslations("skills.bulk");
   const pluginNounCopy = useTranslations("plugins.bulk");
-  // The strings that name the rows say "plugin" or "skill".
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const {
     selectedIds,

@@ -181,7 +181,6 @@ describe("i18n message catalogs", () => {
     test(`${locale}: every message is valid ICU with the same placeholders as English`, () => {
       for (const [key, message] of Object.entries(flatten(catalog))) {
         const englishMessage = flatEnglish[key];
-        // Key parity is compile-time checked (messages/keyParity.ts).
         if (englishMessage === undefined) continue;
 
         expect(() => parse(message)).not.toThrow();

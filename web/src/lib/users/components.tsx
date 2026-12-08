@@ -73,14 +73,12 @@ export function ProfileFields({ onFullNameChange }: ProfileFieldsProps) {
   const savedRole = user?.personalization?.role ?? "";
   // "Other" picked before any text is typed.
   const [otherRolePicked, setOtherRolePicked] = useState(false);
-  // A stored role outside the option list shows as "Other" with its text.
   const isOtherRole =
     otherRolePicked || (savedRole !== "" && !WORK_ROLE_VALUES.has(savedRole));
 
   function handleWorkRoleChange(value: string) {
     if (value === OTHER_WORK_ROLE) {
       setOtherRolePicked(true);
-      // The free-text field saves the role on blur.
       updatePersonalizationField("role", "");
       return;
     }

@@ -102,14 +102,12 @@ function PersonalAccessTokensSection() {
     [scopeOptions]
   );
 
-  // Use filter hook for searching tokens
   const {
     query,
     setQuery,
     filtered: filteredPats,
   } = useFilter(pats, (pat) => `${pat.name} ${pat.token_display}`);
 
-  // Show error popup if SWR fetch fails
   useEffect(() => {
     if (error) {
       toast.error(t("apiKeys.toasts.loadFailed"));
@@ -130,7 +128,6 @@ function PersonalAccessTokensSection() {
         });
 
         if (response.ok) {
-          // Clear the newly created token if it's the one being deleted
           if (tokenCreation.newlyCreatedToken?.id === patId) {
             tokenCreation.closeTokenModal();
           }

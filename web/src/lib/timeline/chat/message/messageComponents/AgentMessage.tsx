@@ -76,7 +76,6 @@ import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import { useTranslations } from "next-intl";
 import { GALLERY_ROOT_ATTR } from "@/app/app/components/files/images/gallery";
 
-// Type for the regeneration factory function passed from ChatUI
 export type RegenerationFactory = (regenerationRequest: {
   messageId: number;
   parentMessage: Message;
@@ -93,9 +92,7 @@ export interface AgentMessageProps {
   llmManager: LlmManager | null;
   otherMessagesCanSwitchTo?: number[];
   onMessageSelection?: (nodeId: number) => void;
-  // Stable regeneration callback - takes (parentMessage) and returns a function that regenerates with the selected model
   onRegenerate?: RegenerationFactory;
-  // Parent message needed to construct regeneration request
   parentMessage?: Message | null;
   // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
@@ -136,7 +133,6 @@ function arePropsEqual(
     // Compare packetCount (primitive) instead of rawPackets.length
     // The array is mutated in place, so reading .length from prev and next would return same value
     prev.packetCount === next.packetCount &&
-    // A replay or reload replaces the array, possibly at the same length.
     prev.rawPackets === next.rawPackets &&
     prev.restoredPacketCount === next.restoredPacketCount &&
     prev.chatState.agent?.id === next.chatState.agent?.id &&
@@ -154,8 +150,6 @@ function arePropsEqual(
     prev.hideFooter === next.hideFooter &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS
-    // Skip: chatState.setPresentingDocument,
-    //       most of llmManager, onMessageSelection (function/object props)
   );
 }
 
@@ -178,7 +172,6 @@ const AgentMessage = React.memo(function AgentMessage({
   alwaysShowFooter,
   disableTTS,
 }: AgentMessageProps) {
-  // Returning to a mounted session restores its retained output immediately.
   const [mountedPrefix, setMountedPrefix] = useState(() => ({
     nodeId,
     count: rawPackets.length,
@@ -192,8 +185,6 @@ const AgentMessage = React.memo(function AgentMessage({
   const t = useTranslations("chat.messages");
   const answerRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // Process streaming packets: returns data and callbacks
-  // Hook handles all state internally, exposes clean API
   const {
     citations,
     citationMap,
@@ -241,7 +232,6 @@ const AgentMessage = React.memo(function AgentMessage({
     });
   }
 
-  // Apply pacing delays between different tool types for smoother visual transitions
   const { pacedTurnGroups, pacedDisplayGroups, pacedFinalAnswerComing } =
     usePacedTurnGroups(
       toolTurnGroups,
@@ -254,8 +244,6 @@ const AgentMessage = React.memo(function AgentMessage({
 
   const authErrors = useAuthErrors(rawPackets);
   const toolRequests = useToolRequests(rawPackets);
-  // One set for all runs: an image or a record can move an open step to a
-  // new run.
   const stepOpenState = useRunStepOpenState();
 
   const sections = useMemo(() => {
@@ -434,7 +422,6 @@ const AgentMessage = React.memo(function AgentMessage({
     onMessageSelection,
   });
 
-  // Streaming TTS integration
   const { streamTTS, resetTTS, stopTTS, activeMessageNodeId } = useVoiceMode();
   const activeTTSNodeIdRef = useRef(activeMessageNodeId);
   useEffect(() => {
@@ -461,7 +448,6 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     lastSeenPacketCountRef.current = effectivePacketCount;
 
-    // Skip if we've already finished TTS for this message
     if (ttsCompletedRef.current) return;
 
     // A failed answer must close any autoplay session it already started.
@@ -472,7 +458,6 @@ const AgentMessage = React.memo(function AgentMessage({
       }
       return;
     }
-    // Autoplay belongs to locally started answers, not restored history.
     if (replayPacketCount > 0) return;
 
     // If user cancelled generation, do not send more text to TTS.
@@ -511,14 +496,12 @@ const AgentMessage = React.memo(function AgentMessage({
     stopReason,
   ]); // packetCount triggers on new packets since rawPackets is mutated in place
 
-  // Stop TTS immediately when user cancels generation.
   useEffect(() => {
     if (stopPacketSeen && stopReason === StopReason.USER_CANCELLED) {
       stopTTS({ manual: true });
     }
   }, [stopPacketSeen, stopReason, stopTTS]);
 
-  // Reset TTS completed flag when nodeId changes (new message)
   useEffect(() => {
     ttsCompletedRef.current = false;
     hasStreamedIncompleteRef.current = false;
@@ -535,7 +518,6 @@ const AgentMessage = React.memo(function AgentMessage({
     };
   }, [nodeId, resetTTS]);
 
-  // The last section's closing line when the user stopped it or it timed out.
   const statusLines = (isLastSection: boolean): ResponseItem[] => {
     if (!isLastSection) return [];
     const lines: ResponseItem[] = [];
@@ -665,7 +647,6 @@ const AgentMessage = React.memo(function AgentMessage({
                                       section.toolGroups.length > 0
                                     }
                                     onComplete={() => {
-                                      // The hook checks finalAnswerComing itself.
                                       if (group === lastAnswerGroup)
                                         onRenderComplete();
                                     }}
@@ -784,8 +765,6 @@ const AgentMessage = React.memo(function AgentMessage({
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
-                                    // A stop also ends the split-off run's
-                                    // unfinished steps.
                                     stopReason={
                                       settled ? undefined : stopReason
                                     }
@@ -860,7 +839,6 @@ const AgentMessage = React.memo(function AgentMessage({
             );
           })}
 
-          {/* Time and actions, once the answer has finished rendering */}
           {isComplete && (!hideFooter || timeSent) && (
             <ResponseInset>
               {/* Icons sit 4px inside their buttons and answer text 2px inside
@@ -951,8 +929,6 @@ function endsWithRun(segments: SectionSegment[]): boolean {
     (s) =>
       s.kind !== "extras" && !(s.kind === "run" && s.turnGroups.length === 0)
   );
-  // A record ends its run: a decided approval is a step row of its own, and
-  // a question is a tool call with no step. A pending one hides the cursor.
   return (
     last?.kind === "images" ||
     last?.kind === "record" ||
@@ -1111,8 +1087,6 @@ function buildSectionSegments(
             turnGroups: [group],
           });
       };
-      // A step with images or records ends its run there: they follow it,
-      // and the group's later steps start a new run.
       let steps: TransformedStep[] = [];
       for (const step of item.group.steps) {
         steps.push(step);
@@ -1146,8 +1120,6 @@ function buildSectionSegments(
   if (!segments.some((s) => s.kind === "run")) {
     segments.push({ kind: "run", key: LIVE_RUN_KEY, turnGroups: [] });
   }
-  // `ended`: the response stopped and its answer rendered, or a later section
-  // began.
   if (ended && section.publishedFiles.length > 0) {
     segments.push({ kind: "files" });
   }

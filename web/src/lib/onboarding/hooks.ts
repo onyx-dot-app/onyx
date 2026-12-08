@@ -57,17 +57,13 @@ function readOnboardingProgress(userId: string): OnboardingStep | null {
 function writeOnboardingProgress(userId: string, step: OnboardingStep): void {
   try {
     localStorage.setItem(getOnboardingProgressKey(userId), step);
-  } catch {
-    // Storage can be unavailable; the step just is not resumed later.
-  }
+  } catch {}
 }
 
 function clearOnboardingProgress(userId: string): void {
   try {
     localStorage.removeItem(getOnboardingProgressKey(userId));
-  } catch {
-    // Storage can be unavailable; nothing to clear then.
-  }
+  } catch {}
 }
 
 function useOnboardingState(activeAgent?: MinimalAgent): {
@@ -122,7 +118,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     hasInitializedForUserRef.current = user.id;
     const steps = onboardingSteps(isAdmin);
 
-    // Pre-populate state with existing data
     if (userName) {
       dispatch({
         type: OnboardingActionType.UPDATE_DATA,
@@ -134,8 +129,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       payload: { llmProviders: (llmProviders ?? []).map((p) => p.provider) },
     });
 
-    // Resume where the user left off, as long as every earlier step is still
-    // done.
     const savedStep = readOnboardingProgress(user.id);
     const furthestReachable = !userName
       ? OnboardingStep.Name
@@ -209,7 +202,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   }, [state, refreshProviderInfo, refreshPersonaProviders, activeAgent]);
 
   const prevStep = useCallback(() => {
-    // The step landed on decides whether Next can be pressed there.
     const target = prevStepIn(state.steps, state.currentStep);
     if (target !== undefined) {
       const isActive =
@@ -318,14 +310,12 @@ export function useShowOnboarding({
   // sequence (members see only the name step).
   const needsName = !!user && !getUserAddressedName(user);
 
-  // Read localStorage once userId is available to check if onboarding was dismissed
   useEffect(() => {
     if (userId !== undefined && readOnboardingCompleted(userId)) {
       setDismissedUserId(userId);
     }
   }, [userId]);
 
-  // Initialize onboarding state — single source of truth for provider data
   const {
     state: onboardingState,
     actions: onboardingActions,
@@ -345,7 +335,6 @@ export function useShowOnboarding({
   useEffect(() => {
     if (userId === undefined) return;
 
-    // Debugging: show it once per user, whatever the user has done.
     if (DEBUG_FORCE_ONBOARDING) {
       if (isLoadingProviders || isLoadingChatSessions) return;
       if (hasCheckedOnboardingForUserId.current !== userId) {
@@ -365,12 +354,10 @@ export function useShowOnboarding({
       return;
     }
 
-    // Wait for data to load
     if (isLoadingProviders || isLoadingChatSessions) {
       return;
     }
 
-    // Onboarding left mid-way comes back, even once a provider exists.
     const hasSavedProgress = readOnboardingProgress(userId) !== null;
 
     // Only check once per user — but allow self-correction from true→false
@@ -395,13 +382,11 @@ export function useShowOnboarding({
       return;
     }
 
-    // Skip onboarding if user has any chat sessions
     if (chatSessionsCount > 0) {
       setShowOnboarding(false);
       return;
     }
 
-    // Show onboarding if no LLM providers are configured.
     setShowOnboarding(isAdmin && hasAnyProvider === false);
   }, [
     needsName,
@@ -448,9 +433,7 @@ export function useShowOnboarding({
     clearOnboardingProgress(userId);
     try {
       localStorage.setItem(getOnboardingCompletedKey(userId), "true");
-    } catch {
-      // Storage can be unavailable; onboarding stays dismissed for this visit.
-    }
+    } catch {}
   }, [userId]);
 
   const hideOnboarding = dismissOnboarding;
@@ -462,9 +445,6 @@ export function useShowOnboarding({
     onboardingState,
     onboardingActions,
     isLoadingOnboarding,
-    // The onboarding decision for the current user is final: the user is
-    // known, and either onboarding was dismissed or the provider and chat
-    // session requests have settled.
     isOnboardingResolved: userId !== undefined && resolvedUserId === userId,
     hideOnboarding,
     finishOnboarding,

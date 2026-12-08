@@ -183,7 +183,6 @@ describe("useTimelineHeader", () => {
     );
     expect(result.current.headerText).toBe("header.thinking.label");
 
-    // Plain text has no title: the header stays "Thinking".
     const plain = reasoning("The user wants a list.\nI should check.\n\n");
     rerender({ packets: [start, plain] });
     expect(result.current.headerText).toBe("header.thinking.label");

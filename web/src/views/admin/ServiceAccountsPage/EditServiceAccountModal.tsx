@@ -19,10 +19,6 @@ import {
 import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 const setsAreEqual = (a: Set<number>, b: Set<number>): boolean =>
   a.size === b.size && Array.from(a).every((value) => b.has(value));
 
@@ -31,10 +27,6 @@ interface EditServiceAccountModalProps {
   onClose: () => void;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function EditServiceAccountModal({
   apiKey,
@@ -190,7 +182,6 @@ export default function EditServiceAccountModal({
                     value={searchTerm}
                     onChange={(e) => {
                       setSearchTerm(e.target.value);
-                      // Typing opens the list, as a type-in does.
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}

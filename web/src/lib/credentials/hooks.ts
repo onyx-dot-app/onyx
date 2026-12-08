@@ -207,8 +207,6 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
   async function open(
     method: CredentialCreationMethod
   ): Promise<string | null> {
-    // A source that asks for nothing extra has no form to show: the whole
-    // flow is the trip to the provider.
     if (method === CredentialCreationMethod.OAuth && oauthDetails) {
       if (shouldRedirectToOAuth(oauthDetails)) {
         try {

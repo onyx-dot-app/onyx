@@ -15,7 +15,6 @@ jest.mock("@/lib/hooks", () => ({
 
 const { useUserGroups } = jest.requireMock("@/lib/hooks");
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 function renderLocked() {

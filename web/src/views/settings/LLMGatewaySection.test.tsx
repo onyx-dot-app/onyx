@@ -107,10 +107,6 @@ describe("LLMGatewaySection", () => {
     expect(screen.queryByText("Gateway URL")).not.toBeInTheDocument();
   });
 
-  // ---------------------------------------------------------------------
-  // Playground
-  // ---------------------------------------------------------------------
-
   function stubPlayground(settings: Record<string, unknown> = {}) {
     mockUseSettings.mockReturnValue({
       isLoading: false,

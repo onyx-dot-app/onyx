@@ -31,7 +31,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   }),
 }));
 
-// Not a full admin: voice providers are managed like any other provider.
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ isAdmin: false }),
 }));
@@ -153,7 +152,6 @@ describe("AIProvidersPage", () => {
         );
       }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
-      // The defaults confirmation waits for its candidate list.
       if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
         return new Response(JSON.stringify({ providers: currentProviders }));
       }
@@ -167,7 +165,6 @@ describe("AIProvidersPage", () => {
     currentProviders = [typesafeProvider];
     const user = setupUser();
     render(<AIProvidersPage />);
-    // The Decisions group's OpenAI card reads "OpenAI Decisions".
     const [chatCard] = await screen.findAllByLabelText("Add OpenAI GPT");
     if (!chatCard) throw new Error("Missing the OpenAI chat card");
     await user.click(chatCard);

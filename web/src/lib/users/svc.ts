@@ -56,7 +56,6 @@ export async function logout(): Promise<Response> {
   });
   if (response.ok) {
     invalidateChatDraftWrites();
-    // The craft keys clear data that older versions saved.
     removeStorageKeys("session", [
       "onyx:craft:",
       draftKey("craft", ""),

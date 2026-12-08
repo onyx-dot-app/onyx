@@ -124,7 +124,6 @@ function expectDownloadLink(name: string, fileName: string) {
   const link = screen.getByRole("link", { name });
   expect(link).toHaveAttribute("href", FILE_URL);
   expect(link).toHaveAttribute("download", fileName);
-  // The link is the button: one tab stop, no control nested in it.
   expect(within(link).queryByRole("button")).toBeNull();
 }
 
@@ -161,7 +160,6 @@ describe("loading and failure", () => {
     );
     renderPreview("notes.txt");
 
-    // A fast load shows no loader
     expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
     expect(
       await screen.findByRole("status", { name: "Loading" })
@@ -234,7 +232,6 @@ describe("text formats", () => {
       const view = renderPreview(name);
 
       await screen.findByText(/hello/);
-      // The body and the footer's fade each match the file kind
       for (const selector of [
         ".bg-background-code-01",
         ".from-background-code-01",
@@ -292,7 +289,6 @@ describe("text formats", () => {
     const prologue = srcdoc.match(/^<!DOCTYPE html><meta [^>]*>/)?.[0];
     expect(prologue).toContain("script-src 'none'");
     expect(prologue).not.toMatch(/https?:/);
-    // The parser applies the policy whatever head-like text the file has
     const parsed = new DOMParser().parseFromString(
       srcdoc.replace(html, "<!-- <head> --><script>fetch('/x')</script>"),
       "text/html"
@@ -522,7 +518,6 @@ describe("text formats", () => {
     const www = screen.getByRole("link", { name: "www" });
     expect(www).toHaveAttribute("href", "https://www.onyx.app");
     expect(www).toHaveAttribute("rel", "noopener noreferrer");
-    // A relative link has no target outside the file: its text stays
     expect(screen.queryByRole("link", { name: "guide" })).toBeNull();
     expect(screen.queryByRole("link", { name: "setup" })).toBeNull();
     expect(
@@ -579,7 +574,6 @@ describe("text formats", () => {
     const table = await screen.findByRole("table");
     const [, short, empty] = within(table).getAllByRole("row");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    // The gap cell is hidden from assistive technology
     const shortCells = within(short!).getAllByRole("cell", { hidden: true });
     expect(shortCells).toHaveLength(2);
     expect(shortCells[0]).toHaveTextContent("North");
@@ -648,7 +642,6 @@ describe("documents", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "3");
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-    // One tab stop: the current page. Focus follows the arrow keys.
     const third = screen.getByRole("button", { name: "Go to page 3" });
     expect(third).toHaveAttribute("tabindex", "0");
     expect(
@@ -842,7 +835,6 @@ describe("documents", () => {
       await renderPdf();
       const column = separator();
       if (!column) throw new Error("the column shows before a measurement");
-      // The observed row holds the column and its resize separator
       const [row, resized] =
         Array.from(observed).find(([element]) => element.contains(column)) ??
         [];
@@ -855,13 +847,10 @@ describe("documents", () => {
           )
         );
 
-      // A phone-width preview
       resize(389);
       expect(separator()).not.toBeInTheDocument();
-      // A hidden tab reports width 0
       resize(0);
       expect(separator()).not.toBeInTheDocument();
-      // A rotation to a wide preview shows them
       resize(800);
       expect(separator()).toBeInTheDocument();
       resize(0);
@@ -871,7 +860,6 @@ describe("documents", () => {
         screen.getByRole("button", { name: "Toggle page thumbnails" })
       );
       expect(separator()).not.toBeInTheDocument();
-      // The toggle wins over a later width
       resize(900);
       expect(separator()).not.toBeInTheDocument();
     } finally {

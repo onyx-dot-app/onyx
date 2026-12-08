@@ -161,7 +161,6 @@ function GenerateReportMenu({
     setDraftRange(undefined);
   }
 
-  // The custom page: a way back, then the calendar as one row of its own.
   const calendarView: DropdownView = {
     items: [
       {

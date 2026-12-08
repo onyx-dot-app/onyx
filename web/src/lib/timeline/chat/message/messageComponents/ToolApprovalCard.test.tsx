@@ -277,7 +277,6 @@ describe("Continuation", () => {
     jest.mocked(waitForChatResponseEnd).mockResolvedValue(null);
     const page = Promise.withResolvers<BackendChatSession>();
     jest.mocked(fetchSettledChatSession).mockReturnValue(page.promise);
-    // The saved copy is the earlier parked snapshot.
     jest
       .mocked(processRawChatHistory)
       .mockReturnValue(new Map([[2, answer([asked])]]));
@@ -286,7 +285,6 @@ describe("Continuation", () => {
 
     await clickApprove();
     await waitFor(() => expect(fetchSettledChatSession).toHaveBeenCalled());
-    // Another decision's continuation takes the answer and writes it.
     act(() => {
       const store = useChatSessionStore.getState();
       store.updateSessionData("session", {
@@ -473,7 +471,6 @@ describe("Blocked send", () => {
         expect(card).toHaveClass("motion-safe:animate-shake")
       );
 
-      // A second nudge removes the class for one frame to restart the shake.
       act(() => useToolRequestUi.getState().nudgeRequest("approval-1"));
       expect(card).not.toHaveClass("motion-safe:animate-shake");
       await waitFor(() =>
@@ -675,11 +672,9 @@ describe("A scheduled task's creation request", () => {
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
     // The headline stays on one line; a cut one shows in a tooltip.
     expect(screen.getByText("Create scheduled task")).toHaveClass("truncate");
-    // The subtitle has the headline's style, in a quieter colour.
     expect(screen.getByText("Every 2 hours · America/New_York")).toHaveClass(
       "font-main-ui-muted"
     );
-    // The card does not fold: no header button hides the details.
     expect(screen.queryByRole("button", { name: header })).toBeNull();
     expect(screen.getByText(/^Summarize the open escalations\./)).toBeVisible();
   });
@@ -720,7 +715,6 @@ describe("A scheduled task's creation request", () => {
       screen.getByRole("button", { name: "2 integrations, some need sign-in" })
     ).toHaveTextContent("2 integrations");
     expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
-    // The summary shares the footer row with the decisions.
     const decisions = screen.getByRole("button", {
       name: taskCopy.approve.create.ariaLabel,
     }).parentElement;
@@ -796,7 +790,6 @@ describe("A scheduled task's creation request", () => {
         name: messages.common.payloadView.showLess.button,
       })
     ).toHaveAttribute("aria-expanded", "true");
-    // The rest of the card stays as it is.
     expect(screen.getByText("Every 2 hours · America/New_York")).toBeVisible();
     expect(screen.getByRole("button", { name: "1 skill" })).toBeVisible();
   });
@@ -821,7 +814,6 @@ describe("A scheduled task's creation request", () => {
         { ...args, integrations: null, skills: null },
         args === task ? "CronCreate" : "automations_update"
       );
-      // Each failure is one inline item of the summary row, as a count is.
       const integrationsFailed = screen.getByText(
         taskCopy.integrations.loadFailed
       );
@@ -842,7 +834,6 @@ describe("A scheduled task's creation request", () => {
     );
     const recordText = "Approved: Create scheduled task";
     expect(screen.getByRole("status")).toHaveTextContent(recordText);
-    // The visible title, not the live region's copy.
     const recordTitle = screen
       .getAllByText(recordText)
       .find((element) => !element.closest('[role="status"]'));

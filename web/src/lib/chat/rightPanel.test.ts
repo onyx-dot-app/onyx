@@ -19,7 +19,6 @@ function apply(...actions: ChatRightPanelAction[]): ChatRightPanelState {
   return actions.reduce(rightPanelReducer, INITIAL_RIGHT_PANEL);
 }
 
-// Version `version` of artifact `artifactId`
 function file(artifactId: string, version = 1): PublishedFile {
   return {
     file_id: version === 1 ? artifactId : `${artifactId}-v${version}`,
@@ -116,7 +115,6 @@ describe("rightPanelReducer", () => {
     state = rightPanelReducer(state, openFile("a"));
     expect(stripIds(state)).toEqual(order);
     expect(state.activeId).toBe(FILE_A);
-    // A closed tab opens again at the end
     state = rightPanelReducer(state, closeTab(RIGHT_PANEL_FILES_TAB));
     state = rightPanelReducer(state, showFiles);
     state = rightPanelReducer(state, {
@@ -165,7 +163,6 @@ describe("rightPanelReducer", () => {
     expect(tabIds(state)).toEqual([FILE_A, FILE_B]);
     expect(state.activeId).toBe(FILE_A);
     expect(fileTabs(state)[0]).toEqual({ file: file("a", 2), pinned: true });
-    // A tile follows the newest again
     state = rightPanelReducer(state, openFile("a", 3));
     expect(fileTabs(state)[0]).toEqual({ file: file("a", 3), pinned: false });
     expect(state.seenFileIds).toEqual(["a", "b", "a-v2", "a-v3"]);
@@ -201,9 +198,7 @@ describe("rightPanelReducer", () => {
   test("a card saved without an artifact opens the tab of its listed file", () => {
     const files = [file("a"), file("b")];
     const card = { ...file("a"), artifact_id: null, version: null };
-    // The card shares the tile's tab
     expect(openCardFileAction(card, files)).toEqual(openFile("a"));
-    // A file that the list leaves out has its own tab
     const unlisted = { ...file("c"), artifact_id: null, version: null };
     expect(openCardFileAction(unlisted, files)).toEqual({
       type: "openFile",
@@ -240,7 +235,6 @@ describe("rightPanelReducer", () => {
     expect(tabIds(state)).toEqual([FILE_A, contentTabId({ document })]);
     expect(state.activeId).toBe(contentTabId({ document }));
     expect(showsFiles(state)).toBe(true);
-    // Opening it again shows the same tab
     state = rightPanelReducer(state, { type: "showTab", tabId: FILE_A });
     state = rightPanelReducer(state, { type: "openDocument", document });
     expect(tabIds(state)).toEqual([FILE_A, contentTabId({ document })]);
@@ -408,7 +402,6 @@ describe("rightPanelReducer", () => {
 
       state = apply(showFiles, closeTab(RIGHT_PANEL_FILES_TAB));
       expect(state.mode).toBe("closed");
-      // The panel toggle opens the Files list again
       state = rightPanelReducer(state, showFiles);
       expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(true);
       expect(state.activeId).toBe(RIGHT_PANEL_FILES_TAB);

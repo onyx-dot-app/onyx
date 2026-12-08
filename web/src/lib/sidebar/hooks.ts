@@ -42,10 +42,6 @@ import {
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
 
-// ---------------------------------------------------------------------------
-// useSidebarWindow
-// ---------------------------------------------------------------------------
-
 /**
  * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
  * before its first message) is that agent's page in the Agents window; once
@@ -152,10 +148,6 @@ export function useChatPanelShown(): boolean {
   );
 }
 
-// ---------------------------------------------------------------------------
-// useShowLogoWhenFolded
-// ---------------------------------------------------------------------------
-
 /**
  * Returns whether the app logo should remain visible in the sidebar when it
  * is folded. When an enterprise `logo_display_style` of `"name_only"` is
@@ -167,10 +159,6 @@ export function useShowLogoWhenFolded(): boolean {
   const settings = useSettings();
   return settings.enterprise?.logo_display_style !== "name_only";
 }
-
-// ---------------------------------------------------------------------------
-// useChatSearchOptimistic
-// ---------------------------------------------------------------------------
 
 interface FilterableChat {
   id: string;

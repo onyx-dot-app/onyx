@@ -24,7 +24,6 @@ export function useAuthErrors(rawPackets: Packet[]): AuthError[] {
   );
 }
 
-// A tool call's start and delta packets share one placement.
 function callKey(placement: Placement): string {
   return `${placement.turn_index}-${placement.tab_index ?? 0}-${
     placement.sub_turn_index ?? ""
@@ -46,7 +45,6 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
       );
       continue;
     }
-    // Each accepted user message starts a section with its own auth cards.
     if (packet.obj.type === PacketType.USER_MESSAGE) {
       seen.clear();
       continue;
@@ -60,7 +58,6 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
       continue;
     }
 
-    // One card for each integration, which has a tool for each action.
     const integrationId = delta.integration_id ?? null;
     const key =
       integrationId != null

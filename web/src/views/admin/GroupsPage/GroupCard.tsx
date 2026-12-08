@@ -74,8 +74,6 @@ function GroupCard({ group }: GroupCardProps) {
             prominence="tertiary"
             tooltip={t("card.viewGroup.label")}
             disabled={!canManageMembers}
-            // Repeats the card's action: a click bubbles to the card's
-            // `openGroup`, and the card is the tab stop.
             tabIndex={-1}
           >
             {formatMemberCount(group.active_member_count, t)}

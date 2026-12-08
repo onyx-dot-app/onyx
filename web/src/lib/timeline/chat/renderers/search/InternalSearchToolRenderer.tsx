@@ -100,7 +100,6 @@ export const InternalSearchToolRenderer: MessageRenderer<
     ]);
   }
 
-  // HIGHLIGHT mode: header embedded in content, no RunStep
   if (isHighlight) {
     return children([
       {
@@ -142,9 +141,7 @@ export const InternalSearchToolRenderer: MessageRenderer<
     ]);
   }
 
-  // INLINE mode: dynamic phase-based content for collapsed streaming view
   if (isInline) {
-    // Querying phase: show queries
     if (!hasResults) {
       return children([
         {
@@ -167,7 +164,6 @@ export const InternalSearchToolRenderer: MessageRenderer<
       ]);
     }
 
-    // Reading phase: show results
     return children([
       {
         icon: null,
@@ -201,7 +197,6 @@ export const InternalSearchToolRenderer: MessageRenderer<
     ]);
   }
 
-  // FULL and COMPACT modes: single combined step (queries + results together)
   return children([
     {
       icon: STEP_ICONS.search,

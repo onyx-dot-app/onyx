@@ -51,8 +51,6 @@ import {
   Section,
 } from "@opal/layouts";
 
-// ─── Model Configuration List ─────────────────────────────────────────────────
-
 const MODEL_GRID_COLS =
   "grid-cols-[2fr_2fr_minmax(10rem,1fr)_1fr_2.25rem_2.25rem]";
 
@@ -162,7 +160,6 @@ function ModelConfigurationItem({
 function ModelConfigurationList() {
   const t = useTranslations("admin.languageModels.modals");
   const [query, setQuery] = useState("");
-  // The row being typed in stays listed, even once its text stops matching.
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const formikProps = useFormikContext<{
     model_configurations: CustomModelConfiguration[];
@@ -268,8 +265,6 @@ function CustomConfigKeyValue() {
   );
 }
 
-// ─── Provider Name Select ─────────────────────────────────────────────────────
-
 function ProviderNameSelect({ disabled }: { disabled?: boolean }) {
   const t = useTranslations("admin.languageModels.modals");
   const { customProviderNames } = useCustomProviderNames();
@@ -297,8 +292,6 @@ function ProviderNameSelect({ disabled }: { disabled?: boolean }) {
     />
   );
 }
-
-// ─── Custom Config Processing ─────────────────────────────────────────────────
 
 function keyValueListToDict(items: KeyValue[]): Record<string, string> {
   const result: Record<string, string> = {};

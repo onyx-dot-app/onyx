@@ -71,7 +71,6 @@ export function getFinalLLM(
 
   if (agent) {
     if (agent.default_model_configuration_id != null) {
-      // Canonical path: resolve provider and model from the model config ID.
       for (const p of llmProviders) {
         const mc = p.model_configurations.find(
           (m) => m.id === agent.default_model_configuration_id
@@ -97,7 +96,6 @@ export function getProviderOverrideForAgent(
   activeAgent: MinimalAgent,
   llmProviders: LLMProviderDescriptor[]
 ): LlmDescriptor | null {
-  // Canonical path: resolve from model configuration ID.
   if (activeAgent.default_model_configuration_id != null) {
     for (const provider of llmProviders) {
       const mc = provider.model_configurations.find(
@@ -264,7 +262,6 @@ export function getModelIcon(
     }
   }
 
-  // For non-aggregator providers, check if model name contains any of the keys
   if (modelName) {
     const lowerModelName = modelName.toLowerCase();
     for (const [key, icon] of Object.entries(MODEL_ICON_MAP)) {

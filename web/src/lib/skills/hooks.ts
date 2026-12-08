@@ -113,7 +113,6 @@ export function useChatSkills({
   builtIns: boolean;
 }): ChatSkillEntries {
   const { user } = useUser();
-  // When the last fetch started, from any trigger.
   const lastFetchRef = useRef(0);
   const { data, mutate } = useSWR<ChatSkill[]>(
     user ? SWR_KEYS.chatSkills : null,
@@ -236,7 +235,6 @@ export function useEntryPicker({
   const [session, setSession] = useState<PickerSession>(INITIAL_PICKER_SESSION);
   // The latest session, which handlers read before React renders it.
   const sessionRef = useRef(session);
-  // The input and where its last input left the caret.
   const caretRef = useRef<{
     input: HTMLElement;
     node: Node;
@@ -331,7 +329,6 @@ export function useEntryPicker({
     [hasEntries, trigger, filter, entries, commit]
   );
 
-  // Entries can change while open, for example on revalidation.
   useEffect(() => {
     const current = sessionRef.current;
     if (!current.open) return;
@@ -694,7 +691,6 @@ export function usePluginBulkSelection({
 }: PluginBulkSelectionOptions): PluginBulkSelection {
   const bulkCopy = useTranslations("skills.bulk");
   const pluginNounCopy = useTranslations("plugins.bulk");
-  // The strings that name the rows say "plugin" or "skill".
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const listCopy = useTranslations("skills");
   const { mutate, cache } = useSWRConfig();
@@ -787,7 +783,6 @@ export function usePluginBulkSelection({
             count: result.succeeded.length,
           })
         );
-      // The report sits at the top of the list, out of view of a row menu.
       if (result.failed.length)
         toast.error(
           nounCopy(action === "delete" ? "deleteFailure" : "partialFailure", {

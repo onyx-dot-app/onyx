@@ -210,7 +210,6 @@ describe("StageDetailsCard", () => {
   });
 
   it("shows the load error with Retry, and Retry fetches the metrics again", async () => {
-    // The hook logs the failed payload, which is expected here.
     console.error = jest.fn();
     const user = setupUser();
     global.fetch = jest

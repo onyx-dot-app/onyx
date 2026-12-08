@@ -4,7 +4,6 @@ import { getLanguageFromPath } from "@/lib/codeHighlight/language";
 
 const FENCE_TITLE_ATTR_REGEX =
   /(?:^|\s)(?:title|file(?:name)?)=(?:"([^"]+)"|'([^']+)'|(\S+))/i;
-// `src/a.ts`, `./src/a.ts`, or a dotfile such as `.gitignore`.
 const FENCE_FILENAME_TOKEN_REGEX =
   /^(?:[\w@.][\w@./-]*\.[A-Za-z0-9]+|\.[\w-]+)$/;
 

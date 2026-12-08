@@ -58,7 +58,6 @@ export interface CCPairFullInfo {
   overall_indexing_speed: number | null;
   latest_checkpoint_description: string | null;
 
-  // permission sync attempt status
   last_permission_sync_attempt_status: PermissionSyncStatusEnum | null;
   permission_syncing: boolean;
   last_permission_sync_attempt_finished: string | null;
@@ -66,18 +65,14 @@ export interface CCPairFullInfo {
   // The source syncs document permissions, so a sync can be started.
   supports_doc_permission_sync: boolean;
 
-  // True if the connector implements `Resolver.reindex` (targeted reindex).
-  // False -> Resolve All falls back to a full connector reindex.
   supports_targeted_reindex: boolean;
 
   // Backfills that applied edits requested, until an attempt of each succeeds.
   pending_backfills: PendingBackfillSnapshot[];
 
-  // The source names checks of its own, which can run on a schedule.
   has_named_checks: boolean;
   // Why the first index attempt waits, or null once it can start.
   indexing_hold: IndexingHold | null;
-  // Place by age in the index queue, from 1, while an attempt of the pair waits there.
   queue_position: number | null;
 }
 

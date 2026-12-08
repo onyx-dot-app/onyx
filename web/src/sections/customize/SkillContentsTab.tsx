@@ -194,7 +194,6 @@ export default function SkillContentsTab({
       return;
     }
     setAdded((current) => [...current, upload]);
-    // A new file replaces a saved one that was marked for removal.
     const paths = new Set(uploadPaths(upload));
     setRemoved(
       (current) => new Set([...current].filter((path) => !paths.has(path)))
@@ -237,7 +236,6 @@ export default function SkillContentsTab({
         };
         setBase(saved);
       }
-      // A staged file that was removed again is not uploaded.
       const uploads = added.filter((upload) =>
         uploadPaths(upload).some((path) => !removed.has(path))
       );

@@ -148,7 +148,6 @@ export interface AppInputBarProps {
   llmManager: LlmManager;
   chatState: ChatState;
 
-  // agents
   activeAgent: MinimalAgent | undefined;
 
   handleFileUpload: (files: File[]) => void;
@@ -164,7 +163,6 @@ export interface AppInputBarProps {
   toolConfiguration: ToolConfigurationHandle;
   persistDraft?: boolean;
   ref?: React.Ref<AppInputBarHandle>;
-  // Side panel tab reading
   tabReadingEnabled?: boolean;
   currentTabUrl?: string | null;
   onToggleTabReading?: () => void;
@@ -277,7 +275,6 @@ const AppInputBar = React.memo(function AppInputBar({
   const withdrawingForEdit =
     editWithdrawalSession !== null &&
     editWithdrawalSession === currentSessionId;
-  // A sent question edited in the composer. It is part of the chat's draft.
   const [editing, setEditing] = useState<DraftEdit | null>(null);
   const editingRef = useRef(editing);
   useEffect(() => {
@@ -348,7 +345,6 @@ const AppInputBar = React.memo(function AppInputBar({
     },
     [insertMentionTile]
   );
-  // While open, the mention picker wins over the `/` prompt shortcuts popover.
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,
     entries: mentionEntries,
@@ -356,7 +352,6 @@ const AppInputBar = React.memo(function AppInputBar({
     onSelect: insertMention,
   });
 
-  // Clearing or replacing the input in code fires no input event.
   useEffect(() => {
     if (!message) mentionPicker.reset();
   }, [message, mentionPicker.reset]);
@@ -378,7 +373,6 @@ const AppInputBar = React.memo(function AppInputBar({
     toggleTTSMute,
   } = useVoiceMode();
   const { sttEnabled } = useVoiceStatus();
-  // Show mic button: always if STT configured, or greyed-out for admins to prompt setup
   const showMicButton = sttEnabled || isAdmin;
   const isVoicePlaybackActive =
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
@@ -398,7 +392,6 @@ const AppInputBar = React.memo(function AppInputBar({
   const lockedTooltip =
     providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
       ? markdown(
-          // The same reason Default Models' Chat section gives.
           tAdminModels("sections.chat.empty", {
             url: ADMIN_ROUTES.AI_PROVIDERS.path,
           })
@@ -463,7 +456,6 @@ const AppInputBar = React.memo(function AppInputBar({
   // seeding doesn't re-run on every keystroke, and after awaits.
   const composedRef = useRef(composed);
   const [heldSendKey, setHeldSendKey] = useState<string | null>(null);
-  // One typed answer at a time.
   const answeringRef = useRef(false);
   const isRecordingRef = useRef(isRecording);
   // Text returned after an unmount goes to the chat's draft instead.
@@ -572,7 +564,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setHeldSendKey(null);
     setEditing({
       messageId,
-      // Files still uploading or processing come back with the draft.
       stash: editing?.stash ?? {
         ...composedRef.current,
         files: currentMessageFiles,
@@ -656,7 +647,6 @@ const AppInputBar = React.memo(function AppInputBar({
       clearChatDraft();
     },
     restore: (unsent: UnsentMessage) => {
-      // A rejected edit stays an edit, and the draft goes aside again.
       if (unsent.messageIdToResend !== undefined) {
         beginEdit(unsent.messageIdToResend, unsent, unsent.files);
         return;
@@ -837,8 +827,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setCursorToEnd();
   }
 
-  // The text leaves the composer while it is sent, and comes back when the
-  // server does not take it.
   async function answerQuestion(submitted: ComposedMessage) {
     const sessionId = currentSessionId;
     if (sessionId === null || disabled || answeringRef.current) return;
@@ -872,7 +860,6 @@ const AppInputBar = React.memo(function AppInputBar({
         delivery,
         {
           deepResearch: deepResearchEnabled && showDeepResearch,
-          // The turn uses the model the picker shows, as a normal send does.
           llmOverride: {
             model_provider: llmManager.currentLlm.name,
             model_version: llmManager.currentLlm.modelName,
@@ -926,7 +913,6 @@ const AppInputBar = React.memo(function AppInputBar({
     onSendNow: interruptWithQueuedMessage,
   });
 
-  // Convert ProjectFile to MinimalOnyxDocument format for viewing
   const handleFileClick = useCallback(
     (file: ProjectFile) => {
       if (!setPresentingDocument) return;
@@ -961,7 +947,6 @@ const AppInputBar = React.memo(function AppInputBar({
     if (!wrapper || !content) return;
 
     if (showFiles) {
-      // Measure the inner content's actual height, then add padding (p-1 = 8px total)
       const PADDING = 8;
       wrapper.style.height = `${content.offsetHeight + PADDING}px`;
     } else {
@@ -1053,8 +1038,6 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-  // Check if the agent has search tools available (internal search or web search)
-  // AND if deep research is globally enabled in admin settings
   const showDeepResearch = useMemo(() => {
     const deepResearchGloballyEnabled =
       combinedSettingsData?.deep_research_enabled ?? true;
@@ -1095,7 +1078,6 @@ const AppInputBar = React.memo(function AppInputBar({
     if (e.key === "Enter") {
       e.preventDefault();
       if (tabbingIconIndex === sortedFilteredPrompts.length) {
-        // "Create a new prompt" is selected
         window.open("/app/settings/chat-preferences", "_self");
       } else {
         const selectedPrompt = sortedFilteredPrompts[tabbingIconIndex];
@@ -1104,11 +1086,9 @@ const AppInputBar = React.memo(function AppInputBar({
         }
       }
     } else if (e.key === "Tab" && e.shiftKey) {
-      // Shift+Tab: cycle backward
       e.preventDefault();
       setTabbingIconIndex((prev) => Math.max(prev - 1, 0));
     } else if (e.key === "Tab") {
-      // Tab: cycle forward
       e.preventDefault();
       setTabbingIconIndex((prev) =>
         Math.min(prev + 1, sortedFilteredPrompts.length)
@@ -1137,13 +1117,10 @@ const AppInputBar = React.memo(function AppInputBar({
         "transition-all duration-150"
       )}
     >
-      {/* Bottom left controls */}
       <div className="flex flex-row items-center">
-        {/* (+) button - always visible */}
         <FilePickerPopover
           onFileClick={handleFileClick}
           onPickRecent={(file: ProjectFile) => {
-            // Check if file with same ID already exists
             if (
               !currentMessageFiles.some(
                 (existingFile) => existingFile.file_id === file.file_id
@@ -1172,7 +1149,6 @@ const AppInputBar = React.memo(function AppInputBar({
           selectedFileIds={currentMessageFiles.map((f) => f.id)}
         />
 
-        {/* Controls that load in when data is ready */}
         <div
           data-testid="actions-container"
           className={cn(
@@ -1336,7 +1312,6 @@ const AppInputBar = React.memo(function AppInputBar({
         </Section>
       )}
 
-      {/* Bottom right controls */}
       <div className="flex flex-row items-center gap-1">
         {showMicButton &&
           (sttEnabled ? (
@@ -1558,7 +1533,6 @@ const AppInputBar = React.memo(function AppInputBar({
             </div>
           ) : null}
 
-          {/* Attached Files */}
           <div
             ref={filesWrapperRef}
             {...(!showFiles ? { inert: true } : {})}
@@ -1794,8 +1768,6 @@ const AppInputBar = React.memo(function AppInputBar({
           />
         </div>
       </Disabled>
-      {/* Stays for the whole session: the warning is most relevant
-            once the user is actually chatting. */}
       {incognitoEnabled && (
         <Section
           flexDirection="column"

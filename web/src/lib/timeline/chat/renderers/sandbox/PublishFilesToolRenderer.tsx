@@ -103,12 +103,8 @@ export function PublishFilesToolRenderer({
           ? t("sandbox.publish.published.status", { count: end.files.length })
           : t("header.publishingFiles.label");
 
-  // A published file opens in the chat's Files panel, as its card does.
   const panel = useContext(PublishedFilesPanelContext);
 
-  // The description, then one chip per file (as search shows what it read):
-  // named as soon as the call asks for them, and opening once published. A
-  // shimmer waits under them while the files publish.
   const content = (
     <SandboxCallContent renderType={renderType}>
       <Section alignItems="stretch" gap={1} height="fit">

@@ -110,7 +110,6 @@ test("an untagged block gets a header with copy and wrap controls", () => {
   const { container } = render(<CodeBlockBody code="plain words" />);
   const header = container.querySelector(".opal-code-panel-header");
   expect(header).toHaveTextContent("text");
-  // The wrap toggle and the copy button.
   expect(header?.querySelectorAll("button")).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Unwrap" })).toBeInTheDocument();
 });

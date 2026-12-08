@@ -72,7 +72,6 @@ function LLMGatewayDetails() {
   const { permissions } = useUser();
   const { llmProviders } = useLanguageModels();
   const [gatewayUrl, setGatewayUrl] = useState("");
-  // Same gate as the Access Tokens section: this is a second PAT-minting path.
   const canCreatePAT = hasPermission(
     permissions,
     Permission.CREATE_USER_API_KEYS

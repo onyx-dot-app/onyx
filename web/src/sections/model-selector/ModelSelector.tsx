@@ -103,7 +103,6 @@ export default function ModelSelector({
   const [open, setOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Resolve the currently selected option from the ID
   function resolveCurrentOption() {
     if (value == null || !llmProviders) return null;
     const provider = llmProviders.find((p) =>
@@ -119,7 +118,6 @@ export default function ModelSelector({
   }
   const currentOption = resolveCurrentOption();
 
-  // When no model is explicitly selected, fall back to showing the global default.
   function resolveDefaultModelOption() {
     if (!defaultText || !llmProviders) return null;
     const provider = llmProviders.find((p) => p.id === defaultText.provider_id);
@@ -174,7 +172,6 @@ export default function ModelSelector({
     reasoningManager
   );
 
-  // Auto shows its own icon, as in the list, not its router's.
   const triggerIcon = isAutoSelected
     ? SvgSparkle
     : effectiveOption

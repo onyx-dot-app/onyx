@@ -169,7 +169,6 @@ export function integrationLogo(
 ): IconFunctionComponent {
   const preset = appType(integration.preset_id);
   if (preset !== "CUSTOM") return getAppTypeLogo(preset);
-  // With no brand, the type icon takes a tint from the skill palette.
   return (
     brandIcon(integration.name, [
       integration.server_url,

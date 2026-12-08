@@ -11,8 +11,6 @@ interface PayloadViewProps {
   payload: Record<string, unknown>;
 }
 
-// Past this length a string value renders with Show more / Show less.
-// Sized to fit ~3 lines at the approval card's typical width.
 const STRING_TRUNCATE_AT = 300;
 
 // Past this many lines a pretty-printed JSON value renders with Show

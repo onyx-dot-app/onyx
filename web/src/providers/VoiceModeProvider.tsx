@@ -14,8 +14,6 @@ import { INTERNAL_URL, IS_DEV } from "@/lib/constants";
 import { stripMarkdownForTTS as cleanTextForTTS } from "@/lib/voice/utils";
 import { fetchWebSocketToken } from "@/lib/websocketToken";
 
-// --- TTS Configuration Constants ---
-
 /** WebSocket path for TTS streaming (backend-direct, used in dev) */
 const TTS_WS_PATH = "/voice/synthesize/stream";
 
@@ -169,12 +167,10 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     null
   );
 
-  // Audio progress tracking for progressive text reveal
   const [audioProgress, setAudioProgress] = useState(0);
   const [totalSpokenCharCount, setTotalSpokenCharCount] = useState(0);
   const [revealedCharCount, setRevealedCharCount] = useState(0);
 
-  // WebSocket and audio state
   const wsRef = useRef<WebSocket | null>(null);
   const mediaSourceRef = useRef<MediaSource | null>(null);
   const sourceBufferRef = useRef<SourceBuffer | null>(null);
@@ -185,12 +181,10 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const isPlayingRef = useRef(false);
   const hasStartedPlaybackRef = useRef(false);
 
-  // Audio progress tracking refs
   const totalBytesReceivedRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
   const lastRevealedCharCountRef = useRef(0);
 
-  // Text tracking
   const committedPositionRef = useRef(0);
   const lastRawTextRef = useRef("");
   const pendingTextRef = useRef<string[]>([]);
@@ -198,7 +192,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const connectAttemptRef = useRef(0);
   const connectingWsRef = useRef<WebSocket | null>(null);
 
-  // Timers
   const flushTimerRef = useRef<NodeJS.Timeout | null>(null);
   const fastStartTimerRef = useRef<NodeJS.Timeout | null>(null);
   const loadingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -208,7 +201,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const hasSignaledEndRef = useRef(false);
   const streamEndedRef = useRef(false);
 
-  // Process next chunk from the pending queue
   const processNextChunk = useCallback(function processNextChunk() {
     if (
       isAppendingRef.current ||
@@ -235,7 +227,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Finalize the media stream when done
   const finalizeStream = useCallback(function finalizeStream() {
     if (pendingChunksRef.current.length > 0 || isAppendingRef.current) {
       setTimeout(() => finalizeStream(), FINALIZE_RETRY_DELAY_MS);
@@ -257,23 +248,17 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     ) {
       try {
         mediaSourceRef.current.endOfStream();
-      } catch {
-        // Ignore endOfStream errors
-      }
+      } catch {}
     }
 
-    // Clear any existing end check interval
     if (endCheckIntervalRef.current) {
       clearInterval(endCheckIntervalRef.current);
       endCheckIntervalRef.current = null;
     }
 
-    // More aggressive end detection: check every 200ms if audio has ended
-    // This handles cases where onended event doesn't fire with MediaSource
     endCheckIntervalRef.current = setInterval(() => {
       const audioEl = audioElementRef.current;
 
-      // If audio element is gone or stream was reset, clean up
       if (!audioEl || !streamEndedRef.current) {
         if (endCheckIntervalRef.current) {
           clearInterval(endCheckIntervalRef.current);
@@ -297,15 +282,12 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         }
       }
     }, END_CHECK_INTERVAL_MS);
-
     // No fixed timeout fallback here.
     // Long responses can legitimately continue playing well past 10s after stream end.
     // We rely on onended / interval end detection instead.
   }, []);
 
-  // Initialize MediaSource for streaming audio
   const initMediaSource = useCallback(async () => {
-    // Check if MediaSource is supported
     if (!window.MediaSource || !MediaSource.isTypeSupported("audio/mpeg")) {
       return false;
     }
@@ -329,14 +311,11 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
           mediaSourceRef.current.removeSourceBuffer(sourceBufferRef.current);
         }
         mediaSourceRef.current.endOfStream();
-      } catch {
-        // Ignore cleanup errors
-      }
+      } catch {}
     }
     mediaSourceRef.current = null;
     sourceBufferRef.current = null;
 
-    // Create MediaSource and audio element
     mediaSourceRef.current = new MediaSource();
     audioElementRef.current = new Audio();
     audioUrlRef.current = URL.createObjectURL(mediaSourceRef.current);
@@ -361,7 +340,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       const audioEl = audioElementRef.current;
       const mediaError = audioEl?.error;
 
-      // Ignore spurious errors with no actual error code (happens during cleanup)
       if (!mediaError || mediaError.code === undefined) {
         return;
       }
@@ -372,7 +350,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       setIsAwaitingAutoPlaybackStart(false);
     };
 
-    // Wait for MediaSource to be ready
     await new Promise<void>((resolve, reject) => {
       const mediaSource = mediaSourceRef.current;
       if (!mediaSource) {
@@ -406,14 +383,10 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [processNextChunk]);
 
-  // Handle incoming audio data from WebSocket
   const handleAudioData = useCallback(
     async (data: ArrayBuffer) => {
-      // Track total bytes for duration estimation
       totalBytesReceivedRef.current += data.byteLength;
 
-      // If we are receiving audio bytes, playback startup is no longer pending.
-      // This avoids UI getting stuck in "thinking" when onplay is delayed.
       setIsAwaitingAutoPlaybackStart(false);
 
       pendingChunksRef.current.push(new Uint8Array(data));
@@ -433,18 +406,14 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
             .then(() => {
               hasStartedPlaybackRef.current = true;
             })
-            .catch(() => {
-              // Keep hasStartedPlaybackRef as false so we retry on next audio chunk.
-            });
+            .catch(() => {});
         }, AUDIO_START_DELAY_MS);
       }
     },
     [processNextChunk]
   );
 
-  // Get WebSocket URL for TTS with authentication token
   const getWebSocketUrl = useCallback(async () => {
-    // Fetch short-lived WS token
     const token = await fetchWebSocketToken();
 
     // In development, the Next.js dev server (port 3000) does not proxy
@@ -453,14 +422,10 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const host = IS_DEV ? new URL(INTERNAL_URL).host : window.location.host;
     const path = IS_DEV ? TTS_WS_PATH : TTS_WS_PATH_PROXIED;
-    // Auth: the token query param is validated server-side by
-    // current_user_from_websocket (single-use, 60s TTL, same checks as HTTP auth).
     return `${protocol}//${host}${path}?token=${encodeURIComponent(token)}`;
   }, []);
 
-  // Connect to WebSocket TTS
   const connectWebSocket = useCallback(async () => {
-    // Skip if already connected, connecting, or in the process of connecting
     if (
       wsRef.current?.readyState === WebSocket.OPEN ||
       wsRef.current?.readyState === WebSocket.CONNECTING ||
@@ -553,9 +518,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
             setIsTTSLoading(false);
             finalizeStream();
           }
-        } catch {
-          // Ignore parse errors
-        }
+        } catch {}
       }
     };
 
@@ -590,9 +553,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     return () => {
       try {
         ws.close();
-      } catch {
-        // Ignore
-      }
+      } catch {}
       if (wsRef.current === ws) {
         wsRef.current = null;
       }
@@ -608,7 +569,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   }, [pendingWsConnection, handleAudioData, finalizeStream]);
 
   const stopTTS = useCallback((options?: { manual?: boolean }) => {
-    // Clear timers
     if (flushTimerRef.current) {
       clearTimeout(flushTimerRef.current);
       flushTimerRef.current = null;
@@ -636,14 +596,12 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       audioUrlRef.current = null;
     }
 
-    // Stop audio element
     if (audioElementRef.current) {
       audioElementRef.current.pause();
       audioElementRef.current.src = "";
       audioElementRef.current = null;
     }
 
-    // Cleanup MediaSource
     if (
       mediaSourceRef.current &&
       mediaSourceRef.current.readyState === "open"
@@ -653,9 +611,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
           mediaSourceRef.current.removeSourceBuffer(sourceBufferRef.current);
         }
         mediaSourceRef.current.endOfStream();
-      } catch {
-        // Ignore cleanup errors
-      }
+      } catch {}
     }
 
     mediaSourceRef.current = null;
@@ -669,15 +625,12 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     isConnectingRef.current = false;
     streamEndedRef.current = false;
 
-    // Close WebSocket
     const ws = wsRef.current ?? connectingWsRef.current;
     if (ws) {
       try {
         ws.send(JSON.stringify({ type: "end" }));
         ws.close();
-      } catch {
-        // Ignore
-      }
+      } catch {}
     }
     wsRef.current = null;
     connectingWsRef.current = null;
@@ -692,7 +645,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Send text to TTS via WebSocket
   const sendTextToTTS = useCallback(
     (text: string) => {
       if (!text.trim()) return;
@@ -701,8 +653,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       setIsAwaitingAutoPlaybackStart(true);
       setSpokenText((prev) => (prev ? prev + " " + text : text));
 
-      // Track character count for progressive text reveal
-      // Note: text is already cleaned (from cleanTextForTTS) when called from streamTTS
       setTotalSpokenCharCount((prev) => prev + text.length);
 
       // Set a timeout to reset loading state if TTS doesn't complete
@@ -745,11 +695,9 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // Skip if text hasn't changed
       if (text === lastRawTextRef.current && !isComplete) return;
       lastRawTextRef.current = text;
 
-      // Clear pending timers
       if (flushTimerRef.current) {
         clearTimeout(flushTimerRef.current);
         flushTimerRef.current = null;
@@ -759,7 +707,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         fastStartTimerRef.current = null;
       }
 
-      // Clean the full text
       const cleanedText = cleanTextForTTS(text);
       const uncommittedText = cleanedText.slice(committedPositionRef.current);
 
@@ -789,7 +736,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // Find chunk boundaries and send immediately
       let remaining = uncommittedText;
       let offset = 0;
 
@@ -811,7 +757,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
 
       committedPositionRef.current += offset;
 
-      // Handle remaining text when stream is complete
       if (isComplete && remaining.trim().length > 0) {
         sendTextToTTS(remaining.trim());
         committedPositionRef.current = cleanedText.length;
@@ -877,7 +822,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         }, FAST_START_DELAY_MS);
       }
 
-      // Flush timer for text ending with punctuation
       if (
         currentUncommitted.length > 0 &&
         !isComplete &&
@@ -916,21 +860,18 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     setIsTTSMuted(false);
     setIsManualTTSPlaying(false);
 
-    // Reset audio progress tracking
     totalBytesReceivedRef.current = 0;
     setAudioProgress(0);
     setTotalSpokenCharCount(0);
     setRevealedCharCount(0);
     lastRevealedCharCountRef.current = 0;
 
-    // Cancel animation frame if running
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
     }
   }, [stopTTS]);
 
-  // Toggle TTS mute state
   const toggleTTSMute = useCallback(() => {
     setIsTTSMuted((prev) => !prev);
   }, []);
@@ -954,7 +895,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     [isTTSMuted]
   );
 
-  // Animation loop to track audio playback progress for progressive text reveal
   useEffect(() => {
     if (!isTTSPlaying || !audioElementRef.current) {
       return;
@@ -964,7 +904,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       const audio = audioElementRef.current;
       if (!audio) return;
 
-      // Use playback position + a small lead.
       const effectiveSeconds = Math.max(
         audio.currentTime + REVEAL_LEAD_SECONDS,
         0
@@ -990,7 +929,6 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       lastRevealedCharCountRef.current = nextChars;
       setRevealedCharCount(nextChars);
 
-      // Calculate progress as ratio of chars revealed to total
       let progress = 0;
       if (totalSpokenCharCount > 0) {
         progress = Math.min(nextChars / totalSpokenCharCount, 1);
@@ -1018,13 +956,11 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const prevAutoPlaybackRef = useRef(autoPlayback);
   useEffect(() => {
     if (prevAutoPlaybackRef.current && !autoPlayback) {
-      // Auto-playback was just disabled, clean up TTS state
       resetTTS();
     }
     prevAutoPlaybackRef.current = autoPlayback;
   }, [autoPlayback, resetTTS]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
@@ -1053,9 +989,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         try {
           audioElementRef.current.pause();
           audioElementRef.current.src = "";
-        } catch {
-          // Ignore
-        }
+        } catch {}
       }
       if (
         mediaSourceRef.current &&
@@ -1063,9 +997,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
       ) {
         try {
           mediaSourceRef.current.endOfStream();
-        } catch {
-          // Ignore
-        }
+        } catch {}
       }
     };
   }, []);

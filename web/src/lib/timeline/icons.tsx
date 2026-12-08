@@ -18,7 +18,6 @@ import {
 import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 
-// The loader is sized in pixels, not by class: 16 fills the rail's icon box.
 function RunningMark({ size = 16 }: IconProps) {
   return <OnyxLoader size={size} color="inherit" />;
 }

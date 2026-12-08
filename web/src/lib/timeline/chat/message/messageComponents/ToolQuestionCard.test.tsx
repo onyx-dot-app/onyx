@@ -139,7 +139,6 @@ test("the Other note is one of the choices and the answer follows the continuati
   const other = screen.getByRole("textbox", { name: "Other answer to Scope" });
   await user.click(docs);
   await user.type(other, "Docs and the README");
-  // Typing in Other clears the option, and picking an option clears Other.
   expect(docs).toHaveAttribute("aria-checked", "false");
   await user.click(docs);
   expect(other).toHaveValue("");
@@ -264,7 +263,6 @@ test("each option of a multi-select question shows whether it is chosen with a m
   const unchecked = mark();
   expect(unchecked).toBeDefined();
   await user.click(email);
-  // Not color alone: the mark changes when the option is chosen.
   expect(mark()).toBeDefined();
   expect(mark()).not.toEqual(unchecked);
 });
@@ -308,7 +306,6 @@ test("a saved question that repeats a label sends that label once", async () => 
       { question_id: "cadence", option_labels: ["Weekly"], user_note: null },
     ],
   });
-  // Each option row has its own React key.
   expect(consoleError.mock.calls.flat().join("\n")).not.toMatch(/same key/);
 });
 
@@ -348,13 +345,11 @@ test("each checkbox of a multi-select question is a tab stop that Space or Enter
   expect(
     [email, slack].map((option) => option.getAttribute("aria-checked"))
   ).toEqual(["true", "true"]);
-  // Arrow keys move no choice in a group of checkboxes.
   await user.keyboard("{ArrowUp}");
   expect(slack).toHaveFocus();
   await user.keyboard(" ");
   expect(slack).toHaveAttribute("aria-checked", "false");
   expect(email).toHaveAttribute("aria-checked", "true");
-  // A held key toggles once: its repeats change nothing.
   for (const key of ["Enter", " "]) {
     fireEvent.keyDown(slack, { key, repeat: true });
     expect(slack).toHaveAttribute("aria-checked", "false");
@@ -462,7 +457,6 @@ test("each question has its own page, and the choices stay across pages", async 
   expect(
     screen.getByText("Answer questions 2 and 3 to submit.")
   ).toBeInTheDocument();
-  // Each page change gives the focus to the new page.
   expect(screen.getByRole("group", { name: "Tone" })).toHaveFocus();
   expect(
     screen.getByRole("button", { name: "Submit" })

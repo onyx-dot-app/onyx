@@ -24,14 +24,10 @@ import { AgentButton } from "@/lib/agents/components";
 import { useAgents, useActiveAgent, usePinnedAgents } from "@/lib/agents/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 
-// Visible-agents = pinned-agents + current-agent (if current-agent not in pinned-agents)
-// OR Visible-agents = pinned-agents (if current-agent in pinned-agents)
 function buildVisibleAgents(
   pinnedAgents: MinimalAgent[],
   activeAgent: MinimalAgent | undefined
 ): [MinimalAgent[], boolean] {
-  /* NOTE: The unified agent (id = 0) is not visible in the sidebar,
-  so we filter it out. */
   if (!activeAgent)
     return [pinnedAgents.filter((agent) => agent.id !== 0), false];
   const currentAgentIsPinned = pinnedAgents.some(

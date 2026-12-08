@@ -136,7 +136,6 @@ const LLMStep = memo(
           onClick={() => setProvidersOpen((open) => !open)}
           expandedContent={
             <div className="p-1">
-              {/* Render the selected provider form */}
               <setupModal.Provider>
                 <ProviderSetupModal
                   providerKey={selectedProvider ? providerName : null}
@@ -192,8 +191,6 @@ const LLMStep = memo(
                           actionLabel={t("llmStep.providerCard.connect.label")}
                           actionIcon={SvgArrowExchange}
                           isConnected={isConnected}
-                          // Connected: the card and its settings button both
-                          // open the provider's modal in edit mode.
                           onClick={() =>
                             isConnected
                               ? void openProviderSettings(llmDescriptor.name)
@@ -234,7 +231,6 @@ const LLMStep = memo(
                 prominence="internal"
                 rightIcon={SvgExternalLink}
                 href={adminPanelLink.href}
-                // The link opens the admin page, not the card's provider list.
                 onClick={(event) => {
                   event.stopPropagation();
                   adminPanelLink.onClick(event);

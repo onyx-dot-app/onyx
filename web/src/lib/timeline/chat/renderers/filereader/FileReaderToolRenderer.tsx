@@ -80,7 +80,6 @@ export const FileReaderToolRenderer: MessageRenderer<
   const unreadStatusText = hasToolError(packets)
     ? t("fileReader.failed.status")
     : t("fileReader.notRead.status");
-  // The file name reads as code.
   const doneStatusText = state.fileName
     ? markdown(
         t("fileReader.read.status", {

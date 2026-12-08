@@ -9,10 +9,6 @@ import { UserStatus } from "@/lib/types";
 import type { InvitedUserSnapshot } from "@/lib/types";
 import type { FullUserSnapshot, UserRow } from "@/views/admin/UsersPage/types";
 
-// ---------------------------------------------------------------------------
-// Converters
-// ---------------------------------------------------------------------------
-
 function toUserRow(snapshot: FullUserSnapshot): UserRow {
   return {
     id: snapshot.id,
@@ -51,10 +47,6 @@ function emailToUserRow(
     groups: [],
   };
 }
-
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
 
 export default function useAdminUsers() {
   const {

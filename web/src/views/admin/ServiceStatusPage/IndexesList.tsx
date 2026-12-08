@@ -12,7 +12,6 @@ import { useClusterStatus } from "@/lib/service-status/hooks";
 import { compactParts } from "@/views/admin/ServiceStatusPage/format";
 import ValueWithUnit from "@/views/admin/ServiceStatusPage/ValueWithUnit";
 
-// The Index Settings labels for each quantization.
 const QUANTIZATION_LABEL_KEYS = {
   scalar_7_bit: "vectorQuantization.scalar7Bit.label",
   scalar_1_bit: "vectorQuantization.scalar1Bit.label",
@@ -101,8 +100,6 @@ function IndexRows({ indexes }: IndexRowsProps) {
                   value={compactParts(index.chunk_count, locale)[0]}
                   unit={compactParts(index.chunk_count, locale)[1]}
                 />
-                {/* A reindex copies the current index, so its share of the
-                  current chunks is how far it has got. */}
                 {!index.is_current && currentChunks > 0 && (
                   <Text as="p" font="secondary-body" color="text-03">
                     {t("reindexProgress", {

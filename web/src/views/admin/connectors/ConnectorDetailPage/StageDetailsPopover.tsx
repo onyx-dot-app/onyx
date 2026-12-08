@@ -37,8 +37,6 @@ export const STAGE_BUCKETS = [
 
 export type StageBucket = (typeof STAGE_BUCKETS)[number];
 
-// The row each stage counts toward, by its place in the pipeline. Attempt-level
-// stages and the BATCH_TOTAL and BATCH_UNACCOUNTED aggregates get no row.
 const STAGE_BUCKET = {
   CONNECTOR_VALIDATION: null,
   PERMISSION_VALIDATION: null,
@@ -47,7 +45,6 @@ const STAGE_BUCKET = {
   HIERARCHY_UPSERT: "fetchSource",
   DOC_BATCH_STORE: "batchPreProcessing",
   DOC_BATCH_ENQUEUE: "batchPreProcessing",
-  // The conversion stage reads file content from the source.
   CONVERSION_QUEUE_WAIT: "fetchSource",
   STUB_BATCH_LOAD: "fetchSource",
   CONVERSION: "fetchSource",
@@ -81,7 +78,6 @@ const INSIDE_EMBEDDING: ReadonlySet<IndexAttemptStage> = new Set([
   "EMBEDDING_PROVIDER_THROTTLE_WAIT",
 ]);
 
-// The uneven marker is a muted hint, one step darker than IconTooltip's default stroke.
 function UnevenIcon({
   className,
   ...props
@@ -165,7 +161,6 @@ function isUneven({ avgMs, stdDevMs }: BucketTiming): boolean {
 /** What a stage figure shows when there is none. */
 export const NONE = "--";
 
-// Seconds with three decimals in the viewer's locale, as the mock prints every figure here.
 const SECONDS_FORMAT = {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
@@ -292,7 +287,6 @@ function DetailLine({
         height="fit"
         className="@max-[38.75rem]:flex-wrap"
       >
-        {/* As wide as a run line's A: half of what the line's third, capped at 208 px, leaves. */}
         <Section
           flexDirection="row"
           alignItems="start"
@@ -515,7 +509,6 @@ function StageDetails({ indexAttemptId, noDocs, onClose }: StageDetailsProps) {
         </Section>
       );
     }
-    // A run that indexed nothing and recorded no stage shows its header alone.
     if (noDocs && buckets.every(({ timing }) => timing === undefined)) {
       return null;
     }
@@ -584,7 +577,6 @@ function StageDetails({ indexAttemptId, noDocs, onClose }: StageDetailsProps) {
       />
       {body !== null && (
         <>
-          {/* An 8 px band around the 1 px line. */}
           <Section height={0.5}>
             <Divider paddingParallel={1} paddingPerpendicular={0} />
           </Section>
@@ -606,7 +598,6 @@ export default function StageDetailsPopoverContent({
 }: StageDetailsPopoverContentProps) {
   const t = useTranslations("admin.connector");
   return (
-    // The negative offset tucks the popover under the card's bottom padding, as in the mock.
     <Popover.Content
       width="trigger"
       align="start"

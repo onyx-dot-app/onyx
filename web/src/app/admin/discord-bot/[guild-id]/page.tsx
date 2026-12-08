@@ -168,17 +168,14 @@ export default function Page({ params }: Props) {
   );
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Local state for channel configurations
   const [localChannels, setLocalChannels] = useState<DiscordChannelConfig[]>(
     []
   );
 
-  // Track the original server state to detect changes
   const [originalChannels, setOriginalChannels] = useState<
     DiscordChannelConfig[]
   >([]);
 
-  // Sync local state with fetched channels
   useEffect(() => {
     if (channels) {
       setLocalChannels(channels);
@@ -186,7 +183,6 @@ export default function Page({ params }: Props) {
     }
   }, [channels]);
 
-  // Check if there are unsaved changes
   const hasUnsavedChanges = useMemo(() => {
     for (const local of localChannels) {
       const original = originalChannels.find((c) => c.id === local.id);
@@ -203,7 +199,6 @@ export default function Page({ params }: Props) {
     return false;
   }, [localChannels, originalChannels]);
 
-  // Get list of changed channels for bulk update
   const getChangedChannels = useCallback(() => {
     const changes: {
       channelConfigId: number;
@@ -283,11 +278,9 @@ export default function Page({ params }: Props) {
 
       if (failed > 0) {
         toast.error(t("channels.partialUpdate.toast", { succeeded, failed }));
-        // Refresh to get actual server state when some updates failed
         refreshChannels();
       } else {
         toast.success(t("channels.updated.toast", { count: succeeded }));
-        // Update original to match local (avoids flash from refresh)
         setOriginalChannels(localChannels);
       }
     } catch (err) {
@@ -350,7 +343,6 @@ export default function Page({ params }: Props) {
         ]}
       />
       <SettingsLayouts.Body>
-        {/* Default Agent Selector */}
         <Card border="solid" rounding={4} disabled={!guild?.enabled}>
           <Section alignItems="start" height="fit">
             <ContentAction
@@ -394,7 +386,6 @@ export default function Page({ params }: Props) {
           disabled={!guild?.enabled}
         />
 
-        {/* Unsaved changes indicator - sticky at bottom, centered in content area */}
         <div
           className={cn(
             "sticky z-toast bottom-4 w-fit mx-auto transition-all duration-300 ease-in-out",

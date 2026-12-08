@@ -78,8 +78,6 @@ const OnboardingFlowInner = ({
         handleHideOnboarding={handleHideOnboarding}
         handleFinishOnboarding={handleFinishOnboarding}
       />
-      {/* Mounted from Welcome on (with no content), so the first step
-          also opens its height and fades in. */}
       <Presence.Swap
         swapKey={onboardingState.currentStep}
         direction={direction}

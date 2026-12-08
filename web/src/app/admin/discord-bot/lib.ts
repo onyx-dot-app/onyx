@@ -42,8 +42,6 @@ export async function deleteBotConfig(): Promise<void> {
   }
 }
 
-// === Guild Config ===
-
 export async function fetchGuildConfigs(): Promise<DiscordGuildConfig[]> {
   const response = await fetch(`${BASE_URL}/guilds`);
   if (!response.ok) {
@@ -95,8 +93,6 @@ export async function deleteGuildConfig(configId: number): Promise<void> {
     throw new Error("Failed to delete guild config");
   }
 }
-
-// === Channel Config ===
 
 export async function fetchChannelConfigs(
   guildConfigId: number

@@ -102,7 +102,6 @@ beforeEach(() => {
     localAnswers: new Map(),
     nudge: null,
   });
-  // The store reads each chat's panel from session storage
   window.sessionStorage.clear();
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: "s" });
   useChatSessionStore.getState().createSession("s");
@@ -197,7 +196,6 @@ test("an agent that a streaming reply starts opens the card once per run of agen
     await act(async () => jest.advanceTimersByTimeAsync(5000));
     expect(screen.getByText("poet")).toBeVisible();
 
-    // Closed while the agents run, the card stays closed
     act(() => screen.getByRole("button", { name: "Activity" }).click());
     agents = [agent("/root/poet", "running"), agent("/root/critic", "running")];
     await act(async () => jest.advanceTimersByTimeAsync(5000));
@@ -306,7 +304,6 @@ test("files alone do not show the toggle on a page without a Files panel", async
   expect(view.container).toBeEmptyDOMElement();
 });
 
-// The run's start in the past, as an ISO date
 function startedAgo(ms: number): string {
   return new Date(Date.now() - ms).toISOString();
 }
@@ -396,7 +393,6 @@ test("each live agent has its own Stop, which stops only that agent", async () =
   expect(stops[0]?.[1]?.method).toBe("POST");
   expect(stops[0]?.[1]?.body).toBe(JSON.stringify({ agent_id: "/root/poet" }));
   expect(screen.getByRole("button", { name: "Stop critic" })).toBeVisible();
-  // Stop does not open the agent
   expect(shownSubagent()).toBeNull();
 });
 
@@ -411,7 +407,6 @@ test("an agent row opens the agent in the main view", async () => {
   act(() => screen.getByText("poet").click());
 
   expect(shownSubagent()).toBe("/root/poet");
-  // The output panel opens no tab for it
   expect(
     useChatSessionStore.getState().sessions.get("s")?.rightPanel.mode
   ).toBe("closed");
@@ -441,7 +436,6 @@ test("a page without subagent links, as the extension's, opens no agent from its
   act(() => screen.getByText("poet").click());
 
   expect(shownSubagent()).toBeNull();
-  // Its Stop still works
   expect(screen.getByRole("button", { name: "Stop poet" })).toBeInTheDocument();
 });
 
@@ -463,7 +457,6 @@ test("a live agent shows its run time and no status word; a finished one its out
   expect(screen.queryByText("Running")).toBeNull();
   // The Stop's tooltip names the action; its label names the agent
   expect(screen.getByRole("button", { name: "Stop poet" })).toBeInTheDocument();
-  // A finished agent has no Stop and no time
   act(() => screen.getByRole("button", { name: /Previous agents/ }).click());
   expect(screen.getByText("Done")).toBeVisible();
   expect(screen.queryByText("1m 30s")).toBeNull();

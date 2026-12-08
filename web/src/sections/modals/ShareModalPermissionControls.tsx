@@ -12,7 +12,6 @@ export interface StaticPermissionLabelProps {
   muted?: boolean;
 }
 
-// Non-interactive permission display sitting in the row's permission column.
 export function StaticPermissionLabel({
   icon,
   label,

@@ -14,7 +14,6 @@ import { cn, prefersReducedMotion } from "@opal/utils";
 import { CHAT_GUTTER } from "@/lib/chat/layout";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 
-// Size constants
 const DEFAULT_FADE_THRESHOLD_PX = 80; // 5rem
 const DEFAULT_BUTTON_THRESHOLD_PX = 32; // 2rem
 // Longest a glide to the end may take before it settles (browsers without
@@ -30,7 +29,6 @@ const TURN_TOP_OFFSET_PX = 16;
  */
 type ScrollMode = "following" | "reading" | "gliding";
 
-// Fade configuration
 const TOP_FADE_HEIGHT = "1rem";
 const BOTTOM_FADE_HEIGHT = "1rem";
 
@@ -106,7 +104,6 @@ export interface ChatScrollContainerProps {
 // A scroll this long after the user's last scroll input is still theirs
 // (keyboard and momentum scrolls run on after the input).
 const USER_INPUT_WINDOW_MS = 600;
-// Keys that scroll the view.
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -126,7 +123,6 @@ function isAtScrollEnd(container: HTMLElement, thresholdPx: number): boolean {
   );
 }
 
-// The row at the top of the viewport, and its top relative to the viewport's.
 function findTopRow(
   container: HTMLElement
 ): { rowId: string; rowOffset: number } | null {
@@ -142,8 +138,6 @@ function findTopRow(
   return null;
 }
 
-// A footer inside the scroll element (a sticky composer) covers the bottom
-// of the viewport.
 function footerHeight(contentWrapper: HTMLElement | null): number {
   let height = 0;
   for (
@@ -156,11 +150,7 @@ function footerHeight(contentWrapper: HTMLElement | null): number {
   return height;
 }
 
-// Build a CSS mask that fades content opacity at top/bottom edges
 function buildContentMask(): string {
-  // Mask uses black = visible, transparent = hidden
-  // Top: fades from transparent to visible over 1rem
-  // Bottom: fades from visible to transparent over 1rem
   return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - ${BOTTOM_FADE_HEIGHT}), transparent 100%)`;
 }
 
@@ -203,8 +193,6 @@ const ChatScrollContainer = React.memo(
     // leaves the end and makes a following view a reading one.
     const modeRef = useRef<ScrollMode>("following");
     const glideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // The running glide's scrollend listener, removed when it ends or is
-    // cancelled.
     const glideEndRef = useRef<{
       container: HTMLElement;
       finish: () => void;
@@ -273,8 +261,6 @@ const ChatScrollContainer = React.memo(
           return;
         }
         const memory = getChatScrollMemory(id);
-        // 2px: a fractional scrollTop (Firefox) can sit just short of the
-        // rounded end.
         if (modeRef.current === "following" || isAtScrollEnd(container, 2)) {
           memory.position = { kind: "end" };
           return;
@@ -284,7 +270,6 @@ const ChatScrollContainer = React.memo(
       });
     }, []);
 
-    // Get current scroll state
     const getScrollState = useCallback((): ScrollState => {
       const container = scrollContainerRef.current;
       if (!container || !endDivRef.current) {
@@ -295,8 +280,6 @@ const ChatScrollContainer = React.memo(
         };
       }
 
-      // Exclude the latest turn's unfilled space (its min-height): it is
-      // layout, not content below the viewport.
       let unfilled = 0;
       const turns = container.querySelectorAll<HTMLElement>("[data-chat-turn]");
       const lastTurn = turns.item(turns.length - 1);
@@ -323,14 +306,12 @@ const ChatScrollContainer = React.memo(
       };
     }, [buttonThresholdPx, fadeThresholdPx]);
 
-    // Update scroll state and notify parent about button visibility
     const updateScrollState = useCallback(() => {
       const state = getScrollState();
       setIsAtBottom(state.isAtBottom);
       setHasContentAbove(state.hasContentAbove);
       setHasContentBelow(state.hasContentBelow);
 
-      // Show button when user is not at bottom (e.g., scrolled up)
       onScrollButtonVisibilityChangeRef.current?.(!state.isAtBottom);
       return state;
     }, [getScrollState]);
@@ -392,8 +373,6 @@ const ChatScrollContainer = React.memo(
       }
     }, []);
 
-    // Glide to the end, or, for a send whose turn is taller than the view,
-    // to its user message. A glide that reaches the end follows from it.
     const glide = useCallback(
       (toTurn: boolean) => {
         const container = scrollContainerRef.current;
@@ -555,8 +534,6 @@ const ChatScrollContainer = React.memo(
       };
     }, []);
 
-    // A jump the app makes for the user, such as to a find match: the
-    // view stays where it lands.
     const releaseFollowing = useCallback(() => {
       cancelGlide();
       pendingRevealRef.current = null;
@@ -574,8 +551,6 @@ const ChatScrollContainer = React.memo(
       [cancelGlide, cancelCatchUp]
     );
 
-    // Catch up on content that arrived while following was paused (the
-    // typewriter's drain) or off.
     const followingActive = autoScroll && !pauseFollowing;
     const wasFollowingActiveRef = useRef(followingActive);
     useEffect(() => {
@@ -602,7 +577,6 @@ const ChatScrollContainer = React.memo(
       scrollToNewTurn,
     ]);
 
-    // Re-evaluate button visibility when at-bottom state changes
     useEffect(() => {
       onScrollButtonVisibilityChangeRef.current?.(!isAtBottom);
     }, [isAtBottom]);
@@ -731,7 +705,6 @@ const ChatScrollContainer = React.memo(
               // Even during input: a later resume must not jump.
               modeRef.current = "reading";
             } else if (follow && !pauseFollowingRef.current) {
-              // A write during scroll input waits for it to settle.
               if (userIsScrolling()) catchUpAfterInput();
               else stickToEnd();
             }
@@ -765,8 +738,6 @@ const ChatScrollContainer = React.memo(
       resizeObserver.observe(container);
       if (contentWrapper) {
         resizeObserver.observe(contentWrapper);
-        // A footer (a sticky composer) that grows covers more of the
-        // viewport, which changes the scroll-to-bottom button.
         for (
           let footer = contentWrapper.nextElementSibling;
           footer;
@@ -855,7 +826,6 @@ const ChatScrollContainer = React.memo(
       updateScrollState,
     ]);
 
-    // Build mask to fade content opacity at edges
     const contentMask = buildContentMask();
 
     return (
@@ -898,7 +868,6 @@ const ChatScrollContainer = React.memo(
             style={
               fadeEdges
                 ? {
-                    // Apply mask to fade content opacity at edges
                     maskImage: contentMask,
                     WebkitMaskImage: contentMask,
                   }
@@ -918,7 +887,6 @@ const ChatScrollContainer = React.memo(
             >
               {children}
 
-              {/* End marker to measure content end */}
               <div ref={endDivRef} />
             </div>
             {footer}

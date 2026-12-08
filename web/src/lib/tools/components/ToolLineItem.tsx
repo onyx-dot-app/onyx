@@ -28,7 +28,6 @@ import { Permission } from "@/lib/types";
 import EnabledCount from "@/lib/tools/components/EnabledCount";
 import { useUser } from "@/providers/UserProvider";
 
-// Names the hover group that swaps the source count for the disable button.
 const HOVER_GROUP = "ToolLineItem";
 
 /** A button the row can offer on its right. At most one of each renders. */

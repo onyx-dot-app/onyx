@@ -37,8 +37,6 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           agent: request.agent_name,
           tool: request.display_name,
         });
-  // Names the request's source in the trailing region, where cards from
-  // several answers and agents meet.
   const sourceTitle = model?.displayName ?? agentRequest;
 
   return (

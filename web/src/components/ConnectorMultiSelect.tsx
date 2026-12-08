@@ -152,7 +152,6 @@ export const ConnectorMultiSelect = ({
             onChange={(e) => {
               if (allConnectorsSelected) return;
               setSearchQuery(e.target.value);
-              // Typing opens the list, as a type-in does.
               setOpen(true);
             }}
             data-testid="connector-search-input"

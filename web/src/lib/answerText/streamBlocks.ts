@@ -39,7 +39,6 @@ function closesMath(line: string, fence: string): boolean {
  */
 export function endsInOpenCodeFence(text: string): boolean {
   let fence: { marker: string; depth: number; indent: number } | null = null;
-  // Content offset of the list item open outside the fence, 0 for none.
   let listContent = 0;
   let afterBlank = false;
   for (const line of text.split("\n")) {

@@ -64,7 +64,6 @@ import { useFocusedRow } from "@/views/admin/connectors/ConnectorDetailPage/focu
 import type { RunRef } from "@/views/admin/connectors/ConnectorDetailPage/runLink";
 
 const PAGE_SIZE = 10;
-// A row's run list is a glance, and the connector page holds the rest.
 const EMBEDDED_PAGE_SIZE = 6;
 export const RUNS_POLL_MS = 5000;
 
@@ -77,7 +76,6 @@ const STATUS_GROUPS: CCPairRunStatusGroup[] = [
   "canceled",
 ];
 
-// The header counts. A group with no runs shows no tag.
 const COUNT_TAGS = [
   { group: "succeeded", icon: SvgCheckCircle, color: "success" },
   { group: "running", icon: IconLoader, color: "info" },
@@ -115,7 +113,6 @@ export interface RunsCardProps {
 function NoRecentRuns() {
   const t = useTranslations("admin.connector.runs.empty");
   return (
-    // IllustrationContent pads 20 px, and 20 px of margin makes the design's 40 px above and below.
     <Section height="fit" className="my-5">
       <IllustrationContent
         size="sm"
@@ -292,7 +289,6 @@ export default function RunsCard({
   }, [openRun, data, isLoading, items, page, pageSize, setOpen, widen]);
 
   function pickWindow(next: PickerWindow) {
-    // Picking the same window again still leaves the widened view.
     setWidened(false);
     if (sharedWindow === undefined) setOwnWindow(next);
     else onSharedWindowChange?.(next);
@@ -333,7 +329,6 @@ export default function RunsCard({
   const kindOptions = data?.kinds ?? ["indexing"];
   const totalItems = data?.total_items ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  // Polling can shrink the feed under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -438,7 +433,6 @@ export default function RunsCard({
       <ThroughputWindowPicker
         windows={PAIR_WINDOWS}
         value={timeWindow}
-        // A widened list reaches past the chart's window, and says so.
         label={widened ? t("window.all") : undefined}
         onChange={pickWindow}
         selection={range}
@@ -567,7 +561,6 @@ export default function RunsCard({
           {runList}
         </Section>
 
-        {/* 12 px in from the card's sides, in line with the run lines. */}
         {totalItems > 0 && (
           <Section
             flexDirection="row"
@@ -605,7 +598,6 @@ export default function RunsCard({
       </Section>
     </>
   );
-  // The list sits flush against the framing card's sides and bottom, which round its corners.
   if (embedded) {
     return (
       <Section
@@ -615,7 +607,6 @@ export default function RunsCard({
         data-testid="connector-runs"
       >
         {logModal}
-        {/* The framing card's line sits 4 px above. */}
         <Section
           flexDirection="row"
           alignItems="center"

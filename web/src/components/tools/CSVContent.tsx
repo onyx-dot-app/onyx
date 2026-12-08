@@ -1,5 +1,4 @@
 import { parseCsv } from "@/lib/csv";
-// CsvContent
 import { IconLoader } from "@opal/loaders";
 import React, { useState, useEffect } from "react";
 import {

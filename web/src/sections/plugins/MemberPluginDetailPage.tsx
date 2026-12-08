@@ -107,7 +107,6 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
               label: switchCopy("title"),
               value: nameInUseCopy(nameInUse),
             },
-        // The managed card names the marketplace of a synced plugin.
         !entry.marketplace && {
           label: t("location"),
           value: sections(entry.section),
@@ -391,8 +390,6 @@ export default function MemberPluginDetailPage({
     ? plugin?.skills.find((candidate) => candidate.path === openSkillPath)
     : undefined;
 
-  // Plugins > marketplace > plugin: a synced plugin sits under its
-  // marketplace. Opened from the Skills list, it sits under Skills.
   const marketplace = entry?.marketplace;
   const pluginTrail: Crumb[] = [
     listCrumb,
@@ -413,7 +410,6 @@ export default function MemberPluginDetailPage({
     onClick: () => navigation.go(target),
   });
 
-  // A new version uploads on its own page, under plugin > Upload.
   if (entry && canEdit && searchParams.has("upload"))
     return (
       <UploadPluginFlow

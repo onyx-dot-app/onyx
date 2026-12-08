@@ -24,7 +24,6 @@ export function WorkspaceHome({
       padding={6}
       className="overflow-auto"
     >
-      {/* With the padding, the content starts 2rem from the top */}
       <Section
         alignItems="stretch"
         justifyContent="start"

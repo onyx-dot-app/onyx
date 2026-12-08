@@ -283,7 +283,6 @@ export function translateConfiguration(
     const out: ConnectorField = {
       ...f,
       ...(f.label !== undefined && { label: text(f.label) }),
-      // A description with form arguments is formatted when it is shown.
       ...(f.description !== undefined &&
         !(f.type === "string_tab" && f.descriptionValues) && {
           description: text(f.description),
@@ -593,7 +592,6 @@ export const connectorConfigs: Record<
                 optional: false,
                 placeholder:
                   "connectors.github.fields.repositories.placeholder",
-                // The config takes one comma-separated string.
                 transform: (names: string[]) => names.join(","),
               },
             ],
@@ -1075,7 +1073,6 @@ export const connectorConfigs: Record<
                 // Either list may stay empty, but not both; the schema checks
                 // the pair, so neither is marked optional.
                 optional: false,
-                // The config takes one comma-separated string of keys.
                 transform: (entries: string[]) =>
                   entries.map(confluenceSpaceKey).join(","),
               },
@@ -1091,7 +1088,6 @@ export const connectorConfigs: Record<
                   label: "connectors.confluence.fields.page_id.available",
                 },
                 optional: false,
-                // The config takes one comma-separated string of page IDs.
                 transform: (entries: string[]) =>
                   entries.map(confluencePageId).join(","),
               },
@@ -2616,7 +2612,6 @@ export const connectorConfigs: Record<
     advanced_values: [],
   },
 };
-// Match the backend minimums in Connector.validate_refresh_freq / validate_prune_freq.
 const MIN_REFRESH_FREQ_SECONDS = 60;
 const MIN_PRUNE_FREQ_SECONDS = 300;
 export const MIN_REFRESH_FREQ_MINUTES = MIN_REFRESH_FREQ_SECONDS / 60;
@@ -2627,6 +2622,4 @@ export const MIN_PRUNE_FREQ_HOURS =
 const MAX_FREQ_SECONDS = 2_147_483_647;
 export const MAX_REFRESH_FREQ_MINUTES = Math.floor(MAX_FREQ_SECONDS / 60);
 export const MAX_PRUNE_FREQ_HOURS = Math.floor(MAX_FREQ_SECONDS / 3600);
-// The create form's floor for its hour fields (Prune, Run Checks): a whole
-// hour, above the backend's 5 minutes, which the connector page still allows.
 export const MIN_SCHEDULE_HOURS = 1;

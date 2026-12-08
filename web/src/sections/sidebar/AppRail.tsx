@@ -48,8 +48,6 @@ export default function AppRail() {
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
-  // Folded, hovering a window's tab shows its sidebar, and clicking it opens
-  // the sidebar.
   const { folded, setFolded } = useSidebarState();
   // A window's tab returns to the page the user last had in it. The tab of
   // the window shown goes to the window's home (Chats: a new session); while

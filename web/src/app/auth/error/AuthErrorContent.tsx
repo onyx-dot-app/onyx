@@ -36,7 +36,6 @@ const KNOWN_ERROR_CODES = [
   "MAGIC_LINK_USE_SSO",
 ] as const;
 
-// A team from the domain has a running trial: join it, or start a new one.
 const TEAM_CHOICE_CODE = "PLAYGROUND_ACTIVE_TENANT";
 
 type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];
@@ -62,7 +61,6 @@ interface AuthErrorContentProps {
 function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   const t = useTranslations("auth");
   const navigation = useNavigation();
-  // "Join your team" swaps the question for its next step.
   const [joinChosen, setJoinChosen] = useState(false);
   const errorCodeMessages = {
     OAUTH_USER_ALREADY_EXISTS: t("error.code.oauthUserAlreadyExists"),
@@ -85,7 +83,6 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   } satisfies Record<KnownErrorCode, string>;
   const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
   const isTeamChoice = rawMessage === TEAM_CHOICE_CODE && !joinChosen;
-  // Every other playground page points to sales.
   const isContactSales = isPlayground && rawMessage !== TEAM_CHOICE_CODE;
 
   let message: string | null;
@@ -110,7 +107,6 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
             {t("error.heading.description")}
           </Text>
         )}
-        {/* TODO: Error card component */}
         <div
           className={cn(
             "w-full rounded-12 border p-4",

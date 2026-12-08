@@ -154,7 +154,6 @@ function IntegrationGrid({
             }
             onClose={() => actionsModal.toggle(false)}
             onSave={(settings) => {
-              // Setting actions turns the integration on for the task.
               save(editing.id, settings);
               actionsModal.toggle(false);
             }}

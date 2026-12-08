@@ -22,7 +22,6 @@ async function handleSamlCallback(
     redirect: "manual",
   };
 
-  // For POST requests, include form data
   if (method === "POST") {
     fetchOptions.body = await request.formData();
   }
@@ -38,7 +37,6 @@ async function handleSamlCallback(
       if (relayState) {
         formData.set("RelayState", relayState);
       }
-      // Clear query on backend URL and send as POST with form body
       url.search = "";
       fetchOptions.method = "POST";
       fetchOptions.body = formData;

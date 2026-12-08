@@ -96,7 +96,6 @@ function GroupsPage() {
   // Enter or ArrowDown moves to the first card. Escape clears the query,
   // then, on an empty field, leaves it.
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -122,7 +121,6 @@ function GroupsPage() {
         />
       </div>
 
-      {/* The search row's own padding spaces it from the cards. */}
       <SettingsLayouts.Body gap={0}>
         <AdminListHeader
           hasItems={!isLoading && !error && manageableGroups.length > 0}

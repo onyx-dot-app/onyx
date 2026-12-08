@@ -18,10 +18,6 @@ import { generateScimToken } from "@/views/admin/ScimPage/svc";
 import ScimSyncCard from "@/views/admin/ScimPage/ScimSyncCard";
 import ScimModal from "@/views/admin/ScimPage/ScimModal";
 
-// ---------------------------------------------------------------------------
-// SCIM Content
-// ---------------------------------------------------------------------------
-
 function ScimContent() {
   const t = useTranslations("admin.scim");
   const { data: token, error: tokenError, isLoading, mutate } = useScimToken();
@@ -45,10 +41,6 @@ function ScimContent() {
       </Text>
     );
   }
-
-  // -----------------------------------------------------------------------
-  // Handlers
-  // -----------------------------------------------------------------------
 
   function openModal(view: ScimModalView) {
     setModalView(view);
@@ -86,10 +78,6 @@ function ScimContent() {
     }
   }
 
-  // -----------------------------------------------------------------------
-  // Render
-  // -----------------------------------------------------------------------
-
   return (
     <>
       <ScimSyncCard
@@ -115,10 +103,6 @@ function ScimContent() {
     </>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
 
 export default function ScimPage() {
   const t = useTranslations("admin.scim");

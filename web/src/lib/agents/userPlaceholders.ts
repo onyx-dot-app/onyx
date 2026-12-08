@@ -11,7 +11,6 @@ export interface UserPlaceholder {
   label: string;
 }
 
-// Directory profile fields sourced from the IdP login snapshot.
 export const USER_DIRECTORY_PLACEHOLDERS: UserPlaceholder[] = [
   { key: "department", label: "Department" },
   { key: "job_title", label: "Job title" },
@@ -25,7 +24,6 @@ export const USER_DIRECTORY_PLACEHOLDERS: UserPlaceholder[] = [
   { key: "timezone", label: "Timezone" },
 ];
 
-// Basic identity fields sourced from the user record.
 export const USER_IDENTITY_PLACEHOLDERS: UserPlaceholder[] = [
   { key: "email", label: "Email" },
   { key: "name", label: "Name" },
@@ -37,7 +35,6 @@ export const USER_PLACEHOLDERS: UserPlaceholder[] = [
   ...USER_IDENTITY_PLACEHOLDERS,
 ];
 
-// The token inserted into the prompt for a given placeholder key.
 export function userPlaceholderToken(key: string): string {
   return `{{user.${key}}}`;
 }

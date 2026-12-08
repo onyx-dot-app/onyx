@@ -100,7 +100,6 @@ function open(
   start: AddIntegrationStart,
   from: "admin" | "customize" = "admin"
 ) {
-  // Selects animate in with pointer-events off.
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const onClose = jest.fn();
   render(<AddIntegrationForm from={from} start={start} onClose={onClose} />);
@@ -127,8 +126,6 @@ async function fillConnect(
 async function submit(user: ReturnType<typeof setupUser>): Promise<void> {
   await user.click(await screen.findByRole("button", { name: /^Add$/ }));
 }
-
-// ── MCP server ───────────────────────────────────────────────────────────────
 
 describe("MCP server", () => {
   /** Detects an OAuth server and opens the owner choice in Advanced. */
@@ -238,7 +235,6 @@ describe("MCP server", () => {
       await screen.findByRole("option", { name: copy.signIn.mode.individual })
     );
 
-    // An open list covers the Advanced toggle below it.
     await waitFor(() =>
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
     );
@@ -321,7 +317,6 @@ describe("MCP server", () => {
         name: copy.signIn.oauth.authorizationUrl,
       })
     ).not.toBeInTheDocument();
-    // The token URL starts as the one the server check discovered.
     const tokenUrl = screen.getByRole("textbox", {
       name: copy.signIn.oauth.tokenUrl,
     });
@@ -641,8 +636,6 @@ describe("MCP server", () => {
   });
 });
 
-// ── Catalog ──────────────────────────────────────────────────────────────────
-
 describe("Preset", () => {
   test("a preset opens its sign-in with the organization fields", async () => {
     const fetchMock = mockFetch({
@@ -693,7 +686,6 @@ describe("Preset", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Add GitHub" })
     ).toBeInTheDocument();
-    // The setup steps stand in for the flow's description.
     for (const flow of [add.modal.mcp_server, add.modal.api])
       expect(screen.queryByText(flow.description)).not.toBeInTheDocument();
     expect(
@@ -761,8 +753,6 @@ describe("Preset", () => {
     ).toEqual([copy.signIn.mode.none]);
   });
 });
-
-// ── Custom API ───────────────────────────────────────────────────────────────
 
 describe("Custom API", () => {
   test("a spec URL imports the spec and resolves a relative server", async () => {
@@ -899,7 +889,6 @@ describe("Custom API", () => {
         "/api/admin/integrations": [],
       });
       const { user } = open({ kind: "api" });
-      // jsdom's File has no text().
       const spec = Object.assign(
         new File(["{}"], "openapi.json", { type: "application/json" }),
         { text: async () => "{}" }
@@ -975,7 +964,6 @@ describe("Custom API", () => {
       },
     });
     const { user } = open({ kind: "api" });
-    // jsdom's File has no text().
     const spec = Object.assign(
       new File(["{}"], "openapi.json", { type: "application/json" }),
       { text: async () => "{}" }
@@ -1123,7 +1111,6 @@ describe("Custom API", () => {
     // A spec that fails is not a GraphQL endpoint or a REST base URL.
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // A new URL clears the error.
     await user.type(
       screen.getByRole("textbox", { name: add.api.url.title }),
       "x"
@@ -1209,7 +1196,6 @@ describe("Custom API", () => {
         add.detected.restUnreachable.replace("{detail}", detail)
       )
     ).toBeInTheDocument();
-    // An unreachable URL is not checked for GraphQL.
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     await user.type(

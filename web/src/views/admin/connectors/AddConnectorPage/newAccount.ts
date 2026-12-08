@@ -153,7 +153,6 @@ export function typedDraft(
     },
     sharing: {
       ...shareAccountPayload({ share, groups }),
-      // Blank leaves the account untitled.
       name: name.trim() || null,
     },
   };

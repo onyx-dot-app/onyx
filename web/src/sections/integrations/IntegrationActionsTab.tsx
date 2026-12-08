@@ -135,7 +135,6 @@ export default function IntegrationActionsTab({
     );
   }
 
-  // Onyx asks for an action that always asks, even when it is set to Allow.
   function applied(action: IntegrationAction, value: PolicyValue): PolicyValue {
     return action.always_asks && value === "allow" ? "ask" : value;
   }
@@ -247,8 +246,6 @@ export default function IntegrationActionsTab({
     data.actions.length === 0 &&
     integration.organization_status?.state !== "connected" &&
     integration.auth_mode !== "none";
-  // An individual server lists its tools with the acting admin's own
-  // connection, which the Configuration tab does not hold.
   const individual = integration.auth_mode === "individual";
 
   return (

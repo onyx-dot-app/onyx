@@ -184,10 +184,6 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// PasswordRequirements
-// ---------------------------------------------------------------------------
-
 interface PasswordRequirementsProps {
   password: string;
 }
@@ -254,10 +250,6 @@ export function PasswordRequirements({ password }: PasswordRequirementsProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// EmailPasswordForm
-// ---------------------------------------------------------------------------
 
 interface FormValues {
   email: string;

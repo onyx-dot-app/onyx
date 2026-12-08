@@ -18,7 +18,6 @@ type AddSkillMenuProps =
 export default function AddSkillMenu(props: AddSkillMenuProps) {
   const t = useTranslations("customize.skills.add");
   const navigation = useNavigation();
-  // A plugin is uploaded or synced, not written here.
   const items: DropdownMenuItem[] =
     props.upload === "plugin"
       ? [

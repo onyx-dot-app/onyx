@@ -101,7 +101,6 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
     sourceName,
     folder?.title
   );
-  // A count (or a count grouped by a field) answers with a number.
   const query = start?.query ?? {};
   const listsDocuments =
     !(query.count === true || query.count === "true") && !query.group_by;

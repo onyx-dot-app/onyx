@@ -364,7 +364,6 @@ test("a reload replays the current stream into the rows it names, from its start
   jest
     .mocked(processRawChatHistory)
     .mockImplementation(() => new Map([[42, { ...answer }]]));
-  // A cursor of the stream that paused the answer does not apply to this one.
   const store = useChatSessionStore.getState();
   store.createSession("session");
   store.updateSessionData("session", {
@@ -384,7 +383,6 @@ test("a reload replays the current stream into the rows it names, from its start
       ],
     ]),
   });
-  // A continuation stream ID is not a message ID.
   serveSession({
     ...backendSession(true),
     current_stream: { stream_id: 900, response_ids: [42] },

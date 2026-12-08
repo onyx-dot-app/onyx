@@ -207,10 +207,6 @@ export async function deleteLlmProvider(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Aggregator providers & helpers
-// ---------------------------------------------------------------------------
-
 /** Aggregator providers that host models from multiple vendors. */
 export const AGGREGATOR_PROVIDERS = new Set([
   "bedrock",
@@ -229,10 +225,6 @@ export const AGGREGATOR_PROVIDERS = new Set([
 export const isAnthropic = (provider: string, modelName?: string) =>
   provider === LLMProviderName.ANTHROPIC ||
   !!modelName?.toLowerCase().includes("claude");
-
-// ---------------------------------------------------------------------------
-// Model fetching
-// ---------------------------------------------------------------------------
 
 /**
  * Fetches Bedrock models directly without any form state dependencies.
@@ -268,9 +260,7 @@ export const fetchBedrockModels = async (
       try {
         const errorData: ErrorResponseBody = await response.json();
         errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        // ignore JSON parsing errors
-      }
+      } catch {}
       return { models: [], error: errorMessage };
     }
 
@@ -323,9 +313,7 @@ export const fetchOllamaModels = async (
       try {
         const errorData: ErrorResponseBody = await response.json();
         errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        // ignore JSON parsing errors
-      }
+      } catch {}
       return { models: [], error: errorMessage };
     }
 
@@ -673,9 +661,7 @@ export const fetchLiteLLMProxyModels = async (
       try {
         const errorData: ErrorResponseBody = await response.json();
         errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        // ignore JSON parsing errors
-      }
+      } catch {}
       return { models: [], error: errorMessage };
     }
 

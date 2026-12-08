@@ -51,12 +51,9 @@ function PromptShortcuts() {
   const [shortcuts, setShortcuts] = useState<LocalShortcut[]>([]);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-  // Initialize shortcuts when input prompts are loaded
   useEffect(() => {
     if (isLoading || error) return;
 
-    // Convert InputPrompt[] to LocalShortcut[] with isNew: false for existing items
-    // Sort by id to maintain stable ordering when editing
     const existingShortcuts: LocalShortcut[] = promptShortcuts
       .map((shortcut) => ({
         ...shortcut,
@@ -79,7 +76,6 @@ function PromptShortcuts() {
     setIsInitialLoad(false);
   }, [promptShortcuts, isLoading, error]);
 
-  // Show error popup if fetch fails
   useEffect(() => {
     if (!error) return;
     toast.error(t("promptShortcuts.toasts.loadFailed"));
@@ -140,7 +136,6 @@ function PromptShortcuts() {
       const shortcut = shortcuts[index];
       if (!shortcut) return;
 
-      // If it's a new shortcut, just remove from state
       if (shortcut.isNew) {
         setShortcuts((prev) => prev.filter((_, i) => i !== index));
         return;
@@ -175,7 +170,6 @@ function PromptShortcuts() {
 
       try {
         if (shortcut.isNew) {
-          // Create new shortcut
           const response = await fetch("/api/input_prompt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -193,7 +187,6 @@ function PromptShortcuts() {
             throw new Error("Failed to create shortcut");
           }
         } else {
-          // Update existing shortcut
           const response = await fetch(`/api/input_prompt/${shortcut.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -226,7 +219,6 @@ function PromptShortcuts() {
       const hasPrompt = shortcut.prompt.trim();
       const hasContent = shortcut.content.trim();
 
-      // Both fields are filled - save/update the shortcut
       if (hasPrompt && hasContent) {
         await handleSaveShortcut(index);
       }

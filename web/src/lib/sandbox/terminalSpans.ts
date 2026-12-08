@@ -105,7 +105,6 @@ function applySgr(pen: Pen, params: string): Pen {
     else if (code === 38 || code === 48) {
       let args = group.slice(1);
       if (group.length === 1) {
-        // Semicolon form: the arguments are the next parameters.
         const count = groups[i + 1]?.[0] === 5 ? 2 : 4;
         args = groups.slice(i + 1, i + 1 + count).map((g) => g[0] ?? 0);
         i += count;
@@ -181,8 +180,6 @@ function parseSegment(text: string, budget: number): TerminalSpan[] {
   return spans;
 }
 
-// `truncation_marker` in backend/onyx/tools/tool_implementations/utils.py, and
-// the gap note in backend/onyx/server/features/sandbox/exec_output.py.
 const OMISSION =
   /\.\.\. \[output truncated, \d+ characters omitted\](?: \.\.\.)?|\[\.\.\. \d+ bytes of (?:stdout|stderr) lost \.\.\.\]/g;
 

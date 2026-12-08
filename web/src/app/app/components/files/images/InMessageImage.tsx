@@ -32,7 +32,6 @@ const SHAPE_CLASSES: Record<ImageShape, { container: string; image: string }> =
     },
   };
 
-// Used to stop image flashing as images are loaded and response continues
 const loadedImages = new Set<string>();
 
 interface InMessageImageProps {
@@ -57,7 +56,7 @@ export const InMessageImage = memo(function InMessageImage({
     SHAPE_CLASSES[normalizedShape];
 
   const handleDownload = async (e: React.MouseEvent) => {
-    e.stopPropagation(); // Prevent opening the full image modal
+    e.stopPropagation();
     const downloadName = fileName || `image-${fileId}.png`;
 
     try {
@@ -94,8 +93,6 @@ export const InMessageImage = memo(function InMessageImage({
       )}
 
       <Hoverable.Root group="messageImage" width="fit">
-        {/* The container holds its own download button, so it takes the button
-            semantics rather than a <button> wrapping a <button>. */}
         <div
           ref={triggerRef}
           className={cn("relative", shapeContainerClasses)}
@@ -130,7 +127,6 @@ export const InMessageImage = memo(function InMessageImage({
             loading="lazy"
           />
 
-          {/* Download button - appears on hover */}
           <div className="absolute bottom-2 end-2 z-10">
             <Hoverable.Item group="messageImage" variant="appear-on-hover">
               <Button

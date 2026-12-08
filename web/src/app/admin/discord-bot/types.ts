@@ -1,5 +1,3 @@
-// Types matching backend Pydantic models
-
 export interface DiscordBotConfig {
   configured: boolean;
   created_at: string | null;

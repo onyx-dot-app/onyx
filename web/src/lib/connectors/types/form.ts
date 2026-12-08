@@ -81,7 +81,6 @@ export interface ListOption extends Option {
 
 export interface StringPairListOption extends Option {
   type: "string_pair_list";
-  // Object keys each row serializes to, e.g. { leftKey: "source", rightKey: "target" }.
   leftKey: string;
   rightKey: string;
   default?: Record<string, string>[];

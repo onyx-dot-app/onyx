@@ -60,7 +60,6 @@ import { fetchChatFile } from "@/lib/chat/svc";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
 import type { AppSettings } from "@/lib/settings/types";
 
-// Counts the panel's renders: the frame renders whenever the panel does
 const mockPanelRenders = jest.fn();
 jest.mock("@/sections/chat/ChatSidePanel", () => {
   const actual = jest.requireActual<
@@ -306,7 +305,6 @@ beforeEach(() => {
   useChatSessionStore.getState().createSession("session", { incognito: false });
   mockFetch({ [SWR_KEYS.incognitoAvailability]: { available: false } });
   jest.mocked(fetchChatFile).mockResolvedValue(markdownResponse());
-  // The workspace's measured width
   jest
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
     .mockImplementation(function (this: HTMLElement) {
@@ -334,7 +332,6 @@ test("a reply's card opens its file in its own tab, in place of Sources", async 
   });
 
   const region = await preview("Q3 report");
-  // Focus lands on the preview, and the panel does not take it back
   expect(region).toHaveFocus();
   expect(screen.getByRole("tab", { name: "Q3 report" })).toHaveAttribute(
     "aria-selected",
@@ -449,7 +446,6 @@ test("an open tab follows the newest version after a reload and a live publish; 
     expect.any(AbortSignal)
   );
 
-  // A reload lists a version that a background subagent published
   await act(async () => {
     applyLoad([reportVersion(2)], [[first]]);
   });
@@ -462,7 +458,6 @@ test("an open tab follows the newest version after a reload and a live publish; 
     document.querySelector('[data-published-preview="file-v2"]')
   ).not.toBeNull();
 
-  // A live answer publishes another version
   await act(async () => {
     setReplies([[first], [reportVersion(3)]]);
   });
@@ -646,7 +641,6 @@ test("tabs switch between Files, Sources and a file, and the Sources control ope
   expect(screen.queryByText("Cited documents")).toBeNull();
   expect(screen.getByRole("button", { name: "Open Q3 report" })).toBeVisible();
 
-  // A citation's Sources control opens the panel on Sources.
   await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
   expect(screen.getByText("Cited documents")).toBeVisible();
 });
@@ -735,8 +729,6 @@ test("files of one shown name show their paths", async () => {
   const older = reportVersion(1, "Q2 report");
   const newest = reportVersion(2);
   await renderChat([[older], [draft, newest]]);
-  // Files lists the newest version of each artifact, by path where the
-  // shown names match
   await update({ type: "showFiles" });
   expect(
     screen.getByRole("button", { name: "Open drafts/report.md" })
@@ -747,7 +739,6 @@ test("files of one shown name show their paths", async () => {
   await act(async () => openPublishedFileInChat(draft));
   await act(async () => openPublishedFileInChat(newest));
 
-  // Names that the sandbox chose show in their own direction
   expect(screen.getByRole("tab", { name: "drafts/report.md" })).toHaveAttribute(
     "dir",
     "auto"
@@ -766,7 +757,6 @@ test("Escape from an older version's preview focuses its artifact's tile", async
 });
 
 test("Escape from a preview without a tile focuses the Files tab, and the next Escape closes the panel", async () => {
-  // The server's list leaves out a file whose object is missing
   const pathless = { ...REPORT, file_id: "file-pathless", title: "Pathless" };
   await renderChat([[pathless]]);
   applyLoad([], [[pathless]]);
@@ -889,8 +879,6 @@ function streamDelta() {
   });
 }
 
-// The page renders on every packet, and places the panel's memoized element
-// in the right panel slot, as AppPage does
 function StreamingPage() {
   useChatSessionStore(
     (state) => state.sessions.get(state.currentSessionId ?? "")?.messageTree
@@ -977,8 +965,6 @@ test("streamed packets, the Files search and a resize do not render the app chro
   const search = screen.getByRole("searchbox", { name: "Search files" });
   for (const query of ["r", "re", "rep", "repo", "repor", "report"])
     fireEvent.change(search, { target: { value: query } });
-  // A drag of the panel's edge, saved on release. jsdom has no pointer
-  // events or pointer capture.
   class TestPointerEvent extends MouseEvent {
     pointerId: number;
     constructor(type: string, init: PointerEventInit = {}) {
@@ -1053,7 +1039,6 @@ test("a closed panel does not watch the workspace's width, and measures it again
     });
   expect(mockPanelRenders.mock.calls.length - before).toBe(0);
 
-  // The workspace grew while the panel was closed
   view.container
     .querySelector<HTMLElement>("[data-workspace-width]")!
     .setAttribute("data-workspace-width", "1200");
@@ -1222,13 +1207,11 @@ test("the panel toggle shows in a chat without files and opens and closes the pa
   act(() => panelToggle().click());
   expect(panel().mode).toBe("closed");
   expect(panelToggle()).toHaveAttribute("aria-expanded", "false");
-  // Closing gives focus back to the toggle in its new place
   expect(panelToggle()).toHaveFocus();
 });
 
 test("closing with the toggle focuses the toggle, not the element that had focus at opening", async () => {
   await renderChat([[REPORT]]);
-  // Focus elsewhere when the toggle opens the panel, as the chat input can be
   screen.getByRole("button", { name: "Preview report.md" }).focus();
   act(() => panelToggle().click());
   act(() => panelToggle().click());
@@ -1285,7 +1268,6 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
     );
   const reload = screen.getByRole("button", { name: "Refresh files" });
   await act(async () => reload.click());
-  // It is off while the reload runs
   expect(reload).toBeDisabled();
   expect(reload).toHaveAttribute("aria-busy", "true");
   expect(pageCalls()).toEqual([
@@ -1295,7 +1277,6 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
     ],
   ]);
 
-  // The server now lists a file that no packet here published
   await act(async () =>
     respond(
       new Response(
@@ -1337,7 +1318,6 @@ test("a file tab's URL bar shows its path and the preview's actions", async () =
   });
   const shown = await preview("Q3 report");
   expect(screen.getByTestId("url-bar-pill")).toHaveTextContent("report.md");
-  // The actions sit in the URL bar's row, not over the preview
   const bar = screen.getByTestId("url-bar-pill").parentElement!;
   expect(
     await within(bar).findByRole("link", { name: "Download" })
@@ -1544,10 +1524,8 @@ describe("the chat's browser", () => {
     if (!last) throw new Error("The panel opened no websocket");
     return last;
   };
-  // Lets a connect fetch its token
   const flush = () => act(async () => undefined);
   const receive = (message: object) => act(() => socket().receive(message));
-  // A tab's icon sits beside its label, in the tab's frame
   const globeOf = (tab: HTMLElement) =>
     tab
       .closest<HTMLElement>('[role="presentation"]')
@@ -1575,7 +1553,6 @@ describe("the chat's browser", () => {
     await update({ type: "showTab", tabId: RIGHT_PANEL_SOURCES_TAB });
     await update({ type: "showFiles" });
     await update({ type: "closePanel" });
-    // Another chat's packet does not open this chat's panel
     act(() => openBrowserInChat("another-session"));
     await flush();
     expect(panel().mode).toBe("closed");
@@ -1660,7 +1637,6 @@ describe("the chat's browser", () => {
       "true"
     );
 
-    // The service moves the selection to a page that the agent opens
     receive({
       type: "tabs",
       tabs: [PAGE, { ...PAGE, id: "t3", title: "Agent page" }],
@@ -1696,7 +1672,6 @@ describe("the chat's browser", () => {
         .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent);
     expect(tabNames()).toEqual(["Sources", "Files", "Browser"]);
 
-    // Opening Files again shows its one tab
     await update({ type: "showFiles" });
     expect(tabNames()).toEqual(["Sources", "Files", "Browser"]);
     expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute(
@@ -1798,7 +1773,6 @@ describe("the chat's browser", () => {
     expect(socket().sent).toEqual([{ type: "newTab" }]);
     const blank = { ...PAGE, id: "t2", url: "about:blank", title: "" };
     receive({ type: "tabs", tabs: [PAGE, blank], selected: "t2" });
-    // A new page has neither title nor host
     const tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
     expect(tabs.at(-1)).toHaveAccessibleName("Browser");
     expect(tabs.at(-1)).toHaveAttribute("aria-selected", "true");
@@ -1926,7 +1900,6 @@ describe("the chat's browser", () => {
     expect(message).toBe("The browser downloaded invoicefdp.exe");
     act(() => options?.action?.onClick());
     expect(clicked[0]!.download).toBe("invoicefdp.exe");
-    // The service stores the file under the name that it sent
     expect(clicked[0]!.getAttribute("href")).toBe(
       "/api/chat/sessions/session/browser/downloads/invoice%E2%80%AEfdp.exe"
     );
@@ -1996,7 +1969,6 @@ describe("the chat's browser", () => {
     );
     expect(fetchWebSocketToken).not.toHaveBeenCalled();
 
-    // The Chrome extension's side panel shows the app in a frame
     jest.mocked(pageIsFramed).mockReturnValue(true);
     act(() =>
       socket().dispatchEvent(Object.assign(new Event("close"), { code: 1006 }))
@@ -2019,7 +1991,6 @@ describe("the chat's browser", () => {
       if (!last) throw new Error("The panel made no resume check");
       return last;
     };
-    // A page that the agent drives
     const AGENT_PAGE = { ...PAGE, controller: "agent" };
     const agentOf = (tab: HTMLElement) =>
       tab
@@ -2045,7 +2016,6 @@ describe("the chat's browser", () => {
       expect(resumeSocket().readyState).toBe(3);
       expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
       expect(panel().activeId).toBe("browser");
-      // The view connects and lists the pages
       act(() => socket().open());
       receive({
         type: "tabs",

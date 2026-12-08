@@ -7,10 +7,6 @@ import type { IconProps } from "@opal/types";
 import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type FileTileState = "default" | "processing" | "disabled";
 
 interface FileTileProps {
@@ -21,10 +17,6 @@ interface FileTileProps {
   onOpen?: () => void;
   state?: FileTileState;
 }
-
-// ---------------------------------------------------------------------------
-// RemoveButton (internal)
-// ---------------------------------------------------------------------------
 
 interface RemoveButtonProps {
   onRemove: () => void;
@@ -62,10 +54,6 @@ function RemoveButton({ onRemove }: RemoveButtonProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// FileTile
-// ---------------------------------------------------------------------------
-
 export default function FileTile({
   title,
   description,
@@ -85,14 +73,11 @@ export default function FileTile({
     "border rounded-12 p-1",
     "flex flex-row items-center",
     "transition-colors duration-150",
-    // Outer container bg + border per state
     isMuted
       ? "bg-background-neutral-02 border-border-01"
       : "bg-background-tint-00 border-border-01",
-    // Hover overrides (disabled gets none)
     state !== "disabled" && "hover:border-border-02",
     state === "default" && "hover:bg-background-tint-02",
-    // Clickable cursor when onOpen is provided and not disabled
     onOpen && state !== "disabled" && "cursor-pointer"
   );
 

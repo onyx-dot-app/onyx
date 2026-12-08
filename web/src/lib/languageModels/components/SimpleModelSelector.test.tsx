@@ -89,7 +89,6 @@ describe("SimpleModelSelector", () => {
     expect(screen.getByRole("combobox")).toHaveValue("GPT-6 Sol");
 
     await user.click(screen.getByRole("combobox"));
-    // One provider: no divider, and the list carries a search field.
     expect(screen.queryByText("OpenAI")).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search" })).toHaveFocus();
     await user.click(screen.getByRole("option", { name: /GPT-4\.1/ }));
@@ -207,7 +206,6 @@ describe("SimpleModelSelector", () => {
     await user.click(screen.getByRole("combobox"));
     const row = screen.getByRole("option", { name: /Global Default/ });
     expect(row).toHaveTextContent("GPT-6 Sol");
-    // Re-picking the row is a no-op: null has nothing to clear into.
     await user.click(row);
     expect(handleChange).not.toHaveBeenCalled();
   });
@@ -280,7 +278,6 @@ describe("SimpleModelSelector", () => {
       await user.click(screen.getByRole("combobox"));
       // jsdom lays nothing out, so any scroll lands at the end of the rows.
       fireEvent.scroll(screen.getByRole("listbox"));
-      // One page request per scroll, for the providers whose rows are on show.
       expect(modelPaging.loadMore).toHaveBeenCalledTimes(1);
       expect(modelPaging.loadMore).toHaveBeenCalledWith([1]);
 
@@ -328,7 +325,6 @@ describe("SimpleModelSelector", () => {
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            // As the decision endpoint returns it.
             supports_decisions: true,
             effectiveDisplayName: "GPT-6 Luna",
           },

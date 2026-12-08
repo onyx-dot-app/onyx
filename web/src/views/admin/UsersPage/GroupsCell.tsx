@@ -56,8 +56,8 @@ export default function GroupsCell({
     if (tags.length === 0) return;
 
     const containerWidth = container.clientWidth;
-    const gap = 4; // gap-1
-    const counterWidth = 32; // "+N" Badge approximate width
+    const gap = 4;
+    const counterWidth = 32;
 
     let used = 0;
     let count = 0;
@@ -79,7 +79,6 @@ export default function GroupsCell({
     setVisibleCount(Math.max(1, count));
   }, [groups]);
 
-  // Reset to measurement phase when groups change
   useLayoutEffect(() => {
     setVisibleCount(null);
   }, [groups]);
@@ -146,8 +145,6 @@ export default function GroupsCell({
   return (
     <>
       <Hoverable.Root group="tags">
-        {/* The cell holds its own edit button, so it stays a div with button
-        semantics rather than a <button> wrapping a <button>. */}
         <div
           className={`relative flex justify-between items-center w-full min-w-0 ${
             editable ? "cursor-pointer" : ""
@@ -172,8 +169,6 @@ export default function GroupsCell({
               </Text>
             </div>
           ) : (
-            /* Suppressed, not dropped: dropping the tooltip remounts the row,
-            which re-attaches the ref the overflow measurement reads. */
             <Tooltip
               side="bottom"
               align="start"

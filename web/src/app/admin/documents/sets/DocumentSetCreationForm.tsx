@@ -165,7 +165,6 @@ export const DocumentSetCreationForm = ({
               )
             : [];
 
-          // Deselect filtered out cc pairs
           if (isScopedManager) {
             const visibleCcPairIds = visibleCcPairs.map(
               (ccPair) => ccPair.cc_pair_id
@@ -240,7 +239,6 @@ export const DocumentSetCreationForm = ({
                   />
                 )}
 
-                {/* Federated Connectors Section */}
                 {federatedConnectors && federatedConnectors.length > 0 && (
                   <>
                     <div className="my-4 border-t border-border-02" />

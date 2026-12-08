@@ -10,7 +10,6 @@ export function isBuiltInGroup(group: UserGroup): boolean {
   return group.is_default;
 }
 
-// The two built-in groups the backend creates, keyed by their stored name.
 const BUILT_IN_GROUP_KEYS = { Admin: "admin", Basic: "basic" } as const;
 
 function builtInGroupKey(group: UserGroup) {

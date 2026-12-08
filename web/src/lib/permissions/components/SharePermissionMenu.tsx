@@ -72,7 +72,6 @@ export default function SharePermissionMenu<T extends string>({
   const t = useTranslations("chat.modals.share");
   const selectedOption =
     options.find((option) => option.value === value) ?? options[0];
-  // With no options of its own, the menu shows its section's choice.
   const label =
     selectedOption?.label ??
     ((option) => option?.shortLabel ?? option?.label)(
@@ -110,8 +109,6 @@ export default function SharePermissionMenu<T extends string>({
     );
   }
 
-  // A picker with one command at its end: the options pick a scope, and
-  // the danger row, set apart below a divider, removes access.
   const items: DropdownItem[] = [
     // Options that cannot change stay out; the trigger still shows the value.
     ...(onChange ? options : []).map(
@@ -139,7 +136,6 @@ export default function SharePermissionMenu<T extends string>({
           },
         ]
       : []),
-    // An untitled group draws a divider above the danger row.
     ...(onRemove
       ? [
           {

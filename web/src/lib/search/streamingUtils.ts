@@ -37,7 +37,6 @@ export async function* handleSSEStream<T extends PacketType | StreamCursor>(
         } catch (error) {
           console.error("Error parsing SSE data:", error);
 
-          // Detect JSON objects (ie. check if parseable json has been accumulated)
           const jsonObjects = line.match(/\{[^{}]*\}/g);
           if (jsonObjects) {
             for (const jsonObj of jsonObjects) {
@@ -53,7 +52,6 @@ export async function* handleSSEStream<T extends PacketType | StreamCursor>(
       }
     }
 
-    // Process any remaining data in the buffer
     if (buffer.trim() !== "") {
       try {
         const data: T = JSON.parse(buffer);

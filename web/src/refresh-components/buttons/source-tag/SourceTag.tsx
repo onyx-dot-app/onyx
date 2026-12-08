@@ -365,7 +365,6 @@ const SourceTagInner = ({
 
   const extraCount = sources.length - 1;
 
-  // Shared text styling props
   const textStyle = useMemo<TextStyle>(
     () => ({
       font: "secondary-body",
@@ -374,14 +373,12 @@ const SourceTagInner = ({
     [isOpen]
   );
 
-  // Cursor class based on mode and state
   const cursorClass = useMemo(() => {
     if (!isQuery) return "cursor-pointer";
     if (!isTruncated || expanded) return "cursor-default";
     return "cursor-pointer";
   }, [isQuery, isTruncated, expanded]);
 
-  // Background class based on mode and state
   const backgroundClass = useMemo(() => {
     if (isOpen) return "bg-background-tint-inverted-03";
     if (isMore) return "hover:bg-background-tint-02";

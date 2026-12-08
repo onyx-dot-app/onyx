@@ -77,7 +77,6 @@ interface SubagentViewProps {
   sessionId: string;
   agentId: string;
   parentTitle: string | null;
-  // Opens a cited file's preview, as the main chat does
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
 }
 
@@ -111,7 +110,6 @@ export function SubagentView({
     const element = scroller.current;
     if (!element || !content.current) return;
     const observer = new ResizeObserver(() => {
-      // Content that fits has no scroll to say the reader left the end
       if (element.scrollHeight <= element.clientHeight) atEnd.current = true;
       if (atEnd.current) element.scrollTop = element.scrollHeight;
     });
@@ -125,7 +123,6 @@ export function SubagentView({
     <div
       ref={scroller}
       data-testid="subagent-view"
-      // Makes room for a docked activity card, as the chat does (`AppChrome`)
       data-chat-scroll
       className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden default-scrollbar"
       onScroll={(event) => {
@@ -149,7 +146,6 @@ export function SubagentView({
               </Text>
             </Section>
           ) : (
-            // Its spawns name agents below it
             <SubagentPathContext.Provider value={agent?.path ?? "/root"}>
               <Section gap={1} alignItems="stretch" height="auto">
                 {persona &&
@@ -204,14 +200,12 @@ export function SubagentView({
           )}
         </div>
       </div>
-      {/* Room for the bar laid over the view's end */}
       <div aria-hidden className="h-(--app-composer-height)" />
     </div>
   );
 }
 
 interface StatusText {
-  // With its time, where it has one
   text: string;
   // Without its time, so it does not tick
   announcement: string;

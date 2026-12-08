@@ -230,7 +230,6 @@ function TypesSummary({ typeCount, sizeBytes }: TypesSummaryProps) {
   const t = useTranslations("admin.connector.statusCard.types");
   const format = useFormatter();
   const locale = useLocale();
-  // The card sets the size's number and unit in separate fonts.
   let size: { value: string; unit: string } | null = null;
   if (sizeBytes !== null) {
     const { value, options } = byteSizeFormat(sizeBytes);
@@ -578,13 +577,11 @@ function IndexingCard({
   const paused = ccPair.status === ConnectorCredentialPairStatus.PAUSED;
   const indexing =
     !paused && hold === null && latestAttempt?.status === "in_progress";
-  // A run that ends while its stages are open takes the popover with its trigger.
   if (stagesOpen && !indexing) setStagesOpen(false);
   const lastIndexed = t("statusCard.lastIndexed.value", {
     when: ago(ccPair.last_indexed, locale),
   });
   const deletionStartedAt = ccPair.latest_deletion_attempt?.started_at ?? null;
-  // Scheduled and Deleting read the last index time while the API has no queue place or deletion start.
   function detail(): string {
     if (status.labelKey === "deleting" && deletionStartedAt !== null) {
       return t("statusCard.deletionStarted.value", {
@@ -679,7 +676,6 @@ function IndexingCard({
                 }
                 detail={detail()}
               >
-                {/* A run in flight ends on its own. The other holds wait for the admin. */}
                 {hold !== null &&
                   hold.reason !== "checks_running" &&
                   onStartIndexing !== null && (
@@ -740,7 +736,6 @@ function IndexingCard({
               )
             }
             d={
-              // The panel button at the top, and the expand button 16 px under it at the line's foot.
               <Section
                 alignItems="end"
                 gap={4}
@@ -960,7 +955,6 @@ export default function StatusCard(props: StatusCardProps) {
     ccPair.in_repeated_error_state,
     latestAttempt?.status
   );
-  // The feed lists every kind the pair runs, whatever kind it was asked for.
   const pairKinds = docSync.data?.kinds ?? [];
   // Without the feed the card cannot tell whether the source syncs, so a failed load still shows it rather than dropping it unexplained.
   const syncLoadFailed =

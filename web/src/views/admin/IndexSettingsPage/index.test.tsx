@@ -48,8 +48,6 @@ jest.mock("@/lib/adminNavLabels", () => ({
   useAdminRouteTitle: () => (route: { title: string }) => route.title,
 }));
 
-// No requireActual: the real module has an import cycle through the
-// language-model modals.
 jest.mock("@/lib/hooks", () => ({
   useConnectorIndexingStatusWithPagination: () => mockIndexingStatuses,
 }));
@@ -77,7 +75,6 @@ jest.mock("@/lib/searchSettings/hooks", () => ({
   }),
 }));
 
-// Stable objects: the page memoizes on these, as it does on SWR data.
 const mockAppSettings: AppSettings = {
   default_language: "en",
   anonymous_user_enabled: false,
@@ -214,7 +211,6 @@ interface SentRequest {
 
 describe("IndexSettingsPage embedding model picker", () => {
   let requests: SentRequest[];
-  // A test embedding with this model fails, as with a retired model.
   let failingTestModel: string | null;
 
   beforeEach(() => {
@@ -495,7 +491,6 @@ describe("IndexSettingsPage embedding model picker", () => {
     expect(
       await screen.findByRole("button", { name: "Apply & Re-index" })
     ).toBeInTheDocument();
-    // The registry card of the same name is not the staged model.
     expect(
       within(
         modelCard(

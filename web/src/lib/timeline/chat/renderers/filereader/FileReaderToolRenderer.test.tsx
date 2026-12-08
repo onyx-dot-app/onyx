@@ -37,7 +37,6 @@ function call(end: End): FileReaderToolPacket[] {
   return packets;
 }
 
-// The step's row, as the timeline composes it for a step with that status.
 function renderRow(
   packets: FileReaderToolPacket[],
   status: TimelineEntryStatus

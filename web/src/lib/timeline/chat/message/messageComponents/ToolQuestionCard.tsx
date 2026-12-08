@@ -1,7 +1,6 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { memo, useEffect, useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, InputTypeIn, SelectCard, Text } from "@opal/components";
@@ -79,7 +78,6 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const pageTurned = useRef(false);
   const hintId = useId();
   const [submitting, setSubmitting] = useState(false);
-  // The server's reason, such as a rejection by the admin's query hook.
   const [error, setError] = useState<string | null>(null);
 
   const choiceOf = (item: ToolQuestion) => choices.get(item.id) ?? NO_CHOICE;
@@ -269,9 +267,6 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
                       {tCommon("backButton.label")}
                     </Button>
                   )}
-                  {/* Submit replaces Next on the last page. Two keyed
-                      buttons, not one relabeled button: a relabeled Button
-                      ignores clicks while its label animates. */}
                   {isLastPage ? (
                     <Button
                       key="submit"
@@ -311,7 +306,6 @@ const OPTION_KEYS = new Set([
   "Home",
   "End",
 ]);
-// The keys that toggle a checkbox option.
 const TOGGLE_KEYS = new Set([" ", "Enter"]);
 
 interface QuestionOptionsProps {
@@ -374,7 +368,6 @@ function QuestionOptions({
           const isSelected = selected.includes(option.label);
           return (
             <SelectCard
-              // A saved question can repeat a label.
               key={`${index}-${option.label}`}
               ref={(element: HTMLElement | null) => {
                 refs.current[index] =
@@ -388,7 +381,6 @@ function QuestionOptions({
               rounding={2}
               onClick={() => onSelect(option.label)}
               onKeyDown={(event) => {
-                // A held key toggles a checkbox once.
                 if (multiSelect && event.repeat && TOGGLE_KEYS.has(event.key)) {
                   event.preventDefault();
                   return;
@@ -400,7 +392,6 @@ function QuestionOptions({
             >
               <Content
                 font="main-ui-body"
-                // A mark, not color alone, shows a multi-select choice.
                 icon={
                   multiSelect
                     ? isSelected

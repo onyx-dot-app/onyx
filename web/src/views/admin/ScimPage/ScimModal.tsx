@@ -11,20 +11,12 @@ import { downloadFile } from "@/lib/download";
 
 import type { ScimModalView } from "@/views/admin/ScimPage/types";
 
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
-
 interface ScimModalProps {
   view: ScimModalView;
   isSubmitting: boolean;
   onRegenerate: () => void;
   onClose: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function ScimModal({
   view,

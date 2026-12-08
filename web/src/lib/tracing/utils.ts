@@ -12,7 +12,6 @@ export interface TracingFieldSpec {
   // Form field name. The secret field is always sent as the provider `api_key`;
   // config field names map to keys in the provider `config` object.
   name: string;
-  // The user-facing text lives in the "admin.tracing" catalog namespace.
   labelKey: TracingMessageKey;
   descriptionKey?: TracingMessageKey;
   placeholderKey?: TracingMessageKey;

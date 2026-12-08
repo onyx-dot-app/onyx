@@ -7,7 +7,6 @@ const DETAILS_OPEN = /^<details(\s+open)?\s*>$/i;
 // closing tag must not end an outer disclosure.
 const ANY_DETAILS_OPEN = /^<details(?=[\s/>])[^>]*>$/i;
 const SUMMARY = /^<summary>([\s\S]*?)<\/summary>$/i;
-// A summary the stream has not closed yet
 const PARTIAL_SUMMARY = /^<summary>((?:(?!<\/summary>)[\s\S])*)$/i;
 const DETAILS_TAGS = ["<details>", "</details>", "<summary>"];
 const NO_SUMMARY: [string, string] = ["", ""];
@@ -185,7 +184,6 @@ function groupDetails(
     if (i === last && unfinished(node)) continue;
     const open = DETAILS_OPEN.exec(htmlValue(node));
     const next = htmlValue(nodes[i + 1]);
-    // ...or at the opener, or inside the summary
     const complete = SUMMARY.exec(next);
     const partial =
       complete === null && i + 1 === last
@@ -194,7 +192,6 @@ function groupDetails(
         : null;
     const summary = complete ?? partial ?? (i === last ? NO_SUMMARY : null);
     let close = -1;
-    // A closing tag inside a body paragraph
     let closeTag: MarkdownAstNode | null = null;
     if (open && summary) {
       let depth = 1;
@@ -221,7 +218,6 @@ function groupDetails(
     }
     // Only real tags go; a comparison such as `x < 5 > 3` stays text.
     let rawTitle = (summary[1] ?? "").replace(/<\/?[a-z][^<>]*>/gi, "");
-    // A summary still streaming can end in a closing tag it has not finished
     if (partial !== null) rawTitle = rawTitle.replace(/<\/?[a-z]*$/i, "");
     const title = decodeReferences(rawTitle.trim());
     const closing = nodes[close];

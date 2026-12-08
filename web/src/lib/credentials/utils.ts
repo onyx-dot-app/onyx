@@ -47,10 +47,6 @@ export function googleCredentialKind(
   return undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Credential specs
-// ---------------------------------------------------------------------------
-
 /** A source's spec, or null when it has no credential form. */
 export function getCredentialSpec(source: ValidSources): CredentialSpec | null {
   return CREDENTIAL_SPECS[source];
@@ -191,10 +187,6 @@ export function initialCredentialValues(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Validation and edit forms
-// ---------------------------------------------------------------------------
-
 const AUTHENTICATION_METHOD_KEY = "authentication_method";
 const ONEDRIVE_LEGACY_AUTHENTICATION_METHOD_KEY =
   "onedrive_authentication_method";
@@ -258,8 +250,6 @@ export function createValidationSchema(
     );
   }
   for (const [key, field] of Object.entries(spec.fields)) {
-    // A field several methods share (the Microsoft app ids) is required
-    // under every method that lists it.
     const fieldMethods = methods
       ?.filter((method) => method.fields.includes(key))
       .map((method) => method.value);
@@ -281,7 +271,6 @@ export function createEditingValidationSchema(
   for (const key in jsonValues) {
     if (Object.prototype.hasOwnProperty.call(jsonValues, key)) {
       if (getCredentialFileType(key) !== null) {
-        // TypedFile fields use mixed schema for optional file uploads during editing.
         schemaFields[key] = Yup.mixed().optional();
       } else {
         schemaFields[key] = Yup.string().optional();
@@ -488,10 +477,6 @@ export const filterUploadedCredentials = <
   return { credential_id, uploadedCredentials };
 };
 
-// ---------------------------------------------------------------------------
-// Credential creation methods
-// ---------------------------------------------------------------------------
-
 export function getCredentialCreationMethods(
   details?: OAuthDetails
 ): CredentialCreationMethod[] {
@@ -527,7 +512,6 @@ export interface CredentialDetails {
  * credential's tokens are left out. Values are as the server returns them, which may be masked.
  */
 export function getCredentialDetails(
-  // A saved credential or a draft: both carry their values and source.
   credential: {
     credential_json: Readonly<Record<string, unknown>>;
     source: ValidSources;

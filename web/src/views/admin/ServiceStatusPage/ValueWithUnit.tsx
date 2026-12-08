@@ -5,9 +5,7 @@ import type { RichStr } from "@opal/types";
 import { richNodes } from "@opal/utils";
 
 const SIZES = {
-  // A summary or graph headline: "212 GB", "0.2 calls/s".
   headline: { value: "main-content-emphasis", unit: "main-ui-muted" },
-  // A value in a list row: "24.1 M", "9 × 2 Copies".
   row: { value: "main-ui-body", unit: "secondary-body" },
 } as const;
 

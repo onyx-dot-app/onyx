@@ -103,7 +103,6 @@ function toolEntry(toolCall: AcpToolCall): AcpTimelineEntry {
   return {
     id: toolCall.toolCallId,
     status: toolEntryStatus(toolCall),
-    // The timeline is linear: concurrent tool calls are separate entries.
     groupId: null,
     payload: { kind: "tool", toolCall },
   };

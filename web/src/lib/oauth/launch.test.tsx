@@ -114,7 +114,6 @@ test("cancels when the user is back and the sign-in tab is closed", async () => 
   jest.advanceTimersByTime(1000);
   await expect(cancelled).rejects.toMatchObject({ reason: "cancelled" });
 
-  // While the user is on the provider tab, this page has no focus.
   hasFocus.mockReturnValue(false);
   const third = openPopup().popup as unknown as { closed: boolean };
   third.closed = false;
@@ -130,7 +129,6 @@ test("cancels when the user is back and the sign-in tab is closed", async () => 
   jest.advanceTimersByTime(2000);
   await expect(waiting).rejects.toMatchObject({ reason: "cancelled" });
 
-  // The user leaves for the provider tab during the grace period.
   const fourth = openPopup().popup as unknown as { closed: boolean };
   fourth.closed = false;
   const left = launchOAuth(async () => authUrl);

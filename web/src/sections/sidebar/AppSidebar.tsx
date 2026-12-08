@@ -96,7 +96,6 @@ function RecentsSection({
     },
   });
 
-  // Sentinel ref for IntersectionObserver-based infinite scroll
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const onLoadMoreRef = useRef(onLoadMore);
 
@@ -166,7 +165,6 @@ function RecentsSection({
             {hasMore && (
               <div
                 ref={sentinelRef}
-                // Waiting to scroll into view, nothing is loading yet.
                 aria-hidden={!isLoadingMore}
                 className={cn(
                   "transition-opacity duration-300",
@@ -191,7 +189,6 @@ export default function AppSidebar() {
   const tScheduledTasks = useTranslations("scheduledTasks");
   useTrackChatRuns();
 
-  // Use SWR hooks for data fetching
   const {
     chatSessions,
     refreshChatSessions,
@@ -209,7 +206,6 @@ export default function AppSidebar() {
   const { refreshCurrentProjectDetails, currentProjectId } =
     useProjectsContext();
 
-  // State for custom agent modal
   const [pendingMoveChatSession, setPendingMoveChatSession] =
     useState<ChatSession | null>(null);
   const [pendingMoveProjectId, setPendingMoveProjectId] = useState<
@@ -228,7 +224,6 @@ export default function AppSidebar() {
     })
   );
 
-  // Perform the actual move
   async function performChatMove(
     targetProjectId: number,
     chatSession: ChatSession
@@ -265,7 +260,6 @@ export default function AppSidebar() {
         return;
       }
 
-      // Check if we're dragging a chat onto a project
       if (
         activeData?.type === DRAG_TYPES.CHAT &&
         overData?.type === DRAG_TYPES.PROJECT
@@ -293,7 +287,6 @@ export default function AppSidebar() {
         }
       }
 
-      // Check if we're dragging a chat from a project to the Recents section
       if (
         activeData?.type === DRAG_TYPES.CHAT &&
         overData?.type === DRAG_TYPES.RECENTS
@@ -327,7 +320,6 @@ export default function AppSidebar() {
 
   const pathname = usePathname();
   const activeWindow = useSidebarWindow();
-  // The rail tab whose sidebar peeks while the sidebar is folded.
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
   const activeSidebarTab = useAppPosition();
@@ -447,7 +439,6 @@ export default function AppSidebar() {
 
             <SidebarLayouts.Body scrollKey="app-sidebar">
               <>
-                {/* Wrap Projects and Recents in a shared DndContext for chat-to-project drag */}
                 <DndContext
                   sensors={sensors}
                   collisionDetection={pointerWithin}
@@ -457,7 +448,6 @@ export default function AppSidebar() {
                   ]}
                   onDragEnd={handleChatProjectDragEnd}
                 >
-                  {/* Projects */}
                   <SidebarLayouts.Section
                     title={t("appSidebar.projects.title")}
                     action={
@@ -485,7 +475,6 @@ export default function AppSidebar() {
                     )}
                   </SidebarLayouts.Section>
 
-                  {/* Recents */}
                   <RecentsSection
                     chatSessions={chatSessions}
                     isLoading={isLoadingChatSessions}

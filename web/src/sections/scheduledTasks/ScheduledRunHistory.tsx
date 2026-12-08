@@ -64,8 +64,6 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const [hovered, setHovered] = useState(false);
   const [tapped, setTapped] = useState(false);
 
-  // A touch screen has no hover: a tap opens the reason and a tap anywhere
-  // else closes it.
   useEffect(() => {
     if (!tapped) return;
     function closeOnOutsidePress(event: PointerEvent) {
@@ -216,7 +214,6 @@ export default function ScheduledRunHistory({
     const summary = run.summary ? answerPlainText(run.summary) : "";
     if (summary) return summary;
     if (closedReason(run) === "retired") return t("retiredDetail");
-    // A generic failure says more with the reason the server saved.
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
     if (run.error_class)

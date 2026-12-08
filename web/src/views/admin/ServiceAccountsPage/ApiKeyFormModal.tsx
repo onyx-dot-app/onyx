@@ -177,7 +177,6 @@ export default function ApiKeyFormModal({
                             value={searchTerm}
                             onChange={(e) => {
                               setSearchTerm(e.target.value);
-                              // Typing opens the list, as a type-in does.
                               setPopoverOpen(true);
                             }}
                             placeholder={t(

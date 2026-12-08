@@ -105,7 +105,6 @@ function ModelCostRows({ rows }: ModelCostRowsProps) {
                 </Text>
               </Section>
 
-              {/* Cost bar — proportional to the priciest row in the window. */}
               <div className="w-full h-1.5 rounded-full bg-background-neutral-03 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-theme-primary-05"
@@ -198,7 +197,6 @@ function isSameModelPrice(
   other: ModelPrice | null
 ): boolean {
   if (other === null) return false;
-  // Two providers of one type can list the same model at different prices.
   if (
     price.model_configuration_id !== null &&
     other.model_configuration_id !== null
@@ -214,7 +212,6 @@ function isSameModelPrice(
 function ModelPriceSection({ prices, defaultPrice }: ModelPriceSectionProps) {
   const t = useTranslations("settings.usage");
   const groups = useMemo(() => {
-    // t is stable per locale, listed below to satisfy the deps lint.
     const byProvider = new Map<string, ModelPrice[]>();
     for (const price of prices) {
       const key = price.provider ?? t("modelPrices.otherProvider.label");

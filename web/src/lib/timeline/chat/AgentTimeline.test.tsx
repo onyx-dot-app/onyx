@@ -143,7 +143,6 @@ describe("AgentTimeline's handover to the run card", () => {
       cardHeader().getByRole("button", { name: /Running npm/, expanded: true })
     ).toBeInTheDocument();
     expect(screen.getByText("all tests passed")).toBeVisible();
-    // Focus follows the step into the run card.
     expect(
       commandStep().getByRole("button", { name: /Running npm/ })
     ).toHaveFocus();

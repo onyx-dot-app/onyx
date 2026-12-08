@@ -29,10 +29,8 @@ export async function updateConnectorFiles(
 ): Promise<void> {
   const formData = new FormData();
 
-  // Add files to remove as JSON
   formData.append("file_ids_to_remove", JSON.stringify(fileIdsToRemove));
 
-  // Add new files
   filesToAdd.forEach((file) => {
     formData.append("files", file);
   });

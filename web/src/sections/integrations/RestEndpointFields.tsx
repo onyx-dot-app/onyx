@@ -159,8 +159,6 @@ export default function RestEndpointFields({
                   void runImport({ openapi_document: text });
               }}
             />
-            {/* A refused or unreadable file is never attached, so the control
-                has no clear button; this one keeps the current spec. */}
             {rejected && errorSource === "file" && importError !== null && (
               <Button
                 type="button"

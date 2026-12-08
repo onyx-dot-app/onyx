@@ -35,15 +35,11 @@ const EMPTY_DOMAIN_MS: [number, number] = [1, 1000];
 const MINUTE_MS = 60_000;
 const DOT_RADIUS = 1.5;
 const LINE_WIDTH = 2;
-// A minute with no neighbors still shows its p90, as a short dash.
 const LONE_DASH_HALF_WIDTH = 4;
 const MARK_RADIUS = 3;
-// Space between the marked column and its card.
 const CARD_OFFSET_PX = 8;
 
 interface Dot {
-  // The middle of the minute the search finished in: a minute's dots share
-  // one column.
   at_ms: number;
   duration_ms: number;
 }
@@ -81,7 +77,6 @@ function runsOf(rate: SearchRatePoint[]): Percentiles[][] {
 
 interface Selection {
   minute_ms: number;
-  // The column's x in the chart, where the card shows.
   x: number;
   chartWidth: number;
 }
@@ -228,7 +223,6 @@ function Plot({
           aria-label={describeMinute(point.minute_ms)}
           onMouseEnter={(event) => select(point, event.currentTarget)}
           onFocus={(event) => select(point, event.currentTarget)}
-          // A tap on a touch screen has no hover.
           onClick={(event) => select(point, event.currentTarget)}
           onMouseLeave={() => onSelect(null)}
           onBlur={() => onSelect(null)}
@@ -240,15 +234,12 @@ function Plot({
 
 interface SearchLatencyChartProps {
   rate: SearchRatePoint[];
-  // A p90 above this draws the line in the slow color.
   slowP90Ms: number;
   samples: SearchSample[];
   startMs: number;
   endMs: number;
   formatTime: (ms: number) => string;
-  // The card for a marked minute: its p90 and p10.
   renderMinute: (minuteMs: number) => React.ReactNode;
-  // The same for a screen reader, as each minute's label.
   describeMinute: (minuteMs: number) => string;
 }
 
@@ -296,7 +287,6 @@ export default function SearchLatencyChart({
   ];
 
   return (
-    // dir="ltr": time runs left to right in every locale.
     <div
       dir="ltr"
       className={cn(CHART_HEIGHT_CLASS, "relative w-full font-secondary-mono")}

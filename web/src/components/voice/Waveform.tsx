@@ -11,12 +11,10 @@ import {
   SvgVolumeOff,
 } from "@opal/icons";
 
-// Recording waveform constants
 const RECORDING_BAR_COUNT = 120;
 const MIN_BAR_HEIGHT = 2;
 const MAX_BAR_HEIGHT = 16;
 
-// Speaking waveform constants
 const SPEAKING_BAR_COUNT = 28;
 
 interface WaveformProps {
@@ -39,7 +37,6 @@ function Waveform({
   audioLevel = 0,
   onMuteToggle,
 }: WaveformProps) {
-  // ─── Recording variant state ───────────────────────────────────────────────
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [barHeights, setBarHeights] = useState<number[]>(() =>
     Array.from({ length: RECORDING_BAR_COUNT }, () => MIN_BAR_HEIGHT)
@@ -52,17 +49,14 @@ function Waveform({
     audioLevelRef.current = audioLevel;
   }, [audioLevel]);
 
-  // ─── Speaking variant bars ─────────────────────────────────────────────────
   const speakingBars = useMemo(() => {
     return Array.from({ length: SPEAKING_BAR_COUNT }, (_, i) => ({
       id: i,
-      // Create a natural wave pattern with height variation
       baseHeight: Math.sin(i * 0.4) * 5 + 8,
       delay: i * 0.025,
     }));
   }, []);
 
-  // ─── Recording: Timer effect ───────────────────────────────────────────────
   useEffect(() => {
     if (variant !== "recording") return;
 
@@ -78,7 +72,6 @@ function Waveform({
     return () => clearInterval(interval);
   }, [variant, isActive]);
 
-  // ─── Recording: Audio level visualization effect ───────────────────────────
   useEffect(() => {
     if (variant !== "recording") return;
 
@@ -91,7 +84,6 @@ function Waveform({
     }
 
     const updateBars = (timestamp: number) => {
-      // Push a new bar roughly every 50ms (~20fps scrolling)
       if (timestamp - lastPushTimeRef.current >= 50) {
         lastPushTimeRef.current = timestamp;
         const level = isMuted ? 0 : audioLevelRef.current;
@@ -127,14 +119,11 @@ function Waveform({
     return null;
   }
 
-  // ─── Speaking variant render ───────────────────────────────────────────────
   if (variant === "speaking") {
     return (
       <div className="flex items-center gap-0.5 p-1.5 bg-background-tint-00 rounded-16 shadow-box-01">
-        {/* Waveform container */}
         <div className="flex items-center p-1 bg-background-tint-00 rounded-12 max-w-[144px] min-h-[32px]">
           <div className="flex items-center p-1">
-            {/* Waveform bars */}
             <div className="flex items-center justify-center gap-[2px] h-4 w-[120px] overflow-hidden">
               {speakingBars.map((bar) => (
                 <div
@@ -154,10 +143,8 @@ function Waveform({
           </div>
         </div>
 
-        {/* Divider */}
         <div className="w-0.5 self-stretch bg-border-02" />
 
-        {/* Volume button */}
         {onMuteToggle && (
           <div className="flex items-center p-1 bg-background-tint-00 rounded-12">
             <Button
@@ -173,10 +160,8 @@ function Waveform({
     );
   }
 
-  // ─── Recording variant render ──────────────────────────────────────────────
   return (
     <div className="flex items-center gap-3 px-3 py-2 bg-background-tint-00 rounded-12 min-h-[32px]">
-      {/* Waveform visualization driven by real audio levels */}
       <div className="flex-1 flex items-center justify-between h-4 overflow-hidden">
         {barHeights.map((height, i) => (
           <div
@@ -187,12 +172,10 @@ function Waveform({
         ))}
       </div>
 
-      {/* Timer */}
       <span className="font-mono text-xs text-text-03 tabular-nums shrink-0">
         {formattedTime}
       </span>
 
-      {/* Mute button */}
       {onMuteToggle && (
         <Button
           icon={isMuted ? SvgMicrophoneOff : SvgMicrophone}

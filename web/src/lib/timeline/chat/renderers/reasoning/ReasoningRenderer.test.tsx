@@ -82,7 +82,6 @@ test.each([
   renderReasoning(TWO_SECTIONS, ended);
   expect(screen.getByTestId("running")).toHaveTextContent("Checking sources");
   expect(screen.getByTestId("done")).toHaveTextContent("Checking sources");
-  // The earlier section's title stays in the body.
   expect(screen.getByTestId("body")).toHaveTextContent("Planning the answer");
 });
 

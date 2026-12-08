@@ -10,7 +10,6 @@ import {
 } from "@/lib/scheduledTasks/hooks";
 
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// next-intl formats in the server's zone. Any zone far from the local one shows a missing override.
 const SERVER_ZONE =
   LOCAL_ZONE === "Pacific/Kiritimati" ? "Etc/GMT+12" : "Pacific/Kiritimati";
 

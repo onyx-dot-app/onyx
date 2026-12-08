@@ -74,7 +74,6 @@ export default function ToolConnectCard({
     };
   }, [refresh, pending]);
 
-  // One answer at a time, whether the user or the card sends it.
   const sending = useRef(false);
   async function answer(label: string) {
     if (sending.current) return;
@@ -112,7 +111,6 @@ export default function ToolConnectCard({
     if (!pending || !connected || !sawNotConnected || continued.current) return;
     continued.current = true;
     void answer(CONNECTED_LABEL);
-    // `answer` changes each render, and the flag sends one answer.
   }, [pending, connected, sawNotConnected]);
 
   if (!pending) return null;

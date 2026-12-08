@@ -95,11 +95,9 @@ it.each([LLMProviderName.OPENAI, LLMProviderName.VERCEL_AI_GATEWAY] as const)(
       screen.queryByRole("button", { name: "Refresh models" }) !== null
     ).toBe(providerName === "vercel_ai_gateway");
     expect(screen.queryByText("Auto-update models")).not.toBeInTheDocument();
-    // Decision models take an admin name, but have no chat settings.
     expect(
       screen.queryByRole("button", { name: "Model Settings" })
     ).not.toBeInTheDocument();
-    // A decision row has no chat settings to link to.
     expect(
       screen.queryByRole("link", {
         name: "Manage chat settings in Default Models",

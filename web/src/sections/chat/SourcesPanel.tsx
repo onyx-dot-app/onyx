@@ -36,7 +36,6 @@ function documentSources(document: OnyxDocument): ValidSources[] {
     : getDocumentSourceTypes(document);
 }
 
-// Up to three of the connector's metadata entries, as the connector names them
 const SHOWN_METADATA = 3;
 
 function documentMetadata(document: OnyxDocument): string[] {
@@ -45,7 +44,6 @@ function documentMetadata(document: OnyxDocument): string[] {
     .map(([key, value]) => `${key}: ${[value].flat().join(", ")}`);
 }
 
-// The row's title: the document's name, else its ID
 function documentTitle(document: OnyxDocument): string {
   return document.semantic_identifier || document.document_id;
 }
@@ -58,7 +56,6 @@ function documentOrigin(document: OnyxDocument): string {
   ).displayName;
 }
 
-// The row's details line: the connector or site, the age and the metadata
 function documentDetails(document: OnyxDocument, locale: string): string {
   return [
     documentOrigin(document),
@@ -76,7 +73,6 @@ interface SourceRowProps {
   onPresent: (document: MinimalOnyxDocument) => void;
 }
 
-// Memoized: the panel renders again as answers stream
 const SourceRow = memo(function SourceRow({
   document,
   details,
@@ -114,8 +110,6 @@ function SourcesSection({ title, children }: SourcesSectionProps) {
 
 interface SourcesPanelProps {
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
-  // The element ID that the toolbar's Sources button controls, where no
-  // panel tab carries it
   id?: string;
   // Without it, the panel's host draws its frame and close button
   onClose?: () => void;
@@ -174,7 +168,6 @@ export const SourcesPanel = memo(function SourcesPanel({
   const [onlySource] = available.filter((source) => sources.has(source));
   const singleSource = sources.size === 1 ? onlySource : undefined;
   const cutoff = time ? getTimeFilterDate(time) : null;
-  // One details line per document and render, for its row and the search
   const details = new Map(
     [...cited, ...others].map((document) => [
       document.document_id,

@@ -179,7 +179,6 @@ test("a failed program whose cell made a call has no step of its own", () => {
   expect(stepKeys(observation(0, 1, search(0, 0, true), "failed"))).toEqual([
     ["0-0-0"],
   ]);
-  // The call came in an earlier observation of the cell.
   expect(
     stepKeys([
       ...observation(0, 1, search(0, 0, true), "running"),
@@ -207,16 +206,13 @@ test("a program works between calls until it returns", () => {
   expect(working(observation(0, 1, search(0, 0, false)))).toBe(false);
   expect(working(observation(0, 1, search(0, 0, true)))).toBe(true);
   expect(working(observation(0, 1, [], "completed"))).toBe(false);
-  // A program that yields runs on, but the model acts next.
   expect(working(observation(0, 1, search(0, 0, true), "running"))).toBe(false);
-  // A call carried from an earlier observation is still running.
   expect(
     working([
       ...observation(0, 1, search(0, 0, false), "running"),
       ...observation(1, 1, []),
     ])
   ).toBe(false);
-  // The model is still writing the program.
   expect(
     working([
       {

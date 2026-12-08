@@ -49,20 +49,14 @@ export interface MultiModelResponseViewProps {
 const PANEL_FADE_MASK =
   "linear-gradient(to bottom, black calc(100% - 6rem), transparent 100%)";
 
-// How many pixels of a non-preferred panel are visible at the viewport edge
 const PEEK_W = 64;
-// Uniform panel width used in the selection-mode carousel
 const SELECTION_PANEL_W = 400;
-// Compact width for hidden panels in the carousel track
 const HIDDEN_PANEL_W = 220;
-// Generation-mode panel widths (from Figma)
-const GEN_PANEL_W_2 = 720; // 2 panels side-by-side
-const GEN_PANEL_W_3 = 436; // 3 panels side-by-side
-// Gap between panels — matches CSS gap-6 (24px)
+const GEN_PANEL_W_2 = 720;
+const GEN_PANEL_W_3 = 436;
 const PANEL_GAP = 24;
 // Minimum panel width. Below it the interactive layout drops to the carousel, the shared view scrolls
 const MIN_PANEL_W = 300;
-// Gap between full-width cards in the narrow carousel (from Figma)
 const NARROW_CAROUSEL_GAP = 4;
 
 /**
@@ -139,14 +133,12 @@ export default function MultiModelResponseView({
   }, []);
   const parentNodeId = parentMessage?.nodeId;
   const [hiddenPanels, setHiddenPanels] = useState<Set<number>>(new Set());
-  // Controls animation: false = panels at start position, true = panels at peek position
   const [selectionEntered, setSelectionEntered] = useState(
     () => preferredIndex !== null
   );
   // Tracks the deselect animation timeout so it can be cancelled if the user
   // re-selects a panel during the 450ms animation window.
   const deselectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // True while the reverse animation is playing (deselect → back to equal panels)
   const [selectionExiting, setSelectionExiting] = useState(false);
   // Measures the root container so the layout can drop to the one-at-a-time
   // carousel when the panels can't all fit side by side.
@@ -248,7 +240,6 @@ export default function MultiModelResponseView({
 
   const isGenerating = responses.some((r) => r.isGenerating);
 
-  // Non-hidden responses — used for layout width decisions and selection-mode gating
   const visibleResponses = responses.filter(
     (r) => !hiddenPanels.has(r.modelIndex)
   );
@@ -452,8 +443,6 @@ export default function MultiModelResponseView({
     () => preferredIndex !== null
   );
 
-  // Clear preferred selection when generation starts
-  // Reset selection state when generation restarts
   useEffect(() => {
     if (isGenerating) {
       setPreferredIndex(null);
@@ -462,7 +451,6 @@ export default function MultiModelResponseView({
     }
   }, [isGenerating]);
 
-  // Find preferred panel position — used for both the selection guard and carousel layout
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
   );
@@ -488,8 +476,6 @@ export default function MultiModelResponseView({
     !showNarrowCarousel &&
     (isActivelySelected || hasEnteredSelection);
 
-  // Crossing between layouts swaps instantly, a short fade covers the swap.
-  // In-layout animations (select, switch, deselect) are untouched.
   const layoutKind = showSelectionMode
     ? "selection"
     : showNarrowCarousel
@@ -563,7 +549,6 @@ export default function MultiModelResponseView({
     return () => setMostVisibleResponseId(parentNodeId, null);
   }, [readOnly, parentNodeId, showNarrowCarousel, currentCarouselMessageId]);
 
-  // Build panel props — isHidden reflects actual hidden state
   const buildPanelProps = (
     response: MultiModelResponse,
     isNonPreferred: boolean
@@ -643,7 +628,6 @@ export default function MultiModelResponseView({
     const preferredCenterInTrack =
       panelLeftEdges[preferredIdx]! + selectionWidths[preferredIdx]! / 2;
 
-    // Start position: hidden panels at HIDDEN_PANEL_W, visible at uniformPanelW
     const uniformTrackW =
       responses.reduce(
         (sum, r) =>
@@ -710,9 +694,6 @@ export default function MultiModelResponseView({
                   WebkitMaskImage: overflows ? PANEL_FADE_MASK : undefined,
                 }}
               >
-                {/* Content is laid out at the final width so the wrapper's
-                    width animation reveals it instead of rewrapping text
-                    every frame, which reads as content pouring in. */}
                 <div
                   style={{ width: `${finalW}px` }}
                   className={cn(isNonPref && "opacity-50")}
@@ -728,9 +709,6 @@ export default function MultiModelResponseView({
   }
 
   if (showNarrowCarousel) {
-    // ── Narrow Carousel Layout (one response in view) ──
-    // Full-width cards with off-canvas neighbors, per the mobile design. The
-    // current card's header carries the prev/next model nav.
     const prevResponse =
       clampedCarouselPos > 0 ? responses[clampedCarouselPos - 1] : undefined;
     const nextResponse =
@@ -755,7 +733,6 @@ export default function MultiModelResponseView({
       : undefined;
     return (
       <div ref={setRootEl} className="w-full overflow-x-clip">
-        {/* raw-ok: transform-driven carousel track matching the sibling selection-layout track. Section's inline gap/width styles fight the px-precise animated geometry */}
         <div
           className="flex items-start"
           style={{
@@ -793,8 +770,6 @@ export default function MultiModelResponseView({
     );
   }
 
-  // ── Generation Layout (equal panels side-by-side) ──
-  // Panel width based on number of visible (non-hidden) panels.
   const panelWidth =
     visibleResponses.length <= 2 ? GEN_PANEL_W_2 : GEN_PANEL_W_3;
 

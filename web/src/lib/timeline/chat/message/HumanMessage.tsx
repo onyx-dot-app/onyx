@@ -21,7 +21,6 @@ import { useTranslations } from "next-intl";
 import { chatFindTextKey } from "@/lib/chatFind/match";
 import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 
-// The chip icon of each mention kind.
 const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
 };
@@ -133,15 +132,12 @@ export function HumanMessageBubble({
 }
 
 interface HumanMessageProps {
-  // Content and display
   content: string;
   files?: FileDescriptor[];
-  // Opens an attached file's preview
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
   mentions?: ComposedMention[];
   timeSent?: string;
 
-  // Message navigation - nodeId for tree position, messageId for editing
   nodeId: number;
   messageId?: number | null;
   otherMessagesCanSwitchTo?: number[];
@@ -150,12 +146,10 @@ interface HumanMessageProps {
   /** Starts an edit of this message in the composer. */
   onEdit?: (edit: MessageEdit) => void;
 
-  // Streaming and generation
   stopGenerating?: () => void;
   disableSwitchingForStreaming?: boolean;
 }
 
-// Memoization comparison - compare by value for primitives, by reference for objects/arrays
 function arePropsEqual(
   prev: HumanMessageProps,
   next: HumanMessageProps
@@ -171,7 +165,6 @@ function arePropsEqual(
     prev.disableSwitchingForStreaming === next.disableSwitchingForStreaming &&
     prev.otherMessagesCanSwitchTo === next.otherMessagesCanSwitchTo &&
     prev.onEdit === next.onEdit
-    // Skip: stopGenerating, onMessageSelection (inline function props)
   );
 }
 
@@ -191,9 +184,7 @@ const HumanMessage = React.memo(function HumanMessage({
 }: HumanMessageProps) {
   const t = useTranslations("chat.messages");
 
-  // Use nodeId for switching (finding position in siblings)
   const indexInSiblings = otherMessagesCanSwitchTo?.indexOf(nodeId);
-  // indexOf returns -1 if not found, treat that as undefined
   const currentMessageInd =
     indexInSiblings !== undefined && indexInSiblings !== -1
       ? indexInSiblings

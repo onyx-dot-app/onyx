@@ -253,8 +253,6 @@ export function refreshChatSession(
   const existing = refreshingSessions.get(sessionId);
   if (existing?.controller === controller && existing.reader === reader)
     return existing.refresh;
-  // A send or a reader, such as a continuation, that starts during the
-  // fetch owns the session.
   const ownsRefresh = () => {
     const current = useChatSessionStore.getState().sessions.get(sessionId);
     return (
@@ -480,7 +478,6 @@ export async function settleChatSession({
       await refreshChatSession(sessionId, errorMessage);
       return;
     }
-    // The saved history brings the chat's published files with it.
     let historyLoaded = false;
     if (refreshHistory || mode === "recovery") {
       const chatLoad = startChatLoad(
@@ -545,8 +542,6 @@ export async function settleChatSession({
         const messageTree = new Map(latest.messageTree);
         let closed = false;
         for (const response of candidates) {
-          // The saved copy decides: a replay that failed can have emptied
-          // the local answer.
           const copy = saved.get(response.nodeId);
           if (
             copy &&
@@ -685,7 +680,6 @@ export function followChatStream(
     session.messageTree,
     stream
   );
-  // A new reader promise ends the ownership of a settlement that still runs.
   store.updateSessionData(sessionId, {
     chatState: "streaming",
     sendAcknowledged: Promise.resolve(stream),
@@ -731,7 +725,6 @@ export async function followChatSession({
   if (!responses || !claimStreamReader(stream)) {
     return;
   }
-  // Each answer of a multi-model turn has its model index in the packets.
   const multiModel = responses.length > 1;
   let resolveReaderFinished: () => void = () => {};
   const readerFinished = new Promise<void>((resolve) => {

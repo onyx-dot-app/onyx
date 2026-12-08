@@ -155,8 +155,6 @@ afterEach(() => {
   mockManage = false;
 });
 
-// ── Catalog, add and remove ──────────────────────────────────────────────────
-
 test("adds an integration from the catalog with every action inherited", async () => {
   const onChange = setup([]);
   await screen.findByRole("combobox", { name: copy.add.placeholder });
@@ -192,8 +190,6 @@ test("says when no integration is available", async () => {
   setup([], []);
   expect(await screen.findByText(copy.empty)).toBeInTheDocument();
 });
-
-// ── Choices ──────────────────────────────────────────────────────────────────
 
 test("offers the agent default and four choices, with no Auto, and sets each action", async () => {
   const onChange = setup([draft()]);
@@ -252,8 +248,6 @@ test("sets the default for other actions", async () => {
   expect(onChange).toHaveBeenLastCalledWith([draft({ default: "ask" })]);
   expect(screen.getAllByText("Asks (agent default)")).toHaveLength(2);
 });
-
-// ── Lock rules ───────────────────────────────────────────────────────────────
 
 test("does not offer Allow on an action the admin blocked", async () => {
   setup([draft()]);
@@ -318,8 +312,6 @@ test("keeps showing a migrated Allow on a locked action and lets the owner chang
   expect(await optionsOf(deleteIssue)).not.toContain("Allow");
 });
 
-// ── Effective setting ────────────────────────────────────────────────────────
-
 test("tells the owner to change an agent Ask that the integration allows", async () => {
   mockManage = true;
   setup([draft({ actions: { list_issues: "ask" } })]);
@@ -358,8 +350,6 @@ test("links an admin to the Actions tab of the integration", async () => {
     await screen.findByRole("link", { name: "Open Linear actions" })
   ).toHaveAttribute("href", "/admin/integrations/7?tab=actions");
 });
-
-// ── Sharing ──────────────────────────────────────────────────────────────────
 
 test("warns when the agent is shared wider than the integration", async () => {
   setup([draft()], [linear(), jira], {

@@ -291,7 +291,6 @@ test("a step whose run card closed before its reveal does not scroll", () => {
     .spyOn(row, "getBoundingClientRect")
     .mockReturnValue(new DOMRect(0, 250, 500, 210));
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
-  // The closed card's fold stays mounted, inert, while it closes.
   row.setAttribute("inert", "");
   settleInput();
   expect(container.scrollBy).not.toHaveBeenCalled();

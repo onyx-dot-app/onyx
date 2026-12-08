@@ -73,8 +73,6 @@ interface NRFPageProps {
   isSidePanel?: boolean;
 }
 
-// Reserve half of the context window for the model's response output
-
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
   const { appName } = useSettings();
@@ -82,17 +80,13 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   const searchParams = useSearchParams();
   const navigation = useNavigation();
-  // Shared with the tools popover in AppInputBar below. Mounted by the route.
   const { user, authTypeMetadata, refreshUser } = useUser();
 
-  // Chat sessions
   const { refreshChatSessions } = useChatSessions();
   const existingChatSessionId = null; // NRF always starts new chats
 
-  // Get agents for agent selection
   const { agents: availableAgents } = useAgents();
 
-  // Projects context for file handling
   const {
     currentMessageFiles,
     setCurrentMessageFiles,
@@ -100,7 +94,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     clearLastFailedFiles,
   } = useProjectsContext();
 
-  // Show toast if any files failed
   useEffect(() => {
     if (lastFailedFiles && lastFailedFiles.length > 0) {
       const names = lastFailedFiles.map((f) => f.name).join(", ");
@@ -114,7 +107,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     }
   }, [lastFailedFiles, clearLastFailedFiles, t]);
 
-  // Assistant controller
   const activeAgent = useActiveAgent();
 
   // LLM manager for model selection.
@@ -154,14 +146,12 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   const toolConfiguration = useToolConfiguration();
 
-  // Deep research toggle
   const { deepResearchEnabled, toggleDeepResearch } = useDeepResearchToggle({
     chatSessionId: existingChatSessionId,
     agentId: activeAgent?.id,
     toolConfiguration,
   });
 
-  // State
   const [message, setMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [tabReadingEnabled, setTabReadingEnabled] = useState<boolean>(false);
@@ -169,9 +159,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  // Document sidebar state (from store)
   const sourcesPanelVisible = useSourcesShown();
-  // The message whose sources the panel shows
   const sourcesNodeId = useSelectedNodeForDocDisplay();
   const updateCurrentRightPanel = useChatSessionStore(
     (state) => state.updateCurrentRightPanel
@@ -201,12 +189,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     />
   ) : null;
 
-  // Memoized callback for closing document sidebar
   const handleDocumentSidebarClose = useCallback(() => {
     updateCurrentRightPanel({ type: "closePanel" });
   }, [updateCurrentRightPanel]);
 
-  // Initialize message from URL input parameter (for Chrome extension)
   const initializedRef = useRef(false);
   useEffect(() => {
     if (initializedRef.current) return;
@@ -218,25 +204,19 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     }
   }, []);
 
-  // Chat background from context
   const { hasBackground, appBackgroundUrl } = useAppBackground();
 
-  // Modals
   const [showTurnOffModal, setShowTurnOffModal] = useState<boolean>(false);
 
-  // Refs
   const inputRef = useRef<HTMLDivElement>(null);
   const chatInputBarRef = useRef<AppInputBarHandle | null>(null);
   const submitOnLoadPerformed = useRef<boolean>(false);
 
-  // Access chat state from store
   const currentChatState = useCurrentChatState();
   const messageHistory = useCurrentMessageHistory();
 
-  // Determine if we should show centered welcome or messages
   const hasMessages = messageHistory.length > 0;
 
-  // Resolved assistant to use throughout the component
   const resolvedAgent = activeAgent ?? undefined;
 
   // Auto-scroll preference from user settings (matches ChatPage pattern)
@@ -249,10 +229,8 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const isStreamDraining = useCurrentIsStreamDraining();
   const isStreaming = currentChatState === "streaming";
 
-  // Query controller for search/chat classification (EE feature)
   const { submit: submitQuery, state } = useQueryController();
 
-  // Check if we're in search mode
   const isSearch =
     state.phase === "searching" || state.phase === "search-results";
 
@@ -264,7 +242,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     ? `#${messageRowId(anchorMessage)}`
     : undefined;
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
-  // A send glides to the new turn: its message at the top.
   useScrollToNewTurn(
     scrollContainerRef,
     "nrf-session",
@@ -291,7 +268,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     };
   }, [user, refreshUser]);
 
-  // Listen for tab URL updates from the Chrome extension
   useEffect(() => {
     if (!isSidePanel) return;
 
@@ -346,7 +322,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     chatInputBarRef.current?.editMessage(edit);
   }, []);
 
-  // Chat controller for submitting messages
   const { onSubmit, stopGenerating, handleMessageSpecificFileUpload } =
     useChatController({
       llmManager,
@@ -359,7 +334,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       restoreInputBar,
     });
 
-  // Chat session controller for loading sessions
   const { queue } = useChatSessionController({
     existingChatSessionId,
     searchParams: searchParams!,
@@ -374,7 +348,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     onSubmit,
   });
 
-  // Handle file upload
   const handleFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
       handleMessageSpecificFileUpload(acceptedFiles);
@@ -382,7 +355,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     [handleMessageSpecificFileUpload]
   );
 
-  // Handle submit from AppInputBar - routes through query controller for search/chat classification
   const handleChatInputSubmit = useCallback(
     async (composed: ComposerSubmission) => {
       if (!composed.message.trim()) return;
@@ -396,7 +368,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
         ? multiModel.selectedModels
         : undefined;
 
-      // Build an onChat closure that captures additionalContext for this submission
       const onChat = () => {
         onSubmit({
           ...composed,
@@ -434,7 +405,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     ]
   );
 
-  // Handle resubmit last message on error
   const handleResubmitLastMessage = useCallback(() => {
     const lastUserMsg = messageHistory
       .slice()
@@ -461,7 +431,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     t,
   ]);
 
-  // Start a new chat session in the side panel
   const handleNewChat = useCallback(() => {
     setCurrentSession(null);
     setTabReadingEnabled(false);
@@ -490,7 +459,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     );
   }, [tabReadingEnabled]);
 
-  // Handle search result document click
   const handleSearchDocumentClick = useCallback(
     (doc: MinimalOnyxDocument) => setPresentingDocument(doc),
     []
@@ -513,12 +481,10 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
               : undefined
           }
         >
-          {/* Semi-transparent overlay for readability when background is set */}
           {!isSidePanel && hasBackground && (
             <div className="absolute inset-0 bg-background/80 pointer-events-none" />
           )}
 
-          {/* Side panel header */}
           {isSidePanel && (
             <SidePanelHeader
               onNewChat={handleNewChat}
@@ -527,7 +493,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
             />
           )}
 
-          {/* Settings button */}
           {!isSidePanel && (
             <div className="absolute top-0 end-0 p-4 z-10">
               <Section flexDirection="row" width="fit" height="fit" gap={0.5}>
@@ -542,7 +507,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
             </div>
           )}
 
-          {/* noPaste: the input bar already uploads pasted files itself. */}
           <Dropzone onDrop={handleFileUpload} noClick noPaste>
             {({ getRootProps }) => (
               <div
@@ -552,7 +516,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                   isSidePanel && "px-3"
                 )}
               >
-                {/* Chat area with messages */}
                 {hasMessages && resolvedAgent && (
                   <>
                     {/* Fake header - pushes content below absolute settings button (non-side-panel only) */}
@@ -582,7 +545,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                   </>
                 )}
 
-                {/* Welcome message - centered when no messages and not in search mode */}
                 {!hasMessages && !isSearch && (
                   <div className="relative w-full flex-1 flex flex-col items-center justify-end">
                     <Section
@@ -610,7 +572,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                 {/* Keeps the input bar below the absolute settings button when pinned to the top */}
                 {!hasMessages && isSearch && !isSidePanel && <Spacer rem={4} />}
 
-                {/* AppInputBar container - in normal flex flow like AppPage */}
                 <div
                   ref={inputRef}
                   className={cn(
@@ -660,7 +621,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                   <Spacer rem={isSidePanel ? 1 : 0.5} />
                 </div>
 
-                {/* Search results - shown when query is classified as search */}
                 {isSearch && (
                   <div
                     className={cn(
@@ -674,13 +634,11 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                   </div>
                 )}
 
-                {/* Spacer to push content up when showing welcome message */}
                 {!hasMessages && !isSearch && <div className="flex-1 w-full" />}
               </div>
             )}
           </Dropzone>
 
-          {/* Document sidebar - shown when sources are clicked */}
           <ChatSidePanel
             open={sourcesPanelVisible}
             onEscape={handleDocumentSidebarClose}
@@ -694,7 +652,6 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
             />
           </ChatSidePanel>
 
-          {/* Text/document preview modal */}
           {presentingDocument && (
             <PreviewModal
               presentingDocument={presentingDocument}

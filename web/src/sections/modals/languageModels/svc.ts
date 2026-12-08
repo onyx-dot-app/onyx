@@ -37,8 +37,6 @@ function imageModelsRequest(
   }));
 }
 
-// ─── Test helpers ─────────────────────────────────────────────────────────
-
 const submitLlmTestRequest = async (
   payload: Record<string, unknown>,
   fallbackErrorMessage: string,
@@ -117,8 +115,6 @@ export const testCustomProvider = async (
     t("toasts.testCustomProviderFailed")
   );
 };
-
-// ─── Submit provider ──────────────────────────────────────────────────────
 
 /** What a provider save tests and saves with, before the endpoint adds its
  *  own fields. Undefined fields are left out of the request. */
@@ -255,7 +251,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     values.model_configurations.find((m) => m.is_visible)?.name ||
     "";
 
-  // ── Test credentials ────────────────────────────────────────────────
   const customConfigChanged = !isEqual(
     values.custom_config,
     initialValues.custom_config
@@ -276,8 +271,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
       : undefined
     : rawName || null;
 
-  // For updates: omit api_key when unchanged — signals "not changing credentials"
-  // to both the test-skip logic below and the backend's api_key_changed flag.
   const apiKeyUnchanged =
     !!existingLlmProvider &&
     api_key === (initialValues.api_key as string | undefined);
@@ -400,7 +393,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     return;
   }
 
-  // ── Post-success ────────────────────────────────────────────────────
   const knownProviders = new Set<string>(Object.values(LLMProviderName));
   track(AnalyticsEvent.CONFIGURED_LLM_PROVIDER, {
     provider: knownProviders.has(providerName) ? providerName : "custom",

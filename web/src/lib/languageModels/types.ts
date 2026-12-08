@@ -409,10 +409,6 @@ export type FetchModelsParams =
   | VertexAIFetchParams
   | LMStudioFetchParams;
 
-// ---------------------------------------------------------------------------
-// Option, hook and registry shapes
-// ---------------------------------------------------------------------------
-
 export type ModelOptionProvider = Pick<
   LLMProviderDescriptor,
   "id" | "name" | "provider" | "model_configurations"
