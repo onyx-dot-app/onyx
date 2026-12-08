@@ -52,7 +52,7 @@ Other bootstrap notes:
 cd web   # from the repo root
 
 # Run a specific test file
-bunx playwright test tests/e2e/chat/default_assistant.spec.ts
+bunx playwright test tests/e2e/chat/default_agent.spec.ts
 
 # Narrow to a single test by title (fast smoke check)
 bunx playwright test tests/e2e/chat/welcome_page.spec.ts \
@@ -124,7 +124,7 @@ test.beforeEach(async ({ page }, testInfo) => {
 });
 ```
 
-If the test requires admin privileges *and* modifies visible state, use `"admin2"` instead — it's a pre-provisioned admin account that keeps the primary `"admin"` clean for other parallel tests. Switch to `"admin"` only for privileged setup (creating providers, configuring tools), then back to the worker user for the actual test. See `chat/default_assistant.spec.ts` for a full example.
+If the test requires admin privileges *and* modifies visible state, use `"admin2"` instead — it's a pre-provisioned admin account that keeps the primary `"admin"` clean for other parallel tests. Switch to `"admin"` only for privileged setup (creating providers, configuring tools), then back to the worker user for the actual test. See `chat/default_agent.spec.ts` for a full example.
 
 `loginAsRandomUser` exists for the rare case where the test requires a brand-new user (e.g. onboarding flows). Avoid it elsewhere — it produces non-deterministic usernames that complicate screenshots.
 
