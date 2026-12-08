@@ -23,10 +23,10 @@ import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 test.describe("Default Agent Tests", () => {
   const grantGroupIds: number[] = [];
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeAll(async ({ browser }) => {
-    // Create image generation config as admin so ImageGenerationTool becomes available
+    // Create image generation model as admin so ImageGenerationTool becomes available
     // This is needed because the Create Agent form enables Image Generation by default
     const adminContext = await browser.newContext({
       storageState: "admin_auth.json",
@@ -37,11 +37,11 @@ test.describe("Default Agent Tests", () => {
 
     const apiClient = new OnyxApiClient(adminPage.request);
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `test-default-assistant-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image generation config: ${error}`);
+      console.warn(`Failed to create image generation model: ${error}`);
     }
 
     await adminContext.close();
@@ -51,7 +51,8 @@ test.describe("Default Agent Tests", () => {
     await deleteGrantGroups(browser, grantGroupIds);
     grantGroupIds.length = 0;
 
-    if (imageGenConfigId) {
+    // Cleanup the image generation model
+    if (imageGenProviderId) {
       const adminContext = await browser.newContext({
         storageState: "admin_auth.json",
       });
@@ -60,7 +61,7 @@ test.describe("Default Agent Tests", () => {
       await adminPage.waitForLoadState("networkidle");
 
       const apiClient = new OnyxApiClient(adminPage.request);
-      await apiClient.deleteImageGenerationConfig(imageGenConfigId);
+      await apiClient.deleteImageGenerationModel(imageGenProviderId);
 
       await adminContext.close();
     }
@@ -273,17 +274,17 @@ test.describe("Default Agent Tests", () => {
     });
   });
 
-  // @exclusive: these tests depend on the singleton default image-generation config
+  // @exclusive: these tests depend on the default image model
   // being available and PATCH the global default-assistant `tool_ids`. In the parallel
-  // `admin` project, a concurrent file deleting/recreating the default image-gen config
+  // `admin` project, a concurrent file deleting/recreating the default image model
   // makes the Image Generation tool intermittently unavailable (disabled in the popover),
   // and competing default-assistant PATCHes clobber toggle state. Serializing via the
   // isolated `exclusive` project removes the race.
   test.describe("Action Management Toggle @exclusive", () => {
-    let imageGenConfigId: string | null = null;
+    let imageGenProviderId: number | null = null;
 
     test.beforeAll(async ({ browser }) => {
-      // Create image generation config as admin so ImageGenerationTool becomes available
+      // Create image generation model as admin so ImageGenerationTool becomes available
       // Use saved admin auth state instead of logging in again
       const adminContext = await browser.newContext({
         storageState: "admin_auth.json",
@@ -294,18 +295,19 @@ test.describe("Default Agent Tests", () => {
 
       const apiClient = new OnyxApiClient(adminPage.request);
       try {
-        imageGenConfigId = await apiClient.createImageGenerationConfig(
+        imageGenProviderId = await apiClient.createImageGenerationModel(
           `test-action-toggle-${Date.now()}`
         );
       } catch (error) {
-        console.warn(`Failed to create image generation config: ${error}`);
+        console.warn(`Failed to create image generation model: ${error}`);
       }
 
       await adminContext.close();
     });
 
     test.afterAll(async ({ browser }) => {
-      if (imageGenConfigId) {
+      // Cleanup the image generation model
+      if (imageGenProviderId) {
         const adminContext = await browser.newContext({
           storageState: "admin_auth.json",
         });
@@ -314,7 +316,7 @@ test.describe("Default Agent Tests", () => {
         await adminPage.waitForLoadState("networkidle");
 
         const apiClient = new OnyxApiClient(adminPage.request);
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
 
         await adminContext.close();
       }
@@ -331,7 +333,7 @@ test.describe("Default Agent Tests", () => {
       page,
     }) => {
       // This test requires admin permissions to create web search provider
-      // Note: Image generation config is already created by beforeAll
+      // Note: Image generation model is already created by beforeAll
       await page.context().clearCookies();
       await loginAs(page, "admin");
       await page.goto("/app");
@@ -384,7 +386,7 @@ test.describe("Default Agent Tests", () => {
         timeout: 10000,
       });
 
-      // Clean up web search provider only (image gen config is managed by beforeAll/afterAll)
+      // Clean up web search provider only (image gen model is managed by beforeAll/afterAll)
       if (webSearchProviderId !== null) {
         try {
           await apiClient.deleteWebSearchProvider(webSearchProviderId);
@@ -487,10 +489,10 @@ test.describe("Default Agent Tests", () => {
 });
 
 test.describe("End-to-End Default Agent Flow", () => {
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeAll(async ({ browser }) => {
-    // Create image generation config as admin so ImageGenerationTool becomes available
+    // Create image generation model as admin so ImageGenerationTool becomes available
     // Use saved admin auth state instead of logging in again
     const adminContext = await browser.newContext({
       storageState: "admin_auth.json",
@@ -501,18 +503,19 @@ test.describe("End-to-End Default Agent Flow", () => {
 
     const apiClient = new OnyxApiClient(adminPage.request);
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `test-e2e-journey-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image generation config: ${error}`);
+      console.warn(`Failed to create image generation model: ${error}`);
     }
 
     await adminContext.close();
   });
 
   test.afterAll(async ({ browser }) => {
-    if (imageGenConfigId) {
+    // Cleanup the image generation model
+    if (imageGenProviderId) {
       const adminContext = await browser.newContext({
         storageState: "admin_auth.json",
       });
@@ -521,7 +524,7 @@ test.describe("End-to-End Default Agent Flow", () => {
       await adminPage.waitForLoadState("networkidle");
 
       const apiClient = new OnyxApiClient(adminPage.request);
-      await apiClient.deleteImageGenerationConfig(imageGenConfigId);
+      await apiClient.deleteImageGenerationModel(imageGenProviderId);
 
       await adminContext.close();
     }

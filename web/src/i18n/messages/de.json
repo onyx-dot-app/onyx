@@ -6732,7 +6732,7 @@
             "lost": "Kein anderes Chatmodell ist ausgewählt. Der Chat wird deaktiviert."
           },
           "imageGeneration": {
-            "lost": "Kein anderes Bildmodell ist verbunden. Die Bildgenerierung wird deaktiviert."
+            "lost": "Kein anderes Bildmodell ist ausgewählt. Die Bildgenerierung wird deaktiviert."
           },
           "imageProcessing": {
             "lost": "Kein anderes Vision-Modell ist ausgewählt. Die Bildbeschreibung wird deaktiviert."

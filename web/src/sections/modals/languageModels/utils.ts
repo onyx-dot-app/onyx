@@ -245,9 +245,10 @@ export interface DefaultModelRequest {
 
 /** A staged change to one image model of the provider. */
 export interface ImageModelChange {
-  connect: boolean;
+  /** Whether the model is selected, as `is_visible` is for every model. */
+  isVisible: boolean;
   /** A new name: a string, null to show the model's own name, or undefined
-   *  when unchanged. Saved only if the model is connected. */
+   *  when unchanged. A model with no saved row saves it only if selected. */
   displayName?: string | null;
 }
 

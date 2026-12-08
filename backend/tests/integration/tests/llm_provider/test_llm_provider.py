@@ -22,6 +22,9 @@ from onyx.llm.well_known_providers.llm_provider_options import (
 from onyx.server.manage.llm.models import ModelConfigurationUpsertRequest
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.image_generation import (
+    ImageModelManager,
+)
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
@@ -1991,60 +1994,6 @@ def test_default_provider_is_not_default_vision_provider(
     )
 
 
-def _get_all_image_gen_configs(admin_user: DATestUser) -> list[dict]:
-    """Utility function to fetch all image generation configs."""
-    response = client.get(
-        f"{API_SERVER_URL}/admin/image-generation/config",
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 200
-    return response.json()
-
-
-def _create_image_gen_config(
-    admin_user: DATestUser,
-    image_provider_id: str,
-    model_name: str,
-    is_default: bool = False,
-) -> dict:
-    """Utility function to create an image generation config."""
-    response = client.post(
-        f"{API_SERVER_URL}/admin/image-generation/config",
-        headers=admin_user.headers,
-        json={
-            "image_provider_id": image_provider_id,
-            "model_name": model_name,
-            "provider": "openai",
-            "api_key": "sk-test-image-gen-key",
-            "is_default": is_default,
-        },
-    )
-    assert response.status_code == 200, (
-        f"Failed to create image gen config: {response.text}"
-    )
-    return response.json()
-
-
-def _set_image_gen_config_default(
-    admin_user: DATestUser, image_provider_id: str
-) -> None:
-    """Utility function to set an image generation config as default."""
-    response = client.post(
-        f"{API_SERVER_URL}/admin/image-generation/config/{image_provider_id}/default",
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 200
-
-
-def _delete_image_gen_config(admin_user: DATestUser, image_provider_id: str) -> None:
-    """Utility function to delete an image generation config."""
-    response = client.delete(
-        f"{API_SERVER_URL}/admin/image-generation/config/{image_provider_id}",
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 200
-
-
 def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     """
     Test that regular LLM providers, vision providers, and image generation providers
@@ -2053,14 +2002,9 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     This test verifies:
     1. Create a regular LLM provider and set as default
     2. Create a vision LLM provider and set as default vision
-    3. Create an image generation config (using clone mode from regular provider)
-    4. Set the image gen config as default
-    5. Verify all three are correctly identified:
-       - Regular provider: is_default_provider=True, is_default_vision_provider=None
-       - Vision provider: is_default_provider=None, is_default_vision_provider=True
-       - Image gen config: is_default=True (separate from LLM provider defaults)
-    6. Verify image gen config doesn't appear in LLM provider lists
-    7. Verify LLM providers don't appear in image gen config list
+    3. Select an image model on the regular provider and make it the default
+    4. Verify all three defaults are correctly identified
+    5. Verify the image model doesn't appear in chat model lists
     """
 
     admin_user = UserManager.create(name="admin_user")
@@ -2070,7 +2014,6 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
 
     regular_provider_name = f"test-regular-provider-{uuid.uuid4()}"
     vision_provider_name = f"test-vision-provider-{uuid.uuid4()}"
-    image_gen_provider_id = f"test-image-gen-{uuid.uuid4()}"
 
     regular_model_configs = [
         ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
@@ -2129,11 +2072,12 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
         vision_provider["id"], admin_user, "gpt-4-vision-preview"
     )
 
-    _create_image_gen_config(
-        admin_user=admin_user,
-        image_provider_id=image_gen_provider_id,
+    # Step 3: Select an image model on the regular provider, as the default
+    ImageModelManager.select(
+        llm_provider_id=regular_provider["id"],
         model_name="gpt-image-2.5-flare",
         is_default=True,
+        user_performing_action=admin_user,
     )
 
     admin_data = _get_providers_admin(admin_user)
@@ -2152,8 +2096,7 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     )
     _get_provider_by_name(providers, regular_provider_name)
 
-    image_gen_configs = _get_all_image_gen_configs(admin_user)
-
+    # Verify the regular provider is the default provider
     admin_regular_provider_data = _get_provider_by_name(
         providers, regular_provider_name
     )
@@ -2175,25 +2118,16 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
         expected_visible={c.name: True for c in vision_model_configs},
     )
 
-    image_gen_config_data = next(
-        (
-            c
-            for c in image_gen_configs
-            if c["image_provider_id"] == image_gen_provider_id
-        ),
-        None,
-    )
-    assert image_gen_config_data is not None, "Image gen config not found"
-    assert image_gen_config_data["is_default"] is True, (
-        "Image gen config should be the default"
-    )
-    assert image_gen_config_data["model_name"] == "gpt-image-2.5-flare", (
-        "Image gen config should have correct model name"
-    )
+    # Verify the image model is the default image generation model
+    assert ImageModelManager.get_default(admin_user) == {
+        "provider_id": regular_provider["id"],
+        "model_name": "gpt-image-2.5-flare",
+    }
 
-    # Step 5: Verify no mixup - image gen providers don't appear in LLM provider lists
-    # Image gen provider should not appear in the list
-    assert image_gen_provider_id not in [p["name"] for p in providers]
+    # Step 5: Verify no mixup - the image model stays out of chat model lists
+    assert "gpt-image-2.5-flare" not in [
+        mc["name"] for mc in admin_regular_provider_data["model_configurations"]
+    ]
 
     basic_data = _get_providers_basic(basic_user)
     assert basic_data is not None
@@ -2231,10 +2165,6 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     # Step 7: Verify the counts are as expected
     # We should have at least 2 user-created providers (setup_postgres may add more)
     assert len(providers) >= 2
-    assert len(image_gen_configs) == 1
-
-    # Clean up: Delete the image gen config (to clean up the internal LLM provider)
-    _delete_image_gen_config(admin_user, image_gen_provider_id)
 
 
 def test_get_llm_provider_by_id(reset: None) -> None:  # noqa: ARG001

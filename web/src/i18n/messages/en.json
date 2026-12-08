@@ -6732,7 +6732,7 @@
             "lost": "No other chat model is selected. Chat turns off."
           },
           "imageGeneration": {
-            "lost": "No other image model is connected. Image generation turns off."
+            "lost": "No other image model is selected. Image generation turns off."
           },
           "imageProcessing": {
             "lost": "No other vision model is selected. Image captioning turns off."

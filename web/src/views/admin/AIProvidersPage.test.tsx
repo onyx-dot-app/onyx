@@ -152,7 +152,6 @@ describe("AIProvidersPage", () => {
       if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
         return new Response(JSON.stringify({ providers: currentProviders }));
       }
-      if (input === SWR_KEYS.imageGenConfig) return new Response("[]");
       throw new Error(`Unexpected request: ${String(input)}`);
     });
   });

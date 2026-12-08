@@ -60,8 +60,8 @@ Its neighbours own:
 - [[chat-preferences]]: the task-model selectors on the Chat Preferences page
   and the personal default model setting.
 - [[voice]]: the voice runtime that reads the STT and TTS defaults.
-- [[image-generation]]: the hidden provider rows that image-generation
-  configs own.
+- [[image-generation]]: the image models that chat rows hold, and the
+  IMAGE_GENERATION role that picks the one in use.
 
 ---
 
@@ -149,19 +149,24 @@ to every user.
 
 **Setting a role.** `db/llm.py:set_role_model` upserts the role's row after
 `model_can_hold_role` checks the model's capabilities; `clear_role` deletes it.
-Holding CHAT or IMAGE_PROCESSING makes the model visible. The other
-roles do not, so a hidden model can be the naming or selection model and stay
-out of the chat picker. A provider edit cannot remove, hide (for the
-visible roles) or strip a capability from a model that holds a role
-(`_validate_provider_model_defaults`), or remove a model that Contextual
-Retrieval uses.
+Holding CHAT, IMAGE_PROCESSING, STT, TTS or IMAGE_GENERATION (`_VISIBLE_ROLES`)
+makes the model visible. The other roles do not, so a hidden model can be the
+naming or selection model and stay out of the chat picker. A provider edit
+cannot remove, hide (for the visible roles) or strip a capability from a model
+that holds a role (`_validate_provider_model_defaults`, and
+`apply_image_model_changes__no_commit` for the image models), or remove a model
+that Contextual Retrieval uses.
 
 **One save.** `PUT /admin/llm/provider` also carries `default_changes` (roles
 to move or clear; a model with no `provider_id` is on the provider being saved)
-and `image_models` (connect, disconnect or rename, by name). `upsert_llm_provider`
-applies them in the provider's transaction, so a save never half-applies. When
-the save leaves no image default and connects an image model, the first one
-connected takes the role, unless `default_changes` clears it.
+and `image_models` (select, deselect or rename, by name, with `is_visible`).
+`upsert_llm_provider` applies them in the provider's transaction, so a save
+never half-applies. A sent image model gets a row with the IMAGE_GENERATION
+flow; a deselected one keeps its row, hidden. The chat list
+(`model_configurations`) omits image models, so an omitted row with that flow
+keeps its row and selection. When the save leaves no image default and selects
+an image model, the first one selected takes the role, unless
+`default_changes` clears it.
 `chat_default_candidate` names a model to make the chat default only if it can
 serve chat: a first provider's typed model, whose capabilities the client does
 not know.
@@ -327,15 +332,16 @@ voice row holds the Scribe model.
    clears matching values, and for a nameless provider it matches both the
    empty name and the provider id. A new writer of that string must use the
    same format.
-10. `image-gen-rows-hidden-from-list` **Image-generation configs own hidden
-    provider rows.** Each config made with its own credentials has its own
-    `LLMProvider` named `Image Gen - <image_provider_id>`. The provider list
-    hides these rows, and every provider's image-only models, unless the caller
-    passes `include_image_gen=true` (also on `GET /provider/{id}`); image models
-    then carry `supports_image_generation`. A client that syncs providers,
-    such as the Terraform provider, must pass it, or it reads those rows as
-    deleted. [[image-generation]] explains why its writes do not use the
-    provider upsert.
+10. `image-models-hidden-from-list` **Image-only models are left out of
+    provider listings by default.** The admin provider list hides every
+    provider's image-only models unless the caller passes
+    `include_image_gen=true` (also on `GET /provider/{id}`); image models then
+    carry `supports_image_generation`, and the list adds
+    `default_image_generation`. A client that syncs providers, such as the
+    Terraform provider, must pass it, or it reads those rows as deleted. The
+    chat-side listings drop a provider with no chat or vision model, such as a
+    former "Image Gen - …" provider that serves one image model
+    ([[image-generation]]).
 11. `env-lock-every-litellm-call` **Every LiteLLM call goes through the env
     lock.** A new path that calls LiteLLM outside
     `llm/multi_llm.py:LitellmLLM._completion`
@@ -469,8 +475,8 @@ voice row holds the Scribe model.
   `ROLE_REQUIREMENTS` entry. If the name is longer than the `model_role.role`
   column, add a new migration that widens it; never edit a migration that has
   shipped. Write the factory with an explicit
-  empty-role behaviour, and add the role to `_VISIBLE_ROLES` only if the model
-  must show in the chat picker. Copy CHAT_NAMING:
+  empty-role behaviour, and add the role to `_VISIBLE_ROLES` only if its
+  picker lists selected models (chat, voice and image models). Copy CHAT_NAMING:
   `git grep -n ModelRole.CHAT_NAMING backend/onyx` lists its writer, factory
   and admin route.
 - `new-call-site` **An LLM call site.** Copy a `get_default_utility_llm` caller; list them with

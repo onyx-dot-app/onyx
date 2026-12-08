@@ -49,7 +49,6 @@ def db_session() -> Generator[Session, None, None]:
                     "model_cost_override",
                     "llm_model_flow",
                     "model_role",
-                    "image_generation_config",
                     "llm_provider__persona",
                     "llm_provider__user_group",
                     "persona",

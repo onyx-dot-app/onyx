@@ -14,13 +14,9 @@ from onyx.db.enums import (
     ModelRole,
 )
 from onyx.db.image_generation import (
+    add_image_generation_flow__no_commit,
     fetch_default_image_model_configuration_id,
-    get_image_generation_configs_for_provider,
-    link_image_generation_model__no_commit,
-    linked_image_provider_id,
-    rename_image_generation_model__no_commit,
     set_default_image_model__no_commit,
-    unlink_image_generation_model__no_commit,
 )
 from onyx.db.model_configuration import (
     fetch_model_configuration_by_provider_id_and_name,
@@ -28,7 +24,6 @@ from onyx.db.model_configuration import (
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
 from onyx.db.models import (
     DocumentSet,
-    ImageGenerationConfig,
     LLMModelFlow,
     LLMProvider__Persona,
     LLMProvider__UserGroup,
@@ -113,10 +108,16 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
 
 # Roles that only a selected (visible) model may hold, so holding one makes the
 # model visible and a save cannot hide it: the chat-side roles users pick from
-# model lists, and the voice roles, whose models are selected per provider.
-# The others run in the background or are image models.
+# model lists, and the voice and image generation roles, whose models are
+# selected per provider. The others run in the background.
 _VISIBLE_ROLES = frozenset(
-    {ModelRole.CHAT, ModelRole.IMAGE_PROCESSING, ModelRole.STT, ModelRole.TTS}
+    {
+        ModelRole.CHAT,
+        ModelRole.IMAGE_PROCESSING,
+        ModelRole.STT,
+        ModelRole.TTS,
+        ModelRole.IMAGE_GENERATION,
+    }
 )
 
 
@@ -291,16 +292,16 @@ def can_user_generate_images(
     db_session: Session,
     user: User,
     persona_id: int | None,
-    config: ImageGenerationConfig | None,
+    image_model: ModelConfiguration | None,
 ) -> bool:
-    """Whether the user, in this agent (none outside one), may use the image
-    model behind `config`: its LLM provider's groups and agents apply, as for
-    chat. Callers pass the config they will generate with, so the check and
-    the generation use the same model."""
-    if config is None or config.model_configuration is None:
+    """Whether the user, in this agent (none outside one), may use
+    `image_model`: its LLM provider's groups and agents apply, as for chat.
+    Callers pass the model they will generate with, so the check and the
+    generation use the same model."""
+    if image_model is None:
         return False
     return can_user_access_llm_provider(
-        config.model_configuration.llm_provider,
+        image_model.llm_provider,
         fetch_user_group_ids(db_session, user),
         db_session.get(Persona, persona_id) if persona_id is not None else None,
         has_global_permission(user, Permission.MANAGE_LLMS),
@@ -1037,18 +1038,12 @@ def upsert_llm_provider(
     )
 
     # Delete removed models, unless the caller asked to keep what it did not send.
-    # Image generation models are managed from the image generation page.
-    image_gen_model_ids = (
-        set(
-            db_session.scalars(
-                select(ImageGenerationConfig.model_configuration_id)
-                .join(ModelConfiguration)
-                .where(ModelConfiguration.llm_provider_id == existing_llm_provider.id)
-            )
-        )
-        if existing_llm_provider.id is not None
-        else set()
-    )
+    # Image models save through `image_models`, so the chat list omits them.
+    image_gen_model_ids = {
+        mc.id
+        for mc in existing_by_name.values()
+        if LLMModelFlowType.IMAGE_GENERATION in mc.stored_flow_types
+    }
     removed_ids = (
         []
         if llm_provider_upsert_request.keep_existing_models
@@ -1065,7 +1060,7 @@ def upsert_llm_provider(
     # default — and both the admin form and the auto-mode transition re-send
     # every model's stored visibility. Refusing the steady state would fail
     # unrelated edits such as an API key rotation.
-    # An omitted image generation model keeps its row but leaves chat.
+    # An omitted image model keeps its row and selection but leaves chat.
     image_only_models = (
         []
         if llm_provider_upsert_request.keep_existing_models
@@ -1109,7 +1104,7 @@ def upsert_llm_provider(
             db_session=db_session,
             model_configuration_id=mc.id,
             supported_flows=[],
-            is_visible=False,
+            is_visible=mc.is_visible,
             max_input_tokens=mc.max_input_tokens,
             display_name=mc.display_name,
             reasoning_effort_max=mc.reasoning_effort_max,
@@ -1193,8 +1188,12 @@ def upsert_llm_provider(
     )
 
     db_session.flush()
-    connected_image_model_ids = apply_image_model_changes__no_commit(
-        db_session, existing_llm_provider.id, llm_provider_upsert_request.image_models
+    selected_image_model_ids = apply_image_model_changes__no_commit(
+        db_session,
+        existing_llm_provider.id,
+        llm_provider_upsert_request.provider,
+        llm_provider_upsert_request.image_models,
+        roles_by_model_id,
     )
     if default_changes:
         db_session.flush()
@@ -1243,14 +1242,14 @@ def upsert_llm_provider(
             llm_provider_upsert_request.provider,
             set(default_changes),
         )
-    # Connecting an image model turns image generation on when nothing else
+    # Selecting an image model turns image generation on when nothing else
     # holds it, unless this save clears it on purpose.
     if (
-        connected_image_model_ids
+        selected_image_model_ids
         and ModelRole.IMAGE_GENERATION not in default_changes
         and fetch_default_image_model_configuration_id(db_session) is None
     ):
-        set_default_image_model__no_commit(db_session, connected_image_model_ids[0])
+        set_default_image_model__no_commit(db_session, selected_image_model_ids[0])
 
     update_group_llm_provider_relationships__no_commit(
         llm_provider_id=existing_llm_provider.id,
@@ -1440,7 +1439,6 @@ def fetch_existing_llm_providers(
     db_session: Session,
     flow_type_filter: list[LLMModelFlowType],
     only_public: bool = False,
-    exclude_image_generation_providers: bool = True,
     include_model_configurations: bool = True,
     include_voice_only: bool = False,
 ) -> list[LLMProviderModel]:
@@ -1450,8 +1448,6 @@ def fetch_existing_llm_providers(
         db_session: Database session
         flow_type_filter: List of flow types to filter by, empty list for no filter
         only_public: If True, only return public providers
-        exclude_image_generation_providers: If True, exclude providers that are
-            used for image generation configs
         include_model_configurations: If False, leave model_configurations
             unloaded. A provider can hold tens of thousands of rows, so callers
             that only need a page use fetch_model_configurations_page instead.
@@ -1469,14 +1465,6 @@ def fetch_existing_llm_providers(
             .distinct()
         )
         stmt = stmt.where(LLMProviderModel.id.in_(providers_with_flows))
-
-    if exclude_image_generation_providers:
-        image_gen_provider_ids = (
-            select(ModelConfiguration.llm_provider_id)
-            .join(ImageGenerationConfig)
-            .where(ImageGenerationConfig.llm_provider_owned.is_(True))
-        )
-        stmt = stmt.where(~LLMProviderModel.id.in_(image_gen_provider_ids))
 
     stmt = stmt.options(
         selectinload(LLMProviderModel.groups),
@@ -2095,8 +2083,8 @@ def sync_auto_mode_models(
     """Apply a lab's model releases and retirements to an auto-update provider.
 
     Released models the provider does not have yet are added and selected.
-    Retired models are removed, unless they hold a default or back an image
-    generation config. A retired model an agent or contextual RAG uses is
+    Retired models are removed, unless they hold a default or are image
+    models, which the chat catalog does not manage. A retired model an agent or contextual RAG uses is
     hidden instead. The admin's selection of every other model and all
     defaults stay as they are.
 
@@ -2142,10 +2130,11 @@ def sync_auto_mode_models(
             .where(ModelRoleAssignment.model_configuration_id == ModelConfiguration.id)
             .exists()
         )
-        backs_image_generation = (
-            select(ImageGenerationConfig.model_configuration_id)
+        is_image_model = (
+            select(LLMModelFlow.model_configuration_id)
             .where(
-                ImageGenerationConfig.model_configuration_id == ModelConfiguration.id
+                LLMModelFlow.model_configuration_id == ModelConfiguration.id,
+                LLMModelFlow.llm_model_flow_type == LLMModelFlowType.IMAGE_GENERATION,
             )
             .exists()
         )
@@ -2164,7 +2153,7 @@ def sync_auto_mode_models(
             ModelConfiguration.llm_provider_id == provider.id,
             ModelConfiguration.name.in_(retired_names),
             ~holds_a_role,
-            ~backs_image_generation,
+            ~is_image_model,
             ~model_has_voice_flow(),
         )
         hidden = db_session.execute(
@@ -2437,42 +2426,70 @@ def update_model_configuration__no_commit(
 def apply_image_model_changes__no_commit(
     db_session: Session,
     llm_provider_id: int,
+    provider_type: str,
     image_models: list[ImageModelRequest],
+    roles_by_model_id: dict[int, set[ModelRole]],
 ) -> list[int]:
-    """Connects, disconnects and renames a provider's image models. Returns
-    the models it connected, in request order."""
-    configs = {
-        config.model_configuration.name: config
-        for config in get_image_generation_configs_for_provider(
-            db_session, llm_provider_id
+    """Selects, deselects and renames a provider's image models. As for every
+    other model, `is_visible` is the selection: a deselected model keeps its
+    row. Each model sent has the image generation capability. A model that
+    holds a role it keeps (`roles_by_model_id`) cannot be hidden. Returns the
+    models it newly selected, in request order."""
+    stored = {
+        mc.name: mc
+        for mc in db_session.scalars(
+            select(ModelConfiguration).where(
+                ModelConfiguration.llm_provider_id == llm_provider_id
+            )
         )
     }
-    connected: list[int] = []
+    selected: list[int] = []
     for image_model in image_models:
         name = image_model.name.strip()
-        config = configs.get(name)
+        if not name:
+            raise ValueError("An image model needs a name")
+        model_configuration = stored.get(name)
         renames = "display_name" in image_model.model_fields_set
-        if not image_model.connected:
-            if config is not None:
-                unlink_image_generation_model__no_commit(db_session, config)
-        elif config is None:
-            config = link_image_generation_model__no_commit(
-                db_session=db_session,
-                image_provider_id=linked_image_provider_id(llm_provider_id, name),
+        was_visible = False
+        if model_configuration is None:
+            # A model left unselected needs no row.
+            if not image_model.is_visible:
+                continue
+            model_configuration = ModelConfiguration(
                 llm_provider_id=llm_provider_id,
-                model_name=name,
+                name=name,
+                is_visible=True,
+                # No name shows the suggested one.
+                display_name=(
+                    stored_display_name(name, image_model.display_name)
+                    if renames
+                    else None
+                ),
             )
-            if renames:
-                rename_image_generation_model__no_commit(
-                    config, stored_display_name(name, image_model.display_name)
+            db_session.add(model_configuration)
+            db_session.flush()
+            stored[name] = model_configuration
+        else:
+            was_visible = model_configuration.is_visible
+            held_roles = (
+                roles_by_model_id.get(model_configuration.id, set()) & _VISIBLE_ROLES
+            )
+            if was_visible and not image_model.is_visible and held_roles:
+                held = ", ".join(sorted(role.value for role in held_roles))
+                raise ValueError(
+                    f"Cannot hide the default model '{name}'. It is the default "
+                    f"for: {held}. Please change those defaults before hiding."
                 )
-            connected.append(config.model_configuration_id)
-        elif renames:
-            rename_image_generation_model__no_commit(
-                config, stored_display_name(name, image_model.display_name)
-            )
+            model_configuration.is_visible = image_model.is_visible
+            if renames:
+                model_configuration.display_name = stored_display_name(
+                    name, image_model.display_name
+                )
+        add_image_generation_flow__no_commit(db_session, model_configuration.id)
+        if image_model.is_visible and not was_visible:
+            selected.append(model_configuration.id)
     db_session.flush()
-    return connected
+    return selected
 
 
 def apply_default_changes__no_commit(

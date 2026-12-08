@@ -56,7 +56,6 @@ def test_schema_engine() -> Generator[Engine, None, None]:
                     "model_configuration",
                     "llm_model_flow",
                     "model_role",
-                    "image_generation_config",
                     "llm_provider__persona",
                     "llm_provider__user_group",
                     "persona",

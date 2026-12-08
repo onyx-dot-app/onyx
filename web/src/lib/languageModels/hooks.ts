@@ -405,7 +405,8 @@ export function useAdminLanguageModels({
 }
 
 /** Every provider with every model, image models included, for a setting
- *  that picks an image model (`capabilities={["image"]}`). */
+ *  that picks an image model (`capabilities={["image"]}`), and the default
+ *  image model. */
 export function useAdminLanguageModelsWithImageModels() {
   const { data, error, mutate } = useSWR<
     LLMProviderResponse<RawLLMProviderView>,
@@ -413,7 +414,12 @@ export function useAdminLanguageModelsWithImageModels() {
   >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
     revalidateOnFocus: false,
   });
-  return { llmProviders: data?.providers, error, refetch: mutate };
+  return {
+    llmProviders: data?.providers,
+    defaultImageGeneration: data?.default_image_generation ?? null,
+    error,
+    refetch: mutate,
+  };
 }
 
 /** One provider with every model, for the edit modals whose PUT replaces

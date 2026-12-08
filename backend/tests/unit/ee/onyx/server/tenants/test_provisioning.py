@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from onyx.db.enums import LLMProviderPurpose
+from onyx.db.image_generation import DEFAULT_IMAGE_MODEL_NAME
 
 _PROVISIONING_MODULE = "ee.onyx.server.tenants.provisioning"
 
@@ -27,12 +28,11 @@ def _patch_recommendations() -> MagicMock:
 def _run_configure(
     *,
     enabled: bool,
-) -> tuple[MagicMock, MagicMock]:
+) -> MagicMock:
     """Execute `configure_default_api_keys` with all four cloud key env vars
     set to non-empty placeholders and the auto-provision flag toggled.
 
-    Returns the (upsert_llm_provider, create_default_image_gen_config_from_api_key)
-    mocks so callers can assert call counts.
+    Returns the upsert_llm_provider mock so callers can assert its calls.
     """
     with (
         patch(f"{_PROVISIONING_MODULE}.AUTO_PROVISION_DEFAULT_LLM_PROVIDERS", enabled),
@@ -56,9 +56,6 @@ def _run_configure(
         patch(f"{_PROVISIONING_MODULE}.upsert_llm_provider") as upsert_mock,
         patch(f"{_PROVISIONING_MODULE}.set_role_model"),
         patch(
-            f"{_PROVISIONING_MODULE}.create_default_image_gen_config_from_api_key"
-        ) as image_gen_mock,
-        patch(
             f"{_PROVISIONING_MODULE}._build_model_configuration_upsert_requests",
             return_value=[],
         ),
@@ -67,11 +64,12 @@ def _run_configure(
         from ee.onyx.server.tenants.provisioning import configure_default_api_keys
 
         configure_default_api_keys(MagicMock())
-        return upsert_mock, image_gen_mock
+        return upsert_mock
 
 
 def test_auto_provision_enabled_creates_default_providers() -> None:
-    upsert_mock, image_gen_mock = _run_configure(enabled=True)
+    upsert_mock = _run_configure(enabled=True)
+    # OpenAI (chat and voice rows) + Anthropic + OpenRouter.
     assert upsert_mock.call_count == 4
     voice_rows = [
         call.args[0]
@@ -79,13 +77,22 @@ def test_auto_provision_enabled_creates_default_providers() -> None:
         if call.args[0].purpose == LLMProviderPurpose.VOICE
     ]
     assert [row.name for row in voice_rows] == ["OpenAI (Voice)"]
-    assert image_gen_mock.call_count == 1
+    # The OpenAI chat row selects the default image model.
+    openai_row = next(
+        call.args[0]
+        for call in upsert_mock.call_args_list
+        if call.args[0].name == "OpenAI"
+    )
+    assert [(m.name, m.is_visible) for m in openai_row.image_models] == [
+        (DEFAULT_IMAGE_MODEL_NAME, True)
+    ]
 
 
 def test_auto_provision_disabled_skips_default_providers() -> None:
-    upsert_mock, image_gen_mock = _run_configure(enabled=False)
+    upsert_mock = _run_configure(enabled=False)
+    # Cloud opt-out: no LLMProvider rows created, so no image model is
+    # selected with the cloud OpenAI key.
     assert upsert_mock.call_count == 0
-    assert image_gen_mock.call_count == 0
 
 
 def test_playground_creates_vertex_and_uses_the_playground_default() -> None:

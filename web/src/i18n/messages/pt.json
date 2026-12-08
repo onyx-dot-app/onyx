@@ -6732,7 +6732,7 @@
             "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
           },
           "imageGeneration": {
-            "lost": "Nenhum outro modelo de imagem está conectado. A geração de imagens é desativada."
+            "lost": "Nenhum outro modelo de imagem está selecionado. A geração de imagens é desativada."
           },
           "imageProcessing": {
             "lost": "Nenhum outro modelo de visão está selecionado. A legenda de imagens é desativada."

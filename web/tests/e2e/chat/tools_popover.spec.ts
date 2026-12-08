@@ -17,7 +17,7 @@ test.describe("ToolsPopover Tool Toggles", () => {
 
   let ccPairId: number | null = null;
   let webSearchProviderId: number | null = null;
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: "admin_auth.json" });
@@ -42,11 +42,11 @@ test.describe("ToolsPopover Tool Toggles", () => {
     }
 
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `actions-popover-image-gen-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image gen config: ${error}`);
+      console.warn(`Failed to create image gen model: ${error}`);
     }
 
     // Ensure all tools are enabled on the default agent
@@ -90,11 +90,11 @@ test.describe("ToolsPopover Tool Toggles", () => {
         console.warn(`Cleanup: failed to delete web search provider: ${error}`);
       }
     }
-    if (imageGenConfigId !== null) {
+    if (imageGenProviderId !== null) {
       try {
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
       } catch (error) {
-        console.warn(`Cleanup: failed to delete image gen config: ${error}`);
+        console.warn(`Cleanup: failed to delete image gen model: ${error}`);
       }
     }
 

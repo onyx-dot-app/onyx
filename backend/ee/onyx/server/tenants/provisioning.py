@@ -53,7 +53,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
 )
 from onyx.db.enums import LLMProviderPurpose, ModelRole
-from onyx.db.image_generation import create_default_image_gen_config_from_api_key
+from onyx.db.image_generation import DEFAULT_IMAGE_MODEL_NAME
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
     fetch_existing_llm_provider_by_type_nameless,
@@ -85,6 +85,7 @@ from onyx.llm.well_known_providers.llm_provider_options import (
 )
 from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRequest
 from onyx.server.manage.llm.models import (
+    ImageModelRequest,
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
     ModelConfigurationView,
@@ -556,6 +557,10 @@ def configure_default_api_keys(db_session: Session) -> None:
             ),
             api_key_changed=True,
             is_auto_mode=True,
+            # Selecting it makes it the tenant's image model.
+            image_models=[
+                ImageModelRequest(name=DEFAULT_IMAGE_MODEL_NAME, is_visible=True)
+            ],
         )
         _upsert(openai_provider, default_model_name)
 
@@ -576,13 +581,6 @@ def configure_default_api_keys(db_session: Session) -> None:
                 ),
                 None,
             )
-
-        try:
-            create_default_image_gen_config_from_api_key(
-                db_session, OPENAI_DEFAULT_API_KEY
-            )
-        except Exception as e:
-            logger.error("Failed to create default image gen config: %s", e)
     else:
         logger.info(
             "Skipping OpenAI default provider configuration "

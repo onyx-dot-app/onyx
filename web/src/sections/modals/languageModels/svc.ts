@@ -25,12 +25,12 @@ function imageModelsRequest(
   changes: Record<string, ImageModelChange> | undefined
 ): {
   name: string;
-  connected: boolean;
+  is_visible: boolean;
   display_name?: string | null;
 }[] {
   return Object.entries(changes ?? {}).map(([name, change]) => ({
     name,
-    connected: change.connect,
+    is_visible: change.isVisible,
     ...(change.displayName !== undefined && {
       display_name: change.displayName,
     }),

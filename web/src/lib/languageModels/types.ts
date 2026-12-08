@@ -236,6 +236,8 @@ export interface LLMProviderResponse<T> {
   default_stt?: DefaultModel | null;
   default_tts?: DefaultModel | null;
   default_memory_dreaming: DefaultModel | null;
+  /** Sent by the admin listing with `include_image_gen`. */
+  default_image_generation?: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";

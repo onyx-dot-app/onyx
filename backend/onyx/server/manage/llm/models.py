@@ -914,10 +914,10 @@ class ImageModelRequest(BaseModel):
     """One of a provider's image models, as a provider save leaves it."""
 
     name: str
-    connected: bool
-    # The name the model shows. Saved only for a connected model; an absent
-    # field keeps the stored name (or gives a new link its starter name), and
-    # null shows the model's name.
+    # Whether the model is selected, as for every other model.
+    is_visible: bool
+    # The name the model shows. An absent field keeps the stored name (or
+    # gives a new row its starter name), and null shows the model's name.
     display_name: str | None = None
 
 
@@ -937,6 +937,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
     default_stt: DefaultModel | None = None
     default_tts: DefaultModel | None = None
     default_memory_dreaming: DefaultModel | None = None
+    default_image_generation: DefaultModel | None = None
 
     @classmethod
     def from_models(
@@ -949,6 +950,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
         default_stt: DefaultModel | None = None,
         default_tts: DefaultModel | None = None,
         default_memory_dreaming: DefaultModel | None = None,
+        default_image_generation: DefaultModel | None = None,
     ) -> LLMProviderResponse[T]:
         return cls(
             providers=providers,
@@ -959,6 +961,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
             default_stt=default_stt,
             default_tts=default_tts,
             default_memory_dreaming=default_memory_dreaming,
+            default_image_generation=default_image_generation,
         )
 
 

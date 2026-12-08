@@ -870,7 +870,6 @@ def list_llm_providers(
     providers = fetch_existing_llm_providers(
         db_session=db_session,
         flow_type_filter=[],
-        exclude_image_generation_providers=not include_image_gen,
         include_model_configurations=not page_models,
         include_voice_only=True,
     )
@@ -884,6 +883,9 @@ def list_llm_providers(
     default_tts_model = fetch_role_model(db_session, ModelRole.TTS)
     default_memory_dreaming_model = fetch_role_model(
         db_session, ModelRole.MEMORY_DREAMING
+    )
+    default_image_generation_model = fetch_role_model(
+        db_session, ModelRole.IMAGE_GENERATION
     )
     # page_models is opt-in: the admin UI takes one page per provider plus the
     # defaults, callers that omit it still get every model.
@@ -899,6 +901,7 @@ def list_llm_providers(
                 default_stt_model,
                 default_tts_model,
                 default_memory_dreaming_model,
+                default_image_generation_model if include_image_gen else None,
             ],
         )
         if page_models
@@ -951,6 +954,9 @@ def list_llm_providers(
         default_tts=DefaultModel.from_model_config(default_tts_model),
         default_memory_dreaming=DefaultModel.from_model_config(
             default_memory_dreaming_model
+        ),
+        default_image_generation=DefaultModel.from_model_config(
+            default_image_generation_model
         ),
     )
 
@@ -1907,8 +1913,11 @@ def list_llm_provider_basics(
     if cache_lookup.response is not None:
         return cache_lookup.response
 
+    # Providers that only serve image models have nothing to chat with.
     all_providers = fetch_existing_llm_providers(
-        db_session, [], include_model_configurations=False
+        db_session,
+        [LLMModelFlowType.CHAT, LLMModelFlowType.VISION],
+        include_model_configurations=False,
     )
     default_text_model = fetch_role_model(db_session, ModelRole.CHAT)
     default_vision_model = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
