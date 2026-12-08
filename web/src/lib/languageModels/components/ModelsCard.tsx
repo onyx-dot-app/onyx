@@ -30,7 +30,7 @@ export interface ModelsCardProps {
   description: string | RichStr;
   /** Beside the header, e.g. Select All. */
   actions?: React.ReactNode;
-  /** The search field's text. The field always shows. */
+  /** The search field's text. The field shows once there are models. */
   query: string;
   onQueryChange: (query: string) => void;
   /** False when the provider has no models at all. */
@@ -86,7 +86,8 @@ export function ModelsCard({
           <LineLoader lines={3} width="2/3" />
         ) : (
           <SearchableListBody
-            query={query}
+            // The search hides with no models, so a kept query must not apply.
+            query={hasModels ? query : ""}
             hasMatches={hasMatches}
             emptyDescription={
               hasModels
