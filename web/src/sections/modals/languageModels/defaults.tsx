@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
+import { SvgSlash } from "@opal/icons";
 import { InputHorizontal, Section } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import type { ModelRoleName } from "@/lib/badges/components";
@@ -238,8 +239,14 @@ function effectiveChoice(
   const models = candidateModels(candidates, role);
   const picked = choices[role]?.id;
   if (picked != null && models.some((m) => m.id === picked)) return picked;
-  if (OPTIONAL_ROLES.has(role)) return null;
+  if (OPTIONAL_ROLES.has(role) || disabledByChoice(role, choices)) return null;
   return models.length === 1 ? (models[0]?.id ?? null) : null;
+}
+
+/** The admin picked the Disable row of a role that a model can be turned
+ *  off for. */
+function disabledByChoice(role: DefaultRole, choices: DefaultChoices): boolean {
+  return DISABLEABLE_ROLES.has(role) && choices[role]?.id === null;
 }
 
 /** The backend's role changes for the chosen replacements: a model, or null
@@ -268,6 +275,7 @@ export function choicesComplete(
   return affected.every(
     (d) =>
       OPTIONAL_ROLES.has(d.role) ||
+      disabledByChoice(d.role, choices) ||
       candidateModels(candidates, d.role).length < 2 ||
       effectiveChoice(d.role, candidates, choices) !== null
   );
@@ -342,6 +350,10 @@ const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
   "memory_dreaming",
 ]);
 
+/** Roles whose feature an admin can turn off here (a Disable row); unset,
+ *  the feature is off rather than on the chat model. */
+const DISABLEABLE_ROLES: ReadonlySet<DefaultRole> = new Set(["auto_approval"]);
+
 const CHAT: readonly ModelCapability[] = ["chat"];
 const CHAT_OR_DECISION: readonly ModelCapability[] = ["chat", "decision"];
 const VISION: readonly ModelCapability[] = ["vision"];
@@ -414,7 +426,12 @@ function RoleSelect({
     case "auto_approval":
       return (
         <SimpleModelSelector
+          nullable
           capabilities={CHAT_OR_DECISION}
+          globalDefault={{
+            icon: SvgSlash,
+            label: chatPreferences("taskModels.disableAutoApproval.label"),
+          }}
           providers={providers}
           value={value}
           grouped={grouped}
