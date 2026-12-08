@@ -22,7 +22,11 @@ from onyx.db.chat import (
     get_or_create_root_message,
 )
 from onyx.db.connector_credential_pair import has_added_cc_pairs
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
+from onyx.db.enums import (
+    AccessType,
+    ConnectorCredentialPairStatus,
+    ScheduledTaskTriggerSource,
+)
 from onyx.db.federated import has_federated_connectors
 from onyx.db.models import (
     ChatArtifact,
@@ -31,6 +35,7 @@ from onyx.db.models import (
     ConnectorCredentialPair,
     Credential,
     FederatedConnector,
+    ScheduledTaskRun,
     User,
 )
 from onyx.db.persona import has_custom_personas
@@ -93,6 +98,34 @@ def test_answers_bot_chats_and_other_people_do_not_count(
     _send(db_session, _chat(db_session, user), MessageType.ASSISTANT)
     _send(db_session, _chat(db_session, user, bot=True), MessageType.USER)
     _send(db_session, _chat(db_session, someone_else), MessageType.USER)
+
+    assert not has_asked_question(db_session, user.id)
+
+
+def test_a_scheduled_task_run_is_not_a_question(
+    db_session: Session, make_test_user: MakeTestUser
+) -> None:
+    user = make_test_user("checklist_question_run")
+    task = create_scheduled_task(
+        db_session=db_session,
+        user_id=user.id,
+        name="Friday update",
+        prompt="Summarize what the team did this week.",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=WEEKLY;BYDAY=FR;BYHOUR=9;BYMINUTE=0",
+        timezone="UTC",
+        editor_mode="advanced",
+    )
+    chat = _chat(db_session, user)
+    db_session.add(
+        ScheduledTaskRun(
+            task_id=task.id,
+            chat_session_id=chat.id,
+            trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+        )
+    )
+    db_session.commit()
+
+    _send(db_session, chat, MessageType.USER)
 
     assert not has_asked_question(db_session, user.id)
 

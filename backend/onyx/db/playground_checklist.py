@@ -8,6 +8,7 @@ from sqlalchemy import ColumnElement, exists, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MessageType
+from onyx.db.chat import not_a_scheduled_run_chat
 from onyx.db.enums import AccountType
 from onyx.db.models import ChatArtifact, ChatMessage, ChatSession, ScheduledTask
 from onyx.db.users import get_total_filtered_users_count
@@ -19,25 +20,27 @@ def _exists(db_session: Session, *conditions: ColumnElement[bool]) -> bool:
 
 def has_asked_question(db_session: Session, user_id: UUID) -> bool:
     """A message the user sent in one of their own chats that is not deleted.
-    Bot conversations do not count."""
+    Bot conversations and scheduled task runs do not count."""
     return _exists(
         db_session,
         ChatMessage.chat_session_id == ChatSession.id,
         ChatSession.user_id == user_id,
         ChatSession.deleted.is_(False),
         ChatSession.onyxbot_flow.is_(False),
+        not_a_scheduled_run_chat(),
         ChatMessage.message_type == MessageType.USER,
     )
 
 
 def has_published_file(db_session: Session, user_id: UUID) -> bool:
     """A file the model published in one of the user's chats that is not
-    deleted."""
+    deleted. Files from scheduled task runs do not count."""
     return _exists(
         db_session,
         ChatArtifact.chat_session_id == ChatSession.id,
         ChatArtifact.user_id == user_id,
         ChatSession.deleted.is_(False),
+        not_a_scheduled_run_chat(),
     )
 
 
