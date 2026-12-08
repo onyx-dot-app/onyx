@@ -10,7 +10,8 @@ the model. This revision copies each admin name from `custom_display_name`
 into `display_name`. Rows with no admin name keep their stored `display_name`.
 
 `custom_display_name` stays only for older Terraform providers; a later
-revision drops it.
+revision drops it. The downgrade copies `display_name` back into each custom
+name that is set, so a rename saved after the upgrade survives the rollback.
 """
 
 from alembic import op
@@ -41,5 +42,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The previous release reads `custom_display_name` first, and it is unchanged.
-    pass
+    # The previous release reads `custom_display_name` first, so a rename
+    # saved after the upgrade must replace the old custom name.
+    op.execute(
+        _model_configuration.update()
+        .where(_model_configuration.c.custom_display_name.is_not(None))
+        .values(custom_display_name=_model_configuration.c.display_name)
+    )
