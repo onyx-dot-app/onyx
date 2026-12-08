@@ -207,6 +207,25 @@ describe("guided agent picker", () => {
     ).toBe(false);
   });
 
+  test("closing gives focus back to what had it", async () => {
+    serve(record());
+    const user = setupUser();
+    render(
+      <>
+        <input aria-label="Search agents" />
+        <GuidedAgentPicker />
+      </>
+    );
+    const search = screen.getByRole("textbox", { name: "Search agents" });
+    search.focus();
+
+    await screen.findByText(TITLE);
+    await user.keyboard("{Escape}");
+
+    expectClosed();
+    await waitFor(() => expect(search).toHaveFocus());
+  });
+
   test("closing with the box ticked saves the choice", async () => {
     const fetchMock = serve(record());
     const user = setupUser();

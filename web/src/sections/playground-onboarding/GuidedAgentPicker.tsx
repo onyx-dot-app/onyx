@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -37,6 +37,8 @@ export default function GuidedAgentPicker() {
   const navigation = useNavigation();
   const { open, useCase, close } = useGuidedAgentPicker();
   const [dontShowAgain, setDontShowAgain] = useState(false);
+  // The picker opens without a trigger, so closing focuses what had focus.
+  const focusBeforeOpen = useRef<HTMLElement | null>(null);
 
   if (!open) return null;
 
@@ -60,7 +62,21 @@ export default function GuidedAgentPicker() {
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && dismiss()}>
-      <Modal.Content width="md" data-testid="GuidedAgentPicker">
+      <Modal.Content
+        width="md"
+        data-testid="GuidedAgentPicker"
+        onOpenAutoFocus={() => {
+          const focused = document.activeElement;
+          focusBeforeOpen.current =
+            focused instanceof HTMLElement ? focused : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = focusBeforeOpen.current;
+          if (!target?.isConnected) return;
+          event.preventDefault();
+          target.focus();
+        }}
+      >
         <Modal.Header
           icon={SvgSparkle}
           title={tAgent("picker.title")}
