@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button, Card } from "@opal/components";
+import { Card, SelectButton } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgCheckCircle, SvgHelpCircle, SvgSlash } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
@@ -52,17 +52,19 @@ export default function PolicyToggle({
           role="group"
           aria-label={label}
         >
+          {/* The chosen policy shows in the selection color, not as a hover
+              look, so it reads at a glance. */}
           {policyOptions.map((option) => (
-            <Button
+            <SelectButton
               key={option.value}
               icon={option.icon}
+              variant="select-heavy"
+              state={value === option.value ? "selected" : "empty"}
               disabled={disabled || disabledValues.includes(option.value)}
               aria-pressed={value === option.value}
               aria-label={option.label}
               tooltip={option.label}
               size="sm"
-              prominence="tertiary"
-              interaction={value === option.value ? "hover" : undefined}
               onClick={() => onChange(option.value)}
             />
           ))}
