@@ -62,7 +62,7 @@ it.each([
       .mockResolvedValue(new Response(null, { status }));
     const request = new NextRequest(
       "http://localhost:3000/admin/connectors/google-drive/auth/callback?code=c&state=s",
-      { headers: { cookie: `connector_return_to=${cookie}` } }
+      { headers: { cookie: `connector_return_to_google-drive=${cookie}` } }
     );
 
     const response = await GET(request, {
@@ -73,7 +73,9 @@ it.each([
       `http://localhost:3000/admin/connectors/google-drive${query}`
     );
     // The cookie is cleared, so a later sign-in does not reuse it.
-    expect(response.cookies.get("connector_return_to")?.value).toBe("");
+    expect(
+      response.cookies.get("connector_return_to_google-drive")?.value
+    ).toBe("");
   }
 );
 

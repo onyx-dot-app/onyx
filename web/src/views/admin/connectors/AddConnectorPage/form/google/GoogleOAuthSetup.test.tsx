@@ -38,18 +38,21 @@ const APP_JSON = JSON.stringify({
 afterEach(() => {
   jest.restoreAllMocks();
   mockLoad.mockClear();
-  Cookies.remove("connector_return_to", { path: "/" });
+  Cookies.remove("connector_return_to_google-drive", { path: "/" });
 });
 
-async function signIn(): Promise<void> {
+async function signIn(
+  source:
+    | ValidSources.GoogleDrive
+    | ValidSources.Gmail = ValidSources.GoogleDrive
+): Promise<void> {
+  const route = source === ValidSources.Gmail ? "gmail" : "google-drive";
   mockFetch({
     "POST /api/manage/credential": { id: 3 },
-    "/api/manage/connector/google-drive/authorize/3": { auth_url: AUTH_URL },
+    [`/api/manage/connector/${route}/authorize/3`]: { auth_url: AUTH_URL },
   });
   const user = setupUser();
-  const { container } = render(
-    <GoogleOAuthSetup source={ValidSources.GoogleDrive} />
-  );
+  const { container } = render(<GoogleOAuthSetup source={source} />);
   const picker =
     container.querySelector<HTMLInputElement>('input[type="file"]');
   if (!picker) throw new Error("No file input");
@@ -59,7 +62,7 @@ async function signIn(): Promise<void> {
   );
   await user.click(
     await screen.findByRole("button", {
-      name: "Authenticate with Google Drive",
+      name: `Authenticate with ${source === ValidSources.Gmail ? "Gmail" : "Google Drive"}`,
     })
   );
 }
@@ -70,15 +73,25 @@ test("keeps the page to go back to across the Google sign-in", async () => {
   await signIn();
 
   expect(mockLoad).toHaveBeenCalledWith(AUTH_URL);
-  expect(Cookies.get("connector_return_to")).toBe("/app");
+  expect(Cookies.get("connector_return_to_google-drive")).toBe("/app");
 });
 
 test("a sign-in with no page to go back to clears an old one", async () => {
   mockParams = new URLSearchParams();
-  Cookies.set("connector_return_to", "/app", { path: "/" });
+  Cookies.set("connector_return_to_google-drive", "/app", { path: "/" });
 
   await signIn();
 
   expect(mockLoad).toHaveBeenCalledWith(AUTH_URL);
-  expect(Cookies.get("connector_return_to")).toBeUndefined();
+  expect(Cookies.get("connector_return_to_google-drive")).toBeUndefined();
+});
+
+test("a Gmail sign-in leaves the Google Drive sign-in's page alone", async () => {
+  mockParams = new URLSearchParams();
+  Cookies.set("connector_return_to_google-drive", "/app", { path: "/" });
+
+  await signIn(ValidSources.Gmail);
+
+  expect(mockLoad).toHaveBeenCalledWith(AUTH_URL);
+  expect(Cookies.get("connector_return_to_google-drive")).toBe("/app");
 });

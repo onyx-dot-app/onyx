@@ -85,7 +85,10 @@ export function GoogleOAuthSetup({ source }: GoogleOAuthSetupProps) {
             appCredential: oauthAppCredential,
           });
       if (authUrl) {
-        keepConnectorReturnForSignIn(returnTo);
+        keepConnectorReturnForSignIn(
+          isGmail ? "gmail" : "google-drive",
+          returnTo
+        );
         navigation.load(authUrl);
       } else {
         toast.error(errorMsg);
