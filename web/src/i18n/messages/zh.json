@@ -9049,7 +9049,8 @@
         "toasts": {
           "inviteFailed": "邀请用户失败",
           "invited": "{count, plural, one {已邀请 # 位用户} other {已邀请 # 位用户}}",
-          "noValidEmails": "请至少添加一个有效的邮箱地址"
+          "noValidEmails": "请至少添加一个有效的邮箱地址",
+          "talkToSales": "联系销售"
         }
       },
       "modals": {

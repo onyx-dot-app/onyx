@@ -15,7 +15,8 @@ A tenant override replaces the plan's value. It is not added to it.
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from typing import Any, NoReturn
@@ -23,7 +24,10 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.auth.free_mail_email_validator import is_free_mail_email
+from onyx.auth.invited_users import get_invited_users
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheLock
 from onyx.configs.app_configs import (
     ANTHROPIC_DEFAULT_API_KEY,
     COHERE_DEFAULT_API_KEY,
@@ -37,6 +41,7 @@ from onyx.configs.constants import (
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.auth import get_live_user_emails
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ProcessingMode
 from onyx.db.models import User
@@ -68,9 +73,13 @@ from onyx.server.tenant_usage_limits import (
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
-from onyx.utils.variable_functionality import fetch_versioned_implementation
+from onyx.utils.variable_functionality import (
+    fetch_ee_implementation_or_noop,
+    fetch_versioned_implementation,
+)
 from shared_configs.configs import (
     IS_PLAYGROUND,
+    MULTI_TENANT,
     USAGE_LIMIT_API_CALLS_PAID,
     USAGE_LIMIT_API_CALLS_TRIAL,
     USAGE_LIMIT_CHUNKS_INDEXED_PAID,
@@ -88,9 +97,11 @@ from shared_configs.configs import (
     USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
     USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
     USAGE_LIMIT_STORAGE_MB_PLAYGROUND,
+    USAGE_LIMIT_USERS_PLAYGROUND,
     USAGE_LIMIT_WINDOW_SECONDS,
     USAGE_LIMITS_ENABLED,
 )
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -232,6 +243,9 @@ PLAYGROUND = LimitPolicy(
         UsageType.STORAGE_BYTES: Allowance(
             limit=_megabytes_as_bytes(USAGE_LIMIT_STORAGE_MB_PLAYGROUND),
             measure=LimitMeasure.DERIVED,
+        ),
+        UsageType.USERS: Allowance(
+            limit=USAGE_LIMIT_USERS_PLAYGROUND, measure=LimitMeasure.DERIVED
         ),
     },
 )
@@ -676,7 +690,24 @@ def _derived_usage(
         return tenant_usage_db.count_mcp_servers(db_session)
     if usage_type == UsageType.CUSTOM_APIS:
         return tenant_usage_db.count_custom_apis(db_session)
+    if usage_type == UsageType.USERS:
+        return len(_team_people(db_session, get_current_tenant_id()))
     raise NotImplementedError(f"No derived count for {usage_type.value}")
+
+
+def _team_people(db_session: Session, tenant_id: str) -> set[str]:
+    """Everyone who takes a place on the team: users, pending invites, and
+    (on multi-tenant) members who have not signed in yet."""
+    users = {email.lower() for email in get_live_user_emails(db_session)}
+    invited = {email.lower() for email in get_invited_users()}
+    mapped: set[str] = (
+        fetch_ee_implementation_or_noop(
+            "onyx.db.user_tenant_mapping", "get_tenant_mapping_emails", set()
+        )(tenant_id)
+        if MULTI_TENANT
+        else set()
+    )
+    return users | invited | mapped
 
 
 def _refusal_detail(
@@ -774,6 +805,12 @@ def _playground_refusal_detail(
         return (
             f"Your team has used the playground's {e.limit / _BYTES_PER_GB:g} GB "
             "of file storage. Delete files, or talk to sales to raise it."
+        )
+    if usage_type == UsageType.USERS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "people, pending invites included. Your own Onyx has no such limit. "
+            "Remove a user or cancel an invite, or talk to sales to raise it."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
@@ -1012,3 +1049,95 @@ def check_integration_cap(
         usage_type=usage_type,
         tenant_id=tenant_id,
     )
+
+
+def _email_domain(email: str) -> str:
+    return email.rsplit("@", 1)[-1].lower()
+
+
+def check_team_invites(
+    db_session: Session, tenant_id: str, inviter_email: str, emails: list[str]
+) -> None:
+    """On the playground, refuse the invites if any address is personal or
+    on another domain than the inviter's, or if the team would go over its
+    cap. Either all the invites pass or none do."""
+    if not IS_PLAYGROUND or not emails:
+        return
+    team_domain = _email_domain(inviter_email)
+    for email in emails:
+        if is_free_mail_email(email):
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                f"{email} is a personal address. On the playground, invites go "
+                f"only to work addresses on {team_domain}. Your own Onyx has no "
+                "such limit. Talk to sales to invite anyone.",
+            )
+        if _email_domain(email) != team_domain:
+            raise OnyxError(
+                OnyxErrorCode.PLAYGROUND_RESTRICTED,
+                f"{email} is not on {team_domain}. On the playground, a team is "
+                f"one company, so invites go only to {team_domain}. Your own Onyx "
+                "has no such limit. Talk to sales to invite anyone.",
+            )
+    new_people = {email.lower() for email in emails} - _team_people(
+        db_session, tenant_id
+    )
+    if not new_people:
+        return
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=UsageType.USERS,
+        tenant_id=tenant_id,
+        pending_amount=len(new_people),
+    )
+
+
+_TEAM_ADMISSION_LOCK_KEY = "usage_limits:team_admission:lock"
+# Long enough for one invite batch to finish.
+_TEAM_ADMISSION_LEASE_SECONDS = 120
+_TEAM_ADMISSION_WAIT_SECONDS = 30
+
+
+@contextmanager
+def team_admission(tenant_id: str) -> Iterator[None]:
+    """On the playground, let only one invite, approval, accept or cancel
+    change a team at a time, so two of them cannot both take the last place.
+
+    If the lock stays busy, the request is refused. If the cache is down,
+    the request runs without the lock."""
+    if not IS_PLAYGROUND:
+        yield
+        return
+    lock: CacheLock | None
+    try:
+        lock = get_cache_backend(tenant_id=tenant_id).lock(
+            _TEAM_ADMISSION_LOCK_KEY, timeout=_TEAM_ADMISSION_LEASE_SECONDS
+        )
+        if not lock.acquire(
+            blocking=True, blocking_timeout=_TEAM_ADMISSION_WAIT_SECONDS
+        ):
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT,
+                "Another invite for your team is still being saved. Try again "
+                "in a moment.",
+            )
+    except CACHE_TRANSIENT_ERRORS as e:
+        logger.warning(
+            "Team admission lock unavailable for tenant %s, admitting unlocked: %s",
+            tenant_id,
+            e,
+        )
+        lock = None
+    try:
+        yield
+    finally:
+        if lock is not None:
+            try:
+                if lock.owned():
+                    lock.release()
+            except CACHE_TRANSIENT_ERRORS as e:
+                logger.warning(
+                    "Team admission lock release failed for tenant %s: %s",
+                    tenant_id,
+                    e,
+                )

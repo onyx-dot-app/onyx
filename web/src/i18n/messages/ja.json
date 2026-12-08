@@ -9049,7 +9049,8 @@
         "toasts": {
           "inviteFailed": "ユーザーの招待に失敗しました",
           "invited": "{count, plural, one {# 人のユーザーを招待しました} other {# 人のユーザーを招待しました}}",
-          "noValidEmails": "有効なメールアドレスを 1 件以上追加してください"
+          "noValidEmails": "有効なメールアドレスを 1 件以上追加してください",
+          "talkToSales": "営業に問い合わせる"
         }
       },
       "modals": {
