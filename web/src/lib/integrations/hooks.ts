@@ -2,10 +2,15 @@
 
 import { useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
+import { useTranslations } from "next-intl";
+import type { SelectOption } from "@opal/components";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { refreshSkillLists } from "@/lib/skills/cache";
+import { usePolicyOptions } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAvailableTools } from "@/lib/tools/hooks";
+import { Permission } from "@/lib/types";
 import type {
   RequestedServer,
   AdminIntegration,
@@ -281,4 +286,46 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
     disabledIntegrationIds,
     setIntegrationsDisabled,
   };
+}
+
+type AvailabilitySubject = Pick<
+  AdminIntegration,
+  "enabled" | "installation_policy" | "needs_setup"
+>;
+
+/** The availability choices of an integration: Off, then the install
+ * settings. Only an organization-wide action manager changes the install
+ * setting, and not before the setup is finished; Off and the saved setting
+ * stay open to each manager. */
+export function useIntegrationAvailabilityOptions(
+  integration: AvailabilitySubject | undefined
+): SelectOption[] {
+  const t = useTranslations("admin.integrations");
+  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  const lockReason = integration?.needs_setup
+    ? t("installation.needsSetup")
+    : isGlobalHolder
+      ? null
+      : t("installation.globalOnly");
+  return [
+    {
+      value: "OFF",
+      title: t("status.off"),
+      description: t("installation.off"),
+    },
+    ...usePolicyOptions().map((option) => ({
+      ...option,
+      description:
+        option.value === "NOT_AVAILABLE"
+          ? t("installation.notAvailable")
+          : option.value === "REQUIRED"
+            ? t("installation.required")
+            : option.description,
+      ...(lockReason !== null &&
+        option.value !== integration?.installation_policy && {
+          disabled: true,
+          tooltip: lockReason,
+        }),
+    })),
+  ];
 }

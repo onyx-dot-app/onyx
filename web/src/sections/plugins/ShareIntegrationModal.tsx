@@ -17,6 +17,7 @@ import { SvgShare, SvgUser, SvgUsers, SvgX } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
+import { useIntegrationAvailabilityOptions } from "@/lib/integrations/hooks";
 import {
   setIntegrationAvailability,
   setIntegrationGroupSettings,
@@ -39,7 +40,6 @@ import {
   type GroupSettingRow,
 } from "@/lib/skills/sharing";
 import { Permission } from "@/lib/types";
-import { useIntegrationAvailabilityOptions } from "@/sections/integrations/IntegrationAvailabilitySetting";
 import SkillGroupAccess from "@/sections/modals/skills/SkillGroupAccess";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {

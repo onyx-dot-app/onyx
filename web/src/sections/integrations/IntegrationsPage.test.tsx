@@ -239,6 +239,61 @@ test("on a phone the list shows only the name", async () => {
   }
 });
 
+test("on a phone, an integration that is off has an Off badge", async () => {
+  const width = window.innerWidth;
+  window.innerWidth = 390;
+  try {
+    mockFetch({
+      "/api/admin/integrations": [
+        linear,
+        makeIntegration({ id: 3, name: "Jira", enabled: false }),
+      ],
+      "/api/admin/integrations/requested": [],
+      "/api/integrations": [],
+    });
+    render(<IntegrationsPage />);
+
+    const table = await screen.findByRole("table");
+    await waitFor(() =>
+      expect(
+        within(table).queryByText(copy.columns.installation)
+      ).not.toBeInTheDocument()
+    );
+    const jiraRow = within(
+      within(table).getByText("Jira").closest("tr") as HTMLElement
+    );
+    expect(jiraRow.getByText(copy.status.off)).toBeInTheDocument();
+    const linearRow = within(
+      within(table).getByText("Linear").closest("tr") as HTMLElement
+    );
+    expect(linearRow.queryByText(copy.status.off)).not.toBeInTheDocument();
+  } finally {
+    window.innerWidth = width;
+  }
+});
+
+test("on a wide screen, Off shows only in the availability column", async () => {
+  mockFetch({
+    "/api/admin/integrations": [
+      makeIntegration({ id: 3, name: "Jira", enabled: false }),
+    ],
+    "/api/admin/integrations/requested": [],
+    "/api/integrations": [],
+  });
+  render(<IntegrationsPage />);
+
+  const table = await screen.findByRole("table");
+  const jiraRow = within(
+    within(table).getByText("Jira").closest("tr") as HTMLElement
+  );
+  expect(
+    jiraRow.getByRole("button", {
+      name: `Install setting of Jira: ${copy.status.off}`,
+    })
+  ).toBeInTheDocument();
+  expect(jiraRow.getAllByText(copy.status.off)).toHaveLength(1);
+});
+
 test("an organization-wide action manager changes the install setting", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   const fetchMock = mockList({

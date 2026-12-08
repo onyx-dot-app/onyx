@@ -19,7 +19,8 @@ Group or user restriction needs EE.
   manager with no access of its own, else the description, else the owner of a
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
   status badge only when it needs setup or reconnect (a `needs_setup` row shows
-  `setup_reason` as its description), then Install Setting and the row menu
+  `setup_reason` as its description; on a phone, which hides Install Setting,
+  an Off badge too), then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
   header menu: View details in a table row, Uninstall; the name and description have no edit control)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
@@ -71,7 +72,9 @@ Group or user restriction needs EE.
   A plugin holds skills only. The detail page header's Share opens
   `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
   shares of a private integration, and for a global action manager the
-  same Off-or-policy choice and Group Access (`SkillGroupAccess`, through
+  same Off-or-policy choice
+  (`lib/integrations/hooks.ts:useIntegrationAvailabilityOptions`, shared with
+  the select) and Group Access (`SkillGroupAccess`, through
   `PUT /admin/integrations/{id}/group-settings`). Save stores them in that
   order; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private

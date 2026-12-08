@@ -132,7 +132,9 @@ export default function IntegrationsPage() {
       title: t("columns.name"),
       weight: 40,
       truncate: true,
-      cell: (_name, row) => <IntegrationName integration={row} />,
+      cell: (_name, row) => (
+        <IntegrationName integration={row} showOff={isMobile} />
+      ),
     },
     ...(isMobile
       ? []
@@ -268,9 +270,12 @@ export default function IntegrationsPage() {
 
 interface IntegrationNameProps {
   integration: AdminIntegration;
+  /** Badge an integration that is off, for when no availability column
+   * shows it. */
+  showOff: boolean;
 }
 
-function IntegrationName({ integration }: IntegrationNameProps) {
+function IntegrationName({ integration, showOff }: IntegrationNameProps) {
   const t = useTranslations("admin.integrations");
   const labels = useIntegrationLabels();
   const stateReason = useIntegrationStateReason();
@@ -280,11 +285,15 @@ function IntegrationName({ integration }: IntegrationNameProps) {
     <AdminNameCell
       icon={integrationLogo(integration)}
       title={integration.name}
-      badge={
-        status.color === "success"
-          ? kindBadge
-          : [kindBadge, { ...status, size: 5 }]
-      }
+      badge={[
+        kindBadge,
+        ...(status.color === "success"
+          ? []
+          : [{ ...status, size: 5 as const }]),
+        ...(showOff && !integration.enabled
+          ? [{ title: t("status.off"), size: 5 as const }]
+          : []),
+      ]}
       description={
         (integration.needs_setup
           ? (integration.setup_reason ?? t("detail.overview.needsSetupDefault"))
