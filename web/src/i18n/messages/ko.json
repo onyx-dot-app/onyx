@@ -10136,7 +10136,7 @@
           "skippedTitle": "건너뛴 엔드포인트",
           "rest": "사양이 없는 REST API입니다. 아래에 엔드포인트를 추가하세요.",
           "restUnreachable": "Onyx가 이 URL에 연결할 수 없습니다. 아래에 엔드포인트를 추가하세요.",
-            "restBlocked": "{detail} 아래에 엔드포인트를 추가하세요.",
+          "restBlocked": "{detail} 아래에 엔드포인트를 추가하세요.",
           "restTooLarge": "Onyx가 URL의 사양을 확인할 수 없습니다: {detail} 사양이 없는 REST API로 추가하거나 더 작은 사양 파일을 업로드할 수 있습니다. 아래에 엔드포인트를 추가하세요.",
           "notFound": "Onyx가 이 URL에서 API를 찾지 못했습니다. URL을 확인하세요.",
           "addByHand": "엔드포인트 직접 추가",
@@ -13811,6 +13811,9 @@
       },
       "browserTab": {
         "label": "브라우저"
+      },
+      "openInLibrary": {
+        "label": "라이브러리에서 열기"
       }
     },
     "export": {
@@ -16225,6 +16228,9 @@
       },
       "scheduled": {
         "label": "자동화"
+      },
+      "library": {
+        "label": "라이브러리"
       }
     },
     "appSidebar": {
@@ -18032,5 +18038,181 @@
     },
     "adminBlocked": "{count, plural, other {작업 #개가 관리자에 의해 차단되었습니다.}}",
     "taskPolicyCountsOffInChats": "허용 {allow} ·확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
+  },
+  "library": {
+    "page": {
+      "title": "라이브러리"
+    },
+    "tabs": {
+      "files": "내 라이브러리",
+      "trash": "휴지통"
+    },
+    "toolbar": {
+      "search": {
+        "label": "검색",
+        "placeholder": "이름으로 파일 검색"
+      },
+      "sort": {
+        "label": "정렬",
+        "recent": "최근",
+        "name": "이름"
+      },
+      "new": {
+        "label": "새로 만들기",
+        "folder": "새 폴더"
+      }
+    },
+    "starters": {
+      "title": "새로 만들기",
+      "doc": {
+        "label": "문서",
+        "prompt": "다음 주제로 문서를 작성해 주세요: "
+      },
+      "slides": {
+        "label": "슬라이드",
+        "prompt": "다음 주제로 슬라이드를 만들어 주세요: "
+      },
+      "sheet": {
+        "label": "시트",
+        "prompt": "다음과 같은 스프레드시트를 만들어 주세요: "
+      },
+      "webPage": {
+        "label": "웹 페이지",
+        "prompt": "다음과 같은 웹 페이지를 만들어 주세요: "
+      },
+      "chart": {
+        "label": "차트",
+        "prompt": "다음을 보여 주는 차트를 만들어 주세요: "
+      },
+      "inFolder": "파일을 내 라이브러리 폴더 “{name}”(folder_id: {id})에 저장해 주세요. {prompt}"
+    },
+    "empty": {
+      "title": "Onyx가 채팅에서 만든 파일이 여기에 표시됩니다",
+      "description": "아래 타일로 시작하거나 아무 채팅에서 파일을 요청하세요."
+    },
+    "folderEmpty": {
+      "title": "이 폴더는 비어 있습니다",
+      "description": "파일을 여기로 옮기거나 새로 만드세요."
+    },
+    "search": {
+      "noResults": "“{query}”와 일치하는 파일이 없습니다"
+    },
+    "sections": {
+      "folders": "폴더",
+      "files": "파일"
+    },
+    "breadcrumb": {
+      "root": "내 라이브러리",
+      "label": "폴더 경로"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "방금",
+      "open": "{name} 열기",
+      "menu": "추가 작업"
+    },
+    "kinds": {
+      "doc": "문서",
+      "slides": "슬라이드",
+      "sheet": "시트",
+      "webPage": "웹 페이지",
+      "pdf": "PDF",
+      "image": "이미지",
+      "code": "코드",
+      "file": "파일",
+      "folder": "폴더"
+    },
+    "actions": {
+      "open": "열기",
+      "rename": "이름 바꾸기",
+      "move": "이동",
+      "download": "다운로드",
+      "versions": "버전 기록",
+      "trash": "휴지통으로 이동",
+      "restore": "복원",
+      "deleteForever": "영구 삭제"
+    },
+    "toasts": {
+      "renamed": "이름을 “{name}”(으)로 바꿨습니다",
+      "moved": "“{name}”을(를) “{folder}”(으)로 옮겼습니다",
+      "trashed": "“{name}”을(를) 휴지통으로 옮겼습니다",
+      "restored": "“{name}”을(를) 복원했습니다",
+      "deleted": "“{name}”을(를) 영구 삭제했습니다",
+      "folderCreated": "“{name}” 폴더를 만들었습니다",
+      "searchable": "{on, select, true {채팅에서 “{name}”을(를) 찾을 수 있습니다} other {채팅에서 “{name}”을(를) 찾을 수 없습니다}}",
+      "error": "작업에 실패했습니다. {detail}"
+    },
+    "modals": {
+      "cancel": "취소",
+      "name": {
+        "label": "이름"
+      },
+      "rename": {
+        "title": "이름 바꾸기",
+        "submit": "이름 바꾸기"
+      },
+      "newFolder": {
+        "title": "새 폴더",
+        "placeholder": "제목 없는 폴더",
+        "submit": "만들기"
+      },
+      "move": {
+        "title": "“{name}” 이동",
+        "description": "폴더를 연 다음 항목을 그 안으로 옮기세요.",
+        "submit": "여기로 이동",
+        "empty": "여기에 폴더가 없습니다",
+        "openFolder": "{name} 열기"
+      },
+      "deleteForever": {
+        "title": "영구 삭제할까요?",
+        "description": "“{name}”과(와) 모든 버전이 삭제됩니다. 되돌릴 수 없습니다.",
+        "submit": "영구 삭제"
+      }
+    },
+    "trash": {
+      "note": "휴지통의 항목은 30일 후 영구 삭제됩니다.",
+      "trashedAgo": "{time} 휴지통으로 이동",
+      "empty": {
+        "title": "휴지통이 비어 있습니다",
+        "description": "휴지통으로 옮긴 항목은 30일 동안 여기에 있습니다."
+      }
+    },
+    "file": {
+      "askOnyx": "Onyx에게 묻기",
+      "askPrompt": "내 라이브러리 파일 “{name}”(library_file_id: {id})에 대해: ",
+      "download": "다운로드",
+      "tabs": {
+        "details": "세부 정보",
+        "versions": "버전"
+      },
+      "details": {
+        "location": "위치",
+        "modified": "수정됨",
+        "created": "만든 날짜",
+        "size": "크기",
+        "origin": "만든 채팅",
+        "unknownChat": "삭제된 채팅",
+        "searchable": "검색 가능",
+        "searchableDescription": "채팅과 검색에서 이 파일을 찾을 수 있습니다.",
+        "openChat": "채팅 열기"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "최신",
+        "viewing": "보는 중",
+        "open": "v{number} 열기",
+        "restore": "v{number} 복원",
+        "compare": "v{number}을(를) 최신 버전과 비교",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "비교는 텍스트 파일의 변경만 보여 줍니다.",
+        "compareFailed": "버전을 불러오지 못했습니다.",
+        "restored": "v{number}을(를) 최신 버전으로 복원했습니다",
+        "showing": "v{number}을(를) 보고 있습니다.",
+        "backToLatest": "최신 보기"
+      }
+    },
+    "errors": {
+      "load": "라이브러리를 불러오지 못했습니다"
+    }
   }
 }

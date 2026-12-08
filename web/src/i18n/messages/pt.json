@@ -10136,7 +10136,7 @@
           "skippedTitle": "Endpoints ignorados",
           "rest": "API REST sem especificação. Adicione os endpoints abaixo.",
           "restUnreachable": "O Onyx não consegue acessar esta URL. Adicione os endpoints abaixo.",
-            "restBlocked": "{detail} Adicione os endpoints abaixo.",
+          "restBlocked": "{detail} Adicione os endpoints abaixo.",
           "restTooLarge": "O Onyx não consegue verificar se a URL tem uma especificação: {detail} Você ainda pode adicioná-la como uma API REST sem especificação ou enviar um arquivo de especificação menor. Adicione os endpoints abaixo.",
           "notFound": "O Onyx não encontrou nenhuma API nesta URL. Verifique-a.",
           "addByHand": "Adicionar os endpoints manualmente",
@@ -13811,6 +13811,9 @@
       },
       "browserTab": {
         "label": "Navegador"
+      },
+      "openInLibrary": {
+        "label": "Abrir na biblioteca"
       }
     },
     "export": {
@@ -16225,6 +16228,9 @@
       },
       "scheduled": {
         "label": "Automações"
+      },
+      "library": {
+        "label": "Biblioteca"
       }
     },
     "appSidebar": {
@@ -18032,5 +18038,181 @@
     },
     "adminBlocked": "{count, plural, one {# ação está bloqueada pelo seu administrador.} other {# ações estão bloqueadas pelo seu administrador.}}",
     "taskPolicyCountsOffInChats": "{allow} permitir · {ask} perguntar · {blocked} bloqueadas · desativada nos seus chats"
+  },
+  "library": {
+    "page": {
+      "title": "Biblioteca"
+    },
+    "tabs": {
+      "files": "Minha biblioteca",
+      "trash": "Lixeira"
+    },
+    "toolbar": {
+      "search": {
+        "label": "Pesquisar",
+        "placeholder": "Pesquisar arquivos por nome"
+      },
+      "sort": {
+        "label": "Ordenar",
+        "recent": "Recentes",
+        "name": "Nome"
+      },
+      "new": {
+        "label": "Novo",
+        "folder": "Nova pasta"
+      }
+    },
+    "starters": {
+      "title": "Criar algo novo",
+      "doc": {
+        "label": "Documento",
+        "prompt": "Escreva um documento sobre "
+      },
+      "slides": {
+        "label": "Slides",
+        "prompt": "Crie uma apresentação sobre "
+      },
+      "sheet": {
+        "label": "Planilha",
+        "prompt": "Crie uma planilha que "
+      },
+      "webPage": {
+        "label": "Página web",
+        "prompt": "Crie uma página web que "
+      },
+      "chart": {
+        "label": "Gráfico",
+        "prompt": "Crie um gráfico que mostre "
+      },
+      "inFolder": "Salve o arquivo na minha pasta da biblioteca “{name}” (folder_id: {id}). {prompt}"
+    },
+    "empty": {
+      "title": "Os arquivos que o Onyx cria nas suas conversas aparecem aqui",
+      "description": "Comece com um dos blocos abaixo ou peça um arquivo em qualquer conversa."
+    },
+    "folderEmpty": {
+      "title": "Esta pasta está vazia",
+      "description": "Mova arquivos para cá ou crie um novo."
+    },
+    "search": {
+      "noResults": "Nenhum arquivo corresponde a “{query}”"
+    },
+    "sections": {
+      "folders": "Pastas",
+      "files": "Arquivos"
+    },
+    "breadcrumb": {
+      "root": "Minha biblioteca",
+      "label": "Caminho da pasta"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "Agora mesmo",
+      "open": "Abrir {name}",
+      "menu": "Mais ações"
+    },
+    "kinds": {
+      "doc": "Documento",
+      "slides": "Slides",
+      "sheet": "Planilha",
+      "webPage": "Página web",
+      "pdf": "PDF",
+      "image": "Imagem",
+      "code": "Código",
+      "file": "Arquivo",
+      "folder": "Pasta"
+    },
+    "actions": {
+      "open": "Abrir",
+      "rename": "Renomear",
+      "move": "Mover",
+      "download": "Baixar",
+      "versions": "Histórico de versões",
+      "trash": "Mover para a lixeira",
+      "restore": "Restaurar",
+      "deleteForever": "Excluir para sempre"
+    },
+    "toasts": {
+      "renamed": "Renomeado para “{name}”",
+      "moved": "“{name}” movido para “{folder}”",
+      "trashed": "“{name}” movido para a lixeira",
+      "restored": "“{name}” restaurado",
+      "deleted": "“{name}” excluído para sempre",
+      "folderCreated": "Pasta “{name}” criada",
+      "searchable": "{on, select, true {As conversas podem encontrar “{name}”} other {As conversas não podem encontrar “{name}”}}",
+      "error": "Não funcionou. {detail}"
+    },
+    "modals": {
+      "cancel": "Cancelar",
+      "name": {
+        "label": "Nome"
+      },
+      "rename": {
+        "title": "Renomear",
+        "submit": "Renomear"
+      },
+      "newFolder": {
+        "title": "Nova pasta",
+        "placeholder": "Pasta sem título",
+        "submit": "Criar"
+      },
+      "move": {
+        "title": "Mover “{name}”",
+        "description": "Abra uma pasta e mova o item para ela.",
+        "submit": "Mover para cá",
+        "empty": "Nenhuma pasta aqui",
+        "openFolder": "Abrir {name}"
+      },
+      "deleteForever": {
+        "title": "Excluir para sempre?",
+        "description": "“{name}” e todas as suas versões serão excluídos. Não é possível desfazer.",
+        "submit": "Excluir para sempre"
+      }
+    },
+    "trash": {
+      "note": "Os itens na lixeira são excluídos para sempre após 30 dias.",
+      "trashedAgo": "Na lixeira {time}",
+      "empty": {
+        "title": "A lixeira está vazia",
+        "description": "Os itens que você move para a lixeira ficam aqui por 30 dias."
+      }
+    },
+    "file": {
+      "askOnyx": "Perguntar ao Onyx",
+      "askPrompt": "Sobre meu arquivo da biblioteca “{name}” (library_file_id: {id}): ",
+      "download": "Baixar",
+      "tabs": {
+        "details": "Detalhes",
+        "versions": "Versões"
+      },
+      "details": {
+        "location": "Local",
+        "modified": "Modificado",
+        "created": "Criado",
+        "size": "Tamanho",
+        "origin": "Criado em",
+        "unknownChat": "Uma conversa excluída",
+        "searchable": "Pesquisável",
+        "searchableDescription": "As conversas e a pesquisa podem encontrar este arquivo.",
+        "openChat": "Abrir a conversa"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "Mais recente",
+        "viewing": "Visualizando",
+        "open": "Abrir v{number}",
+        "restore": "Restaurar v{number}",
+        "compare": "Comparar v{number} com a mais recente",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "Comparar mostra alterações apenas em arquivos de texto.",
+        "compareFailed": "As versões não carregaram.",
+        "restored": "v{number} restaurada como a versão mais recente",
+        "showing": "Você está vendo a v{number}.",
+        "backToLatest": "Ver a mais recente"
+      }
+    },
+    "errors": {
+      "load": "Sua biblioteca não carregou"
+    }
   }
 }

@@ -527,4 +527,12 @@ export const SWR_KEYS = {
     `/api/scheduled-tasks/${taskId}/runs?limit=1&unviewed=true`,
   chatScheduledRun: (chatSessionId: string) =>
     `/api/scheduled-tasks/chat-sessions/${chatSessionId}/run`,
+
+  // ── Library ───────────────────────────────────────────────────────────────
+  libraryRoot: "/api/library/root",
+  libraryFolder: (folderId: string) => `/api/library/folders/${folderId}`,
+  libraryRecent: (query: string, sort: string) =>
+    `/api/library/recent?${new URLSearchParams({ q: query, sort })}`,
+  libraryFile: (fileId: string) => `/api/library/files/${fileId}`,
+  libraryTrash: "/api/library/trash",
 } as const;

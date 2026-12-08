@@ -29,6 +29,7 @@ import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { LIBRARY_PATH } from "@/lib/library/paths";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -109,6 +110,7 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
   return {
     chat: newSessionLink(),
     agents: page("/app/agents"),
+    library: page(LIBRARY_PATH),
     scheduled: page(SCHEDULED_TASKS_PATH),
     customize: page(CUSTOMIZE_PATH),
     settings: page("/app/settings"),

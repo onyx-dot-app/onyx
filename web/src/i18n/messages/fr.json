@@ -10136,7 +10136,7 @@
           "skippedTitle": "Points de terminaison ignorés",
           "rest": "API REST sans spécification. Ajoutez les points de terminaison ci-dessous.",
           "restUnreachable": "Onyx ne peut pas joindre cette URL. Ajoutez les points de terminaison ci-dessous.",
-            "restBlocked": "{detail} Ajoutez les points de terminaison ci-dessous.",
+          "restBlocked": "{detail} Ajoutez les points de terminaison ci-dessous.",
           "restTooLarge": "Onyx ne peut pas vérifier si l’URL contient une spécification : {detail} Vous pouvez quand même l’ajouter comme API REST sans spécification, ou importer un fichier de spécification plus petit. Ajoutez les points de terminaison ci-dessous.",
           "notFound": "Onyx n’a trouvé aucune API à cette URL. Vérifiez-la.",
           "addByHand": "Ajouter les endpoints à la main",
@@ -13811,6 +13811,9 @@
       },
       "browserTab": {
         "label": "Navigateur"
+      },
+      "openInLibrary": {
+        "label": "Ouvrir dans la bibliothèque"
       }
     },
     "export": {
@@ -16225,6 +16228,9 @@
       },
       "scheduled": {
         "label": "Automatisations"
+      },
+      "library": {
+        "label": "Bibliothèque"
       }
     },
     "appSidebar": {
@@ -18032,5 +18038,181 @@
     },
     "adminBlocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}",
     "taskPolicyCountsOffInChats": "{allow} autoriser · {ask} demander · {blocked} bloquées · désactivée dans vos chats"
+  },
+  "library": {
+    "page": {
+      "title": "Bibliothèque"
+    },
+    "tabs": {
+      "files": "Ma bibliothèque",
+      "trash": "Corbeille"
+    },
+    "toolbar": {
+      "search": {
+        "label": "Rechercher",
+        "placeholder": "Rechercher des fichiers par nom"
+      },
+      "sort": {
+        "label": "Trier",
+        "recent": "Récents",
+        "name": "Nom"
+      },
+      "new": {
+        "label": "Nouveau",
+        "folder": "Nouveau dossier"
+      }
+    },
+    "starters": {
+      "title": "Créer quelque chose",
+      "doc": {
+        "label": "Document",
+        "prompt": "Rédige un document sur "
+      },
+      "slides": {
+        "label": "Diapositives",
+        "prompt": "Crée une présentation sur "
+      },
+      "sheet": {
+        "label": "Tableur",
+        "prompt": "Crée une feuille de calcul qui "
+      },
+      "webPage": {
+        "label": "Page web",
+        "prompt": "Crée une page web qui "
+      },
+      "chart": {
+        "label": "Graphique",
+        "prompt": "Crée un graphique qui montre "
+      },
+      "inFolder": "Enregistre le fichier dans mon dossier de bibliothèque « {name} » (folder_id: {id}). {prompt}"
+    },
+    "empty": {
+      "title": "Les fichiers qu’Onyx crée dans vos discussions apparaissent ici",
+      "description": "Commencez par l’une des vignettes ci-dessous, ou demandez un fichier dans une discussion."
+    },
+    "folderEmpty": {
+      "title": "Ce dossier est vide",
+      "description": "Déplacez des fichiers ici, ou créez-en un."
+    },
+    "search": {
+      "noResults": "Aucun fichier ne correspond à « {query} »"
+    },
+    "sections": {
+      "folders": "Dossiers",
+      "files": "Fichiers"
+    },
+    "breadcrumb": {
+      "root": "Ma bibliothèque",
+      "label": "Chemin du dossier"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "À l’instant",
+      "open": "Ouvrir {name}",
+      "menu": "Plus d’actions"
+    },
+    "kinds": {
+      "doc": "Document",
+      "slides": "Diapositives",
+      "sheet": "Tableur",
+      "webPage": "Page web",
+      "pdf": "PDF",
+      "image": "Image",
+      "code": "Code",
+      "file": "Fichier",
+      "folder": "Dossier"
+    },
+    "actions": {
+      "open": "Ouvrir",
+      "rename": "Renommer",
+      "move": "Déplacer",
+      "download": "Télécharger",
+      "versions": "Historique des versions",
+      "trash": "Mettre à la corbeille",
+      "restore": "Restaurer",
+      "deleteForever": "Supprimer définitivement"
+    },
+    "toasts": {
+      "renamed": "Renommé en « {name} »",
+      "moved": "« {name} » déplacé dans « {folder} »",
+      "trashed": "« {name} » mis à la corbeille",
+      "restored": "« {name} » restauré",
+      "deleted": "« {name} » supprimé définitivement",
+      "folderCreated": "Dossier « {name} » créé",
+      "searchable": "{on, select, true {Les discussions peuvent trouver « {name} »} other {Les discussions ne peuvent pas trouver « {name} »}}",
+      "error": "Cela n’a pas fonctionné. {detail}"
+    },
+    "modals": {
+      "cancel": "Annuler",
+      "name": {
+        "label": "Nom"
+      },
+      "rename": {
+        "title": "Renommer",
+        "submit": "Renommer"
+      },
+      "newFolder": {
+        "title": "Nouveau dossier",
+        "placeholder": "Dossier sans titre",
+        "submit": "Créer"
+      },
+      "move": {
+        "title": "Déplacer « {name} »",
+        "description": "Ouvrez un dossier, puis déplacez-y l’élément.",
+        "submit": "Déplacer ici",
+        "empty": "Aucun dossier ici",
+        "openFolder": "Ouvrir {name}"
+      },
+      "deleteForever": {
+        "title": "Supprimer définitivement ?",
+        "description": "« {name} » et toutes ses versions seront supprimés. Cette action est irréversible.",
+        "submit": "Supprimer définitivement"
+      }
+    },
+    "trash": {
+      "note": "Les éléments de la corbeille sont supprimés définitivement après 30 jours.",
+      "trashedAgo": "Mis à la corbeille {time}",
+      "empty": {
+        "title": "La corbeille est vide",
+        "description": "Les éléments mis à la corbeille y restent 30 jours."
+      }
+    },
+    "file": {
+      "askOnyx": "Demander à Onyx",
+      "askPrompt": "À propos de mon fichier de bibliothèque « {name} » (library_file_id: {id}) : ",
+      "download": "Télécharger",
+      "tabs": {
+        "details": "Détails",
+        "versions": "Versions"
+      },
+      "details": {
+        "location": "Emplacement",
+        "modified": "Modifié",
+        "created": "Créé",
+        "size": "Taille",
+        "origin": "Créé dans",
+        "unknownChat": "Une discussion supprimée",
+        "searchable": "Recherchable",
+        "searchableDescription": "Les discussions et la recherche peuvent trouver ce fichier.",
+        "openChat": "Ouvrir la discussion"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "Dernière",
+        "viewing": "Affichée",
+        "open": "Ouvrir v{number}",
+        "restore": "Restaurer v{number}",
+        "compare": "Comparer v{number} à la dernière",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "La comparaison ne montre que les changements des fichiers texte.",
+        "compareFailed": "Les versions ne se sont pas chargées.",
+        "restored": "v{number} restaurée comme version la plus récente",
+        "showing": "Vous consultez v{number}.",
+        "backToLatest": "Voir la dernière"
+      }
+    },
+    "errors": {
+      "load": "Votre bibliothèque ne s’est pas chargée"
+    }
   }
 }

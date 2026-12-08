@@ -7,6 +7,7 @@ import { isPlainClick, type LinkProps } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
+  SvgFiles,
   SvgOnyxOctagon,
   SvgSettings,
   SvgSliders,
@@ -40,7 +41,7 @@ function ScheduledUnseenIcon(props: IconProps) {
   );
 }
 
-/** The app's window rail: Chats, Agents, Scheduled and Customize, then
+/** The app's window rail: Chats, Agents, Library, Scheduled and Customize, then
  * admin and account. */
 export default function AppRail() {
   const t = useTranslations("sidebar");
@@ -109,6 +110,15 @@ export default function AppRail() {
           selected={activeWindow === "agents"}
         >
           {t("appRail.agents.label")}
+        </SidebarTab>
+      </SidebarLayouts.RailPeek>
+      <SidebarLayouts.RailPeek peekKey="library" data-testid="AppRail/library">
+        <SidebarTab
+          icon={SvgFiles}
+          {...tab("library")}
+          selected={activeWindow === "library"}
+        >
+          {t("appRail.library.label")}
         </SidebarTab>
       </SidebarLayouts.RailPeek>
       <SidebarLayouts.RailPeek

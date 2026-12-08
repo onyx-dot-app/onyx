@@ -10136,7 +10136,7 @@
           "skippedTitle": "スキップしたエンドポイント",
           "rest": "仕様のない REST API です。下にエンドポイントを追加してください。",
           "restUnreachable": "Onyx はこの URL にアクセスできません。下にエンドポイントを追加してください。",
-            "restBlocked": "{detail} 下にエンドポイントを追加してください。",
+          "restBlocked": "{detail} 下にエンドポイントを追加してください。",
           "restTooLarge": "Onyx は URL の仕様を確認できません: {detail} 仕様のない REST API として追加するか、より小さい仕様ファイルをアップロードしてください。下にエンドポイントを追加してください。",
           "notFound": "この URL に API が見つかりませんでした。URL を確認してください。",
           "addByHand": "エンドポイントを手動で追加",
@@ -13811,6 +13811,9 @@
       },
       "browserTab": {
         "label": "ブラウザー"
+      },
+      "openInLibrary": {
+        "label": "ライブラリで開く"
       }
     },
     "export": {
@@ -16225,6 +16228,9 @@
       },
       "scheduled": {
         "label": "オートメーション"
+      },
+      "library": {
+        "label": "ライブラリ"
       }
     },
     "appSidebar": {
@@ -18032,5 +18038,181 @@
     },
     "adminBlocked": "{count, plural, other {#件のアクションが管理者によってブロックされています。}}",
     "taskPolicyCountsOffInChats": "許可 {allow} ·確認 {ask} · ブロック {blocked} · チャットではオフ"
+  },
+  "library": {
+    "page": {
+      "title": "ライブラリ"
+    },
+    "tabs": {
+      "files": "マイライブラリ",
+      "trash": "ゴミ箱"
+    },
+    "toolbar": {
+      "search": {
+        "label": "検索",
+        "placeholder": "ファイル名で検索"
+      },
+      "sort": {
+        "label": "並べ替え",
+        "recent": "最近",
+        "name": "名前"
+      },
+      "new": {
+        "label": "新規",
+        "folder": "新しいフォルダ"
+      }
+    },
+    "starters": {
+      "title": "新しく作成",
+      "doc": {
+        "label": "ドキュメント",
+        "prompt": "次のテーマでドキュメントを書いてください："
+      },
+      "slides": {
+        "label": "スライド",
+        "prompt": "次のテーマでスライドを作ってください："
+      },
+      "sheet": {
+        "label": "シート",
+        "prompt": "次のようなスプレッドシートを作ってください："
+      },
+      "webPage": {
+        "label": "ウェブページ",
+        "prompt": "次のようなウェブページを作ってください："
+      },
+      "chart": {
+        "label": "グラフ",
+        "prompt": "次を示すグラフを作ってください："
+      },
+      "inFolder": "ファイルをライブラリのフォルダ「{name}」(folder_id: {id}) に保存してください。{prompt}"
+    },
+    "empty": {
+      "title": "Onyx がチャットで作成したファイルがここに表示されます",
+      "description": "下のタイルから始めるか、チャットでファイルを依頼してください。"
+    },
+    "folderEmpty": {
+      "title": "このフォルダは空です",
+      "description": "ファイルをここに移動するか、新しく作成してください。"
+    },
+    "search": {
+      "noResults": "「{query}」に一致するファイルはありません"
+    },
+    "sections": {
+      "folders": "フォルダ",
+      "files": "ファイル"
+    },
+    "breadcrumb": {
+      "root": "マイライブラリ",
+      "label": "フォルダのパス"
+    },
+    "card": {
+      "meta": "{kind} · {time}",
+      "justNow": "たった今",
+      "open": "{name} を開く",
+      "menu": "その他の操作"
+    },
+    "kinds": {
+      "doc": "ドキュメント",
+      "slides": "スライド",
+      "sheet": "シート",
+      "webPage": "ウェブページ",
+      "pdf": "PDF",
+      "image": "画像",
+      "code": "コード",
+      "file": "ファイル",
+      "folder": "フォルダ"
+    },
+    "actions": {
+      "open": "開く",
+      "rename": "名前を変更",
+      "move": "移動",
+      "download": "ダウンロード",
+      "versions": "バージョン履歴",
+      "trash": "ゴミ箱に移動",
+      "restore": "復元",
+      "deleteForever": "完全に削除"
+    },
+    "toasts": {
+      "renamed": "名前を「{name}」に変更しました",
+      "moved": "「{name}」を「{folder}」に移動しました",
+      "trashed": "「{name}」をゴミ箱に移動しました",
+      "restored": "「{name}」を復元しました",
+      "deleted": "「{name}」を完全に削除しました",
+      "folderCreated": "フォルダ「{name}」を作成しました",
+      "searchable": "{on, select, true {チャットは「{name}」を検索できます} other {チャットは「{name}」を検索できません}}",
+      "error": "うまくいきませんでした。{detail}"
+    },
+    "modals": {
+      "cancel": "キャンセル",
+      "name": {
+        "label": "名前"
+      },
+      "rename": {
+        "title": "名前を変更",
+        "submit": "名前を変更"
+      },
+      "newFolder": {
+        "title": "新しいフォルダ",
+        "placeholder": "無題のフォルダ",
+        "submit": "作成"
+      },
+      "move": {
+        "title": "「{name}」を移動",
+        "description": "フォルダを開いて、項目をその中に移動します。",
+        "submit": "ここに移動",
+        "empty": "ここにフォルダはありません",
+        "openFolder": "{name} を開く"
+      },
+      "deleteForever": {
+        "title": "完全に削除しますか？",
+        "description": "「{name}」とそのすべてのバージョンが削除されます。元に戻せません。",
+        "submit": "完全に削除"
+      }
+    },
+    "trash": {
+      "note": "ゴミ箱の項目は 30 日後に完全に削除されます。",
+      "trashedAgo": "{time}にゴミ箱へ移動",
+      "empty": {
+        "title": "ゴミ箱は空です",
+        "description": "ゴミ箱に移動した項目は 30 日間ここに残ります。"
+      }
+    },
+    "file": {
+      "askOnyx": "Onyx に聞く",
+      "askPrompt": "ライブラリのファイル「{name}」(library_file_id: {id}) について：",
+      "download": "ダウンロード",
+      "tabs": {
+        "details": "詳細",
+        "versions": "バージョン"
+      },
+      "details": {
+        "location": "場所",
+        "modified": "更新日時",
+        "created": "作成日時",
+        "size": "サイズ",
+        "origin": "作成元",
+        "unknownChat": "削除されたチャット",
+        "searchable": "検索可能",
+        "searchableDescription": "チャットと検索でこのファイルを見つけられます。",
+        "openChat": "チャットを開く"
+      },
+      "versions": {
+        "number": "v{number}",
+        "latest": "最新",
+        "viewing": "表示中",
+        "open": "v{number} を開く",
+        "restore": "v{number} を復元",
+        "compare": "v{number} を最新と比較",
+        "compareTitle": "v{from} → v{to}",
+        "compareUnavailable": "比較はテキストファイルの変更のみ表示します。",
+        "compareFailed": "バージョンを読み込めませんでした。",
+        "restored": "v{number} を最新バージョンとして復元しました",
+        "showing": "v{number} を表示しています。",
+        "backToLatest": "最新を表示"
+      }
+    },
+    "errors": {
+      "load": "ライブラリを読み込めませんでした"
+    }
   }
 }

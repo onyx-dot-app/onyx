@@ -5,7 +5,12 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-export type RailWindow = "chat" | "agents" | "scheduled" | "customize";
+export type RailWindow =
+  | "chat"
+  | "agents"
+  | "library"
+  | "scheduled"
+  | "customize";
 
 export class AppShellPage {
   readonly page: Page;
