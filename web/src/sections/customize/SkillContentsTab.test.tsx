@@ -190,16 +190,17 @@ test("a save refused for a newer version shows one stale notice, which also stop
 });
 
 test.each([
-  { left: true, expected: 0 },
-  { left: false, expected: 1 },
-])(
-  "a restore that ends with Contents left=$left navigates $expected times",
-  async ({ left, expected }) => {
+  { after: "left Contents", expected: 0 },
+  { after: "moved to the current version", expected: 0 },
+  { after: "stayed", expected: 1 },
+] as const)(
+  "a restore that ends after the user $after navigates $expected times",
+  async ({ after, expected }) => {
     const user = setupUser();
     const restore = deferred<{ current_version_id: string }>();
     mockRestorePluginVersion.mockReturnValue(restore.promise);
     const onVersionChange = jest.fn();
-    const { unmount } = render(
+    const tab = (shownVersionId: string | null) => (
       <SkillContentsTab
         name={detail.name}
         description={detail.description}
@@ -218,11 +219,12 @@ test.each([
           versionsFailed: false,
           refreshVersions: async () => versions,
           canPublish: false,
-          shownVersionId: "v0",
+          shownVersionId,
           onVersionChange,
         }}
       />
     );
+    const { rerender, unmount } = render(tab("v0"));
     const success = jest.spyOn(toast, "success");
     await user.click(
       screen.getByRole("button", {
@@ -232,7 +234,8 @@ test.each([
         ),
       })
     );
-    if (left) unmount();
+    if (after === "left Contents") unmount();
+    if (after === "moved to the current version") rerender(tab(null));
 
     restore.resolve({ current_version_id: "v2" });
     // waitFor settles the pending promises before it returns.

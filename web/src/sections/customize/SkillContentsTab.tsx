@@ -127,6 +127,16 @@ export default function SkillContentsTab({
     };
   }, []);
 
+  // The older version on show; null once the user leaves it or the tab. A
+  // restore goes to the current version only if the user still views it.
+  const viewing = useRef<string | null>(shownVersionId);
+  useEffect(() => {
+    viewing.current = shownVersionId;
+    return () => {
+      viewing.current = null;
+    };
+  }, [shownVersionId]);
+
   if (edit?.editing && base === null) setBase(editBaseOf(edit.detail));
 
   const original = composeSkillMarkdown({
@@ -443,7 +453,8 @@ export default function SkillContentsTab({
                 })}
                 onClick={() =>
                   void versionActions.restore(shownVersion).then((restored) => {
-                    if (restored && mounted.current) edit.onVersionChange(null);
+                    if (restored && viewing.current === shownVersion.id)
+                      edit.onVersionChange(null);
                   })
                 }
               >
