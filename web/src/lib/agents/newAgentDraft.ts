@@ -16,8 +16,10 @@ export interface NewAgentDraft {
   is_public: boolean;
 }
 
-/** Fills the editor's next new agent with `draft`. */
+/** Fills the editor's next new agent with `draft`. The old draft goes first,
+ * so a write that storage refuses leaves the editor empty, not stale. */
 export function seedNewAgentDraft(draft: NewAgentDraft): void {
+  clearDraft(NEW_AGENT_DRAFT_KEY);
   writeDraft(NEW_AGENT_DRAFT_KEY, draft);
 }
 

@@ -177,6 +177,23 @@ describe("guided agent picker", () => {
     expect(draft.starter_messages).toHaveLength(3);
   });
 
+  test("a draft storage refuses leaves no old draft behind", async () => {
+    sessionStorage.setItem(
+      NEW_AGENT_DRAFT_KEY,
+      JSON.stringify({ name: "Old" })
+    );
+    jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    serve(record());
+    const user = setupUser();
+    render(<GuidedAgentPicker />);
+
+    await user.click(await screen.findByRole("button", { name: "HR helper" }));
+
+    expect(sessionStorage.getItem(NEW_AGENT_DRAFT_KEY)).toBeNull();
+  });
+
   test("start from scratch drops an old draft and opens the empty editor", async () => {
     sessionStorage.setItem(
       NEW_AGENT_DRAFT_KEY,
