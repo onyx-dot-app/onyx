@@ -265,3 +265,24 @@ class TestGetMaxInputTokens:
             )
         assert isinstance(result, int)
         assert result > 0
+
+
+def test_openrouter_glm_5_4_resolves_from_supplement() -> None:
+    """GLM 5.4 is the OpenRouter default but missing from the models.dev feed;
+    without the supplement entry it falls back to the generic token limits."""
+    from onyx.llm.model_capabilities import (
+        catalog_model_supports_image_input,
+        get_model_map,
+        model_is_reasoning_model,
+    )
+
+    model_map = get_model_map()
+    provider = "openrouter"
+    model_name = "z-ai/glm-5.4"
+    assert llm_max_input_tokens(model_map, model_name, provider) == 1048576
+    assert get_llm_max_output_tokens(model_map, model_name, provider) == 131072
+    assert catalog_model_supports_image_input(model_name, provider) is True
+    assert model_is_reasoning_model(model_name, provider) is True
+    entry = model_map[f"{provider}/{model_name}"]
+    assert entry["supports_function_calling"] is True
+    assert entry["supports_response_schema"] is True

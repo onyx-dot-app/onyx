@@ -8,6 +8,7 @@ from onyx.llm.model_capabilities import (
     anthropic_thinking_is_always_on,
     anthropic_turns_thinking_off_between_tools,
     gemini_lowest_thinking_level_is_low,
+    glm_reasoning_is_mandatory,
     is_openai_registry_model_name,
     openai_chat_tools_require_reasoning_none,
     parse_anthropic_model_version,
@@ -428,3 +429,40 @@ def test_model_identity_taken_from_any_name() -> None:
         )
         is ReasoningParamStyle.ANTHROPIC_ADAPTIVE
     )
+
+
+@pytest.mark.parametrize(
+    "model_name, expected",
+    [
+        ("z-ai/glm-5.4", True),
+        ("glm-5.4", True),
+        ("z-ai/glm-5.3", True),
+        ("z-ai/glm-5.3-flash", True),
+        ("z-ai/glm-5.3-flash:batch", True),
+        ("z-ai/glm-5.2", False),
+        ("z-ai/glm-5.1", False),
+        ("glm-5.30", False),
+        ("z-ai/glm-4.7", False),
+        ("qwen3.7-plus", False),
+    ],
+)
+def test_glm_reasoning_is_mandatory(model_name: str, expected: bool) -> None:
+    assert glm_reasoning_is_mandatory(model_name) is expected
+
+
+@pytest.mark.parametrize(
+    "model_name, offers_off",
+    [
+        ("z-ai/glm-5.4", False),
+        ("z-ai/glm-5.3", False),
+        ("z-ai/glm-5.2", True),
+    ],
+)
+def test_glm_with_mandatory_reasoning_hides_off(
+    model_name: str, offers_off: bool
+) -> None:
+    efforts = supported_reasoning_efforts(
+        LlmProviderNames.OPENROUTER, [model_name], None
+    )
+    assert (ReasoningEffort.OFF in efforts) is offers_off
+    assert efforts[-1] is ReasoningEffort.HIGH
