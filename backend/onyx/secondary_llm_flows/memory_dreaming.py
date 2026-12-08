@@ -273,6 +273,10 @@ def _apply(
     olds = _entries(command.old_str)
     if olds is None or any(line not in current for line in olds):
         return "`old_str` must be whole `- ` entries of the file"
+    # The same entry under two headings or labels: the command cannot say
+    # which one it means.
+    if any(sum(part == line for part in current) > 1 for line in olds):
+        return "an entry appears more than once in the file"
     new = command.new_str or ""
     if new and _entries(new) is None:
         return "`new_str` must be whole `- ` entries, or empty to remove"

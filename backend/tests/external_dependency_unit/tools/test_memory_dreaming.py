@@ -589,3 +589,27 @@ def test_the_same_entry_in_two_labelled_lists_is_kept(
     create_chat(db_session, user.id, "Hi")
     dream_user_memory(user.id, _llm([]))
     assert memory_content(user.id, "MEMORY.md", db_session) == text
+
+
+def test_a_change_to_an_entry_in_two_lists_is_skipped(
+    user: User, db_session: Session
+) -> None:
+    text = "## Projects\nProject A:\n- Uses Python\nProject B:\n- Uses Python\n"
+    write_memory_file(user.id, "MEMORY.md", text, None, db_session)
+    create_chat(db_session, user.id, "Project B moved to Rust.")
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": "- Uses Python",
+                    "new_str": "- Uses Rust",
+                }
+            ]
+        ),
+    )
+    assert result.applied == []
+    assert "more than once" in result.skipped[0]
+    assert memory_content(user.id, "MEMORY.md", db_session) == text
