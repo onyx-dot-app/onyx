@@ -139,6 +139,7 @@ def _provider_with_chat_naming() -> tuple[
         provider="openai",
         is_public=True,
         is_auto_mode=False,
+        deployment_serves_images=False,
         api_key=make_mock_sensitive_value("sk-test-workspace-key-123456789"),
         custom_config={"api_key": "workspace-custom-secret"},
         groups=[],

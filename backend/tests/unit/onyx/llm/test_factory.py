@@ -224,6 +224,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
         provider=LlmProviderNames.OPENAI,
         is_public=True,
         is_auto_mode=False,
+        deployment_serves_images=False,
         model_configurations=[
             ModelConfiguration(
                 id=1,

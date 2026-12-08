@@ -44,6 +44,7 @@ def utility_model() -> ModelConfiguration:
         api_key="utility-key",
         is_public=True,
         is_auto_mode=False,
+        deployment_serves_images=False,
         model_configurations=[model],
     )
     return model

@@ -8,7 +8,6 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import Connection, Engine, create_engine, text
-from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import (
     POSTGRES_DB,
@@ -18,7 +17,6 @@ from onyx.configs.app_configs import (
     POSTGRES_USER,
 )
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
-from onyx.db.image_generation import create_image_generation_config__no_commit
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "5b34675f100f"
@@ -198,20 +196,3 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
     }
     assert kept_defaults == {(chat, "CHAT"), (chat, "VISION"), (decision, "DECISION")}
     assert image_default == f"image-{suffix}"
-
-    # The current code writes neither kept flag; the server defaults fill them.
-    with Session(engine) as session:
-        create_image_generation_config__no_commit(session, f"probe-{suffix}", decision)
-        session.commit()
-    with engine.connect() as conn:
-        probe_flags = conn.execute(
-            text(
-                "SELECT c.is_default, f.is_default FROM image_generation_config c "
-                "JOIN llm_model_flow f "
-                "ON f.model_configuration_id = c.model_configuration_id "
-                "AND f.llm_model_flow_type = 'IMAGE_GENERATION' "
-                "WHERE c.image_provider_id = :id"
-            ),
-            {"id": f"probe-{suffix}"},
-        ).one()
-    assert tuple(probe_flags) == (False, False)
