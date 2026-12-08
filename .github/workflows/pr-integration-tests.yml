@@ -959,6 +959,9 @@ jobs:
           compose-services: relational_db opensearch cache object-store inference_model_server
           devcontainer-image: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
 
+      # The playground is off here. Its plan caps are set low, so
+      # test_no_playground_limits goes past them: a cap that wrongly applied
+      # off the playground would refuse.
       - name: Run Multi-Tenant Integration Tests
         env:
           DEVCONTAINER_IMAGE: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
@@ -999,11 +1002,60 @@ jobs:
             -e REQUIRE_EMAIL_VERIFICATION=false \
             -e DISABLE_TELEMETRY=true \
             -e DEV_MODE=true \
+            -e USAGE_LIMIT_CONNECTORS_PLAYGROUND=1 \
+            -e USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND=1 \
+            -e USAGE_LIMIT_STORAGE_MB_PLAYGROUND=1 \
             ${DEVCONTAINER_IMAGE} \
             uv run --no-sync pytest -v --tb=short -rs \
               tests/integration/multitenant_tests \
               --splits 3 --group ${{ matrix.group }} \
               --durations-path=tests/integration/.test_durations
+
+      # The same services with the playground on. The data plane reads its
+      # settings at startup, so this is a second pytest run. The tests start
+      # a mock control plane at CONTROL_PLANE_API_BASE_URL. One group runs them.
+      - name: Run Playground Integration Tests
+        if: matrix.group == 1
+        env:
+          DEVCONTAINER_IMAGE: ${{ env.RUNS_ON_ECR_CACHE }}@${{ needs.build-devcontainer-image.outputs.digest }}
+        run: |
+          echo "Running playground integration tests..."
+          docker run --rm --network onyx_default \
+            --name test-runner-playground \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace/backend \
+            -e INTEGRATION_TESTS_MODE=true \
+            -e POSTGRES_HOST=relational_db \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=password \
+            -e DB_READONLY_USER=db_readonly_user \
+            -e DB_READONLY_PASSWORD=password \
+            -e POSTGRES_DB=postgres \
+            -e POSTGRES_USE_NULL_POOL=true \
+            -e OPENSEARCH_HOST=opensearch \
+            -e REDIS_HOST=cache \
+            -e MODEL_SERVER_HOST=inference_model_server \
+            -e INDEXING_MODEL_SERVER_HOST=inference_model_server \
+            -e S3_ENDPOINT_URL=http://object-store:8333 \
+            -e S3_AWS_ACCESS_KEY_ID=minioadmin \
+            -e S3_AWS_SECRET_ACCESS_KEY=minioadmin \
+            -e S3_FILE_STORE_BUCKET_NAME=onyx-file-store-bucket \
+            -e OPENAI_API_KEY=${OPENAI_API_KEY} \
+            -e OPENAI_DEFAULT_API_KEY=${OPENAI_API_KEY} \
+            -e TEST_WEB_HOSTNAME=test-runner-playground \
+            -e AUTH_TYPE=cloud \
+            -e MULTI_TENANT=true \
+            -e SKIP_RESET=true \
+            -e REQUIRE_EMAIL_VERIFICATION=false \
+            -e DISABLE_TELEMETRY=true \
+            -e DEV_MODE=true \
+            -e IS_PLAYGROUND=true \
+            -e DATA_PLANE_SECRET=pg-test-secret \
+            -e EXPECTED_API_KEY=pg-test-key \
+            -e CONTROL_PLANE_API_BASE_URL=http://127.0.0.1:18099 \
+            ${DEVCONTAINER_IMAGE} \
+            uv run --no-sync pytest -v --tb=short -rs \
+              tests/integration/playground_tests
 
       - name: Dump all-container logs (multi-tenant)
         if: always()
