@@ -35,6 +35,30 @@ test("renders the bar slots above the rows and reports each typed search", async
   expect(onChange).toHaveBeenLastCalledWith("b");
 });
 
+test("the search fills the bar between the summary and the filters", () => {
+  render(
+    <SearchableTable
+      items={ROWS}
+      columns={COLUMNS}
+      getRowId={(row) => row.id}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search rows" }}
+      summary={<span>2 selected</span>}
+      filters={<button type="button">Filter</button>}
+    />
+  );
+
+  const search = screen.getByRole("searchbox", { name: "Search rows" });
+  const follows = (first: Element, second: Element) =>
+    Boolean(
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  expect(follows(screen.getByText("2 selected"), search)).toBe(true);
+  expect(follows(search, screen.getByRole("button", { name: "Filter" }))).toBe(
+    true
+  );
+  expect(search.closest('[style*="flex-grow: 1"]')).not.toBeNull();
+});
+
 test("a read-only search does not report typing", async () => {
   const onChange = jest.fn();
   render(
