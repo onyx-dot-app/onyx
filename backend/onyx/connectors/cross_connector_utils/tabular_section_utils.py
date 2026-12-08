@@ -36,11 +36,19 @@ def _tsv_to_csv(tsv_text: str) -> str:
     return out.getvalue().rstrip("\n")
 
 
+def _section_link(link: str | None, file_name: str) -> str:
+    """An empty link falls back to the file name. None is a file with no
+    address, e.g. one on a Windows file share, so its sections have none."""
+    if link is None:
+        return ""
+    return link or file_name
+
+
 def tabular_file_to_sections(
     file: IO[bytes],
     file_name: str,
     stage: RawFileCallback,
-    link: str = "",
+    link: str | None = "",
     skip_content: bool = False,
 ) -> list[TabularSection | TextSection]:
     """Convert a tabular file into one or more TabularSections.
@@ -57,13 +65,17 @@ def tabular_file_to_sections(
         raise ValueError(f"{file_name!r} is not a tabular file")
 
     if skip_content:
-        return [TextSection(text=CONTENT_SKIPPED_PLACEHOLDER, link=link or file_name)]
+        return [
+            TextSection(
+                text=CONTENT_SKIPPED_PLACEHOLDER, link=_section_link(link, file_name)
+            )
+        ]
 
     if lowered.endswith(tuple(OnyxFileExtensions.SPREADSHEET_EXTENSIONS)):
         return [
             TabularSection(
                 csv_file_id=sheet.csv_file_id,
-                link=link or file_name,
+                link=_section_link(link, file_name),
                 heading=f"{file_name} :: {sheet.title}",
             )
             for sheet in stage_xlsx_sheets(
@@ -84,7 +96,9 @@ def tabular_file_to_sections(
     if lowered.endswith(".tsv"):
         text = _tsv_to_csv(text)
     csv_file_id = stage(io.BytesIO(text.encode("utf-8")), "text/csv")
-    return [TabularSection(csv_file_id=csv_file_id, link=link or file_name)]
+    return [
+        TabularSection(csv_file_id=csv_file_id, link=_section_link(link, file_name))
+    ]
 
 
 def extract_and_stage_tabular_file(
@@ -92,7 +106,7 @@ def extract_and_stage_tabular_file(
     file_name: str,
     content_type: str,
     raw_file_callback: RawFileCallback,
-    link: str = "",
+    link: str | None = "",
     skip_content: bool = False,
 ) -> TabularExtractionResult:
     """Extract tabular sections AND stage the raw bytes via the callback. The

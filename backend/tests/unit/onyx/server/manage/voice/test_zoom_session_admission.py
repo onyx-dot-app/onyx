@@ -120,8 +120,9 @@ def _install_transcribe_deps(
     )
     release_mock = release if release is not None else AsyncMock()
 
-    monkeypatch.setattr(websocket_api, "get_sqlalchemy_engine", lambda: object())
-    monkeypatch.setattr(websocket_api, "Session", lambda _engine: _FakeSession())
+    monkeypatch.setattr(
+        websocket_api, "get_session_with_current_tenant", lambda: _FakeSession()
+    )
     monkeypatch.setattr(
         websocket_api,
         "fetch_default_stt_provider",

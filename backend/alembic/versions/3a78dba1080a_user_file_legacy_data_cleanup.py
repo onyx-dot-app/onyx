@@ -16,6 +16,8 @@ import logging
 from typing import List
 import uuid
 
+from onyx.db.engine.migration_catalog import table_exists
+
 logger = logging.getLogger("alembic.runtime.migration")
 
 # revision identifiers, used by Alembic.
@@ -98,7 +100,6 @@ def upgrade() -> None:
     """Remove legacy user-file documents and connector_credential_pairs."""
 
     bind = op.get_bind()
-    inspector = sa.inspect(bind)
 
     logger.info("Starting legacy data cleanup...")
 
@@ -130,7 +131,7 @@ def upgrade() -> None:
         ]
 
         for table_name, column_name in tables_to_clean:
-            if table_name in inspector.get_table_names():
+            if table_exists(bind, table_name):
                 # document_id is a string in these tables
                 deleted = batch_delete(
                     bind, table_name, column_name, doc_ids, id_type="str"
@@ -181,7 +182,7 @@ def upgrade() -> None:
         ]
 
         for table_name, column_name in tables_to_clean:
-            if table_name in inspector.get_table_names():
+            if table_exists(bind, table_name):
                 deleted = batch_delete(
                     bind, table_name, column_name, cc_pair_ids, id_type="int"
                 )

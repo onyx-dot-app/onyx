@@ -107,6 +107,23 @@ class ChunkInfo(BaseModel):
     num_tokens: int
 
 
+# About 25,000 tokens: the default MCP tool output limit of Claude Code.
+DOCUMENT_CONTENT_DEFAULT_MAX_CHARS = 100_000
+DOCUMENT_CONTENT_MAX_CHARS = 2_000_000
+
+
+class DocumentContent(BaseModel):
+    document_id: str
+    title: str
+    link: str | None
+    source_type: str
+    updated_at: datetime | None
+    metadata: dict[str, str | list[str]]
+    # The indexed text, cut to the requested size when `truncated` is set.
+    content: str
+    truncated: bool
+
+
 class IndexedSourcesResponse(BaseModel):
     model_config = ConfigDict(use_enum_values=True)
     sources: list[DocumentSource]

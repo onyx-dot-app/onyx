@@ -62,6 +62,7 @@ export default function ToolConnectCard({
     return Array.isArray(read);
   }, [mutate]);
   useEffect(() => {
+    if (!pending) return;
     let shown = true;
     void refresh().then((read) => {
       if (!shown) return;
@@ -71,7 +72,7 @@ export default function ToolConnectCard({
     return () => {
       shown = false;
     };
-  }, [refresh]);
+  }, [refresh, pending]);
 
   // One answer at a time, whether the user or the card sends it.
   const sending = useRef(false);

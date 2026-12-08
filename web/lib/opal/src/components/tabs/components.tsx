@@ -340,6 +340,11 @@ interface TabsTriggerProps extends WithoutStyles<
   icon?: IconFunctionComponent;
   /** Show a loading spinner after the label. */
   isLoading?: boolean;
+  /**
+   * Shows a blue dot after the label, e.g. for something that waits on a
+   * person. The text is the dot's accessible name.
+   */
+  marker?: string;
 }
 
 function TabsTrigger({
@@ -347,6 +352,7 @@ function TabsTrigger({
   tooltipSide = "top",
   icon,
   isLoading,
+  marker,
   description,
 
   ref,
@@ -407,6 +413,13 @@ function TabsTrigger({
             "ms-1 interactive-foreground-icon",
             variant === "contained" ? "size-4" : "size-3"
           )}
+        />
+      )}
+      {marker && (
+        <span
+          role="img"
+          aria-label={marker}
+          className="ms-1.5 size-2 shrink-0 rounded-full bg-status-info-05"
         />
       )}
     </>

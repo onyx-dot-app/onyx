@@ -161,8 +161,14 @@ test("shows every waiting card of the branch, oldest response first", () => {
 test("names the model of each answer in a multi-model turn", () => {
   showChat([
     question(1, null, [2, 3]),
-    answer(2, 1, [request("left_tool")], { modelDisplayName: "Model A" }),
-    answer(3, 1, [request("right_tool")], { modelDisplayName: "Model B" }),
+    answer(2, 1, [request("left_tool")], {
+      modelDisplayName: "Model A",
+      isMultiModelResponse: true,
+    }),
+    answer(3, 1, [request("right_tool")], {
+      modelDisplayName: "Model B",
+      isMultiModelResponse: true,
+    }),
   ]);
 
   render(<ToolApprovalsRegion modelProviderLookup={new Map()} />);

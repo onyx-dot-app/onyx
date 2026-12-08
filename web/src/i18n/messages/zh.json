@@ -499,6 +499,9 @@
         "azureDatalake": {
           "description": "Azure Data Lake Storage 容器中的文件"
         },
+        "smb": {
+          "description": "Windows 文件共享中的文件"
+        },
         "r2": {
           "description": "云存储桶"
         },
@@ -3065,9 +3068,13 @@
         "gmail": {
           "description": "配置 Gmail 连接器",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "为协作收件箱建立索引",
+              "description": "为已开启协作收件箱的 Google 网上论坛群组的邮件建立索引，每个群组只建立一次。如果权限与 Gmail 同步，可查看某个群组会话的人员都能找到该群组的邮件。需要具有群组设置权限范围的服务账户。"
+            },
             "collaborative_inbox_groups": {
               "label": "协作收件箱群组",
-              "description": "输入已开启协作收件箱的 Google 网上论坛群组地址。每个群组的邮件只建立一次索引。如果权限与 Gmail 同步，可查看该群组会话的人员都能找到这些邮件。需要具有群组设置权限范围的服务账户。"
+              "description": "如需仅为部分群组建立索引，请输入这些群组的地址。留空则为您的 Google Workspace 中所有协作收件箱群组建立索引。"
             }
           }
         },
@@ -3621,6 +3628,51 @@
             }
           }
         },
+        "smb": {
+          "description": "配置 Windows 文件共享 (SMB) 连接器",
+          "fields": {
+            "host": {
+              "label": "文件服务器",
+              "description": "文件服务器的 DNS 名称或 IPv4 地址，例如 fs01.corp.example.com。不要包含共享名称。Kerberos 需要完全限定的 DNS 名称。"
+            },
+            "share": {
+              "label": "共享名称",
+              "description": "仅填写共享名称，例如 `\\\\server\\Plans` 对应 `Plans`。"
+            },
+            "path_prefix": {
+              "label": "路径前缀",
+              "description": "共享中的文件夹，例如 Projects/2026。留空则为整个共享编制索引。"
+            },
+            "share_permissions_confirmed": {
+              "label": "已确认共享权限",
+              "description": "仅当共享权限向 Everyone 或 Authenticated Users 授予读取权限（若为 Domain Users，则须每个已启用的域用户都是其成员）且没有拒绝条目时才开启此项。可在文件服务器的“共享”→“高级共享”→“权限”中查看。Onyx 读取每个文件的 NTFS 权限。如果共享允许的用户更少（例如只允许人事组），Onyx 会向共享拒绝的用户显示其文件。当服务帐户是文件服务器的管理员时，Onyx 会自行读取共享权限并忽略此设置。"
+            },
+            "excluded_paths": {
+              "label": "排除的文件夹",
+              "description": "要跳过的文件夹，以从共享根目录开始的路径填写，例如 Archive/2019。Onyx 不会为这些文件夹及其下级文件夹编制索引。"
+            },
+            "require_encryption": {
+              "label": "要求加密",
+              "description": "仅当旧服务器不支持 SMB 3 加密时才关闭。签名仍为必需。"
+            },
+            "index_offline_files": {
+              "label": "索引脱机文件",
+              "description": "同时读取分层存储或归档存储中的文件。每次读取都会从该存储中召回文件。"
+            },
+            "port": {
+              "label": "端口",
+              "description": "文件服务器的 SMB 端口。默认值为 445。"
+            },
+            "email_attribute": {
+              "label": "电子邮件属性",
+              "description": "保存用户登录 Onyx 所用电子邮件的 Active Directory 属性。权限同步用它将域用户与 Onyx 用户匹配。",
+              "options": {
+                "mail": "mail，其次 userPrincipalName",
+                "userPrincipalName": "仅 userPrincipalName"
+              }
+            }
+          }
+        },
         "r2": {
           "description": "配置 R2 连接器",
           "fields": {
@@ -4057,6 +4109,13 @@
         "password": "{source} 密码",
         "subdomain": "{source} 子域名",
         "domain": "{source} 域名",
+        "accountDomain": "帐户域",
+        "kerberosRealm": "Kerberos 领域",
+        "kerberosKdc": "Kerberos KDC",
+        "ldapHost": "LDAP 主机",
+        "ldapTls": "LDAP 加密",
+        "ldapPort": "LDAP 端口",
+        "ldapCaCert": "LDAP CA 证书",
         "enterpriseId": "{source} 企业 ID",
         "teamId": "{source} 团队 ID",
         "applicationId": "{source} 应用 ID",
@@ -4090,11 +4149,22 @@
         "lumappsServiceUser": "要代表其建立索引的用户。",
         "youtrackToken": "可读取所有待索引项目的 YouTrack 用户的永久令牌。请在 YouTrack 个人资料的“账户安全”中创建。",
         "azureDatalakeAccountKey": "在 Azure 门户中打开存储帐户,然后打开“安全性 + 网络”,再打开“访问密钥”。",
+        "smbDomain": "可选。Active Directory 域的 NetBIOS 名称或 DNS 名称。如果是文件服务器的本地帐户，请留空。",
+        "smbKerberosRealm": "Active Directory 域的 DNS 名称（大写），例如 CORP.EXAMPLE.COM。",
+        "smbKerberosKdc": "签发票据的域控制器的主机名。仅当 Onyx 主机的 Kerberos 设置 (/etc/krb5.conf) 已指定该领域的 KDC 时才留空。",
+        "smbLdapHost": "仅用于权限同步。域控制器的 DNS 名称，例如 dc01.corp.example.com。它必须与域控制器 TLS 证书中的名称一致。",
+        "smbLdapTls": "仅用于权限同步。Onyx 加密与域控制器之间连接的方式。默认值为 LDAPS。",
+        "smbLdapPort": "可选。LDAPS 的默认值为 636，StartTLS 的默认值为 389。",
+        "smbLdapCaCert": "可选。为域控制器证书签名的内部证书颁发机构的 PEM 证书。留空则使用系统信任存储。",
         "outlineBaseUrl": "例如 https://app.getoutline.com，或你的自托管 URL。",
         "pfxFile": "上传包含应用注册私钥的 `.pfx` 文件。必须小于 10 KB。",
         "testrailBaseUrl": "例如 https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "上传或粘贴已启用全网域委派的 Google 服务账号的 `.json` 密钥。",
         "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。"
+      },
+      "options": {
+        "ldaps": "LDAPS",
+        "startTls": "StartTLS"
       },
       "methods": {
         "labels": {
@@ -4106,7 +4176,9 @@
           "iamRole": "IAM 角色",
           "assumeRole": "代入角色",
           "serviceAccount": "服务账号",
-          "oauth": "OAuth"
+          "oauth": "OAuth",
+          "ntlm": "NTLM",
+          "kerberos": "Kerberos"
         },
         "descriptions": {
           "sharepointClientSecret": "选择此模式后，SharePoint 连接器将使用客户端密钥进行身份验证。你需要提供客户端 ID 和客户端密钥。",
@@ -12685,7 +12757,7 @@
           "tooltip": "回复很好"
         },
         "regenerateButton": {
-          "tooltip": "换用模型重试"
+          "tooltip": "重新生成"
         },
         "sourcesTag": {
           "label": "来源"
@@ -15864,7 +15936,8 @@
         "peopleTitle": "有访问权限的人员",
         "published": {
           "title": "组织",
-          "description": "已发布。组织中的所有人都可以使用此技能。"
+          "description": "已发布。组织中的所有人都可以使用此技能。",
+          "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。"
         },
         "publishWarning": {
           "title": "发布后无法撤销",
@@ -15898,7 +15971,8 @@
             "description": "选择如何为所有有权访问的人安装此插件。"
           },
           "published": {
-            "description": "已发布。组织中的所有人都可以使用此插件。"
+            "description": "已发布。组织中的所有人都可以使用此插件。",
+            "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。"
           },
           "publishWarning": {
             "description": "保存后，组织中的所有人都可以使用此插件。您无法再将其设为私有。只有组织级技能管理员可以删除它。",
@@ -15912,7 +15986,12 @@
         "groupsRetry": "重试",
         "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
         "generalAccessTitle": "常规访问权限",
-        "privateDescription": "只有拥有访问权限的人可以使用。"
+        "privateDescription": "只有拥有访问权限的人可以使用。",
+        "pendingReview": {
+          "title": "等待管理员审核",
+          "firstPublish": "管理员正在审核将 v{number} 发布到组织的请求。在此之前，它保持私有。",
+          "update": "管理员正在审核 v{number}。在请求获批之前，组织继续使用 v{published}。"
+        }
       },
       "tabs": {
         "details": "详情",
@@ -15920,7 +15999,7 @@
         "versions": "版本"
       },
       "versions": {
-        "versionLabel": "版本 {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "当前",
         "unknownAuthor": "未知",
         "restore": {
@@ -15951,7 +16030,9 @@
           "loadError": {
             "title": "无法加载此版本"
           }
-        }
+        },
+        "tableLabel": "版本",
+        "open": "打开版本 {number}"
       }
     },
     "page": {
@@ -16106,7 +16187,21 @@
       "banner": {
         "title": "{count, plural, other {# 个技能等待发布}}",
         "review": "审核"
-      }
+      },
+      "files": {
+        "loadError": "无法加载此文件。",
+        "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
+        "removedNote": "此版本删除了此文件。",
+        "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
+      },
+      "changes": {
+        "status": {
+          "added": "已添加",
+          "removed": "已删除",
+          "modified": "已修改"
+        }
+      },
+      "download": "下载 ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16963,6 @@
         "instructionsOnly": "仅为代理添加说明"
       },
       "contents": {
-        "version": "{name} v{version} · 当前",
         "edit": "编辑",
         "cancel": "取消",
         "saveVersion": "保存版本",
@@ -16886,7 +16980,11 @@
         },
         "loadFailed": "无法加载此技能的内容。",
         "retry": "重试",
-        "reloadFailed": "无法加载最新版本。你的更改已保留。请再次尝试重新加载。"
+        "reloadFailed": "无法加载最新版本。你的更改已保留。请再次尝试重新加载。",
+        "versionPicker": "版本",
+        "currentVersion": "v{number} · 当前",
+        "download": "下载 ZIP",
+        "olderVersion": "你正在查看版本 {number}。要更改技能,请编辑当前版本,或在“版本”标签页中恢复此版本。"
       }
     },
     "integrationPage": {

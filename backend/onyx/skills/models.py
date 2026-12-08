@@ -110,6 +110,13 @@ class PluginFileEntry(BaseModel):
     sha256: str
 
 
+class FileChange(BaseModel):
+    path: str
+    status: Literal["added", "removed", "modified"]
+    # The newer size, or the older one for a removed file.
+    size: int
+
+
 def _frontmatter_string(frontmatter: dict[str, JsonValue], key: str) -> str:
     value = frontmatter.get(key)
     if not isinstance(value, str):

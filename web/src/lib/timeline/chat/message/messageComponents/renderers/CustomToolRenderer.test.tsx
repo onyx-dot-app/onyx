@@ -1,8 +1,4 @@
-import {
-  render,
-  screen,
-  waitForHighlightedCode,
-} from "@tests/setup/test-utils";
+import { render, screen } from "@tests/setup/test-utils";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import {
   CustomToolErrorInfo,
@@ -14,12 +10,20 @@ import { SvgGitHub } from "@opal/logos";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
+import { useCodeHighlighter } from "@/lib/codeHighlight/hooks";
 
 const mockIntegration: {
   current: { preset_id: string | null; name: string } | null;
 } = {
   current: null,
 };
+
+jest.mock("@/lib/codeHighlight/hooks", () => {
+  const actual = jest.requireActual<typeof import("@/lib/codeHighlight/hooks")>(
+    "@/lib/codeHighlight/hooks"
+  );
+  return { ...actual, useCodeHighlighter: jest.fn(actual.useCodeHighlighter) };
+});
 
 jest.mock("@/lib/integrations/hooks", () => ({
   useToolIntegration: () => ({
@@ -154,19 +158,19 @@ describe("CustomToolRenderer", () => {
     expect(screen.getByText("Executed get_meta_data")).toBeInTheDocument();
   });
 
-  test("a response shows without the envelope the backend sends it in", async () => {
+  test("a response shows without the envelope the backend sends it in", () => {
     renderPackets(withData("json", { tool_result: { plan: "team" } }));
     expect(screen.getByText("plan:")).toBeInTheDocument();
     expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
-    await waitForHighlightedCode("json");
+    // Fields show as a list, so no JSON highlighter loads.
+    expect(useCodeHighlighter).not.toHaveBeenCalledWith("json");
   });
 
-  test("an API tool's response keeps a field named like the envelope", async () => {
+  test("an API tool's response keeps a field named like the envelope", () => {
     renderPackets(
       withData("json", { tool_result: "kept" }, "custom__4__get_meta_data")
     );
     expect(screen.getByText("tool_result:")).toBeInTheDocument();
-    await waitForHighlightedCode("json");
   });
 
   test("a title drops the bidi controls of its names", () => {

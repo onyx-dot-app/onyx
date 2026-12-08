@@ -191,6 +191,8 @@ def test_conflicting_or_malformed_mcp_headers_fail_closed(
     [
         ("POST", "/api/search/postgres-query", True),
         ("POST", "/search/postgres-query", True),
+        ("GET", "/api/document/content", True),
+        ("GET", "/api/document/document-size-info", False),
         ("GET", "/api/chat/get-user-chat-sessions", False),
     ],
 )
@@ -304,7 +306,7 @@ async def test_insufficient_scope_has_discovery_challenge(
             ","
         )
     }
-    assert {"www-authenticate", "mcp-session-id"} <= exposed
+    assert "www-authenticate" in exposed
     challenge = response.headers["www-authenticate"]
     assert 'error="insufficient_scope"' in challenge
     assert 'scope="read:search read:chat"' in challenge

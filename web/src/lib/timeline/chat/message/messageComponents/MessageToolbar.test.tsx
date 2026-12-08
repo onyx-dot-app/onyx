@@ -144,7 +144,7 @@ test("the Sources button keeps an answer's filters when it closes and opens that
   expect(sourcesPanel().sourcesSearch).toBe("pricing");
 });
 
-test("the regenerate model selector is the toolbar's last control, after Sources", () => {
+test("the regenerate button is the toolbar's last control, after Sources", () => {
   renderToolbar({
     messageId: 2,
     parentMessage: QUESTION,
@@ -152,13 +152,32 @@ test("the regenerate model selector is the toolbar's last control, after Sources
     llmManager: createLlmManager(),
   });
   const buttons = toolbarButtons();
-  const selector = screen.getByTestId("AgentMessage/regenerate");
+  const regenerate = screen.getByTestId("AgentMessage/regenerate");
 
-  expect(selector).toContainElement(buttons.at(-1) ?? null);
+  expect(buttons.at(-1)).toBe(regenerate);
+  expect(regenerate).toHaveAccessibleName("Regenerate");
+  expect(regenerate).not.toHaveTextContent("gpt-5");
   expect(buttons.at(-2)).toBe(screen.getByRole("button", { name: "Sources" }));
-  expect(screen.getByTestId("AgentMessage/toolbar").lastElementChild).toBe(
-    selector
-  );
+});
+
+test("the regenerate button regenerates the response in one click", () => {
+  const regenerate = jest.fn(async () => {});
+  const onRegenerate = jest.fn(() => regenerate);
+  renderToolbar({
+    messageId: 2,
+    parentMessage: QUESTION,
+    onRegenerate,
+    llmManager: createLlmManager(),
+  });
+
+  act(() => screen.getByTestId("AgentMessage/regenerate").click());
+
+  expect(onRegenerate).toHaveBeenCalledWith({
+    messageId: 2,
+    parentMessage: QUESTION,
+  });
+  expect(regenerate).toHaveBeenCalledWith();
+  expect(screen.queryByRole("listbox")).toBeNull();
 });
 
 test("the read-only model label is the toolbar's last control, after Sources", () => {

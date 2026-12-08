@@ -378,6 +378,20 @@ def _base_filters(request: BaseSearchRequest) -> BaseFilters:
     )
 
 
+def _indexed_document_ids(details: SearchDocsResponse) -> dict[int, str]:
+    """Citation number to document id, for the documents in the index.
+
+    Federated hits (live Slack search) are not in the index, so they get no
+    id that the document content route could read.
+    """
+    federated = {doc.document_id for doc in details.search_docs if doc.is_federated}
+    return {
+        citation: document_id
+        for citation, document_id in details.citation_mapping.items()
+        if document_id not in federated
+    }
+
+
 def _search_tool_id(db_session: Session) -> int:
     tool_id = next(
         (
@@ -459,10 +473,16 @@ def _run_search(
     # Map LLM-facing JSON entries to SearchResults (one per merged section).
     llm_facing_text = tool_response.text
     entries = json.loads(llm_facing_text)["results"] if llm_facing_text else []
+    indexed_ids = (
+        _indexed_document_ids(details)
+        if isinstance(details, SearchDocsResponse)
+        else {}
+    )
     return SearchResponse(
         results=[
             SearchResult(
                 citation_id=entry["document"],
+                document_id=indexed_ids.get(entry["document"]),
                 title=entry["title"],
                 content=entry["content"],
                 link=entry.get("url"),

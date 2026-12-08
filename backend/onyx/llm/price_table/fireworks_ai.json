@@ -304,7 +304,7 @@
       "family": "inkling-small",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -435,7 +435,7 @@
       "family": "minimax-m-flash",
       "limit": {
         "context": 1048576,
-        "output": 512000
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -1051,6 +1051,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "accounts/fireworks/routers/glm-5p3-flash-us": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.045,
+        "input": 0.225,
+        "output": 0.75
+      },
+      "family": "glm-flash",
+      "limit": {
+        "context": 1048573,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM 5.3 Flash (US)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "accounts/fireworks/routers/glm-5p3-flex": {
       "attachment": false,
       "cost": {
@@ -1293,10 +1323,10 @@
         "input": 2.1,
         "output": 10.5
       },
-      "family": "kimi-k3",
+      "family": "kimi",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 1048576
       },
       "modalities": {
         "input": [
@@ -1312,7 +1342,6 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-07-16",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true

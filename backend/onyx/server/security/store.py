@@ -377,6 +377,18 @@ def arm_default_password_lockdown() -> None:
     get_kv_store().store(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY, True)
 
 
+def disarm_default_password_lockdown() -> None:
+    """Undo an arm whose first-provider create failed. Without this, a provider
+    created later by another path (the legacy SAML seed) would still apply the
+    default."""
+    if MULTI_TENANT:
+        return
+    try:
+        get_kv_store().delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
+    except KvKeyNotFoundError:
+        pass
+
+
 def apply_default_password_lockdown(actor: AuditActor | None) -> None:
     """An admin signed in through SSO, so SSO works. Turn password login off
     when it is armed and no one has set password login yet."""

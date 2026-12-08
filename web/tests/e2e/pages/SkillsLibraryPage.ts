@@ -77,13 +77,13 @@ export class SkillsLibraryPage {
   async openVersionsTab(): Promise<void> {
     await this.page.getByRole("tab", { name: "Versions" }).click();
     await expect(
-      this.page.getByRole("listitem", { name: /^Version \d+$/ }).first()
+      this.page.getByRole("row", { name: /^Open version \d+$/ }).first()
     ).toBeVisible();
   }
 
   versionRow(versionNumber: number): Locator {
-    return this.page.getByRole("listitem", {
-      name: `Version ${versionNumber}`,
+    return this.page.getByRole("row", {
+      name: `Open version ${versionNumber}`,
       exact: true,
     });
   }

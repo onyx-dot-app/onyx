@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from onyx.db.enums import LLMProviderPurpose
+
 _PROVISIONING_MODULE = "ee.onyx.server.tenants.provisioning"
 
 
@@ -70,8 +72,14 @@ def _run_configure(
 
 def test_auto_provision_enabled_creates_default_providers() -> None:
     upsert_mock, image_gen_mock = _run_configure(enabled=True)
-    # OpenAI + Anthropic + OpenRouter all auto-provisioned.
-    assert upsert_mock.call_count == 3
+    # OpenAI (chat and voice rows) + Anthropic + OpenRouter.
+    assert upsert_mock.call_count == 4
+    voice_rows = [
+        call.args[0]
+        for call in upsert_mock.call_args_list
+        if call.args[0].purpose == LLMProviderPurpose.VOICE
+    ]
+    assert [row.name for row in voice_rows] == ["OpenAI (Voice)"]
     # Image generation default config is seeded from the OpenAI key.
     assert image_gen_mock.call_count == 1
 
@@ -134,6 +142,8 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
         model = MagicMock(is_visible=True, max_input_tokens=None)
         model.name = name
         model.supports_image_input = False
+        model.supports_stt = False
+        model.supports_tts = False
         models.append(model)
     with (
         patch(
@@ -157,6 +167,44 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
         "pricey": False,
     }
     assert {m.name: m.is_visible for m in cloud} == {"cheap": True, "pricey": True}
+
+
+def test_seeded_voice_models_go_on_their_own_row() -> None:
+    """A chat provider save refuses voice models, so the chat row leaves them
+    out and a voice row of their own takes them."""
+    from ee.onyx.server.tenants.provisioning import (
+        _build_model_configuration_upsert_requests,
+        _build_voice_model_upsert_requests,
+    )
+
+    models = []
+    for name, stt, tts in (
+        ("gpt-chat", False, False),
+        ("whisper-1", True, False),
+        ("tts-1", False, True),
+    ):
+        model = MagicMock(is_visible=True, max_input_tokens=None)
+        model.name = name
+        model.supports_image_input = False
+        model.supports_stt = stt
+        model.supports_tts = tts
+        models.append(model)
+    with (
+        patch(
+            f"{_PROVISIONING_MODULE}.model_configurations_for_provider",
+            return_value=models,
+        ),
+        patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", False),
+    ):
+        chat = _build_model_configuration_upsert_requests("openai", MagicMock())
+        voice = _build_voice_model_upsert_requests("openai", MagicMock())
+
+    assert [m.name for m in chat] == ["gpt-chat"]
+    # All selected, so the voice row's first save sets the speech defaults.
+    assert [(m.name, m.supports_stt, m.supports_tts, m.is_visible) for m in voice] == [
+        ("whisper-1", True, False, True),
+        ("tts-1", False, True, True),
+    ]
 
 
 @pytest.mark.parametrize("playground", [True, False])

@@ -60,7 +60,8 @@ Each refresh deletes the grant's expired access tokens. The primary worker delet
 - In local development, `DEV_MODE=true` forces MCP backend calls to port 8080. To use `API_SERVER_URL_OVERRIDE_FOR_HTTP_REQUESTS` with a different local port, run the MCP process with `DEV_MODE=false`.
 
 ### Default Configuration
-- **Transport**: HTTP POST (MCP over HTTP)
+- **Transport**: stateless streamable HTTP. No `Mcp-Session-Id`; any replica serves any request, so no sticky routing is needed.
+- **Origin check**: a browser `Origin` other than `WEB_DOMAIN` or one in `MCP_SERVER_CORS_ORIGINS` gets a 403. Requests with no `Origin` pass.
 - **Port**: 8090 (shares domain with API server)
 - **Framework**: FastMCP with FastAPI wrapper
 - **Database**: None (all work delegates to the API server)
@@ -124,10 +125,13 @@ Most MCP clients support HTTP transport with custom headers. Refer to your clien
 
 ### Tools
 
-The server provides four tools for searching and retrieving information:
+The server provides four read-only tools. Each has a title and MCP annotations
+(`readOnlyHint`; `openWorldHint` only on the web tools). A failed call returns
+`isError: true` with a JSON `{"error": ...}` body as its text. A call that finds
+nothing is a successful, empty result.
 
 1. `search_indexed_documents`
-Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. The result is one JSON text block, with no `structuredContent` copy.
+Search the user's private knowledge base indexed in Onyx. Returns ranked documents with content and, when the source supplies it, `metadata` such as a Jira reporter or assignee. A result from an indexed document has a `uri` for the `document` resource, which holds the whole document. A live Slack result has none. The result is one JSON text block, with no `structuredContent` copy.
 
 Pass `tags` (a list of `{"tag_key", "tag_value"}` pairs) to keep documents that match at least one pair.
 
@@ -137,16 +141,16 @@ Pass `agent` with an agent name to run the search as that Onyx agent. The search
 
 Pass `retrieval_only` to skip every LLM step (query expansion, filter detection, federated Slack search and document selection). The tool then calls `POST /search/raw` and returns up to 10 sections in retrieval order, each with up to 5 chunks of surrounding context on each side. `MCP_SERVER_SEARCH_RETRIEVAL_ONLY=true` turns it on for every search.
 
-Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
+Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A non-blank `time_cutoff` that is not an ISO 8601 date or timestamp fails too; a blank one means no time filter. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
 
 2. `search_web`
-Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets.
+Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets, with an output schema.
 
 3. `query_metadata`
-Exact counts and listings over the metadata of the user's accessible documents and over the user's own Onyx chat history (the chat `postgres_query` tool, through `POST /search/postgres-query`). Takes the same filters as that tool, plus `agent` to stay inside an agent's knowledge scope.
+Exact counts and listings over the metadata of the user's accessible documents and over the user's own Onyx chat history (the chat `postgres_query` tool, through `POST /search/postgres-query`). Takes the same filters as that tool, plus `agent` to stay inside an agent's knowledge scope. Returns `{"result": text}`, with an output schema.
 
 4. `open_urls`
-Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`.
+Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`. Like `search_indexed_documents`, the result is one JSON text block with no `structuredContent` copy, because it holds full page text.
 
 ### Resources
 
@@ -158,6 +162,11 @@ Lists the Document Sets accessible to the user. Use the returned `name` values w
 
 3. `agents`
 Lists the Onyx agents accessible to the user (`id`, `name`, `description`). Use a returned `name` with the `agent` filter of `search_indexed_documents`.
+
+4. `document` (template `onyx://documents/{document_id}`)
+The indexed text of one document, as JSON with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content` and `truncated`. Take the URI from the `uri` field of a search result. The `document_id` is percent-encoded, because ids often hold `/`. Content over 100,000 characters is cut, and `truncated` is set.
+
+A read calls `GET /document/content` with the caller's token. It applies the same document permissions as search. A document the user cannot search, a hidden document and an unknown id all return the MCP error `-32002` (resource not found), so a read does not show that a document exists. The server keeps no cache, and each read gets the current indexed text. The server does not support subscriptions, change notifications or argument completion. The template is not in `resources/list`, because the documents of a user are too many to list.
 
 ## Local Development
 
@@ -230,7 +239,7 @@ Expected response:
 **MCP Server Configuration:**
 - `MCP_SERVER_ENABLED`: Enable MCP server (set to "true" to enable, default: disabled)
 - `MCP_SERVER_PORT`: Port for MCP server (default: 8090)
-- `MCP_SERVER_CORS_ORIGINS`: Comma-separated CORS origins (optional)
+- `MCP_SERVER_CORS_ORIGINS`: Comma-separated browser origins (optional). The Origin check allows them in addition to `WEB_DOMAIN`, and accepts port patterns such as `http://localhost:*`. CORS allows only exact origins or `*`.
 - `MCP_SERVER_SEARCH_RETRIEVAL_ONLY`: Run every document search with no LLM calls (default: false)
 
 **API Server Connection:**

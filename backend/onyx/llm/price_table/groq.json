@@ -188,9 +188,9 @@
     "openai/gpt-oss-120b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.075,
-        "input": 0.15,
-        "output": 0.6
+        "cache_read": 0.17,
+        "input": 0.33,
+        "output": 0.71
       },
       "family": "gpt-oss",
       "limit": {
@@ -217,9 +217,9 @@
     "openai/gpt-oss-20b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.075,
-        "output": 0.3
+        "cache_read": 0.09,
+        "input": 0.17,
+        "output": 0.36
       },
       "family": "gpt-oss",
       "limit": {
@@ -246,9 +246,9 @@
     "openai/gpt-oss-safeguard-20b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.075,
-        "output": 0.3
+        "cache_read": 0.09,
+        "input": 0.17,
+        "output": 0.36
       },
       "family": "gpt-oss-safeguard",
       "limit": {

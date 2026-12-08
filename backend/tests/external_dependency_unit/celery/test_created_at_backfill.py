@@ -9,12 +9,15 @@ Validates that the pruning-side collection of a source creation time works:
 Uses a mock SlimConnector plus a real PostgreSQL database.
 """
 
+from collections.abc import Generator, Iterable
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
+import pytest
 from sqlalchemy.orm import Session
 
+import onyx.db.document as document_db
 from onyx.background.celery.celery_utils import extract_ids_from_runnable_connector
 from onyx.connectors.interfaces import (
     GenerateSlimDocumentOutput,
@@ -157,4 +160,80 @@ def test_backfill_skips_doc_without_chunk_count(db_session: Session) -> None:
         assert row.last_modified == old_modified
     finally:
         db_session.query(DbDocument).filter(DbDocument.id == doc_id).delete()
+        db_session.commit()
+
+
+def test_backfill_batches_without_loading_document_rows(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A prune passes every document of the connector. Full rows for 1M
+    # documents took the heavy worker past its memory limit.
+    monkeypatch.setattr(
+        document_db, "_CREATED_AT_BACKFILL_BATCH_SIZE", 2, raising=False
+    )
+    batch_sizes: list[int] = []
+    original_batches = document_db.batch_generator
+
+    def _recording_batches(
+        items: Iterable[str], batch_size: int
+    ) -> Generator[list[str], None, None]:
+        for batch in original_batches(items, batch_size):
+            batch_sizes.append(len(batch))
+            yield batch
+
+    monkeypatch.setattr(
+        document_db, "batch_generator", _recording_batches, raising=False
+    )
+    prefix = f"created-at-batch-{uuid4().hex[:8]}"
+    old_modified = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    # (chunk_count, doc_created_at) per document; 5 docs span 3 batches.
+    seeds: dict[str, tuple[int | None, datetime | None]] = {
+        f"{prefix}-new": (2, None),
+        f"{prefix}-same": (2, _CREATED_AT),
+        f"{prefix}-unchunked": (None, None),
+        f"{prefix}-changed": (1, datetime(2019, 1, 1, tzinfo=timezone.utc)),
+        f"{prefix}-new2": (3, None),
+    }
+    for doc_id, (chunk_count, created_at) in seeds.items():
+        db_session.add(
+            DbDocument(
+                id=doc_id,
+                semantic_id=doc_id,
+                kg_stage=KGStage.NOT_STARTED,
+                chunk_count=chunk_count,
+                doc_created_at=created_at,
+                last_modified=old_modified,
+            )
+        )
+    db_session.commit()
+    db_session.expunge_all()
+    try:
+        backfill_docs_created_at__no_commit(
+            dict.fromkeys(seeds, _CREATED_AT), db_session
+        )
+        loaded = [
+            obj
+            for obj in db_session.identity_map.values()
+            if isinstance(obj, DbDocument)
+        ]
+        assert loaded == []
+        assert batch_sizes == [2, 2, 1]
+        db_session.commit()
+
+        db_session.expire_all()
+        rows = {
+            row.id: row
+            for row in db_session.query(DbDocument).filter(DbDocument.id.in_(seeds))
+        }
+        for suffix in ("new", "changed", "new2"):
+            row = rows[f"{prefix}-{suffix}"]
+            assert row.doc_created_at == _CREATED_AT
+            assert row.last_modified is not None and row.last_modified > old_modified
+        assert rows[f"{prefix}-same"].last_modified == old_modified
+        assert rows[f"{prefix}-unchunked"].doc_created_at is None
+        assert rows[f"{prefix}-unchunked"].last_modified == old_modified
+    finally:
+        db_session.query(DbDocument).filter(DbDocument.id.like(f"{prefix}%")).delete(
+            synchronize_session=False
+        )
         db_session.commit()
