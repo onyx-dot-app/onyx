@@ -6,6 +6,7 @@ import { SvgChevronLeft, SvgRevert, SvgSettings } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useNavigation } from "@opal/navigation";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import { integrationHref } from "@/lib/customize/paths";
 import {
   useChatActionRows,
@@ -116,6 +117,10 @@ export default function ChatActionPolicyList({
           <ActionRow
             key={row.key}
             row={row}
+            // Until the chat's options load, a pick would be dropped.
+            disabled={
+              !toolConfiguration.ready || !toolConfiguration.optionsLoaded
+            }
             onPick={(policy) => pick(row.key, policy)}
             onReset={() => reset(row.key)}
           />
@@ -136,9 +141,10 @@ interface ActionRowProps {
   row: ChatActionRow;
   onPick: (policy: ChatActionRow["value"]) => void;
   onReset: () => void;
+  disabled: boolean;
 }
 
-function ActionRow({ row, onPick, onReset }: ActionRowProps) {
+function ActionRow({ row, onPick, onReset, disabled }: ActionRowProps) {
   const t = useTranslations("plugins.chat.popover");
   return (
     <Section
@@ -154,11 +160,17 @@ function ActionRow({ row, onPick, onReset }: ActionRowProps) {
           font="main-ui-body"
           color="text-04"
           maxLines={1}
-          tooltip={
-            row.description && row.description !== row.displayName
-              ? row.description
-              : undefined
-          }
+          // The tooltip replaces the overflow one, so it also names the
+          // action in full.
+          {...(row.description && row.description !== row.displayName
+            ? {
+                tooltip: markdown(
+                  `**${escapeMarkdown(row.displayName)}**`,
+                  "",
+                  escapeMarkdown(row.description)
+                ),
+              }
+            : { overflowTooltip: true })}
         >
           {row.displayName}
         </Text>
@@ -175,12 +187,14 @@ function ActionRow({ row, onPick, onReset }: ActionRowProps) {
           icon={SvgRevert}
           tooltip={t("actions.reset.label")}
           aria-label={t("actions.reset.ariaLabel", { name: row.displayName })}
+          disabled={disabled}
           onClick={onReset}
         />
       )}
       <PolicyToggle
         label={t("actions.choice", { name: row.displayName })}
         value={row.value}
+        disabled={disabled}
         disabledValues={row.disabledValues}
         onChange={onPick}
       />

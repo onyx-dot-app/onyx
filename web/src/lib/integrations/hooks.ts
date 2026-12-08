@@ -165,7 +165,14 @@ export function useChatActionRows(
         ? []
         : views.map((view) => {
             const picked = chatPolicyOf(integrationId, view.key);
-            const value = picked ?? view.policy;
+            // A pick that the lock or the agent no longer allows shows the
+            // policy that applies; it stays marked so the user can reset it.
+            const value =
+              picked === null
+                ? view.policy
+                : view.choices.includes(picked)
+                  ? picked
+                  : view.effective_policy;
             return {
               key: view.key,
               displayName: view.display_name,

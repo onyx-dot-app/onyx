@@ -302,6 +302,9 @@ export interface ChatActionPolicyView {
   policy: PolicyValue;
   /** The pick saved for this chat; null follows `policy`. */
   chat_policy: PolicyValue | null;
+  /** The policy that applies in this chat: the saved pick, limited as any
+   * pick is. */
+  effective_policy: PolicyValue;
   /** The values that the user can pick for this chat. */
   choices: PolicyValue[];
 }

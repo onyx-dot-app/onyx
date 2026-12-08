@@ -221,8 +221,8 @@ Group or user restriction needs EE.
   ("For me" only) from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
-  choice is saved for the agent. In an existing chat, each integration opens
-  its actions (`sections/plugins/ChatActionPolicyList.tsx`) with the policy
+  choice is saved for the agent. In an existing chat, each integration that is
+  on opens its actions (`sections/plugins/ChatActionPolicyList.tsx`) with the policy
   that applies there (`GET /chat/chat-session/{id}/action-policies`); a change
   is saved for that chat only, in `tool_options.action_policies`. The approval
   card offers Auto for this chat (`POST /chat/approvals/{id}/auto-for-chat`). An "integrations need sign-in" prompt lists
