@@ -624,11 +624,15 @@ def prepare_chat_turn(
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
+            # A resumed turn has no origin, so a bot session marks it.
+            bot_turn = new_msg_req.origin in (
+                MessageOrigin.SLACKBOT,
+                MessageOrigin.DISCORDBOT,
+            ) or (resumed_response_id is not None and chat_session.onyxbot_flow)
             owned_turn = (
                 not user.is_anonymous
                 and chat_session.user_id == user.id
-                and new_msg_req.origin
-                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
+                and not bot_turn
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
@@ -806,8 +810,7 @@ def prepare_chat_turn(
             # saved step declared it (restoration.py:restore_chat_agent).
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
-                and new_msg_req.origin
-                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
+                and not bot_turn
                 and not agent_host
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research

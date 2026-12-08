@@ -14,6 +14,12 @@ logger = setup_logger()
 _POSTED_ANSWER_TEXT = "Hello! Onyx has some results for you!"
 
 
+def _error(e: SlackApiError | OSError) -> object:
+    """A status call fails on a Slack refusal or on the network; the status is
+    best effort, so the answer still posts."""
+    return e.response.get("error") if isinstance(e, SlackApiError) else e
+
+
 class AnswerDelivery:
     """Shows a turn's progress as the thread status, then posts the whole
     answer as one message.
@@ -55,8 +61,8 @@ class AnswerDelivery:
                     thread_ts=self._status_thread,
                     status=status,
                 )
-            except SlackApiError as e:
-                logger.info("Slack step status is off: %s", e.response.get("error"))
+            except (SlackApiError, OSError) as e:
+                logger.info("Slack step status is off: %s", _error(e))
                 self._steps_on = False
         if not status and self._processing:
             self._set_session("active")
@@ -72,8 +78,8 @@ class AnswerDelivery:
                 status=status,
                 initiator_user_id=initiator_user_id,
             )
-        except SlackApiError as e:
-            logger.info("Slack agent session is off: %s", e.response.get("error"))
+        except (SlackApiError, OSError) as e:
+            logger.info("Slack agent session is off: %s", _error(e))
             return False
         return True
 

@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "스레드에서 @OnyxBot 필수",
-          "tooltip": "설정하면 OnyxBot이 답변한 스레드의 답글에 태그가 필요합니다. 설정하지 않으면 OnyxBot이 자신의 스레드에 달린 모든 답글에 답변합니다."
+          "tooltip": "설정하면 OnyxBot이 답변한 스레드의 답글에 태그가 필요합니다. 설정하지 않으면 OnyxBot이 자신의 스레드에 달린 모든 답글을 읽고 자신에게 온 답글에 답변합니다. 비공개 답변에 대한 답글에는 항상 태그가 필요합니다."
         },
         "respondMemberGroupList": {
           "disabled": {

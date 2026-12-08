@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "在线程中需要 @OnyxBot",
-          "tooltip": "如果启用，在 OnyxBot 已回答的线程中回复时需要提及它。否则，OnyxBot 会回答其线程中的每条回复。"
+          "tooltip": "如果启用，在 OnyxBot 已回答的线程中回复时需要提及它。否则，OnyxBot 会阅读其线程中的每条回复，并回答发给它的回复。对私密回答的回复始终需要提及它。"
         },
         "respondMemberGroupList": {
           "disabled": {

@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "Exiger @OnyxBot dans les fils",
-          "tooltip": "Si activé, les réponses dans un fil où OnyxBot a répondu doivent le mentionner. Sinon, OnyxBot répond à chaque réponse dans ses fils."
+          "tooltip": "Si activé, les réponses dans un fil où OnyxBot a répondu doivent le mentionner. Sinon, OnyxBot lit chaque réponse dans ses fils et répond à celles qui lui sont destinées. Les réponses aux réponses privées doivent toujours le mentionner."
         },
         "respondMemberGroupList": {
           "disabled": {

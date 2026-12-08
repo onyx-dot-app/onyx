@@ -16,6 +16,7 @@ from onyx.context.search.models import Tag
 from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.handlers.handle_regular_answer import (
     SLACK_PERSONA_ACCESS_DENIED_MESSAGE,
+    _earlier_messages,
     build_turn_message,
     handle_regular_answer,
     resolve_channel_references,
@@ -844,3 +845,16 @@ def test_messages_in_one_thread_take_turns_in_order() -> None:
         "first ends",
         "second starts",
     ]
+
+
+def test_tag_only_threads_carry_the_replies_since_the_last_answer() -> None:
+    question = ThreadMessage(message="what failed?", sender="Ann")
+    answer = ThreadMessage(message="the deploy", role=MessageType.ASSISTANT)
+    side_note = ThreadMessage(message="it was the 2pm one", sender="Bob")
+    history = [question, answer, side_note]
+
+    assert _earlier_messages(history, True, {"channel_name": "ops"}) == history
+    assert _earlier_messages(history, False, {"channel_name": "ops"}) == []
+    assert _earlier_messages(
+        history, False, {"channel_name": "ops", "require_tag_in_threads": True}
+    ) == [side_note]

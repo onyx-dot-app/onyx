@@ -401,6 +401,17 @@ def test_turn_holds_a_session_that_slack_can_stop_until_it_ends() -> None:
     assert api_calls(client)[-2:] == ["agents_sessions_setStatus", "chat_postMessage"]
 
 
+def test_unreachable_slack_status_still_posts_the_answer() -> None:
+    client = slack_client()
+    client.agents_sessions_setStatus.side_effect = TimeoutError("timed out")
+    client.assistant_threads_setStatus.side_effect = TimeoutError("timed out")
+
+    outcome = _run(client, _search_then_answer())
+
+    assert outcome is TurnOutcome.FINISHED
+    client.chat_postMessage.assert_called_once()
+
+
 def test_status_errors_turn_status_off() -> None:
     client = slack_client()
     client.assistant_threads_setStatus.side_effect = SlackApiError(

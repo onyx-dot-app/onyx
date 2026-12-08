@@ -95,6 +95,7 @@ def test_slash_command_gets_a_new_session(db_session: Session) -> None:
         chat_session_id=first_id, user_id=user.id, db_session=db_session
     )
     assert session.slack_thread_id is None
+    assert session.onyxbot_flow
 
 
 def test_only_the_bot_that_answered_is_in_the_thread() -> None:

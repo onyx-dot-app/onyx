@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "@OnyxBot in Threads erforderlich",
-          "tooltip": "Wenn aktiviert, müssen Antworten in einem Thread, in dem OnyxBot geantwortet hat, OnyxBot markieren. Andernfalls beantwortet OnyxBot jede Antwort in seinen Threads."
+          "tooltip": "Wenn aktiviert, müssen Antworten in einem Thread, in dem OnyxBot geantwortet hat, OnyxBot markieren. Andernfalls liest OnyxBot jede Antwort in seinen Threads und beantwortet die Antworten, die an ihn gerichtet sind. Antworten auf private Antworten müssen OnyxBot immer markieren."
         },
         "respondMemberGroupList": {
           "disabled": {

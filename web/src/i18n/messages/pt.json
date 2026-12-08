@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "Exigir @OnyxBot em threads",
-          "tooltip": "Se ativado, respostas em uma thread que o OnyxBot respondeu precisam mencioná-lo. Caso contrário, o OnyxBot responde a cada resposta em suas threads."
+          "tooltip": "Se ativado, respostas em uma thread que o OnyxBot respondeu precisam mencioná-lo. Caso contrário, o OnyxBot lê cada resposta em suas threads e responde às que são para ele. Respostas a respostas privadas sempre precisam mencioná-lo."
         },
         "respondMemberGroupList": {
           "disabled": {

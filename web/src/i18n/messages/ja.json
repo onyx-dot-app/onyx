@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "スレッドで @OnyxBot を必須にする",
-          "tooltip": "オンにすると、OnyxBot が回答したスレッドでの返信にはメンションが必要です。オフの場合、OnyxBot は自分のスレッドのすべての返信に回答します。"
+          "tooltip": "オンにすると、OnyxBot が回答したスレッドでの返信にはメンションが必要です。オフの場合、OnyxBot は自分のスレッドのすべての返信を読み、自分宛ての返信に回答します。非公開の回答への返信には常にメンションが必要です。"
         },
         "respondMemberGroupList": {
           "disabled": {

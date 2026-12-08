@@ -41,8 +41,8 @@ and with selected data from your index.
         home_tab_enabled: false
         messages_tab_enabled: true
         messages_tab_read_only_enabled: false
-      assistant_view:
-        assistant_description: Ask Onyx about your company's knowledge.
+      agent_view:
+        agent_description: Ask Onyx about your company's knowledge.
       bot_user:
         display_name: OnyxBot
         always_online: true
@@ -90,8 +90,8 @@ and with selected data from your index.
       event_subscriptions:
         bot_events:
           - agent_session_stopped
+          - app_home_opened
           - app_mention
-          - assistant_thread_started
           - message.channels
           - message.groups
           - message.im
@@ -195,6 +195,10 @@ For the default configuration and for each channel, you can set:
   An app that you made from an older manifest does not have these scopes, events, or the shortcut.
   Update the app manifest and reinstall the app. Without the update, the bot still answers, but the status, Stop,
   suggested prompts, file features, and the shortcut stay off.
+
+  An app that already has `assistant_view` can keep it until Slack removes it. Keep its `assistant_description`,
+  and subscribe to `assistant_thread_started` instead of `app_home_opened`.
+  Slack cannot change an app from `agent_view` back to `assistant_view`.
 </Note>
 
 <HowToUseOnyxBot />

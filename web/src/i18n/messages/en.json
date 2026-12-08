@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "Require @OnyxBot in Threads",
-          "tooltip": "If set, replies in a thread that OnyxBot answered need a tag. If not set, OnyxBot answers every reply in its threads."
+          "tooltip": "If set, replies in a thread that OnyxBot answered need a tag. If not set, OnyxBot reads every reply in its threads and answers the replies that are for it. Replies to private answers always need a tag."
         },
         "respondMemberGroupList": {
           "disabled": {

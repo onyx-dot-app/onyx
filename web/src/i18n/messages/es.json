@@ -7971,7 +7971,7 @@
         },
         "requireTagInThreads": {
           "label": "Requerir @OnyxBot en hilos",
-          "tooltip": "Si está activado, las respuestas en un hilo que OnyxBot respondió necesitan una mención. Si no, OnyxBot responde a cada respuesta en sus hilos."
+          "tooltip": "Si está activado, las respuestas en un hilo que OnyxBot respondió necesitan una mención. Si no, OnyxBot lee cada respuesta en sus hilos y contesta las que son para él. Las respuestas a respuestas privadas siempre necesitan una mención."
         },
         "respondMemberGroupList": {
           "disabled": {

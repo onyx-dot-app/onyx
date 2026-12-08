@@ -15,7 +15,7 @@ from onyx.configs.onyxbot_configs import (
 from onyx.context.search.models import BaseFilters, Tag
 from onyx.db.chat import get_slack_thread_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import Persona, SlackChannelConfig, User
+from onyx.db.models import ChannelConfig, Persona, SlackChannelConfig, User
 from onyx.db.persona import get_persona_by_id
 from onyx.db.users import get_or_create_slack_service_account, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -139,6 +139,22 @@ def build_turn_message(
     return f"Earlier messages in this Slack thread{where}:\n{earlier}\n\n{text}"
 
 
+def _earlier_messages(
+    history: list[ThreadMessage], is_new_session: bool, channel_conf: ChannelConfig
+) -> list[ThreadMessage]:
+    """The thread messages that the session does not hold yet. Each message
+    that reaches the bot is a turn, but where follow-ups need a tag, the
+    untagged replies since the bot's last answer never reached it."""
+    if is_new_session:
+        return history
+    if not channel_conf.get("require_tag_in_threads"):
+        return []
+    for index in range(len(history) - 1, -1, -1):
+        if history[index].role == MessageType.ASSISTANT:
+            return history[index + 1 :]
+    return history
+
+
 def _resolve_chat_session(
     message_info: SlackMessageInfo,
     persona_id: int,
@@ -161,6 +177,7 @@ def _resolve_chat_session(
             ChatSessionCreationRequest(persona_id=persona_id),
             search_user,
             db_session,
+            onyxbot_flow=True,
             slack_thread_id=slack_thread_id,
         )
         return created.id, True
@@ -395,7 +412,7 @@ def handle_regular_answer(
         new_message_request = SendMessageRequest(
             message=build_turn_message(
                 user_message,
-                history_messages if is_new_session else [],
+                _earlier_messages(history_messages, is_new_session, channel_conf),
                 channel_name,
                 name_sender=not message_info.is_bot_dm,
             ),

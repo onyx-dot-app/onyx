@@ -846,6 +846,7 @@ class TestGenerateFullAnswerGates:
 class TestAskOnyxShortcut:
     def test_shortcut_message_becomes_the_question(self) -> None:
         from onyx.onyxbot.slack.listener import build_request_details
+        from onyx.onyxbot.slack.models import ThreadMessage
 
         req = MagicMock()
         req.type = "interactive"
@@ -875,13 +876,24 @@ class TestAskOnyxShortcut:
             ),
             patch(f"{_LISTENER}.fetch_user_semantic_id_from_id", return_value="Ann"),
             patch(
+                f"{_LISTENER}.read_slack_thread",
+                return_value=[
+                    ThreadMessage(message="Deploy is red", sender="Bo"),
+                    ThreadMessage(message="Why did the deploy fail?", sender="Ann"),
+                ],
+            ) as mock_read_thread,
+            patch(
                 f"{_LISTENER}.get_channel_type_from_id",
                 return_value=ChannelType.PUBLIC_CHANNEL,
             ),
         ):
             info = build_request_details(req, client)
 
-        assert info.thread_messages[-1].message == "Why did the deploy fail?"
+        assert mock_read_thread.call_args.kwargs["until_ts"] == "5.5"
+        assert [m.message for m in info.thread_messages] == [
+            "Deploy is red",
+            "Why did the deploy fail?",
+        ]
         assert info.thread_messages[-1].sender == "Ann"
         assert info.sender_id == "UCLICKER"
         assert info.email == "clicker@test.com"
@@ -895,14 +907,17 @@ _ASSISTANT = "onyx.onyxbot.slack.handlers.handle_assistant"
 
 
 class TestAssistantThreadStarted:
-    def _start_thread(self, disabled: bool) -> MagicMock:
+    def _start_thread(
+        self, disabled: bool, event: dict[str, Any] | None = None
+    ) -> MagicMock:
         from onyx.db.models import StarterMessage
         from onyx.onyxbot.slack.listener import create_process_slack_event
 
         req = MagicMock()
         req.type = "events_api"
         req.payload = {
-            "event": {
+            "event": event
+            or {
                 "type": "assistant_thread_started",
                 "assistant_thread": {
                     "user_id": "U123",
@@ -944,6 +959,22 @@ class TestAssistantThreadStarted:
         assert kwargs["prompts"] == [
             {"title": f"Prompt {i}", "message": f"Ask {i}"} for i in range(4)
         ]
+
+    def test_agent_messages_tab_gets_prompts_without_a_thread(self) -> None:
+        set_prompts = self._start_thread(
+            disabled=False,
+            event={
+                "type": "app_home_opened",
+                "tab": "messages",
+                "user": "U123",
+                "channel": "D123",
+            },
+        )
+
+        kwargs = set_prompts.call_args.kwargs
+        assert kwargs["channel_id"] == "D123"
+        assert kwargs["thread_ts"] is None
+        assert len(kwargs["prompts"]) == 4
 
     def test_no_prompts_where_the_bot_is_off(self) -> None:
         assert not self._start_thread(disabled=True).called

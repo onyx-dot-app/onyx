@@ -64,6 +64,7 @@ from onyx.onyxbot.slack.constants import (
 )
 from onyx.onyxbot.slack.handlers.handle_assistant import (
     handle_agent_session_stopped,
+    handle_app_home_opened,
     handle_assistant_thread_started,
 )
 from onyx.onyxbot.slack.handlers.handle_buttons import (
@@ -1107,24 +1108,37 @@ def build_request_details(
         expert_info = expert_info_from_slack_id(
             sender, bot_user_info_fetcher(client.web_client), user_cache={}
         )
+        selected = ThreadMessage(
+            message=remove_onyx_bot_tag(
+                tenant_id,
+                client.slack_bot_id,
+                message.get("text", ""),
+                client=client.web_client,
+            ),
+            sender=fetch_user_semantic_id_from_id(
+                message.get("user"), client.web_client
+            ),
+            role=MessageType.USER,
+        )
+        # A reply in a thread comes with the thread before it.
+        thread_ts = message.get("thread_ts")
+        earlier = (
+            read_slack_thread(
+                tenant_id=tenant_id,
+                slack_bot_id=client.slack_bot_id,
+                channel=channel,
+                thread=thread_ts,
+                client=client.web_client,
+                until_ts=message_ts,
+            )[:-1]
+            if thread_ts and thread_ts != message_ts
+            else []
+        )
         return SlackMessageInfo(
-            thread_messages=[
-                ThreadMessage(
-                    message=remove_onyx_bot_tag(
-                        tenant_id,
-                        client.slack_bot_id,
-                        message.get("text", ""),
-                        client=client.web_client,
-                    ),
-                    sender=fetch_user_semantic_id_from_id(
-                        message.get("user"), client.web_client
-                    ),
-                    role=MessageType.USER,
-                )
-            ],
+            thread_messages=[*earlier, selected],
             channel_to_respond=channel,
             msg_to_respond=message_ts,
-            thread_to_respond=message.get("thread_ts") or message_ts,
+            thread_to_respond=thread_ts or message_ts,
             sender_id=sender,
             email=expert_info.email if expert_info else None,
             bypass_filters=True,
@@ -1367,6 +1381,11 @@ def create_process_slack_event() -> Callable[
                 and req.payload.get("event", {}).get("type") == "agent_session_stopped"
             ):
                 return handle_agent_session_stopped(req, client)
+            elif (
+                req.type == "events_api"
+                and req.payload.get("event", {}).get("type") == "app_home_opened"
+            ):
+                return handle_app_home_opened(req, client)
             elif req.type == "events_api" or req.type == "slash_commands":
                 return process_message(req, client)
         except Exception:

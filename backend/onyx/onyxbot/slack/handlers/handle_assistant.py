@@ -60,18 +60,19 @@ def _starter_messages(
         return list(persona.starter_messages or [])
 
 
-def handle_assistant_thread_started(
-    req: SocketModeRequest, client: TenantSocketModeClient
+def _suggest_prompts(
+    client: TenantSocketModeClient,
+    channel_id: str,
+    slack_user_id: str,
+    thread_ts: str | None,
 ) -> None:
-    thread = cast(dict[str, Any], req.payload["event"]["assistant_thread"])
-    channel_id: str = thread["channel_id"]
-    starters = _starter_messages(client, channel_id, thread["user_id"])
+    starters = _starter_messages(client, channel_id, slack_user_id)
     if not starters:
         return
     try:
         client.web_client.assistant_threads_setSuggestedPrompts(
             channel_id=channel_id,
-            thread_ts=thread["thread_ts"],
+            thread_ts=thread_ts,
             prompts=[
                 {"title": starter.name, "message": starter.message}
                 for starter in starters[:_MAX_PROMPTS]
@@ -79,6 +80,26 @@ def handle_assistant_thread_started(
         )
     except SlackApiError as e:
         logger.info("Slack refused the suggested prompts: %s", e.response.get("error"))
+
+
+def handle_assistant_thread_started(
+    req: SocketModeRequest, client: TenantSocketModeClient
+) -> None:
+    """A new thread in the AI app pane of an app with `assistant_view`."""
+    thread = cast(dict[str, Any], req.payload["event"]["assistant_thread"])
+    _suggest_prompts(
+        client, thread["channel_id"], thread["user_id"], thread["thread_ts"]
+    )
+
+
+def handle_app_home_opened(
+    req: SocketModeRequest, client: TenantSocketModeClient
+) -> None:
+    """The Messages tab of an app with `agent_view`. Its prompts sit at the top
+    of the tab, so they take no thread."""
+    event = cast(dict[str, Any], req.payload["event"])
+    if event.get("tab") == "messages":
+        _suggest_prompts(client, event["channel"], event["user"], None)
 
 
 def handle_agent_session_stopped(
