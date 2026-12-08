@@ -160,3 +160,24 @@ def test_held_connections_sum_across_worker_processes(
         for worker in workers:
             worker.kill()
             worker.join(timeout=10)
+
+
+def test_scrape_skips_a_metric_file_that_a_worker_has_not_sized(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # prometheus_client creates a worker's file empty, then sizes it. A scrape
+    # can see the file between the two steps.
+    multiproc_dir = tmp_path / "multiproc"
+    multiproc_dir.mkdir()
+    (multiproc_dir / "histogram_4242.db").touch()
+    monkeypatch.setattr(
+        prometheus_setup, "PROMETHEUS_MULTIPROC_DIR", str(multiproc_dir)
+    )
+    app = FastAPI()
+    prometheus_setup.expose_prometheus_metrics(
+        app, Instrumentator(registry=CollectorRegistry())
+    )
+    app.dependency_overrides[verify_metrics_token] = lambda: None
+
+    with TestClient(app) as client:
+        assert _scrape(client) == {}

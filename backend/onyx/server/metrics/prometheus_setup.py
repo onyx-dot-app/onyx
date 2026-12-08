@@ -11,7 +11,9 @@ SQLAlchemy connection pool metrics are registered separately via
 (after engines are created).
 """
 
-from collections.abc import Sequence
+import glob
+import os
+from collections.abc import Iterable, Sequence
 
 from fastapi import Depends, FastAPI, Response
 from prometheus_client import (
@@ -19,6 +21,7 @@ from prometheus_client import (
     CollectorRegistry,
     generate_latest,
 )
+from prometheus_client.metrics_core import Metric
 from prometheus_client.multiprocess import MultiProcessCollector
 from prometheus_client.registry import Collector
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -54,6 +57,22 @@ _LATENCY_BUCKETS = (
 )
 
 
+class _SizedFilesMultiProcessCollector(MultiProcessCollector):
+    """prometheus_client creates a worker's metric file empty and sizes it in a
+    second step. A scrape between the two steps cannot read the file, so skip
+    files that are still empty."""
+
+    def collect(self) -> Iterable[Metric]:
+        files = []
+        for path in glob.glob(os.path.join(self._path, "*.db")):
+            try:
+                if os.path.getsize(path) > 0:
+                    files.append(path)
+            except FileNotFoundError:
+                continue
+        return self.merge(files, accumulate=True)
+
+
 def create_prometheus_instrumentator() -> Instrumentator:
     instrumentator = Instrumentator(
         should_group_status_codes=False,
@@ -87,7 +106,7 @@ def expose_prometheus_metrics(
         registry = instrumentator.registry
         if PROMETHEUS_MULTIPROC_DIR:
             registry = CollectorRegistry()
-            MultiProcessCollector(registry, path=PROMETHEUS_MULTIPROC_DIR)
+            _SizedFilesMultiProcessCollector(registry, path=PROMETHEUS_MULTIPROC_DIR)
             for collector in process_spanning_collectors:
                 registry.register(collector)
         return Response(
