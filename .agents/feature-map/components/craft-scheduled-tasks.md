@@ -17,8 +17,14 @@ suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/scheduled-tasks/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in), writes a prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
-chooses which integrations the task may use. New tasks start with each
-available integration on, each action inherited. For each enabled integration the user can set Allow, Ask,
+chooses which integrations the task may use. The editor
+(`sections/scheduledTasks/TaskActionPolicies.tsx`) shows the integrations the
+user has an account for, and those a saved task already links; a new task
+starts with the shown ones on, each action inherited. "Connect an integration"
+signs in to the others in place (`IntegrationConnectModal`), and one that
+connects starts on. When a blocked popup moves the sign-in to the page, the
+editor keeps the form in session storage (`useDraft`) until the callback
+returns. For each enabled integration the user can set Allow, Ask,
 Blocked or Inherit per action, within the limits the admin set. "Run once"
 fires the task at once, even when it is paused. The "Run on schedule" switch
 on the task page (Pause or Resume in the list row menu) stops and starts the
@@ -171,8 +177,9 @@ calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
 now), which the agent tools call too; each operation commits its own change
 and raises `OnyxError`.
 `GET /scheduled-tasks/action-policies` is the new-task catalog (each
-integration enabled); a create with no `integrations` saves a link for each
-catalog integration, and
+integration enabled); a create with no `integrations`, such as one from a
+chat, saves a link for each catalog integration, connected or not, so a run
+uses one as soon as the user connects it, and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
 normal chat).
 

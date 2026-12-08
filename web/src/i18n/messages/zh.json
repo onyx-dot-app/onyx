@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "开启此任务可以使用的集成。在你更改之前，每个操作都使用其集成的设置。",
     "emptyIntegrations": "没有可用的集成。",
-    "notRunnable": "{name} 目前无法运行，因此任务会跳过它。"
+    "notRunnable": "{name} 目前无法运行，因此任务会跳过它。",
+    "noConnectedIntegrations": "你还没有连接任何集成。",
+    "connectIntegration": {
+      "label": "连接集成",
+      "description": "登录后，此任务即可使用这些集成。",
+      "hint": "任务表单会保持打开。连接的集成会在此任务中默认开启。"
+    }
   }
 }

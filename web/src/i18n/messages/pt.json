@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "Ative as integrações que esta tarefa pode usar. Cada ação usa a configuração da integração até você alterá-la.",
     "emptyIntegrations": "Nenhuma integração disponível.",
-    "notRunnable": "A tarefa ignora {name} porque ele não pode ser executado agora."
+    "notRunnable": "A tarefa ignora {name} porque ele não pode ser executado agora.",
+    "noConnectedIntegrations": "Nenhuma das suas integrações está conectada ainda.",
+    "connectIntegration": {
+      "label": "Conectar uma integração",
+      "description": "Entre para que esta tarefa possa usar estas integrações.",
+      "hint": "O formulário da tarefa continua aberto. Uma integração conectada começa ativada para esta tarefa."
+    }
   }
 }

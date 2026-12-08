@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, InputSwitch, SelectCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
@@ -26,6 +27,8 @@ interface TaskIntegrationCardProps {
   settings: TaskActionSettings;
   onEdit: () => void;
   onToggle: (enabled: boolean) => void;
+  /** Signs in to an integration that is not connected. */
+  connectButton?: ReactNode;
 }
 
 export default function TaskIntegrationCard({
@@ -34,6 +37,7 @@ export default function TaskIntegrationCard({
   settings,
   onEdit,
   onToggle,
+  connectButton,
 }: TaskIntegrationCardProps) {
   const t = useTranslations("actionPolicies");
   const counts: Record<PolicyValue, number> = {
@@ -133,6 +137,15 @@ export default function TaskIntegrationCard({
                 {integration.status.reason ??
                   t("needsSignIn", { name: integration.name })}
               </Text>
+            )}
+            {connectButton && (
+              <Section
+                width="fit"
+                height="auto"
+                onClick={(event) => event.stopPropagation()}
+              >
+                {connectButton}
+              </Section>
             )}
             {!integration.runnable && (
               <Text font="secondary-body" color="status-warning-05">

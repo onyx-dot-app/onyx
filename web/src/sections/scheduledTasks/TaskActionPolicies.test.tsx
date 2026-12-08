@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from "react";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
+import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import TaskActionPolicies from "@/sections/scheduledTasks/TaskActionPolicies";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
@@ -13,6 +14,40 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   useRouter: () => ({ push: jest.fn() }),
   usePathname: () => "/app/scheduled-tasks",
+}));
+// Connecting marks the integration connected on the server, then reports
+// it, as a finished sign-in does.
+jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
+  __esModule: true,
+  default: function MockConnectButton({
+    integration,
+    onConnected,
+    onRedirect,
+  }: {
+    integration: { id: number; name: string };
+    onConnected?: () => void;
+    onRedirect?: () => void;
+  }) {
+    return (
+      <>
+        <button
+          onClick={() => {
+            mockData = mockData.map((item) =>
+              item.id === integration.id
+                ? { ...item, status: { state: "connected", reason: null } }
+                : item
+            );
+            onConnected?.();
+          }}
+        >
+          Connect {integration.name}
+        </button>
+        <button onClick={() => onRedirect?.()}>
+          Redirect {integration.name}
+        </button>
+      </>
+    );
+  },
 }));
 
 const LINEAR_MCP: TaskIntegrationView = {
@@ -52,7 +87,18 @@ let mockData: TaskIntegrationView[] = [integrationView()];
 const mockSave = jest.fn();
 let fetchSpy: jest.SpyInstance;
 
-function Form({ taskId = null }: { taskId?: string | null }) {
+const mockRedirect = jest.fn();
+
+function Form({
+  taskId = null,
+  restored = null,
+}: {
+  taskId?: string | null;
+  restored?: {
+    links: TaskIntegrationLink[];
+    connectingId: number | null;
+  } | null;
+}) {
   const [value, setValue] = useState<TaskIntegrationLink[] | null>(null);
   return (
     <>
@@ -60,6 +106,8 @@ function Form({ taskId = null }: { taskId?: string | null }) {
         taskId={taskId}
         value={value}
         onChange={setValue}
+        restored={restored}
+        onRedirect={mockRedirect}
         url={
           taskId
             ? SWR_KEYS.chatScheduledTaskActionPolicies(taskId)
@@ -81,16 +129,29 @@ async function renderLoaded(ui: ReactElement) {
 beforeEach(() => {
   mockData = [integrationView()];
   mockSave.mockClear();
-  fetchSpy = jest
-    .spyOn(global, "fetch")
-    .mockImplementation(async () => new Response(JSON.stringify(mockData)));
+  mockRedirect.mockClear();
+  fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (input) =>
+    String(input).startsWith(SWR_KEYS.integrations)
+      ? new Response(
+          JSON.stringify(
+            mockData.map((item) =>
+              makeMemberIntegration({
+                id: item.id,
+                name: item.name,
+                status: item.status,
+              })
+            )
+          )
+        )
+      : new Response(JSON.stringify(mockData))
+  );
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it("starts a new task with each integration on and turns one off", async () => {
+it("starts a new task with each connected integration on and turns one off", async () => {
   const user = setupUser();
   await renderLoaded(<Form />);
   expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
@@ -248,19 +309,104 @@ it("sets an action to Allow, Ask, Blocked or the integration setting", async () 
   ]);
 });
 
-it("shows the sign-in reason of an integration that is not connected", async () => {
+const NOT_CONNECTED = {
+  state: "not_connected",
+  reason: "Connect your Linear account to use it.",
+} as const;
+
+it("a saved task shows a linked integration that is not connected and keeps it", async () => {
+  const user = setupUser();
   mockData = [
+    integrationView({ status: NOT_CONNECTED }),
     integrationView({
-      status: {
-        state: "not_connected",
-        reason: "Connect your Linear account to use it.",
-      },
+      id: 8,
+      name: "Notion",
+      status: { state: "not_connected", reason: null },
+      enabled: false,
+      action_settings: null,
     }),
   ];
-  await renderLoaded(<Form />);
+  await renderLoaded(<Form taskId="task-1" />);
+
+  const linear = screen.getByRole("group", { name: "Linear" });
   expect(
-    screen.getByText("Connect your Linear account to use it.")
-  ).toBeInTheDocument();
+    within(linear).getByText("Connect your Linear account to use it.")
+  ).toBeVisible();
+  expect(
+    within(linear).getByRole("button", { name: "Connect Linear" })
+  ).toBeVisible();
+  // An integration the task does not link and the user has not connected
+  // waits behind Connect an integration.
+  expect(screen.queryByRole("group", { name: "Notion" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Save task" }));
+  expect(mockSave).toHaveBeenLastCalledWith([
+    { integration_id: 7, action_settings: { default: "inherit", actions: {} } },
+  ]);
+});
+
+it("a new task hides integrations that are not connected and connects one in place", async () => {
+  const user = setupUser();
+  mockData = [
+    integrationView(),
+    integrationView({ id: 8, name: "Notion", status: NOT_CONNECTED }),
+  ];
+  await renderLoaded(<Form />);
+  expect(screen.queryByRole("group", { name: "Notion" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save task" }));
+  expect(mockSave).toHaveBeenLastCalledWith([
+    { integration_id: 7, action_settings: { default: "inherit", actions: {} } },
+  ]);
+
+  await user.click(
+    screen.getByRole("button", { name: "Connect an integration" })
+  );
+  const dialog = await screen.findByRole("dialog");
+  await user.click(
+    within(dialog).getByRole("button", { name: "Connect Notion" })
+  );
+
+  await user.click(within(dialog).getByRole("button", { name: "Done" }));
+  expect(
+    await screen.findByRole("switch", { name: "Enable Notion for this task" })
+  ).toBeChecked();
+  expect(
+    screen.queryByRole("button", { name: "Connect an integration" })
+  ).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save task" }));
+  expect(mockSave).toHaveBeenLastCalledWith([
+    { integration_id: 7, action_settings: { default: "inherit", actions: {} } },
+    { integration_id: 8, action_settings: { default: "inherit", actions: {} } },
+  ]);
+});
+
+it("reports a sign-in that leaves the page, and restores the form after it", async () => {
+  const user = setupUser();
+  mockData = [
+    integrationView(),
+    integrationView({ id: 8, name: "Notion", status: NOT_CONNECTED }),
+  ];
+  const { unmount } = render(<Form />);
+  await user.click(
+    await screen.findByRole("button", { name: "Connect an integration" })
+  );
+  await user.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Redirect Notion",
+    })
+  );
+  expect(mockRedirect).toHaveBeenCalledWith(8);
+  unmount();
+
+  // The user had turned Linear off; the callback connected Notion.
+  mockData = [integrationView(), integrationView({ id: 8, name: "Notion" })];
+  await renderLoaded(<Form restored={{ links: [], connectingId: 8 }} />);
+  expect(
+    screen.getByRole("switch", { name: "Enable Linear for this task" })
+  ).not.toBeChecked();
+  expect(
+    screen.getByRole("switch", { name: "Enable Notion for this task" })
+  ).toBeChecked();
 });
 
 it("reports a load failure without enabling the parent save", async () => {

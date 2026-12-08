@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "このタスクで使える統合をオンにします。変更するまで、各アクションは統合の設定を使います。",
     "emptyIntegrations": "利用できる統合はありません。",
-    "notRunnable": "{name} は現在実行できないため、タスクはこれをスキップします。"
+    "notRunnable": "{name} は現在実行できないため、タスクはこれをスキップします。",
+    "noConnectedIntegrations": "接続済みの連携はまだありません。",
+    "connectIntegration": {
+      "label": "連携を接続",
+      "description": "このタスクでこれらの連携を使うにはサインインしてください。",
+      "hint": "タスクのフォームは開いたままです。接続した連携はこのタスクでオンになります。"
+    }
   }
 }

@@ -15,7 +15,9 @@ import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { SvgClock } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
-import TaskActionPolicies from "@/sections/scheduledTasks/TaskActionPolicies";
+import TaskActionPolicies, {
+  type RestoredIntegrations,
+} from "@/sections/scheduledTasks/TaskActionPolicies";
 import { scheduleError } from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
@@ -45,6 +47,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
+import { clearDraft, draftKey, readDraft, writeDraft } from "@/hooks/useDraft";
 
 // The limits of the scheduled-task API.
 const NAME_MAX_CHARS = 200;
@@ -71,6 +74,16 @@ interface TaskDraft {
   prompt: string;
   mode: EditorMode;
   payload: EditorPayload;
+}
+
+/** The form as a sign-in redirect left it, kept in session storage until
+ * the callback returns to the editor. */
+interface RedirectDraft {
+  name: string;
+  prompt: string;
+  mode: EditorMode;
+  payload: EditorPayload;
+  integrations: RestoredIntegrations;
 }
 
 export default function ScheduledTaskEditor({
@@ -137,14 +150,21 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");
   const initial = decoded ?? DEFAULT_SCHEDULE;
+  const redirectDraftKey = draftKey("scheduledTask", task?.id ?? "new");
+  const [restored] = useState(() => readDraft<RedirectDraft>(redirectDraftKey));
+  useEffect(() => clearDraft(redirectDraftKey), [redirectDraftKey]);
+  const start =
+    restored && !scheduleReadOnly
+      ? { mode: restored.mode, payload: restored.payload }
+      : initial;
   // The values a save would change, as the form mounted; a suggestion's
   // are not edits yet.
   const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
-  const [name, setName] = useState(baseName);
-  const [prompt, setPrompt] = useState(basePrompt);
-  const [mode, setMode] = useState<EditorMode>(initial.mode);
-  const [payload, setPayload] = useState<EditorPayload>(initial.payload);
+  const [name, setName] = useState(restored?.name ?? baseName);
+  const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
+  const [mode, setMode] = useState<EditorMode>(start.mode);
+  const [payload, setPayload] = useState<EditorPayload>(start.payload);
   const [integrations, setIntegrations] = useState<
     TaskIntegrationLink[] | null
   >(null);
@@ -155,6 +175,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // The last payload of each mode, so switching modes and back keeps it.
   const payloadByMode = useRef<Partial<Record<EditorMode, EditorPayload>>>({
     [initial.mode]: initial.payload,
+    [start.mode]: start.payload,
   });
   // A mode switch restored a payload; the editor's default for the new mode
   // that follows in the same event must not replace it.
@@ -209,6 +230,23 @@ function TaskForm({ task, draft }: TaskFormProps) {
   function changePayload(next: EditorPayload) {
     if (restoredPayload.current) return;
     setPayload(next);
+  }
+
+  // A blocked sign-in tab moves the sign-in to this page, so the form waits
+  // in session storage for the callback to return here.
+  function keepDraftForRedirect(connectingId: number) {
+    writeDraft<RedirectDraft>(
+      redirectDraftKey,
+      {
+        name,
+        prompt,
+        mode,
+        payload,
+        integrations: { links: integrations ?? [], connectingId },
+      },
+      () => false
+    );
+    unsaved.allowUnload();
   }
 
   const changeIntegrations = useCallback((next: TaskIntegrationLink[]) => {
@@ -411,6 +449,8 @@ function TaskForm({ task, draft }: TaskFormProps) {
           taskId={task?.id ?? null}
           value={integrations}
           onChange={changeIntegrations}
+          restored={restored?.integrations}
+          onRedirect={keepDraftForRedirect}
           url={
             task
               ? SWR_KEYS.chatScheduledTaskActionPolicies(task.id)

@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "Activez les intégrations que cette tâche peut utiliser. Chaque action utilise le paramètre de son intégration jusqu'à ce que vous le modifiiez.",
     "emptyIntegrations": "Aucune intégration disponible.",
-    "notRunnable": "La tâche ignore {name}, car il ne peut pas s’exécuter pour le moment."
+    "notRunnable": "La tâche ignore {name}, car il ne peut pas s’exécuter pour le moment.",
+    "noConnectedIntegrations": "Aucune de vos intégrations n’est encore connectée.",
+    "connectIntegration": {
+      "label": "Connecter une intégration",
+      "description": "Connectez-vous pour que cette tâche puisse utiliser ces intégrations.",
+      "hint": "Le formulaire de la tâche reste ouvert. Une intégration connectée est activée pour cette tâche."
+    }
   }
 }

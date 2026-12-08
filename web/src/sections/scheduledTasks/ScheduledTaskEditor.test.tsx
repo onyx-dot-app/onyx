@@ -106,19 +106,25 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
   },
 }));
 const mockPolicyUrls: string[] = [];
+const mockRestored: unknown[] = [];
 jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
   __esModule: true,
   default: function MockPolicies({
     onChange,
     url,
+    restored,
+    onRedirect,
   }: {
     onChange: (value: unknown[]) => void;
     url: string;
+    restored?: unknown;
+    onRedirect?: (integrationId: number) => void;
   }) {
     const { useEffect } = jest.requireActual("react");
     mockPolicyUrls.push(url);
+    mockRestored.push(restored);
     useEffect(() => onChange([]), [onChange]);
-    return null;
+    return <button onClick={() => onRedirect?.(8)}>sign in elsewhere</button>;
   },
 }));
 
@@ -127,6 +133,7 @@ beforeEach(() => {
   jest.mocked(createScheduledTask).mockReset();
   jest.mocked(updateScheduledTask).mockReset();
   window.history.replaceState(null, "", "/app/scheduled-tasks/new");
+  window.sessionStorage.clear();
 });
 
 it("creates a task in the browser time zone and runs it", async () => {
@@ -362,4 +369,29 @@ it("shows the schedule of a completed task without an editor", async () => {
       integrations: [],
     })
   );
+});
+
+it("keeps the form through a sign-in that leaves the page", async () => {
+  const user = setupUser();
+  const { unmount } = render(<ScheduledTaskEditor />);
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByRole("button", { name: "every 15 minutes" }));
+  await user.click(screen.getByRole("button", { name: "sign in elsewhere" }));
+  unmount();
+
+  // The callback returns to the editor.
+  mockRestored.length = 0;
+  const restoredForm = render(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue("Digest");
+  expect(screen.getByTestId("scheduled-task-prompt")).toHaveValue("Summarize");
+  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
+    JSON.stringify({ unit: "minutes", every: 15 })
+  );
+  expect(mockRestored[0]).toEqual({ links: [], connectingId: 8 });
+
+  // The draft is used once.
+  restoredForm.unmount();
+  render(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue("");
 });

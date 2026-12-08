@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "이 작업에서 사용할 수 있는 통합을 켜세요. 변경하기 전까지 각 작업은 통합 설정을 사용합니다.",
     "emptyIntegrations": "사용할 수 있는 통합이 없습니다.",
-    "notRunnable": "{name}을(를) 지금 실행할 수 없으므로 작업에서 건너뜁니다."
+    "notRunnable": "{name}을(를) 지금 실행할 수 없으므로 작업에서 건너뜁니다.",
+    "noConnectedIntegrations": "아직 연결된 통합이 없습니다.",
+    "connectIntegration": {
+      "label": "통합 연결",
+      "description": "이 작업에서 이 통합을 사용하려면 로그인하세요.",
+      "hint": "작업 양식은 열린 상태로 유지됩니다. 연결한 통합은 이 작업에서 켜진 상태로 시작합니다."
+    }
   }
 }

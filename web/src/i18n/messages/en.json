@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "Turn on the integrations this task can use. Each action uses its integration setting until you change it.",
     "emptyIntegrations": "No integrations are available.",
-    "notRunnable": "The task skips {name} because it cannot run now."
+    "notRunnable": "The task skips {name} because it cannot run now.",
+    "noConnectedIntegrations": "None of your integrations are connected yet.",
+    "connectIntegration": {
+      "label": "Connect an integration",
+      "description": "Sign in to let this task use these integrations.",
+      "hint": "Your task form stays open. A connected integration starts turned on for this task."
+    }
   }
 }

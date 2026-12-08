@@ -17442,6 +17442,12 @@
     },
     "newTaskIntegrationsDescription": "Aktivieren Sie die Integrationen, die diese Aufgabe verwenden kann. Jede Aktion verwendet ihre Integrationseinstellung, bis Sie sie ändern.",
     "emptyIntegrations": "Keine Integrationen verfügbar.",
-    "notRunnable": "Die Aufgabe überspringt {name}, weil es gerade nicht ausgeführt werden kann."
+    "notRunnable": "Die Aufgabe überspringt {name}, weil es gerade nicht ausgeführt werden kann.",
+    "noConnectedIntegrations": "Noch keine deiner Integrationen ist verbunden.",
+    "connectIntegration": {
+      "label": "Integration verbinden",
+      "description": "Melde dich an, damit diese Aufgabe diese Integrationen nutzen kann.",
+      "hint": "Dein Aufgabenformular bleibt geöffnet. Eine verbundene Integration ist für diese Aufgabe sofort aktiviert."
+    }
   }
 }
