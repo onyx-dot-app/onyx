@@ -196,25 +196,13 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
   });
 
-  // The query tool reads the knowledge base or, for these tables, past chats.
-  it.each([
-    {
-      table: "document",
-      summary: "Searched the web, queried the knowledge base",
-    },
-    {
-      table: "chat_message",
-      summary: "Searched the web, searched chat history",
-    },
-  ])("summarizes a query of $table by what it read", ({ table, summary }) => {
-    const placement = { turn_index: MAX_HOISTED_STEPS, tab_index: 0 };
-    const query: Packet[] = [
+  // A query step that read `table`, as its own turn.
+  function queryTurn(turnIndex: number, table: string): TurnGroup {
+    const placement = { turn_index: turnIndex, tab_index: 0 };
+    const packets: Packet[] = [
       {
         placement,
-        obj: {
-          type: PacketType.POSTGRES_TOOL_START,
-          query: { table },
-        },
+        obj: { type: PacketType.POSTGRES_TOOL_START, query: { table } },
       },
       {
         placement,
@@ -222,34 +210,51 @@ describe("AgentTimeline's collapsed run card", () => {
       },
       { placement, obj: { type: PacketType.SECTION_END } },
     ];
-    const queryRun: TurnGroup[] = [
-      ...longRun.slice(0, -1),
-      {
-        turnIndex: MAX_HOISTED_STEPS,
-        steps: [
-          {
-            key: "query",
-            groupKey: "query",
-            turnIndex: MAX_HOISTED_STEPS,
-            tabIndex: 0,
-            packets: query,
-            nestedCalls: [],
-            streamPackets: query,
-            codeMode: null,
-          },
-        ],
-      },
-    ];
+    return {
+      turnIndex,
+      steps: [
+        {
+          key: `query-${turnIndex}`,
+          groupKey: `query-${turnIndex}`,
+          turnIndex,
+          tabIndex: 0,
+          packets,
+          nestedCalls: [],
+          streamPackets: packets,
+          codeMode: null,
+        },
+      ],
+    };
+  }
 
+  it("names the query tool when a run only queried", () => {
+    // Knowledge-base and chat-history queries are the same tool.
+    const queries = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      queryTurn(i, i % 2 === 0 ? "document" : "chat_message")
+    );
     render(
       <AgentTimeline
-        turnGroups={queryRun}
+        turnGroups={queries}
         chatState={{ agent }}
         stopPacketSeen
       />
     );
 
-    expect(screen.getByText(summary)).toBeVisible();
+    expect(screen.getByText("Queried the knowledge base")).toBeVisible();
+  });
+
+  it("counts queries as commands among other kinds", () => {
+    // Web searches, a command, then two queries.
+    const mixed = [
+      ...longRun,
+      queryTurn(MAX_HOISTED_STEPS + 1, "document"),
+      queryTurn(MAX_HOISTED_STEPS + 2, "chat_message"),
+    ];
+    render(
+      <AgentTimeline turnGroups={mixed} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
   });
 
   it("leaves a poll of a running command out of the summary", () => {

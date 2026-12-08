@@ -5,7 +5,6 @@ import {
   IMAGE_GENERATION_TOOL_TYPE,
   Packet,
   PacketType,
-  PostgresToolStart,
   ReasoningPacket,
   SearchToolStart,
   StopReason,
@@ -53,7 +52,6 @@ import { FileReaderToolRenderer } from "@/lib/timeline/chat/renderers/filereader
 import { FetchToolRenderer } from "@/lib/timeline/chat/renderers/fetch/FetchToolRenderer";
 import { MemoryToolRenderer } from "@/lib/timeline/chat/renderers/memory/MemoryToolRenderer";
 import { PostgresToolRenderer } from "@/lib/timeline/chat/renderers/postgres/PostgresToolRenderer";
-import { isChatHistoryQuery } from "@/lib/timeline/chat/renderers/postgres/postgresQueryChips";
 import { DeepResearchPlanRenderer } from "@/lib/timeline/chat/renderers/deepresearch/DeepResearchPlanRenderer";
 import { ResearchAgentRenderer } from "@/lib/timeline/chat/renderers/deepresearch/ResearchAgentRenderer";
 import { WebSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/WebSearchToolRenderer";
@@ -250,7 +248,6 @@ export type RunStepKind =
   | "webSearch"
   | "search"
   | "query"
-  | "chatHistory"
   | "read"
   | "browser"
   | "command"
@@ -275,9 +272,8 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
     [BrowserToolRenderer, "browser"],
     [ExecToolRenderer, "command"],
     [PythonToolRenderer, "command"],
-    // The knowledge-base query tool runs no command: its steps read
-    // "Queried knowledge base", and the summary says the same. A query of
-    // past chats is "chatHistory": see runStepKind.
+    // A run of only knowledge-base queries is summarized by the tool's name;
+    // among other kinds the summary counts them as commands (AgentTimeline).
     [PostgresToolRenderer, "query"],
     [ApplyPatchToolRenderer, "edit"],
     [PublishFilesToolRenderer, "publish"],
@@ -305,13 +301,6 @@ export function runStepKind(packets: Packet[]): RunStepKind | null {
     return null;
   }
   if (renderer === SkillToolRenderer && isSkillListCall(packets)) return null;
-  if (renderer === PostgresToolRenderer) {
-    const start = packets.find(
-      ({ obj }) => obj.type === PacketType.POSTGRES_TOOL_START
-    )?.obj as PostgresToolStart | undefined;
-    // Its step reads "Searched chat history", so the summary says that too.
-    if (isChatHistoryQuery(start?.query ?? {})) return "chatHistory";
-  }
   return getRunStepKinds().get(renderer) ?? null;
 }
 

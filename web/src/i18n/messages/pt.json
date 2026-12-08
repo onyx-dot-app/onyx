@@ -12440,7 +12440,6 @@
           "webSearch": "pesquisou na web",
           "search": "pesquisou nos seus documentos",
           "query": "consultou a base de conhecimento",
-          "chatHistory": "pesquisou o histórico de conversas",
           "read": "leu páginas web",
           "browser": "usou o navegador",
           "command": "{count, plural, one {executou um comando} other {executou # comandos}}",
