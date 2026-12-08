@@ -1289,7 +1289,7 @@
         "title": "Suchentscheidungsmodell"
       },
       "autoApprovalModel": {
-        "description": "Entscheidet, ob ein Aufruf einer Aktion mit der Richtlinie „Auto“ ohne Rückfrage beim Benutzer ausgeführt werden kann. Ohne Modell fragt jeder Auto-Aufruf nach.",
+        "description": "Entscheidet, ob ein Aufruf einer Aktion mit der Richtlinie „Auto“ ohne Rückfrage beim Benutzer ausgeführt werden kann.",
         "title": "Modell für automatische Freigabe"
       },
       "taskModels": {

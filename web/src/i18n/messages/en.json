@@ -1289,7 +1289,7 @@
         "title": "Search Decision Model"
       },
       "autoApprovalModel": {
-        "description": "Decides whether a call of an action with the Auto policy can run without asking the user. Unset, each Auto call asks.",
+        "description": "Decides whether a call of an action with the Auto policy can run without asking the user.",
         "title": "Auto Approval Model"
       },
       "taskModels": {

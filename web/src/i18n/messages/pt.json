@@ -1289,7 +1289,7 @@
         "title": "Modelo de decisão de pesquisa"
       },
       "autoApprovalModel": {
-        "description": "Decide se uma chamada de uma ação com a política Auto pode ser executada sem perguntar ao usuário. Sem modelo, cada chamada Auto pergunta.",
+        "description": "Decide se uma chamada de uma ação com a política Auto pode ser executada sem perguntar ao usuário.",
         "title": "Modelo de aprovação automática"
       },
       "taskModels": {

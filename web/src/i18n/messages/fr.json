@@ -1289,7 +1289,7 @@
         "title": "Modèle de décision de recherche"
       },
       "autoApprovalModel": {
-        "description": "Décide si un appel d'une action avec la politique Auto peut s'exécuter sans demander à l'utilisateur. Sans modèle, chaque appel Auto demande.",
+        "description": "Décide si un appel d'une action avec la politique Auto peut s'exécuter sans demander à l'utilisateur.",
         "title": "Modèle d'approbation automatique"
       },
       "taskModels": {
