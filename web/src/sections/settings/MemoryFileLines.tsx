@@ -68,11 +68,11 @@ const MEMORY_LINK = "#memory/";
 
 /** `[[travel]]` as a Markdown link to travel.md. */
 function withFileLinks(line: string): string {
-  return line.replace(
-    /\[\[([^\]]+)\]\]/g,
-    (_match, path: string) =>
-      `[${path}](${MEMORY_LINK}${path.endsWith(".md") ? path : `${path}.md`})`
-  );
+  return line.replace(/\[\[([^\]]+)\]\]/g, (_match, path: string) => {
+    // Files are stored without the /memories/ folder that Claude's paths use.
+    const file = path.replace(/^\/?memories\//, "").replace(/^\//, "");
+    return `[${path}](${MEMORY_LINK}${file.endsWith(".md") ? file : `${file}.md`})`;
+  });
 }
 
 interface MemoryFileLinesProps {

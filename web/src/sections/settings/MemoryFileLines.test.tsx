@@ -49,3 +49,24 @@ test("a [[link]] to another memory file opens it", async () => {
   await user.click(screen.getByRole("link", { name: "travel" }));
   expect(onOpenFile).toHaveBeenCalledWith("travel.md");
 });
+
+test("a [[link]] with Claude's /memories/ path opens the stored file", async () => {
+  const user = setupUser();
+  const onOpenFile = jest.fn();
+  render(
+    <MemoryFileLines
+      onOpenFile={onOpenFile}
+      onOpenChat={jest.fn()}
+      file={{
+        path: "MEMORY.md",
+        content: "- [[/memories/projects/billing.md]]: billing decisions",
+        updated_at: "2026-12-07T10:00:00Z",
+        sources: [],
+      }}
+    />
+  );
+  await user.click(
+    screen.getByRole("link", { name: "/memories/projects/billing.md" })
+  );
+  expect(onOpenFile).toHaveBeenCalledWith("projects/billing.md");
+});
