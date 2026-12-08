@@ -17,7 +17,6 @@ from onyx.utils.threadpool_concurrency import (
     wait_on_background,
 )
 
-# Create a test contextvar
 test_var = contextvars.ContextVar("test_var", default="default")
 
 
@@ -30,7 +29,6 @@ def get_contextvar_value() -> str:
 
 def test_run_with_timeout_preserves_contextvar() -> None:
     """Test that run_with_timeout preserves contextvar values"""
-    # Set a value in the main thread
     test_var.set("test_value")
 
     # Run function with timeout and verify the value is preserved
@@ -40,16 +38,13 @@ def test_run_with_timeout_preserves_contextvar() -> None:
 
 def test_run_functions_in_parallel_preserves_contextvar() -> None:
     """Test that run_functions_in_parallel preserves contextvar values"""
-    # Set a value in the main thread
     test_var.set("parallel_test")
 
-    # Create multiple function calls
     function_calls = [
         FunctionCall(get_contextvar_value),
         FunctionCall(get_contextvar_value),
     ]
 
-    # Run in parallel and verify all results have the correct value
     results = run_functions_in_parallel(function_calls)
 
     for value in results.values():
@@ -58,16 +53,13 @@ def test_run_functions_in_parallel_preserves_contextvar() -> None:
 
 def test_run_functions_tuples_preserves_contextvar() -> None:
     """Test that run_functions_tuples_in_parallel preserves contextvar values"""
-    # Set a value in the main thread
     test_var.set("tuple_test")
 
-    # Create list of function tuples
     functions_with_args = [
         (get_contextvar_value, ()),
         (get_contextvar_value, ()),
     ]
 
-    # Run in parallel and verify all results have the correct value
     results = run_functions_tuples_in_parallel(functions_with_args)
 
     for result in results:
@@ -84,10 +76,8 @@ def test_nested_contextvar_modifications() -> None:
         time.sleep(0.1)  # Ensure threads overlap
         return original, test_var.get()
 
-    # Set initial value
     test_var.set("initial")
 
-    # Run multiple functions that modify the contextvar
     functions_with_args = [
         (modify_and_return_contextvar, ("thread1",)),
         (modify_and_return_contextvar, ("thread2",)),
@@ -95,7 +85,6 @@ def test_nested_contextvar_modifications() -> None:
 
     results = run_functions_tuples_in_parallel(functions_with_args)
 
-    # Verify each thread saw the initial value and its own modification
     for original, modified in results:
         assert original == "initial"  # Each thread should see the initial value
         assert modified in [
@@ -103,7 +92,6 @@ def test_nested_contextvar_modifications() -> None:
             "thread2",
         ]  # Each thread should see its own modification
 
-    # Verify the main thread's value wasn't affected
     assert test_var.get() == "initial"
 
 
@@ -126,10 +114,8 @@ def test_contextvar_isolation_between_runs() -> None:
     # Verify first run results
     assert all(result in ["thread1", "thread2"] for result in first_results)
 
-    # Second run should still see the main thread's value
     assert test_var.get() == "first_run"
 
-    # Second run with different value
     test_var.set("second_run")
     second_results = run_functions_tuples_in_parallel(
         [
@@ -138,7 +124,6 @@ def test_contextvar_isolation_between_runs() -> None:
         ]
     )
 
-    # Verify second run results
     assert all(result in ["thread3", "thread4"] for result in second_results)
 
 
@@ -153,28 +138,20 @@ def test_run_in_background_preserves_contextvar() -> None:
         final = test_var.get()
         return original, final
 
-    # Set initial value in main thread
     token = test_var.set("initial_value")
     try:
-        # Start background task
         task = run_in_background(modify_and_sleep)
 
-        # Verify main thread value remains unchanged while task runs
         assert test_var.get() == "initial_value"
 
-        # Get results from background thread
         original, modified = wait_on_background(task)
 
-        # Verify the background thread:
-        # 1. Saw the initial value
         assert original == "initial_value"
-        # 2. Successfully modified its own copy
         assert modified == "modified_in_background"
 
         # Verify main thread value is still unchanged after task completion
         assert test_var.get() == "initial_value"
     finally:
-        # Clean up
         test_var.reset(token)
 
 

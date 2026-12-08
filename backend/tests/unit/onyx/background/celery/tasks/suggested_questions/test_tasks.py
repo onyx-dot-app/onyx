@@ -158,7 +158,6 @@ def test_questions_the_requester_may_not_open_do_not_count(
     run["pool"] = QuestionPool(
         questions=[_question(f"s-{n}") for n in range(tasks.SQ_SHARED_REFRESH_AT + 1)]
     )
-    # One question's document became private: the person is short again.
     monkeypatch.setattr(
         tasks,
         "get_visible_document_ids",
@@ -565,7 +564,6 @@ def test_passages_keep_the_candidates_order(run: dict[str, Any]) -> None:
 
     written = run["write"].call_args.args[0]
     assert [chunk.document_id for chunk in written] == ["private", "shared"]
-    # The writing calls leave the search test its share of the budget.
     write_timeout = run["write"].call_args.kwargs["timeout_s"]
     assert 0 < write_timeout <= tasks.SQ_RUN_BUDGET_S - tasks.SQ_SEARCH_TEST_RESERVE_S
     assert run["search_timeout"] is not None

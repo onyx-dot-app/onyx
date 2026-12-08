@@ -23,7 +23,6 @@ def test_star_matches_full_path_including_slashes() -> None:
         "https://discord.com/api/*", "https://discord.com/api/v10/users/@me"
     )
     assert _matches("https://discord.com/api/*", "https://discord.com/api/")
-    # The literal prefix is still required.
     assert not _matches("https://discord.com/api/*", "https://discord.com/apiv2/users")
 
 

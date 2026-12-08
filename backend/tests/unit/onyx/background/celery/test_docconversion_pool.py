@@ -38,6 +38,5 @@ def test_pool_holds_each_conversion_thread(
             sender=SimpleNamespace(concurrency=concurrency)  # ty: ignore[invalid-argument-type]
         )
 
-    # A task thread and its file threads, for each task.
     file_threads = max(drive_threads, sharepoint_threads)
     assert init_kwargs["pool_size"] >= concurrency * (file_threads + 1)

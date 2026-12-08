@@ -71,7 +71,6 @@ def test_progress_runs_the_first_open_check_and_queues_the_rest() -> None:
         recorder.start()
         started = load_stored_run_progress(run_id)
         assert started is not None
-        # Discovery checks run last.
         assert [c.check_id for c in started.open_checks] == [
             "auth",
             "scopes",

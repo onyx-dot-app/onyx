@@ -39,8 +39,6 @@ THEME_PAGE = (
     / "page.tsx"
 )
 
-# The announcement fields are the admin banner, which is a separate endpoint
-# and model from the enterprise settings blob.
 BACKEND_LIMITS = {
     "application_name": MAX_APPLICATION_NAME_LEN,
     "custom_greeting_message": MAX_GREETING_MESSAGE_LEN,

@@ -34,7 +34,6 @@ def test_a_completed_agent_gives_its_answer_and_the_agents_still_running() -> No
     )
     *header, result, footer = message.text.splitlines()
     assert header == HEADER and footer == "</agent_notification>"
-    # Non-ASCII stays as written, for citation remapping.
     assert '"Café [1]"' in result
     assert json.loads(result) == {
         "agent": "/root/research",

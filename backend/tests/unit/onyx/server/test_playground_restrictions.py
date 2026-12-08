@@ -187,11 +187,6 @@ def test_every_feature_is_restricted_today() -> None:
     assert playground.PLAYGROUND_RESTRICTIONS == frozenset(PlaygroundRestrictedFeature)
 
 
-# ---------------------------------------------------------------------------
-# The production routers and the feature each one declares.
-# ---------------------------------------------------------------------------
-
-
 def _router_features(router: APIRouter) -> list[PlaygroundRestrictedFeature]:
     return [
         dependency.dependency.feature

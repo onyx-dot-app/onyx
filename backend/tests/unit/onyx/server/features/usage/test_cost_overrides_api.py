@@ -270,7 +270,6 @@ def test_move_onto_a_model_with_an_override_conflicts(db_session: Session) -> No
     )
     assert resp.status_code == 409
     assert resp.json()["error_code"] == "CONFLICT"
-    # Neither override changed.
     rates = {
         row["model_configuration_id"]: row["input_cost_per_mtok"]
         for row in client.get(_BASE).json()
@@ -362,7 +361,6 @@ def test_db_helpers_create_update_list_delete(db_session: Session) -> None:
     assert update_cost_override(db_session, 999, 1.0, 4.0) is None
 
     rows = fetch_cost_overrides(db_session)
-    # Ordered by model name.
     assert [r.model_configuration.name for r in rows] == [
         "claude-haiku-4-5",
         "gpt-6-sol",

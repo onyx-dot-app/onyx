@@ -96,7 +96,6 @@ PROGRAM = 'print("before")\nr = await tools.send(value="x")\nprint("sent", r)'
 REQUEST_ID = "send-approval"
 # A cell that keeps running in the background until the test opens the gate.
 BACKGROUND = 'yield_control()\nr = await tools.wait(value="b")\nprint("waited", r)'
-# A cell that asks for its own approval in the background.
 BACKGROUND_SEND = 'yield_control()\nr = await tools.send(value="bg")\nprint("sent", r)'
 BACKGROUND_REQUEST_ID = "send-bg"
 # A background cell that asks twice; the second request is an approval.
@@ -211,7 +210,6 @@ class Agents:
         self.limits = PARKING_LIMITS
         # Set once a request shows; later model steps wait for it.
         self.shown = threading.Event()
-        # The agents' prepare_tool_result hook.
         self.prepare: Callable[[ToolResultContext], ToolResult] | None = None
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -345,7 +343,6 @@ def test_parking_waits_for_a_running_call_of_the_program() -> None:
         ),
     )
     try:
-        # The card shows at once, while the other call runs.
         assert shown.wait(10)
         assert run.status == RunStatus.RUNNING
         agents.gate.set()
@@ -473,14 +470,12 @@ def test_a_cell_that_ends_while_a_request_waits_keeps_its_result() -> None:
     finally:
         agents.gate.set()
 
-    # The cell's end is in the closing record of its saved observation.
     assert "waited {'waited': 'b'}" in _closing_text(saved, "background")
     run.submit(_answer(InputDecision.APPROVE))
     output = run.result(timeout=20).output.text
     assert run.wait_for_idle(10)
 
     assert agents.sent == ["x"]
-    # wait points to that record.
     assert output == (
         "Cell 1 completed before the run paused; its output and result are in "
         "its earlier result."
@@ -499,7 +494,6 @@ def test_an_answer_while_a_cell_runs_continues_without_suspending() -> None:
     try:
         run, events = _start_with_request(agents)
         run.submit(_answer(InputDecision.APPROVE))
-        # The approved call runs while the other cell still runs.
         assert agents.sent_once.wait(10)
         agents.gate.set()
         output = run.result(timeout=20).output.text
@@ -552,7 +546,6 @@ def test_a_call_that_outlives_its_program_does_not_hold_the_run() -> None:
     agents.gate = threading.Event()
     try:
         run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Send")])
-        # The pause closes the cell while its call still runs.
         until(lambda: _closing(run.snapshot(), "background") is not None)
         closing = _closing(run.snapshot(), "background")
         assert closing is not None and closing.status == "timed_out"
@@ -714,7 +707,6 @@ def test_a_background_cell_takes_the_answers_of_requests_from_each_observation(
     agents.gates = {"first": first, "last": last}
 
     def on_event(event: AgentEvent) -> None:
-        # The wait call attached: it gets the cell's running calls.
         if isinstance(event, ToolUpdateEvent) and event.tool_call.id == "read":
             first.set()
 
@@ -849,7 +841,6 @@ def test_a_saved_background_cell_stays_open_across_another_suspend() -> None:
     agents = _background_send_agents()
     run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Send")])
     _suspended(run)
-    # Typed result details, as chat restores them.
     checkpoint = run.capture()
 
     resumed = agents.agent(checkpoint.agent_state).resume(checkpoint.run_state)
@@ -1169,7 +1160,6 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
 
     snapshot = resumed.snapshot()
     assert snapshot.status == RunStatus.CANCELLED
-    # The same record as when the run that parked the program ends.
     result = snapshot.steps[0].tools["program"].result
     assert result is not None and result.is_error
     assert "before" in result.text and "[0] send: unfinished" in result.text
@@ -1571,7 +1561,6 @@ def test_a_continued_background_program_shows_its_next_request_at_its_call() -> 
     try:
         _suspended(run)
         run.submit(_answer(InputDecision.APPROVE, BACKGROUND_REQUEST_ID))
-        # Events arrive on the events worker.
         until(lambda: _approval_cards(packets) == [SECOND_BACKGROUND_REQUEST_ID])
 
         assert _placement(events, SECOND_BACKGROUND_REQUEST_ID) == _placement(
@@ -1641,7 +1630,6 @@ def test_a_resumed_background_program_shows_its_next_request_in_its_saved_card()
         for packet in later
         if isinstance(packet.obj, ToolApprovalResolved)
     ] == [(card, SECOND_BACKGROUND_REQUEST_ID, "approved")]
-    # The ended card neither starts again nor ends again when the run ends.
     assert not [
         packet
         for packet in later

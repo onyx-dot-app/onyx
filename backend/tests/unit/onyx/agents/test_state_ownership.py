@@ -556,7 +556,6 @@ def test_tool_calls_share_one_read_only_history_view() -> None:
             shown is viewed
             for shown, viewed in zip(context.messages, view, strict=True)
         )
-    # The recorded messages themselves, results with their details.
     recorded = run.snapshot()
     assert second_a[1] is run._state.steps[0].message
     assert second_a[2] is run._state.steps[0].tools["0-a"].result

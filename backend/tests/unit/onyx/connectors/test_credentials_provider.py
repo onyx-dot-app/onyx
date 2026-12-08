@@ -21,10 +21,8 @@ def test_helper_builds_the_canonical_db_provider() -> None:
     row and the current tenant.
     """
 
-    # Under test.
     provider = build_db_credentials_provider(DocumentSource.SLACK, 42)
 
-    # Postcondition.
     assert isinstance(provider, OnyxDBCredentialsProvider)
     assert provider.is_dynamic() is True
     assert provider.get_provider_key() == "42"
@@ -37,10 +35,8 @@ def test_rotation_lock_key_is_per_credential() -> None:
     can share a family credential, and their renewals must exclude each other.
     """
 
-    # Under test.
     slack_provider = build_db_credentials_provider(DocumentSource.SLACK, 42)
     jira_provider = build_db_credentials_provider(DocumentSource.JIRA, 42)
 
-    # Postcondition.
     assert slack_provider.lock_key == "da_lock:credential_42"
     assert jira_provider.lock_key == slack_provider.lock_key

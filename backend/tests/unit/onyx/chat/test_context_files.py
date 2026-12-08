@@ -88,11 +88,6 @@ def test_attachment_loading_bounds_storage_fanout() -> None:
     assert parallel.call_args.kwargs["max_workers"] == 16
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _make_user_file(
     token_count: int = 100,
     name: str = "file.txt",
@@ -130,11 +125,6 @@ def _make_in_memory_file(
         file_type=file_type,
         filename=filename,
     )
-
-
-# ===========================================================================
-# resolve_context_user_files
-# ===========================================================================
 
 
 class TestResolveContextUserFiles:
@@ -189,7 +179,6 @@ class TestResolveContextUserFiles:
             return_value=[shared_file, shared_file],
         ):
             selected = resolve_context_user_files(persona, 99, uuid4(), MagicMock())
-        # A file of both the project and the agent is the agent's.
         assert selected == ContextUserFiles(
             project=[], agent=[shared_file, persona_file]
         )
@@ -232,11 +221,6 @@ class TestResolveContextUserFiles:
             assert extracted.file_texts == []
             assert extracted.use_as_search_filter
             load.assert_not_called()
-
-
-# ===========================================================================
-# extract_context_files
-# ===========================================================================
 
 
 class TestExtractContextFiles:
@@ -291,7 +275,6 @@ class TestExtractContextFiles:
 
     def test_overflow_boundary_exact(self) -> None:
         """Token count exactly at the 60% boundary should trigger overflow."""
-        # Available = (10000 - 0) * 0.6 = 6000. Tokens = 6000 → >= threshold.
         uf = _make_user_file(token_count=6000)
 
         result = extract_context_files(
@@ -322,7 +305,6 @@ class TestExtractContextFiles:
     def test_multiple_files_aggregate_check(self, mock_load: MagicMock) -> None:
         """Multiple small files that individually fit but collectively overflow."""
         files = [_make_user_file(token_count=2500) for _ in range(3)]
-        # 3 * 2500 = 7500 > 6000 threshold
 
         result = extract_context_files(
             user_files=capture_user_file_metadata(files),
@@ -408,7 +390,6 @@ class TestExtractContextFiles:
 
         mock_load.return_value = [in_memory]
 
-        # Pathway 1: extract_context_files (project/persona context)
         result = extract_context_files(
             user_files=capture_user_file_metadata([uf]),
             llm_max_context_window=10000,
@@ -417,9 +398,6 @@ class TestExtractContextFiles:
         assert len(result.file_metadata_for_tool) == 1
         tool_metadata_file_id = result.file_metadata_for_tool[0].file_id
 
-        # Pathway 2: build_file_context (chat history path)
-        # In convert_chat_history, tool_file_id comes from
-        # file_descriptor["user_file_id"], which is str(UserFile.id)
         ctx = build_file_context(
             tool_file_id=str(user_file_uuid),
             filename="data.csv",
@@ -455,7 +433,6 @@ class TestExtractContextFiles:
         """Metadata-only files (TABULAR) should not count toward the token budget."""
         text_file_id = str(uuid4())
         text_uf = _make_user_file(token_count=100, file_id=text_file_id)
-        # TABULAR file with large token count — should be excluded from aggregate
         tabular_uf = _make_user_file(
             token_count=50000, name="huge.xlsx", file_id=str(uuid4())
         )
@@ -481,7 +458,6 @@ class TestExtractContextFiles:
 
         # Text file fits (100 < 6000), so files should be loaded
         assert result.file_texts == ["text content"]
-        # TABULAR file should appear as tool metadata, not in file_texts
         assert len(result.file_metadata_for_tool) == 1
         assert result.file_metadata_for_tool[0].filename == "huge.xlsx"
 
@@ -517,7 +493,6 @@ class TestExtractContextFiles:
         assert result.file_texts == ["hello"]
         assert len(result.file_metadata_for_tool) == 1
         assert result.file_metadata_for_tool[0].filename == "data.csv"
-        # TABULAR should not appear in file_metadata (that's for citation)
         assert all(m.filename != "data.csv" for m in result.file_metadata)
 
     def test_overflow_with_vector_db_preserves_metadata_only_tool_metadata(
@@ -541,7 +516,6 @@ class TestExtractContextFiles:
         # Text files overflow → search filter enabled
         assert result.use_as_search_filter is True
         assert result.file_texts == []
-        # TABULAR file should still be in tool metadata
         assert len(result.file_metadata_for_tool) == 1
         assert result.file_metadata_for_tool[0].filename == "data.xlsx"
 
@@ -581,11 +555,6 @@ class TestExtractContextFiles:
         assert len(result.file_metadata_for_tool) == 2
         filenames = {m.filename for m in result.file_metadata_for_tool}
         assert filenames == {"bigfile.txt", "data.xlsx"}
-
-
-# ===========================================================================
-# Search filter + search_usage determination
-# ===========================================================================
 
 
 class TestSearchFilterDetermination:

@@ -506,7 +506,6 @@ def test_incognito_history_keeps_saved_skills_with_their_questions() -> None:
     )
     with patch("onyx.chat.history_store.load_incognito_context", return_value=cached):
         prepared_history, _, _ = store.prepare_messages(
-            # The content-free rows carry no skill text.
             ChatHistoryResult(
                 messages=[
                     UserMessage(id="chat:15", content=""),

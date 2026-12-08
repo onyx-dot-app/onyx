@@ -127,16 +127,13 @@ def test_load_from_checkpoint_articles_happy_path(
     create_mock_author: Callable[..., dict[str, Any]],
 ) -> None:
     """Test loading articles from checkpoint - happy path"""
-    # Set up mock responses
     mock_article1 = create_mock_article(id=1, title="Article 1")
     mock_article2 = create_mock_article(id=2, title="Article 2")
     mock_author = create_mock_author()
 
-    # Mock API responses
     mock_zendesk_client.make_request.side_effect = [
         # First call: content tags
         {"records": []},
-        # Second call: articles page
         {
             "articles": [mock_article1, mock_article2],
             "meta": {
@@ -144,15 +141,12 @@ def test_load_from_checkpoint_articles_happy_path(
                 "after_cursor": None,
             },
         },
-        # Third call: author info
         mock_author,
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(zendesk_connector, 0, end_time)
 
-    # Check that we got the documents
     assert len(outputs) == 2
     assert outputs[0].next_checkpoint.cached_content_tags is not None
 
@@ -165,14 +159,12 @@ def test_load_from_checkpoint_articles_happy_path(
     assert doc1.semantic_identifier == "Article 1"
     assert doc1.source == DocumentSource.ZENDESK
 
-    # Check second document
     doc2 = outputs[1].items[1]
     assert isinstance(doc2, Document)
     assert doc2.id == "article:2"
     assert doc2.semantic_identifier == "Article 2"
     assert doc2.source == DocumentSource.ZENDESK
 
-    # Check checkpoint state
     assert not outputs[1].next_checkpoint.has_more
 
 
@@ -183,15 +175,12 @@ def test_load_from_checkpoint_tickets_happy_path(
     create_mock_author: Callable[..., dict[str, Any]],
 ) -> None:
     """Test loading tickets from checkpoint - happy path"""
-    # Configure connector for tickets
     zendesk_connector.content_type = "tickets"
 
-    # Set up mock responses
     mock_ticket1 = create_mock_ticket(id=1, subject="Ticket 1")
     mock_ticket2 = create_mock_ticket(id=2, subject="Ticket 2")
     mock_author = create_mock_author()
 
-    # Mock API responses
     mock_zendesk_client.make_request.side_effect = [
         # First call: tickets page (tickets read no content tags)
         {
@@ -199,19 +188,14 @@ def test_load_from_checkpoint_tickets_happy_path(
             "end_of_stream": True,
             "end_time": int(time.time()),
         },
-        # Third call: author info
         mock_author,
-        # Fourth call: comments page
         {"comments": []},
-        # Fifth call: comments page
         {"comments": []},
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(zendesk_connector, 0, end_time)
 
-    # Check that we got the documents
     assert len(outputs) == 2
     assert outputs[0].next_checkpoint.cached_content_tags is not None
     assert len(outputs[1].items) == 2
@@ -224,14 +208,12 @@ def test_load_from_checkpoint_tickets_happy_path(
     assert doc1.semantic_identifier == "Ticket #1: Ticket 1"
     assert doc1.source == DocumentSource.ZENDESK
 
-    # Check second document
     doc2 = outputs[1].items[1]
     assert isinstance(doc2, Document)
     assert doc2.id == "zendesk_ticket_2"
     assert doc2.semantic_identifier == "Ticket #2: Ticket 2"
     assert doc2.source == DocumentSource.ZENDESK
 
-    # Check checkpoint state
     assert not outputs[1].next_checkpoint.has_more
 
 
@@ -242,14 +224,12 @@ def test_load_from_checkpoint_with_rate_limit(
 ) -> None:
     """Test loading from checkpoint with rate limit handling"""
     zendesk_connector = unmocked_zendesk_connector
-    # Set up mock responses
     mock_article = create_mock_article()
     mock_author = create_mock_author()
     author_response = MagicMock()
     author_response.status_code = 200
     author_response.json.return_value = mock_author
 
-    # Create mock responses for Session.get
     rate_limit_response = MagicMock()
     rate_limit_response.status_code = 429
     rate_limit_response.headers = {"Retry-After": "60"}
@@ -281,11 +261,9 @@ def test_load_from_checkpoint_with_rate_limit(
             rate_limit_response,
             # Third call: articles page (after rate limit)
             success_response,
-            # Fourth call: author info
             author_response,
         ]
 
-        # Call load_from_checkpoint
         end_time = time.time()
         with patch(
             "onyx.connectors.zendesk.source_operations.time.sleep"
@@ -297,7 +275,6 @@ def test_load_from_checkpoint_with_rate_limit(
             sleep_durations = [c.args[0] for c in mock_sleep.call_args_list]
             # Explicit Retry-After sleep from the 429 handler
             assert sleep_durations[0] == 60
-            # retry_builder (tenacity) wait: delay=0.1 plus random jitter in [0, 1)
             assert 0.1 <= sleep_durations[1] < 1.1
 
         # Check that we got the document after rate limit was handled
@@ -307,7 +284,6 @@ def test_load_from_checkpoint_with_rate_limit(
         assert isinstance(outputs[1].items[0], Document)
         assert outputs[1].items[0].id == "article:1"
 
-        # Verify the requests were made with correct parameters
         assert mock_get.call_count == 4
         # First call should be for content tags
         args, kwargs = mock_get.call_args_list[0]
@@ -315,10 +291,8 @@ def test_load_from_checkpoint_with_rate_limit(
         # Second call should be for articles (rate limited)
         args, kwargs = mock_get.call_args_list[1]
         assert "help_center/articles" in args[0]
-        # Third call should be for articles (success)
         args, kwargs = mock_get.call_args_list[2]
         assert "help_center/articles" in args[0]
-        # Fourth call should be for author info
         args, kwargs = mock_get.call_args_list[3]
         assert "users/123" in args[0]
 
@@ -328,7 +302,6 @@ def test_load_from_checkpoint_with_empty_response(
     mock_zendesk_client: MagicMock,
 ) -> None:
     """Test loading from checkpoint with empty response"""
-    # Mock API responses
     mock_zendesk_client.make_request.side_effect = [
         # First call: content tags
         {"records": []},
@@ -342,11 +315,9 @@ def test_load_from_checkpoint_with_empty_response(
         },
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(zendesk_connector, 0, end_time)
 
-    # Check that we got no documents
     assert len(outputs) == 2
     assert outputs[0].next_checkpoint.cached_content_tags is not None
     assert len(outputs[1].items) == 0
@@ -359,12 +330,10 @@ def test_load_from_checkpoint_with_skipped_article(
     create_mock_article: Callable[..., dict[str, Any]],
 ) -> None:
     """Test loading from checkpoint with an article that should be skipped"""
-    # Set up mock responses with a draft article
     mock_article = create_mock_article(draft=True)
     mock_zendesk_client.make_request.side_effect = [
         # First call: content tags
         {"records": []},
-        # Second call: articles page with draft article
         {
             "articles": [mock_article],
             "meta": {
@@ -374,11 +343,9 @@ def test_load_from_checkpoint_with_skipped_article(
         },
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(zendesk_connector, 0, end_time)
 
-    # Check that no documents were returned
     assert len(outputs) == 2
     assert outputs[0].next_checkpoint.cached_content_tags is not None
     assert len(outputs[1].items) == 0
@@ -391,10 +358,8 @@ def test_load_from_checkpoint_with_skipped_ticket(
     create_mock_ticket: Callable[..., dict[str, Any]],
 ) -> None:
     """Test loading from checkpoint with a deleted ticket"""
-    # Configure connector for tickets
     zendesk_connector.content_type = "tickets"
 
-    # Set up mock responses with a deleted ticket
     mock_ticket = create_mock_ticket(status="deleted")
     mock_zendesk_client.make_request.side_effect = [
         # First call: tickets page with deleted ticket
@@ -405,11 +370,9 @@ def test_load_from_checkpoint_with_skipped_ticket(
         },
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(zendesk_connector, 0, end_time)
 
-    # Check that no documents were returned
     assert len(outputs) == 2
     assert outputs[0].next_checkpoint.cached_content_tags is not None
     assert len(outputs[1].items) == 0
@@ -462,7 +425,6 @@ def test_validate_connector_settings_success(
     mock_zendesk_client: MagicMock,
 ) -> None:
     """Test successful validation"""
-    # Mock successful API response
     mock_zendesk_client.make_request.return_value = {
         "articles": [],
         "meta": {"has_more": False},

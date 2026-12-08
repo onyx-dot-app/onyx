@@ -81,7 +81,6 @@ class TestFetchThreadFromUrl:
         mock_client = MagicMock()
         mock_webclient_cls.return_value = mock_client
 
-        # Mock conversations_replies
         mock_response = MagicMock()
         mock_response.get.return_value = [
             {"user": "U1", "text": "parent", "ts": "1775491616.524769"},
@@ -90,7 +89,6 @@ class TestFetchThreadFromUrl:
         ]
         mock_client.conversations_replies.return_value = mock_response
 
-        # Mock channel info
         mock_ch_response = MagicMock()
         mock_ch_response.get.return_value = {"name": "general"}
         mock_client.conversations_info.return_value = mock_ch_response

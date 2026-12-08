@@ -330,7 +330,6 @@ def test_store_keeps_values_written_before_the_compaction_boundary() -> None:
     )
     value, requests = _load_in_new_turn(EARLIER_TURN, checkpoint)
     assert value == "'kept'"
-    # The model does not see the compacted store call.
     assert not any(
         isinstance(message, ToolResultMessage) for message in requests[0].messages
     )
@@ -566,7 +565,6 @@ def test_a_raising_before_tool_call_fails_the_run_when_no_one_watches_the_cell()
         run.result(timeout=10)
     assert failed.value.failure.kind == RunFailureKind.EXECUTION
     assert run.wait_for_idle(5)
-    # The cell's closing record is still saved.
     details = _saved_result(run.capture().run_state, "call").details
     assert isinstance(details, CodeModeExecutionResult)
     assert details.closing is not None

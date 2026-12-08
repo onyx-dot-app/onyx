@@ -48,7 +48,6 @@ def _mock_lobject(oid: int = 42, data: bytes = b"hello") -> MagicMock:
 
 class TestInitialize:
     def test_initialize_is_noop(self, store: PostgresBackedFileStore) -> None:
-        # Should not raise
         store.initialize()
 
 
@@ -131,7 +130,6 @@ class TestSaveFile:
                 db_session=mock_session,
             )
 
-        # Should have generated a UUID file_id
         assert file_id is not None
         lobj.write.assert_called_once_with(b"text content")
 
@@ -308,12 +306,10 @@ class TestChangeFileId:
         ):
             store.change_file_id("old-id", "new-id", db_session=mock_session)
 
-        # file_content row should be moved in-place via transfer
         transfer_kwargs = mock_transfer.call_args[1]
         assert transfer_kwargs["old_file_id"] == "old-id"
         assert transfer_kwargs["new_file_id"] == "new-id"
 
-        # New file_record should preserve the same object_key (LO OID)
         fr_kwargs = mock_upsert_fr.call_args[1]
         assert fr_kwargs["file_id"] == "new-id"
         assert fr_kwargs["object_key"] == "55"

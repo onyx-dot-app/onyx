@@ -309,7 +309,6 @@ def test_private_mcp_denies_real_settings_read_failure(
     policy = parse_destination_policy("https://onyx.test")
     identity = StubResolver(sandbox=sandbox)
 
-    # Populate MCP access and strict tenant settings through the actual reader.
     assert (
         resolve_destination(
             policy,
@@ -562,7 +561,6 @@ async def test_request_checks_pending_and_connected_addresses(
     dns.reset_mock()
     mcp_ssrf_settings.ssrf_protection_level = SSRFProtectionLevel.VALIDATE_ALL
 
-    # Mitmproxy can select this connection while it is still opening.
     await addon.request(flow)
     assert flow.response is not None and flow.response.status_code == 403
     dns.assert_not_called()

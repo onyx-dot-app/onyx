@@ -252,7 +252,6 @@ class TestApplyUserPatch:
         PATCH value dicts — enterprise data should be captured in ent_data."""
         user = _make_user()
         value = ScimPatchResourceValue(active=False)
-        # Simulate Entra including the enterprise extension URN as extra data
         assert value.__pydantic_extra__ is not None
         value.__pydantic_extra__[
             "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
@@ -291,7 +290,6 @@ class TestApplyUserPatch:
         result, _ = apply_user_patch(
             [_replace_op("emails[primary eq true].value", "new@example.com")], user
         )
-        # userName should remain unchanged — emails and userName are separate
         assert result.userName == "test@example.com"
         assert len(result.emails) == 1
         assert result.emails[0].value == "new@example.com"

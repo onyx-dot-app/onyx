@@ -58,9 +58,7 @@ class TestGetOpensearchDocChunkIdSingleTenant:
         # appended.
         doc_id = "a" * MAX_DOCUMENT_ID_ENCODED_LENGTH
         result = get_opensearch_doc_chunk_id(SINGLE_TENANT_STATE, doc_id, chunk_index=0)
-        # The original doc ID should NOT appear in the result.
         assert doc_id not in result
-        # The suffix should still be present.
         assert f"__{DEFAULT_MAX_CHUNK_SIZE}__0" in result
 
     def test_long_doc_id_hash_is_deterministic(self) -> None:
@@ -116,11 +114,8 @@ class TestGetOpensearchDocChunkIdMultiTenant:
     def test_long_doc_id_is_hashed_multitenant(self) -> None:
         doc_id = "d" * MAX_DOCUMENT_ID_ENCODED_LENGTH
         result = get_opensearch_doc_chunk_id(MULTI_TENANT_STATE, doc_id, chunk_index=0)
-        # Should still have tenant prefix.
         assert result.startswith(f"{EXPECTED_SHORT_TENANT}__")
-        # The original doc ID should NOT appear in the result.
         assert doc_id not in result
-        # The suffix should still be present.
         assert f"__{DEFAULT_MAX_CHUNK_SIZE}__0" in result
 
     def test_result_never_exceeds_max_length_multitenant(self) -> None:
@@ -196,7 +191,6 @@ class TestGetOpensearchDocChunkIdEdgeCases:
         """
         suffix = f"__{DEFAULT_MAX_CHUNK_SIZE}__0"
         suffix_len = len(suffix.encode("utf-8"))
-        # This length will trigger the >= check in filter_and_validate_document_id
         doc_id = "a" * (MAX_DOCUMENT_ID_ENCODED_LENGTH - suffix_len)
         result = get_opensearch_doc_chunk_id(SINGLE_TENANT_STATE, doc_id, chunk_index=0)
         assert doc_id not in result

@@ -18,7 +18,6 @@ from tests.unit.onyx.agents.fakes import collect_generation
 def test_responses_cache_writes_reach_generation_cost_and_trace(
     monkeypatch: pytest.MonkeyPatch, streaming: bool
 ) -> None:
-    # Raw usage from a GPT-6 Luna request with an explicit tool-result breakpoint.
     response = {
         "id": "resp_cached",
         "object": "response",

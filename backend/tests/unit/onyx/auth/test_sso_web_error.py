@@ -23,7 +23,6 @@ def _request(
     headers = [(b"accept", accept.encode())]
     if cookie:
         headers.append((b"cookie", cookie.encode()))
-    # query_string is always present on real ASGI scopes.
     return Request({"type": "http", "headers": headers, "query_string": query_string})
 
 

@@ -215,7 +215,6 @@ def test_sdk_errors_become_jira_api_errors() -> None:
 
 def test_sdk_error_messages_leave_out_the_request_headers() -> None:
     client = _mock_jira_client()
-    # The SDK reads the request's headers like a response's.
     request = requests.Response()
     request.headers["Authorization"] = "Basic dXNlcjpzZWNyZXQtdG9rZW4="
     response = requests.Response()

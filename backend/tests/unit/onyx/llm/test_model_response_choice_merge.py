@@ -85,8 +85,6 @@ def test_parallel_tool_calls_all_survive() -> None:
     raw = _bridge_response(
         [
             _text("Checking both."),
-            # Not "call_<digits>": litellm treats those as degenerate and
-            # substitutes the output item's own id.
             _tool_call("call_aaa", "search", "{}"),
             _tool_call("call_bbb", "lookup", "{}"),
         ]

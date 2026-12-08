@@ -272,7 +272,6 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
             ] == [evidence, evidence]
 
     sdk_inputs = [call.args[0] for call in sdk_encoder.encode.call_args_list]
-    # Each text is encoded once per counter, even across copied prompt messages.
     for text in (TASK, system, evidence, revised_evidence):
         assert sdk_inputs.count(text) == 2
         assert provider_inputs.count(text) == 2
@@ -639,7 +638,6 @@ def test_amending_a_summarized_result_drops_the_summary() -> None:
     assert model.summaries
     assert run.snapshot().checkpoint is None
 
-    # The next turn reads the amended result, not a summary of the replaced one.
     summaries = len(model.summaries)
     reloaded = Agent(
         model,
@@ -1372,7 +1370,6 @@ def test_final_answer_thinking_keeps_the_cache_reading_summary() -> None:
         model_provider="anthropic",
         model_name="claude-haiku-4-5",
     )
-    # A completed turn: its signed final answer follows the last question.
     history = [
         *_cached_history(),
         AssistantMessage(
@@ -1421,7 +1418,6 @@ def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() ->
     assert not model.summaries
 
 
-# A checkpoint whose cutoff is not in the history is ignored by both.
 @pytest.mark.parametrize("cutoff", ["answer", "missing"])
 def test_step_request_is_the_first_request_of_a_run_without_input(
     cutoff: str,
@@ -2028,7 +2024,6 @@ def test_compaction_identity_survives_suspension_and_resume(
             ),
         )
     )
-    # SQL history can carry an older summary or omit a transient truncation cutoff.
     stored.response.checkpoint = (
         CompactionCheckpoint(
             summary="Outdated", covered_through_message_id="old-question"

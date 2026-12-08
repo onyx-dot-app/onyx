@@ -219,7 +219,6 @@ def test_helpdesk_visibility_entries_grant_access_without_a_role() -> None:
     assert groups[user_group_id(_INSTANCE, "0-1", "1-3")].user_emails == [
         "outsider@example.com"
     ]
-    # The reporter reads their own ticket with no role too.
     assert groups[user_group_id(_INSTANCE, "0-1", "1-6")].user_emails == [
         "observer@example.com"
     ]

@@ -36,11 +36,6 @@ def _no_token_budgets() -> Generator[None, None, None]:
         yield
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _mock_client_with_channels(
     channel_map: dict[str, str],
 ) -> MagicMock:
@@ -180,11 +175,6 @@ def _assert_access_denied_response(
     mock_run_chat_turn.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# SLACK_CHANNEL_REF_PATTERN regex tests
-# ---------------------------------------------------------------------------
-
-
 class TestSlackChannelRefPattern:
     def test_matches_bare_channel_id(self) -> None:
         matches = SLACK_CHANNEL_REF_PATTERN.findall("<#C097NBWMY8Y>")
@@ -208,11 +198,6 @@ class TestSlackChannelRefPattern:
     def test_no_match_on_user_mention(self) -> None:
         matches = SLACK_CHANNEL_REF_PATTERN.findall("<@U12345>")
         assert matches == []
-
-
-# ---------------------------------------------------------------------------
-# resolve_channel_references tests
-# ---------------------------------------------------------------------------
 
 
 class TestResolveChannelReferences:
@@ -281,7 +266,6 @@ class TestResolveChannelReferences:
         assert tags == []
 
     def test_api_failure_skips_channel_gracefully(self) -> None:
-        # Client that fails for all channel lookups
         client = _mock_client_with_channels({})
         logger = _mock_logger()
 
@@ -291,7 +275,6 @@ class TestResolveChannelReferences:
             logger=logger,
         )
 
-        # Message should remain unchanged for the failed channel
         assert "<#CBADID123>" in message
         assert tags == []
         logger.warning.assert_called_once()

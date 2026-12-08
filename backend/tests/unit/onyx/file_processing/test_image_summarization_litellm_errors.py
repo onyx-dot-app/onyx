@@ -98,7 +98,6 @@ class TestLiteLLMErrorExtraction:
         msg = str(exc_info.value)
         assert "ConnectionError" in msg
         assert "Connection refused" in msg
-        # Should not contain status_code/llm_provider/model
         assert "status_code" not in msg
         assert "llm_provider" not in msg
 
@@ -110,7 +109,6 @@ class TestLiteLLMErrorExtraction:
         payload is stripped from the re-raised ValueError.
         """
         mock_llm = MagicMock()
-        # Build a long base64-like payload that exceeds the 512-char truncation
         fake_b64_payload = "iVBORw0KGgo" * 100  # ~1100 chars
         fake_b64 = f"data:image/png;base64,{fake_b64_payload}"
 
@@ -137,5 +135,4 @@ class TestLiteLLMErrorExtraction:
 
         msg = str(exc_info.value)
         assert "truncated" in msg
-        # The full 1000-char string should not appear
         assert long_msg not in msg

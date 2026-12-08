@@ -333,8 +333,6 @@ def test_download_with_cap_does_not_log_tempauth_token(
     with pytest.raises(requests.exceptions.ChunkedEncodingError):
         download_with_cap(raw_url, timeout=60, cap=CAP)
 
-    # Flatten every positional/keyword arg from every logger call into one blob
-    # and assert no credential material made it through.
     all_log_args: list[Any] = []
     for call in mock_logger.warning.call_args_list + mock_logger.error.call_args_list:
         all_log_args.extend(call.args)
@@ -453,8 +451,6 @@ def test_a_throttled_download_url_reports_waits_and_retries_the_link(
         call.args[0] == "https://example/download?tempauth=x"
         for call in mock_get.call_args_list
     )
-    # The pacer's next acquire is the wait: it waits for the lane's pause
-    # and ends on a stop. The download does not sleep on its own.
     mock_time.sleep.assert_not_called()
     assert pacer.acquire.call_count == 2
     assert pacer.report_response.call_args_list[0].args == (

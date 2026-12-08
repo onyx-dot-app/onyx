@@ -76,7 +76,6 @@ def test_rejects_one_bit_on_opensearch_older_than_3_6(
     ("vector_quantization", "cluster_version"),
     [
         (VectorQuantization.SCALAR_1_BIT, (3, 6)),
-        # The cluster does not report an OpenSearch version.
         (VectorQuantization.SCALAR_1_BIT, None),
         (VectorQuantization.SCALAR_7_BIT, (3, 5)),
     ],

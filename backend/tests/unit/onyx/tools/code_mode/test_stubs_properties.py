@@ -11,7 +11,6 @@ from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool, FakeTool
 
-# Any text, lone surrogates included: a server can send any JSON string.
 _TEXT = st.text(st.characters(exclude_categories=()), max_size=12)
 _NAMES = st.text(st.characters(exclude_categories=()), min_size=1, max_size=12)
 

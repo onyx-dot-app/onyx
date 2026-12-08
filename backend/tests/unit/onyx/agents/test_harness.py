@@ -481,7 +481,6 @@ def test_preparation_input_shares_the_recorded_history() -> None:
     model_message = requests[1].messages[2]
     assert isinstance(model_message, AssistantMessage)
     assert [call.name for call in model_message.tool_calls] == ["echo"]
-    # The request shares the recorded messages that the hook saw.
     assert requests[1].messages[0] is prepared_inputs[1].history[0]
     assert requests[1].messages[3] is prepared_inputs[1].messages[1]
     assert all(request.options.max_tokens == 128 for request in requests)

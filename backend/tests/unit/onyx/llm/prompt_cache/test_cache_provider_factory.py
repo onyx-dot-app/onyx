@@ -90,7 +90,6 @@ def test_bedrock_cache_capable_models_get_anthropic_adapter() -> None:
         )
         assert isinstance(adapter, AnthropicPromptCacheProvider), provider
 
-        # Cross-region inference profile names resolve too.
         adapter = get_provider_adapter(
             _config(provider, "us.anthropic.claude-sonnet-4-5-20250929-v1:0")
         )

@@ -137,7 +137,6 @@ def _checkout_copy(
                         if real is None:
                             return None
                     else:
-                        # A path that is not in the repository has no files.
                         real = None
                         break
                 if real is None:
@@ -229,8 +228,6 @@ def test_cached_links_count_toward_the_hop_limit() -> None:
 def test_links_in_a_row_on_one_path_count_toward_the_hop_limit(
     second: int, allowed: bool
 ) -> None:
-    # "a0" follows 20 links to the folder "B", then "c0" follows ``second``
-    # links to "B/f": one lookup of "a0/c0" follows the sum, as in a checkout.
     links = {f"a{index}": f"a{index + 1}" for index in range(19)} | {"a19": "B"}
     links |= {f"B/c{index}": f"c{index + 1}" for index in range(second - 1)}
     links[f"B/c{second - 1}"] = "f"
@@ -332,7 +329,6 @@ def _bounded(
         tracemalloc.stop()
     assert error.value.extra is not None and error.value.extra["limit"] == limit
     assert peak < 64 * 1024 * 1024
-    # Each followed link, and each copied file, is a file list record.
     records = ZIP_DIRECTORY_MAX_BYTES // ZIP_FILE_RECORD_BYTES
     assert lookups() <= 2 * records + 8 * len(repository.links)
 
@@ -416,7 +412,6 @@ def test_folder_links_that_repeat_dropped_files_stop_at_the_entry_count(
 def test_listed_folders_that_link_to_a_large_folder_stop_at_the_entry_limit(
     lookups: Callable[[], int],
 ) -> None:
-    # Each of 400 listed links lists the root of 800 names: 320,000 names.
     links = {f"l{index}": "." for index in range(400)}
     files = {f"f{index}/notes.md": b"" for index in range(400)}
     result = build_entry_bundle(

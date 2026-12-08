@@ -34,7 +34,6 @@ def _tool(tools: list[Tool]) -> PostgresTool | None:
 def test_a_turn_with_internal_search_gets_the_tool_with_its_scope() -> None:
     tool = _tool([MagicMock(spec=Tool), MagicMock(spec=SearchTool)])
     assert tool is not None
-    # The request's document sets replace the agent's, as for search.
     assert tool._scope.document_set_names == ["Sales"]
     assert tool.id is None
 

@@ -63,9 +63,6 @@ def test_every_check_probes_without_waiting_on_rate_limits() -> None:
     assert all(kwargs.get("fast") is True for _name, _args, kwargs in calls)
 
 
-# --- notion_auth ---
-
-
 def test_auth_passes() -> None:
     result: CapabilityCheckResult = _run("notion_auth", workspace_gateway())
 
@@ -98,9 +95,6 @@ def test_auth_is_incomplete_for_transient_errors(error: NotionApiError) -> None:
     result: CapabilityCheckResult = _run("notion_auth", gateway)
 
     assert result.status == CapabilityCheckStatus.INCOMPLETE
-
-
-# --- notion_shared_content ---
 
 
 def test_shared_content_passes_with_a_shared_page() -> None:
@@ -143,9 +137,6 @@ def test_shared_content_does_not_apply_with_a_root_page() -> None:
     )
 
     assert not result.applicable
-
-
-# --- notion_root_page ---
 
 
 def test_root_page_applies_only_with_a_root_page() -> None:
@@ -259,9 +250,6 @@ def test_root_page_reads_the_id_in_a_page_url() -> None:
     )
 
 
-# --- notion_page_content ---
-
-
 def test_page_content_reads_a_searched_page() -> None:
     gateway: MagicMock = workspace_gateway()
 
@@ -329,9 +317,6 @@ def test_page_content_leaves_an_unreadable_root_page_to_its_check() -> None:
     assert result.status == CapabilityCheckStatus.INCOMPLETE
 
 
-# --- notion_database_rows ---
-
-
 def test_database_rows_reads_one_row() -> None:
     gateway: MagicMock = workspace_gateway()
 
@@ -373,9 +358,6 @@ def test_database_rows_fails_when_rows_are_not_readable(
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert result.error_type == error_type
-
-
-# --- notion_user_info ---
 
 
 def test_user_info_passes() -> None:

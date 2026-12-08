@@ -601,7 +601,6 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
         {"account_name": "onyxtest", "container_name": "docs", "path_prefix": "docs"}
     ],
     DocumentSource.EGNYTE: [{"folder_path": "/Shared/Docs"}],
-    # Each content type has its own check.
     DocumentSource.ZENDESK: [{"content_type": "articles"}, {"content_type": "tickets"}],
     DocumentSource.SMB: [
         {
@@ -628,10 +627,8 @@ def test_every_operation_unit_is_exercised_by_a_check(
     Runs with EE enabled: perm-sync checks live only in the EE registries, so
     perm-sync-tagged units are coverable only when EE resolution is on.
     """
-    # Precondition.
     checks = get_capability_checks(gateway_class.source)
 
-    # Under test.
     configurations = _SPY_CONFIGURATIONS.get(gateway_class.source) or [None]
     connector_configs = _CONNECTOR_CONFIGS.get(gateway_class.source) or [None]
     uncovered = set.intersection(
@@ -646,7 +643,6 @@ def test_every_operation_unit_is_exercised_by_a_check(
         )
     )
 
-    # Postcondition.
     assert not uncovered, (
         f"{gateway_class.source.value} has operation units no capability "
         f"check exercises: {uncovered}. Add a check composing them "

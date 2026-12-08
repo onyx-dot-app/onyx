@@ -49,11 +49,8 @@ def _item(item_id: str, created: str | None, modified: str | None) -> dict[str, 
     return item
 
 
-# A file synced in during the window, carrying its original (much older)
-# modification date from the user's local filesystem.
 SYNCED_IN_ITEM = _item("synced-in", "2026-03-01T10:00:00Z", "2025-11-14T08:30:00Z")
 
-# A file that predates the window on both timestamps.
 UNCHANGED_ITEM = _item("unchanged", "2025-01-05T09:00:00Z", "2025-02-06T09:00:00Z")
 
 # A file created in the window and modified after it closed.

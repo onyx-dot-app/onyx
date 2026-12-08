@@ -38,7 +38,6 @@ from tests.unit.fakes import NO_CREDENTIALS
 
 SPEC: dict[str, Any] = {
     "openapi": "3.0.3",
-    # No description: the title is enough.
     "info": {"title": "Pets", "version": "1.0"},
     "servers": [{"url": "https://pets.example.com"}],
     "components": {
@@ -96,7 +95,6 @@ def test_path_parameters_apply_to_each_operation() -> None:
 
     assert specs["getPet"].spec["parameters"] == [
         SPEC["components"]["parameters"]["petId"],
-        # The operation's own parameter wins.
         {"name": "verbose", "in": "query", "schema": {"type": "integer"}},
     ]
     assert [p["name"] for p in specs["deletePet"].spec["parameters"]] == [
@@ -107,7 +105,6 @@ def test_path_parameters_apply_to_each_operation() -> None:
         "petId": {"type": "string"},
         "verbose": {"type": "integer"},
     }
-    # The document stays as it was.
     assert "parameters" not in SPEC["paths"]["/pets/{petId}"]["delete"]
 
 
@@ -196,7 +193,6 @@ def test_schema_references_are_inlined_into_the_tool() -> None:
             "properties": {
                 "name": {"type": "string"},
                 "owner": {"type": "object", "properties": {"id": {"type": "integer"}}},
-                # A cycle and a missing reference admit any value.
                 "parent": {},
                 "toy": {},
             },
@@ -315,7 +311,6 @@ def _count_values(value: Any) -> int:
 
 def test_a_spec_that_expands_too_far_keeps_its_tools_and_later_refs() -> None:
     spec = _exploding_spec()
-    # Two operations share one budget.
     spec["paths"]["/other"] = {"post": copy.deepcopy(spec["paths"]["/things"]["post"])}
     spec["paths"]["/other"]["post"]["operationId"] = "addOther"
 
@@ -332,7 +327,6 @@ def test_a_spec_that_expands_too_far_keeps_its_tools_and_later_refs() -> None:
         "custom__1__addThing",
     ]
     definitions = [t.tool_definition().parameters for t in tools]
-    # Past the budget, the references stay as written.
     assert all('"$ref"' in json.dumps(d) for d in definitions)
     # The copies stay within the budget; the rest is the spec's own small
     # schemas, at most a few values for each level of the chain.
@@ -357,7 +351,6 @@ def test_server_variables_take_their_defaults() -> None:
         credentials=NO_CREDENTIALS,
     )
     assert {tool._base_url for tool in tools} == {"https://pets.example.com/v2"}
-    # With no default, the admin sets the base URL.
     del spec["servers"][0]["variables"]["version"]["default"]
     assert openapi_to_url(spec) == "https://pets.example.com/{version}"
 
@@ -389,7 +382,6 @@ def test_import_drops_an_operation_without_a_json_body() -> None:
     assert json.loads(view.openapi_document) == _callable_spec()
     assert view.endpoints == [
         "GET /pets/{petId}?verbose Read a pet",
-        # The path item gives each operation ?verbose.
         "DELETE /pets/{petId}?verbose Delete a pet",
     ]
     validate_openapi_schema(json.loads(view.openapi_document))
@@ -834,7 +826,6 @@ def test_lines_show_and_keep_shared_query_parameters() -> None:
 
     with pytest.raises(EndpointLinesError, match="Each operation of /pets/{petId}"):
         _apply(spec, [line.replace("?verbose", "") for line in lines])
-    # A new operation also gets the query parameters of its path item.
     with pytest.raises(EndpointLinesError, match="Each operation of /pets/{petId}"):
         _apply(spec, [*lines, "PUT /pets/{petId} Replace a pet"])
 

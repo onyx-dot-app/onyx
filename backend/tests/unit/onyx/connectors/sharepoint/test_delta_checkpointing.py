@@ -47,10 +47,6 @@ from tests.unit.onyx.connectors.sharepoint.sharepoint_gateway_fakes import (
     stub_operation,
 )
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 SITE_URL = "https://example.sharepoint.com/sites/sample"
 DRIVE_WEB_URL = f"{SITE_URL}/Shared Documents"
 DRIVE_ID = "fake-drive-id"
@@ -62,11 +58,6 @@ _END_TS = datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp()
 
 # For BFS tests we use epoch so no token is generated
 _EPOCH_START: float = 0.0
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _make_item(item_id: str, name: str = "doc.pdf") -> DriveItemData:
@@ -224,11 +215,6 @@ def _mock_convert(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestDeltaPerPageCheckpointing:
     """Delta (non-folder-scoped) drives should process one API page per
     _load_from_checkpoint call, persisting the next-link in between."""
@@ -265,7 +251,6 @@ class TestDeltaPerPageCheckpointing:
 
         checkpoint = _build_ready_checkpoint()
 
-        # Call 1: Phase 3a inits drive, Phase 3b processes page 1
         gen = connector._load_from_checkpoint(
             _START_TS, _END_TS, checkpoint, include_permissions=False
         )
@@ -279,7 +264,6 @@ class TestDeltaPerPageCheckpointing:
         assert checkpoint.current_drive.drive_id == f"{DRIVE_ID}-Documents"
         assert checkpoint.has_more is True
 
-        # Call 2: Phase 3b processes page 2
         gen = connector._load_from_checkpoint(
             _START_TS, _END_TS, checkpoint, include_permissions=False
         )
@@ -290,7 +274,6 @@ class TestDeltaPerPageCheckpointing:
             == "https://graph.microsoft.com/next3"
         )
 
-        # Call 3: Phase 3b processes page 3 (last)
         gen = connector._load_from_checkpoint(
             _START_TS, _END_TS, checkpoint, include_permissions=False
         )
@@ -327,7 +310,6 @@ class TestDeltaPerPageCheckpointing:
 
         _patch_delta_fetch(connector, fake_fetch_page)
 
-        # Process page 1
         checkpoint = _build_ready_checkpoint()
         gen = connector._load_from_checkpoint(
             _START_TS, _END_TS, checkpoint, include_permissions=False
@@ -338,16 +320,13 @@ class TestDeltaPerPageCheckpointing:
             == "https://graph.microsoft.com/next2"
         )
 
-        # --- Simulate crash: serialise & deserialise checkpoint ---
         saved_json = checkpoint.model_dump_json()
         restored = SharepointConnectorCheckpoint.model_validate_json(saved_json)
 
-        # New connector instance (as if process restarted)
         connector2 = _setup_connector()
         _mock_convert(monkeypatch)
         _patch_delta_fetch(connector2, fake_fetch_page)
 
-        # Resume — should pick up from next2
         gen = connector2._load_from_checkpoint(
             _START_TS, _END_TS, restored, include_permissions=False
         )

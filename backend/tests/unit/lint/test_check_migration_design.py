@@ -7,34 +7,29 @@ import pytest
 from lint import check_migration_design
 
 _CASES = [
-    # f11b408e39d3
     (
         "not-valid",
         'op.create_check_constraint("lowercase", "user", "email = lower(email)")',
         'op.create_check_constraint("lowercase", "user", "email = lower(email)", '
         "postgresql_not_valid=True)",
     ),
-    # 9d8f310ac672
     (
         "not-valid",
         'op.create_foreign_key("invocation", "chat_message", "tool_call", ["call"], ["id"])',
         'op.create_foreign_key("invocation", "chat_message", "tool_call", ["call"], ["id"], '
         "postgresql_not_valid=True)",
     ),
-    # cdec9dd9ca3d
     (
         "deferrable",
         'op.create_table("plugin", sa.ForeignKeyConstraint(["id"], ["version.id"], deferrable=True))',
         'op.create_table("plugin", sa.ForeignKeyConstraint(["id"], ["version.id"]))',
     ),
-    # 3c5e35aa9af0
     (
         "not-null",
         'op.add_column("connector_credential_pair", sa.Column("total", sa.Integer(), nullable=False))',
         'op.add_column("connector_credential_pair", sa.Column("total", sa.Integer(), '
         'nullable=False, server_default="0"))',
     ),
-    # 0f7ff6d75b57 and 9d8f310ac672
     (
         "blocking-index",
         'op.create_index("ix_status", "index_attempt", ["status"], postgresql_concurrently=True)',

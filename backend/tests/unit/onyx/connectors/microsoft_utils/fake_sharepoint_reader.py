@@ -48,8 +48,6 @@ class FakeSharepointReader(SharepointPermissionReader):
         entra_groups: list[EntraGroup] | None = None,
         entra_group_member_objects: dict[str, list[EntraDirectoryObject]] | None = None,
     ) -> None:
-        # Role assignments are keyed by site URL. One site answers alike for
-        # every securable.
         self.role_assignments = role_assignments or {}
         self.site_group_users = site_group_users or {}
         self.folder_ids = folder_ids or {}

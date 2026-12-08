@@ -305,11 +305,6 @@ def test_drive_init_throttling_fails_the_attempt(
     assert raised.value.status == status
 
 
-# ---------------------------------------------------------------------------
-# G1 — BFS-mode generator failures mid-iteration
-# ---------------------------------------------------------------------------
-
-
 class TestBfsIterationFailure:
     """When `iter_drive_items_paged` (BFS path) raises after yielding some
     items, items emitted before the raise are kept, an EntityFailure is
@@ -336,7 +331,6 @@ class TestBfsIterationFailure:
 
         stub_operation(connector.ops, "iter_folder_items", fake_iter_paged)
 
-        # folder_path forces BFS mode
         checkpoint = _build_phase3_checkpoint(folder_path="Engineering/Docs")
         gen = connector._load_from_checkpoint(
             _EPOCH_START, _END_TS, checkpoint, include_permissions=False
@@ -390,11 +384,6 @@ class TestBfsIterationFailure:
         assert failures[0].failed_entity is not None
         assert failures[0].failed_entity.entity_id == f"{DRIVE_ID}|bfs_iter"
         assert final_cp.current_drive is None
-
-
-# ---------------------------------------------------------------------------
-# G2 + G3 — Phase 5 site-pages wrap
-# ---------------------------------------------------------------------------
 
 
 def _mock_convert_sitepage(
@@ -617,7 +606,6 @@ def test_a_next_page_of_a_deleted_folder_is_skipped(
 ) -> None:
     """A folder deleted between two pages of its children answers 404 on
     the next page. The walk skips it and keeps the other folders."""
-    # The second read takes both pending pages in one batch.
     monkeypatch.setattr(connector_module, "SHAREPOINT_LISTING_WORKERS", 2)
     connector = _setup_connector()
     drive = SiteDrive(

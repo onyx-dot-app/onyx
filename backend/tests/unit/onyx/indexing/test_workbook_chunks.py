@@ -85,9 +85,6 @@ def _large_sales_rows(count: int) -> list[list[str]]:
     ]
 
 
-# --- Header detection and column labels -------------------------------------
-
-
 def test_detect_header_row_skips_title_rows() -> None:
     rows = [
         ["Quarterly report"],
@@ -119,9 +116,6 @@ def test_detect_header_row_returns_none_for_single_column_text() -> None:
 )
 def test_column_label(name: str, expected: str) -> None:
     assert column_label(name) == expected
-
-
-# --- Workbook chunks ----------------------------------------------------------
 
 
 def test_small_sheet_keeps_every_row_and_readme_goes_to_overview() -> None:
@@ -213,9 +207,6 @@ def test_max_chunks_caps_a_workbook_with_many_sheets() -> None:
     chunks = _chunks(sheets, max_chunks=10)
 
     assert len(chunks) == 10
-
-
-# --- Chunker wiring -----------------------------------------------------------
 
 
 @pytest.fixture
@@ -320,7 +311,6 @@ def test_document_chunker_chunks_all_sheets_of_a_document_once(
         ("25/03/2024", "2024-03-25"),
         ("03/25/2024", "2024-03-25"),
         ("25.03.2024", "2024-03-25"),
-        # Not a real day.
         ("31.02.2024", None),
         ("2024-02-30", None),
         ("hello", None),
@@ -392,9 +382,6 @@ def test_unreadable_date_column_gets_no_time_range_or_monthly_totals() -> None:
 
     assert "Time range" not in text
     assert "by month" not in text
-
-
-# --- A title block no longer hides the table --------------------------------
 
 
 @pytest.mark.parametrize("preamble_rows", [5, 25, 150])
@@ -506,7 +493,6 @@ def test_every_sheet_is_named_even_when_the_chunk_budget_runs_out() -> None:
         ("1250 €", 1250.0, "€"),
         ("-42%", -42.0, "%"),
         ("42", 42.0, ""),
-        # Markers with no number behind them are not numbers.
         ("$", None, "$"),
         ("-", None, ""),
         ("", None, ""),
@@ -777,11 +763,8 @@ def test_currency_comes_from_unicode_not_a_list(value: str) -> None:
 @pytest.mark.parametrize(
     "rows,has_header",
     [
-        # Several year columns over no years is a heading.
         ([["Region", "2023", "2024"]] + [["r", "100", "200"]] * 40, True),
-        # One amount that lands in the year range is just an amount.
         ([["West", "1999"], ["East", "2200"], ["North", "2500"]] * 16, False),
-        # Sequential ids that cross a digit width are still records.
         ([[f"PAY-{idx}", f"note {idx}"] for idx in range(9, 60)], False),
         ([["Name", "Age", "City"]] + [["p", "20", "c"]] * 40, True),
     ],

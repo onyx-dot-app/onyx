@@ -125,7 +125,6 @@ class TestLazyShimContract:
         t2 = threading.Thread(target=reader)
         t1.start()
         t2.start()
-        # Let both threads enter __getattribute__ and contend on the lock.
         gate.set()
         t1.join()
         t2.join()

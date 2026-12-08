@@ -67,7 +67,6 @@ class Response:
         self, history: Sequence[Message] = (), limits: SandboxLimits = LIMITS
     ) -> None:
         self.cells = CodeCells(OPENAI_CODE_MODE)
-        # `gate(value=...)` returns once the test opens the gate.
         self.gate = threading.Event()
 
         def gate(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -221,7 +220,6 @@ def test_yield_control_ends_the_observation_at_once() -> None:
     result = response.run(
         "print('a')\nyield_control()\nawait tools.gate(value='x')\nprint('b')\n"
     )
-    # Far less than the default yield time.
     assert time.monotonic() - started < DEFAULT_EXECUTE_YIELD_MS / 2000
     assert (_details(result).status, _details(result).stdout) == ("running", "a\n")
     response.gate.set()
@@ -253,7 +251,6 @@ def test_events_between_observations_go_to_the_next_one() -> None:
         for event in events
         if isinstance(event, (CodeModeCallStarted, CodeModeCallFinished))
     ]
-    # The carried call is announced again, then the buffered events follow.
     assert kinds == [
         ("CodeModeCallStarted", 0),
         ("CodeModeCallFinished", 0),
@@ -311,7 +308,6 @@ def test_terminate_stops_the_cell() -> None:
     assert details.status == "terminated"
     assert not result.is_error
     assert result.content.startswith("Execution terminated in cell 1 after ")
-    # A stopped program does not commit.
     assert details.commit is None
     assert result.content.endswith(
         "Store writes discarded because the program was stopped before it ended: a."
@@ -426,7 +422,6 @@ def test_a_continuing_program_takes_the_next_slot_before_new_cells() -> None:
     assert not running.acquire("tenant")
 
     running.release("tenant", 0.0)
-    # The freed slot goes to the continuing program, not to a new cell.
     assert not running.acquire("tenant")
     assert continued.result(timeout=10)
     running.release("tenant", 0.0)
@@ -450,7 +445,6 @@ def test_a_cell_whose_driver_cannot_start_ends_and_frees_its_slot(
     started = time.monotonic()
     assert response.finish() == {}
     assert time.monotonic() - started < 1
-    # The failed cell gave its slot back.
     assert _details(Response().run("1\n")).status == "completed"
 
 
@@ -462,7 +456,6 @@ def test_a_cell_gives_its_slot_back_to_the_budget_it_took_it_from(
     response = Response()
     running = response.run("await tools.gate(value='x')\n", yield_time_ms=100)
     assert _details(running).status == "running"
-    # Another budget replaces the process-wide one while the cell runs.
     replacement = cells_module._RunningCells(1)
     monkeypatch.setattr(cells_module, "_running_cells", replacement)
     assert replacement.acquire("tenant")
@@ -613,7 +606,6 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
         "Cell 1 completed after this output, before the response ended.\n\n"
         "Output:\nafter\n\nStored: done."
     )
-    # The closing record commits for later turns.
     later = Response(
         history=[
             ToolResultMessage(
@@ -978,7 +970,6 @@ def test_a_cell_rejected_as_busy_leaves_the_dropped_writes_note_to_the_next(
 
     crashed = Response(history=response.recorded)
     with monkeypatch.context() as patched:
-        # Every running-cell slot is taken.
         patched.setattr(
             cells_module._running_cells, "acquire", lambda _tenant_id: False
         )
@@ -1025,7 +1016,6 @@ def test_tenant_counters_follow_one_program_and_one_rejection(
         after - start for after, start in zip(samples(), before, strict=True)
     )
     assert (programs, rejections) == (1, 1)
-    # The cell held its slot from its start to its program's end.
     assert 0.3 <= cell_seconds < 10, cell_seconds
     assert 0 < worker_seconds <= cell_seconds
 
@@ -1058,8 +1048,6 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     assert closing["call_1"].content.endswith("Cell 1 stopped when the run paused.")
     release.set()
     until(lambda: response.ended(1))
-    # A later cell of the response does not build on a commit that no saved
-    # record reports.
     assert _details(response.run("store('b', 2)\n")).commit is not None
     saved = [
         message.model_copy(

@@ -123,8 +123,6 @@ def test_discovery_does_not_run_after_a_required_failure() -> None:
     results: list[CapabilityCheckResult] = run_capability_checks(checks, _context())
 
     assert order == ["token"]
-    # Shown as "Not run" naming the failed check, not as a check that does
-    # not apply.
     assert results[1].status == CapabilityCheckStatus.SKIPPED
     assert results[1].applicable is True
     assert results[1].not_run_reason == CheckNotRunReason.DEPENDENCY_FAILED

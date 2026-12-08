@@ -973,7 +973,6 @@ def test_explicit_suspension_blocks_dependency_wakeup_until_resume(
 
         with monkeypatch.context() as patch:
             patch.setattr(run, "_start_execution", unexpected_launch)
-            # Child completion uses this notification, independently of user input.
             run._wake_execution()
         assert run.status == RunStatus.SUSPENDED
         assert effects == []

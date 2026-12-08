@@ -38,9 +38,6 @@ def test_checkout_timeout_counter_is_exported_before_any_timeout() -> None:
     assert exported == {"unknown"}
 
 
-# --- PoolStateCollector tests ---
-
-
 def test_pool_state_collector_reports_pool_stats() -> None:
     """Verify the custom collector reads pool.checkedout/checkedin/overflow/size."""
     mock_pool = MagicMock()
@@ -56,7 +53,6 @@ def test_pool_state_collector_reports_pool_stats() -> None:
     # 4 GaugeMetricFamilies: checked_out, checked_in, overflow, size
     assert len(families) == 4
 
-    # Convert to dict for easier assertions
     metrics: dict[str, float] = {}
     for family in families:
         for sample in family.samples:
@@ -87,12 +83,8 @@ def test_pool_state_collector_handles_multiple_engines() -> None:
     collector.add_pool("readonly", readonly_pool)
 
     families = collector.collect()
-    # Each family should have 2 samples (sync + readonly)
     for family in families:
         assert len(list(family.samples)) == 2
-
-
-# --- Pool event listener tests ---
 
 
 def _make_conn_record() -> MagicMock:
@@ -108,7 +100,6 @@ def test_checkout_event_stores_endpoint_and_increments_gauge() -> None:
     engine.pool = MagicMock()
     listeners: dict[str, Any] = {}
 
-    # Capture event listeners
     with patch("onyx.server.metrics.postgres_connection_pool.event") as mock_event:
 
         def capture_listener(target: Any, event_name: str) -> Any:  # noqa: ARG001
@@ -195,11 +186,9 @@ def test_checkin_event_observes_hold_duration() -> None:
         mock_held.add.assert_called_once_with(("/api/search", "sync", "tenant_abc"), -1)
         mock_hist.labels.assert_called_with(handler="/api/search", engine="sync")
         mock_hist_labels.observe.assert_called_once()
-        # Observed duration is exactly checkin_time - checkout_time == 0.5s
         observed = mock_hist_labels.observe.call_args[0][0]
         assert observed == 0.5
 
-    # conn_record.info should be cleaned up
     assert "_metrics_endpoint" not in conn_record.info
     assert "_metrics_tenant_id" not in conn_record.info
     assert "_metrics_checkout_time" not in conn_record.info
@@ -236,9 +225,6 @@ def test_checkin_with_missing_endpoint_skips_held_gauge() -> None:
         listeners["checkin"](None, conn_record)
 
         mock_held.add.assert_not_called()
-
-
-# --- Held connections by endpoint ---
 
 
 def _held_by_tenant(engine_label: str) -> dict[str, float]:
@@ -282,9 +268,6 @@ def test_held_connections_export_only_held_connections_as_tenants_churn() -> Non
         engine.dispose()
 
 
-# --- setup_postgres_connection_pool_metrics tests ---
-
-
 class _StopWriting(Exception):
     pass
 
@@ -292,7 +275,6 @@ class _StopWriting(Exception):
 def test_snapshot_writer_retries_when_the_directory_cannot_be_created(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A file where the snapshot directory's parent should be makes mkdir fail.
     blocker = tmp_path / "multiproc"
     blocker.write_text("")
     collector = HeldConnectionsCollector(blocker / "held")
@@ -342,9 +324,6 @@ def test_setup_registers_lifecycle_events_for_null_pool_engines() -> None:
         mock_add_pool.assert_not_called()
 
 
-# --- Route matching tests ---
-
-
 def test_build_route_map_extracts_api_routes() -> None:
     """Verify _build_route_map extracts APIRoute path regexes."""
     app = FastAPI()
@@ -358,7 +337,6 @@ def test_build_route_map_extracts_api_routes() -> None:
         return {}
 
     route_map = _build_route_map(app)
-    # Should have at least the 2 routes we defined
     templates = [template for _, template in route_map]
     assert "/api/test" in templates
     assert "/api/items/{item_id}" in templates

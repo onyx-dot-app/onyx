@@ -158,7 +158,6 @@ class FakeCache(CacheBackend):
         raise NotImplementedError
 
 
-# The credential of an integration with no sign-in.
 NO_CREDENTIALS = CallCredentials(
     integration_id=0,
     auth_method=None,

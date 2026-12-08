@@ -19,8 +19,6 @@ from onyx.connectors.salesforce.utils import ACCOUNT_OBJECT_TYPE, MODIFIED_FIELD
 def test_custom_query_config() -> None:
     """Test the custom query configuration functionality."""
 
-    # Example custom query configuration
-    # This specifies exactly which fields and associations to retrieve
     custom_config = {
         ACCOUNT_OBJECT_TYPE: {
             "fields": ["Id", "Name", "Industry", "CreatedDate", MODIFIED_FIELD],
@@ -35,7 +33,6 @@ def test_custom_query_config() -> None:
         },
     }
 
-    # Create connector with custom configuration
     connector = SalesforceConnector(
         batch_size=50, custom_query_config=json.dumps(custom_config)
     )
@@ -44,7 +41,6 @@ def test_custom_query_config() -> None:
     print(f"Parent object list: {connector.parent_object_list}")
     print(f"Custom config keys: {list(custom_config.keys())}")
 
-    # Test that the parent object list is derived from the custom config
     assert connector.parent_object_list == [ACCOUNT_OBJECT_TYPE, "Lead"]
     assert connector.custom_query_config == custom_config
 
@@ -54,7 +50,6 @@ def test_custom_query_config() -> None:
 def test_traditional_config() -> None:
     """Test that the traditional requested_objects approach still works."""
 
-    # Traditional approach
     connector = SalesforceConnector(
         batch_size=50, requested_objects=[ACCOUNT_OBJECT_TYPE, "Contact"]
     )
@@ -62,7 +57,6 @@ def test_traditional_config() -> None:
     print("✅ SalesforceConnector created successfully with traditional config")
     print(f"Parent object list: {connector.parent_object_list}")
 
-    # Test that it still works the old way
     assert connector.parent_object_list == [ACCOUNT_OBJECT_TYPE, "Contact"]
     assert connector.custom_query_config is None
 
@@ -72,13 +66,9 @@ def test_traditional_config() -> None:
 def test_validation() -> None:
     """Test that invalid configurations are rejected."""
 
-    # Test invalid config structure
     invalid_configs: list[Any] = [
-        # Invalid fields type
         {ACCOUNT_OBJECT_TYPE: {"fields": "invalid"}},
-        # Invalid associations type
         {ACCOUNT_OBJECT_TYPE: {"associations": "invalid"}},
-        # Nested invalid structure
         {ACCOUNT_OBJECT_TYPE: {"associations": {"Contact": {"fields": "invalid"}}}},
     ]
 

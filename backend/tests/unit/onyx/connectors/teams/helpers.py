@@ -22,7 +22,6 @@ CHANNEL_ID = "19:channel@thread.tacv2"
 SERVICE_ROOT = "https://graph.microsoft.com/v1.0"
 MEMBERS_URL = f"teams/{TEAM_ID}/channels/{CHANNEL_ID}/allMembers"
 DELTA_URL = message_delta_url(TEAM_ID, CHANNEL_ID, 0)
-# Typed, as every checkpoint saved today is: an untyped channel costs a read.
 CHANNEL = ChannelRef(
     team_id=TEAM_ID, id=CHANNEL_ID, display_name="General", membership_type="standard"
 )
@@ -182,7 +181,6 @@ def connector(
         include_meeting_chats=include_meeting_chats,
     )
     teams_connector.graph_client = client
-    # The factory grants this from the image analysis setting.
     teams_connector.set_allow_images(True)
     teams_connector.msal_app = MagicMock()
     teams_connector._acquire_token = lambda: {"access_token": "token"}

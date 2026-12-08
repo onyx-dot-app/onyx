@@ -77,9 +77,6 @@ def test_every_check_passes_on_a_readable_organization() -> None:
             ), (check.check_id, result.message)
 
 
-# --- github_auth / github_token_scopes ---
-
-
 def test_auth_fails_for_a_rejected_token() -> None:
     gateway = healthy_gateway()
     gateway.get_token_info.side_effect = api_error(401, "Bad credentials")
@@ -161,9 +158,6 @@ def test_scopes_skip_a_fine_grained_token() -> None:
     assert result.summary == "Token has no scopes to read"
 
 
-# --- github_document_types ---
-
-
 def test_document_types_fail_when_nothing_is_selected() -> None:
     result = _run(
         "github_document_types",
@@ -173,9 +167,6 @@ def test_document_types_fail_when_nothing_is_selected() -> None:
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert "indexes nothing" in result.message
-
-
-# --- github_owner ---
 
 
 def test_owner_passes_for_a_user() -> None:
@@ -218,9 +209,6 @@ def test_owner_is_incomplete_when_rate_limited() -> None:
     assert _run("github_owner", gateway).status == CapabilityCheckStatus.INCOMPLETE
 
 
-# --- github_repositories_visible ---
-
-
 def test_repositories_visible_fails_for_an_organization_without_visible_repos() -> None:
     gateway = healthy_gateway()
     gateway.list_organization_repositories.return_value = []
@@ -248,9 +236,6 @@ def test_repositories_visible_does_not_apply_to_a_repository_list() -> None:
     )
 
     assert not result.applicable
-
-
-# --- github_configured_repositories ---
 
 
 def test_configured_repositories_pass_when_each_is_readable() -> None:
@@ -332,9 +317,6 @@ def test_configured_repositories_are_incomplete_when_rate_limited() -> None:
     assert result.status == CapabilityCheckStatus.INCOMPLETE
 
 
-# --- github_branch ---
-
-
 def test_branch_fails_for_a_repository_without_it() -> None:
     gateway = healthy_gateway()
     gateway.get_branch.side_effect = api_error(404, "Branch not found")
@@ -357,9 +339,6 @@ def test_branch_applies_only_to_files_on_a_branch(overrides: dict[str, Any]) -> 
     assert not _run(
         "github_branch", healthy_gateway(), form_config(**overrides)
     ).applicable
-
-
-# --- github_pull_requests / github_issues / github_files ---
 
 
 def test_pull_requests_read_the_first_pull_request() -> None:

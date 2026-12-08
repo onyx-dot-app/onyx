@@ -15,7 +15,6 @@ def test_a_bare_host_with_or_without_its_slash_is_one_site() -> None:
 
 
 def test_a_path_keeps_its_trailing_slash() -> None:
-    # urljoin resolves against "/forum/" and "/forum" differently.
     assert urljoin("https://h.example.com/forum/", "latest.json") != urljoin(
         "https://h.example.com/forum", "latest.json"
     )

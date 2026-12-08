@@ -35,7 +35,6 @@ class TestRejectMaskedCredentials:
             )
 
     def test_accepts_real_credentials(self) -> None:
-        # Should not raise
         reject_masked_credentials(
             {
                 "client_id": "1234567890.1234567890",
@@ -48,7 +47,6 @@ class TestRejectMaskedCredentials:
         reject_masked_credentials({})
 
     def test_ignores_non_string_values(self) -> None:
-        # Non-string values (None, bool, int) should pass through
         reject_masked_credentials(
             {
                 "client_id": "real_value",

@@ -23,7 +23,6 @@ class _Request:
         return self._execute_fn()
 
 
-# tries of retry_transient_connection_errors
 _PROBE_CONNECTION_TRIES = 5
 
 _TRANSIENT_ERRORS = [
@@ -166,5 +165,4 @@ def test_rate_limit_retry_waits_for_the_retry_after_header(
         return {"files": []}
 
     assert google_utils._execute_with_retry(_Request(execute)) == {"files": []}
-    # The header value plus the 3 s buffer.
     assert waits == [5]

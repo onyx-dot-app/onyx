@@ -36,11 +36,9 @@ def _make_pptx_with_image() -> io.BytesIO:
     prs = Presentation()
     slide = prs.slides.add_slide(prs.slide_layouts[5])  # Blank layout
 
-    # Add a title via a textbox
     txBox = slide.shapes.add_textbox(Inches(1), Inches(0.5), Inches(6), Inches(1))
     txBox.text_frame.text = "Slide with image"
 
-    # Embed a real PNG image
     png_bytes = _make_1x1_png()
     slide.shapes.add_picture(
         io.BytesIO(png_bytes), Inches(1), Inches(2), Inches(2), Inches(2)
@@ -61,7 +59,6 @@ def _make_pptx_with_chart() -> io.BytesIO:
     slide1.shapes.title.text = "Introduction"
     slide1.placeholders[1].text = "This is the first slide."
 
-    # Slide 2: chart
     slide2 = prs.slides.add_slide(prs.slide_layouts[5])  # Blank layout
     chart_data = CategoryChartData()
     chart_data.categories = ["Q1", "Q2", "Q3"]
@@ -96,28 +93,21 @@ def _make_pptx_without_chart() -> io.BytesIO:
 
 class TestPptxToText:
     def test_chart_is_omitted(self) -> None:
-        # Precondition
         pptx_file = _make_pptx_with_chart()
 
-        # Under test
         result = pptx_to_text(pptx_file)
 
-        # Postcondition
         assert "Introduction" in result
         assert "first slide" in result
         assert "[chart omitted]" in result
-        # The actual chart data should NOT appear in the output.
         assert "Revenue" not in result
         assert "Q1" not in result
 
     def test_text_only_pptx(self) -> None:
-        # Precondition
         pptx_file = _make_pptx_without_chart()
 
-        # Under test
         result = pptx_to_text(pptx_file)
 
-        # Postcondition
         assert "Hello World" in result
         assert "Some content" in result
         assert "[chart omitted]" not in result

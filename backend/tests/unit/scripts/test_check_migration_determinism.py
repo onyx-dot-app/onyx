@@ -207,13 +207,11 @@ def test_loops_over_derived_app_values_are_flagged(source: str, line: int) -> No
         # A keyword argument is not followed, so a local helper is not either.
         "from onyx.configs.constants import DocumentSource\n\n\n"
         + _in_upgrade("for s in members(values=DocumentSource):\n        pass"),
-        # Rows a query over an app model returns exist already.
         "from onyx.db.models import Connector\n\n\n"
         + _in_upgrade(
             "for c in session.query(Connector).filter(Connector.id.in_(ids)).all():\n"
             "        pass"
         ),
-        # A local function named like an itertools one is not one.
         "from onyx.configs.constants import DocumentSource\n\n\n"
         + _in_upgrade("for s in chain(DocumentSource):\n        pass"),
         "from itertools import count\n\n\n"

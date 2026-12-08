@@ -117,7 +117,6 @@ def test_token_exchange_posts_json_with_an_explicit_expiry() -> None:
     assert request.body["code"] == "the-code"
     assert request.body["redirect_uri"] == "https://onyx.test/callback"
     assert request.body["scope"] == _provider().spec.oauth.scope
-    # An integer, as Zendesk's JSON token endpoint documents it.
     assert isinstance(request.body["expires_in"], int)
     assert 300 <= request.body["expires_in"] <= 172800
 

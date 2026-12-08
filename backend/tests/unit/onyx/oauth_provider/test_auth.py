@@ -155,7 +155,6 @@ def isolate_app_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
         mcp_api,
         "create_prometheus_instrumentator",
         lambda: Instrumentator(
-            # The library's in-progress gauge ignores the supplied registry.
             should_instrument_requests_inprogress=False,
             registry=CollectorRegistry(),
         ),

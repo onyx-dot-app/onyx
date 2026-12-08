@@ -39,7 +39,6 @@ def test_reset_engine_disposes_and_clears_sync_engine() -> None:
 
 
 def test_reset_engine_is_a_noop_when_uninitialized() -> None:
-    # Make sure the test is starting from a clean slate.
     SqlEngine._engine = None
     SqlEngine.reset_engine()  # should not raise
     assert SqlEngine._engine is None

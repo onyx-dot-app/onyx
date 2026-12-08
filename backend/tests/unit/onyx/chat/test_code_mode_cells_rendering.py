@@ -214,7 +214,6 @@ def test_cell_observations_and_closing_render_in_call_order(
     ]
     wait_card = [p for p in live if p.placement.turn_index == 1]
     shape = _shape(wait_card)
-    # The running call stays open in the observation and the closing completes it.
     first_end = shape.index(("section_end", 1, None))
     assert ("section_end", 1, 0) not in shape[:first_end]
     assert shape[first_end + 1 :] == [
@@ -230,7 +229,6 @@ def test_cell_observations_and_closing_render_in_call_order(
     ]
     closing_stdout = deltas[-2][1]
     assert closing_stdout.stdout == "third\n" and closing_stdout.status is None
-    # The card counts the calls the cell started.
     assert deltas[-1][1].tool_call_count == 2
 
     # Replay renders the saved closing record once, after the card's section

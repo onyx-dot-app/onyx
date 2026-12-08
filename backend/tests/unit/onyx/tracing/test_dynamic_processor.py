@@ -85,7 +85,6 @@ def test_ttl_throttles_repeated_reconcile() -> None:
     ):
         proc = DynamicTracingProcessor(ttl_seconds=1000)
         proc.reconcile(force=True)
-        # Within the TTL and not forced -> no re-read of config.
         proc.reconcile()
         proc.reconcile()
         assert mock_resolve.call_count == 1
@@ -150,7 +149,6 @@ def test_in_flight_trace_keeps_its_original_delegates() -> None:
         assert "on_trace_end" in old.calls
         assert "shutdown" in old.calls
 
-        # A brand-new trace uses the current (`new`) delegates.
         proc.on_trace_start(_trace("t2"))
         assert "on_trace_start" in new.calls
 
