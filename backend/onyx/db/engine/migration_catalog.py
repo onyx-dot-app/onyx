@@ -72,3 +72,13 @@ def table_exists(bind: Connection, table: str, schema: str | None = None) -> boo
             {"qualified_name": _qualified_name(bind, table, schema)},
         ).scalar_one()
     )
+
+
+def table_is_empty(bind: Connection, table: str, schema: str | None = None) -> bool:
+    """Whether `table` holds no row that `bind` can see. Without `schema`, the
+    search_path resolves the table. Reads at most one row."""
+    # The identifier preparer quotes both names.
+    qualified_name = _qualified_name(bind, table, schema)
+    return not bind.execute(
+        text(f"SELECT EXISTS (SELECT 1 FROM {qualified_name})")  # noqa: S608
+    ).scalar_one()
