@@ -32,7 +32,6 @@ from onyx.db import users as users_db
 from onyx.db.chat import (
     append_copied_artifact_version,
     create_chat_session,
-    delete_chat_artifact_files,
     get_user_published_file,
     link_chat_file_preview,
     save_chat_artifact,
@@ -40,6 +39,9 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus, UserFileStatus
+from onyx.db.library import (
+    delete_chat_artifact_files,
+)
 from onyx.db.models import (
     ChatArtifactVersion,
     FileRecord,

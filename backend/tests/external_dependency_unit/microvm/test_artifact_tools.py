@@ -40,7 +40,7 @@ from onyx.chat import process_message
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.process_message import handle_stream_message_objects
 from onyx.configs.constants import DEFAULT_PERSONA_ID, FileOrigin, MessageType
-from onyx.db import chat as chat_db
+from onyx.db import library as library_db
 from onyx.db.chat import (
     create_chat_session,
     get_chat_published_files,
@@ -48,7 +48,8 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ApprovalDecision
+from onyx.db.enums import ApprovalDecision, LibraryItemKind
+from onyx.db.library import LibraryItemRef, trash_library_items__no_commit
 from onyx.db.models import (
     ApprovalRequest,
     ChatArtifact,
@@ -225,6 +226,23 @@ def user(
     assert chat_turn_work.wait_idle(timeout=30)
     _wait_until(idle)
     _forget_sandboxes(db_session, tenant_cache, user.id)
+
+
+def _trash(db_session: Session, user: User, file_id: str | UUID) -> None:
+    """Move a published file to the Trash, by any of its file or artifact ids."""
+    artifact_id = (
+        file_id
+        if isinstance(file_id, UUID)
+        else db_session.scalars(
+            select(ChatArtifactVersion.artifact_id).where(
+                ChatArtifactVersion.file_id == file_id
+            )
+        ).one()
+    )
+    trash_library_items__no_commit(
+        db_session, user.id, [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)]
+    )
+    db_session.commit()
 
 
 def _chat(db_session: Session, owner: User, title: str = "A chat") -> UUID:
@@ -684,12 +702,8 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
     file_id = _publish(source, "a.txt", b"a")
     stranger = make_test_user("artifact_tools_stranger")
     theirs = _publish(_chat(db_session, stranger), "theirs.txt", b"theirs")
-    deleted_chat = _chat(db_session, user)
-    in_deleted = _publish(deleted_chat, "gone.txt", b"gone")
-    db_session.execute(
-        update(ChatSession).where(ChatSession.id == deleted_chat).values(deleted=True)
-    )
-    db_session.commit()
+    in_deleted = _publish(_chat(db_session, user), "gone.txt", b"gone")
+    _trash(db_session, user, in_deleted)
     tool = LibraryPrepareMaterializeTool(_turn(user, calling))
 
     for directory, refusal in (
@@ -2412,9 +2426,10 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     db_session.expire_all()
     [listed] = get_chat_published_files(chat_a, db_session)
     assert listed.file_id == second.file_id
+    # Library files outlive the chat that made them.
     delete_chat_session_by_id(chat_a, hard_delete=True, user=user)
     db_session.expire_all()
-    assert db_session.get(FileRecord, second.file_id) is None
+    assert db_session.get(FileRecord, second.file_id) is not None
 
 
 @pytest.mark.usefixtures("node")
@@ -2530,12 +2545,8 @@ def test_a_replace_of_a_file_that_is_not_yours_never_starts_the_vm(
 ) -> None:
     stranger = make_test_user("artifact_tools_replace_stranger")
     theirs = _artifact_id(_publish(_chat(db_session, stranger), "a.md", b"a"))
-    deleted_chat = _chat(db_session, user)
-    in_deleted = _artifact_id(_publish(deleted_chat, "b.md", b"b"))
-    db_session.execute(
-        update(ChatSession).where(ChatSession.id == deleted_chat).values(deleted=True)
-    )
-    db_session.commit()
+    in_deleted = _artifact_id(_publish(_chat(db_session, user), "b.md", b"b"))
+    _trash(db_session, user, in_deleted)
     calling = _chat(db_session, user)
     tool = LibraryReplaceLibraryFileTool(_turn(user, calling))
     for artifact_id in (theirs, in_deleted, uuid4()):
@@ -2796,7 +2807,7 @@ def test_a_publish_during_a_delete_makes_a_new_file(
     published: list[str] = []
     publishes: list[threading.Thread] = []
     published_before_the_delete: list[bool] = []
-    real_delete_files = chat_db.delete_chat_artifact_files
+    real_delete_files = library_db.delete_chat_artifact_files
 
     def publish_meanwhile(
         file_ids: Sequence[str],
@@ -2813,7 +2824,7 @@ def test_a_publish_during_a_delete_makes_a_new_file(
             published_before_the_delete.append(bool(published))
         real_delete_files(file_ids)
 
-    monkeypatch.setattr(chat_db, "delete_chat_artifact_files", publish_meanwhile)
+    monkeypatch.setattr(library_db, "delete_chat_artifact_files", publish_meanwhile)
     try:
         result = _call(
             LibraryManageLibraryTool(_turn(user, _chat(db_session, user))),
@@ -2925,14 +2936,14 @@ def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
     assert both.payload == {
         "Delete": [
             "q3/report.md (1 version) from chat \u201cReports\u201d",
-            "q4/report.md (1 version) from chat \u201cReports\u201d",
+            "q4/report (2).md (1 version) from chat \u201cReports\u201d",
         ]
     }
     assert one.display_name == "Delete q3/report.md"
     assert one.payload == {
         "Delete": ["q3/report.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
-            "rename q4/report.md from chat \u201cReports\u201d to a.md"
+            "rename q4/report (2).md from chat \u201cReports\u201d to a.md"
         ],
     }
 
@@ -2968,7 +2979,7 @@ def test_the_delete_card_names_the_chat_of_each_other_operations_file(
     assert card.payload == {
         "Delete": ["notes.md (1 version) from chat \u201cReports\u201d"],
         "Also in this call": [
-            "rename notes.md from chat \u201cDrafts\u201d to final.md"
+            "rename notes (2).md from chat \u201cDrafts\u201d to final.md"
         ],
     }
 
@@ -3171,7 +3182,7 @@ def test_a_failed_delete_keeps_the_newest_version_and_its_number(
 
     monkeypatch.setattr(store_type, "delete_file", fail_on_the_first_version)
     with pytest.raises(RuntimeError):
-        chat_db.delete_chat_artifact(artifact_id)
+        library_db.delete_chat_artifact(artifact_id)
     monkeypatch.undo()
 
     third = _publish(source, "a.md", b"v3")
@@ -3194,7 +3205,7 @@ def test_a_delete_that_stopped_after_its_files_never_lends_its_id_to_a_publish(
     its ID finds nothing."""
     source = _chat(db_session, user, "Reports")
     artifact_id = _artifact_id(_publish(source, "a.md", b"v1"))
-    real_delete_files = chat_db.delete_chat_artifact_files
+    real_delete_files = library_db.delete_chat_artifact_files
 
     def delete_then_stop(
         file_ids: Sequence[str],
@@ -3202,9 +3213,9 @@ def test_a_delete_that_stopped_after_its_files_never_lends_its_id_to_a_publish(
         real_delete_files(file_ids)
         raise RuntimeError("The pod stopped")
 
-    monkeypatch.setattr(chat_db, "delete_chat_artifact_files", delete_then_stop)
+    monkeypatch.setattr(library_db, "delete_chat_artifact_files", delete_then_stop)
     with pytest.raises(RuntimeError):
-        chat_db.delete_chat_artifact(artifact_id)
+        library_db.delete_chat_artifact(artifact_id)
     monkeypatch.undo()
     db_session.expire_all()
     assert db_session.get(ChatArtifact, artifact_id) is not None
@@ -3331,27 +3342,31 @@ def test_a_rename_by_an_older_version_gives_the_newest_version(
     ) == (True, newest, 2, "summary.md", artifact_url(artifact_id, 2))
 
 
-def test_a_rename_into_a_chat_deleted_during_it_writes_no_name(
+def test_a_rename_of_a_file_trashed_during_it_writes_no_name(
     monkeypatch: pytest.MonkeyPatch, db_session: Session, user: User
 ) -> None:
-    """The artifact's chat is checked when the rename writes: a chat deleted
+    """The file's trash is checked when the rename writes: a file trashed
     after the lookup gets the not-found error, and the name stays."""
     chat = _chat(db_session, user, "Notes")
     artifact_id = _artifact_id(_publish(chat, "notes.md", b"v1"))
-    real_rename = artifact_operations.rename_chat_artifact
+    real_rename = artifact_operations.rename_library_file__no_commit
 
-    def delete_the_chat_then_rename(
+    def trash_the_file_then_rename(
         session: Session, renamed_id: UUID, name: str
     ) -> None:
         with get_session_with_current_tenant() as other:
-            other.execute(
-                update(ChatSession).where(ChatSession.id == chat).values(deleted=True)
+            trash_library_items__no_commit(
+                other,
+                user.id,
+                [LibraryItemRef(kind=LibraryItemKind.FILE, id=renamed_id)],
             )
             other.commit()
         real_rename(session, renamed_id, name)
 
     monkeypatch.setattr(
-        artifact_operations, "rename_chat_artifact", delete_the_chat_then_rename
+        artifact_operations,
+        "rename_library_file__no_commit",
+        trash_the_file_then_rename,
     )
     with pytest.raises(ToolCallException) as refused:
         artifact_operations.manage(
@@ -3371,12 +3386,10 @@ def test_a_rename_into_a_chat_deleted_during_it_writes_no_name(
             conflict_message=str,
         )
 
-    assert f"No published file {artifact_id} in your chats" in (
-        refused.value.llm_facing_message
-    )
+    assert "File not found" in refused.value.llm_facing_message
     db_session.expire_all()
     renamed = db_session.get(ChatArtifact, artifact_id)
-    assert renamed is not None and renamed.name is None
+    assert renamed is not None and renamed.name == "notes.md"
 
 
 def test_a_rename_keeps_the_extension_by_the_lists_last_dot_rule(
@@ -3408,7 +3421,7 @@ def test_a_rename_keeps_the_extension_by_the_lists_last_dot_rule(
         refused.value.llm_facing_message
     )
     db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, artifact_id).name is None
+    assert db_session.get_one(ChatArtifact, artifact_id).name == "README"
 
 
 def test_a_rename_needs_a_name_before_the_extension(
@@ -3440,7 +3453,7 @@ def test_a_rename_needs_a_name_before_the_extension(
         refused.value.llm_facing_message
     )
     db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, artifact_id).name is None
+    assert db_session.get_one(ChatArtifact, artifact_id).name == "chart.png"
 
 
 def test_the_delete_card_lists_the_other_operations_of_the_call(
@@ -3592,7 +3605,7 @@ def test_a_delete_batched_with_a_rename_runs_both_only_after_approval(
     [request] = _requests(db_session, chat.chat_session_id)
     assert request.display_name == "Delete old.md"
     db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, kept).name is None
+    assert db_session.get_one(ChatArtifact, kept).name == "notes.md"
     assert db_session.get(ChatArtifact, doomed) is not None
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
