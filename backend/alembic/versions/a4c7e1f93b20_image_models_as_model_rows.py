@@ -178,24 +178,37 @@ def downgrade() -> None:
                   WHERE f.model_configuration_id = mc.id
                     AND f.llm_model_flow_type = 'IMAGE_GENERATION'
               )
-            ORDER BY mc.id
+            -- The image default's model first, so it keeps the legacy id.
+            ORDER BY EXISTS (
+                SELECT 1 FROM model_role AS r
+                WHERE r.model_configuration_id = mc.id
+                  AND r.role = 'IMAGE_GENERATION'
+            ) DESC, mc.id
             """
         )
     ).all()
     configs: dict[str, dict[str, object]] = {}
     for model_id, model_name, provider_id, provider_name, owned in rows:
-        image_provider_id = (
+        legacy_id = (
             provider_name[len(_LEGACY_PROVIDER_PREFIX) :]
             if owned and (provider_name or "").startswith(_LEGACY_PROVIDER_PREFIX)
+            else None
+        )
+        # A legacy provider owned one model. Its first model (the image
+        # default's, when it holds it) takes the legacy id; any other model
+        # gets a linked config with its own id.
+        is_owned = legacy_id is not None and legacy_id not in configs
+        image_provider_id = (
+            legacy_id
+            if is_owned and legacy_id is not None
             else _linked_image_provider_id(provider_id, model_name)
         )
-        # The first model keeps an id two rows would share.
         configs.setdefault(
             image_provider_id,
             {
                 "image_provider_id": image_provider_id,
                 "model_configuration_id": model_id,
-                "llm_provider_owned": bool(owned),
+                "llm_provider_owned": is_owned,
             },
         )
     if configs:
