@@ -8,6 +8,7 @@ from ee.onyx.external_permissions.microsoft_utils.entra_groups import (
     ResolvedEntraGroup,
     enumerate_entra_groups,
     expand_entra_group,
+    expand_entra_group_owners,
     list_nested_entra_groups,
     normalize_email,
     resolve_entra_group_name,
@@ -23,8 +24,10 @@ from onyx.connectors.microsoft_utils.models import (
     SharepointSecurableKind,
 )
 from onyx.connectors.microsoft_utils.sharepoint_principals import (
+    ENTRA_GROUP_OWNERS_SUFFIX,
     GROUP_PRINCIPAL_TYPES,
     SharepointPrincipalType,
+    entra_group_owners_id,
     extract_guid,
     granting_members,
     is_public_login_name,
@@ -200,6 +203,11 @@ def _get_groups_and_members_recursively(
                     else:
                         # we don't want to sync public groups, so we skip them
                         continue
+                if owners_group_id := entra_group_owners_id(group.login_name):
+                    visited_group_name_to_emails[group.name].update(
+                        expand_entra_group_owners(reader, owners_group_id)
+                    )
+                    continue
                 group_info, user_emails = _get_azuread_groups(reader, group.login_name)
                 visited_group_name_to_emails[group.name].update(user_emails)
                 if group_info:
@@ -223,6 +231,8 @@ def _group_cache_key(site_url: str, group: SharepointGroup) -> str:
     identity = group.login_name
     if group.principal_type == SharepointPrincipalType.SHAREPOINT_GROUP:
         identity = _get_site_scoped_group_name(site_url, identity)
+    elif owners_group_id := entra_group_owners_id(identity):
+        identity = f"{owners_group_id}{ENTRA_GROUP_OWNERS_SUFFIX}"
     elif guid := extract_guid(identity):
         identity = guid
     return f"{group.principal_type}{GROUP_CACHE_KEY_SEPARATOR}{identity}"
@@ -244,6 +254,9 @@ def _get_cached_group_expansion(
             nested_groups, _ = _get_sharepoint_groups(
                 reader, site_url, group.login_name
             )
+        elif entra_group_owners_id(group.login_name):
+            # Owners are people, never groups.
+            nested_groups = set()
         else:
             nested_groups = _get_nested_azuread_groups(reader, group.login_name)
     except MicrosoftGraphError as e:
