@@ -546,6 +546,28 @@ def test_a_dream_adds_at_most_three_entries_to_the_index(
     assert memory_content(user.id, "pets.md", db_session) == "- Has a cat"
 
 
+def test_a_replacement_that_grows_the_index_counts_toward_its_limit(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", "- Old fact", None, db_session)
+    create_chat(db_session, user.id, "Lots of news today.")
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": "- Old fact",
+                    "new_str": "- New 1\n- New 2\n- New 3\n- New 4\n- New 5",
+                }
+            ]
+        ),
+    )
+    assert result.applied == []
+    assert memory_content(user.id, "MEMORY.md", db_session) == "- Old fact"
+
+
 def test_the_same_entry_under_two_headings_is_kept(
     user: User, db_session: Session
 ) -> None:

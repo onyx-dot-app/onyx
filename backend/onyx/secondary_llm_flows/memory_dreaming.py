@@ -418,9 +418,15 @@ def dream_user_memory(
         for command in plan.commands[:MAX_DREAM_OPERATIONS]:
             command = _without_added_notes(command)
             before = dict(edit.files)
+            # The entries the command adds to MEMORY.md, also by replacing
+            # one entry with several.
             to_index = (
-                len(_entries(command.content) or [])
-                if command.command == "append" and _is_index(command.path)
+                max(
+                    0,
+                    len(_entries(command.content or command.new_str) or [])
+                    - len(_entries(command.old_str) or []),
+                )
+                if _is_index(command.path)
                 else 0
             )
             if index_appends + to_index > MAX_INDEX_APPENDS:
