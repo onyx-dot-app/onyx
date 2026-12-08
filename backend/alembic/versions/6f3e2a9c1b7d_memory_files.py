@@ -13,7 +13,7 @@ migration transaction:
 The `memory_line_source` index is on a table this migration creates.
 
 Revision ID: 6f3e2a9c1b7d
-Revises: a466739e2e2a
+Revises: b7d4e9a1c2f3
 Create Date: 2026-12-02 12:00:00.000000
 
 """
@@ -27,7 +27,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "6f3e2a9c1b7d"
-down_revision = "a466739e2e2a"
+down_revision = "b7d4e9a1c2f3"
 branch_labels = None
 depends_on = None
 
