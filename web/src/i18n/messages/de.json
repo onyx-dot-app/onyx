@@ -6744,7 +6744,7 @@
         "confirm": "Weiter",
         "flows": {
           "autoApproval": {
-            "lost": "Kein anderes Chat-Modell ist ausgewählt. Jeder Auto-Aufruf fragt den Benutzer."
+            "lost": "Kein anderes Entscheidungsmodell ist ausgewählt. Jeder Auto-Aufruf fragt den Benutzer."
           },
           "chat": {
             "lost": "Kein anderes Chatmodell ist ausgewählt. Der Chat wird deaktiviert."

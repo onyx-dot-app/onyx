@@ -6744,7 +6744,7 @@
         "confirm": "Continue",
         "flows": {
           "autoApproval": {
-            "lost": "No other chat model is selected. Each Auto call asks the user."
+            "lost": "No other decision model is selected. Each Auto call asks the user."
           },
           "chat": {
             "lost": "No other chat model is selected. Chat turns off."

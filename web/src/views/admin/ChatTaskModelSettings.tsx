@@ -50,13 +50,13 @@ const TASK_COPY = {
   },
 } as const;
 
-// The models each task can run on: search selection and auto approval take a
-// decision model as well as a chat model.
+// The models each task can run on: search selection takes a decision model
+// as well as a chat model, and auto approval only a decision model.
 const TASK_CAPABILITIES: Record<TaskModel, readonly ModelCapability[]> = {
   chatNaming: ["chat"],
   searchSelection: ["chat", "decision"],
   memoryDreaming: ["chat"],
-  autoApproval: ["chat", "decision"],
+  autoApproval: ["decision"],
 };
 
 const SAVE_TASK_MODEL = {

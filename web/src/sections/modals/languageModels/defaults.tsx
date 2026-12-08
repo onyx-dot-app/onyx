@@ -111,7 +111,9 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
     return model.supports_image_generation === true;
   if (role === "stt") return model.supports_stt === true;
   if (role === "tts") return model.supports_tts === true;
-  // Search Decision takes a chat or a decision model.
+  // Search Decision takes a chat or a decision model; Auto Approval only a
+  // decision model.
+  if (role === "auto_approval") return model.supports_decisions === true;
   if (role === "search_selection" && model.supports_decisions === true)
     return true;
   if (model.supports_chat === false) return false;
@@ -356,6 +358,7 @@ const DISABLEABLE_ROLES: ReadonlySet<DefaultRole> = new Set(["auto_approval"]);
 
 const CHAT: readonly ModelCapability[] = ["chat"];
 const CHAT_OR_DECISION: readonly ModelCapability[] = ["chat", "decision"];
+const DECISION: readonly ModelCapability[] = ["decision"];
 const VISION: readonly ModelCapability[] = ["vision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
 const STT: readonly ModelCapability[] = ["stt"];
@@ -427,7 +430,7 @@ function RoleSelect({
       return (
         <SimpleModelSelector
           nullable
-          capabilities={CHAT_OR_DECISION}
+          capabilities={DECISION}
           globalDefault={{
             icon: SvgSlash,
             label: chatPreferences("taskModels.disableAutoApproval.label"),
