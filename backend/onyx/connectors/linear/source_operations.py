@@ -58,9 +58,7 @@ _REFRESH_BUFFER_SECONDS: int = 300
 # 100, a page of issue access fields at 250.
 LISTING_PAGE_SIZE: int = 100
 ACCESS_PAGE_SIZE: int = 250
-# A walk still paging past this is a cursor cycling rather than ending.
 _MAX_PAGES: int = 100_000
-# The `extensions.code` of Linear's GraphQL errors.
 _RATE_LIMITED_CODE: str = "RATELIMITED"
 _AUTHENTICATION_ERROR_CODE: str = "AUTHENTICATION_ERROR"
 _AUTH_STATUSES: frozenset[int] = frozenset({401, 403})
@@ -461,7 +459,6 @@ class LinearSourceOperations(SourceOperations):
             return self._authorization_cache
         credentials: dict[str, Any] = self.credentials_provider.get_credentials()
         if is_expiring(credentials):
-            # The thread lock covers providers whose rotation lock is a no-op.
             with self._thread_refresh_lock(), self._refresh_lock():
                 credentials = self.credentials_provider.get_credentials()
                 if is_expiring(credentials):

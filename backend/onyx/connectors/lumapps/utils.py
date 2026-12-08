@@ -3,10 +3,8 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 
-# Keys whose values hold renderable widget text inside a LumApps content template.
 _CONTENT_KEYS = {"html", "content", "longText", "text", "body", "value"}
 
-# A language-code key in a LumApps localized value: "en", "fr", "en-US", "pt_BR".
 _LANG_CODE_RE = re.compile(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$")
 
 
@@ -50,7 +48,6 @@ def _html_to_text(html: str) -> str:
 
 
 def _is_lang_dict(node: dict) -> bool:
-    # A LumApps localized value: language-code keys (en, fr, en-US) -> string values.
     return bool(node) and all(
         isinstance(k, str) and _LANG_CODE_RE.match(k) and isinstance(v, str)
         for k, v in node.items()

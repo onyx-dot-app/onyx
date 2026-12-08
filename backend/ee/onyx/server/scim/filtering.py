@@ -87,7 +87,6 @@ def _build_filter(match: re.Match[str], raw: str) -> ScimFilter:
     """Extract fields from a regex match and construct a ScimFilter."""
     attribute = match.group(1)
     op_str = match.group(2).lower()
-    # Value is in group 3 (double-quoted) or group 4 (single-quoted)
     value = match.group(3) if match.group(3) is not None else match.group(4)
 
     if value is None:

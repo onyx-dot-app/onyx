@@ -19,7 +19,6 @@ def _has_items(comma_separated: str | None) -> bool:
 
 
 class BitbucketConnectorConfig(ConnectorConfig):
-    # Document ids contain the workspace.
     workspace: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
     repositories: Annotated[
         str | None,

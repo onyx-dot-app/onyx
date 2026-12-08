@@ -21,18 +21,14 @@ def _extract_read_access_restrictions(
     read_access = restrictions.get("read", {})
     read_access_restrictions = read_access.get("restrictions", {})
 
-    # Extract the users with read access
     read_access_user = read_access_restrictions.get("user", {})
     read_access_user_jsons = read_access_user.get("results", [])
-    # any items found means that there is a restriction
     found_any_restriction = bool(read_access_user_jsons)
 
     read_access_user_emails = []
     for user in read_access_user_jsons:
-        # If the user has an email, then add it to the list
         if user.get("email"):
             read_access_user_emails.append(user["email"])
-        # If the user has a username and not an email, then get the email from Confluence
         elif user.get("username"):
             email = source_operations.get_user_email(
                 variant=ConfluenceUserEmailVariant.USERNAME, user=user["username"]
@@ -52,10 +48,8 @@ def _extract_read_access_restrictions(
 
             logger.warning("no user email or username for %s", user)
 
-    # Extract the groups with read access
     read_access_group = read_access_restrictions.get("group", {})
     read_access_group_jsons = read_access_group.get("results", [])
-    # any items found means that there is a restriction
     found_any_restriction |= bool(read_access_group_jsons)
     read_access_group_names = [
         group["name"] for group in read_access_group_jsons if group.get("name")

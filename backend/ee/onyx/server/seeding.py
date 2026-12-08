@@ -61,10 +61,8 @@ class SeedConfiguration(BaseModel):
     settings: Settings | None = None
     enterprise_settings: EnterpriseSettings | None = None
 
-    # allows for specifying custom navigation items that have your own custom SVG logos
     nav_item_overrides: list[NavigationItemSeed] | None = None
 
-    # Use existing `CUSTOM_ANALYTICS_SECRET_KEY` for reference
     analytics_script_path: str | None = None
     custom_tools: List[CustomToolSeed] | None = None
 

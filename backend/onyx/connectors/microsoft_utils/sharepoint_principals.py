@@ -20,7 +20,6 @@ class SharepointPrincipalType(IntEnum):
     USER = 1
     ANONYMOUS_USER = 3
     ENTRA_GROUP = 4
-    # A site group, local to the site.
     SHAREPOINT_GROUP = 8
 
 

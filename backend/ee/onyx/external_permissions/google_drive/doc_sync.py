@@ -59,7 +59,6 @@ def _domain_group_for_permission(
     if permission.allow_file_discovery is False:
         return None
     if permission.domain != own_domain:
-        # Cross-workspace share (e.g. shared to a partner company's whole domain).
         logger.debug(
             "Domain permission for %s scoped to external domain %s",
             entity_desc,
@@ -249,7 +248,6 @@ def get_external_access_for_raw_gdrive_file(
                     permission,
                 )
         elif permission.type == PermissionType.GROUP:
-            # groups are represented as email addresses within Drive
             if permission.email_address:
                 group_emails.add(permission.email_address)
             else:
@@ -316,7 +314,6 @@ def get_external_access_for_folder(
             is_public=False,
         )
 
-    # Get permission IDs from folder metadata
     permission_ids = folder.get("permissionIds") or []
     if not permission_ids:
         logger.debug("No permissionIds found for folder %s", folder_id)
@@ -366,7 +363,6 @@ def get_external_access_for_folder(
             else:
                 logger.warning("User permission without email for folder %s", folder_id)
         elif permission.type == PermissionType.GROUP:
-            # Groups are represented as email addresses in Google Drive
             if permission.email_address:
                 group_emails.add(permission.email_address)
             else:
@@ -405,7 +401,6 @@ def build_perm_sync_connector(
     )
     # The slim listing must admit the image files that indexing admitted.
     connector.set_allow_images(get_image_extraction_and_analysis_enabled())
-    # Permission sync spends the indexing budget of the credential.
     limiter = build_source_api_limiter(
         DocumentSource.GOOGLE_DRIVE, cc_pair.credential_id, should_stop
     )
@@ -445,7 +440,6 @@ def gdrive_doc_sync(
 
                 callback.progress("gdrive_doc_sync", 1)
             if isinstance(slim_doc, HierarchyNode):
-                # Yield hierarchy node permissions to be processed in outer layer
                 if slim_doc.external_access:
                     yield NodeExternalAccess(
                         external_access=slim_doc.external_access,

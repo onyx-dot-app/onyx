@@ -33,7 +33,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 _WORKSPACE_CARD_LOCK_NAMESPACE = "onyx_spending_limit_card"
 
-# (model_configuration_id, period, action, threshold_percent): one bucket on a card.
 _CardBucketKey = tuple[
     int | None, TokenRateLimitPeriod, TokenRateLimitAction, int | None
 ]

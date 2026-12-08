@@ -192,7 +192,6 @@ def is_external_group_sync_due(cc_pair: ConnectorCredentialPair) -> bool:
     if pending_since is not None and last_ext_group_sync < pending_since:
         return True
 
-    # If the last sync is greater than the full fetch period, we run the sync
     next_sync = last_ext_group_sync + timedelta(seconds=source_sync_period)
     if datetime.now(timezone.utc) >= next_sync:
         return True
@@ -240,8 +239,6 @@ def check_for_external_group_sync(self: Task, *, tenant_id: str) -> bool | None:
                 db_session
             )
 
-            # For some sources, the active cc_pair with the lowest id syncs
-            # the groups for all cc_pairs of that source
             agnostic_sources = set(get_all_cc_pair_agnostic_group_sync_sources())
             seen_agnostic_sources: set[DocumentSource] = set()
             now = datetime.now(timezone.utc)
@@ -270,8 +267,6 @@ def check_for_external_group_sync(self: Task, *, tenant_id: str) -> bool | None:
 
                 cc_pair_ids_to_sync.append(cc_pair.id)
 
-        # Tenant-work-gating hook: refresh this tenant's active-set membership
-        # whenever external-group sync has any due cc_pairs to dispatch.
         if cc_pair_ids_to_sync:
             maybe_mark_tenant_active(tenant_id, caller="external_group_sync")
 
@@ -376,7 +371,6 @@ def connector_external_group_sync_generator_task(
         try:
             mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
         except (RuntimeError, NoResultFound):
-            # The reaper or a cancel closed the attempt while the task was queued
             task_logger.warning(
                 f"External group sync attempt is no longer runnable, skipping: "
                 f"cc_pair={cc_pair_id} attempt={attempt_id}"
@@ -406,7 +400,6 @@ def connector_external_group_sync_generator_task(
         msg = f"External group sync exceptioned: cc_pair={cc_pair_id} attempt={attempt_id}"
         task_logger.exception(msg)
         emit_background_error(msg + f"\n\n{e}", cc_pair_id=cc_pair_id)
-        # A no-op when the sync already recorded its own failure
         _fail_external_group_sync_attempt(
             attempt_id, str(e), full_exception_trace=traceback.format_exc()
         )
@@ -525,7 +518,6 @@ def _timed_perform_external_group_sync(
                 external_user_group = synced_item
                 external_user_group_batch.append(external_user_group)
 
-                # Track progress
                 total_groups_processed += 1
                 total_group_memberships_synced += len(external_user_group.user_emails)
                 seen_users.update(external_user_group.user_emails)
@@ -563,7 +555,6 @@ def _timed_perform_external_group_sync(
         except Exception as e:
             format_error_for_logging(e)
 
-            # Mark as failed (this also updates progress to show partial progress)
             mark_external_group_sync_attempt_failed(
                 attempt_id,
                 db_session,
@@ -571,7 +562,6 @@ def _timed_perform_external_group_sync(
                 full_exception_trace=traceback.format_exc(),
             )
 
-            # TODO: add some notification to the admins here
             inc_group_sync_errors(connector_type)
             logger.exception(
                 "Error syncing external groups for %s for cc_pair: %s %s",
@@ -592,10 +582,8 @@ def _timed_perform_external_group_sync(
             db_session, cc_pair_id, owning_attempt_id=attempt_id
         )
 
-        # Calculate total unique users processed
         total_users_processed = len(seen_users)
 
-        # Complete the sync attempt with final progress
         complete_external_group_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,

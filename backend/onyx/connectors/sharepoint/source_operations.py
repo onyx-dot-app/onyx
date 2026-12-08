@@ -308,7 +308,6 @@ class SharepointSourceOperations(SourceOperations):
         validate_site_url_host(site_url, suffix, self._tenant_domain())
 
         local: threading.local = self._rest_contexts()
-        # The context, its site URL, and when it was built.
         cached: tuple[ClientContext, str, float] | None = vars(local).get("entry")
         if cached is not None:
             context, cached_url, created_at = cached
@@ -586,7 +585,6 @@ class SharepointSourceOperations(SourceOperations):
         params: dict[str, str] | None = None
         url: str
         if next_link is not None:
-            # A next link already holds the query.
             url = next_link
         else:
             url = (
@@ -652,14 +650,11 @@ class SharepointSourceOperations(SourceOperations):
                         )
                     )
                 except requests.RequestException as error:
-                    # A throttle is not a refused link: /content redirects
-                    # to the same download host.
                     if (
                         error.response is not None
                         and error.response.status_code in THROTTLE_STATUSES
                     ):
                         raise
-                    # The link's query carries a download credential.
                     logger.warning(
                         "Download link of '%s' refused (%s). Reading through Graph.",
                         item.name,

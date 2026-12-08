@@ -19,7 +19,6 @@ _MAX_GATED_TENANTS = 1_000_000
 def update_tenant_gating(tenant_id: str, status: ApplicationStatus) -> None:
     cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID)
 
-    # Maintain the GATED_ACCESS set
     if status == ApplicationStatus.GATED_ACCESS:
         cache.set_add(GATED_TENANTS_KEY, tenant_id)
     else:

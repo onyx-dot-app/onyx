@@ -46,13 +46,11 @@ from onyx.db.models import ConnectorCredentialPair
 # ticket_restriction values for agents without a custom role.
 _RESTRICTION_ACCESS: dict[str | None, ZendeskTicketAccess] = {
     None: ZendeskTicketAccess.ALL,
-    # Fails closed: the user does not say whether public groups are included.
     "groups": ZendeskTicketAccess.GROUPS,
     "organization": ZendeskTicketAccess.ORGANIZATION,
     "assigned": ZendeskTicketAccess.ASSIGNED,
 }
 _GUIDE_MANAGER_FORUM_ACCESS: str = "full"
-# Users, memberships and organizations are held in memory for one run.
 MAX_LISTED_ITEMS: int = 500_000
 
 
@@ -89,7 +87,6 @@ def zendesk_groups(
     account: str = account_key(connector.subdomain)
     deadline = _Deadline()
     listed_roles = ops.list_custom_roles()
-    # None: the plan does not list custom roles.
     custom_roles: dict[int, ZendeskCustomRole] | None = (
         None if listed_roles is None else {role.id: role for role in listed_roles}
     )
@@ -97,7 +94,6 @@ def zendesk_groups(
         ops.iterate_group_memberships(), deadline, "group memberships"
     )
     if connector.content_type == ZendeskContentType.ARTICLES:
-        # Segments can name any user, by tag or organization.
         yield from _article_groups(
             account,
             _users(ops.iterate_users(), deadline, "users"),
@@ -260,7 +256,6 @@ def _article_groups(
     organizations: list[ZendeskOrganization],
     segments: list[ZendeskUserSegment],
 ) -> Generator[ExternalUserGroup, None, None]:
-    # Bare ids: the source prefix is added when the groups are stored.
     yield ExternalUserGroup(id=all_users_group_id(account), user_emails=_emails(users))
     yield ExternalUserGroup(
         id=guide_managers_group_id(account),

@@ -70,13 +70,11 @@ def _synthesize_results(
     attributed between the settings and perm-sync probes, so only the INDEXING
     row carries it.
     """
-    # Inline import: the factory imports this module.
     from onyx.connectors.factory import source_has_settings_probe
 
     typed = generic_row_error(error) if error is not None else None
     status = _outcome_status(typed)
     message = str(error) if error is not None else ""
-    # The original class, for support: ``typed`` wraps it.
     error_type = type(error).__name__ if error is not None else None
     error_kind = check_error_kind(typed) if typed is not None else None
     results: list[CapabilityCheckResult] = []

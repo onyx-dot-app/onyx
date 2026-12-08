@@ -19,7 +19,6 @@ def _update_relationship_shelves(
 ) -> None:
     """Update the relationship shelf when a record is updated."""
     try:
-        # Convert child_id to string once
         str_child_id = str(child_id)
 
         # First update child to parent mapping
@@ -32,14 +31,12 @@ def _update_relationship_shelves(
             old_parent_ids = set(child_to_parent_db.get(str_child_id, []))
             child_to_parent_db[str_child_id] = list(parent_ids)
 
-            # Calculate differences outside the next context manager
             parent_ids_to_remove = old_parent_ids - parent_ids
             parent_ids_to_add = parent_ids - old_parent_ids
 
             # Only sync once at the end
             child_to_parent_db.sync()
 
-        # Then update parent to child mapping in a single transaction
         if not parent_ids_to_remove and not parent_ids_to_add:
             return
         with shelve.open(  # noqa: S301 — connector-local persistence
@@ -56,14 +53,12 @@ def _update_relationship_shelves(
                     existing_children.remove(str_child_id)
                     parent_to_child_db[str_parent_id] = list(existing_children)
 
-            # Then process all additions
             for parent_id in parent_ids_to_add:
                 str_parent_id = str(parent_id)
                 existing_children = set(parent_to_child_db.get(str_parent_id, []))
                 existing_children.add(str_child_id)
                 parent_to_child_db[str_parent_id] = list(existing_children)
 
-            # Single sync at the end
             parent_to_child_db.sync()
 
     except Exception as e:
@@ -100,7 +95,6 @@ def update_sf_db_with_csv(
             id = row["Id"]
             parent_ids = set()
             field_to_remove: set[str] = set()
-            # Update relationship shelves for any parent references
             for field, value in row.items():
                 if validate_salesforce_id(value) and field != "Id":
                     parent_ids.add(value)
@@ -109,26 +103,21 @@ def update_sf_db_with_csv(
                     field_to_remove.add(field)
             _update_relationship_shelves(id, parent_ids)
             for field in field_to_remove:
-                # We use this to extract the Primary Owner later
                 if field != "LastModifiedById":
                     del row[field]
 
-            # Update the main object shelf
             with shelve.open(shelf_path) as object_type_db:  # noqa: S301 — connector-local persistence
                 object_type_db[id] = row
-            # Update the ID-to-type mapping shelf
             with shelve.open(get_id_type_shelf_path()) as id_type_db:  # noqa: S301 — connector-local persistence
                 id_type_db[id] = object_type
 
             updated_ids.append(id)
 
-    # os.remove(csv_download_path)
     return updated_ids
 
 
 def get_type_from_id(object_id: str) -> str | None:
     """Get the type of an object from its ID."""
-    # Look up the object type from the ID-to-type mapping
     with shelve.open(get_id_type_shelf_path()) as id_type_db:  # noqa: S301 — connector-local persistence
         if object_id not in id_type_db:
             logger.warning("Object ID %s not found in ID-to-type mapping", object_id)
@@ -187,15 +176,12 @@ def get_affected_parent_ids_by_type(
     """
     affected_ids_by_type: dict[str, set[str]] = {}
 
-    # Check each updated ID
     for updated_id in updated_ids:
-        # Add the ID itself if it's of a parent type
         updated_type = get_type_from_id(updated_id)
         if updated_type in parent_types:
             affected_ids_by_type.setdefault(updated_type, set()).add(updated_id)
             continue
 
-        # Get parents of this ID and add them if they're of a parent type
         with shelve.open(get_child_to_parent_shelf_path()) as child_to_parent_db:  # noqa: S301 — connector-local persistence
             parent_ids = child_to_parent_db.get(updated_id, [])
             for parent_id in parent_ids:

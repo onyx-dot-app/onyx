@@ -45,7 +45,6 @@ def page_id_from_url(url: str) -> str | None:
     ):
         return None
 
-    # The path ends in "Title-PageID".
     path_last = parsed.path.split("/")[-1]
     candidate = path_last.split("-")[-1] if "-" in path_last else path_last
     cleaned = re.sub(r"[^0-9a-fA-F-]", "", candidate).replace("-", "")
@@ -63,7 +62,6 @@ def page_id_from_url(url: str) -> str | None:
 
 class NotionConnectorConfig(ConnectorConfig):
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE
-    # Also follows child pages that search does not return.
     recursive_index_enabled: Annotated[
         bool, FieldPolicy(FieldClass.SCOPE, scope=ScopeToggle(widens_when=True))
     ] = not NOTION_CONNECTOR_DISABLE_RECURSIVE_PAGE_LOOKUP
@@ -90,7 +88,6 @@ class NotionConnectorConfig(ConnectorConfig):
 def notion_planning_rule(
     old: NotionConnectorConfig, new: NotionConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # The connector always follows child pages from a root page.
     if old.root_page_id and new.root_page_id:
         return ConnectorChangeOverride(
             scope_directions={_RECURSIVE_INDEX_ENABLED: ScopeDirection.NONE}

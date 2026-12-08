@@ -520,8 +520,6 @@ _NOT_RUN_LINE_BY_REASON: dict[CheckNotRunReason, str] = {
     CheckNotRunReason.DEPENDENCY_INCOMPLETE: "Not run: {name} incomplete",
     CheckNotRunReason.DEPENDENCY_SKIPPED: "Not run: {name} did not run",
 }
-# The line of a check whose dependency did not run for a reason of its own
-# (not a gate of the run). The reason stays the dependency's.
 _DEPENDENCY_NOT_RUN_LINE_BY_REASON: dict[CheckNotRunReason, str] = {
     CheckNotRunReason.NOTHING_IN_SCOPE: "Not run: {name} found nothing to test",
     CheckNotRunReason.SKIPPED_BY_USER: "Not run: {name} skipped",
@@ -552,7 +550,6 @@ def _stop_outcome(dependency: CapabilityCheckResult) -> CheckOutcome | None:
             blocked_by=dependency.blocked_by,
         )
     reason = _NOT_RUN_REASON_BY_DEPENDENCY_STATUS.get(dependency.status)
-    # A partial result lets its dependents run on what it found.
     if reason is None or dependency.partial:
         return None
     line = _NOT_RUN_LINE_BY_REASON[reason].format(name=dependency.display_name)
@@ -740,7 +737,6 @@ class _CheckRun:
         self._checks_by_id: dict[str, list[CapabilityCheck]] = {}
         for check in self._ordered:
             self._checks_by_id.setdefault(check.check_id, []).append(check)
-        # The checks whose failure skips the discovery checks.
         self._required_validation_ids: set[str] = {
             check.check_id
             for check in self._ordered
@@ -901,8 +897,6 @@ class _CheckRun:
             self._settled_ids.add(checks[0].check_id)
 
     def _record(self, check: CapabilityCheck, outcome: CheckOutcome) -> None:
-        # Read per result: a run can take minutes, and the setting can be
-        # turned off meanwhile.
         if outcome.findings and not check_findings_enabled():
             outcome = outcome.model_copy(update={"findings": []})
         result = _build_result(check, outcome)
@@ -1062,8 +1056,6 @@ def generate_capability_report(
     checks = run_order(get_capability_checks(source), first_check_id)
     if check_ids is not None:
         checks = [check for check in checks if check.check_id in check_ids]
-    # Fail loudly for programmer errors (a source with no connector class)
-    # rather than degrading them to skips in the guarded instantiation below.
     identify_connector_class(source, input_type)
 
     # Config-less runs attempt instantiation with an empty config: some

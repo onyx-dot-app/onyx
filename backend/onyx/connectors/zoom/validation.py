@@ -131,7 +131,6 @@ def probe_recording_access_scopes(client: ZoomClient, sample: ProbeSample) -> No
         (u.id for u in (page.users if page else []) if u.id), None
     )
     if user_id is not None:
-        # A recording's owner is looked up one at a time, behind its own scope.
         _probe(f"user {user_id}", partial(client.get_user, user_id))
         _probe(
             f"the sign-in rules of user {user_id}",

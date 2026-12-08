@@ -44,7 +44,6 @@ def _build_group_member_email_map(
         if not email:
             # This field is only present in Confluence Server
             user_name = user.username
-            # If it is present, try to get the email using a Server-specific method
             if user_name:
                 email = source_operations.get_listed_user_email(username=user_name)
                 # The lookup logs and swallows its errors, so an outage of the

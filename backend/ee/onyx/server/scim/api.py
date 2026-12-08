@@ -134,7 +134,6 @@ def _emit_scim_group_update(
         )
 
 
-# Group names reserved for system default groups (seeded by migration).
 _RESERVED_GROUP_NAMES = frozenset({"Admin", "Basic"})
 
 
@@ -183,11 +182,6 @@ def _get_provider(
     return get_default_provider()
 
 
-# ---------------------------------------------------------------------------
-# Service Discovery Endpoints (unauthenticated)
-# ---------------------------------------------------------------------------
-
-
 @scim_router.get("/ServiceProviderConfig")
 def get_service_provider_config() -> ScimServiceProviderConfig:
     """Advertise supported SCIM features (RFC 7643 §5)."""
@@ -230,11 +224,6 @@ def get_schemas() -> ScimJSONResponse:
     )
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _scim_error_response(status: int, detail: str) -> ScimJSONResponse:
     """Build a SCIM-compliant error response (RFC 7644 §3.12)."""
     logger.warning("SCIM error response: status=%s detail=%s", status, detail)
@@ -267,7 +256,6 @@ def _apply_exclusions(
     """
     data = resource.model_dump(exclude_none=True, by_alias=True)
     for attr in excluded:
-        # Match case-insensitively against the camelCase field names
         keys_to_remove = [k for k in data if k.lower() == attr]
         for k in keys_to_remove:
             del data[k]
@@ -300,7 +288,6 @@ def _is_ext_perm_user(user: User) -> bool:
     return user.account_type == AccountType.EXT_PERM_USER
 
 
-# Entra ID frees a soft-deleted user's UPN by prefixing the 32-hex objectId.
 _ENTRA_TOMBSTONE_PREFIX = re.compile(r"[0-9a-f]{32}", re.IGNORECASE)
 
 
@@ -789,25 +776,17 @@ def create_user(
     external_id: str | None = user_resource.externalId
     fields: ScimMappingFields = _fields_from_resource(user_resource)
 
-    # A mapping already provisioned under this userName is a conflict even when
-    # its account email has diverged from it (identity decoupling).
     if dal.get_user_mapping_by_scim_username(scim_username):
         return _scim_error_response(
             409, f"User with userName {scim_username} already exists"
         )
 
-    # A user that exists but isn't SCIM-managed yet is linked to the IdP
-    # rather than rejected with 409.
     existing_user = dal.get_user_by_email(email)
     if existing_user:
         existing_mapping = dal.get_user_mapping_by_user_id(existing_user.id)
         if existing_mapping:
             return _scim_error_response(409, f"User with email {email} already exists")
 
-        # Adopt pre-existing user into SCIM management.
-        # Becoming an active, seat-counting account consumes a seat — that
-        # happens when we reactivate a deactivated user OR promote a shadow
-        # EXT_PERM_USER (which doesn't count toward seats) to STANDARD.
         promote = _is_ext_perm_user(existing_user)
         if user_resource.active and (not existing_user.is_active or promote):
             seat_error = _check_seat_availability(dal)
@@ -862,7 +841,6 @@ def create_user(
     if seat_error:
         return _scim_error_response(403, seat_error)
 
-    # Create user with a random password (SCIM users authenticate via IdP)
     personal_name = _scim_name_to_str(user_resource.name)
     user = User(
         email=email,
@@ -1121,7 +1099,6 @@ def patch_user(
         if error:
             return error
 
-    # Build updated fields by merging PATCH enterprise data with current values
     cf = current_fields or ScimMappingFields()
     fields = ScimMappingFields(
         department=ent_data.get("department", cf.department),
@@ -1184,11 +1161,6 @@ def delete_user(
     dal.commit()
 
     return Response(status_code=204)
-
-
-# ---------------------------------------------------------------------------
-# Group helpers
-# ---------------------------------------------------------------------------
 
 
 def _fetch_group_or_404(group_id: str, dal: ScimDAL) -> UserGroup | ScimJSONResponse:
@@ -1353,7 +1325,6 @@ def create_group(
             409, f"Group with name '{group_resource.displayName}' already exists"
         )
 
-    # Every group gets the "basic" permission by default.
     dal.add_permission_grant_to_group(
         group_id=db_group.id,
         permission=Permission.BASIC_ACCESS,
@@ -1362,7 +1333,6 @@ def create_group(
 
     dal.upsert_group_members(db_group.id, member_uuids)
 
-    # Recompute permissions for initial members.
     recompute_user_permissions__no_commit(member_uuids, db_session)
 
     external_id = group_resource.externalId
@@ -1436,7 +1406,6 @@ def replace_group(
     dal.replace_group_members(group.id, member_uuids)
     dal.sync_group_external_id(group.id, group_resource.externalId)
 
-    # Recompute permissions for current members (batch) and removed members.
     recompute_permissions_for_group__no_commit(group.id, db_session)
     removed_ids = list(old_member_ids - set(member_uuids))
     recompute_user_permissions__no_commit(removed_ids, db_session)
@@ -1529,14 +1498,11 @@ def patch_group(
         affected_uuids.extend(remove_uuids)
         applied_removed = remove_uuids
 
-    # Recompute permissions for all users whose group membership changed.
     recompute_user_permissions__no_commit(affected_uuids, db_session)
 
     dal.sync_group_external_id(group.id, patched.externalId)
     dal.commit()
 
-    # Report the validated sets that were applied, not the raw added_ids /
-    # removed_ids from the request, which can contain entries that were rejected.
     _emit_scim_group_update(
         _token,
         group_id=group.id,

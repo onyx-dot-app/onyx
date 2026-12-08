@@ -56,7 +56,6 @@ class UserGroup(BaseModel):
     active_member_count: int
     manager_ids: list[str]
     cc_pairs: list[ConnectorCredentialPairDescriptor]
-    # The group's role on each pair in cc_pairs.
     managed_cc_pairs: list[ManagedCCPairEntry]
     document_sets: list[DocumentSet]
     personas: list[PersonaSnapshot]

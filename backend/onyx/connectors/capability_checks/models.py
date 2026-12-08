@@ -93,11 +93,8 @@ class CountFinding(BaseModel):
 
 
 class FindingOption(BaseModel):
-    # What a form puts in the config field: an id or a URL.
     value: str = Field(max_length=MAX_FINDING_TEXT_LENGTH)
-    # What the admin reads.
     label: str = Field(max_length=MAX_FINDING_TEXT_LENGTH)
-    # An optional second line.
     detail: str | None = Field(default=None, max_length=MAX_FINDING_TEXT_LENGTH)
 
 
@@ -106,7 +103,6 @@ class OptionsFinding(BaseModel):
     key: CheckFindingKey
     field_name: str | None = None
     options: list[FindingOption] = Field(max_length=MAX_FINDING_OPTIONS)
-    # The listing stopped at MAX_FINDING_OPTIONS.
     truncated: bool = False
 
 
@@ -173,7 +169,6 @@ class CheckNotApplicableError(Exception):
 
 class CapabilityCheckStatus(str, Enum):
     PASSED = "passed"
-    # A ``ConnectorValidationError``-family failure: real and actionable.
     FAILED = "failed"
     # The check started but did not finish, or it could not decide: a timeout,
     # a rate limit, an unexpected response (``UnexpectedValidationError`` or
@@ -193,7 +188,6 @@ class CapabilityCheckStatus(str, Enum):
 INCOMPLETE_STATUSES: frozenset[CapabilityCheckStatus] = frozenset(
     {CapabilityCheckStatus.INCOMPLETE, CapabilityCheckStatus.INDETERMINATE}
 )
-# Statuses of a check that did not run. Neither is a pass.
 NOT_RUN_STATUSES: frozenset[CapabilityCheckStatus] = frozenset(
     {CapabilityCheckStatus.SKIPPED, CapabilityCheckStatus.STOPPED}
 )
@@ -203,23 +197,17 @@ class CheckErrorKind(str, Enum):
     """Why a check FAILED or is INCOMPLETE, for the form to show the right
     detail without reading the message."""
 
-    # The source rejected the credential.
     REJECTED = "rejected"
-    # The credential signs in, but lacks a permission or scope.
     PERMISSION = "permission"
-    # Any other actionable failure: a setting or the source rules it out.
     INVALID = "invalid"
     RATE_LIMITED = "rate_limited"
     TIMEOUT = "timeout"
     UNREACHABLE = "unreachable"
     # The probe ran, but its sample cannot decide.
     INCONCLUSIVE = "inconclusive"
-    # An error the check does not know.
     UNEXPECTED = "unexpected"
 
 
-# Kinds that say nothing lasting about the credential: running the check again
-# can give a different result.
 TRANSIENT_ERROR_KINDS: frozenset[CheckErrorKind] = frozenset(
     {
         CheckErrorKind.RATE_LIMITED,
@@ -241,8 +229,6 @@ MAX_STACK_TRACE_CHARS: int = 4000
 # How much of a response body is redacted before the excerpt is cut from it.
 # Redaction can shorten the text, so this bound can reach the excerpt.
 _MAX_REDACTED_BODY_CHARS: int = 64 * 1024
-# A URL anywhere in a text, with any scheme. Each match is rebuilt by
-# ``_safe_location``, the parser the request line uses too.
 _URL_PATTERN = re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s'\"<>]+", re.IGNORECASE)
 _UNPARSABLE_URL = "[URL]"
 
@@ -251,9 +237,6 @@ class CheckErrorDetail(BaseModel):
     """What support needs about a check that did not pass, beyond its
     message. The form shows it as Error Details."""
 
-    # The source's HTTP status, request and response, when the error carries
-    # an HTTP response. The request has no query string, which can hold
-    # secrets.
     status_code: int | None = None
     request: str | None = None
     response_excerpt: str | None = None
@@ -406,10 +389,7 @@ class CheckNotRunReason(str, Enum):
     DEPENDENCY_SKIPPED = "dependency_skipped"
     # The source rate limited an earlier check, so the run stopped.
     RATE_LIMITED = "rate_limited"
-    # The check found nothing in scope to test (``NothingToCheckError``).
     NOTHING_IN_SCOPE = "nothing_in_scope"
-    # The admin skipped the check on a form: an optional check is SKIPPED, a
-    # required one STOPPED.
     SKIPPED_BY_USER = "skipped_by_user"
     STOPPED_BY_USER = "stopped_by_user"
 
@@ -419,8 +399,6 @@ USER_NOT_RUN_REASONS: frozenset[CheckNotRunReason] = frozenset(
 )
 
 
-# Kinds that leave the check INCOMPLETE: they prove nothing about the
-# credential.
 _INCOMPLETE_ERROR_KINDS: frozenset[CheckErrorKind] = TRANSIENT_ERROR_KINDS | {
     CheckErrorKind.INCONCLUSIVE
 }
@@ -431,7 +409,6 @@ _UNREACHABLE_ERROR_KINDS: frozenset[CheckErrorKind] = frozenset(
 
 def check_error_kind(error: Exception) -> CheckErrorKind:
     """The kind of a check's exception, per the check exception contract."""
-    # The security settings refuse the configured address.
     if ssrf_refusal_in_chain(error):
         return CheckErrorKind.INVALID
     if isinstance(error, (CredentialExpiredError, CredentialInvalidError)):
@@ -458,7 +435,6 @@ class CapabilityVerdict(str, Enum):
     FAILED = "failed"
     INDETERMINATE = "indeterminate"
     SKIPPED = "skipped"
-    # The source does not have this capability (e.g. no group sync for Slack).
     NOT_APPLICABLE = "not_applicable"
 
 
@@ -647,12 +623,7 @@ class CapabilityCheck(ABC, Generic[ConfigT]):
         # failed, is INCOMPLETE or was stopped. A member that does not apply,
         # or that lacked its own config or instance, is left out.
         self.depends_on_any = depends_on_any
-        # The row the check shows on. Checks that share one are one row: the
-        # variants of a probe (token types, deployments) and a probe's
-        # discovery step. Defaults to the parent's check_id for a step, else
-        # to the check_id.
         self.row_id = row_id or (step.step_of if step is not None else check_id)
-        # Set on the second step of a two-step row.
         self.step = step
         # The row text when the hang guard stops the check. None gives the
         # runner's default.
@@ -736,7 +707,6 @@ class CapabilityCheckResult(BaseModel):
     step: CheckStep | None = None
     # Exception text for failures, skip reason for skips, empty on success.
     message: str = ""
-    # Exception class name, for support diagnosis.
     error_type: str | None = None
     # Why a FAILED or INCOMPLETE check did not pass.
     error_kind: CheckErrorKind | None = None
@@ -755,8 +725,6 @@ class CapabilityCheckResult(BaseModel):
     remediation: str | None = None
     docs_link: str | None = None
     duration_ms: int | None = None
-    # False for a SKIPPED check that does not apply to the access type or the
-    # config. It does not count toward the verdict.
     applicable: bool = True
     validates_binding: bool = False
     # A discovery check: never part of the verdict.
@@ -776,7 +744,6 @@ class CredentialCapabilityReport(BaseModel):
 
     credential_id: int
     source: DocumentSource
-    # None means a config-less credential-time run.
     connector_id: int | None = None
     checked_at: datetime
     trigger: CapabilityCheckTrigger
@@ -806,9 +773,7 @@ class PendingCheck(BaseModel):
 class NamedCheckRun(BaseModel):
     """The outcome of the named checks after the blocking budget."""
 
-    # Results of the checks that finished, reused draft results included.
     finished_results: list[CapabilityCheckResult]
-    # Checks that were still running at the end of the budget.
     unfinished_checks: list[PendingCheck]
 
     @property
@@ -925,7 +890,6 @@ class TwoStepEntry(BaseModel):
     check_id: str
     row_id: str
     step: CheckStep | None = None
-    # None while the check is pending or running.
     status: CapabilityCheckStatus | None
     applicable: bool = True
     partial: bool = False
@@ -961,7 +925,6 @@ class TwoStepRow(BaseModel):
     # The step runs after the parent passed.
     counting: bool = False
     summary: str | None = None
-    # The step did not finish.
     caveat: str | None = None
 
 
@@ -978,7 +941,6 @@ class CheckReadiness(BaseModel):
     """Whether a check can run in a context, and why not."""
 
     kind: CheckReadinessKind
-    # The missing or invalid field names, for those kinds.
     fields: frozenset[str] = frozenset()
     message: str = ""
 
@@ -1018,7 +980,6 @@ class DraftCheckStateKind(str, Enum):
     STOPPED = "stopped"
     # A required field is missing or invalid; the check runs once it is valid.
     WAITING = "waiting"
-    # The access type or the check's ``applies`` excludes it.
     NOT_APPLICABLE = "not_applicable"
 
 
@@ -1034,16 +995,13 @@ class DraftCheckState(BaseModel):
     required: bool
     state: DraftCheckStateKind
     message: str = ""
-    # Exception class name of a failure, for support diagnosis.
     error_type: str | None = None
     error_kind: CheckErrorKind | None = None
     error_detail: CheckErrorDetail | None = None
     # Why a SKIPPED check did not run, and the dependency that stopped it.
     not_run_reason: CheckNotRunReason | None = None
     blocked_by: str | None = None
-    # An INCOMPLETE check that confirmed part of its scope.
     partial: bool = False
-    # The row's short line and description.
     summary: str | None = None
     description: str | None = None
     is_fallback: bool = False
@@ -1053,14 +1011,12 @@ class DraftCheckState(BaseModel):
     docs_link: str | None = None
     duration_ms: int | None = None
     from_cache: bool = False
-    # The config field whose error the check's failure is.
     reports_field: str | None = None
     # The check proves the credential works with the credential-bound fields.
     validates_binding: bool = False
     # A discovery check: it finds what the credential reaches and never
     # gates the form.
     discovery: bool = False
-    # What the check found, once it passed.
     findings: list[CheckFinding] = []
     advisories: list[CheckAdvisory] = []
 
@@ -1076,7 +1032,6 @@ class DraftCheckPlan(BaseModel):
 
     source: DocumentSource
     access_type: AccessType | None
-    # Field name to error message, for the form.
     form_errors: dict[str, str]
     unknown_fields: list[str]
     checks: list[DraftCheckState]

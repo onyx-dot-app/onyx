@@ -94,17 +94,13 @@ class AzureDataLakeCheckpoint(ConnectorCheckpoint):
 class AzureDataLakeAccessControl(BaseModel):
     """A path's POSIX access control, with principals as Entra object ids."""
 
-    # "$superuser" when no principal owns the path.
     owner: str
     group: str
-    # The short form, e.g. "rwxr-x---+".
     permissions: str
-    # Comma-separated entries, e.g. "user::rwx,group:<id>:r-x,mask::r-x".
     acl: str
 
 
 class AzureDataLakeContainerAccess(BaseModel):
-    # True when the container's anonymous access level is blob or container.
     anonymous_read: bool
 
 
@@ -139,10 +135,8 @@ class AzureSubscriptionPage(ArmModel):
 class AzureStorageAccountResource(ArmModel):
     """A storage account as Azure Resource Manager describes it."""
 
-    # The ARM resource id, "/subscriptions/<id>/resourceGroups/<name>/...".
     id: str
     name: str
-    # None when the account does not say, which Azure reads as allowed.
     allow_blob_public_access: bool | None = None
 
     @property
@@ -164,7 +158,6 @@ class AzurePrincipalType(str, Enum):
     SERVICE_PRINCIPAL = "ServicePrincipal"
     FOREIGN_GROUP = "ForeignGroup"
     DEVICE = "Device"
-    # A deny assignment that applies to every principal.
     SYSTEM_DEFINED = "SystemDefined"
     EVERYONE = "Everyone"
 
@@ -179,7 +172,6 @@ def _known_principal_type(value: Any) -> Any:
         return None
 
 
-# None when ARM names no type, or one Onyx does not know.
 PrincipalType = Annotated[
     AzurePrincipalType | None, BeforeValidator(_known_principal_type)
 ]

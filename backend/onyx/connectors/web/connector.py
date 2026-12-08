@@ -145,9 +145,7 @@ class ScrapeResult:
 
 
 WEB_CONNECTOR_MAX_SCROLL_ATTEMPTS = 20
-# Threshold for determining when to replace vs append iframe content
 IFRAME_TEXT_LENGTH_THRESHOLD = 700
-# Message indicating JavaScript is disabled, which often appears when scraping fails
 JAVASCRIPT_DISABLED_MESSAGE = "You have JavaScript disabled in your browser"
 # Grace period after page navigation to allow bot-detection challenges
 # and SPA content rendering to complete
@@ -212,7 +210,6 @@ def check_internet_connection(url: str) -> None:
 
         response.raise_for_status()
     except requests.exceptions.HTTPError as e:
-        # Extract status code from the response, defaulting to -1 if response is None
         status_code = e.response.status_code if e.response is not None else -1
 
         # For 403 errors, we do have internet connection, but the request is blocked by the server
@@ -284,15 +281,12 @@ def get_internal_links(
         if not href:
             continue
 
-        # Account for malformed backslashes in URLs
         href = href.replace("\\", "/")
 
-        # "#!" indicates the page is using a hashbang URL, which is a client-side routing technique
         if should_ignore_pound and "#" in href and "#!" not in href:
             href = href.split("#")[0]
 
         if not is_valid_url(href):
-            # Relative path handling
             href = urljoin(url, href)
 
         if _same_site(base_url, href):
@@ -309,8 +303,6 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
     allow_private_network = not connector_ssrf_enforced(level)
     allow_loopback = level == SSRFProtectionLevel.DISABLED
 
-    # Note: brotli compression is handled automatically by the requests library
-    # as long as the brotli package is installed in the venv.
     try:
         response = ssrf_safe_get(
             sitemap_url,
@@ -328,7 +320,6 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
         ]
 
         if len(urls) == 0 and len(soup.find_all("urlset")) == 0:
-            # the given url doesn't look like a sitemap, let's try to find one
             urls = list_pages_for_site(
                 sitemap_url, allow_private_network, allow_loopback
             )
@@ -364,11 +355,9 @@ def _ensure_valid_url(url: str) -> str:
 def _handle_cookies(context: BrowserContext, url: str) -> None:
     """Handle cookies for the given URL to help with bot detection"""
     try:
-        # Parse the URL to get the domain
         parsed_url = urlparse(url)
         domain = parsed_url.netloc
 
-        # Add some common cookies that might help with bot detection
         cookies: list[dict[str, str]] = [
             {
                 "name": "cookieconsent",
@@ -390,7 +379,6 @@ def _handle_cookies(context: BrowserContext, url: str) -> None:
             },
         ]
 
-        # Add cookies to the context
         for cookie in cookies:
             try:
                 context.add_cookies([cookie])  # ty: ignore[invalid-argument-type]
@@ -485,7 +473,6 @@ class WebConnector(LoadConnector, SlimConnector):
         # under their canonical (final) URL.
         storage_url = _rewrite_url(initial_url, session_ctx.url_rewrites)
 
-        # Handle cookies for the URL
         _handle_cookies(session_ctx.playwright_context, initial_url)
 
         level = get_security_settings().ssrf_protection_level
@@ -550,7 +537,6 @@ class WebConnector(LoadConnector, SlimConnector):
             if is_bot_challenge:
                 page.wait_for_timeout(PAGE_RENDER_TIMEOUT_MS)
 
-            # Wait for network activity to settle (handles SPAs, CF challenges, etc.)
             try:
                 page.wait_for_load_state("networkidle", timeout=PAGE_RENDER_TIMEOUT_MS)
             except TimeoutError:
@@ -574,7 +560,6 @@ class WebConnector(LoadConnector, SlimConnector):
                 logger.info("%s: %s redirected to %s", index, initial_url, final_url)
                 session_ctx.visited_links.add(initial_url)
 
-            # If we got here, the request was successful
             if not slim and self.scroll_before_scraping:
                 try:
                     # document.body can be null for non-HTML responses,
@@ -595,7 +580,6 @@ class WebConnector(LoadConnector, SlimConnector):
                                 "networkidle", timeout=PAGE_RENDER_TIMEOUT_MS
                             )
                         except TimeoutError:
-                            # If networkidle times out, just give it a moment for content to render
                             time.sleep(1)
                         time.sleep(0.5)  # let javascript run
 
@@ -818,7 +802,6 @@ class WebConnector(LoadConnector, SlimConnector):
         yield from self.load_from_state(slim=True)  # ty: ignore[invalid-yield]
 
     def validate_connector_settings(self) -> None:
-        # Make sure we have at least one valid URL to check
         if not self.to_visit_list:
             raise ConnectorValidationError(
                 "No URL configured. Please provide at least one valid URL."
@@ -836,7 +819,6 @@ class WebConnector(LoadConnector, SlimConnector):
                 f"Protected URL check failed for '{test_url}': {e}"
             )
         except ConnectionError as e:
-            # Typically DNS or other network issues
             raise ConnectorValidationError(str(e))
 
         # Recursive/sitemap defer page fetches to index time; skip the connectivity

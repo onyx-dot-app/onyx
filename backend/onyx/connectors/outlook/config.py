@@ -23,7 +23,6 @@ DEFAULT_CALENDAR_FUTURE_DAYS = 180
 
 _CALENDAR_PAST_DAYS = "calendar_past_days"
 _CALENDAR_FUTURE_DAYS = "calendar_future_days"
-# Directions come from outlook_planning_rule: a larger window widens.
 _CALENDAR_WINDOW = FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
 _THREAD_ROSTER = FieldPolicy(FieldClass.IDENTITY)
 
@@ -42,11 +41,8 @@ class OutlookConnectorConfig(
     # The walked mailboxes and folders decide each thread document's builder,
     # content and readers (threads.py), so a change rebuilds every thread.
     mailboxes: Annotated[list[str] | None, _THREAD_ROSTER] = None
-    # Entra groups whose members' mailboxes are walked, with the mailboxes
-    # above.
     mailbox_groups: Annotated[list[str] | None, _THREAD_ROSTER] = None
     excluded_folders: Annotated[list[str] | None, _THREAD_ROSTER] = None
-    # Adds attachment text to conversation documents.
     include_attachments: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = False
     include_calendar: Annotated[
         bool, FieldPolicy(FieldClass.SCOPE, scope=ScopeToggle(widens_when=True))
@@ -61,8 +57,6 @@ class OutlookConnectorConfig(
 def outlook_planning_rule(
     old: OutlookConnectorConfig, new: OutlookConnectorConfig
 ) -> ConnectorChangeOverride:
-    # The window has no effect while the calendar is off on either side:
-    # include_calendar carries that change.
     calendar_on: bool = old.include_calendar and new.include_calendar
     return ConnectorChangeOverride(
         scope_directions={

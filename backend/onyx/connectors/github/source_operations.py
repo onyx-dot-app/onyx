@@ -66,7 +66,6 @@ _R = TypeVar("_R")
 
 GITHUB_ACCESS_TOKEN_KEY = "github_access_token"
 
-# The largest page GitHub allows.
 _PER_PAGE = 100
 _RATE_LIMITED_STATUS = 429
 _FINE_GRAINED_TOKEN_PREFIX = "github_pat_"

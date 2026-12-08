@@ -70,8 +70,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     steps after."""
 
     async with lifespan_base(app):
-        # seed the Onyx environment with LLMs, Assistants, etc. based on an optional
-        # environment variable. Used to automate deployment for multiple environments.
         seed_db()
 
         yield
@@ -99,9 +97,6 @@ def get_application() -> FastAPI:
         application.add_middleware(license_enforcement_middleware, logger=logger)
 
     if MULTI_TENANT:
-        # For Google OAuth, refresh tokens are requested by:
-        # 1. Adding the right scopes
-        # 2. Properly configuring OAuth in Google Cloud Console to allow offline access
         google_login_scopes = list(
             GOOGLE_OAUTH_SCOPE_OVERRIDE or GOOGLE_LOGIN_BASE_SCOPES
         )
@@ -119,15 +114,12 @@ def get_application() -> FastAPI:
                 USER_AUTH_SECRET,
                 associate_by_email=True,
                 is_verified_by_default=True,
-                # Points the user back to the login page
                 redirect_url=f"{WEB_DOMAIN}/auth/oauth/callback",
             ),
             prefix="/auth/oauth",
         )
 
-    # RBAC / group access control
     include_router_with_global_prefix_prepended(application, user_group_router)
-    # Analytics endpoints
     include_router_with_global_prefix_prepended(application, analytics_router)
     include_router_with_global_prefix_prepended(application, query_history_router)
     # EE only backend APIs
@@ -150,19 +142,14 @@ def get_application() -> FastAPI:
     include_router_with_global_prefix_prepended(application, service_status_router)
     include_router_with_global_prefix_prepended(application, enterprise_settings_router)
     include_router_with_global_prefix_prepended(application, usage_export_router)
-    # Admin log export
     include_router_with_global_prefix_prepended(application, log_export_router)
     include_router_with_global_prefix_prepended(application, security_router)
-    # License management
     include_router_with_global_prefix_prepended(application, license_router)
 
-    # Unified billing API. Each endpoint is protected by admin permission checks.
-    # Not mounted on the playground, which has no Stripe.
     if not IS_PLAYGROUND:
         include_router_with_global_prefix_prepended(application, billing_router)
 
     if MULTI_TENANT:
-        # Tenant management
         include_router_with_global_prefix_prepended(application, tenants_router)
 
     # SCIM 2.0 — protocol endpoints (unauthenticated by Onyx session auth;
@@ -173,10 +160,6 @@ def get_application() -> FastAPI:
 
     # Ensure all routes have auth enabled or are explicitly marked as public
     check_ee_router_auth(application)
-
-    # for debugging discovered routes
-    # for route in application.router.routes:
-    #     print(f"Path: {route.path}, Methods: {route.methods}")
 
     use_route_function_names_as_operation_ids(application)
 

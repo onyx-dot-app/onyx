@@ -103,7 +103,6 @@ def _query_salesforce_user_id(sf_client: OnyxSalesforce, user_email: str) -> str
     if len(result["records"]) > 0:
         return result["records"][0]["Id"]
 
-    # Salesforce usernames and emails can differ.
     query = format_soql(
         "SELECT Id FROM User WHERE Email = {email} AND IsActive = true",
         email=user_email,

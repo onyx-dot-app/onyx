@@ -146,7 +146,6 @@ def stream_search_query(
             document_set_names=filters.document_set if filters else None,
         )
 
-    # Determine queries to execute
     original_query = request.search_query
     keyword_expansions: list[str] = []
 
@@ -167,7 +166,6 @@ def stream_search_query(
             logger.warning("Query expansion failed: %s; using original query only.", e)
             keyword_expansions = []
 
-    # Build list of all executed queries for tracking
     all_executed_queries = [original_query] + keyword_expansions
 
     if not user.is_anonymous:
@@ -179,7 +177,6 @@ def stream_search_query(
                 query_expansions=keyword_expansions or None,
             )
 
-    # Execute search(es)
     if not keyword_expansions:
         # Single query (original only) - no threading needed
         chunks = _run_single_search(
@@ -216,7 +213,6 @@ def stream_search_query(
             for query in all_executed_queries
         ]
 
-        # Run all searches in parallel
         all_search_results: list[list[InferenceChunk]] = (
             run_functions_tuples_in_parallel(
                 search_functions,
@@ -230,9 +226,6 @@ def stream_search_query(
         original_result = all_search_results[0] if all_search_results else []
         keyword_results = all_search_results[1:] if len(all_search_results) > 1 else []
 
-        # Build valid results and weights
-        # Original query (semantic): weight 2.0
-        # Keyword expansions: weight 1.0 each
         valid_results: list[list[InferenceChunk]] = []
         weights: list[float] = []
 
@@ -255,10 +248,8 @@ def stream_search_query(
                 id_extractor=lambda chunk: f"{chunk.document_id}_{chunk.chunk_id}",
             )
 
-    # Merge chunks into sections
     sections = merge_individual_chunks(chunks)
 
-    # Truncate to the requested number of hits
     sections = sections[: request.num_hits]
     with get_session_with_current_tenant() as db_session:
         populate_file_ids_on_sections(sections, db_session)
@@ -307,14 +298,11 @@ def stream_search_query(
                 llm_selected_doc_ids,
             )
         except Exception as e:
-            # Allowing a blanket exception here as this step is not critical and the rest of the results are still valid
             logger.warning("LLM document selection failed: %s", e)
             llm_selection_failed = True
     elif run_llm_selection and not sections:
-        # LLM selection requested but no sections to evaluate
         llm_selected_doc_ids = []
 
-    # Convert to SearchDocWithContent list, optionally including content
     search_docs = SearchDocWithContent.from_inference_sections(
         sections,
         include_content=request.include_content,
@@ -340,10 +328,8 @@ def stream_search_query(
         query_text=original_query,
     )
 
-    # Yield queries packet
     yield SearchQueriesPacket(all_executed_queries=all_executed_queries)
 
-    # Yield docs packet
     yield SearchDocsPacket(search_docs=search_docs)
 
     # Yield LLM selected docs packet if LLM selection was requested

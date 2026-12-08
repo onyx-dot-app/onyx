@@ -40,7 +40,6 @@ router = APIRouter(prefix="/tenants")
 
 
 def invite_self_to_tenant(email: str, tenant_id: str) -> None:
-    # The pending list lives in the target tenant's KV store, not the caller's.
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         pending_users = get_pending_users()

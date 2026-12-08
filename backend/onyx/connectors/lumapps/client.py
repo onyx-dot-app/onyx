@@ -63,7 +63,6 @@ class OnyxLumApps:
         self._token: str | None = None
         self._token_expiry_monotonic: float = 0.0
 
-    # ------------------------------------------------------------------ auth
     def _basic_header(self) -> str:
         raw = f"{self.application_id}:{self.api_key}".encode()
         return "Basic " + base64.b64encode(raw).decode()
@@ -116,7 +115,6 @@ class OnyxLumApps:
             raise RuntimeError("LumApps token is missing after minting.")
         return self._token
 
-    # --------------------------------------------------------------- request
     def _request(
         self,
         method: str,
@@ -206,7 +204,6 @@ class OnyxLumApps:
         detail = f": {last_network_error}" if last_network_error else ""
         raise LumAppsClientError(503, f"Exhausted retries calling {path}{detail}")
 
-    # ---------------------------------------------------------------- methods
     def list_content(self, body: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", f"{LEGACY_PREFIX}/content/list", json_body=body)
 

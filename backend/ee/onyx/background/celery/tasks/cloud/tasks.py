@@ -104,7 +104,6 @@ def cloud_beat_task_generator(
     num_would_skip_work_gate = 0
     num_skipped_work_gate = 0
 
-    # Tenant-work-gating read path. Resolve once per invocation.
     gate_enabled = False
     gate_enforce = False
     full_fanout_cycle = False
@@ -170,13 +169,9 @@ def cloud_beat_task_generator(
                 lock_beat.reacquire()
                 last_lock_time = current_time
 
-            # needed in the cloud
             if IGNORED_SYNCING_TENANT_LIST and tenant_id in IGNORED_SYNCING_TENANT_LIST:
                 continue
 
-            # Tenant work gate: if the feature is on, check membership. Skip
-            # unmarked tenants when enforce=True AND we're not in a full-
-            # fanout cycle. Always log/emit the shadow counter.
             if work_gated and gate_enabled and not full_fanout_cycle:
                 would_skip = (
                     active_tenants is not None and tenant_id not in active_tenants

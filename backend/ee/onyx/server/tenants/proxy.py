@@ -130,7 +130,6 @@ async def get_license_payload(
     Used for endpoints that require an active subscription.
     """
     license_data = _extract_license_from_header(authorization, required=True)
-    # license_data is guaranteed non-None when required=True
     if license_data is None:
         raise RuntimeError("License data is missing after a required header check.")
     return verify_license_auth(license_data, allow_expired=False)
@@ -144,7 +143,6 @@ async def get_license_payload_allow_expired(
     A lapsed instance still has to reach the endpoints that get it un-lapsed.
     """
     license_data = _extract_license_from_header(authorization, required=True)
-    # license_data is guaranteed non-None when required=True
     if license_data is None:
         raise RuntimeError("License data is missing after a required header check.")
     return verify_license_auth(license_data, allow_expired=True)
@@ -211,18 +209,12 @@ async def forward_to_control_plane(
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, "Failed to connect to control plane")
 
 
-# -----------------------------------------------------------------------------
-# Endpoints
-# -----------------------------------------------------------------------------
-
-
 class CreateCheckoutSessionRequest(BaseModel):
     billing_period: Literal["monthly", "annual"] = "monthly"
     seats: int | None = None
     email: str | None = None
     # Redirect URL after successful checkout - self-hosted passes their instance URL
     redirect_url: str | None = None
-    # Cancel URL when user exits checkout - returns to upgrade page
     cancel_url: str | None = None
 
 
@@ -326,8 +318,6 @@ async def proxy_create_customer_portal_session(
 
     Auth: License required, expired OK (need portal to fix payment issues).
     """
-    # tenant_id is a required field in LicensePayload (Pydantic validates this),
-    # but we check explicitly for defense in depth
     if not license_payload.tenant_id:
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
@@ -373,8 +363,6 @@ async def proxy_billing_information(
     billing state doesn't change second-to-second, so a short shared cache
     eliminates almost all control-plane round trips.
     """
-    # tenant_id is a required field in LicensePayload (Pydantic validates this),
-    # but we check explicitly for defense in depth
     if not license_payload.tenant_id:
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
@@ -436,8 +424,6 @@ async def proxy_license_fetch(
     license_payload: LicensePayload = Depends(get_license_payload_allow_expired),
 ) -> LicenseFetchResponse:
     """Proxy license fetch to control plane."""
-    # tenant_id is a required field in LicensePayload (Pydantic validates this),
-    # but we check explicitly for defense in depth
     if not license_payload.tenant_id:
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "License missing tenant_id")
 
@@ -459,7 +445,6 @@ async def proxy_license_fetch(
     # plan invalidates rather than leaving a snapshot beside it.
     _drop_billing_snapshot(tenant_id)
 
-    # Return license to caller - self-hosted instance stores it via /api/license/claim
     return LicenseFetchResponse(license=license_data, tenant_id=tenant_id)
 
 
@@ -489,7 +474,6 @@ async def proxy_seat_update(
     )
     _drop_billing_snapshot(tenant_id)
 
-    # Return license in response - self-hosted instance stores it via /api/license/claim
     return SeatUpdateResponse(
         success=result.get("success", False),
         current_seats=result.get("current_seats", 0),

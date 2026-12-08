@@ -75,7 +75,6 @@ def search_flow_classification(
 
     llm = get_default_llm()
 
-    # A short session: the classification LLM call holds no connection.
     with get_session_with_current_tenant() as db_session:
         check_llm_cost_limit_for_provider(
             db_session=db_session,
@@ -152,8 +151,6 @@ def handle_send_search_message(
     if request.run_query_expansion or run_selection:
         check_token_rate_limits(user)
         primary_llm = get_default_llm()
-    # Each check uses a short session: the search's LLM, embedding and index
-    # calls hold no database connection.
     if request.run_query_expansion and primary_llm is not None:
         with get_session_with_current_tenant() as db_session:
             check_llm_cost_limit_for_provider(
@@ -181,7 +178,6 @@ def handle_send_search_message(
 
         selection_llm_factory = resolve_selection_llm
 
-    # Non-streaming path
     if not request.stream:
         try:
             packets = stream_search_query(
@@ -248,7 +244,6 @@ def get_search_history(
     if limit > 1000:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "limit must be at most 1000")
 
-    # Validate filter_days
     if filter_days is not None and filter_days <= 0:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "filter_days must be greater than 0")
 

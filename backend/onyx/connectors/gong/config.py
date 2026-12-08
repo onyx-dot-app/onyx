@@ -9,5 +9,4 @@ class GongConnectorConfig(ConnectorConfig):
         list[str] | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),
     ] = None
-    # Replaces speaker names in transcripts.
     hide_user_info: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = False

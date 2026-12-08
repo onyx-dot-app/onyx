@@ -39,7 +39,6 @@ GRAPH_API_MAX_RETRIES = 5
 # Rate limits plus the gateway 5xx codes. The raw GET's set, Teams uses it too.
 GRAPH_API_RETRYABLE_STATUSES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 
-# The narrow set, the default for SDK queries through sleep_and_retry.
 RETRYABLE_HTTP_STATUSES: frozenset[int] = frozenset({429, 503})
 
 # Transient transport failures, seen both bare and as the cause of a
@@ -158,8 +157,6 @@ def sleep_and_retry(
             if pacer is not None and e.response is not None:
                 pacer.report_response(status, e.response.headers.get("Retry-After"))
 
-            # Some office365 versions wrap a transport error into a
-            # ClientRequestException with no response, still retryable.
             wrapped_transport_error = e.response is None and isinstance(
                 e.__cause__ or e.__context__, TRANSIENT_TRANSPORT_EXCEPTIONS
             )

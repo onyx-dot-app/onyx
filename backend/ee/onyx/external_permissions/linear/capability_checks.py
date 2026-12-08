@@ -38,7 +38,6 @@ from onyx.connectors.linear.models import (
 _GUEST_REMEDIATION: str = (
     "Connect as a workspace member who belongs to every private team to index."
 )
-# One row for the member check of both sync capabilities: the same probe.
 _MEMBER_ROW_ID: str = "linear_workspace_member"
 _DOC_SYNC_MEMBER_CHECK_ID: str = (
     f"{_MEMBER_ROW_ID}_{CredentialCapability.DOC_PERMISSION_SYNC.value}"

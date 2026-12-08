@@ -42,7 +42,6 @@ from onyx.connectors.exceptions import ConnectorValidationError
 BLOB_READ_DATA_ACTION = (
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read"
 )
-# A deny assignment's principal that stands for every principal.
 _ALL_PRINCIPALS_ID = "00000000-0000-0000-0000-000000000000"
 _MAX_SUBSCRIPTION_PAGES = 1_000
 _MAX_STORAGE_ACCOUNT_PAGES = 1_000

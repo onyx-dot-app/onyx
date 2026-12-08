@@ -31,7 +31,6 @@ from onyx.connectors.field_policy import (
 from onyx.connectors.planning_rule import ConnectorChangeOverride
 from onyx.db.enums import HierarchyNodeType
 
-# Set by the Confluence Cloud OAuth finalize step to the site the user authorized.
 _OAUTH_WIKI_BASE_KEY = "wiki_base"
 
 _COSMETIC = FieldPolicy(FieldClass.COSMETIC)
@@ -109,9 +108,7 @@ def _site(url: str) -> tuple[str, str]:
 
 
 class ConfluenceCredentialBinding(CredentialBinding):
-    # Document ids are page and attachment URLs on this site.
     wiki_base: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
-    # Adds "/wiki" to the document id URLs.
     is_cloud: Annotated[bool, FieldPolicy(FieldClass.IDENTITY)]
     # Only selects the API gateway: document ids keep wiki_base.
     scoped_token: Annotated[bool, _COSMETIC] = False
@@ -180,7 +177,6 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
     timezone_offset: Annotated[float, FieldPolicy(FieldClass.BEHAVIOR)] = (
         CONFLUENCE_TIMEZONE_OFFSET
     )
-    # Attachments are documents of their own.
     include_attachments: Annotated[
         bool, FieldPolicy(FieldClass.SCOPE, scope=ScopeToggle(widens_when=True))
     ] = True
@@ -189,10 +185,8 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
     @classmethod
     def _page_id_is_a_number(cls, value: str) -> str:
         page_ids = parse_scope_keys(value)
-        # Separators alone, such as ",", name no page.
         if value.strip() and not page_ids:
             raise field_format_error(PAGE_ID_FORMAT_ERROR)
-        # isdigit alone accepts digits such as "²".
         for page_id in page_ids:
             if not (page_id.isascii() and page_id.isdigit()):
                 raise field_format_error(PAGE_ID_FORMAT_ERROR)
@@ -201,7 +195,6 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
     @field_validator(_SPACE)
     @classmethod
     def _space_names_a_key(cls, value: str) -> str:
-        # Separators alone, such as ",", name no space.
         if value.strip() and not parse_scope_keys(value):
             raise field_format_error(SPACE_KEY_FORMAT_ERROR)
         return value

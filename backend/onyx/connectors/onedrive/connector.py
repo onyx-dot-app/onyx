@@ -942,7 +942,6 @@ class OneDriveConnector(
     ) -> Generator[HierarchyNode, None, None]:
         user, drive = owned.user, owned.drive
         root_id = drive_root_id(drive.id)
-        # Walk up to the drive root or to a folder this call already emitted.
         folders: list[DriveDeltaItem] = []
         current = item
         while True:

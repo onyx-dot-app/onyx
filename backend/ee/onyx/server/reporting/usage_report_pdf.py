@@ -300,7 +300,6 @@ def _table(rows: list[list[str]], col_widths: list[float]) -> Table:
     table.setStyle(
         TableStyle(
             [
-                # Header and body typography.
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
@@ -310,7 +309,6 @@ def _table(rows: list[list[str]], col_widths: list[float]) -> Table:
                 # Text columns left-align; numeric columns right-align.
                 ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
                 ("ALIGN", (0, 0), (0, -1), "LEFT"),
-                # Separate the header and each body row.
                 ("LINEBELOW", (0, 0), (-1, 0), 1, _INK),
                 ("LINEBELOW", (0, 1), (-1, -2), 0.5, _HAIRLINE),
                 # Keep rows readable without changing column width.
@@ -524,7 +522,6 @@ def render_usage_report_pdf(data: UsageReportData, branding: ReportBranding) -> 
         bottomMargin=0.9 * inch,
         title=f"{branding.application_name} usage report",
         author=branding.application_name,
-        # Byte-identical output for identical input.
         invariant=1,
     )
 
