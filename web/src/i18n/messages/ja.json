@@ -1288,6 +1288,10 @@
         "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。判定モデルは低コストで、ここでの使用をおすすめします。",
         "title": "検索判定モデル"
       },
+      "autoApprovalModel": {
+        "description": "自動ポリシーのアクション呼び出しを、ユーザーに確認せずに実行できるかを判断します。未設定の場合、各自動呼び出しは確認を求めます。",
+        "title": "自動承認モデル"
+      },
       "taskModels": {
         "loadFailed": "タスクモデルを読み込めませんでした",
         "retry": {
@@ -1295,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "チャットのデフォルト"
+        },
+        "off": {
+          "label": "オフ"
         }
       },
       "advanced": {
@@ -1416,6 +1423,7 @@
         "title": "チーム名"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "自動承認モデルを更新できませんでした",
         "chatNamingUpdateFailed": "チャット名の生成モデルの更新に失敗しました",
         "providerResolveFailed": "プロバイダーを解決できませんでした",
         "searchDecisionUpdateFailed": "検索選択モデルを更新できませんでした",
@@ -6735,6 +6743,9 @@
         "deleteDescription": "このプロバイダーにはデフォルトのモデルがあります。それぞれの代わりになるモデルを選択してください。",
         "confirm": "続行",
         "flows": {
+          "autoApproval": {
+            "lost": "他のチャットモデルが選択されていません。各自動呼び出しはユーザーに確認を求めます。"
+          },
           "chat": {
             "lost": "ほかに選択されたチャットモデルがありません。チャットは無効になります。"
           },
@@ -14367,6 +14378,7 @@
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
         "searchSelection": "デフォルトの検索判定",
+        "autoApproval": "デフォルトの自動承認",
         "stt": "デフォルトの STT",
         "memoryDreaming": "デフォルトのメモリ",
         "tts": "デフォルトの TTS"

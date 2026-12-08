@@ -47,6 +47,7 @@ const ROLE_ORDER: DefaultRole[] = [
   "chat_naming",
   "search_selection",
   "memory_dreaming",
+  "auto_approval",
   "stt",
   "tts",
 ];
@@ -59,6 +60,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultChatNaming,
     defaultSearchSelection,
     defaultMemoryDreaming,
+    defaultAutoApproval,
     defaultStt,
     defaultTts,
   } = useAdminLanguageModels();
@@ -71,6 +73,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
       memory_dreaming: defaultMemoryDreaming,
+      auto_approval: defaultAutoApproval,
       stt: defaultStt,
       tts: defaultTts,
       image_generation: defaultImageGeneration,
@@ -93,6 +96,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultChatNaming,
     defaultSearchSelection,
     defaultMemoryDreaming,
+    defaultAutoApproval,
     defaultStt,
     defaultTts,
     defaultImageGeneration,
@@ -310,6 +314,11 @@ function useRoleCopy(): Record<
       title: chatPreferences("memoryDreamingModel.title"),
       description: chatPreferences("memoryDreamingModel.description"),
     },
+    auto_approval: {
+      title: chatPreferences("autoApprovalModel.title"),
+      description: chatPreferences("autoApprovalModel.description"),
+      lost: t("flows.autoApproval.lost"),
+    },
     stt: {
       title: voice("stt.title"),
       description: voice("stt.description"),
@@ -398,6 +407,17 @@ function RoleSelect({
           capabilities={IMAGE}
           providers={providers}
           value={value}
+          disabled={disabled}
+          onChange={pick}
+        />
+      );
+    case "auto_approval":
+      return (
+        <SimpleModelSelector
+          capabilities={CHAT_OR_DECISION}
+          providers={providers}
+          value={value}
+          grouped={grouped}
           disabled={disabled}
           onChange={pick}
         />

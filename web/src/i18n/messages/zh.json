@@ -1288,6 +1288,10 @@
         "description": "选择回答使用的检索文档，以及要添加多少上下文。决策模型成本较低，推荐在此使用。",
         "title": "搜索决策模型"
       },
+      "autoApprovalModel": {
+        "description": "决定是否可以在不询问用户的情况下运行使用“自动”策略的操作调用。未设置时，每个自动调用都会询问。",
+        "title": "自动批准模型"
+      },
       "taskModels": {
         "loadFailed": "无法加载任务模型",
         "retry": {
@@ -1295,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "聊天默认"
+        },
+        "off": {
+          "label": "关闭"
         }
       },
       "advanced": {
@@ -1416,6 +1423,7 @@
         "title": "团队名称"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "无法更新自动批准模型",
         "chatNamingUpdateFailed": "更新会话命名模型失败",
         "providerResolveFailed": "无法解析提供商",
         "searchDecisionUpdateFailed": "无法更新搜索选择模型",
@@ -6735,6 +6743,9 @@
         "deleteDescription": "此提供商包含默认模型。请为每项选择一个替代模型。",
         "confirm": "继续",
         "flows": {
+          "autoApproval": {
+            "lost": "未选择其他聊天模型。每个自动调用都会询问用户。"
+          },
           "chat": {
             "lost": "没有选中其他聊天模型。聊天将关闭。"
           },
@@ -14367,6 +14378,7 @@
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
         "searchSelection": "默认搜索决策",
+        "autoApproval": "默认自动批准",
         "stt": "默认 STT",
         "memoryDreaming": "默认记忆",
         "tts": "默认 TTS"

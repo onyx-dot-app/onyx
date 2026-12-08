@@ -92,6 +92,7 @@ export type ModelRoleName =
   | "chat_naming"
   | "search_selection"
   | "memory_dreaming"
+  | "auto_approval"
   | "stt"
   | "tts";
 
@@ -104,6 +105,7 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   | "chatNaming"
   | "searchSelection"
   | "memoryDreaming"
+  | "autoApproval"
   | "stt"
   | "tts"
 > = {
@@ -113,6 +115,7 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   chat_naming: "chatNaming",
   search_selection: "searchSelection",
   memory_dreaming: "memoryDreaming",
+  auto_approval: "autoApproval",
   stt: "stt",
   tts: "tts",
 };

@@ -45,6 +45,7 @@ import { LLMProviderView } from "@/lib/languageModels/types";
 import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
 import { DefaultVoiceModelSetting } from "@/lib/voice/components";
 import {
+  AutoApprovalModelSetting,
   ChatNamingModelSetting,
   MemoryDreamingModelSetting,
   SearchSelectionModelSetting,
@@ -537,6 +538,7 @@ export default function LanguageModelsPage() {
             >
               <Card border="solid" rounding={4}>
                 <SearchSelectionModelSetting disabled={!hasProviders} />
+                <AutoApprovalModelSetting disabled={!hasProviders} />
               </Card>
             </Disabled>
           </Section>

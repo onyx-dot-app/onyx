@@ -160,7 +160,7 @@ The **Actions** tab also sets the approval policy for each tool. The policy appl
 | Policy | Effect in Chat and custom agents |
 | --- | --- |
 | **Allow** | The tool runs without a prompt. |
-| **Auto** | The Auto Approve Model decides each call. A safe call runs. Each other call pauses the answer as **Ask** does. See [Approvals](/admins/plugins/overview#approvals). |
+| **Auto** | The Auto Approval Model decides each call. A safe call runs. Each other call pauses the answer as **Ask** does. See [Approvals](/admins/plugins/overview#approvals). |
 | **Ask** | The answer pauses until the user approves the call. See [Approvals in Chat](#approvals-in-chat). |
 | **Blocked** | The agent does not get the tool. |
 
@@ -188,7 +188,7 @@ The user selects one of these options:
 | **Approve for this chat** | The call runs. Later calls of the same tool in the same chat run without a card. |
 | **Reject** | The call does not run. The agent is told that the user rejected the call. |
 
-A call of a tool with the **Auto** policy shows no card when the Auto Approve Model finds it safe.
+A call of a tool with the **Auto** policy shows no card when the Auto Approval Model finds it safe.
 The answer shows the record **Auto-approved** with the reason of the model, and Onyx saves the approval.
 When the model does not find the call safe, the card shows as for **Ask**.
 

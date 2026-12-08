@@ -168,6 +168,36 @@ export async function deleteDefaultSearchSelectionModel(): Promise<void> {
   }
 }
 
+export async function setDefaultAutoApprovalModel(
+  providerId: number,
+  modelName: string
+): Promise<void> {
+  const response = await fetch("/api/admin/llm/default-auto-approval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      provider_id: providerId,
+      model_name: modelName,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
+export async function deleteDefaultAutoApprovalModel(): Promise<void> {
+  const response = await fetch("/api/admin/llm/default-auto-approval", {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const errorData: ErrorResponseBody = await response.json();
+    throw new Error(errorData.detail);
+  }
+}
+
 /**
  * Moves (a model) or clears (null) several deployment defaults at once, by
  * the backend's `ModelRole`, e.g. before deleting the provider that holds them.

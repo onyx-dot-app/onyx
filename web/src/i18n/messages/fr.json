@@ -1288,6 +1288,10 @@
         "description": "Sélectionne les documents récupérés qu'une réponse utilise et la quantité de contexte à ajouter. Un modèle de décision est économique et recommandé ici.",
         "title": "Modèle de décision de recherche"
       },
+      "autoApprovalModel": {
+        "description": "Décide si un appel d'une action avec la politique Auto peut s'exécuter sans demander à l'utilisateur. Sans modèle, chaque appel Auto demande.",
+        "title": "Modèle d'approbation automatique"
+      },
       "taskModels": {
         "loadFailed": "Impossible de charger les modèles de tâches",
         "retry": {
@@ -1295,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Par défaut du chat"
+        },
+        "off": {
+          "label": "Désactivé"
         }
       },
       "advanced": {
@@ -1416,6 +1423,7 @@
         "title": "Nom de l'équipe"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Impossible de mettre à jour le modèle d'approbation automatique",
         "chatNamingUpdateFailed": "Échec de la mise à jour du modèle de nommage des discussions",
         "providerResolveFailed": "Impossible de résoudre le fournisseur",
         "searchDecisionUpdateFailed": "Impossible de mettre à jour le modèle de sélection de recherche",
@@ -6735,6 +6743,9 @@
         "deleteDescription": "Ce fournisseur porte des modèles par défaut. Choisissez un modèle pour remplacer chacun.",
         "confirm": "Continuer",
         "flows": {
+          "autoApproval": {
+            "lost": "Aucun autre modèle de chat n'est sélectionné. Chaque appel Auto demande à l'utilisateur."
+          },
           "chat": {
             "lost": "Aucun autre modèle de chat n'est sélectionné. Le chat est désactivé."
           },
@@ -14367,6 +14378,7 @@
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
         "searchSelection": "Décision de recherche par défaut",
+        "autoApproval": "Approbation automatique par défaut",
         "stt": "STT par défaut",
         "memoryDreaming": "Mémoire par défaut",
         "tts": "TTS par défaut"

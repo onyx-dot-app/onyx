@@ -1288,6 +1288,10 @@
         "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar. Um modelo de decisão é econômico e é recomendado aqui.",
         "title": "Modelo de decisão de pesquisa"
       },
+      "autoApprovalModel": {
+        "description": "Decide se uma chamada de uma ação com a política Auto pode ser executada sem perguntar ao usuário. Sem modelo, cada chamada Auto pergunta.",
+        "title": "Modelo de aprovação automática"
+      },
       "taskModels": {
         "loadFailed": "Não foi possível carregar os modelos de tarefas",
         "retry": {
@@ -1295,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Padrão do chat"
+        },
+        "off": {
+          "label": "Desativado"
         }
       },
       "advanced": {
@@ -1416,6 +1423,7 @@
         "title": "Nome da equipe"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Falha ao atualizar o modelo de aprovação automática",
         "chatNamingUpdateFailed": "Falha ao atualizar o modelo para nomear chats",
         "providerResolveFailed": "Não foi possível resolver o provedor",
         "searchDecisionUpdateFailed": "Falha ao atualizar o modelo de seleção de pesquisa",
@@ -6735,6 +6743,9 @@
         "deleteDescription": "Este provedor tem modelos padrão. Escolha um modelo para substituir cada um.",
         "confirm": "Continuar",
         "flows": {
+          "autoApproval": {
+            "lost": "Nenhum outro modelo de chat está selecionado. Cada chamada Auto pergunta ao usuário."
+          },
           "chat": {
             "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
           },
@@ -14367,6 +14378,7 @@
         "imageProcessing": "Processamento de imagens padrão",
         "chatNaming": "Nomeação de chats padrão",
         "searchSelection": "Decisão de pesquisa padrão",
+        "autoApproval": "Aprovação automática padrão",
         "stt": "STT padrão",
         "memoryDreaming": "Memória padrão",
         "tts": "TTS padrão"

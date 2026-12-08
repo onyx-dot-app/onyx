@@ -1288,6 +1288,10 @@
         "description": "Selects the retrieved documents that an answer uses, and how much context to add. A decision model is cost-effective and recommended here.",
         "title": "Search Decision Model"
       },
+      "autoApprovalModel": {
+        "description": "Decides whether a call of an action with the Auto policy can run without asking the user. Unset, each Auto call asks.",
+        "title": "Auto Approval Model"
+      },
       "taskModels": {
         "loadFailed": "Could not load task models",
         "retry": {
@@ -1295,6 +1299,9 @@
         },
         "chatDefault": {
           "label": "Chat Default"
+        },
+        "off": {
+          "label": "Off"
         }
       },
       "advanced": {
@@ -1416,6 +1423,7 @@
         "title": "Team Name"
       },
       "toasts": {
+        "autoApprovalUpdateFailed": "Failed to update auto approval model",
         "chatNamingUpdateFailed": "Failed to update chat naming model",
         "providerResolveFailed": "Could not resolve provider",
         "searchDecisionUpdateFailed": "Failed to update search selection model",
@@ -6735,6 +6743,9 @@
         "deleteDescription": "This provider holds defaults. Choose a model to take over each one.",
         "confirm": "Continue",
         "flows": {
+          "autoApproval": {
+            "lost": "No other chat model is selected. Each Auto call asks the user."
+          },
           "chat": {
             "lost": "No other chat model is selected. Chat turns off."
           },
@@ -14367,6 +14378,7 @@
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
         "searchSelection": "Default Search Decision",
+        "autoApproval": "Default Auto Approval",
         "stt": "Default STT",
         "memoryDreaming": "Default Memory",
         "tts": "Default TTS"
