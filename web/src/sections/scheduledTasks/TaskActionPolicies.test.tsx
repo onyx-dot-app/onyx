@@ -93,7 +93,9 @@ afterEach(() => {
 it("starts a new task with each integration on and turns one off", async () => {
   const user = setupUser();
   await renderLoaded(<Form />);
-  expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
+  ).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Save task" }));
   expect(mockSave).toHaveBeenLastCalledWith([
     {
@@ -122,7 +124,9 @@ it("keeps the stored settings of an existing task", async () => {
   expect(fetchSpy).toHaveBeenCalledWith(
     "/api/scheduled-tasks/task-1/action-policies"
   );
-  expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
+  ).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Save task" }));
   expect(mockSave).toHaveBeenLastCalledWith([
     {
@@ -218,7 +222,9 @@ it("counts a locked task Allow with the integration policy", async () => {
     }),
   ];
   await renderLoaded(<Form taskId="task-1" />);
-  expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
+  ).toBeInTheDocument();
 });
 
 it("sets an action to Allow, Ask, Blocked or the integration setting", async () => {
@@ -238,7 +244,9 @@ it("sets an action to Allow, Ask, Blocked or the integration setting", async () 
   await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
   await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-  expect(screen.getByText("1 allow · 0 ask · 1 blocked")).toBeInTheDocument();
+  expect(
+    screen.getByText("1 allow · 0 auto · 0 ask · 1 blocked")
+  ).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Save task" }));
   expect(mockSave).toHaveBeenLastCalledWith([
     {

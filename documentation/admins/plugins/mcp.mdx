@@ -251,6 +251,10 @@ and the agent gets an error that explains why:
 - incognito chats when **Incognito Chat Records** is **Usage Only**
 - users who are not signed in
 
+In these chats, a call of a tool with the **Auto** policy runs when the Auto Approval Model finds it safe.
+In a **Usage Only** incognito chat, Onyx saves no record of that approval. When the model does not find the call safe,
+the call does not run.
+
 ## Configuration tab
 
 <img className="rounded-image" src="/assets/admins/plugins/integration_configuration_tab.webp" alt="The Configuration tab with the server URL and the sign-in settings"/>
