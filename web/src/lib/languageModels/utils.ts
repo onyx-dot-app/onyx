@@ -303,6 +303,17 @@ export function sectionProductName(
 }
 
 /**
+ * Whether a row of `purpose` holds every model its type offers: the type's
+ * one merged provider (OpenAI's chat row, Zoom's voice row).
+ */
+export function holdsAllModels(
+  providerName: string,
+  purpose: LLMProviderPurpose
+): boolean {
+  return getProvider(providerName).mergedPurpose === purpose;
+}
+
+/**
  * The modal that edits a provider row, or adds one, for its section: the
  * type's decision or voice modal for those sections, else its own modal
  * (which a custom-config row overrides with CustomModal).

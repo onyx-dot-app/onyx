@@ -25,10 +25,11 @@ restricting a provider to groups needs EE.
   saved. The page runs this test, not the save API.
 - **An admin** connects decision providers from the Decisions group of Add
   Provider on AI Providers. No product feature uses a decision model yet.
-- **Each AI Providers section has its own providers.** A chat provider, a
-  decision provider and a voice provider of one vendor (for example OpenAI)
-  are separate rows, each with its own name, key, access and delete. The admin
-  enters the key once in each section.
+- **One provider holds every model its type offers.** For OpenAI, OpenRouter,
+  Vercel AI Gateway and Zoom, one row (the merged home row) holds the type's
+  chat, decision and voice models, and one modal edits them. Rows saved one per
+  section before keep their section, and each still has its own name, key,
+  access and delete.
 - **A user** picks a model per chat, or keeps the agent's model, or the
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.
@@ -104,10 +105,14 @@ voice) is the one section of AI Providers a row serves.
 carry: chat rows hold chat, vision, reasoning and image models; decision rows
 only DECISION models; voice rows only STT and TTS models.
 `db/llm.py:provider_purposes` lists the purposes each type can serve.
+`db/llm.py:row_flow_types` widens this for a type's merged home row
+(`_MERGED_HOME_PURPOSE`: chat for OpenAI, OpenRouter and Vercel, voice for
+Zoom), which may hold every capability its type offers.
 `PUT /admin/llm/provider` saves chat and voice rows
-(`resolve_upsert_purpose`); `PUT /admin/llm/decision-provider` saves decision
-rows. Each refuses a row of another purpose and a model with another section's
-capability, so no API save mixes sections. Lookups by provider type for an LLM
+(`resolve_upsert_purpose`), and a merged row's decision models through the
+same save: a model sent with `supports_decisions` gains DECISION once the live
+or bundled catalog confirms it. `PUT /admin/llm/decision-provider` saves
+decision rows. Each refuses a model with a capability its row cannot hold. Lookups by provider type for an LLM
 call (`fetch_first_llm_provider`, the name and type lookups) read chat rows
 only (`chat_provider_clause`). Revision `a466739e2e2a` split the older mixed
 rows.
@@ -244,8 +249,8 @@ each decision request with a fresh token from its own key and secret
 (`llm/decisions/factory.py:build_decision_client`).
 
 **Voice models.** A voice model is a `model_configuration` with an `STT` or
-`TTS` flow on a voice row. An admin selects it with `is_visible` in the voice
-modal, and the STT and TTS defaults are `model_role` rows that
+`TTS` flow on a voice row or a merged home row. An admin selects it with
+`is_visible` in the provider's modal, and the STT and TTS defaults are `model_role` rows that
 `/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
 each type's voice models for the well-known descriptors. `azure_speech` and
 `elevenlabs` serve only voice. The admin listing shows voice rows, and
@@ -389,11 +394,13 @@ voice row holds the Scribe model.
     (`invoke_raw`, `stream_raw`, used by the gateway) do not send `AUTO` for
     `NONE`: `_completion` omits the schemas of a `NONE` request to the providers
     in `PROVIDERS_WITHOUT_NONE_TOOL_CHOICE` and sends `NONE` to other models.
-17. `one-purpose-per-row` **A provider row serves one section.** A save that
-    gives a model a capability outside `PURPOSE_FLOW_TYPES[purpose]` fails with
-    `VALIDATION_ERROR`, and the purpose never changes after creation. A new
-    write path that adds flows must check the row's purpose, or it makes a
-    mixed row that the AI Providers page cannot open in one modal.
+17. `one-purpose-per-row` **A row holds only the capabilities its row may
+    hold.** A save that gives a model a capability outside
+    `row_flow_types(provider, purpose)` fails with `VALIDATION_ERROR`, and the
+    purpose never changes after creation. Only a type's merged home row mixes
+    sections. A new write path that adds flows must check `row_flow_types`.
+    A row that holds a voice model or a voice default cannot be limited to
+    agents.
 
 ---
 

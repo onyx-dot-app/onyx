@@ -6183,9 +6183,6 @@
         "selfHosted": {
           "title": "자체 호스팅 및 사용자 지정"
         },
-        "decisions": {
-          "title": "결정"
-        },
         "voice": {
           "title": "음성"
         }

@@ -47,6 +47,7 @@ import { Text } from "@opal/components";
 import {
   BaseLLMFormValues,
   withFetchedModels,
+  modelSection,
   type ImageModelChange,
 } from "@/sections/modals/languageModels/utils";
 import type { RichStr } from "@opal/types";
@@ -64,7 +65,11 @@ import {
   ModelSettingsPopover,
   type ModelSettingsPatch,
 } from "@/sections/modals/languageModels/ModelSettingsPopover";
-import { getProvider, sectionProductName } from "@/lib/languageModels/utils";
+import {
+  getProvider,
+  holdsAllModels,
+  sectionProductName,
+} from "@/lib/languageModels/utils";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import {
@@ -1067,6 +1072,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
 }: ModelSelectionListProps) {
   const t = useTranslations("admin.languageModels.modals");
   const purpose = useContext(PurposeContext);
+  const providerName = useContext(ProviderNameContext);
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
   // Models the admin types in stay where they appear; a refetch re-sorts.
@@ -1096,7 +1102,9 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
       const fetched = await onRefetch(signal);
       if (signal.aborted) return;
       // A functional update, so edits made while the fetch ran survive.
-      void setValues(withFetchedModels(fetched, purpose));
+      void setValues(
+        withFetchedModels(fetched, modelSection(providerName, purpose))
+      );
     });
 
   useEffect(() => {
@@ -1502,11 +1510,10 @@ function useModalHeading(
   const providerEntry = getProvider(providerName);
   const { companyName: providerDisplayName, productName: entryProductName } =
     useProviderNames()(providerEntry);
-  const providerProductName = sectionProductName(
-    providerEntry,
-    entryProductName,
-    purpose
-  );
+  // A type's merged provider keeps the type's own name ("Zoom AI Services").
+  const providerProductName = holdsAllModels(providerName, purpose)
+    ? entryProductName
+    : sectionProductName(providerEntry, entryProductName, purpose);
   const title = llmProvider
     ? markdown(
         t("setup.title.configure", {

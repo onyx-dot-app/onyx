@@ -18,11 +18,14 @@ Open the **Admin Panel** and go to **AI Providers**. The page has these sections
 - **Available Providers**: every provider you have connected, also a provider that an image model
   connected with its own API key uses. A card shows a badge for each default its models hold,
   such as **Chat** or **Image**.
-- **Add Provider**, **Gateways & Routers**, and **Self-hosted & Custom**: the chat providers you can connect.
-- **Decisions**: providers for decision models.
-- **Voice**: speech-to-text and text-to-speech providers. See [Voice](/admins/actions/voice_mode).
+- **Add Provider**: the providers you can connect directly, for chat, decision and voice models.
+  For voice, see [Voice](/admins/actions/voice_mode).
+- **Gateways & Routers** and **Self-hosted & Custom**: more chat providers you can connect.
+- **Voice**: the providers that serve only speech to text and text to speech (ElevenLabs and Azure Speech).
 
-Each section connects its own provider. To use one vendor for chat and voice, connect it in each section.
+Connect a provider once for all of its models. For example, the OpenAI provider lists its chat models,
+its decision models, and its voice models (Whisper, GPT Transcribe, TTS-1 and TTS-1 HD) together.
+Select the models to use in its **Models** list. Providers that you connected before keep their cards.
 
 ## Default Models
 
@@ -182,6 +185,11 @@ See [Language Model Access Controls](/admins/advanced_configs/llm_access_control
   Restricting a provider to user groups requires the Business tier or higher.
   Agent restrictions are available in every edition.
 </Note>
+
+Voice runs outside agents,
+so you cannot limit a provider to agents while it has a selected voice model or holds the default speech-to-text or
+text-to-speech model. To limit chat models to agents, first move or clear the voice defaults that the provider holds,
+then deselect all of its voice models.
 
 ## Models for Other Tasks
 

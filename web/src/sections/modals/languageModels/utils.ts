@@ -13,6 +13,7 @@ import {
 } from "@/sections/model-selector/setting-controls";
 import * as Yup from "yup";
 import type { useTranslations } from "next-intl";
+import { holdsAllModels } from "@/lib/languageModels/utils";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 
 /** Translator for the `admin.languageModels.modals` namespace, threaded into
@@ -25,18 +26,32 @@ function isVoiceModel(model: ModelConfiguration): boolean {
   return model.supports_stt === true || model.supports_tts === true;
 }
 
+/** The models a form lists: one section's, or `"all"` for a type's merged
+ *  provider, which holds chat, decision and voice models together. */
+export type ModelSection = LLMProviderPurpose | "all";
+
+/** The section of a form for `purpose` on a provider of `providerName`. */
+export function modelSection(
+  providerName: string,
+  purpose: LLMProviderPurpose
+): ModelSection {
+  return holdsAllModels(providerName, purpose) ? "all" : purpose;
+}
+
 /**
- * The models a provider row of `purpose` lists: a voice row its speech models,
- * a decision row its decision models, a chat row the rest. A row's models
- * carry only its section's capabilities: a chat row's lose the decision flag,
- * and a decision row's serve only decisions. Decision models are opt-in, so
- * none comes selected.
+ * The models a provider row of `section` lists: a voice row its speech models,
+ * a decision row its decision models, a chat row the rest, and a merged row
+ * all of them. A section row's models carry only its section's capabilities:
+ * a chat row's lose the decision flag, and a decision row's serve only
+ * decisions. Decision models are opt-in, so none comes selected.
  */
 export function modelsForPurpose<T extends ModelConfiguration>(
   models: T[],
-  purpose: LLMProviderPurpose
+  purpose: ModelSection
 ): T[] {
   switch (purpose) {
+    case "all":
+      return models;
     case "voice":
       return models.filter(isVoiceModel);
     case "decision":
@@ -68,7 +83,7 @@ export function modelsForPurpose<T extends ModelConfiguration>(
 /** Builds the merged model list from existing + well-known, deduped by name,
  *  keeping the models of the row's section. */
 function buildModelConfigurations(
-  purpose: LLMProviderPurpose,
+  purpose: ModelSection,
   existingLlmProvider?: LLMProviderView,
   wellKnownLLMProvider?: WellKnownLLMProviderDescriptor
 ): ModelConfiguration[] {
@@ -108,7 +123,7 @@ export function useInitialValues(
   const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
 
   const modelConfigurations = buildModelConfigurations(
-    purpose,
+    modelSection(providerName, purpose),
     existingLlmProvider,
     wellKnownLLMProvider ?? undefined
   );
@@ -268,7 +283,7 @@ export function clampModelSettings<
  * - Models of other sections are dropped (`modelsForPurpose`).
  * - If the form has no models yet (first fetch / onboarding), the fetched
  *   list is used with only settings clamped, so each provider's own default
- *   `is_visible` applies.
+ *   `is_visible` applies, except that decision-only models start unselected.
  * - Otherwise, models that already exist in the form keep their prior unsaved
  *   edits (visibility, rename, admin settings), and newly-discovered models are
  *   added unselected so the user can opt-in explicitly.
@@ -276,12 +291,18 @@ export function clampModelSettings<
 export function mergeFetchedModelConfigurations(
   fetched: ModelConfiguration[],
   existing: ModelConfiguration[],
-  purpose: LLMProviderPurpose = "chat"
+  purpose: ModelSection = "chat"
 ): ModelConfiguration[] {
   // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
   if (existing.length === 0)
-    return sectionModels.map((model) => clampModelSettings(model));
+    return sectionModels.map((model) =>
+      clampModelSettings(
+        model.supports_decisions === true && model.supports_chat === false
+          ? { ...model, is_visible: false }
+          : model
+      )
+    );
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
@@ -301,7 +322,7 @@ export function mergeFetchedModelConfigurations(
 /** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}. */
 export function withFetchedModels<
   T extends { model_configurations: ModelConfiguration[] },
->(fetched: ModelConfiguration[], purpose: LLMProviderPurpose = "chat") {
+>(fetched: ModelConfiguration[], purpose: ModelSection = "chat") {
   return (prev: T): T => ({
     ...prev,
     model_configurations: mergeFetchedModelConfigurations(

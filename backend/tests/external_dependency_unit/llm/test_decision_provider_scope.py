@@ -181,30 +181,28 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
     assert transaction.get(LLMProvider, scribe.id) is not None
 
 
-def test_chat_save_refuses_voice_models(transaction: Session) -> None:
-    with pytest.raises(OnyxError, match="voice model"):
-        upsert_llm_provider(
-            LLMProviderUpsertRequest(
-                provider="openai",
-                model_configurations=[
-                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
-                    ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
-                ],
-            ),
-            transaction,
-        )
-    with pytest.raises(OnyxError, match="cannot hold"):
-        upsert_llm_provider(
-            LLMProviderUpsertRequest(
-                provider="openai",
-                model_configurations=[
-                    ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna", is_visible=True, supports_tts=True
-                    ),
-                ],
-            ),
-            transaction,
-        )
+def test_openai_provider_holds_chat_decision_and_voice_models(
+    transaction: Session,
+) -> None:
+    """A new OpenAI provider is one row with all of OpenAI's model kinds."""
+    provider = upsert_llm_provider(
+        LLMProviderUpsertRequest(
+            name=f"openai-{uuid4().hex}",
+            provider="openai",
+            model_configurations=[
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+                ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
+                ModelConfigurationUpsertRequest(name="tts-1", is_visible=True),
+            ],
+        ),
+        transaction,
+    )
+    assert provider.purpose == LLMProviderPurpose.CHAT
+    assert _flows_by_name(transaction, provider.id) == {
+        "gpt-6-luna": {"chat", "decision"},
+        "whisper-1": {"stt"},
+        "tts-1": {"tts"},
+    }
 
 
 def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
@@ -262,9 +260,11 @@ def test_scope_rejects_unverified_decision_flag(transaction: Session) -> None:
         )
 
 
-def test_general_save_does_not_select_catalog_decision_models(
+def test_merged_openai_save_keeps_catalog_decision_models(
     transaction: Session,
 ) -> None:
+    """The OpenAI row holds every capability its type offers, so a catalog
+    decision model keeps DECISION beside CHAT."""
     provider = upsert_llm_provider(
         LLMProviderUpsertRequest(
             provider="openai",
@@ -276,5 +276,5 @@ def test_general_save_does_not_select_catalog_decision_models(
         ),
         transaction,
     )
-    assert provider.model_configurations[0].supports_decisions is False
+    assert provider.model_configurations[0].supports_decisions is True
     assert provider.model_configurations[0].supports_chat is True

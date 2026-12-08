@@ -316,21 +316,58 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   ) {
     setStatus({ isTesting: true });
 
+    // The chat test refuses a decision-only model, so a merged provider tests
+    // with another selected model when it has one, and otherwise sends its
+    // decision model to the decision test, which checks the live catalog.
+    const isDecisionOnly = (model: ModelConfiguration | undefined) =>
+      model?.supports_decisions === true && model.supports_chat === false;
+    const otherSelected = values.model_configurations.find(
+      (model) => model.is_visible && !isDecisionOnly(model)
+    );
+    const requestedTestModel = values.model_configurations.find(
+      (model) => model.name === testModelName
+    );
+    const effectiveTestModelName =
+      isDecisionOnly(requestedTestModel) && otherSelected
+        ? otherSelected.name
+        : testModelName;
+    const decisionOnly =
+      isDecisionOnly(requestedTestModel) && otherSelected === undefined;
     const testResult = requests
       ? await requests.test(
           connection,
-          testModelName,
+          effectiveTestModelName,
           t("toasts.testProviderFailed")
         )
-      : await submitLlmTestRequest(
-          {
-            provider: providerName,
-            ...finalValues,
-            model: testModelName,
-            id: existingLlmProvider?.id,
-          },
-          t("toasts.testProviderFailed")
-        );
+      : decisionOnly
+        ? await submitLlmTestRequest(
+            {
+              provider: providerName,
+              id: existingLlmProvider?.id,
+              api_key: apiKeyForRequest,
+              api_key_changed: apiKeyForRequest !== undefined,
+              // Zoom signs with a key and a secret.
+              ...(api_secret !== undefined && {
+                api_secret: apiSecretForRequest,
+                api_secret_changed: apiSecretForRequest !== undefined,
+              }),
+              api_base: normalizedApiBase,
+              custom_config: finalValues.custom_config,
+              custom_config_changed: customConfigChanged,
+              model: effectiveTestModelName,
+            },
+            t("toasts.testProviderFailed"),
+            "/api/admin/llm/decision-provider/test"
+          )
+        : await submitLlmTestRequest(
+            {
+              provider: providerName,
+              ...finalValues,
+              model: effectiveTestModelName,
+              id: existingLlmProvider?.id,
+            },
+            t("toasts.testProviderFailed")
+          );
     setStatus({ isTesting: false });
 
     if (!testResult.ok) {

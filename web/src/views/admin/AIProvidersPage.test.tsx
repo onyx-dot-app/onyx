@@ -162,9 +162,8 @@ describe("AIProvidersPage", () => {
     currentProviders = [typesafeProvider];
     const user = setupUser();
     render(<AIProvidersPage />);
-    const [chatCard] = await screen.findAllByLabelText("Add OpenAI GPT");
-    if (!chatCard) throw new Error("Missing the OpenAI chat card");
-    await user.click(chatCard);
+    // OpenAI has one card, for all of its models.
+    await user.click(await screen.findByLabelText("Add OpenAI GPT"));
     expect(screen.getByTestId("chat-provider-setup")).toHaveAttribute(
       "data-default",
       "true"

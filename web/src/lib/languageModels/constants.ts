@@ -89,6 +89,9 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
         "pt-PT",
       ],
     },
+    // Zoom's one provider is a voice row: a decision row saves only its
+    // decision models.
+    mergedPurpose: "voice",
     Modal: ZoomModal,
     DecisionModal: ZoomDecisionModal,
     VoiceModal: ZoomModal,
@@ -142,6 +145,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
         label: "OpenAI",
       },
     },
+    mergedPurpose: "chat",
     Modal: OpenAIModal,
     DecisionModal: OpenAIDecisionModal,
     VoiceModal: OpenAIVoiceModal,
@@ -193,6 +197,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "OpenRouter",
     companyName: "OpenRouter",
     decisionProductName: "OpenRouter Decisions",
+    mergedPurpose: "chat",
     Modal: OpenRouterModal,
     DecisionModal: OpenRouterDecisionModal,
   },
@@ -232,6 +237,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "Vercel AI Gateway",
     companyName: "Vercel",
     decisionProductName: "Vercel AI Gateway Decisions",
+    mergedPurpose: "chat",
     Modal: VercelAIGatewayModal,
     DecisionModal: VercelAIGatewayDecisionModal,
   },

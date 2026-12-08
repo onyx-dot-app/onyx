@@ -162,6 +162,31 @@ def provider_purposes(provider_type: str) -> tuple[LLMProviderPurpose, ...]:
     return _TYPE_PURPOSES.get(provider_type, (LLMProviderPurpose.CHAT,))
 
 
+# The purpose of a type's one provider row that holds all of its models:
+# chat where the type chats, else voice (a decision row saves only through
+# upsert_decision_provider, which keeps only decision models).
+_MERGED_HOME_PURPOSE: dict[str, LLMProviderPurpose] = {
+    LlmProviderNames.OPENAI.value: LLMProviderPurpose.CHAT,
+    LlmProviderNames.OPENROUTER.value: LLMProviderPurpose.CHAT,
+    LlmProviderNames.VERCEL_AI_GATEWAY.value: LLMProviderPurpose.CHAT,
+    LlmProviderNames.ZOOM_AI.value: LLMProviderPurpose.VOICE,
+}
+
+
+def row_flow_types(
+    provider_type: str, purpose: LLMProviderPurpose
+) -> frozenset[LLMModelFlowType]:
+    """The capabilities a row's models may carry. A type's merged home row
+    holds every capability the type offers, so one provider serves its chat,
+    decision and voice models. Other rows (one row per section, as saved
+    before) keep their own section's."""
+    if _MERGED_HOME_PURPOSE.get(provider_type) != purpose:
+        return PURPOSE_FLOW_TYPES[purpose]
+    return frozenset().union(
+        *(PURPOSE_FLOW_TYPES[option] for option in provider_purposes(provider_type))
+    )
+
+
 def model_has_voice_flow() -> ColumnElement[bool]:
     """A model_configuration with an STT or TTS capability."""
     return ModelConfiguration.llm_model_flows.any(
@@ -566,7 +591,7 @@ def _model_protocol_flows(
 ) -> set[LLMModelFlowType]:
     """The stored protocol flows, else the catalog's, limited to the flows a
     row of `purpose` may hold."""
-    allowed = PURPOSE_FLOW_TYPES[purpose]
+    allowed = row_flow_types(provider, purpose)
     if stored_flows is not None:
         return (
             stored_flows
@@ -579,18 +604,15 @@ def _model_protocol_flows(
             & allowed
         )
     flows: set[LLMModelFlowType] = set()
-    if purpose == LLMProviderPurpose.CHAT and model_supports_chat(provider, name):
+    if model_supports_chat(provider, name):
         flows.add(LLMModelFlowType.CHAT)
-    if purpose == LLMProviderPurpose.VOICE:
-        if model_supports_stt(provider, name):
-            flows.add(LLMModelFlowType.STT)
-        if model_supports_tts(provider, name):
-            flows.add(LLMModelFlowType.TTS)
-    if purpose == LLMProviderPurpose.DECISION and model_supports_decisions(
-        provider, name
-    ):
+    if model_supports_stt(provider, name):
+        flows.add(LLMModelFlowType.STT)
+    if model_supports_tts(provider, name):
+        flows.add(LLMModelFlowType.TTS)
+    if model_supports_decisions(provider, name):
         flows.add(LLMModelFlowType.DECISION)
-    return flows
+    return flows & allowed
 
 
 def _validate_provider_model_defaults(
@@ -652,16 +674,35 @@ def fetch_contextual_rag_model_ids(db_session: Session) -> set[int]:
     }
 
 
+def _confirmed_decision_model(
+    provider: str, model_name: str, decision_models: dict[str, bool] | None
+) -> bool:
+    """Whether a model sent as a decision model is one: in the live catalog's
+    decision models, else the bundled catalog's. Refuses one that is not."""
+    if (
+        model_name in decision_models
+        if decision_models is not None
+        else model_supports_decisions(provider, model_name)
+    ):
+        return True
+    raise OnyxError(
+        OnyxErrorCode.VALIDATION_ERROR,
+        f"'{model_name}' does not support decisions.",
+    )
+
+
 def _provider_model_capabilities(
     request: LLMProviderUpsertRequest,
     existing_by_name: dict[str, ModelConfiguration],
     purpose: LLMProviderPurpose,
+    decision_models: dict[str, bool] | None = None,
 ) -> tuple[dict[str, set[LLMModelFlowType]], dict[str, bool]]:
-    """Each requested model's capabilities after the save. A capability
-    outside the row's purpose is refused, so no save mixes sections. The
-    request's `supports_decisions` is ignored: decision models save through
-    upsert_decision_provider."""
-    allowed = PURPOSE_FLOW_TYPES[purpose]
+    """Each requested model's capabilities after the save. A capability the
+    row cannot hold (see `row_flow_types`) is refused. A model sent with
+    `supports_decisions` gains DECISION once the catalog confirms it (see
+    `_confirmed_decision_model`); otherwise its decision capability is the
+    stored or catalog one."""
+    allowed = row_flow_types(request.provider, purpose)
     capabilities: dict[str, set[LLMModelFlowType]] = {}
     visibility = {mc.name: mc.is_visible for mc in request.model_configurations}
     for mc_request in request.model_configurations:
@@ -705,6 +746,23 @@ def _provider_model_capabilities(
                 # An omitted flag keeps the stored flow, except one the
                 # provider type cannot serve (e.g. after a type change).
                 merged.discard(capability_flow)
+        if (
+            mc_request.supports_decisions
+            and not mc_request.is_visible
+            and LLMModelFlowType.DECISION in stored_flows
+        ):
+            # A deselected saved model keeps its verified capability, so a
+            # model the catalog has since retired does not block the save.
+            merged.add(LLMModelFlowType.DECISION)
+        elif mc_request.supports_decisions and _confirmed_decision_model(
+            request.provider, mc_request.name, decision_models
+        ):
+            merged.add(LLMModelFlowType.DECISION)
+            # The live catalog also says whether the model chats; a
+            # decision-only one keeps no chat capability the bundled default
+            # gave it.
+            if decision_models is not None and not decision_models[mc_request.name]:
+                merged.discard(LLMModelFlowType.CHAT)
         # A provider save never changes an image model's capability.
         if LLMModelFlowType.IMAGE_GENERATION in stored_flows:
             merged.add(LLMModelFlowType.IMAGE_GENERATION)
@@ -712,19 +770,21 @@ def _provider_model_capabilities(
         if outside:
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
-                f"'{mc_request.name}' has capabilities that a {purpose.value} "
-                f"provider cannot hold: "
+                f"'{mc_request.name}' has capabilities that this "
+                f"{purpose.value} provider cannot hold: "
                 f"{', '.join(sorted(flow.value for flow in outside))}. "
                 "Save it on a provider of its own section.",
             )
-        if purpose == LLMProviderPurpose.VOICE and not merged & set(VOICE_FLOW_TYPES):
+        if allowed == PURPOSE_FLOW_TYPES[LLMProviderPurpose.VOICE] and not (
+            merged & set(VOICE_FLOW_TYPES)
+        ):
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
                 f"'{mc_request.name}' is not a speech-to-text or text-to-speech "
                 "model. A voice provider holds only voice models.",
             )
         if (
-            purpose == LLMProviderPurpose.CHAT
+            not allowed & set(VOICE_FLOW_TYPES)
             and voice_catalog_model(request.provider, mc_request.name) is not None
         ):
             raise OnyxError(
@@ -957,7 +1017,11 @@ def _assign_unset_voice_roles__no_commit(
 def upsert_llm_provider(
     llm_provider_upsert_request: LLMProviderUpsertRequest,
     db_session: Session,
+    decision_models: dict[str, bool] | None = None,
 ) -> LLMProviderView:
+    """`decision_models` is the live catalog's decision models, which a model
+    sent with `supports_decisions` must be among; None checks the bundled
+    catalog."""
     existing_llm_provider: LLMProviderModel | None = None
     if llm_provider_upsert_request.id:
         existing_llm_provider = fetch_existing_llm_provider_by_id(
@@ -1029,7 +1093,7 @@ def upsert_llm_provider(
     }
 
     merged_capabilities, requested_visibility = _provider_model_capabilities(
-        llm_provider_upsert_request, existing_by_name, purpose
+        llm_provider_upsert_request, existing_by_name, purpose, decision_models
     )
 
     # Delete removed models, unless the caller asked to keep what it did not send.
@@ -1208,7 +1272,13 @@ def upsert_llm_provider(
             },
         )
     candidate = llm_provider_upsert_request.chat_default_candidate
-    if candidate is not None and ModelRole.CHAT not in default_changes:
+    # The candidate only fills an unset chat default: a modal opened before
+    # another admin set one must not replace it.
+    if (
+        candidate is not None
+        and ModelRole.CHAT not in default_changes
+        and fetch_role_model(db_session, ModelRole.CHAT) is None
+    ):
         db_session.flush()
         candidate_model = fetch_model_configuration_by_provider_id_and_name(
             db_session, existing_llm_provider.id, candidate
@@ -1221,7 +1291,11 @@ def upsert_llm_provider(
             )
     # Only a new provider fills an unset voice default. Later saves keep an
     # admin's "No Default" choice.
-    if purpose == LLMProviderPurpose.VOICE and llm_provider_upsert_request.id is None:
+    if (
+        row_flow_types(llm_provider_upsert_request.provider, purpose)
+        & set(VOICE_FLOW_TYPES)
+        and llm_provider_upsert_request.id is None
+    ):
         _assign_unset_voice_roles__no_commit(
             db_session,
             existing_llm_provider.id,

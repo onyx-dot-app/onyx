@@ -32,6 +32,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
   getProvider,
   getProviderModal,
+  holdsAllModels,
   providerPurpose,
   sectionProductName,
 } from "@/lib/languageModels/utils";
@@ -68,12 +69,29 @@ interface ProviderGroup {
   title: string;
   description?: string;
   emphasis?: boolean;
-  providerNames: string[];
+  providers: ProviderOffering[];
+  // Append the custom-provider card to this group.
   includeCustom?: boolean;
-  // The section a card of this group connects; it picks the modal. Voice
-  // cards show the provider's voice product name.
+}
+
+// One card: a provider type and the section it connects, which picks the
+// modal. A type that serves several sections has one card, for its merged
+// provider, whose modal lists all of its models.
+interface ProviderOffering {
+  name: string;
   purpose: LLMProviderPurpose;
 }
+
+function offerings(
+  purpose: LLMProviderPurpose,
+  names: string[]
+): ProviderOffering[] {
+  return names.map((name) => ({ name, purpose }));
+}
+
+// ============================================================================
+// ExistingProviderCard — card for configured (existing) providers
+// ============================================================================
 
 interface ExistingProviderCardProps {
   provider: LLMProviderView;
@@ -345,11 +363,11 @@ function NewProviderCard({
   const { icon } = providerEntry;
   const Modal = getProviderModal(providerName, purpose);
   const names = useProviderNames()(providerEntry);
-  const productName = sectionProductName(
-    providerEntry,
-    names.productName,
-    purpose
-  );
+  // A merged provider's card keeps the type's own name ("GPT"), not a
+  // section's product name.
+  const productName = holdsAllModels(providerName, purpose)
+    ? names.productName
+    : sectionProductName(providerEntry, names.productName, purpose);
   const { companyName } = names;
 
   return (
@@ -479,20 +497,24 @@ export default function AIProvidersPage() {
           appName: settings.appName,
         }),
         emphasis: true,
-        purpose: "chat",
-        providerNames: [
-          LLMProviderName.OPENAI,
-          LLMProviderName.ANTHROPIC,
-          LLMProviderName.VERTEX_AI,
-          LLMProviderName.BEDROCK,
-          LLMProviderName.AZURE,
+        // The providers to connect directly, decision ones too. OpenAI and Zoom
+        // each have one card for all of their models.
+        providers: [
+          ...offerings("chat", [
+            LLMProviderName.OPENAI,
+            LLMProviderName.ANTHROPIC,
+            LLMProviderName.VERTEX_AI,
+            LLMProviderName.BEDROCK,
+            LLMProviderName.AZURE,
+          ]),
+          ...offerings("decision", [LLMProviderName.TYPESAFE]),
+          ...offerings("voice", [LLMProviderName.ZOOM_AI]),
         ],
       },
       {
         id: "gateways",
         title: t("groups.gateways.title"),
-        purpose: "chat",
-        providerNames: [
+        providers: offerings("chat", [
           LLMProviderName.OPENROUTER,
           LLMProviderName.LITELLM_PROXY,
           LLMProviderName.PORTKEY,
@@ -500,41 +522,26 @@ export default function AIProvidersPage() {
           LLMProviderName.TRUEFOUNDRY,
           LLMProviderName.NEBIUS_TOKENFACTORY,
           LLMProviderName.BIFROST,
-        ],
+        ]),
       },
       {
         id: "selfHosted",
         title: t("groups.selfHosted.title"),
-        purpose: "chat",
-        providerNames: [
+        providers: offerings("chat", [
           LLMProviderName.OLLAMA_CHAT,
           LLMProviderName.LM_STUDIO,
           LLMProviderName.OPENAI_COMPATIBLE,
-        ],
+        ]),
         includeCustom: true,
-      },
-      {
-        id: "decisions",
-        title: t("groups.decisions.title"),
-        purpose: "decision",
-        providerNames: [
-          LLMProviderName.OPENAI,
-          LLMProviderName.OPENROUTER,
-          LLMProviderName.VERCEL_AI_GATEWAY,
-          LLMProviderName.TYPESAFE,
-          LLMProviderName.ZOOM_AI,
-        ],
       },
       {
         id: "voice",
         title: t("groups.voice.title"),
-        providerNames: [
-          LLMProviderName.OPENAI,
-          LLMProviderName.AZURE_SPEECH,
+        // Voice-only providers. Zoom serves decisions too, so it stays above.
+        providers: offerings("voice", [
           LLMProviderName.ELEVENLABS,
-          LLMProviderName.ZOOM_AI,
-        ],
-        purpose: "voice",
+          LLMProviderName.AZURE_SPEECH,
+        ]),
       },
     ],
     [t, settings.appName]
@@ -559,7 +566,9 @@ export default function AIProvidersPage() {
     if (query === "") return true;
     const entry = getProvider(providerName);
     const { productName, companyName } = getProviderNames(entry);
+    // The card's own title first; the section name stays a search alias.
     return [
+      holdsAllModels(providerName, purpose) ? productName : "",
       sectionProductName(entry, productName, purpose),
       companyName,
       savedName ?? "",
@@ -572,7 +581,15 @@ export default function AIProvidersPage() {
   const chatProviderCount = (existingLlmProviders ?? []).filter(
     isChatProvider
   ).length;
-  const isFirstProvider = chatProviderCount === 0;
+  // The next chat provider sets the chat default while none is set. A row
+  // that holds only voice models (an OpenAI row can) sets none, and the
+  // listing pages each row's models, so the default is the reliable signal.
+  // A default pointing at a provider that is gone counts as unset.
+  const isFirstProvider =
+    existingLlmProviders !== undefined &&
+    !existingLlmProviders.some(
+      (provider) => provider.id === defaultText?.provider_id
+    );
 
   // Providers made for an image model with its own key (legacy) are not in
   // the paged listing. They get a card too, with their image models left out
@@ -607,13 +624,13 @@ export default function AIProvidersPage() {
   const visibleGroups = providerGroups
     .map((group) => ({
       ...group,
-      providerNames: group.providerNames.filter((name) =>
-        matchesQuery(name, null, group.purpose)
+      providers: group.providers.filter(({ name, purpose }) =>
+        matchesQuery(name, null, purpose)
       ),
       includeCustom:
         group.includeCustom && matchesQuery("custom", null, "chat"),
     }))
-    .filter((group) => group.providerNames.length > 0 || group.includeCustom);
+    .filter((group) => group.providers.length > 0 || group.includeCustom);
   const hasNoProviders = sortedProviders.length === 0;
   const hasResults = visibleProviders.length > 0 || visibleGroups.length > 0;
 
@@ -710,15 +727,15 @@ export default function AIProvidersPage() {
                     )}
 
                     <CardGrid>
-                      {group.providerNames.map((name) => (
+                      {group.providers.map(({ name, purpose }) => (
                         <NewProviderCard
-                          key={name}
+                          key={`${purpose}:${name}`}
                           providerName={name}
                           // Only a chat provider can become the chat default.
                           isFirstProvider={
-                            isFirstProvider && group.purpose === "chat"
+                            isFirstProvider && purpose === "chat"
                           }
-                          purpose={group.purpose}
+                          purpose={purpose}
                         />
                       ))}
                       {group.includeCustom && (
