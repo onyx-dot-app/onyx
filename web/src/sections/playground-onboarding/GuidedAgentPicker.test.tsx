@@ -212,7 +212,9 @@ describe("guided agent picker", () => {
     const user = setupUser();
     render(<GuidedAgentPicker />);
 
-    await user.click(await screen.findByText("Don't show this again"));
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Don't show this again" })
+    );
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     await waitFor(() =>
@@ -222,4 +224,23 @@ describe("guided agent picker", () => {
     );
     expectClosed();
   });
+
+  test.each([["HR helper"], ["Start from scratch"]])(
+    "a ticked box is saved when the creator leaves with %s",
+    async (button) => {
+      const fetchMock = serve(record());
+      const user = setupUser();
+      render(<GuidedAgentPicker />);
+
+      await user.click(await screen.findByText("Don't show this again"));
+      await user.click(screen.getByRole("button", { name: button }));
+
+      await waitFor(() =>
+        expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+          agent_picker_dismissed: true,
+        })
+      );
+      expect(mockGo).toHaveBeenCalled();
+    }
+  );
 });

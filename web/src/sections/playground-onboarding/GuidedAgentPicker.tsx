@@ -27,6 +27,7 @@ import { useGuidedAgentPicker } from "@/lib/playground-onboarding/hooks";
 import CustomAgentAvatar from "@/refresh-components/avatars/CustomAgentAvatar";
 
 const DONT_SHOW_AGAIN_ID = "guided-agent-picker-dont-show-again";
+const DONT_SHOW_AGAIN_LABEL_ID = `${DONT_SHOW_AGAIN_ID}-label`;
 
 /** On the Agents page: the playground creator picks one of three agents made
  * for their use case, and the agent editor opens filled in with it. */
@@ -41,18 +42,20 @@ export default function GuidedAgentPicker() {
 
   const templates = guidedAgentTemplates(guidedAgentUseCase(useCase), tAgent);
 
+  function dismiss() {
+    close(dontShowAgain).catch(() => toast.error(t("saveFailed.error")));
+  }
+
   function pick(template: GuidedAgentTemplate) {
     seedNewAgentDraft(guidedAgentDraft(template));
+    dismiss();
     navigation.go(guidedAgentEditorHref(template.id));
   }
 
   function startFromScratch() {
     clearNewAgentDraft();
+    dismiss();
     navigation.go("/app/agents/create");
-  }
-
-  function dismiss() {
-    close(dontShowAgain).catch(() => toast.error(t("saveFailed.error")));
   }
 
   return (
@@ -115,10 +118,11 @@ export default function GuidedAgentPicker() {
             >
               <InputCheckbox
                 id={DONT_SHOW_AGAIN_ID}
+                aria-labelledby={DONT_SHOW_AGAIN_LABEL_ID}
                 checked={dontShowAgain}
                 onCheckedChange={setDontShowAgain}
               />
-              <label htmlFor={DONT_SHOW_AGAIN_ID}>
+              <label id={DONT_SHOW_AGAIN_LABEL_ID} htmlFor={DONT_SHOW_AGAIN_ID}>
                 <Text font="secondary-body" color="text-03">
                   {tAgent("picker.never.label")}
                 </Text>
