@@ -15,7 +15,7 @@ from onyx.db.chat import (
     create_chat_session,
     set_chat_session_tool_options__no_commit,
 )
-from onyx.db.chat_checkpoint import parked_response_settings
+from onyx.db.chat_checkpoint import parked_response_browser, parked_response_settings
 from onyx.db.enums import IncognitoRecordMode
 from onyx.db.models import (
     ChatMessage,
@@ -38,6 +38,7 @@ from onyx.tools.models import (
     IntegrationEntry,
     ToolOptions,
 )
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import FakeModelClient
@@ -331,3 +332,29 @@ def test_a_parked_response_continues_with_the_tool_options_of_its_checkpoint(
     _model, parked_options = parked_response_settings(db_session, response.id)
 
     assert parked_options == options
+
+
+def test_a_parked_response_resumes_on_the_browser_of_its_checkpoint(
+    db_session: Session, owner: User
+) -> None:
+    chat_session = _chat(db_session, owner)
+    responses = []
+    for browser in (BrowserTarget.CHROME, None):
+        response = ChatMessage(
+            chat_session_id=chat_session.id,
+            message="",
+            token_count=0,
+            message_type=MessageType.ASSISTANT,
+        )
+        db_session.add(response)
+        db_session.flush()
+        state: dict[str, JsonValue] = (
+            {} if browser is None else {"browser_target": browser.value}
+        )
+        db_session.add(ChatResponseCheckpoint(chat_message_id=response.id, state=state))
+        responses.append(response)
+    db_session.commit()
+
+    chrome, unknown = responses
+    assert parked_response_browser(db_session, chrome.id) is BrowserTarget.CHROME
+    assert parked_response_browser(db_session, unknown.id) is None

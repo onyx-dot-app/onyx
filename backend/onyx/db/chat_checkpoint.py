@@ -33,6 +33,7 @@ from onyx.db.models import (
 from onyx.db.question_request import resolve_question_requests__no_commit
 from onyx.llm.override_models import LLMOverride
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.postgres_sanitization import sanitize_json_like
 
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
@@ -117,6 +118,17 @@ def publish_checkpoint__no_commit(
 
 def _saved_tool_options(tool_options: JsonValue | None) -> ToolOptions | None:
     return None if tool_options is None else ToolOptions.model_validate(tool_options)
+
+
+def parked_response_browser(session: Session, message_id: int) -> BrowserTarget | None:
+    """The browser that a parked response's browser tools drove, from its
+    checkpoint; None when it had none or its checkpoint names none."""
+    value = session.execute(
+        select(ChatResponseCheckpoint.state["browser_target"].as_string()).where(
+            ChatResponseCheckpoint.chat_message_id == message_id
+        )
+    ).scalar_one_or_none()
+    return None if value is None else BrowserTarget(value)
 
 
 def parked_response_settings(

@@ -21,6 +21,7 @@ from onyx.agents.models import (
     RunStatus,
 )
 from onyx.agents.runtime import Agent, Run, RunFailed
+from onyx.browser_extension.relay import ChromeBrowser
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLockLostError
 from onyx.chat.agent import (
@@ -105,6 +106,7 @@ from onyx.tools.tool_constructor import (
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
+    BrowserBackend,
     SandboxBrowser,
     build_browser_tools,
 )
@@ -998,6 +1000,7 @@ def bind_run_store(
         # Explicit defaults: a turn that the server starts later compares
         # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
+        browser_target=setup.browser_target,
     )
 
     view = store.bind(
@@ -1190,8 +1193,18 @@ def construct_chat_tools(
                 takes_copy_generation=not setup.request_rebuild,
             )
             sandbox_tools = [tool(turn) for tool in sandbox.tools]
-        if setup.browser_target is BrowserTarget.SANDBOX and turn is not None:
-            sandbox_tools += build_browser_tools(SandboxBrowser(turn))
+        browser: BrowserBackend | None = None
+        if setup.browser_target is BrowserTarget.CHROME:
+            browser = ChromeBrowser(
+                tenant_id=get_current_tenant_id(),
+                user_id=user.id,
+                chat_session_id=setup.chat_session_id,
+                response_id=setup.responses[response_index].message_id,
+            )
+        elif setup.browser_target is BrowserTarget.SANDBOX and turn is not None:
+            browser = SandboxBrowser(turn)
+        if browser is not None:
+            sandbox_tools += build_browser_tools(browser)
         # A turn that runs without asking (evals) gates no built-in action,
         # as integration policies allow its Ask actions.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:

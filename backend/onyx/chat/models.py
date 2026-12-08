@@ -1117,6 +1117,9 @@ class ResponseCheckpoint(BaseModel):
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
+    # The browser that the response's browser tools drive; a parked response
+    # resumes on it, so an approved call never moves to another browser.
+    browser_target: BrowserTarget | None = None
 
 
 class SavedCheckpoint(BaseModel):

@@ -148,6 +148,7 @@ from onyx.skills.chat import accept_picked_skills
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
 from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.subagents.shapes import (
     SPAWN_TOOL_NAMES,
@@ -485,11 +486,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         model_configuration_id: int | None = None,
         temperature: float | None = None,
         tool_options: ToolOptions | None = None,
+        browser_target: BrowserTarget | None = None,
     ) -> None:
         self.tenant_id = tenant_id
         self._model_configuration_id = model_configuration_id
         self._temperature = temperature
         self._tool_options = tool_options
+        self._browser_target = browser_target
         self._answers_agent_results = answers_agent_results
         self._capped_runs: set[str] = set()
         self._tool_ids = {tool.name: tool.id for tool in tools}
@@ -1645,7 +1648,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             tool_name=call.name,
             details=details,
             arguments=tool_arguments_for_display(call),
-            scope=scope,
+            scope=(
+                scope
+                if details.action_id is None
+                else scope.model_copy(update={"action_id": details.action_id})
+            ),
         )
         if isinstance(pending, PendingToolInput):
             self._approval_opened = True
@@ -1825,6 +1832,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 model_configuration_id=self._model_configuration_id,
                 temperature=self._temperature,
                 tool_options=self._tool_options,
+                browser_target=self._browser_target,
             )
             owned.run.handoff(expected_revision=captured.run_state.revision, save=save)
         except BaseException:
