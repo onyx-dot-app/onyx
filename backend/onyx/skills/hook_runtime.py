@@ -43,6 +43,10 @@ logger = setup_logger()
 HOOK_OUTPUT_MAX_BYTES: Final = 64 * 1024
 # Hooks of one event that run at the same time.
 _HOOK_WORKERS: Final = 8
+# A matcher of only these characters is an exact name or a list of names
+# separated by "|" or ","; any other matcher is a regular expression.
+_NAME_LIST_MATCHER: Final = re.compile(r"[A-Za-z0-9_\-|, ]+")
+_NAME_LIST_SEPARATOR: Final = re.compile(r"[|,]")
 
 
 def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePluginHook]:
@@ -74,15 +78,21 @@ def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePlugin
 
 def hook_matches(hook: PluginHook, value: str | None) -> bool:
     """Whether the hook's matcher matches ``value``: a tool name, or the
-    source of a SessionStart. No matcher, or no value, matches all. A matcher
-    is a regular expression, as in the spec; one that is not valid matches
-    only itself."""
-    if hook.matcher is None or value is None:
+    source of a SessionStart. As in Claude Code: no matcher, ``""``, ``"*"``
+    or no value matches all; a matcher of letters, digits, ``_``, ``-``,
+    spaces, ``|`` and ``,`` is a list of exact names; any other matcher is a
+    regular expression that can match anywhere in the value. One that is not
+    a valid regular expression matches only itself."""
+    matcher = hook.matcher
+    if matcher is None or matcher.strip() in ("", "*") or value is None:
         return True
+    if _NAME_LIST_MATCHER.fullmatch(matcher):
+        names = (name.strip() for name in _NAME_LIST_SEPARATOR.split(matcher))
+        return value in {name for name in names if name}
     try:
-        return re.fullmatch(hook.matcher, value) is not None
+        return re.search(matcher, value) is not None
     except re.error:
-        return hook.matcher == value
+        return matcher == value
 
 
 def plugin_root_folder(hook: ActivePluginHook) -> str:

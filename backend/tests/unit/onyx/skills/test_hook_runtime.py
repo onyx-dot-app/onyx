@@ -43,16 +43,25 @@ def _active(
     "matcher, value, expected",
     [
         (None, "Bash", True),
+        ("", "Bash", True),
+        ("*", "Bash", True),
+        ("*", "startup", True),
         ("Bash", None, True),
         ("Bash", "Bash", True),
         ("Bash", "BashOutput", False),
-        ("Edit|Write", "Write", True),
+        ("Bash", "bash", False),
+        ("Edit|Write|MultiEdit|NotebookEdit", "Write", True),
+        ("Edit|Write", "NotebookEdit", False),
+        ("Edit, Write", "Write", True),
         ("mcp__linear__.*", "mcp__linear__create_issue", True),
+        ("Edit.*", "NotebookEdit", True),
+        ("^Edit$", "NotebookEdit", False),
+        ("^claude-security:review$", "claude-security:review", True),
         ("[unclosed", "[unclosed", True),
         ("[unclosed", "Bash", False),
     ],
 )
-def test_matcher_is_a_full_regular_expression(
+def test_matcher_follows_claude_code(
     matcher: str | None, value: str | None, expected: bool
 ) -> None:
     hook = PluginHook(event="PreToolUse", matcher=matcher, type="command", command="x")
