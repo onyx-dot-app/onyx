@@ -486,6 +486,8 @@ class ToolApprovalDetails(BaseModel):
 
     display_name: str
     payload: dict[str, JsonValue] | None = None
+    # Per-call action key that replaces the scope's, e.g. one site.
+    action_id: str | None = None
 
 
 class ChatFile(BaseModel):
