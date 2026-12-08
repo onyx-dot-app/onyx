@@ -23,6 +23,9 @@ const PANEL_GROUPS_KEY = "onyxPanelGroups";
 // The tabs that the side panel put in a chat's group of each window, with
 // that group
 const PANEL_TABS_KEY = "onyxPanelTabs";
+// A domain without chat browser control, and when to ask it again. Kept in
+// storage, so a restarted worker does not ask it every minute.
+const UNSUPPORTED_KEY = "onyxBrowserUnsupported";
 const PING_MS = 20_000;
 const MAX_BACKOFF_MS = 60_000;
 const WAKE_MS = 5_000;
@@ -58,8 +61,6 @@ let connecting = false;
 let failures = 0;
 let retryTimer = null;
 let lastWake = 0;
-// Until then the server is taken to lack chat browser control.
-let unsupportedUntil = 0;
 // Each reconnect starts a new generation; an older connect attempt stops.
 let generation = 0;
 
@@ -122,7 +123,7 @@ async function refusedState(response) {
 }
 
 export async function connect() {
-  if (socket || connecting || Date.now() < unsupportedUntil) return;
+  if (socket || connecting) return;
   connecting = true;
   const attempt = generation;
   const stale = () => attempt !== generation;
@@ -133,6 +134,10 @@ export async function connect() {
     }
     if (stale()) return;
     const domain = await getOnyxDomain();
+    const unsupported = await readSession(UNSUPPORTED_KEY, null);
+    if (stale()) return;
+    if (unsupported?.domain === domain && Date.now() < unsupported.until)
+      return;
     const response = await fetch(`${domain}/api/chat/browser/extension/token`, {
       method: "POST",
       credentials: "include",
@@ -141,8 +146,15 @@ export async function connect() {
     if (!response.ok) {
       const state = await refusedState(response);
       await setStatus(state);
+      // A reconnect meanwhile owns the retry state.
+      if (stale()) return;
       if (state === "unsupported") {
-        unsupportedUntil = Date.now() + UNSUPPORTED_RETRY_MS;
+        await chrome.storage.session.set({
+          [UNSUPPORTED_KEY]: {
+            domain,
+            until: Date.now() + UNSUPPORTED_RETRY_MS,
+          },
+        });
         clearTimeout(retryTimer);
       } else scheduleRetry();
       return;
@@ -206,9 +218,8 @@ function wake() {
   if (socket || connecting || Date.now() - lastWake < WAKE_MS) return;
   lastWake = Date.now();
   failures = 0;
-  unsupportedUntil = 0;
   clearTimeout(retryTimer);
-  void connect();
+  void chrome.storage.session.remove(UNSUPPORTED_KEY).then(connect);
 }
 
 export async function reconnect() {
@@ -218,7 +229,7 @@ export async function reconnect() {
   connecting = false;
   failures = 0;
   // Another domain can be a newer server.
-  unsupportedUntil = 0;
+  await chrome.storage.session.remove(UNSUPPORTED_KEY);
   await connect();
 }
 

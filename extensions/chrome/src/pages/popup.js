@@ -79,13 +79,14 @@ document.addEventListener("DOMContentLoaded", async function () {
     });
     if (read !== latestRead) return;
     const status = answer?.value?.status ?? { state: "offline" };
-    // A server without chat browser control shows no row for it.
-    document.getElementById("browserControl").style.display =
-      status.state === "unsupported" ? "none" : "";
     // A grant past its end shows as none; the next check ends it.
     const stored = answer?.value?.grant;
     const grant =
       stored && stored.expires_at * 1000 > Date.now() ? stored : null;
+    // A server without chat browser control shows no row for it, unless a
+    // grant still needs its Stop button.
+    document.getElementById("browserControl").style.display =
+      status.state === "unsupported" && !grant ? "none" : "";
     document.getElementById("browserState").textContent =
       STATE_LABELS[status.state] ?? "Offline";
     const grantRow = document.getElementById("browserGrant");
