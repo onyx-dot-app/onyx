@@ -82,31 +82,6 @@ test("a plugin that is only a root SKILL.md is left out", async () => {
   expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
 });
 
-test("a plugin with a skill that does not load says which plugin keeps the name", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins/installed");
-  mockFetch({
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        plugin("held", "own-kit", {
-          name_in_use: {
-            name: "own-kit:review",
-            used_by_plugin: "own-kit",
-            used_by_source: "Acme",
-          },
-        }),
-      ],
-    },
-  });
-  render(<CustomizePluginsPage />);
-
-  expect(
-    await screen.findByText(
-      /Not loaded: own-kit:review is already used by own-kit \(Acme\)/
-    )
-  ).toBeInTheDocument();
-});
-
 test("a plugin that is not installed is a tile under Available that opens it", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({

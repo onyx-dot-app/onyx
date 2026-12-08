@@ -23,11 +23,7 @@ import {
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import {
-  useNameInUseCopy,
-  usePluginDelete,
-  usePluginEnablement,
-} from "@/lib/skills/hooks";
+import { usePluginDelete, usePluginEnablement } from "@/lib/skills/hooks";
 import {
   awaitsReview,
   canChangeOrganizationAccess,
@@ -82,7 +78,6 @@ export default function CustomizeSkillPage({
 }: CustomizeSkillPageProps) {
   const t = useTranslations("customize.skillPage");
   const menuCopy = useTranslations("customize.skills.menu");
-  const nameInUseCopy = useNameInUseCopy();
   const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
   const format = useFormatter();
@@ -268,16 +263,9 @@ export default function CustomizeSkillPage({
         {
           value: "overview",
           label: t("tabs.overview"),
-          // Overview shows who gets the skill and its SKILL.md, after a
-          // warning when another skill keeps its name.
+          // Overview shows who gets the skill and its SKILL.md.
           content: (
             <Section gap={2} alignItems="stretch" height="auto">
-              {skill.name_in_use && (
-                <MessageCard
-                  variant="warning"
-                  title={nameInUseCopy(skill.name_in_use)}
-                />
-              )}
               <FactsCard facts={audience.facts(skill)} />
               {instructions === undefined ? (
                 preview.error ? (

@@ -111,7 +111,6 @@ function customSkill(id: string, name: string): CustomSkill {
     public_permission: "VIEWER",
     user_permission: "VIEWER",
     member_visible: true,
-    name_in_use: null,
     current_version_id: null,
     current_version_number: null,
     published_version_number: null,
@@ -178,7 +177,6 @@ describe("admin SkillsPage", () => {
         ...customSkill("shared-id", "shared-skill"),
         user_permission: "VIEWER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     render(<SkillsPage />);
@@ -371,7 +369,6 @@ describe("admin SkillsPage", () => {
       public_permission: null,
       user_permission: "OWNER",
       member_visible: true,
-      name_in_use: null,
     }));
     render(<SkillsPage />);
     const user = setupUser();
@@ -569,7 +566,6 @@ describe("admin SkillsPage", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     mockBulkUpdateSkills.mockResolvedValue({
@@ -611,7 +607,6 @@ describe("admin SkillsPage", () => {
         is_valid: false,
         user_permission: "OWNER",
         member_visible: true,
-        name_in_use: null,
       },
     ];
     mockBulkUpdateSkills.mockRejectedValue(new Error("Delete failed"));

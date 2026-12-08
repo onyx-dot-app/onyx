@@ -538,33 +538,6 @@ test("a required plugin shows Required and no Uninstall", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("the overview says which plugin keeps the name of a skill that does not load", async () => {
-  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
-  const plugin = customFixture({
-    id: PLUGIN_ID,
-    name: "review-kit",
-    kind: "plugin",
-    enabled: true,
-    name_in_use: {
-      name: "review-kit",
-      used_by_plugin: "review-kit",
-      used_by_source: "alice@acme.com",
-    },
-    plugin: { manifest: null, skills: [], needs: [] },
-  });
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [plugin] },
-    [`/api/plugins/${PLUGIN_ID}`]: plugin,
-  });
-  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
-
-  expect(
-    await screen.findByText(
-      "Not loaded: review-kit is already used by review-kit (alice@acme.com)"
-    )
-  ).toBeVisible();
-});
-
 describe("a plugin deleted in another tab", () => {
   const plugin = customFixture({
     id: PLUGIN_ID,

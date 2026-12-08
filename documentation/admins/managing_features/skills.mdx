@@ -427,11 +427,12 @@ Two root Skills with the same name get their source in the same way, for example
 Only the name `onyx` is reserved. No plugin or root Skill can have it. A skill inside a plugin can,
 for example `review-kit:onyx`.
 
-If two skills still have the same name, Onyx uses only one of them. This happens, for example,
-when a user adds the same repository as a personal marketplace and the organization adds it as a company marketplace.
-Onyx uses the skill of a plugin that your organization publishes or of a company marketplace,
-else the skill of the older plugin. Only the other skill does not load. The other skills of its plugin still load.
-Its plugin or root Skill shows **Not loaded** with the name, and the plugin and source that use it.
+If two skills still have the same name, both load and one of them gets a suffix of 6 characters. For example,
+a user adds a repository as a personal marketplace, and the organization adds it as a company marketplace.
+The skill of a plugin that your organization publishes or of a company marketplace keeps the name,
+else the skill of the older plugin. The other skill gets the suffix, for example `acme-tools:review-kit:review-3f9a1c`.
+The suffix comes from the plugin and the skill, so it does not change when other plugins come and go.
+If the skill that kept the name is turned off or removed, the other skill gets the name without the suffix.
 
 ### Skill limit for each user
 
@@ -556,9 +557,9 @@ Onyx reports invalid bundles separately.
   or make the Skill smaller.
 </Accordion>
 
-<Accordion title="A plugin is on but shows Not loaded">
-  Another plugin uses the same skill names, even with the source in front. See [Skill names](#skill-names).
-  Turn off or remove the copy that you do not want.
+<Accordion title="A skill name ends in six extra characters">
+  Another skill has the same name, even with the source in front. See [Skill names](#skill-names).
+  Turn off or remove the copy that you do not want, and the other copy gets the name without the suffix.
 </Accordion>
 
 <Accordion title="The agent does not choose the Skill automatically">

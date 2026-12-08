@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections.abc import Iterator
 from typing import Any
@@ -29,7 +30,7 @@ from onyx.server.features.skill.marketplace_models import (
 )
 from onyx.skills.marketplace import reader, sync
 from onyx.skills.marketplace.models import MarketplaceEntryStatus
-from onyx.skills.models import PluginUnusedPart, SkillNameInUse
+from onyx.skills.models import PluginUnusedPart
 from tests.external_dependency_unit.craft.db_helpers import make_skill, make_user
 from tests.external_dependency_unit.craft.fake_github import FakeGitHub
 from tests.external_dependency_unit.craft.marketplace.helpers import (
@@ -930,7 +931,7 @@ def test_a_company_copy_of_a_personal_marketplace_takes_its_skill_names(
 ) -> None:
     """The same repository as a personal and a company marketplace gives
     one name to both copies of a skill, even with the source in front. The
-    company copy loads; the personal copy stays on and shows Not loaded."""
+    company copy keeps the name; the personal copy loads with a suffix."""
     fake_github.push(OWNER, REPO, plugin_files("alpha"))
     personal_id = _create(db_session, manager, MarketplaceScope.PERSONAL)
     personal = synced_plugins(db_session, personal_id)["alpha"]
@@ -953,17 +954,8 @@ def test_a_company_copy_of_a_personal_marketplace_takes_its_skill_names(
 
     names = _chat_skill_names(db_session, manager)
     assert names["acme-tools:alpha:alpha"] == company.id
-    assert personal.id not in names.values()
-    states = skill_user_states(
-        _fresh(db_session, manager), [personal.id, company.id], db_session
-    )
-    assert states[personal.id].enabled
-    assert states[personal.id].name_in_use == SkillNameInUse(
-        name="acme-tools:alpha:alpha",
-        used_by_plugin="alpha",
-        used_by_source="acme-tools",
-    )
-    assert states[company.id].name_in_use is None
+    suffix = hashlib.sha256(f"{personal.id}/skills/alpha".encode()).hexdigest()[:6]
+    assert names[f"acme-tools:alpha:alpha-{suffix}"] == personal.id
 
 
 def test_a_basic_token_cannot_manage_company_marketplaces(

@@ -17014,8 +17014,7 @@
         "none": "使用できるプラグインはすべてインストール済みです。"
       },
       "manageMarketplaces": "マーケットプレイスを管理",
-      "adminSettings": "組織のプラグインを管理",
-      "nameInUse": "未読み込み: {name} は {plugin}（{source}）がすでに使用しています"
+      "adminSettings": "組織のプラグインを管理"
     },
     "skillPage": {
       "title": "スキル",

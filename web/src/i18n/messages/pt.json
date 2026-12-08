@@ -17014,8 +17014,7 @@
         "none": "Você instalou todos os plugins que pode usar."
       },
       "manageMarketplaces": "Gerenciar marketplaces",
-      "adminSettings": "Gerenciar plugins da sua organização",
-      "nameInUse": "Não carregada: {name} já é usado por {plugin} ({source})"
+      "adminSettings": "Gerenciar plugins da sua organização"
     },
     "skillPage": {
       "title": "Habilidade",

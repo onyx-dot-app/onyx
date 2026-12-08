@@ -907,26 +907,6 @@ test("a failed delete from Uninstall with an empty error message shows the fallb
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
 });
 
-test("a skill that does not load says which skill keeps its name", async () => {
-  open(
-    detail({
-      user_permission: "VIEWER",
-      owner: { id: "other", email: "other@example.com" },
-      name_in_use: {
-        name: "report-writer",
-        used_by_plugin: "report-writer",
-        used_by_source: "alice@acme.com",
-      },
-    })
-  );
-
-  expect(
-    await screen.findByText(
-      "Not loaded: report-writer is already used by report-writer (alice@acme.com)"
-    )
-  ).toBeVisible();
-});
-
 test("an owner can uninstall a skill that is not installed from the menu", async () => {
   open(
     detail({

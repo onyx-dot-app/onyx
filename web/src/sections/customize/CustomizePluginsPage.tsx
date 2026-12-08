@@ -21,11 +21,7 @@ import {
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import { pluginSwitch, type MemberPluginEntry } from "@/lib/plugins/directory";
-import {
-  useNameInUseCopy,
-  usePluginEnablement,
-  useRefreshPluginLists,
-} from "@/lib/skills/hooks";
+import { usePluginEnablement, useRefreshPluginLists } from "@/lib/skills/hooks";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import { canManageSkill } from "@/lib/skills/sharing";
@@ -71,7 +67,6 @@ export default function CustomizePluginsPage() {
   const locale = useLocale();
   const { isAdmin } = useUser();
   const revalidate = useRefreshPluginLists();
-  const nameInUseCopy = useNameInUseCopy();
   const { skills, entries, userEmail } = usePluginEntries(panel);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<string | null>(null);
@@ -310,16 +305,12 @@ export default function CustomizePluginsPage() {
       id: entry.id,
       icon: skillIcon(entry.skill),
       title: entry.name,
-      // A plugin with a skill that does not load says which plugin keeps
-      // the name.
-      description: entry.skill.name_in_use
-        ? nameInUseCopy(entry.skill.name_in_use)
-        : subtitle
-          ? t("skills.subtitle", {
-              source: subtitle,
-              description: entry.description ?? "",
-            })
-          : (entry.description ?? undefined),
+      description: subtitle
+        ? t("skills.subtitle", {
+            source: subtitle,
+            description: entry.description ?? "",
+          })
+        : (entry.description ?? undefined),
       label: t("skills.open", { name: entry.name }),
       onOpen: () => openPlugin(entry.id),
     };

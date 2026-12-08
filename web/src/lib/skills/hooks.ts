@@ -62,7 +62,6 @@ import type {
   CustomSkill,
   Skill,
   SkillInstallationPolicy,
-  SkillNameInUse,
   SkillReviewRequest,
   SkillsList,
 } from "@/lib/skills/types";
@@ -471,20 +470,6 @@ export function useSkillLimitCopy(): SkillLimitCopy {
     [t, formatBytes]
   );
   return { describeError };
-}
-
-/** Why a skill that is on does not load: another skill keeps its name. */
-export function useNameInUseCopy(): (nameInUse: SkillNameInUse) => string {
-  const t = useTranslations("customize.plugins");
-  return useCallback(
-    (nameInUse: SkillNameInUse) =>
-      t("nameInUse", {
-        name: nameInUse.name,
-        plugin: nameInUse.used_by_plugin,
-        source: nameInUse.used_by_source,
-      }),
-    [t]
-  );
 }
 
 export interface PluginToggleTarget {
