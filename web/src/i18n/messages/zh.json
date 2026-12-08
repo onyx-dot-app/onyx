@@ -1446,7 +1446,11 @@
       },
       "browser": {
         "title": "浏览器",
-        "description": "允许智能体在其沙盒中使用网页浏览器。用户可以在聊天面板中观看并接管控制。"
+        "description": "允许智能体使用网页浏览器。用户可以在聊天面板中观看沙盒浏览器。"
+      },
+      "chromeBrowser": {
+        "title": "使用用户的 Chrome",
+        "description": "允许聊天通过 Onyx 扩展使用用户自己的 Chrome。Onyx 在使用每个网站前会询问用户。页面文本会发送给 Onyx 和模型提供商。代理点击的链接可能会打开用户未批准的网站；代理只有在批准后才能使用该网站。"
       },
       "memory": {
         "title": "记忆",
@@ -12608,7 +12612,7 @@
                 "status": "{phase, select, running {正在点击元素} failed {无法点击元素} canceled {已取消} other {已点击元素}}"
               },
               "type": {
-                "status": "{phase, select, running {正在输入“{text}”} failed {无法输入“{text}”} canceled {已取消} other {已输入“{text}”}}"
+                "status": "{phase, select, running {正在输入“{text}”} failed {无法输入文本} canceled {已取消} other {已输入“{text}”}}"
               },
               "hover": {
                 "status": "{phase, select, running {正在悬停在元素上} failed {无法悬停在元素上} canceled {已取消} other {已悬停在元素上}}"
@@ -13530,6 +13534,16 @@
       },
       "files": {
         "title": "文件"
+      },
+      "chrome": {
+        "title": "你的 Chrome",
+        "ready": "已可供智能体使用",
+        "hidden": "智能体的标签页",
+        "where": "{host} · 你电脑上的 Chrome",
+        "whereOnly": "你电脑上的 Chrome",
+        "stop": "停止使用你的 Chrome",
+        "stopButton": "停止",
+        "stopError": "无法停止。请重试。"
       }
     },
     "find": {
@@ -15034,6 +15048,12 @@
         "disabledTooltip": "搜索界面已禁用，只有管理员才能启用。",
         "searchOption": "搜索",
         "title": "默认应用模式"
+      },
+      "defaultBrowser": {
+        "chromeOption": "你的 Chrome",
+        "description": "智能体在新聊天中使用的浏览器。你的 Chrome 需要 Onyx 扩展；没有扩展时，聊天会使用沙盒浏览器。侧边栏聊天在你的 Chrome 已连接时使用它；无痕、多模型和 Deep Research 聊天不使用浏览器。已在使用你的 Chrome 的聊天会一直使用它，直到你在聊天的活动卡片中停止其访问。",
+        "sandboxOption": "沙盒浏览器",
+        "title": "默认浏览器"
       },
       "defaultModel": {
         "description": "{appName} 会在您的对话中默认使用此模型。",

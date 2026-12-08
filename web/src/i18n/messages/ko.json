@@ -1446,7 +1446,11 @@
       },
       "browser": {
         "title": "브라우저",
-        "description": "에이전트가 샌드박스에서 웹 브라우저를 사용하도록 허용합니다. 사용자는 채팅 패널에서 이를 지켜보고 제어권을 가져올 수 있습니다."
+        "description": "에이전트가 웹 브라우저를 사용하도록 허용합니다. 사용자는 채팅 패널에서 샌드박스 브라우저를 지켜볼 수 있습니다."
+      },
+      "chromeBrowser": {
+        "title": "사용자의 Chrome 사용",
+        "description": "Onyx 확장 프로그램을 통해 채팅이 사용자의 Chrome을 사용할 수 있게 합니다. Onyx는 각 사이트를 사용하기 전에 사용자에게 묻습니다. 페이지 텍스트는 Onyx와 모델 제공업체로 전송됩니다. 에이전트가 클릭한 링크가 사용자가 승인하지 않은 사이트를 열 수 있습니다. 에이전트는 승인 후에만 해당 사이트를 사용할 수 있습니다."
       },
       "memory": {
         "title": "메모리",
@@ -12608,7 +12612,7 @@
                 "status": "{phase, select, running {요소 클릭 중} failed {요소를 클릭할 수 없음} canceled {취소됨} other {요소를 클릭함}}"
               },
               "type": {
-                "status": "{phase, select, running {“{text}” 입력 중} failed {“{text}”을(를) 입력할 수 없음} canceled {취소됨} other {“{text}”을(를) 입력함}}"
+                "status": "{phase, select, running {“{text}” 입력 중} failed {텍스트를 입력할 수 없음} canceled {취소됨} other {“{text}”을(를) 입력함}}"
               },
               "hover": {
                 "status": "{phase, select, running {요소 위로 커서 이동 중} failed {요소 위로 커서를 이동할 수 없음} canceled {취소됨} other {요소 위로 커서를 이동함}}"
@@ -13530,6 +13534,16 @@
       },
       "files": {
         "title": "파일"
+      },
+      "chrome": {
+        "title": "내 Chrome",
+        "ready": "에이전트 사용 준비됨",
+        "hidden": "에이전트의 탭",
+        "where": "{host} · 내 컴퓨터의 Chrome",
+        "whereOnly": "내 컴퓨터의 Chrome",
+        "stop": "내 Chrome 사용 중지",
+        "stopButton": "중지",
+        "stopError": "중지할 수 없습니다. 다시 시도하세요."
       }
     },
     "find": {
@@ -15034,6 +15048,12 @@
         "disabledTooltip": "검색 UI가 비활성화되어 있으며 관리자만 활성화할 수 있습니다.",
         "searchOption": "검색",
         "title": "기본 앱 모드"
+      },
+      "defaultBrowser": {
+        "chromeOption": "내 Chrome",
+        "description": "새 채팅에서 에이전트가 사용하는 브라우저입니다. 내 Chrome을 쓰려면 Onyx 확장 프로그램이 필요하며, 없으면 채팅은 샌드박스 브라우저를 사용합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 시크릿, 멀티 모델, Deep Research 채팅은 브라우저를 사용하지 않습니다. 이미 내 Chrome을 사용하는 채팅은 채팅의 활동 카드에서 액세스를 중지할 때까지 계속 사용합니다.",
+        "sandboxOption": "샌드박스 브라우저",
+        "title": "기본 브라우저"
       },
       "defaultModel": {
         "description": "{appName}가 채팅에서 기본으로 사용하는 모델입니다.",

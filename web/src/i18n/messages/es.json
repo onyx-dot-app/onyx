@@ -1446,7 +1446,11 @@
       },
       "browser": {
         "title": "Navegador",
-        "description": "Permite que el agente use un navegador web en su sandbox. Los usuarios pueden verlo y tomar el control en el panel del chat."
+        "description": "Permite que el agente use un navegador web. Los usuarios pueden ver el navegador del entorno aislado en el panel del chat."
+      },
+      "chromeBrowser": {
+        "title": "Usar el Chrome del usuario",
+        "description": "Permite que los chats usen el propio Chrome del usuario con la extensión de Onyx. Onyx pregunta al usuario antes de usar cada sitio. El texto de la página va a Onyx y al proveedor del modelo. Un enlace en el que el agente hace clic puede abrir un sitio que el usuario no aprobó; el agente solo puede usar ese sitio después de la aprobación."
       },
       "memory": {
         "title": "Memoria",
@@ -12608,7 +12612,7 @@
                 "status": "{phase, select, running {Haciendo clic en un elemento} failed {No se pudo hacer clic en el elemento} canceled {Cancelado} other {Se hizo clic en un elemento}}"
               },
               "type": {
-                "status": "{phase, select, running {Escribiendo “{text}”} failed {No se pudo escribir “{text}”} canceled {Cancelado} other {Se escribió “{text}”}}"
+                "status": "{phase, select, running {Escribiendo “{text}”} failed {No se pudo escribir el texto} canceled {Cancelado} other {Se escribió “{text}”}}"
               },
               "hover": {
                 "status": "{phase, select, running {Pasando el cursor sobre un elemento} failed {No se pudo pasar el cursor sobre el elemento} canceled {Cancelado} other {Se pasó el cursor sobre un elemento}}"
@@ -13530,6 +13534,16 @@
       },
       "files": {
         "title": "Archivos"
+      },
+      "chrome": {
+        "title": "Tu Chrome",
+        "ready": "Listo para el agente",
+        "hidden": "La pestaña del agente",
+        "where": "{host} · Chrome en tu equipo",
+        "whereOnly": "Chrome en tu equipo",
+        "stop": "Dejar de usar tu Chrome",
+        "stopButton": "Detener",
+        "stopError": "No se pudo detener. Inténtalo de nuevo."
       }
     },
     "find": {
@@ -15034,6 +15048,12 @@
         "disabledTooltip": "La interfaz de búsqueda está desactivada y solo un administrador puede activarla.",
         "searchOption": "Búsqueda",
         "title": "Modo de la app predeterminado"
+      },
+      "defaultBrowser": {
+        "chromeOption": "Tu Chrome",
+        "description": "El navegador que usa el agente en los chats nuevos. Tu Chrome necesita la extensión de Onyx; sin ella, los chats usan el navegador del sandbox. Los chats del panel lateral usan tu Chrome cuando está conectado; los chats de incógnito, multimodelo y Deep Research no reciben navegador. Un chat que ya usa tu Chrome lo conserva hasta que detengas su acceso en la tarjeta de actividad del chat.",
+        "sandboxOption": "Navegador del sandbox",
+        "title": "Navegador predeterminado"
       },
       "defaultModel": {
         "description": "{appName} usará este modelo de forma predeterminada en tus chats.",

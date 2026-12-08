@@ -72,8 +72,11 @@ export interface Settings {
   // update memory, no daily dream tidies it, and the user settings hide
   // memory.
   memory_enabled?: boolean;
+  chrome_browser_enabled?: boolean;
   // The chat browser is on and chat sandboxes exist on this deployment.
   chat_browser_available?: boolean;
+  // The user's chats can use the user's own Chrome (the Onyx extension)
+  chrome_browser_available?: boolean;
 
   // Workspace UI language for users without a stored language of their own.
   default_language: Locale;

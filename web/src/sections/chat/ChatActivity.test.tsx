@@ -1,4 +1,11 @@
-import { act, render, screen, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@tests/setup/test-utils";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { unstable_serialize } from "swr";
 import ChatActivity from "@/sections/chat/ChatActivity";
 import { useChatSubagents } from "@/lib/chat/hooks";
@@ -10,6 +17,20 @@ import type { ChatSessionStatus, ChatSubagent } from "@/lib/chat/types";
 import { rightPanelFileTab } from "@/lib/chat/rightPanel";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
 import { SubagentLinksContext } from "@/lib/chat/subagents";
+import type { AppSettings } from "@/lib/settings/types";
+
+jest.mock("@/lib/settings/hooks", () => {
+  const actual = jest.requireActual<typeof import("@/lib/settings/hooks")>(
+    "@/lib/settings/hooks"
+  );
+  return {
+    ...actual,
+    useSettings: (): AppSettings => ({
+      ...actual.useSettings(),
+      chrome_browser_available: true,
+    }),
+  };
+});
 
 const STATUS: ChatSessionStatus = {
   is_processing: false,
@@ -498,4 +519,117 @@ test("a cached agent list is not the baseline after a failed read", async () => 
   );
   await act(async () => undefined);
   expect(loaded).toBe(false);
+});
+
+describe("the user's Chrome", () => {
+  const GRANT = {
+    tabs: [{ id: "7", url: "https://www.wiki.example/page", title: "Wiki" }],
+    current: "7",
+    expires_at: 0,
+  };
+  let grant: typeof GRANT | null;
+  let calls: string[];
+  // The server refuses Chrome, as when an admin turns it off, once `gate`
+  // opens
+  let refuse = false;
+  let gate: Promise<void> = Promise.resolve();
+
+  beforeEach(() => {
+    grant = GRANT;
+    calls = [];
+    refuse = false;
+    gate = Promise.resolve();
+    jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/browser/chrome")) {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (init?.method === "DELETE") grant = null;
+        if (init?.method) return new Response(null, { status: 200 });
+        if (refuse) {
+          await gate;
+          return new Response(
+            JSON.stringify({ error_code: "FEATURE_DISABLED", detail: "off" }),
+            { status: 403 }
+          );
+        }
+        return new Response(
+          JSON.stringify({ installations: [{}], grant, use_chrome: !!grant }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify(url.endsWith("/agents") ? [] : STATUS),
+        { status: 200 }
+      );
+    });
+  });
+
+  test("a chat that uses Chrome lists the agent's tab, with a Stop", async () => {
+    renderActivity();
+    fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
+    expect(await screen.findByText("Wiki")).toBeVisible();
+    expect(
+      screen.getByText("wiki.example · Chrome on your computer")
+    ).toBeVisible();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop using your Chrome" })
+    );
+    await waitFor(() =>
+      expect(calls).toContain("DELETE /api/chat/sessions/s/browser/chrome")
+    );
+    // The chat no longer uses Chrome and has nothing else to show
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Activity" })).toBeNull()
+    );
+  });
+
+  test("a refusal hides cached Chrome access", async () => {
+    // The card has access from an earlier read; the next read is refused
+    refuse = true;
+    let release = () => {};
+    gate = new Promise((resolve) => (release = resolve));
+    render(
+      <AppWorkspaceElementsContext.Provider
+        value={{
+          workspace: { current: null },
+          page: { current: null },
+          panelToggleSlot: null,
+          activitySlot: document.body,
+        }}
+      >
+        <ChatActivity sessionId="s" />
+      </AppWorkspaceElementsContext.Provider>,
+      {
+        swrConfig: {
+          fallback: {
+            [SWR_KEYS.chatChromeBrowser("s")]: {
+              installations: [{}],
+              grant: GRANT,
+              use_chrome: true,
+            },
+          },
+        },
+      }
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
+    expect(await screen.findByText("Wiki")).toBeVisible();
+
+    act(() => release());
+    await waitFor(() => expect(screen.queryByText("Wiki")).toBeNull());
+  });
+
+  test("Chrome access that starts while the chat shows opens the card", async () => {
+    grant = null;
+    act(() => useChatSessionStore.getState().updateChatState("s", "loading"));
+    renderActivity();
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: "Activity" })).toBeNull();
+
+    // A reply binds Chrome; the card reads it again while the reply runs
+    grant = GRANT;
+    expect(
+      await screen.findByText("Wiki", {}, { timeout: 5000 })
+    ).toBeVisible();
+  });
 });

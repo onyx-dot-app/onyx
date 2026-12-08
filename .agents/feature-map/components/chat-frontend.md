@@ -346,6 +346,24 @@
   downloads it from `/api/chat/sessions/{id}/browser/downloads/{name}`. The
   admin switch is "Browser" on the chat preferences page
   (`browser_enabled`).
+- **The activity card shows the chat's use of the user's own Chrome.**
+  `ChatActivity` reads `/api/chat/sessions/{id}/browser/chrome`
+  (`useChromeBrowserState`, polled while a reply runs or the chat has
+  access) and lists the agent's tab (`ChromeActivityRow`): its title, its
+  site and "Chrome on your computer", and Stop. Access that starts while the
+  chat shows opens the card. Onyx asks per site with the normal tool approval
+  card in the timeline. A turn picks its browser when it starts
+  (`backend/onyx/chat/process_message.py`), so a live `browser_open` start
+  opens the sandbox's Browser tab only when the chat does not use Chrome
+  (`lib/chat/browser/agentBrowser.ts` reads the chat's Chrome state), and
+  while the chat has access the "+" menu offers no sandbox browser. A sandbox
+  browser that was open before the access began stays until the next send
+  starts a turn (`turnCount`, from the chat leaving `input`); then
+  `ChatRightPanel` closes it.
+  The user picks the default browser in Chat Preferences
+  (`default_browser`, shown while `chrome_browser_available`). The extension
+  side panel sends `chrome_context` (its window and tab, from
+  `BROWSER_CONTEXT` messages) with each message.
 - **A chat has a right panel, with a toggle at the far end of its header**
   (the shared view's header for a shared chat), with or without published
   files. The toggle sits over the workspace's top end, so it stays at the

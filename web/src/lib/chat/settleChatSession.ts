@@ -14,12 +14,12 @@ import { type ChatLoad, startChatLoad } from "@/lib/chat/publishedFiles";
 import type { ChatHistoryPage } from "@/lib/chat/types";
 import type { Packet } from "@/app/app/services/streamingModels";
 import {
-  openBrowserInChat,
   useChatSessionStore,
   type SessionError,
 } from "@/app/app/stores/useChatSessionStore";
 import { packetRecipient } from "@/lib/chat/packetReads";
 import { isBrowserOpenStart } from "@/lib/chat/browser/stream";
+import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
 import { asksUser, readWaitingToolRequests } from "@/lib/chat/toolApprovals";
 import {
   CHAT_STATUS_POLL_MS,
@@ -845,7 +845,7 @@ export async function followChatSession({
       // A live browser_open start shows the Browser tab; a replayed one
       // does not
       if (!restoring && isBrowserOpenStart(packet.obj))
-        openBrowserInChat(sessionId);
+        void openAgentBrowser(sessionId);
       const recipient = packetRecipient(packet, responses.length);
       if (recipient === "all")
         for (const output of accumulated) output.push(packet);

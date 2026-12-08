@@ -66,10 +66,11 @@ import {
 import { useTranslations } from "next-intl";
 import { track, AnalyticsEvent } from "@/lib/analytics/utils";
 import { getExtensionContext } from "@/lib/extension/utils";
+import { getChromeContext } from "@/lib/extension/chromeContext";
+import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
-  openBrowserInChat,
   useChatSessionStore,
   useCurrentMessageTree,
   useCurrentMessageHistory,
@@ -1101,6 +1102,8 @@ export default function useChatController({
           deepResearch,
           origin: messageOrigin,
           additionalContext,
+          chromeContext:
+            extensionContext === "side_panel" ? getChromeContext() : null,
           llmOverrides: isMultiModel
             ? selectedModels!.map((m) => ({
                 model_provider: m.name,
@@ -1305,7 +1308,7 @@ export default function useChatController({
 
               // The agent opens a page: the live chat shows its Browser tab
               if (isBrowserOpenStart(packetObj))
-                openBrowserInChat(frozenSessionId);
+                void openAgentBrowser(frozenSessionId);
 
               if (isMultiModel) {
                 const modelIndex = packetRecipient(
