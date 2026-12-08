@@ -133,7 +133,9 @@ model to its provider's `deployment_name` only when the provider's
 provider's chat model, and the image model goes to the deployment named like
 the model. Migration `a4c7e1f93b20` sets the flag on each former
 "Image Gen - …" provider, which keeps a legacy Azure image deployment working.
-No API sets it.
+The provider save sets it (an update that omits it keeps it), and the Azure
+modal's **Image Deployment** checkbox (`web/src/sections/modals/languageModels/AzureModal.tsx:ImageDeploymentField`)
+sends it.
 
 **Standalone endpoint.** `server/features/image_generation/api.py:generate_image`
 checks the default image model before it starts the stream. It then sends whitespace every

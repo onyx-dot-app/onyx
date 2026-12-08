@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL"
+          },
+          "imageDeployment": {
+            "title": "画像デプロイ",
+            "description": "ターゲット URI は画像モデルのデプロイを指します。このプロバイダーの画像モデルはこのデプロイを使用します。"
           }
         },
         "bedrock": {

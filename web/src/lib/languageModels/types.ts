@@ -142,6 +142,8 @@ export interface LLMProviderView {
   groups: number[];
   personas: number[];
   deployment_name: string | null;
+  /** The deployment is an image model's, so image calls use it. */
+  deployment_serves_images?: boolean;
   model_configurations: ModelConfiguration[];
   /** Set when the listing was asked to page models: the first unloaded
    *  offset, or null when every model is included. */

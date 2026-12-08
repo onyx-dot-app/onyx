@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses"
+          },
+          "imageDeployment": {
+            "title": "نشر الصور",
+            "description": "يشير عنوان URI الهدف إلى نشر نموذج صور. تستخدمه نماذج الصور في هذا المزوّد."
           }
         },
         "bedrock": {

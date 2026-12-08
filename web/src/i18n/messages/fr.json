@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "L'URI cible doit être une URL valide : une URL /openai/v1/, ou une URL avec le paramètre de requête api-version et soit un nom de déploiement dans le chemin, soit /openai/responses"
+          },
+          "imageDeployment": {
+            "title": "Déploiement d'images",
+            "description": "L'URI cible pointe vers le déploiement d'un modèle d'images. Les modèles d'images de ce fournisseur l'utilisent."
           }
         },
         "bedrock": {

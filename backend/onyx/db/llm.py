@@ -955,6 +955,15 @@ def _assign_unset_voice_roles__no_commit(
             set_role_model__no_commit(db_session, role, provider_id, first.name)
 
 
+def _apply_deployment_serves_images(
+    provider: LLMProviderModel, request: LLMProviderUpsertRequest
+) -> None:
+    """Whether image calls use the provider's deployment. A new provider takes
+    the request's value; an update that omits it keeps the saved one."""
+    if provider.id is None or "deployment_serves_images" in request.model_fields_set:
+        provider.deployment_serves_images = request.deployment_serves_images
+
+
 def upsert_llm_provider(
     llm_provider_upsert_request: LLMProviderUpsertRequest,
     db_session: Session,
@@ -1022,6 +1031,7 @@ def upsert_llm_provider(
         llm_provider_upsert_request.is_auto_mode and purpose == LLMProviderPurpose.CHAT
     )
     existing_llm_provider.deployment_name = llm_provider_upsert_request.deployment_name
+    _apply_deployment_serves_images(existing_llm_provider, llm_provider_upsert_request)
 
     if not existing_llm_provider.id:
         # If its not already in the db, we need to generate an ID by flushing

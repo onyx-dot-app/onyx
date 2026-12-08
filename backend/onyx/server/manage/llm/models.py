@@ -257,6 +257,10 @@ class LLMProvider(BaseModel):
     groups: list[int] = Field(default_factory=list)
     personas: list[int] = Field(default_factory=list)
     deployment_name: str | None = None
+    # The deployment is an image model's (an Azure image target URI): image
+    # calls use it. Otherwise they call the model by name. An update that
+    # omits it keeps the saved value.
+    deployment_serves_images: bool = False
 
 
 class DecisionProviderConnection(BaseModel):
@@ -421,6 +425,7 @@ class LLMProviderView(LLMProvider):
             groups=groups,
             personas=personas,
             deployment_name=llm_provider_model.deployment_name,
+            deployment_serves_images=llm_provider_model.deployment_serves_images,
             model_configurations=filter_model_configurations(
                 (
                     llm_provider_model.model_configurations
