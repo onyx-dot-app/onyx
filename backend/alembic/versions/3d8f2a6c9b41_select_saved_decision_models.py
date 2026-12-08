@@ -23,35 +23,47 @@ branch_labels = None
 depends_on = None
 
 
+_model_configuration = sa.table(
+    "model_configuration",
+    sa.column("id", sa.Integer),
+    sa.column("llm_provider_id", sa.Integer),
+    sa.column("is_visible", sa.Boolean),
+)
+_llm_provider = sa.table(
+    "llm_provider",
+    sa.column("id", sa.Integer),
+    sa.column("purpose", sa.String),
+)
+_llm_model_flow = sa.table(
+    "llm_model_flow",
+    sa.column("model_configuration_id", sa.Integer),
+    sa.column("llm_model_flow_type", sa.String),
+)
+
+_decision_provider_ids = sa.select(_llm_provider.c.id).where(
+    _llm_provider.c.purpose == "DECISION"
+)
+
+
 def upgrade() -> None:
+    has_decision_flow = sa.exists().where(
+        _llm_model_flow.c.model_configuration_id == _model_configuration.c.id,
+        _llm_model_flow.c.llm_model_flow_type == "DECISION",
+    )
     op.execute(
-        sa.text(
-            """
-            UPDATE model_configuration AS mc
-            SET is_visible = TRUE
-            FROM llm_provider AS p
-            WHERE mc.llm_provider_id = p.id
-              AND p.purpose = 'DECISION'
-              AND mc.is_visible = FALSE
-              AND EXISTS (
-                  SELECT 1 FROM llm_model_flow AS f
-                  WHERE f.model_configuration_id = mc.id
-                    AND f.llm_model_flow_type = 'DECISION'
-              )
-            """
+        _model_configuration.update()
+        .where(
+            _model_configuration.c.llm_provider_id.in_(_decision_provider_ids),
+            _model_configuration.c.is_visible.is_(False),
+            has_decision_flow,
         )
+        .values(is_visible=True)
     )
 
 
 def downgrade() -> None:
     op.execute(
-        sa.text(
-            """
-            UPDATE model_configuration AS mc
-            SET is_visible = FALSE
-            FROM llm_provider AS p
-            WHERE mc.llm_provider_id = p.id
-              AND p.purpose = 'DECISION'
-            """
-        )
+        _model_configuration.update()
+        .where(_model_configuration.c.llm_provider_id.in_(_decision_provider_ids))
+        .values(is_visible=False)
     )
