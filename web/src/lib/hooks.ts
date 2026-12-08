@@ -260,7 +260,7 @@ export function getDefaultLlmDescriptor(
   );
   if (firstLlmProvider) {
     const firstModel = firstLlmProvider.model_configurations.find(
-      (m) => m.is_visible
+      (m) => m.is_enabled
     );
     return {
       name: firstLlmProvider.name ?? "",

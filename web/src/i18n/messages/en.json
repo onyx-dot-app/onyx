@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses"
+          },
+          "imageDeployment": {
+            "title": "Image Deployment",
+            "description": "The Target URI points to an image model deployment. Image models on this provider use it."
           }
         },
         "bedrock": {
@@ -6732,7 +6736,7 @@
             "lost": "No other chat model is selected. Chat turns off."
           },
           "imageGeneration": {
-            "lost": "No other image model is connected. Image generation turns off."
+            "lost": "No other image model is selected. Image generation turns off."
           },
           "imageProcessing": {
             "lost": "No other vision model is selected. Image captioning turns off."

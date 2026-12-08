@@ -10,12 +10,12 @@ from unittest.mock import patch
 
 from litellm.types.utils import ImageObject, ImageResponse
 
+from onyx.image_gen.generation import ImageModelTarget
 from onyx.image_gen.interfaces import (
     ImageGenerationProvider,
     ImageGenerationProviderCredentials,
     ReferenceImage,
 )
-from onyx.llm.interfaces import LLMConfig
 
 
 class ImageGenerationProviderController(abc.ABC):
@@ -91,18 +91,12 @@ class MockImageGenerationProvider(
         )
 
 
-def _create_mock_image_generation_llm_config() -> LLMConfig:
-    """Create a mock LLMConfig for image generation."""
-    return LLMConfig(
-        model_provider="openai",
-        model_name="gpt-image-2.5-flare",
-        temperature=0.0,
-        api_key="mock-api-key",
-        api_base=None,
-        api_version=None,
-        deployment_name=None,
-        max_input_tokens=100000,
-        custom_config=None,
+def _create_mock_image_model_target() -> ImageModelTarget:
+    """A mock resolved default image model."""
+    return ImageModelTarget(
+        provider_name="openai",
+        model="gpt-image-2.5-flare",
+        credentials=ImageGenerationProviderCredentials(api_key="mock-api-key"),
     )
 
 
@@ -122,11 +116,12 @@ def use_mock_image_generation_provider() -> Generator[
             "onyx.tools.tool_implementations.images.image_generation_tool.ImageGenerationTool.is_available",
             return_value=True,
         ),
+        # Mock the default image model lookup in tool_constructor
         patch(
-            "onyx.tools.tool_constructor._get_image_generation_config",
-            return_value=_create_mock_image_generation_llm_config(),
+            "onyx.tools.tool_constructor.resolve_image_model",
+            return_value=_create_mock_image_model_target(),
         ),
-        # No default image config exists, so the access check would skip the tool
+        # No default image model exists, so the access check would skip the tool
         patch(
             "onyx.tools.tool_constructor.can_user_generate_images",
             return_value=True,

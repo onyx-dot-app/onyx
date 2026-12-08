@@ -8,6 +8,9 @@ from PIL import Image
 from onyx.llm.model_catalog import iter_image_generation_models
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.image_generation import (
+    ImageModelManager,
+)
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.tests.llm_workflows.test_nightly_provider_chat_workflow import (
     NightlyProviderConfig,
@@ -61,35 +64,16 @@ def _recommended_image_models(
     return []
 
 
-def _default_image_provider_id(admin_user: DATestUser) -> str | None:
-    response = client.get(
-        f"{API_SERVER_URL}/admin/image-generation/config",
-        headers=admin_user.headers,
-    )
-    response.raise_for_status()
-    for config in response.json():
-        if config["is_default"]:
-            return config["image_provider_id"]
-    return None
-
-
-def _link_and_generate(
+def _select_and_generate(
     admin_user: DATestUser, llm_provider_id: int, model_name: str
 ) -> None:
-    previous_default = _default_image_provider_id(admin_user)
-    link_response = client.post(
-        f"{API_SERVER_URL}/admin/image-generation/config/link",
-        headers=admin_user.headers,
-        json={
-            "llm_provider_id": llm_provider_id,
-            "model_name": model_name,
-            "is_default": True,
-        },
+    previous_default = ImageModelManager.get_default(admin_user)
+    ImageModelManager.select(
+        llm_provider_id=llm_provider_id,
+        model_name=model_name,
+        is_default=True,
+        user_performing_action=admin_user,
     )
-    assert link_response.status_code == 200, (
-        f"link failed: {link_response.status_code} {link_response.text}"
-    )
-    image_provider_id = link_response.json()["image_provider_id"]
     try:
         generate_response = client.post(
             f"{API_SERVER_URL}/image-generation/generate",
@@ -112,15 +96,20 @@ def _link_and_generate(
         with Image.open(io.BytesIO(image_bytes)) as image:
             image.verify()
     finally:
-        client.delete(
-            f"{API_SERVER_URL}/admin/image-generation/config/{image_provider_id}",
-            headers=admin_user.headers,
-        )
         if previous_default:
-            client.post(
-                f"{API_SERVER_URL}/admin/image-generation/config/{previous_default}/default",
-                headers=admin_user.headers,
+            ImageModelManager.set_default(
+                previous_default["provider_id"],
+                previous_default["model_name"],
+                admin_user,
             )
+        else:
+            ImageModelManager.clear_default(admin_user)
+        ImageModelManager.select(
+            llm_provider_id=llm_provider_id,
+            model_name=model_name,
+            is_enabled=False,
+            user_performing_action=admin_user,
+        )
 
 
 def test_nightly_provider_image_generation(admin_user: DATestUser) -> None:
@@ -142,7 +131,7 @@ def test_nightly_provider_image_generation(admin_user: DATestUser) -> None:
             )
         for model_name in model_names:
             try:
-                _link_and_generate(admin_user, llm_provider_id, model_name)
+                _select_and_generate(admin_user, llm_provider_id, model_name)
             except Exception as exc:
                 failures.append(
                     f"provider={config.provider} model={model_name} "

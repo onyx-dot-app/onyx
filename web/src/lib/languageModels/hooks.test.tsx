@@ -47,7 +47,7 @@ function mockProvidersResponse(
           {
             id: p.id * 100,
             name: "gpt-6-sol",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: true,
             supports_reasoning: false,

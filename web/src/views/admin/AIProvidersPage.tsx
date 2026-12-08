@@ -8,7 +8,6 @@ import { useSWRConfig } from "swr";
 import {
   useAdminLanguageModel,
   useAdminLanguageModels,
-  useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import {
@@ -457,8 +456,6 @@ export default function AIProvidersPage() {
   const settings = useSettings();
   const { llmProviders: existingLlmProviders, defaultText } =
     useAdminLanguageModels();
-  const { llmProviders: imageModelProviders } =
-    useAdminLanguageModelsWithImageModels();
   const isConfigurationDisabled = usePHFeatureFlag(
     PHFeatureFlag.LANGUAGE_MODEL_CONFIGURATION_DISABLED
   );
@@ -566,26 +563,8 @@ export default function AIProvidersPage() {
       (provider) => provider.id === defaultText?.provider_id
     );
 
-  // Providers made for an image model with its own key (legacy) are not in
-  // the paged listing. They get a card too, with their image models left out
-  // of the chat model list, as the other cards have.
-  const imageOnlyProviders = (imageModelProviders ?? [])
-    .filter(
-      (provider) =>
-        !(existingLlmProviders ?? []).some((p) => p.id === provider.id)
-    )
-    .map((provider) => ({
-      ...provider,
-      model_configurations: provider.model_configurations.filter(
-        (m) => m.supports_image_generation !== true || m.supports_chat === true
-      ),
-    }));
-
   // Every connected provider, decision-only ones too, the default first.
-  const sortedProviders = [
-    ...(existingLlmProviders ?? []),
-    ...imageOnlyProviders,
-  ].sort((a, b) => {
+  const sortedProviders = [...(existingLlmProviders ?? [])].sort((a, b) => {
     const aIsDefault = defaultText?.provider_id === a.id;
     const bIsDefault = defaultText?.provider_id === b.id;
     if (aIsDefault && !bIsDefault) return -1;

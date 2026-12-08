@@ -210,7 +210,7 @@ class MockLLMManager:
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=model_name,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=MOCK_LLM_MAX_INPUT_TOKENS,
                     display_name=model_name,
                     supports_image_input=False,

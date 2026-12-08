@@ -1,5 +1,4 @@
 from collections.abc import Callable, Sequence
-from typing import cast
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -7,19 +6,19 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import DISABLE_POSTGRES_QUERY_TOOL
-from onyx.configs.model_configs import GEN_AI_TEMPERATURE
 from onyx.context.search.models import BaseFilters
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
-from onyx.db.image_generation import get_default_image_generation_config
+from onyx.db.image_generation import fetch_default_image_model
 from onyx.db.llm import can_user_generate_images
-from onyx.db.models import ImageGenerationConfig, User
+from onyx.db.models import User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.tools import get_builtin_tool
 from onyx.document_index.factory import get_default_document_index
-from onyx.image_gen.interfaces import ImageGenerationProviderCredentials
+from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
+from onyx.image_gen.generation import resolve_image_model
 from onyx.integrations.chat_tools import build_integration_chat_tools
 from onyx.integrations.models import ApprovalMode
-from onyx.llm.interfaces import LLM, LLMConfig
+from onyx.llm.interfaces import LLM
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.tools.built_in_tools import get_built_in_tool_by_id
 from onyx.tools.interface import Tool
@@ -75,38 +74,6 @@ class CustomToolConfig(BaseModel):
     message_id: int | None = None
     additional_headers: dict[str, str] | None = None
     mcp_headers: dict[str, str] | None = None
-
-
-def _get_image_generation_config(
-    llm: LLM, default_config: ImageGenerationConfig | None
-) -> LLMConfig:
-    """The default image generation provider and credentials."""
-    if (
-        not default_config
-        or not default_config.model_configuration
-        or not default_config.model_configuration.llm_provider
-    ):
-        raise ValueError("No default image generation configuration found")
-
-    llm_provider = default_config.model_configuration.llm_provider
-
-    return LLMConfig(
-        model_provider=llm_provider.provider,
-        model_name=default_config.model_configuration.name,
-        temperature=GEN_AI_TEMPERATURE,
-        api_key=(
-            llm_provider.api_key.get_value(apply_mask=False)
-            if llm_provider.api_key
-            else None
-        ),
-        api_base=llm_provider.api_base,
-        api_version=llm_provider.api_version,
-        deployment_name=(
-            llm_provider.deployment_name if default_config.llm_provider_owned else None
-        ),
-        max_input_tokens=llm.config.max_input_tokens,
-        custom_config=llm_provider.custom_config,
-    )
 
 
 def _require_chat_session_id(
@@ -299,9 +266,9 @@ def _construct_tools_impl(
             elif tool_cls.__name__ == ImageGenerationTool.__name__:
                 # The default image model's provider limits its users and
                 # agents, as a chat model's does.
-                image_config = get_default_image_generation_config(db_session)
+                image_model = fetch_default_image_model(db_session)
                 if not can_user_generate_images(
-                    db_session, user, configuration.persona_id, image_config
+                    db_session, user, configuration.persona_id, image_model
                 ):
                     logger.debug(
                         "Skipping tool %s: the user cannot use the default "
@@ -309,24 +276,20 @@ def _construct_tools_impl(
                         tool_cls.__name__,
                     )
                     continue
-                img_generation_llm_config = _get_image_generation_config(
-                    llm, image_config
-                )
+                try:
+                    image_target = resolve_image_model(image_model)
+                except ImageGenerationNotConfiguredError:
+                    logger.debug(
+                        "Skipping tool %s: no usable default image model",
+                        tool_cls.__name__,
+                    )
+                    continue
 
                 tools.append(
                     ImageGenerationTool(
-                        image_generation_credentials=ImageGenerationProviderCredentials(
-                            api_key=cast(str, img_generation_llm_config.api_key),
-                            api_base=img_generation_llm_config.api_base,
-                            api_version=img_generation_llm_config.api_version,
-                            deployment_name=(
-                                img_generation_llm_config.deployment_name
-                                or img_generation_llm_config.model_name
-                            ),
-                            custom_config=img_generation_llm_config.custom_config,
-                        ),
-                        provider=img_generation_llm_config.model_provider,
-                        model=img_generation_llm_config.model_name,
+                        image_generation_credentials=image_target.credentials,
+                        provider=image_target.provider_name,
+                        model=image_target.model,
                         tool_id=db_tool_model.id,
                         chat_session_id=_require_chat_session_id(
                             custom_tool_config, ImageGenerationTool.__name__

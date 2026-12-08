@@ -87,29 +87,29 @@ def _gateway_token_limits(
 def build_gateway_model_catalog(
     providers: Sequence[LLMProviderView],
 ) -> list[GatewayModelDescriptor]:
-    """Build provider-neutral metadata for every visible accessible model.
+    """Build provider-neutral metadata for every enabled accessible model.
 
     The order is deterministic because consumers reconcile serialized catalogs.
     """
-    visible_models = [
+    enabled_models = [
         (provider, model)
         for provider in ordered_gateway_providers(providers)
         for model in sorted(
             (
                 model
                 for model in provider.model_configurations
-                if model.is_visible and model.supports_chat
+                if model.is_enabled and model.supports_chat
             ),
             key=lambda model: model.name,
         )
     ]
     display_name_counts = Counter(
-        _model_display_name(model) for _, model in visible_models
+        _model_display_name(model) for _, model in enabled_models
     )
     model_map = get_model_map()
 
     catalog: list[GatewayModelDescriptor] = []
-    for provider, model in visible_models:
+    for provider, model in enabled_models:
         display_name = _model_display_name(model)
         if display_name_counts[display_name] > 1:
             display_name = f"{display_name} ({gateway_provider_label(provider)})"

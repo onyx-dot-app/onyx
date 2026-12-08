@@ -35,7 +35,7 @@ _NON_IMAGE_B64 = base64.b64encode(b"not an image at all").decode()
 def _configured() -> Iterator[None]:
     with (
         patch(f"{_API}.get_session_with_current_tenant"),
-        patch(f"{_API}.get_default_image_generation_config"),
+        patch(f"{_API}.fetch_default_image_model"),
         patch(_RESOLVE),
         patch(f"{_API}.can_user_generate_images", return_value=True),
     ):

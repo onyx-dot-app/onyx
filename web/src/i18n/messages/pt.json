@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "O URI de destino deve ser uma URL válida: uma URL /openai/v1/ ou uma URL com o parâmetro de consulta api-version e um nome de implantação no caminho ou /openai/responses"
+          },
+          "imageDeployment": {
+            "title": "Implantação de imagens",
+            "description": "O URI de destino aponta para uma implantação de modelo de imagem. Os modelos de imagem deste provedor a usam."
           }
         },
         "bedrock": {
@@ -6732,7 +6736,7 @@
             "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
           },
           "imageGeneration": {
-            "lost": "Nenhum outro modelo de imagem está conectado. A geração de imagens é desativada."
+            "lost": "Nenhum outro modelo de imagem está selecionado. A geração de imagens é desativada."
           },
           "imageProcessing": {
             "lost": "Nenhum outro modelo de visão está selecionado. A legenda de imagens é desativada."

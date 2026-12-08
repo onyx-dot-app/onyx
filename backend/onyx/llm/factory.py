@@ -330,7 +330,7 @@ def _refuse_models_the_playground_does_not_offer(
     llm_provider: LLMProviderView, model_name: str
 ) -> None:
     """On the playground, refuse a model on Onyx's keys that its price rule
-    does not offer. Hidden models are not shown, but a request can still name
+    does not offer. Disabled models are not shown, but a request can still name
     one directly."""
     if not IS_PLAYGROUND or not is_onyx_managed_provider(
         llm_provider.provider, llm_provider.api_key, llm_provider.custom_config

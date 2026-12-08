@@ -19,7 +19,7 @@ export type ReasoningEffortOverride =
 export interface ModelConfiguration {
   id?: number;
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
@@ -142,6 +142,8 @@ export interface LLMProviderView {
   groups: number[];
   personas: number[];
   deployment_name: string | null;
+  /** The deployment is an image model's, so image calls use it. */
+  deployment_serves_images?: boolean;
   model_configurations: ModelConfiguration[];
   /** Set when the listing was asked to page models: the first unloaded
    *  offset, or null when every model is included. */
@@ -236,6 +238,8 @@ export interface LLMProviderResponse<T> {
   default_stt?: DefaultModel | null;
   default_tts?: DefaultModel | null;
   default_memory_dreaming: DefaultModel | null;
+  /** Sent by the admin listing with `include_image_gen`. */
+  default_image_generation?: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";
@@ -466,9 +470,9 @@ export interface DefaultLlmReference {
 export interface LlmDefaults {
   /** Raw provider list, passed through from `useLanguageModels`. */
   llmProviders: LLMProviderDescriptor[] | undefined;
-  /** True iff any provider exposes at least one visible model. */
+  /** True iff any provider exposes at least one enabled model. */
   hasAnyLlm: boolean;
-  /** True iff any provider exposes a visible model with `supports_image_input`. */
+  /** True iff any provider exposes an enabled model with `supports_image_input`. */
   hasAnyVisionLlm: boolean;
   /**
    * The admin-configured default text model as `{ providerId, modelName }`.

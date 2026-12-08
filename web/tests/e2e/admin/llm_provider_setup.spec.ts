@@ -32,7 +32,7 @@ type DefaultModelInfo = {
 
 type ProviderModelConfig = {
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
 };
 
 function uniqueName(prefix: string): string {
@@ -115,7 +115,7 @@ async function createPublicProvider(
   modelName: string = CI_OPENAI_MODEL
 ): Promise<number> {
   return createPublicProviderWithModels(page, providerName, [
-    { name: modelName, is_visible: true },
+    { name: modelName, is_enabled: true },
   ]);
 }
 
@@ -168,13 +168,13 @@ async function isModelVisibleInChatProviders(
 
   const data = (await response.json()) as {
     providers: {
-      model_configurations: { name: string; is_visible: boolean }[];
+      model_configurations: { name: string; is_enabled: boolean }[];
     }[];
   };
 
   return data.providers.some((provider) =>
     provider.model_configurations.some(
-      (model) => model.name === modelName && model.is_visible
+      (model) => model.name === modelName && model.is_enabled
     )
   );
 }
@@ -469,8 +469,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
       page,
       providerName,
       [
-        { name: alwaysVisibleModel, is_visible: true },
-        { name: modelToEnable, is_visible: false },
+        { name: alwaysVisibleModel, is_enabled: true },
+        { name: modelToEnable, is_enabled: false },
       ]
     );
     providersToCleanup.push(providerId);
@@ -537,8 +537,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
       page,
       providerName,
       [
-        { name: alwaysVisibleModel, is_visible: true },
-        { name: modelToDisable, is_visible: true },
+        { name: alwaysVisibleModel, is_enabled: true },
+        { name: modelToDisable, is_enabled: true },
       ]
     );
     providersToCleanup.push(providerId);

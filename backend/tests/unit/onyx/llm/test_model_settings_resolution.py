@@ -248,7 +248,7 @@ class TestProvidedModelSettings:
     def test_omitted_settings_are_not_provided(self) -> None:
         """The rolling-deploy case: a client predating these fields saves a
         provider, and the admin's cap must survive it."""
-        request = ModelConfigurationUpsertRequest(name="gpt-5.1", is_visible=True)
+        request = ModelConfigurationUpsertRequest(name="gpt-5.1", is_enabled=True)
         assert not request.reasoning_effort_max_provided
         assert not request.reasoning_effort_default_provided
         assert not request.temperature_default_provided
@@ -256,7 +256,7 @@ class TestProvidedModelSettings:
     def test_explicit_null_is_provided(self) -> None:
         """Distinct from omission: this is an admin resetting to auto."""
         request = ModelConfigurationUpsertRequest(
-            name="gpt-5.1", is_visible=True, reasoning_effort_max=None
+            name="gpt-5.1", is_enabled=True, reasoning_effort_max=None
         )
         assert request.reasoning_effort_max_provided
         assert request.reasoning_effort_max is None
@@ -265,7 +265,7 @@ class TestProvidedModelSettings:
     def test_set_value_is_provided(self) -> None:
         request = ModelConfigurationUpsertRequest(
             name="gpt-5.1",
-            is_visible=True,
+            is_enabled=True,
             reasoning_effort_max=ReasoningEffort.HIGH,
         )
         assert request.reasoning_effort_max_provided
@@ -281,27 +281,27 @@ class TestUpsertValidation:
         The enum form matters: a programmatic caller can reach this directly."""
         with pytest.raises(OnyxError):
             ModelConfigurationUpsertRequest(
-                name="gpt-5.1", is_visible=True, reasoning_effort_max=auto
+                name="gpt-5.1", is_enabled=True, reasoning_effort_max=auto
             )
 
     def test_unknown_effort_rejected(self) -> None:
         with pytest.raises(OnyxError):
             ModelConfigurationUpsertRequest(
-                name="gpt-5.1", is_visible=True, reasoning_effort_default="extreme"
+                name="gpt-5.1", is_enabled=True, reasoning_effort_default="extreme"
             )
 
     @pytest.mark.parametrize("temperature", [-0.1, 2.1])
     def test_temperature_out_of_range_rejected(self, temperature: float) -> None:
         with pytest.raises(OnyxError):
             ModelConfigurationUpsertRequest(
-                name="gpt-5.1", is_visible=True, temperature_default=temperature
+                name="gpt-5.1", is_enabled=True, temperature_default=temperature
             )
 
     def test_default_above_max_rejected(self) -> None:
         with pytest.raises(OnyxError):
             ModelConfigurationUpsertRequest(
                 name="gpt-5.1",
-                is_visible=True,
+                is_enabled=True,
                 reasoning_effort_max=ReasoningEffort.LOW,
                 reasoning_effort_default=ReasoningEffort.HIGH,
             )
@@ -312,7 +312,7 @@ class TestUpsertValidation:
         silently overrides."""
         stored_default = ReasoningEffort.HIGH
         incoming = ModelConfigurationUpsertRequest(
-            name="gpt-5.1", is_visible=True, reasoning_effort_max=ReasoningEffort.LOW
+            name="gpt-5.1", is_enabled=True, reasoning_effort_max=ReasoningEffort.LOW
         )
         merged_default = (
             incoming.reasoning_effort_default
@@ -326,7 +326,7 @@ class TestUpsertValidation:
     def test_merged_policy_accepts_a_consistent_partial_update(self) -> None:
         stored_default = ReasoningEffort.LOW
         incoming = ModelConfigurationUpsertRequest(
-            name="gpt-5.1", is_visible=True, reasoning_effort_max=ReasoningEffort.HIGH
+            name="gpt-5.1", is_enabled=True, reasoning_effort_max=ReasoningEffort.HIGH
         )
         merged_default = (
             incoming.reasoning_effort_default
@@ -342,7 +342,7 @@ class TestUpsertValidation:
     def test_default_equal_to_max_allowed(self) -> None:
         request = ModelConfigurationUpsertRequest(
             name="gpt-5.1",
-            is_visible=True,
+            is_enabled=True,
             reasoning_effort_max=ReasoningEffort.LOW,
             reasoning_effort_default=ReasoningEffort.LOW,
         )

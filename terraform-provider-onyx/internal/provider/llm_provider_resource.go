@@ -29,6 +29,7 @@ var (
 	_ resource.Resource                = (*llmProviderResource)(nil)
 	_ resource.ResourceWithConfigure   = (*llmProviderResource)(nil)
 	_ resource.ResourceWithImportState = (*llmProviderResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*llmProviderResource)(nil)
 )
 
 // NewLLMProviderResource returns the onyx_llm_provider resource.
@@ -66,6 +67,7 @@ type modelConfigurationModel struct {
 	DisplayName        types.String `tfsdk:"display_name"`
 	CustomDisplayName  types.String `tfsdk:"custom_display_name"`
 	MaxInputTokens     types.Int64  `tfsdk:"max_input_tokens"`
+	IsEnabled          types.Bool   `tfsdk:"is_enabled"`
 	IsVisible          types.Bool   `tfsdk:"is_visible"`
 	SupportsImageInput types.Bool   `tfsdk:"supports_image_input"`
 	SupportsReasoning  types.Bool   `tfsdk:"supports_reasoning"`
@@ -77,6 +79,7 @@ type modelConfigurationModel struct {
 
 var modelConfigurationAttrTypes = map[string]attr.Type{
 	"name":                 types.StringType,
+	"is_enabled":           types.BoolType,
 	"is_visible":           types.BoolType,
 	"max_input_tokens":     types.Int64Type,
 	"supports_image_input": types.BoolType,
@@ -219,7 +222,7 @@ func (r *llmProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"model_configurations": schema.SetNestedAttribute{
 				Required: true,
-				MarkdownDescription: "The complete set of models enabled on this provider. Applies " +
+				MarkdownDescription: "The complete set of models on this provider. Applies " +
 					"replace the server-side list with exactly this set.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -227,11 +230,17 @@ func (r *llmProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 							Required:            true,
 							MarkdownDescription: "Model name as known to the provider, e.g. `gpt-6-luna`.",
 						},
+						"is_enabled": schema.BoolAttribute{
+							Optional: true,
+							Computed: true,
+							MarkdownDescription: "Whether the model is enabled on this provider, so model pickers show it. " +
+								"Each picker also filters by capability. Defaults to `true`.",
+						},
 						"is_visible": schema.BoolAttribute{
 							Optional:            true,
 							Computed:            true,
-							Default:             booldefault.StaticBool(true),
-							MarkdownDescription: "Whether the model is selectable in the UI.",
+							DeprecationMessage:  "Use is_enabled instead.",
+							MarkdownDescription: "Deprecated: use `is_enabled`. Sets the same value.",
 						},
 						"max_input_tokens": schema.Int64Attribute{
 							Optional:            true,
@@ -339,9 +348,16 @@ func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmPr
 			)
 			continue
 		}
+		if conflictingEnabled(mc) {
+			diags.AddError(
+				"Conflicting model settings",
+				fmt.Sprintf("Model %q sets is_enabled and is_visible to different values. Set only is_enabled.", mc.Name.ValueString()),
+			)
+			continue
+		}
 		upsert.ModelConfigurations = append(upsert.ModelConfigurations, client.ModelConfigurationUpsert{
 			Name:               mc.Name.ValueString(),
-			IsVisible:          mc.IsVisible.ValueBool(),
+			IsEnabled:          configuredEnabled(mc),
 			MaxInputTokens:     mc.MaxInputTokens.ValueInt64Pointer(),
 			SupportsImageInput: mc.SupportsImageInput.ValueBoolPointer(),
 			SupportsReasoning:  mc.SupportsReasoning.ValueBoolPointer(),
@@ -433,6 +449,92 @@ func (r *llmProviderResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
+// configuredEnabled is whether a model configuration enables its model:
+// is_enabled, else the deprecated is_visible, else true.
+func configuredEnabled(mc modelConfigurationModel) bool {
+	if !mc.IsEnabled.IsNull() && !mc.IsEnabled.IsUnknown() {
+		return mc.IsEnabled.ValueBool()
+	}
+	if !mc.IsVisible.IsNull() && !mc.IsVisible.IsUnknown() {
+		return mc.IsVisible.ValueBool()
+	}
+	return true
+}
+
+// conflictingEnabled reports a model configuration that sets is_enabled and
+// the deprecated is_visible to different values.
+func conflictingEnabled(mc modelConfigurationModel) bool {
+	known := func(v types.Bool) bool { return !v.IsNull() && !v.IsUnknown() }
+	return known(mc.IsEnabled) && known(mc.IsVisible) &&
+		mc.IsEnabled.ValueBool() != mc.IsVisible.ValueBool()
+}
+
+// ModifyPlan fills each model's is_enabled and deprecated is_visible with the
+// one value the configuration sets (see configuredEnabled), so the plan,
+// the request and the state agree whichever name the configuration uses.
+func (r *llmProviderResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var configs types.Set
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("model_configurations"), &configs)...)
+	if resp.Diagnostics.HasError() || configs.IsNull() || configs.IsUnknown() {
+		return
+	}
+	var models []modelConfigurationModel
+	resp.Diagnostics.Append(configs.ElementsAs(ctx, &models, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// The plan shows an omitted computed attribute as unknown, so read the
+	// configuration to tell an omitted value from an expression that is not
+	// known yet.
+	var configured types.Set
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("model_configurations"), &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	configByName := map[string]modelConfigurationModel{}
+	if !configured.IsNull() && !configured.IsUnknown() {
+		var configModels []modelConfigurationModel
+		resp.Diagnostics.Append(configured.ElementsAs(ctx, &configModels, false)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		for _, mc := range configModels {
+			configByName[mc.Name.ValueString()] = mc
+		}
+	}
+	for i, mc := range models {
+		source := mc
+		if cfg, ok := configByName[mc.Name.ValueString()]; ok {
+			source = cfg
+		}
+		if conflictingEnabled(source) {
+			resp.Diagnostics.AddError(
+				"Conflicting model settings",
+				fmt.Sprintf("Model %q sets is_enabled and is_visible to different values. Set only is_enabled.", mc.Name.ValueString()),
+			)
+			return
+		}
+		// An expression not known until apply stays unknown in both names.
+		if source.IsEnabled.IsUnknown() || source.IsVisible.IsUnknown() {
+			models[i].IsEnabled = types.BoolUnknown()
+			models[i].IsVisible = types.BoolUnknown()
+			continue
+		}
+		enabled := types.BoolValue(configuredEnabled(source))
+		models[i].IsEnabled = enabled
+		models[i].IsVisible = enabled
+	}
+	set, diags := types.SetValueFrom(ctx, types.ObjectType{AttrTypes: modelConfigurationAttrTypes}, models)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("model_configurations"), set)...)
+}
+
 // configuredDisplayName is the name a model configuration sets: display_name,
 // else the deprecated custom_display_name, else nil to keep Onyx's.
 func configuredDisplayName(mc modelConfigurationModel) *string {
@@ -477,7 +579,8 @@ func refreshedName(configured types.String, modelName string, remote *string) ty
 }
 
 // reconcileModelConfigurations refreshes membership (by name) and the
-// persisted fields (is_visible, and the name when configured); the other per-model
+// persisted fields (is_enabled with its deprecated is_visible, and the name
+// when configured); the other per-model
 // fields are server-enriched resolved values that would show phantom drift,
 // so prior state is kept for them.
 func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, prior types.Set, remote []client.ModelConfigurationView, diags *diag.Diagnostics) types.Set {
@@ -498,7 +601,8 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 	seen := map[string]bool{}
 	for _, mc := range priorConfigs {
 		if remoteMC, exists := remoteNames[mc.Name.ValueString()]; exists {
-			mc.IsVisible = types.BoolValue(remoteMC.IsVisible)
+			mc.IsEnabled = types.BoolValue(remoteMC.IsEnabled)
+			mc.IsVisible = types.BoolValue(remoteMC.IsEnabled)
 			// Null means unmanaged, so only refresh the values in configuration.
 			if !mc.DisplayName.IsNull() {
 				mc.DisplayName = refreshedName(mc.DisplayName, remoteMC.Name, remoteMC.DisplayName)
@@ -525,7 +629,8 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 		}
 		result = append(result, modelConfigurationModel{
 			Name:               types.StringValue(mc.Name),
-			IsVisible:          types.BoolValue(mc.IsVisible),
+			IsEnabled:          types.BoolValue(mc.IsEnabled),
+			IsVisible:          types.BoolValue(mc.IsEnabled),
 			MaxInputTokens:     types.Int64PointerValue(mc.MaxInputTokens),
 			SupportsImageInput: types.BoolValue(mc.SupportsImageInput),
 			SupportsReasoning:  types.BoolValue(mc.SupportsReasoning),
@@ -605,7 +710,7 @@ func modelConfigUpsertsFromViews(views []client.ModelConfigurationView) []client
 	for _, mc := range views {
 		out = append(out, client.ModelConfigurationUpsert{
 			Name:               mc.Name,
-			IsVisible:          mc.IsVisible,
+			IsEnabled:          mc.IsEnabled,
 			MaxInputTokens:     mc.MaxInputTokens,
 			SupportsImageInput: &mc.SupportsImageInput,
 			SupportsReasoning:  &mc.SupportsReasoning,

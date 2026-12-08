@@ -11,7 +11,7 @@ from onyx.db.models import Tool
 from onyx.tools.models import CapabilityEntry, ToolOptions
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.test_models import (
-    DATestImageGenerationConfig,
+    DATestImageModel,
     DATestLLMProvider,
     DATestUser,
     ToolName,
@@ -21,7 +21,7 @@ from tests.integration.common_utils.test_models import (
 def test_preferred_image_action(
     basic_user: DATestUser,
     llm_provider: DATestLLMProvider,  # noqa: ARG001
-    image_generation_config: DATestImageGenerationConfig,  # noqa: ARG001
+    image_generation_config: DATestImageModel,  # noqa: ARG001
 ) -> None:
     with get_session_with_current_tenant() as db_session:
         image_generation_tool = db_session.execute(

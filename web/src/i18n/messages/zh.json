@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL"
+          },
+          "imageDeployment": {
+            "title": "图像部署",
+            "description": "目标 URI 指向图像模型部署。此提供商的图像模型将使用该部署。"
           }
         },
         "bedrock": {
@@ -6732,7 +6736,7 @@
             "lost": "没有选中其他聊天模型。聊天将关闭。"
           },
           "imageGeneration": {
-            "lost": "没有其他已连接的图像模型。图像生成将关闭。"
+            "lost": "未选择其他图像模型。图像生成将关闭。"
           },
           "imageProcessing": {
             "lost": "没有选择其他视觉模型。图像描述将关闭。"

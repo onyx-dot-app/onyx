@@ -20,21 +20,39 @@ import {
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
 
-/** The staged image model changes, as the provider save's `image_models`. */
+/** The staged image model changes, as the provider save's `image_models`.
+ *  A model has one `is_enabled`, so a model the chat list disables in the
+ *  same save stays disabled; a staged image rename does not re-enable it. */
 function imageModelsRequest(
-  changes: Record<string, ImageModelChange> | undefined
+  changes: Record<string, ImageModelChange> | undefined,
+  disabledInChat: ReadonlySet<string>
 ): {
   name: string;
-  connected: boolean;
+  is_enabled: boolean;
   display_name?: string | null;
 }[] {
   return Object.entries(changes ?? {}).map(([name, change]) => ({
     name,
-    connected: change.connect,
+    is_enabled: change.isEnabled && !disabledInChat.has(name),
     ...(change.displayName !== undefined && {
       display_name: change.displayName,
     }),
   }));
+}
+
+/** The models this save unchecks in the chat list. */
+function disabledInChat(
+  initial: ModelConfiguration[],
+  current: ModelConfiguration[]
+): Set<string> {
+  const wasEnabled = new Set(
+    initial.filter((m) => m.is_enabled).map((m) => m.name)
+  );
+  return new Set(
+    current
+      .filter((m) => !m.is_enabled && wasEnabled.has(m.name))
+      .map((m) => m.name)
+  );
 }
 
 const submitLlmTestRequest = async (
@@ -176,7 +194,7 @@ export const decisionProviderRequests: ProviderRequests = {
       `${DECISION_PROVIDER_URL}/test`
     ),
   save: (connection, defaultChanges) => {
-    // Every listed model keeps a row; `is_visible` is its selection.
+    // Every listed model keeps a row; `is_enabled` is its selection.
     const listed = connection.model_configurations;
     return fetch(DECISION_PROVIDER_URL, {
       method: "PUT",
@@ -184,7 +202,7 @@ export const decisionProviderRequests: ProviderRequests = {
       body: JSON.stringify({
         ...decisionConnection(connection),
         selected_model_names: listed
-          .filter((model) => model.is_visible)
+          .filter((model) => model.is_enabled)
           .map((model) => model.name),
         listed_model_names: listed.map((model) => model.name),
         display_names: Object.fromEntries(
@@ -247,7 +265,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   } = values;
   const testModelName =
     test_model_name ||
-    values.model_configurations.find((m) => m.is_visible)?.name ||
+    values.model_configurations.find((m) => m.is_enabled)?.name ||
     "";
 
   const customConfigChanged = !isEqual(
@@ -324,7 +342,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     const isDecisionOnly = (model: ModelConfiguration | undefined) =>
       model?.supports_decisions === true && model.supports_chat === false;
     const otherSelected = values.model_configurations.find(
-      (model) => model.is_visible && !isDecisionOnly(model)
+      (model) => model.is_enabled && !isDecisionOnly(model)
     );
     const requestedTestModel = values.model_configurations.find(
       (model) => model.name === testModelName
@@ -404,7 +422,13 @@ export async function submitProvider<T extends BaseLLMFormValues>({
               id: existingLlmProvider?.id,
               default_changes: defaultChanges ?? {},
               chat_default_candidate: chatDefaultCandidate,
-              image_models: imageModelsRequest(imageModelChanges),
+              image_models: imageModelsRequest(
+                imageModelChanges,
+                disabledInChat(
+                  initialValues.model_configurations,
+                  values.model_configurations
+                )
+              ),
             }),
           }
         );

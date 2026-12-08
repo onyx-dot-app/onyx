@@ -79,7 +79,7 @@ from tests.integration.common_utils.managers.document import (  # noqa: E402
     DocumentManager,
 )
 from tests.integration.common_utils.managers.image_generation import (  # noqa: E402
-    ImageGenerationConfigManager,
+    ImageModelManager,
 )
 from tests.integration.common_utils.managers.llm_provider import (  # noqa: E402
     LLMProviderManager,
@@ -106,7 +106,7 @@ from tests.integration.common_utils.reset import (  # noqa: E402
 )
 from tests.integration.common_utils.test_models import (  # noqa: E402
     DATestAPIKey,
-    DATestImageGenerationConfig,
+    DATestImageModel,
     DATestLLMProvider,
     DATestUser,
     SimpleTestDocument,
@@ -599,9 +599,9 @@ def api_key(admin_user: DATestUser) -> DATestAPIKey:
 @pytest.fixture
 def image_generation_config(
     admin_user: DATestUser,
-) -> DATestImageGenerationConfig:
-    """Create a default image generation config for tests."""
-    return ImageGenerationConfigManager.create(
+) -> DATestImageModel:
+    """Select an image model on a new provider and make it the default."""
+    return ImageModelManager.create(
         user_performing_action=admin_user,
         is_default=True,
     )

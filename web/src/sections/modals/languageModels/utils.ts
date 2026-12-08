@@ -59,7 +59,7 @@ export function modelsForPurpose<T extends ModelConfiguration>(
         .filter((model) => model.supports_decisions === true)
         .map((model) => ({
           ...model,
-          is_visible: false,
+          is_enabled: false,
           supports_chat: false,
           supports_image_input: false,
         }));
@@ -101,14 +101,14 @@ function buildModelConfigurations(
   // capability, so a deselected model kept for its cost override still has it.
   const savedDecisionModels = new Set(
     existingModels
-      .filter((m) => m.supports_decisions && m.is_visible)
+      .filter((m) => m.supports_decisions && m.is_enabled)
       .map((m) => m.name)
   );
 
   return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
     clampModelSettings(
       purpose === "decision" && savedDecisionModels.has(m.name)
-        ? { ...m, is_visible: true }
+        ? { ...m, is_enabled: true }
         : m
     )
   );
@@ -131,7 +131,7 @@ export function useInitialValues(
   );
 
   const testModelName =
-    modelConfigurations.find((m) => m.is_visible)?.name ??
+    modelConfigurations.find((m) => m.is_enabled)?.name ??
     wellKnownLLMProvider?.recommended_default_model?.name;
   return {
     id: existingLlmProvider?.id,
@@ -198,7 +198,7 @@ export function buildValidationSchema(
     // A provider kept only for image models has no chat model to test with.
     test_model_name: Yup.string().when("model_configurations", {
       is: (models: ModelConfiguration[] | undefined) =>
-        (models ?? []).some((m) => m.is_visible),
+        (models ?? []).some((m) => m.is_enabled),
       then: (schema) => schema.required(t("validation.modelNameRequired")),
     }),
     ...providerFields,
@@ -219,7 +219,7 @@ export interface BaseLLMFormValues {
   is_auto_mode: boolean;
   groups: number[];
   personas: number[];
-  /** The full model list with is_visible set directly by user interaction. */
+  /** The full model list with is_enabled set directly by user interaction. */
   model_configurations: ModelConfiguration[];
   custom_config?: Record<string, string>;
   /**
@@ -245,9 +245,10 @@ export interface DefaultModelRequest {
 
 /** A staged change to one image model of the provider. */
 export interface ImageModelChange {
-  connect: boolean;
+  /** Whether the model is selected, as `is_enabled` is for every model. */
+  isEnabled: boolean;
   /** A new name: a string, null to show the model's own name, or undefined
-   *  when unchanged. Saved only if the model is connected. */
+   *  when unchanged. A model with no saved row saves it only if selected. */
   displayName?: string | null;
 }
 
@@ -285,7 +286,7 @@ export function clampModelSettings<
  * - Models of other sections are dropped (`modelsForPurpose`).
  * - If the form has no models yet (first fetch / onboarding), the fetched
  *   list is used with only settings clamped, so each provider's own default
- *   `is_visible` applies, except that decision-only models start unselected.
+ *   `is_enabled` applies, except that decision-only models start unselected.
  * - Otherwise, models that already exist in the form keep their prior unsaved
  *   edits (visibility, rename, admin settings), and newly-discovered models are
  *   added unselected so the user can opt-in explicitly.
@@ -301,18 +302,18 @@ export function mergeFetchedModelConfigurations(
     return sectionModels.map((model) =>
       clampModelSettings(
         model.supports_decisions === true && model.supports_chat === false
-          ? { ...model, is_visible: false }
+          ? { ...model, is_enabled: false }
           : model
       )
     );
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
-    if (!prior) return clampModelSettings({ ...model, is_visible: false });
+    if (!prior) return clampModelSettings({ ...model, is_enabled: false });
     // Unsaved edits live only in form state, so a refetch has to carry them.
     return clampModelSettings({
       ...model,
-      is_visible: prior.is_visible,
+      is_enabled: prior.is_enabled,
       display_name: prior.display_name,
       reasoning_effort_max: prior.reasoning_effort_max,
       reasoning_effort_default: prior.reasoning_effort_default,

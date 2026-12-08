@@ -57,7 +57,7 @@ const MODEL_GRID_COLS =
 type CustomModelConfiguration = Pick<
   ModelConfiguration,
   | "name"
-  | "is_visible"
+  | "is_enabled"
   | "max_input_tokens"
   | "supports_image_input"
   | "supports_reasoning"
@@ -194,7 +194,7 @@ function ModelConfigurationList() {
       {
         name,
         display_name: "",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -336,7 +336,7 @@ export default function CustomModal({
       clampModelSettings({
         name: mc.name,
         display_name: mc.display_name ?? "",
-        is_visible: mc.is_visible,
+        is_enabled: mc.is_enabled,
         max_input_tokens: mc.max_input_tokens ?? null,
         supports_image_input: mc.supports_image_input,
         supports_reasoning: mc.supports_reasoning,
@@ -351,7 +351,7 @@ export default function CustomModal({
       {
         name: "",
         display_name: "",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -412,7 +412,7 @@ export default function CustomModal({
             name: mc.name,
             // Empty shows the model's own name.
             display_name: mc.display_name || null,
-            is_visible: mc.is_visible,
+            is_enabled: mc.is_enabled,
             max_input_tokens: mc.max_input_tokens ?? null,
             supports_image_input: mc.supports_image_input,
             supports_reasoning: mc.supports_reasoning,

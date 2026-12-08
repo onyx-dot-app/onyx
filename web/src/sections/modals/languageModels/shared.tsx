@@ -4,6 +4,7 @@ import { modelTitle } from "@/lib/languageModels/names";
 import { IconLoader, PageLoader } from "@opal/loaders";
 import { useProviderImageModels } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
+import { isSelectedImageModel } from "@/lib/imageGeneration/utils";
 import React, {
   createContext,
   useCallback,
@@ -616,7 +617,7 @@ function inherentOrder(models: ModelConfiguration[]): string[] {
   return [...models]
     .sort(
       (a, b) =>
-        Number(b.is_visible) - Number(a.is_visible) ||
+        Number(b.is_enabled) - Number(a.is_enabled) ||
         (sortByName ? a.name.localeCompare(b.name) : 0)
     )
     .map((m) => m.name);
@@ -689,7 +690,7 @@ interface ModelRowProps {
   defaultRoles: ModelRoleName[];
   // Each takes the model's name, so the list passes the same handlers to
   // every row and a row re-renders only when its own model changes.
-  onToggleVisibility: (modelName: string, visible: boolean) => void;
+  onToggleEnabled: (modelName: string, enabled: boolean) => void;
   onRename: (modelName: string, value: string | null) => void;
   onSettingsChange: (modelName: string, patch: ModelSettingsPatch) => void;
 }
@@ -701,7 +702,7 @@ interface ModelRowProps {
 const ModelRow = React.memo(function ModelRow({
   model,
   defaultRoles,
-  onToggleVisibility,
+  onToggleEnabled,
   onRename,
   onSettingsChange,
 }: ModelRowProps) {
@@ -737,8 +738,8 @@ const ModelRow = React.memo(function ModelRow({
   const roleBadges = useDefaultRoleBadges(defaultRoles);
   return (
     <SelectableModelRow
-      checked={model.is_visible}
-      onCheckedChange={(visible) => onToggleVisibility(model.name, visible)}
+      checked={model.is_enabled}
+      onCheckedChange={(enabled) => onToggleEnabled(model.name, enabled)}
       title={displayName}
       description={description}
       badge={roleBadges}
@@ -778,7 +779,7 @@ const ModelRow = React.memo(function ModelRow({
 function sameModelRowProps(prev: ModelRowProps, next: ModelRowProps) {
   return (
     prev.model === next.model &&
-    prev.onToggleVisibility === next.onToggleVisibility &&
+    prev.onToggleEnabled === next.onToggleEnabled &&
     prev.onRename === next.onRename &&
     prev.onSettingsChange === next.onSettingsChange &&
     prev.defaultRoles.length === next.defaultRoles.length &&
@@ -793,7 +794,7 @@ interface ImageModelRowProps {
   title: string;
   /** The deployment roles this model holds, shown beside its title. */
   defaultRoles: ModelRoleName[];
-  onToggle: (connect: boolean) => void;
+  onToggle: (isEnabled: boolean) => void;
   onRename: (value: string | null) => void;
 }
 
@@ -828,7 +829,7 @@ function ImageModelRow({
 
 /**
  * The image models the Models list shows for the modal's provider: the
- * recommended ones and any already connected. A new provider gets the
+ * recommended ones and any saved as image models. A new provider gets the
  * catalog's.
  */
 function useListedImageModels(
@@ -838,14 +839,14 @@ function useListedImageModels(
   const enabled = useContext(PurposeContext) === "chat";
   const models = useModalImageModels(providerId, providerName, enabled) ?? [];
   return models.filter(
-    (model) => model.is_recommended || model.image_provider_id !== null
+    (model) => model.is_recommended || model.supports_image_generation
   );
 }
 
 /**
  * Stages image model changes in the form (`image_model_changes`), which the
- * provider save sends with it. A rename stays staged while the model is off
- * and saves only once the model is connected.
+ * provider save sends with it. A checkbox is the model's `is_enabled`, as for
+ * every other model.
  */
 function imageModelStaging(
   stagedChanges: Record<string, ImageModelChange> | undefined,
@@ -854,14 +855,14 @@ function imageModelStaging(
   const changes = stagedChanges ?? {};
 
   const isChecked = (model: ImageGenerationProviderModel) =>
-    changes[model.name]?.connect ?? model.image_provider_id !== null;
+    changes[model.name]?.isEnabled ?? isSelectedImageModel(model);
 
   /** A change back to what is saved drops it, and no staged change leaves
    *  the field out, so the form is pristine again. */
   function stage(
     updates: {
       model: ImageGenerationProviderModel;
-      connect?: boolean;
+      isEnabled?: boolean;
       displayName?: string | null;
     }[]
   ) {
@@ -869,8 +870,8 @@ function imageModelStaging(
     for (const update of updates) {
       const { model } = update;
       const previous = next[model.name];
-      const isConnected = model.image_provider_id !== null;
-      const connect = update.connect ?? previous?.connect ?? isConnected;
+      const wasEnabled = isSelectedImageModel(model);
+      const isEnabled = update.isEnabled ?? previous?.isEnabled ?? wasEnabled;
       const rawName =
         "displayName" in update ? update.displayName : previous?.displayName;
       // The name the row shows now is no change.
@@ -879,9 +880,9 @@ function imageModelStaging(
           ? undefined
           : rawName;
       delete next[model.name];
-      if (connect !== isConnected || displayName !== undefined) {
+      if (isEnabled !== wasEnabled || displayName !== undefined) {
         next[model.name] = {
-          connect,
+          isEnabled,
           ...(displayName !== undefined && { displayName }),
         };
       }
@@ -960,7 +961,7 @@ function ImageModelRows({ models, staging, rolesOf }: ImageModelRowsProps) {
           checked={isChecked(model)}
           title={imageModelTitle(model, changes)}
           defaultRoles={rolesOf(model.name, true)}
-          onToggle={(connect) => stage([{ model, connect }])}
+          onToggle={(isEnabled) => stage([{ model, isEnabled }])}
           onRename={(value) => stage([{ model, displayName: value }])}
         />
       ))}
@@ -1110,7 +1111,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
   useEffect(() => {
     // A chat model tests the connection best; a provider with none tests
     // with its first selected model (decision or voice).
-    const selected = models.filter((model) => model.is_visible);
+    const selected = models.filter((model) => model.is_enabled);
     const testModel = (
       selected.find((model) => model.supports_chat !== false) ?? selected[0]
     )?.name;
@@ -1134,9 +1135,9 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
       })),
     [setValues]
   );
-  const setVisibility = useCallback(
-    (modelName: string, visible: boolean) =>
-      updateModel(modelName, (m) => ({ ...m, is_visible: visible })),
+  const setEnabled = useCallback(
+    (modelName: string, enabled: boolean) =>
+      updateModel(modelName, (m) => ({ ...m, is_enabled: enabled })),
     [updateModel]
   );
   const setModelSettings = useCallback(
@@ -1174,17 +1175,17 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
   const shownImageModels = imageModels.filter(isImageShown);
   const allSelected =
     shownTextModels.length + shownImageModels.length > 0 &&
-    shownTextModels.every((m) => m.is_visible) &&
+    shownTextModels.every((m) => m.is_enabled) &&
     shownImageModels.every((m) => imageStaging.isChecked(m));
 
   function handleToggleSelectAll() {
-    const nextVisible = !allSelected;
+    const nextEnabled = !allSelected;
     // Staging replaces the form values, so it runs before the field update.
     imageStaging.stage(
-      shownImageModels.map((model) => ({ model, connect: nextVisible }))
+      shownImageModels.map((model) => ({ model, isEnabled: nextEnabled }))
     );
     const updated = models.map((m) =>
-      isShown(m) ? { ...m, is_visible: nextVisible } : m
+      isShown(m) ? { ...m, is_enabled: nextEnabled } : m
     );
     setFieldValue("model_configurations", updated);
   }
@@ -1253,7 +1254,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
           <ModelRow
             key={model.name}
             model={model}
-            onToggleVisibility={setVisibility}
+            onToggleEnabled={setEnabled}
             onRename={setDisplayName}
             onSettingsChange={setModelSettings}
             defaultRoles={rolesOf(model.name, false)}
@@ -1328,47 +1329,61 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   );
 
   const stagedImageChanges = pending?.values.image_model_changes ?? {};
-  const disconnecting = new Set(
-    Object.entries(stagedImageChanges)
-      .filter(([, change]) => !change.connect)
-      .map(([name]) => name)
-  );
-  const connecting = (imageModels ?? []).filter(
+  // Disabled in either list: the image list's change, or the chat list's
+  // checkbox of a model that is also an image model.
+  const deselecting = new Set([
+    ...Object.entries(stagedImageChanges)
+      .filter(([, change]) => !change.isEnabled)
+      .map(([name]) => name),
+    ...(pending?.values.model_configurations ?? [])
+      .filter((m) => !m.is_enabled)
+      .map((m) => m.name),
+  ]);
+  // A model the save selects can take over the image default it frees.
+  const selecting = (imageModels ?? []).filter(
     (m) =>
-      m.image_provider_id === null &&
-      stagedImageChanges[m.name]?.connect === true
+      !isSelectedImageModel(m) && stagedImageChanges[m.name]?.isEnabled === true
   );
   const { candidates, ready: candidatesReady } = useDefaultCandidates({
+    // A model has one is_enabled, so an image-side disable turns off its row
+    // in the override too; it then cannot be its own replacement.
     override:
       llmProvider && pending
         ? {
             ...llmProvider,
-            model_configurations: pending.values.model_configurations,
+            model_configurations: pending.values.model_configurations.map(
+              (m) =>
+                pending.values.image_model_changes?.[m.name]?.isEnabled ===
+                false
+                  ? { ...m, is_enabled: false }
+                  : m
+            ),
           }
         : undefined,
-    disconnecting,
-    connecting,
+    deselecting,
+    selecting,
   });
 
-  /** The defaults a save takes from their models: a chat-side default whose
-   *  model it unchecks, or the image default whose model it disconnects. */
+  /** The defaults a save takes from their models: every default whose model
+   *  it disables, from either list. */
   function affectedBy(values: T): CurrentDefault[] {
     if (!llmProvider) return [];
     const wasChecked = new Set(
       initialValues.model_configurations
-        .filter((m) => m.is_visible)
+        .filter((m) => m.is_enabled)
         .map((m) => m.name)
     );
     const isChecked = new Set(
-      values.model_configurations.filter((m) => m.is_visible).map((m) => m.name)
+      values.model_configurations.filter((m) => m.is_enabled).map((m) => m.name)
     );
+    // A model that is both a chat and an image model has one is_enabled, so
+    // unchecking it in either list disables the row and every default on it.
+    const disabled = (modelName: string) =>
+      (wasChecked.has(modelName) && !isChecked.has(modelName)) ||
+      values.image_model_changes?.[modelName]?.isEnabled === false;
     return currentDefaults.filter(
       (current) =>
-        current.providerId === llmProvider.id &&
-        (current.role === "image_generation"
-          ? values.image_model_changes?.[current.modelName]?.connect === false
-          : wasChecked.has(current.modelName) &&
-            !isChecked.has(current.modelName))
+        current.providerId === llmProvider.id && disabled(current.modelName)
     );
   }
 
@@ -1566,11 +1581,10 @@ function ModalWrapperInner({
   );
   // A save needs at least one model checked, counting the staged image
   // changes.
-  const hasChatModel = values.model_configurations.some((m) => m.is_visible);
+  const hasChatModel = values.model_configurations.some((m) => m.is_enabled);
   const hasImageModel = (imageModels ?? []).some(
     (m) =>
-      values.image_model_changes?.[m.name]?.connect ??
-      m.image_provider_id !== null
+      values.image_model_changes?.[m.name]?.isEnabled ?? isSelectedImageModel(m)
   );
   const hasModel = hasChatModel || hasImageModel;
   // Without a chat model there is nothing to test with, so the derived test

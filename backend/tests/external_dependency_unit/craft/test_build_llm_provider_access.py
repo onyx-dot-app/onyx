@@ -48,7 +48,7 @@ def _make_group_restricted_anthropic_provider(
             is_public=False,
             groups=[group_id],
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="claude-opus-4-7", is_visible=True)
+                ModelConfigurationUpsertRequest(name="claude-opus-4-7", is_enabled=True)
             ],
         ),
         db_session=db_session,

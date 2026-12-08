@@ -55,7 +55,7 @@ def test_decision_save_never_edits_a_chat_provider(transaction: Session) -> None
             provider="openrouter",
             api_key="test-key",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=name, is_visible=True)
+                ModelConfigurationUpsertRequest(name=name, is_enabled=True)
             ],
         ),
         transaction,
@@ -101,7 +101,7 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
         )
     )
     # A decision row's selected models are visible.
-    assert model is not None and model.is_visible is True
+    assert model is not None and model.is_enabled is True
 
     # Deselecting hides the model; its row and capability stay, as on
     # every other row.
@@ -121,7 +121,7 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
             ModelConfiguration.llm_provider_id == decision.id
         )
     )
-    assert model is not None and model.is_visible is False
+    assert model is not None and model.is_enabled is False
 
     with pytest.raises(OnyxError, match="decision provider API"):
         upsert_llm_provider(
@@ -152,7 +152,7 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
             api_secret="voice-secret",
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="scribe-live", is_visible=True, supports_stt=True
+                    name="scribe-live", is_enabled=True, supports_stt=True
                 )
             ],
         ),
@@ -203,9 +203,9 @@ def test_openai_provider_holds_chat_decision_and_voice_models(
             name=f"openai-{uuid4().hex}",
             provider="openai",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
-                ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
-                ModelConfigurationUpsertRequest(name="tts-1", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="whisper-1", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="tts-1", is_enabled=True),
             ],
         ),
         transaction,
@@ -227,8 +227,8 @@ def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
             purpose=LLMProviderPurpose.VOICE,
             is_auto_mode=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
-                ModelConfigurationUpsertRequest(name="tts-1", is_visible=True),
+                ModelConfigurationUpsertRequest(name="whisper-1", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="tts-1", is_enabled=True),
             ],
         ),
         transaction,
@@ -245,7 +245,7 @@ def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
                 id=voice.id,
                 provider="openai",
                 model_configurations=[
-                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True)
+                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True)
                 ],
             ),
             transaction,
@@ -284,7 +284,7 @@ def test_merged_openai_save_keeps_catalog_decision_models(
             provider="openai",
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True, supports_decisions=True
+                    name="gpt-6-luna", is_enabled=True, supports_decisions=True
                 ),
             ],
         ),

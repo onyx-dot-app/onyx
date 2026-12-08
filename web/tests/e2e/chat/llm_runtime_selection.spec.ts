@@ -58,7 +58,7 @@ async function createLlmProvider(
         model_configurations: [
           {
             name: params.defaultModelName,
-            is_visible: true,
+            is_enabled: true,
           },
         ],
       },

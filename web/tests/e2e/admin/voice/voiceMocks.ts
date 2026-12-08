@@ -7,7 +7,7 @@ export interface MockModel {
   id: number;
   name: string;
   display_name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
   supports_chat?: boolean;
   supports_decisions?: boolean;
   supports_stt?: boolean;

@@ -39,10 +39,10 @@ def _create_test_provider(
     if models is None:
         models = [
             ModelConfigurationUpsertRequest(
-                name="gpt-6-sol", is_visible=True, supports_image_input=True
+                name="gpt-6-sol", is_enabled=True, supports_image_input=True
             ),
             ModelConfigurationUpsertRequest(
-                name="gpt-6-luna", is_visible=True, supports_image_input=False
+                name="gpt-6-luna", is_enabled=True, supports_image_input=False
             ),
         ]
     return upsert_llm_provider(
@@ -101,7 +101,7 @@ class TestDefaultModelProtection:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                     ],
                 ),
@@ -113,7 +113,7 @@ class TestDefaultModelProtection:
         db_session: Session,
         provider_name: str,
     ) -> None:
-        """Setting is_visible=False on the default text model should raise ValueError."""
+        """Setting is_enabled=False on the default text model should raise ValueError."""
         provider = _create_test_provider(db_session, provider_name)
         set_role_model(
             db_session=db_session,
@@ -122,7 +122,7 @@ class TestDefaultModelProtection:
             model_name="gpt-6-sol",
         )
 
-        with pytest.raises(ValueError, match="Cannot hide the default model"):
+        with pytest.raises(ValueError, match="Cannot disable the default model"):
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
                     id=provider.id,
@@ -132,10 +132,10 @@ class TestDefaultModelProtection:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-sol", is_visible=False
+                            name="gpt-6-sol", is_enabled=False
                         ),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                     ],
                 ),
@@ -167,7 +167,7 @@ class TestDefaultModelProtection:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                     ],
                 ),
@@ -197,7 +197,7 @@ class TestDefaultModelProtection:
                 api_key_changed=True,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, supports_image_input=True
+                        name="gpt-6-sol", is_enabled=True, supports_image_input=True
                     ),
                 ],
             ),
@@ -231,10 +231,10 @@ class TestDefaultModelProtection:
                 api_key_changed=True,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, supports_image_input=True
+                        name="gpt-6-sol", is_enabled=True, supports_image_input=True
                     ),
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna", is_visible=False
+                        name="gpt-6-luna", is_enabled=False
                     ),
                 ],
             ),
@@ -242,7 +242,7 @@ class TestDefaultModelProtection:
         )
 
         model_visibility = {
-            mc.name: mc.is_visible for mc in updated.model_configurations
+            mc.name: mc.is_enabled for mc in updated.model_configurations
         }
         assert model_visibility["gpt-6-sol"] is True
         assert model_visibility["gpt-6-luna"] is False
@@ -266,10 +266,10 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
                 api_key_changed=True,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, supports_image_input=True
+                        name="gpt-6-sol", is_enabled=True, supports_image_input=True
                     ),
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna", is_visible=True, supports_image_input=False
+                        name="gpt-6-luna", is_enabled=True, supports_image_input=False
                     ),
                 ],
             ),
@@ -286,10 +286,10 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
                 api_key_changed=True,
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, supports_image_input=True
+                        name="gpt-6-sol", is_enabled=True, supports_image_input=True
                     ),
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna", is_visible=False, supports_image_input=False
+                        name="gpt-6-luna", is_enabled=False, supports_image_input=False
                     ),
                 ],
             ),
@@ -363,10 +363,10 @@ class TestEveryFlowDefaultIsGuarded:
                 provider_name,
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=False, supports_image_input=True
+                        name="gpt-6-sol", is_enabled=False, supports_image_input=True
                     ),
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna", is_visible=True, supports_image_input=False
+                        name="gpt-6-luna", is_enabled=True, supports_image_input=False
                     ),
                 ],
             )
@@ -395,7 +395,7 @@ class TestEveryFlowDefaultIsGuarded:
             )
         )
         assert hidden is not None
-        hidden.is_visible = False
+        hidden.is_enabled = False
         db_session.commit()
 
         self._upsert(
@@ -404,10 +404,10 @@ class TestEveryFlowDefaultIsGuarded:
             provider_name,
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=False, supports_image_input=True
+                    name="gpt-6-sol", is_enabled=False, supports_image_input=True
                 ),
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True, supports_image_input=False
+                    name="gpt-6-luna", is_enabled=True, supports_image_input=False
                 ),
             ],
         )
@@ -437,10 +437,10 @@ class TestEveryFlowDefaultIsGuarded:
             provider_name,
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True, supports_image_input=False
+                    name="gpt-6-sol", is_enabled=True, supports_image_input=False
                 ),
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True, supports_image_input=False
+                    name="gpt-6-luna", is_enabled=True, supports_image_input=False
                 ),
             ],
         )
@@ -481,10 +481,10 @@ class TestCapabilityChangesCannotEraseADefault:
             [
                 ModelConfigurationUpsertRequest(
                     name="custom-vision-model",
-                    is_visible=True,
+                    is_enabled=True,
                     supports_image_input=True,
                 ),
-                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True),
             ],
         )
         update_default_vision_provider(provider.id, "custom-vision-model", db_session)
@@ -503,11 +503,11 @@ class TestCapabilityChangesCannotEraseADefault:
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
                             name="custom-vision-model",
-                            is_visible=True,
+                            is_enabled=True,
                             supports_image_input=False,
                         ),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                     ],
                 ),
@@ -535,8 +535,8 @@ class TestCapabilityChangesCannotEraseADefault:
                 api_key_changed=True,
                 model_configurations=[
                     # no supports_image_input, as a partial client would send
-                    ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
-                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+                    ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
+                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True),
                 ],
             ),
             db_session=db_session,
@@ -561,10 +561,10 @@ class TestCapabilityChangesCannotEraseADefault:
             [
                 ModelConfigurationUpsertRequest(
                     name="custom-vision-model",
-                    is_visible=True,
+                    is_enabled=True,
                     supports_image_input=True,
                 ),
-                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True),
             ],
         )
         set_role_model(
@@ -589,11 +589,11 @@ class TestCapabilityChangesCannotEraseADefault:
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
                             name="custom-vision-model",
-                            is_visible=True,
+                            is_enabled=True,
                             supports_image_input=False,
                         ),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                     ],
                 ),

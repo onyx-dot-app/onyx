@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "L'URI cible doit être une URL valide : une URL /openai/v1/, ou une URL avec le paramètre de requête api-version et soit un nom de déploiement dans le chemin, soit /openai/responses"
+          },
+          "imageDeployment": {
+            "title": "Déploiement d'images",
+            "description": "L'URI cible pointe vers le déploiement d'un modèle d'images. Les modèles d'images de ce fournisseur l'utilisent."
           }
         },
         "bedrock": {
@@ -6732,7 +6736,7 @@
             "lost": "Aucun autre modèle de chat n'est sélectionné. Le chat est désactivé."
           },
           "imageGeneration": {
-            "lost": "Aucun autre modèle d'image n'est connecté. La génération d'images est désactivée."
+            "lost": "Aucun autre modèle d'image n'est sélectionné. La génération d'images est désactivée."
           },
           "imageProcessing": {
             "lost": "Aucun autre modèle de vision n'est sélectionné. La description d'images est désactivée."

@@ -64,7 +64,7 @@ jest.mock("@/lib/languageModels/hooks", () => ({
           {
             id: 1,
             name: "shared-model",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
@@ -73,7 +73,7 @@ jest.mock("@/lib/languageModels/hooks", () => ({
           {
             id: 3,
             name: "hidden-model",
-            is_visible: false,
+            is_enabled: false,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,

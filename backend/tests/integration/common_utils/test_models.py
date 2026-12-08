@@ -137,14 +137,14 @@ class DATestLLMProvider(BaseModel):
     model_configuration_ids: list[int] = []
 
 
-class DATestImageGenerationConfig(BaseModel):
-    image_provider_id: str
+class DATestImageModel(BaseModel):
+    """A selected image model on an LLM provider."""
+
     model_configuration_id: int
     model_name: str
     llm_provider_id: int
-    llm_provider_name: str
+    llm_provider_name: str | None
     is_default: bool
-    llm_provider_owned: bool = True
 
 
 class DATestDocumentSet(BaseModel):

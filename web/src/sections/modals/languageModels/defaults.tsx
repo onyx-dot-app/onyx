@@ -17,7 +17,6 @@ import type {
 } from "@/lib/languageModels/types";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { useSettings } from "@/lib/settings/hooks";
-import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 
 /** A deployment default: the backend's `ModelRole`. */
@@ -31,7 +30,7 @@ export interface CurrentDefault {
 }
 
 /** A replacement picked in a role's select: a model configuration id (or a
- *  stand-in for a model the save connects), or null for the role's "no
+ *  stand-in for a model the save selects), or null for the role's "no
  *  model" choice (Chat Default). */
 export interface DefaultChoice {
   id: number | null;
@@ -63,7 +62,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultStt,
     defaultTts,
   } = useAdminLanguageModels();
-  const { defaultConfig: imageDefault } = useImageGenerationConfigs();
+  const { defaultImageGeneration } = useAdminLanguageModelsWithImageModels();
 
   return useMemo(() => {
     const byRole: Partial<Record<DefaultRole, DefaultModel | null>> = {
@@ -74,19 +73,10 @@ export function useCurrentDefaults(): CurrentDefault[] {
       memory_dreaming: defaultMemoryDreaming,
       stt: defaultStt,
       tts: defaultTts,
+      image_generation: defaultImageGeneration,
     };
     const defaults: CurrentDefault[] = [];
     for (const role of ROLE_ORDER) {
-      if (role === "image_generation") {
-        if (imageDefault) {
-          defaults.push({
-            role,
-            providerId: imageDefault.llm_provider_id,
-            modelName: imageDefault.model_name,
-          });
-        }
-        continue;
-      }
       const model = byRole[role];
       if (model) {
         defaults.push({
@@ -105,15 +95,15 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultMemoryDreaming,
     defaultStt,
     defaultTts,
-    imageDefault,
+    defaultImageGeneration,
   ]);
 }
 
 /** Whether a model can hold `role`'s default. */
 function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
+  if (!model.is_enabled || model.id == null) return false;
   if (role === "image_generation")
     return model.supports_image_generation === true;
-  if (!model.is_visible || model.id == null) return false;
   if (role === "stt") return model.supports_stt === true;
   if (role === "tts") return model.supports_tts === true;
   // Search Decision takes a chat or a decision model.
@@ -139,16 +129,16 @@ export interface DefaultCandidates {
 export function useDefaultCandidates({
   exclude,
   override,
-  disconnecting,
-  connecting,
+  deselecting,
+  selecting,
 }: {
   exclude?: number;
   override?: LLMProviderView;
-  /** Image models of `override` that the save disconnects. */
-  disconnecting?: ReadonlySet<string>;
-  /** Image models of `override` that the save connects. They have no id
-   *  yet, so each gets a negative stand-in. */
-  connecting?: readonly ImageGenerationProviderModel[];
+  /** Image models of `override` that the save deselects. */
+  deselecting?: ReadonlySet<string>;
+  /** Image models of `override` that the save selects. Each gets a
+   *  negative stand-in id: the backend takes it by name. */
+  selecting?: readonly ImageGenerationProviderModel[];
 }): DefaultCandidates {
   const { llmProviders, error: llmProvidersError } =
     useAdminLanguageModelsWithImageModels();
@@ -160,15 +150,15 @@ export function useDefaultCandidates({
         override && provider.id === override.id
           ? {
               ...override,
-              // The form leaves image models out; keep the connected ones.
+              // The form leaves image models out; keep the selected ones.
               model_configurations: [
                 ...override.model_configurations,
                 ...provider.model_configurations.filter(
                   (m) =>
                     m.supports_image_generation === true &&
-                    !disconnecting?.has(m.name)
+                    !deselecting?.has(m.name)
                 ),
-                ...(connecting ?? []).map(stagedImageModel),
+                ...(selecting ?? []).map(stagedImageModel),
               ],
             }
           : provider
@@ -188,8 +178,9 @@ export function useDefaultCandidates({
   };
 }
 
-/** An image model the save connects, as a candidate. Its id is a negative
- *  stand-in: the model has no row yet, and the backend takes it by name. */
+/** An image model the save selects, as a candidate. Its id is a negative
+ *  stand-in: the model may have no row yet, and the backend takes it by
+ *  name. */
 function stagedImageModel(
   model: ImageGenerationProviderModel,
   index: number
@@ -199,7 +190,7 @@ function stagedImageModel(
     name: model.name,
     display_name: model.display_name ?? null,
     starter_display_name: model.starter_display_name ?? null,
-    is_visible: false,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,

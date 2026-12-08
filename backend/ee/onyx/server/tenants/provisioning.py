@@ -53,7 +53,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_tenant,
 )
 from onyx.db.enums import LLMProviderPurpose, ModelRole
-from onyx.db.image_generation import create_default_image_gen_config_from_api_key
+from onyx.db.image_generation import DEFAULT_IMAGE_MODEL_NAME
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
     fetch_existing_llm_provider_by_type_nameless,
@@ -85,6 +85,7 @@ from onyx.llm.well_known_providers.llm_provider_options import (
 )
 from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRequest
 from onyx.server.manage.llm.models import (
+    ImageModelRequest,
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
     ModelConfigurationView,
@@ -449,12 +450,12 @@ def _build_model_configuration_upsert_requests(
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
             # The playground shows only the models its price rule offers.
-            is_visible=(
+            is_enabled=(
                 is_offered_on_playground(
                     provider_name, model_configuration.name, recommendations
                 )
                 if IS_PLAYGROUND
-                else model_configuration.is_visible
+                else model_configuration.is_enabled
             ),
             max_input_tokens=model_configuration.max_input_tokens,
             supports_image_input=model_configuration.supports_image_input,
@@ -474,7 +475,7 @@ def _build_voice_model_upsert_requests(
     return [
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
-            is_visible=True,
+            is_enabled=True,
             supports_stt=model_configuration.supports_stt,
             supports_tts=model_configuration.supports_tts,
         )
@@ -556,6 +557,10 @@ def configure_default_api_keys(db_session: Session) -> None:
             ),
             api_key_changed=True,
             is_auto_mode=True,
+            # Selecting it makes it the tenant's image model.
+            image_models=[
+                ImageModelRequest(name=DEFAULT_IMAGE_MODEL_NAME, is_enabled=True)
+            ],
         )
         _upsert(openai_provider, default_model_name)
 
@@ -576,13 +581,6 @@ def configure_default_api_keys(db_session: Session) -> None:
                 ),
                 None,
             )
-
-        try:
-            create_default_image_gen_config_from_api_key(
-                db_session, OPENAI_DEFAULT_API_KEY
-            )
-        except Exception as e:
-            logger.error("Failed to create default image gen config: %s", e)
     else:
         logger.info(
             "Skipping OpenAI default provider configuration "
@@ -649,7 +647,7 @@ def configure_default_api_keys(db_session: Session) -> None:
         model_configurations = [
             ModelConfigurationUpsertRequest(
                 name=model.name,
-                is_visible=(
+                is_enabled=(
                     is_offered_on_playground(
                         OPENROUTER_PROVIDER_NAME, model.name, recommendations
                     )

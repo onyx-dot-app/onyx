@@ -41,7 +41,7 @@ describe("TypeSafe provider setup", () => {
               {
                 name: "jev-preview",
                 // A decision row's selected models are its visible ones.
-                is_visible: true,
+                is_enabled: true,
                 supports_chat: false,
                 supports_decisions: true,
                 supports_image_input: false,

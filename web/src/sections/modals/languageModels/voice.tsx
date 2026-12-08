@@ -55,7 +55,7 @@ export type VoiceFormValues = BaseLLMFormValues & VoiceFormFields;
 
 /** The models of the form that serve text to speech and are selected. */
 function hasSelectedTtsModel(models: ModelConfiguration[]): boolean {
-  return models.some((model) => model.is_visible && model.supports_tts);
+  return models.some((model) => model.is_enabled && model.supports_tts);
 }
 
 /** The voice fields' initial values for a provider. */

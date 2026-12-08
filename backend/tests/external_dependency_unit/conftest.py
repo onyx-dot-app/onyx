@@ -434,7 +434,7 @@ def ensure_default_llm_provider(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=CI_OPENAI_MODEL,
-                    is_visible=True,
+                    is_enabled=True,
                 )
             ],
             groups=[],

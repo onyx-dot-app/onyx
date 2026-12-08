@@ -24,7 +24,7 @@ const providers: ModelOptionProvider[] = [
       {
         id: 11,
         name: "gpt-6-sol",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: true,
         supports_reasoning: false,
@@ -33,7 +33,7 @@ const providers: ModelOptionProvider[] = [
       {
         id: 12,
         name: "gpt-4.1",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -151,7 +151,7 @@ describe("SimpleModelSelector", () => {
           {
             id: 21,
             name: "claude-sonnet-4",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
@@ -314,7 +314,7 @@ describe("SimpleModelSelector", () => {
           {
             id: 21,
             name: "router-small",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,

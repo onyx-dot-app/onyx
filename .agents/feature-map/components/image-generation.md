@@ -5,9 +5,10 @@
 > standalone endpoint that the CLI uses.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
-**Edition:** CE. EE tenant provisioning creates a default config from the
-deployment's `OPENAI_DEFAULT_API_KEY` when `AUTO_PROVISION_DEFAULT_LLM_PROVIDERS`
-is on (`ee/onyx/server/tenants/provisioning.py`).
+**Edition:** CE. EE tenant provisioning selects `gpt-image-2.5-flare` on the
+OpenAI provider it makes from the deployment's `OPENAI_DEFAULT_API_KEY` when
+`AUTO_PROVISION_DEFAULT_LLM_PROVIDERS` is on, which makes it the default
+(`ee/onyx/server/tenants/provisioning.py`).
 
 ---
 
@@ -20,30 +21,34 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
   or generate another image before answering. Each generated image appears
   once, inline right after the step that made it, in stream order. With code mode on, a program can generate
   images too, and they show the same way.
-- **An admin** connects image models on the AI Providers page
+- **An admin** selects image models on the AI Providers page
   (`/admin/ai-providers`) and picks the default on Default Models (`/admin/default-models`).
-  A provider's modal lists its recommended catalog image models and any
-  connected ones in its Models list, after the chat models, each with an
-  Image tag. A new provider's modal reads them from
+  An image model is a `ModelConfiguration` row of an LLM provider, like a chat
+  model: `is_enabled` is its selection and the IMAGE_GENERATION flow its
+  capability. A provider's modal lists its recommended catalog image models
+  and any saved image models in its Models list, after the chat models, each
+  with an Image tag. A new provider's modal reads them from
   `/admin/image-generation/catalog/{provider}`. A click stages
   the change in the form (`image_model_changes`); Update sends the staged
-  models with the provider as `image_models`, and one transaction saves both
-  (`sections/modals/languageModels/svc.ts:submitProvider`,
-  [[llm-providers]] "One save"). When no default is set, the first model
-  connected becomes the default. A save that disconnects the default asks which
-  model takes over (`sections/modals/languageModels/defaults.tsx`). The page's "Image Model" select picks the
-  default, and "No Default" turns image generation off. Provider cards tag the
-  default text and image providers. Any provider can serve image models. The
-  default image model follows its provider's access: the tool and
+  models with the provider as `image_models` (`is_enabled` by name), and one
+  transaction saves both (`sections/modals/languageModels/svc.ts:submitProvider`,
+  [[llm-providers]] "One save"). A deselected model keeps its row, disabled.
+  When no default is set, the first model selected becomes the default. A save
+  that deselects the default asks which model takes over
+  (`sections/modals/languageModels/defaults.tsx`); the backend refuses to disable
+  it otherwise, as for every role in `_ENABLED_ROLES`. The page's "Image
+  Model" select lists the selected image models and sets the
+  IMAGE_GENERATION role through `POST /admin/llm/defaults`; **Disable Image Generation**
+  clears it and turns image generation off. Any chat provider can serve image models.
+  The default image model follows its provider's access: the tool and
   `POST /image-generation/generate` check it with
   `db/llm.py:can_user_generate_images`, the rule a chat model
   uses, so a user outside a private provider's groups, or an agent outside its
-  agent list, cannot generate images. Configs made with their own credentials
-  before linking (legacy) keep working and can be the default. Their providers
-  show as provider cards, whose modal edits the key or disconnects the model.
-  Onyx does not switch a saved config by itself.
-- **With no default config**, the model is not offered the tool. The user sees
-  no error. A complete config with a rejected key passes this check and fails
+  agent list, cannot generate images. Providers that older versions made for
+  one image model with its own key ("Image Gen - …") are ordinary listed
+  providers since migration `a4c7e1f93b20`.
+- **With no default image model**, the model is not offered the tool. The user sees
+  no error. A complete model with a rejected key passes this check and fails
   when the tool runs, with an error that the user can see.
 - **An API caller**, such as `onyx-cli image` inside a chat sandbox, calls
   `POST /image-generation/generate`. It gets a 404 when no provider is set up,
@@ -53,13 +58,14 @@ is on (`ee/onyx/server/tenants/provisioning.py`).
 
 ## Scope
 
-This component owns the provider classes and the default-config resolver,
-`ImageGenerationTool`, the admin API and page, the standalone endpoint, and the
-`ImageGenerationConfig` table.
+This component owns the provider classes and the default image model
+resolver, `ImageGenerationTool`, the image listing and test endpoints, the
+Default Image Model setting, and the standalone endpoint.
 
 It does not own:
-- Credential storage. Each config points to a `ModelConfiguration` and an
-  `LLMProvider` row, which [[llm-providers]] owns.
+- Credential storage, model rows and roles. An image model is a
+  `ModelConfiguration` of an `LLMProvider`, and the default is the
+  IMAGE_GENERATION row of `model_role`, which [[llm-providers]] owns.
 - File storage and the session stamp on generated images
   ([[file-store-and-user-files]]).
 - How the timeline and the answer show the images ([[chat-frontend]]).
@@ -72,14 +78,13 @@ It does not own:
 ## Architecture
 
 ```
-admin page -> /admin/image-generation/llm-providers   connected providers + image models
+admin page -> /admin/image-generation/llm-providers   providers + image models, with is_enabled
             -> /admin/image-generation/catalog/{p}    catalog image models for a new provider
-            -> /admin/image-generation/config/link    ImageGenerationConfig on the existing
-                                                      LLMProvider (llm_provider_owned=false)
-            -> /admin/image-generation/config         legacy: own LLMProvider copy (owned)
+            -> PUT /admin/llm/provider (image_models) select or deselect, by is_enabled
+            -> POST /admin/llm/defaults               the IMAGE_GENERATION role
 chat turn
   ImageGenerationTool.is_available               generation.py:is_image_generation_configured
-  tool_constructor.py:_get_image_generation_config   default config -> credentials
+  tool_constructor.py                            fetch_default_image_model -> resolve_image_model
   ImageGenerationTool._run
     ImageGenerationArguments                     strip and dedupe reference IDs
     _resolve_reference_image_file_ids            cap, reject if unsupported
@@ -109,31 +114,31 @@ the recommended models: catalog entries with an image mode and no deprecated
 status, without supplement-only entries (upstream pruned them) or dated
 snapshots that have an undated alias.
 `GET /admin/image-generation/llm-providers` adds the dated snapshots and every
-stored model of the provider for the unfiltered view. A linked config has the ID
-`llm-<llm_provider_id>-<model slug>`. Linked image models get the
-`IMAGE_GENERATION` model flow, so chat model lists skip them. The default image model
+stored model of the provider for the unfiltered view. Each entry carries the
+row's `model_configuration_id`, `is_enabled` and `supports_image_generation`
+(the row has the IMAGE_GENERATION flow); the modal checks a row when both are
+true (`web/src/lib/imageGeneration/utils.ts:isSelectedImageModel`). A saved
+image model has the `IMAGE_GENERATION` flow. Chat model lists
+(`server/manage/llm/utils.py:filter_model_configurations`) and the chat-side
+provider listings skip an image-only row (the IMAGE_GENERATION flow and no
+CHAT flow); a row that is both a chat and an image model stays in them. The default image model
 select is on Default Models (`/admin/default-models`,
 `web/src/lib/imageGeneration/components.tsx`). The provider modals are on AI
 Providers (`/admin/ai-providers`): `web/src/sections/modals/languageModels/shared.tsx:ImageModelRows`
-holds the image rows of each provider modal's Models list (`ModelSelectionField`). AI Providers adds a
-card for each legacy own-key provider, from the `include_image_gen` listing,
-because the paged provider listing leaves them out.
+holds the image rows of each provider modal's Models list (`ModelSelectionField`).
 
-**Ownership.** `ImageGenerationConfig.llm_provider_owned` is true for legacy
-configs, which own a hidden LLM provider copy. Deleting a linked config removes
-only the config and its image flow; the LLM provider stays. Linked configs have
-no credentials endpoint and no legacy update. Provider upserts keep model
-configurations that an image config uses.
-
-**Admin writes.** `server/manage/image_generation/api.py:update_config` renames
-the old `LLMProvider`, creates a new provider and model configuration, points the
-config at them, and deletes the old provider. It does not reuse the LLM provider
-upsert, because that upsert deletes model configurations, and the delete
-cascades to `ImageGenerationConfig`. The LLM provider list hides these rows
-([[llm-providers#image-gen-rows-hidden-from-list]]).
+**Deployment.** `image_gen/generation.py:image_deployment_name` sends an image
+model to its provider's `deployment_name` only when the provider's
+`deployment_serves_images` is set. Otherwise the deployment serves the
+provider's chat model, and the image model goes to the deployment named like
+the model. Migration `a4c7e1f93b20` sets the flag on each former
+"Image Gen - …" provider, which keeps a legacy Azure image deployment working.
+The provider save sets it (an update that omits it keeps it), and the Azure
+modal's **Image Deployment** checkbox (`web/src/sections/modals/languageModels/AzureModal.tsx:ImageDeploymentField`)
+sends it.
 
 **Standalone endpoint.** `server/features/image_generation/api.py:generate_image`
-checks the config before it starts the stream. It then sends whitespace every
+checks the default image model before it starts the stream. It then sends whitespace every
 15 s, so that load balancers do not close an idle connection, and ends with one
 JSON body: the images or an `{error_code, detail}` envelope. It returns base64
 and saves no files. The caller needs `Permission.GENERATE_IMAGE`.
@@ -154,13 +159,12 @@ not limited: Craft has its own limits.
 
 ## Contracts and traps
 
-1. `two-default-config-readers` **Two functions read the default config.
-   Change both.** `image_gen/generation.py:resolve_image_model` serves
-   the availability check and the standalone endpoint.
-   `tools/tool_constructor.py:_get_image_generation_config` feeds the chat tool,
-   and `_construct_tools_impl` then uses the model name when `deployment_name`
-   is empty. The standalone path has no such fallback. A new credential field or
-   provider rule must go into both.
+1. `one-default-image-model-reader` **One function resolves the default image
+   model.** `image_gen/generation.py:resolve_image_model` turns the
+   IMAGE_GENERATION role's model (`db/image_generation.py:fetch_default_image_model`)
+   into a provider, model and credentials. It serves the availability check,
+   the standalone endpoint and `tools/tool_constructor.py`. A new credential
+   field or provider rule goes there.
 2. `configured-means-complete` **"Configured" means complete, not working.**
    `image_gen/generation.py:is_image_generation_configured` calls `validate_credentials`, which checks
    only that the fields are present. It does not call the provider. A wrong key
@@ -187,15 +191,10 @@ not limited: Craft has its own limits.
    inside the provider's `generate_image`. They raise `ValueError`, which
    `ImageGenerationTool._generate_image` turns into a `ToolExecutionException`
    with an error packet that the user sees.
-6. `masked-key-keeps-old` **A masked key means "keep the old key".** The
-   credentials endpoint returns the key masked by
-   `server/manage/image_generation/models.py:_mask_api_key`. The docstring of
-   `server/manage/image_generation/api.py:get_config_credentials` says
-   unmasked, which is wrong. `server/manage/image_generation/api.py:update_config` keeps the stored key when
-   `api_key_changed` is false and the key is empty or contains `****`. On cloud,
-   a kept key also needs the same `api_base` and `custom_config`
-   (`server/manage/llm/api.py:_validate_llm_provider_change`). A client that sends the masked key with
-   `api_key_changed=true` saves the masked text as the key.
+6. `image-default-stays-selected` **The default image model stays selected.**
+   IMAGE_GENERATION is in `db/llm.py:_ENABLED_ROLES`: setting it selects the
+   model, and a provider save that disables it fails unless the same save moves
+   or clears the role (`db/llm.py:apply_image_model_changes__no_commit`).
 7. `images-carry-session` **Generated images carry the chat session ID.** The
    tool passes `chat_session_id` to `save_files`, and
    `tools/tool_constructor.py:_require_chat_session_id` refuses to build the
@@ -256,10 +255,10 @@ not limited: Craft has its own limits.
   providers in `PROVIDERS`. Subclass `image_gen/interfaces.py:ImageGenerationProvider`,
   add it to `ImageGenerationProviderName` and `PROVIDERS`, and set its
   reference-image properties. Its image models then show in the provider's
-  edit modal. Check both config readers ([[#two-default-config-readers]]).
+  edit modal. Check the default model reader ([[#one-default-image-model-reader]]).
 - `investigate-image-tool-missing` **Investigate "the image tool is not offered" or a standalone 404.** Check
-  that the IMAGE_GENERATION row of `model_role` names a config's model and
-  that its `LLMProvider` row exists.
+  that the IMAGE_GENERATION row of `model_role` names a model with the
+  IMAGE_GENERATION flow and that its `LLMProvider` row exists.
   Then check that `validate_credentials` passes for that provider
   ([[#configured-means-complete]]). If the tool shows but every call fails, the
   key or the model is wrong; the user-visible error text comes from
@@ -279,5 +278,5 @@ not limited: Craft has its own limits.
   `backend/tests/integration/tests/tools/`.
 - Playwright: none for the admin settings; `web/tests/e2e/admin/default-agent.spec.ts`
   covers the Image Generation tool toggle.
-- By hand, set a default config and ask for an image. Then remove the default:
+- By hand, set a default image model and ask for an image. Then remove the default:
   the next message must have no image tool call and no error.

@@ -269,7 +269,7 @@ export const fetchBedrockModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: false,
+      is_enabled: false,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: false,
@@ -322,7 +322,7 @@ export const fetchOllamaModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: false,
@@ -363,7 +363,7 @@ export async function fetchTypeSafeModels(params: {
     ...model,
     // A discovered model has no saved row: its name is a starter only.
     starter_display_name: display_name,
-    is_visible: true,
+    is_enabled: true,
     supports_reasoning: false,
   }));
 }
@@ -413,7 +413,7 @@ export const fetchOpenRouterModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: false,
@@ -476,7 +476,7 @@ export const fetchLMStudioModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
@@ -535,7 +535,7 @@ export const fetchBifrostModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
@@ -613,7 +613,7 @@ const fetchOpenAIShapedModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
@@ -670,7 +670,7 @@ export const fetchLiteLLMProxyModels = async (
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.model_name,
       starter_display_name: null,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
@@ -838,7 +838,7 @@ export const fetchNebiusTokenfactoryModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
@@ -901,7 +901,7 @@ export const fetchVercelAIGatewayModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
@@ -957,7 +957,7 @@ export const fetchPortkeyModels = async (
       name: modelData.name,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,

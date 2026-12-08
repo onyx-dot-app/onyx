@@ -9,7 +9,7 @@ from tests.integration.common_utils.managers.cc_pair import CCPairManager
 from tests.integration.common_utils.managers.connector import ConnectorManager
 from tests.integration.common_utils.managers.credential import CredentialManager
 from tests.integration.common_utils.managers.image_generation import (
-    ImageGenerationConfigManager,
+    ImageModelManager,
 )
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
@@ -106,27 +106,22 @@ def test_settings_access() -> None:
     assert response.status_code == HTTPStatus.FORBIDDEN
 
 
-def test_image_gen_config_created_on_tenant_provision(
+def test_image_model_selected_on_tenant_provision(
     reset_multitenant: None,  # noqa: ARG001
 ) -> None:
-    """Test that image generation config is automatically created when a tenant is provisioned."""
+    """Tenant provisioning selects an image model on the OpenAI provider and
+    makes it the default."""
     unique = uuid4().hex
     test_user: DATestUser = UserManager.create(
         name=f"test_{unique}", email=f"test_{unique}@example.com"
     )
     assert UserManager.is_admin(test_user)
 
-    all_configs = ImageGenerationConfigManager.get_all(user_performing_action=test_user)
+    default = ImageModelManager.get_default(user_performing_action=test_user)
+    assert default is not None, "Provisioning should set a default image model"
+    assert default["model_name"] == "gpt-image-2.5-flare"
 
-    assert len(all_configs) > 0, (
-        "Image generation config should be created during tenant provisioning"
+    listed = ImageModelManager.get_listed_model(
+        default["provider_id"], default["model_name"], test_user
     )
-
-    default_configs = [c for c in all_configs if c.is_default]
-    assert len(default_configs) == 1, (
-        "Exactly one default image generation config should exist"
-    )
-
-    default_config = default_configs[0]
-    assert default_config.image_provider_id == "openai_gpt_image_2_5_flare"
-    assert default_config.model_name == "gpt-image-2.5-flare"
+    assert listed["is_enabled"] is True

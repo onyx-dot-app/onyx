@@ -4550,6 +4550,13 @@ class LLMProvider(Base):
     default_model_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     deployment_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The deployment serves the provider's image models, so an image call goes
+    # to `deployment_name`; otherwise it goes to the deployment named like the
+    # model. Set on providers that were made for one image model with its own
+    # key (migration a4c7e1f93b20).
+    deployment_serves_images: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     # Deprecated: use the CHAT model role instead
     is_default_provider: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -4597,17 +4604,10 @@ class ModelConfiguration(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
 
-    # Represents whether or not a given model will be usable by the end user or not.
-    # This field is primarily used for "Well Known LLM Providers", since for them,
-    # we have a pre-defined list of LLM models that we allow them to choose from.
-    # For example, for OpenAI, we allow the end-user to choose multiple models from
-    # `["gpt-4", "gpt-6-sol", etc.]`. Once they make their selections, we set each
-    # selected model to `is_visible = True`.
-    #
-    # For "Custom LLM Providers", we don't provide a comprehensive list of models
-    # for the end-user to choose from; *they provide it themselves*. Therefore,
-    # for Custom LLM Providers, `is_visible` will always be True.
-    is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The admin enabled this model on this provider, so model pickers show it
+    # (each picker also filters by capability). Column renamed from is_visible
+    # in a4c7e1f93b20.
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     # Max input tokens can be null when:
     # - The end-user configures models through a "Well Known LLM Provider".
@@ -4741,32 +4741,6 @@ class ModelRoleAssignment(Base):
 
     model_configuration: Mapped["ModelConfiguration | None"] = relationship(
         "ModelConfiguration"
-    )
-
-
-class ImageGenerationConfig(Base):
-    __tablename__ = "image_generation_config"
-
-    image_provider_id: Mapped[str] = mapped_column(String, primary_key=True)
-    model_configuration_id: Mapped[int] = mapped_column(
-        ForeignKey("model_configuration.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    # False when the config links a model on an admin-managed LLM provider; the
-    # provider then outlives the config.
-    llm_provider_owned: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=text("true")
-    )
-
-    model_configuration: Mapped["ModelConfiguration"] = relationship(
-        "ModelConfiguration"
-    )
-
-    __table_args__ = (
-        Index(
-            "ix_image_generation_config_model_configuration_id",
-            "model_configuration_id",
-        ),
     )
 
 

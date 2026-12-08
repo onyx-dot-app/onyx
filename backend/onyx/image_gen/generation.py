@@ -2,8 +2,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.image_generation import get_default_image_generation_config
-from onyx.db.models import ImageGenerationConfig
+from onyx.db.image_generation import fetch_default_image_model
+from onyx.db.models import ModelConfiguration
 from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
 from onyx.image_gen.factory import get_image_generation_provider, validate_credentials
 from onyx.image_gen.interfaces import (
@@ -87,18 +87,27 @@ class ImageModelTarget(BaseModel):
     credentials: ImageGenerationProviderCredentials
 
 
-def resolve_image_model(config: ImageGenerationConfig | None) -> ImageModelTarget:
-    """The provider, model and credentials behind an image generation config."""
-    if (
-        not config
-        or not config.model_configuration
-        or not config.model_configuration.llm_provider
-    ):
+def image_deployment_name(model_configuration: ModelConfiguration) -> str | None:
+    """The deployment an image model is sent to, or None to send it to the
+    deployment named like the model. A provider's `deployment_name` serves its
+    chat model unless `deployment_serves_images` says it serves its image
+    models."""
+    llm_provider = model_configuration.llm_provider
+    if not llm_provider.deployment_serves_images:
+        return None
+    return llm_provider.deployment_name
+
+
+def resolve_image_model(
+    model_configuration: ModelConfiguration | None,
+) -> ImageModelTarget:
+    """The provider, model and credentials behind an image model."""
+    if model_configuration is None or model_configuration.llm_provider is None:
         raise ImageGenerationNotConfiguredError(
             "No default image generation provider is configured."
         )
 
-    llm_provider = config.model_configuration.llm_provider
+    llm_provider = model_configuration.llm_provider
     credentials = ImageGenerationProviderCredentials(
         api_key=(
             llm_provider.api_key.get_value(apply_mask=False)
@@ -107,9 +116,7 @@ def resolve_image_model(config: ImageGenerationConfig | None) -> ImageModelTarge
         ),
         api_base=llm_provider.api_base,
         api_version=llm_provider.api_version,
-        deployment_name=(
-            llm_provider.deployment_name if config.llm_provider_owned else None
-        ),
+        deployment_name=image_deployment_name(model_configuration),
         custom_config=llm_provider.custom_config,
     )
     if not validate_credentials(llm_provider.provider, credentials):
@@ -118,13 +125,13 @@ def resolve_image_model(config: ImageGenerationConfig | None) -> ImageModelTarge
         )
     return ImageModelTarget(
         provider_name=llm_provider.provider,
-        model=config.model_configuration.name,
+        model=model_configuration.name,
         credentials=credentials,
     )
 
 
 def _default_image_model(db_session: Session) -> ImageModelTarget:
-    return resolve_image_model(get_default_image_generation_config(db_session))
+    return resolve_image_model(fetch_default_image_model(db_session))
 
 
 def is_image_generation_configured(db_session: Session) -> bool:

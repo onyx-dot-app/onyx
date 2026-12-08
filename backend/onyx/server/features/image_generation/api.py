@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
-from onyx.db.image_generation import get_default_image_generation_config
+from onyx.db.image_generation import fetch_default_image_model
 from onyx.db.llm import can_user_generate_images
 from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -226,16 +226,16 @@ def _authorize_image_model(user: User) -> ImageModelTarget:
     """The default image model, if the user may use it. One read serves both
     the check and the generation."""
     with get_session_with_current_tenant() as db_session:
-        config = get_default_image_generation_config(db_session)
+        image_model = fetch_default_image_model(db_session)
         # Fail with a real 404 before the 200 is committed — older CLIs can't
         # read the in-band envelope, and this is the most common generation
         # error.
         try:
-            target = resolve_image_model(config)
+            target = resolve_image_model(image_model)
         except ImageGenerationNotConfiguredError as e:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
         # Outside an agent, so a provider limited to agents never serves it.
-        if not can_user_generate_images(db_session, user, None, config):
+        if not can_user_generate_images(db_session, user, None, image_model):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 "You do not have access to the image generation model.",

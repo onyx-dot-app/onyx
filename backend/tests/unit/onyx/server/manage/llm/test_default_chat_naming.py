@@ -139,6 +139,7 @@ def _provider_with_chat_naming() -> tuple[
         provider="openai",
         is_public=True,
         is_auto_mode=False,
+        deployment_serves_images=False,
         api_key=make_mock_sensitive_value("sk-test-workspace-key-123456789"),
         custom_config={"api_key": "workspace-custom-secret"},
         groups=[],
@@ -150,7 +151,7 @@ def _provider_with_chat_naming() -> tuple[
         llm_provider_id=provider.id,
         name="gpt-6-sol",
         display_name="Chat model",
-        is_visible=True,
+        is_enabled=True,
         is_router=False,
         max_input_tokens=16000,
         llm_model_flows=[LLMModelFlow(llm_model_flow_type=LLMModelFlowType.CHAT)],
@@ -161,7 +162,7 @@ def _provider_with_chat_naming() -> tuple[
         llm_provider_id=provider.id,
         name="gpt-6-luna",
         display_name="Utility model",
-        is_visible=False,
+        is_enabled=False,
         is_router=False,
         max_input_tokens=8000,
         llm_model_flows=[LLMModelFlow(llm_model_flow_type=LLMModelFlowType.CHAT)],
@@ -221,7 +222,7 @@ def test_admin_listing_pins_hidden_chat_naming_and_masks_credentials() -> None:
     )
     assert "default_fast" not in response.model_dump()
     assert [
-        (model.name, model.is_visible)
+        (model.name, model.is_enabled)
         for model in response.providers[0].model_configurations
     ] == [("gpt-6-sol", True), ("gpt-6-luna", False)]
     assert response.providers[0].next_model_configuration_offset == 1

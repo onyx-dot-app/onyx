@@ -1,17 +1,5 @@
-/** An image generation config: a model that can generate images. */
-export interface ImageGenerationConfigView {
-  image_provider_id: string;
-  model_configuration_id: number;
-  model_name: string;
-  llm_provider_id: number;
-  llm_provider_name: string | null;
-  llm_provider_type: string;
-  llm_provider_owned: boolean;
-  is_default: boolean;
-}
-
-/** An image model an LLM provider can serve; connected when it has an
- *  `image_provider_id`. */
+/** An image model an LLM provider can serve. Selected, like every model,
+ *  when its row is visible. */
 export interface ImageGenerationProviderModel {
   name: string;
   /** The admin's name for the model; null shows its suggested name. */
@@ -19,7 +7,12 @@ export interface ImageGenerationProviderModel {
   /** The suggested name, shown while `display_name` is null. */
   starter_display_name?: string | null;
   is_recommended: boolean;
-  image_provider_id: string | null;
+  /** The saved row, or null for a model with no row yet. */
+  model_configuration_id: number | null;
+  /** The row's selection. False with no row. */
+  is_enabled: boolean;
+  /** The row was saved as an image model. */
+  supports_image_generation: boolean;
 }
 
 /** An LLM provider with the image models it can serve. */

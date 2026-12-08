@@ -42,14 +42,14 @@ async function clickAndWaitForPatch(
 }
 
 // @exclusive: every test here mutates the global (tenant-wide) default-assistant
-// `tool_ids` and creates/deletes the singleton default image-generation config in
+// `tool_ids` and creates/deletes the default image model in
 // beforeEach/afterEach. Running in the parallel `admin` project races against other
 // files that touch the same global state (e.g. chat/default_agent.spec.ts,
 // chat/actions_popover.spec.ts), causing flaky toggle-persistence failures.
 test.describe("Chat Preferences Admin Page @exclusive", () => {
   let testCcPairId: number | null = null;
   let webSearchProviderId: number | null = null;
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -67,7 +67,7 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
         "exa",
         `Test Web Search Provider ${Date.now()}`
       );
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `test-image-gen-${Date.now()}`
       );
     } catch (error) {
@@ -145,13 +145,14 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       }
     }
 
-    if (imageGenConfigId !== null) {
+    // Clean up image gen model
+    if (imageGenProviderId !== null) {
       try {
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
-        imageGenConfigId = null;
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
+        imageGenProviderId = null;
       } catch (error) {
         console.warn(
-          `Failed to delete image gen config ${imageGenConfigId}: ${error}`
+          `Failed to delete image gen model ${imageGenProviderId}: ${error}`
         );
       }
     }

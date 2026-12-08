@@ -110,7 +110,7 @@ def _model(db_session: Session, created: _Created) -> int:
     db_session.flush()
     created.provider_ids.append(provider.id)
     model = ModelConfiguration(
-        llm_provider_id=provider.id, name=_MODEL_NAME, is_visible=True
+        llm_provider_id=provider.id, name=_MODEL_NAME, is_enabled=True
     )
     db_session.add(model)
     db_session.commit()

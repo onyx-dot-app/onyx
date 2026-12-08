@@ -29,7 +29,7 @@ interface TestModelConfiguration {
   name: string;
   display_name?: string | null;
   starter_display_name?: string | null;
-  is_visible: boolean;
+  is_enabled: boolean;
   [key: string]: unknown;
 }
 
@@ -102,7 +102,7 @@ function getVisibleLlmModels(
 ): TestModelConfiguration[] {
   return response.providers.flatMap((provider) =>
     provider.model_configurations.filter(
-      (model) => model.is_visible && model.id !== null
+      (model) => model.is_enabled && model.id !== null
     )
   );
 }
@@ -625,7 +625,7 @@ async function mockImageProcessing(
     id: baseModel.id! + 2000000,
     name: "vision-test-model",
     display_name: "Vision test model",
-    is_visible: true,
+    is_enabled: true,
     supports_image_input: true,
   };
   const nextContextualModel: TestModelConfiguration | null =

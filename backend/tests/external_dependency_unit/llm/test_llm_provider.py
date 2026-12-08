@@ -56,7 +56,7 @@ def _create_test_provider(
             api_key=api_key,
             api_key_changed=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True)
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True)
             ],
         ),
         db_session=db_session,
@@ -284,7 +284,7 @@ class TestLLMConfigurationEndpoint:
                     custom_config_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         )
                     ],
                 ),
@@ -405,9 +405,9 @@ class TestDefaultProviderEndpoint:
                     api_key=provider_1_api_key,
                     api_key_changed=True,
                     model_configurations=[
-                        ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+                        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-sol", is_visible=True
+                            name="gpt-6-sol", is_enabled=True
                         ),
                     ],
                 ),
@@ -439,10 +439,10 @@ class TestDefaultProviderEndpoint:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-3.5-turbo", is_visible=True
+                            name="gpt-3.5-turbo", is_enabled=True
                         ),
                     ],
                 ),
@@ -467,9 +467,9 @@ class TestDefaultProviderEndpoint:
                     api_key=provider_1_api_key,
                     api_key_changed=True,
                     model_configurations=[
-                        ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+                        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-sol", is_visible=True
+                            name="gpt-6-sol", is_enabled=True
                         ),
                     ],
                 ),
@@ -566,7 +566,7 @@ class TestDefaultProviderEndpoint:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-luna", is_visible=True
+                            name="gpt-6-luna", is_enabled=True
                         ),
                     ],
                 ),

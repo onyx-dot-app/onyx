@@ -56,7 +56,7 @@ def _upsert(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=model_name,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=max_input_tokens,
                 )
             ],

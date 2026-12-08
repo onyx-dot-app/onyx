@@ -111,7 +111,7 @@ function LLMGatewayDetails() {
           id: provider.id,
           name: provider.name || provider.provider_display_name,
           models: provider.model_configurations
-            .filter((model) => model.is_visible)
+            .filter((model) => model.is_enabled)
             .sort((first, second) => {
               if (
                 first.is_recommended_default !== second.is_recommended_default

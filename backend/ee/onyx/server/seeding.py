@@ -150,12 +150,12 @@ def _seed_llms(
     if not default_provider:
         return
 
-    visible_configs = [
-        mc for mc in default_provider.model_configurations if mc.is_visible
+    enabled_configs = [
+        mc for mc in default_provider.model_configurations if mc.is_enabled
     ]
     default_config = (
-        visible_configs[0]
-        if visible_configs
+        enabled_configs[0]
+        if enabled_configs
         else default_provider.model_configurations[0]
     )
     set_role_model(

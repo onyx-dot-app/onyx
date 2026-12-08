@@ -306,7 +306,7 @@ export function useLanguageModelsForAgent(agentId: number | undefined) {
 }
 
 /**
- * The user's providers trimmed to visible models that accept image input,
+ * The user's providers trimmed to enabled models that accept image input,
  * for captioning and other vision-only pickers. Providers left with no
  * such model are dropped.
  */
@@ -318,7 +318,7 @@ export function useVisionLanguageModels() {
         ?.map((provider) => ({
           ...provider,
           model_configurations: provider.model_configurations.filter(
-            (mc) => mc.is_visible && mc.supports_image_input
+            (mc) => mc.is_enabled && mc.supports_image_input
           ),
         }))
         .filter((provider) => provider.model_configurations.length > 0),
@@ -405,7 +405,8 @@ export function useAdminLanguageModels({
 }
 
 /** Every provider with every model, image models included, for a setting
- *  that picks an image model (`capabilities={["image"]}`). */
+ *  that picks an image model (`capabilities={["image"]}`), and the default
+ *  image model. */
 export function useAdminLanguageModelsWithImageModels() {
   const { data, error, mutate } = useSWR<
     LLMProviderResponse<RawLLMProviderView>,
@@ -413,7 +414,12 @@ export function useAdminLanguageModelsWithImageModels() {
   >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
     revalidateOnFocus: false,
   });
-  return { llmProviders: data?.providers, error, refetch: mutate };
+  return {
+    llmProviders: data?.providers,
+    defaultImageGeneration: data?.default_image_generation ?? null,
+    error,
+    refetch: mutate,
+  };
 }
 
 /** One provider with every model, for the edit modals whose PUT replaces
@@ -506,7 +512,7 @@ export function useLlmDefaults(): LlmDefaults {
   const hasAnyLlm = useMemo(
     () =>
       (llmProviders ?? []).some((p) =>
-        p.model_configurations.some((m) => m.is_visible)
+        p.model_configurations.some((m) => m.is_enabled)
       ),
     [llmProviders]
   );
@@ -515,7 +521,7 @@ export function useLlmDefaults(): LlmDefaults {
     () =>
       (llmProviders ?? []).some((p) =>
         p.model_configurations.some(
-          (m) => m.is_visible && m.supports_image_input
+          (m) => m.is_enabled && m.supports_image_input
         )
       ),
     [llmProviders]

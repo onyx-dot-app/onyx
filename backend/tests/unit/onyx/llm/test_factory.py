@@ -87,7 +87,7 @@ def _build_provider_view(
         model_configurations=[
             ModelConfigurationView(
                 name="test-model",
-                is_visible=True,
+                is_enabled=True,
                 max_input_tokens=max_input_tokens,
                 supports_image_input=False,
             )
@@ -207,7 +207,7 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
     model = ModelConfiguration(
         id=2,
         name="gpt-6-luna-2024-07-18",
-        is_visible=False,
+        is_enabled=False,
         max_input_tokens=2048,
         temperature_default=0.4,
         reasoning_effort_default=ReasoningEffort.LOW,
@@ -224,11 +224,12 @@ def test_utility_llm_preserves_selected_dated_model_configuration(
         provider=LlmProviderNames.OPENAI,
         is_public=True,
         is_auto_mode=False,
+        deployment_serves_images=False,
         model_configurations=[
             ModelConfiguration(
                 id=1,
                 name="gpt-6-luna",
-                is_visible=True,
+                is_enabled=True,
                 max_input_tokens=128000,
                 is_router=False,
             ),

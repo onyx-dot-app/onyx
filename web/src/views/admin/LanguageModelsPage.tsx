@@ -50,7 +50,7 @@ import {
   SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
 import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
-import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
+import { useHasSelectedImageModels } from "@/lib/imageGeneration/hooks";
 
 // Settings toggles that gate per-chat model controls in the model picker.
 type ChatControlKey =
@@ -82,7 +82,6 @@ export default function LanguageModelsPage() {
     defaultText,
     modelPaging,
   } = useAdminLanguageModels();
-  const { configs: imageConfigs } = useImageGenerationConfigs();
   // Voice models can sit past the paged listing's page, so the voice
   // section reads the full listing. While loading, it stays enabled rather
   // than flash disabled.
@@ -93,11 +92,10 @@ export default function LanguageModelsPage() {
     allLlmProviders.some((provider) =>
       provider.model_configurations.some(
         (model) =>
-          model.is_visible && (model.supports_stt || model.supports_tts)
+          model.is_enabled && (model.supports_stt || model.supports_tts)
       )
     );
-  // While loading, the sections stay enabled rather than flash disabled.
-  const hasImageModels = imageConfigs?.length !== 0;
+  const hasImageModels = useHasSelectedImageModels();
 
   // Hide the toggle unless the selector would group: several providers, or
   // one aggregator provider whose models span several vendors.

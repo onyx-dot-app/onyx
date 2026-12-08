@@ -15,9 +15,8 @@ For voice providers, see [Voice](/admins/actions/voice_mode).
 
 Open the **Admin Panel** and go to **AI Providers**. The page has these sections:
 
-- **Available Providers**: every provider you have connected, also a provider that an image model
-  connected with its own API key uses. A card shows a badge for each default its models hold,
-  such as **Default Chat** or **Default Image**.
+- **Available Providers**: every provider you have connected. A card shows a badge for each default
+  its models hold, such as **Default Chat** or **Default Image**.
 - **Add Provider**: the providers you can connect directly, for chat, decision and voice models.
   For voice, see [Voice](/admins/actions/voice_mode).
 - **Gateways & Routers** and **Self-hosted & Custom**: more chat providers you can connect.
@@ -102,7 +101,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 - Use **Bedrock**, **Vertex AI**, **Azure OpenAI**, or a gateway when procurement, routing,
   or cloud alignment matters more than a direct vendor integration.
 - Use open-weight families such as **Llama**, **Qwen**, **DeepSeek**, or **gpt-oss** if you self-host.
-- Keep the visible model list short so users choose between a few intentional options.
+- Keep the list of enabled models short so users choose between a few intentional options.
 
 ## Configure Your Providers
 
@@ -142,15 +141,17 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 
 Every provider dialog has a **Models** section. Use it to control what users see:
 
-- Select the models that users can pick in chat. Hidden models stay configured but do not appear in the model picker.
+- Select the models to enable. Users can pick enabled chat models in chat.
+  Enabled image models are not in the chat model picker.
+  A model that you clear stays configured but does not appear in the model picker.
 - Click **Refresh models** to reload the list from a provider that publishes one.
   Type a name and click **Add Model** to add one by hand.
 - **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new chat models when the vendor releases them,
   and removes chat models the vendor retires. It does not change image models.
   A retired model that an agent uses is hidden instead.
   It does not change your selection of the other models or the **Chat Model**.
-- The list also shows the provider's recommended image models and the image models you connected.
-  Select an image model to connect it. See [Image Generation](/admins/actions/image_generation).
+- The list also shows the provider's recommended image models and the image models you saved.
+  Select an image model to use it, as for a chat model. See [Image Generation](/admins/actions/image_generation).
 - Changes in the dialog save together when you click **Update**. **Cancel** discards them.
 - Tags beside a model's name show the defaults it holds, for example **Default Chat** or **Default Image**.
   Set the defaults on the **Default Models** page.
@@ -176,7 +177,7 @@ The **Chat** section of the **Default Models** page has settings that apply to e
 
 Each provider has a **Models Access** setting:
 
-- **All Users & Agents**: every user and agent can use the provider's visible models.
+- **All Users & Agents**: every user and agent can use the provider's enabled models.
 - **Named Groups & Agents**: only the groups and agents you add can use the provider. Admins can always use it.
 
 See [Language Model Access Controls](/admins/advanced_configs/llm_access_controls) for details.

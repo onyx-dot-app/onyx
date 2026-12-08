@@ -55,7 +55,7 @@ export function llmOptionKey(option: {
 
 /**
  * Flattens an array of provider descriptors into a deduplicated list of
- * selectable model options. Hidden models require an existing selection or
+ * selectable model options. Disabled models require an existing selection or
  * an explicit admin opt-in.
  */
 /** Whether a model has any of `capabilities`. */
@@ -93,7 +93,7 @@ export type ProviderNamesResolver = (entry: ProviderEntry) => ProviderNames;
 export function buildLlmOptions(
   llmProviders: ModelOptionProvider[] | undefined,
   currentModelName?: string,
-  includeHiddenModels = false,
+  includeDisabledModels = false,
   providerNames?: ProviderNamesResolver,
   capabilities: readonly ModelCapability[] = ["chat"]
 ): LLMOption[] {
@@ -115,7 +115,9 @@ export function buildLlmOptions(
       .filter(
         (mc) =>
           hasModelCapability(mc, capabilities) &&
-          (includeHiddenModels || mc.is_visible || mc.name === currentModelName)
+          (includeDisabledModels ||
+            mc.is_enabled ||
+            mc.name === currentModelName)
       )
       .forEach((mc) => {
         const key =
@@ -239,7 +241,7 @@ export function findModelConfigId(
   return null;
 }
 
-/** The option behind a `model_configuration_id`, hidden models included. */
+/** The option behind a `model_configuration_id`, disabled models included. */
 export function findLlmOptionById(
   llmProviders: ModelOptionProvider[] | undefined,
   modelConfigurationId: number | null
@@ -274,7 +276,7 @@ export function findDefaultModelDisplayName(
 
 /**
  * Trims each provider's model list for a picker, dropping providers left
- * empty. Models an admin hid never show, except the current value (`keep`). The pure counterpart of the chat picker's own filtering, for a
+ * empty. Models an admin disabled never show, except the current value (`keep`). The pure counterpart of the chat picker's own filtering, for a
  * dumb select that renders whatever it is given.
  */
 export function filterModelConfigurations<T extends ModelOptionProvider>(
@@ -296,7 +298,7 @@ export function filterModelConfigurations<T extends ModelOptionProvider>(
       model_configurations: provider.model_configurations.filter((mc) =>
         keep !== null && mc.id === keep
           ? hasModelCapability(mc, keptCapabilities)
-          : mc.is_visible && hasModelCapability(mc, capabilities)
+          : mc.is_enabled && hasModelCapability(mc, capabilities)
       ),
     }))
     .filter((provider) => provider.model_configurations.length > 0);

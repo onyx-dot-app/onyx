@@ -3,7 +3,14 @@ from __future__ import annotations
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -36,6 +43,30 @@ if TYPE_CHECKING:
     from onyx.db.models import ModelConfiguration as ModelConfigurationModel
 
 T = TypeVar("T", "LLMProviderDescriptor", "LLMProviderView", "VisionProviderResponse")
+
+
+class EnabledModelFields(BaseModel):
+    """`is_enabled`: the admin enabled this model on this provider, so model
+    pickers show it. `is_visible` is its deprecated name, kept for pinned
+    Terraform and API clients: accepted as input (when both are sent,
+    `is_enabled` wins) and echoed in responses."""
+
+    is_enabled: bool
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_deprecated_is_visible(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "is_visible" in data:
+            data = dict(data)
+            deprecated = data.pop("is_visible")
+            data.setdefault("is_enabled", deprecated)
+        return data
+
+    # Deprecated: use is_enabled.
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def is_visible(self) -> bool:
+        return self.is_enabled
 
 
 def ensure_default_within_max(
@@ -226,6 +257,10 @@ class LLMProvider(BaseModel):
     groups: list[int] = Field(default_factory=list)
     personas: list[int] = Field(default_factory=list)
     deployment_name: str | None = None
+    # The deployment is an image model's (an Azure image target URI): image
+    # calls use it. Otherwise they call the model by name. An update that
+    # omits it keeps the saved value.
+    deployment_serves_images: bool = False
 
 
 class DecisionProviderConnection(BaseModel):
@@ -245,7 +280,7 @@ class DecisionProviderConnection(BaseModel):
 
 class DecisionProviderUpsertRequest(DecisionProviderConnection):
     selected_model_names: list[str]
-    # Every model the form lists, selected or not; each keeps a row, hidden
+    # Every model the form lists, selected or not; each keeps a row, disabled
     # when unselected. Saved models left out keep their rows.
     listed_model_names: list[str] | None = None
     # The names listed models show, by model name. None shows the model's
@@ -268,7 +303,7 @@ class LLMProviderUpsertRequest(LLMProvider):
     api_secret_changed: bool = False
     custom_config_changed: bool = False
     # The write replaces model_configurations, and the read hides obsolete and
-    # dated-duplicate models, so a read-modify-write drops the hidden rows. With
+    # dated-duplicate models, so a read-modify-write drops the disabled rows. With
     # this set, models absent from the request are left alone and the request
     # only adds or updates.
     keep_existing_models: bool = False
@@ -390,6 +425,7 @@ class LLMProviderView(LLMProvider):
             groups=groups,
             personas=personas,
             deployment_name=llm_provider_model.deployment_name,
+            deployment_serves_images=llm_provider_model.deployment_serves_images,
             model_configurations=filter_model_configurations(
                 (
                     llm_provider_model.model_configurations
@@ -407,9 +443,8 @@ class LLMProviderView(LLMProvider):
         )
 
 
-class ModelConfigurationUpsertRequest(BaseModel):
+class ModelConfigurationUpsertRequest(EnabledModelFields):
     name: str
-    is_visible: bool
     supports_decisions: bool | None = None
     supports_chat: bool | None = None
     # Speech to text / text to speech. None keeps the stored capability, or
@@ -505,10 +540,9 @@ def suggested_display_name(provider_name: str, model_name: str) -> str | None:
     return starter_display_name(provider_name, model_name)
 
 
-class ModelConfigurationView(BaseModel):
+class ModelConfigurationView(EnabledModelFields):
     id: int | None = None
     name: str
-    is_visible: bool
     supports_decisions: bool = False
     supports_chat: bool = True
     supports_image_generation: bool = False
@@ -575,7 +609,7 @@ class ModelConfigurationView(BaseModel):
                 supports_chat=False,
                 supports_stt=LLMModelFlowType.STT in flows,
                 supports_tts=LLMModelFlowType.TTS in flows,
-                is_visible=model_configuration_model.is_visible,
+                is_enabled=model_configuration_model.is_enabled,
                 max_input_tokens=None,
                 supports_image_input=False,
                 display_name=model_configuration_model.display_name,
@@ -606,7 +640,7 @@ class ModelConfigurationView(BaseModel):
                 in model_configuration_model.llm_model_flow_types,
                 supports_tts=LLMModelFlowType.TTS
                 in model_configuration_model.llm_model_flow_types,
-                is_visible=model_configuration_model.is_visible,
+                is_enabled=model_configuration_model.is_enabled,
                 max_input_tokens=model_configuration_model.max_input_tokens,
                 configured_max_input_tokens=model_configuration_model.max_input_tokens,
                 # Dynamic/custom-config providers under-report vision; fall back
@@ -678,7 +712,7 @@ class ModelConfigurationView(BaseModel):
             in model_configuration_model.llm_model_flow_types,
             supports_tts=LLMModelFlowType.TTS
             in model_configuration_model.llm_model_flow_types,
-            is_visible=model_configuration_model.is_visible,
+            is_enabled=model_configuration_model.is_enabled,
             max_input_tokens=(
                 model_configuration_model.max_input_tokens
                 or get_max_input_tokens(
@@ -910,14 +944,12 @@ class DefaultModelRequest(BaseModel):
     model_name: str
 
 
-class ImageModelRequest(BaseModel):
+class ImageModelRequest(EnabledModelFields):
     """One of a provider's image models, as a provider save leaves it."""
 
     name: str
-    connected: bool
-    # The name the model shows. Saved only for a connected model; an absent
-    # field keeps the stored name (or gives a new link its starter name), and
-    # null shows the model's name.
+    # The name the model shows. An absent field keeps the stored name (or
+    # gives a new row its starter name), and null shows the model's name.
     display_name: str | None = None
 
 
@@ -937,6 +969,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
     default_stt: DefaultModel | None = None
     default_tts: DefaultModel | None = None
     default_memory_dreaming: DefaultModel | None = None
+    default_image_generation: DefaultModel | None = None
 
     @classmethod
     def from_models(
@@ -949,6 +982,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
         default_stt: DefaultModel | None = None,
         default_tts: DefaultModel | None = None,
         default_memory_dreaming: DefaultModel | None = None,
+        default_image_generation: DefaultModel | None = None,
     ) -> LLMProviderResponse[T]:
         return cls(
             providers=providers,
@@ -959,6 +993,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
             default_stt=default_stt,
             default_tts=default_tts,
             default_memory_dreaming=default_memory_dreaming,
+            default_image_generation=default_image_generation,
         )
 
 

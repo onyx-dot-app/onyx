@@ -163,7 +163,7 @@ export const SWR_KEYS = {
   adminSystemUsage: "/api/admin/usage/system",
   adminUsageReset: "/api/admin/usage/reset",
 
-  imageGenConfig: "/api/admin/image-generation/config",
+  // ── Image Generation ──────────────────────────────────────────────────────
   imageGenLlmProviders: "/api/admin/image-generation/llm-providers",
   imageGenCatalog: (provider: string) =>
     `/api/admin/image-generation/catalog/${encodeURIComponent(provider)}`,

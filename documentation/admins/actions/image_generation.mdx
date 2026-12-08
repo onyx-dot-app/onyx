@@ -6,7 +6,7 @@ icon: "image"
 
 The Image Generation action lets your Agents create images from text prompts.
 The model can also edit an image the user attached, or one it generated earlier in the conversation,
-instead of generating a new one from scratch. Once an admin connects an image model and sets it as the default,
+instead of generating a new one from scratch. Once an admin selects an image model and sets it as the default,
 any chat model in Onyx can invoke the action.
 
 ## Supported Models
@@ -34,24 +34,28 @@ for example GPT Image, Gemini image (Nano Banana), Imagen, and the Bedrock image
   <Step title="Select an Image Model">
     On the **AI Providers** page, open the settings of the provider. Under **Models**, select an image model,
     then click **Update**. Image models have the **Image** tag.
-    You can also select image models when you connect a new provider. If no default image model is set,
-    the first model you connect becomes the default. Clear the model and click **Update** to disconnect it.
-    This does not disconnect the LLM provider. If the model is the default, Onyx asks which model takes over.
+    You can also select image models when you connect a new provider.
+    If no default image model is set and you select one model, that model becomes the default.
+    If you select more than one, set the default yourself. Clear the model and click **Update** to deselect it.
+    The model stays in the list, and the LLM provider stays connected. If the model is the default,
+    Onyx asks which model takes over. Onyx does not save a change that hides the default image model.
   </Step>
 
   <Step title="Set the Default Model">
-    Select the model in **Image Model** on the **Default Models** page. Only one model can be the default.
+    Select the model in **Image Model** on the **Default Models** page.
+    The list shows the image models that you selected on the **AI Providers** page. Only one model can be the default.
     The card of the default model's provider shows a **Default Image** badge.
 
     To turn image generation off, select **Disable Image Generation**.
-    Image generation stays off until you set another default, or until you connect an image model.
+    Image generation stays off until you set another default, or until you select an image model.
     That model becomes the default.
   </Step>
 </Steps>
 
-Image models that you connected with their own credentials in an earlier Onyx version keep working,
-and you can select them as the default. Each one shows as a provider card under **Available Providers**.
-Open the card to change its API key, or delete the card to disconnect the model.
+Image models that you connected with their own credentials in an earlier Onyx version keep working.
+Each one has its own provider card under **Available Providers**, with the name **Image Gen - …**.
+Its image model stays selected, and the default stays the same. Open the card to change its API key or models,
+as for any other provider. Delete the card to remove the provider and its model.
 
 ## Enable Image Generation for Agents
 
@@ -59,7 +63,7 @@ Image generation does not appear in chat until a default model is set, even if a
 
 - **Default Chat**: Go to **Admin Panel > Chat Preferences > Actions & Tools** and turn on **Image Generation**.
 - **Custom Agents**: In the [Agent editor](/admins/agents/overview), open **Actions** and turn on
-  **Image Generation**. The toggle stays disabled until an admin connects a model.
+  **Image Generation**. The toggle stays disabled until an admin sets a default image model.
 
 ## Using Image Generation
 

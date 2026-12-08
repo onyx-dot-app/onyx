@@ -6242,6 +6242,10 @@
           },
           "validation": {
             "targetUriInvalid": "대상 URI는 유효한 URL이어야 합니다: /openai/v1/ URL이거나, api-version 쿼리 파라미터를 포함하고 경로에 배포 이름 또는 /openai/responses가 있는 URL"
+          },
+          "imageDeployment": {
+            "title": "이미지 배포",
+            "description": "대상 URI가 이미지 모델 배포를 가리킵니다. 이 공급자의 이미지 모델이 이 배포를 사용합니다."
           }
         },
         "bedrock": {
@@ -6732,7 +6736,7 @@
             "lost": "선택된 다른 채팅 모델이 없습니다. 채팅이 꺼집니다."
           },
           "imageGeneration": {
-            "lost": "연결된 다른 이미지 모델이 없습니다. 이미지 생성이 꺼집니다."
+            "lost": "선택된 다른 이미지 모델이 없습니다. 이미지 생성이 꺼집니다."
           },
           "imageProcessing": {
             "lost": "선택된 다른 비전 모델이 없습니다. 이미지 캡션이 꺼집니다."

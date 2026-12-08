@@ -49,7 +49,6 @@ def db_session() -> Generator[Session, None, None]:
                     "model_cost_override",
                     "llm_model_flow",
                     "model_role",
-                    "image_generation_config",
                     "llm_provider__persona",
                     "llm_provider__user_group",
                     "persona",
@@ -114,7 +113,7 @@ def test_decision_row_takes_models_only_from_the_decision_save(
     assert stored is not None
     # The deselected model stays hidden; both are decision-only.
     assert {
-        model.name: (set(model.llm_model_flow_types), model.is_visible)
+        model.name: (set(model.llm_model_flow_types), model.is_enabled)
         for model in stored.model_configurations
     } == {
         "jev-latest": ({LLMModelFlowType.DECISION}, False),
@@ -129,7 +128,7 @@ def test_decision_row_takes_models_only_from_the_decision_save(
                 provider="typesafe",
                 keep_existing_models=True,
                 model_configurations=[
-                    ModelConfigurationUpsertRequest(name="jev-future", is_visible=False)
+                    ModelConfigurationUpsertRequest(name="jev-future", is_enabled=False)
                 ],
             ),
             db_session,
@@ -154,7 +153,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
             name="Local chat",
             provider="ollama",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="instructor-chat", is_visible=True)
+                ModelConfigurationUpsertRequest(name="instructor-chat", is_enabled=True)
             ],
         ),
         db_session,
@@ -167,7 +166,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name="instructor-chat",
-                    is_visible=True,
+                    is_enabled=True,
                     display_name="Team chat",
                 )
             ],
