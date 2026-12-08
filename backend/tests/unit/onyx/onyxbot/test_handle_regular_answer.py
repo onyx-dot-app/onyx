@@ -17,6 +17,7 @@ from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.handlers.handle_regular_answer import (
     SLACK_PERSONA_ACCESS_DENIED_MESSAGE,
     _earlier_messages,
+    _remember_once_saved,
     build_turn_message,
     handle_regular_answer,
     resolve_channel_references,
@@ -38,6 +39,7 @@ from onyx.server.query_and_chat.streaming_models import (
     SearchToolFilterDelta,
     SearchToolStart,
     SectionEnd,
+    StreamingError,
 )
 from onyx.tools.models import CapabilityEntry
 from shared_configs.contextvars import get_current_user_id
@@ -861,3 +863,18 @@ def test_a_continued_session_gets_only_the_messages_it_has_not_seen() -> None:
     assert _earlier_messages(history, False, None) == []
     assert _earlier_messages(history, False, "1.000100") == [answer, side_note]
     assert _earlier_messages(history, False, "3.5") == []
+
+
+def test_a_message_counts_as_seen_only_once_the_chat_saved_it() -> None:
+    session_id = UUID("00000000-0000-0000-0000-0000000000aa")
+    refused = [
+        StreamingError(
+            error="Answer the pending requests", error_code="APPROVAL_PENDING"
+        )
+    ]
+    with patch(f"{_HANDLE_REGULAR_ANSWER}.remember_seen_message") as remember:
+        list(_remember_once_saved(iter(refused), session_id, "5.5"))
+        remember.assert_not_called()
+
+        list(_remember_once_saved(iter(turn_parts("ok")), session_id, "5.5"))
+        remember.assert_called_once_with(session_id, "5.5")

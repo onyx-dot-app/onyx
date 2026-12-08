@@ -187,40 +187,46 @@ def handle_tool_approval_button(
     if not cache.set_if_absent(claim, b"1", ex=_DELIVERY_CLAIM_TTL_S):
         return
 
-    channel_name, _ = get_channel_name_from_id(client=web_client, channel_id=channel_id)
-    with get_session_with_current_tenant() as db_session:
-        channel_conf = get_slack_channel_config_for_bot_and_channel(
-            db_session=db_session,
-            slack_bot_id=client.slack_bot_id,
-            channel_name=channel_name,
-        ).channel_config
-    message_info = SlackMessageInfo(
-        thread_messages=[],
-        channel_to_respond=channel_id,
-        msg_to_respond=None,
-        thread_to_respond=thread_ts,
-        sender_id=slack_user_id,
-        email=email,
-        bypass_filters=True,
-        is_slash_command=False,
-        is_bot_dm=payload["channel"]["name"] == "directmessage",
-    )
-    outcome = run_thread_turn(
-        parts,
-        partial(saved_answer, decided.user_id),
-        AnswerDelivery(
-            web_client,
-            message_info,
-            thread_ts=thread_ts,
-            receiver_ids=[slack_user_id] if is_ephemeral else None,
-        ),
-        ThreadTurnContext(
-            message_info=message_info,
-            channel_conf=channel_conf,
-            skip_restated_question=True,
-            drop_docs_only_answer=False,
-        ),
-    )
+    try:
+        channel_name, _ = get_channel_name_from_id(
+            client=web_client, channel_id=channel_id
+        )
+        with get_session_with_current_tenant() as db_session:
+            channel_conf = get_slack_channel_config_for_bot_and_channel(
+                db_session=db_session,
+                slack_bot_id=client.slack_bot_id,
+                channel_name=channel_name,
+            ).channel_config
+        message_info = SlackMessageInfo(
+            thread_messages=[],
+            channel_to_respond=channel_id,
+            msg_to_respond=None,
+            thread_to_respond=thread_ts,
+            sender_id=slack_user_id,
+            email=email,
+            bypass_filters=True,
+            is_slash_command=False,
+            is_bot_dm=payload["channel"]["name"] == "directmessage",
+        )
+        outcome = run_thread_turn(
+            parts,
+            partial(saved_answer, decided.user_id),
+            AnswerDelivery(
+                web_client,
+                message_info,
+                thread_ts=thread_ts,
+                receiver_ids=[slack_user_id] if is_ephemeral else None,
+            ),
+            ThreadTurnContext(
+                message_info=message_info,
+                channel_conf=channel_conf,
+                skip_restated_question=True,
+                drop_docs_only_answer=False,
+            ),
+        )
+    except Exception:
+        cache.delete(claim)
+        raise
     # The response waits for another decision, or its answer did not post:
     # a later click delivers it.
     if outcome in (TurnOutcome.AWAITING_APPROVAL, TurnOutcome.FAILED):

@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from concurrent.futures import Future
 from functools import partial
 from uuid import UUID
@@ -6,7 +7,7 @@ from slack_sdk import WebClient
 
 from onyx.auth.users import get_anonymous_user
 from onyx.chat.chat_utils import create_chat_session_from_request
-from onyx.chat.models import ChatResponseOutcome
+from onyx.chat.models import AnswerStreamPart, ChatResponseOutcome
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.configs.onyxbot_configs import (
     ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER,
@@ -50,6 +51,7 @@ from onyx.prompts.slack_bot import FILES_WITHOUT_TEXT, UNTAGGED_MESSAGE_INSTRUCT
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
     MessageOrigin,
+    MessageResponseIDInfo,
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
@@ -153,6 +155,18 @@ def _earlier_messages(
     if seen_ts is None:
         return []
     return [m for m in history if m.ts is not None and float(m.ts) > float(seen_ts)]
+
+
+def _remember_once_saved(
+    parts: Iterator[AnswerStreamPart], chat_session_id: UUID, message_ts: str
+) -> Iterator[AnswerStreamPart]:
+    """Record the message as seen once the chat saved it. A refused request
+    (an answer still waits for approval) saves nothing, so the next turn
+    carries this message as an earlier one."""
+    for part in parts:
+        if isinstance(part, MessageResponseIDInfo) and part.user_message_id:
+            remember_seen_message(chat_session_id, message_ts)
+        yield part
 
 
 def _resolve_chat_session(
@@ -433,20 +447,23 @@ def handle_regular_answer(
             chat_session_id=chat_session_id,
             stream=False,
         )
-        if slack_thread_id is not None and message_ts_to_respond_to:
-            remember_seen_message(chat_session_id, message_ts_to_respond_to)
         response_future = Future[ChatResponseOutcome]()
+        parts = live_parts(
+            new_message_request,
+            user=search_user,
+            usage_user_id=usage_user.id,
+            additional_context=UNTAGGED_MESSAGE_INSTRUCTION
+            if message_info.is_thread_follow_up
+            else None,
+            slack_context=message_info.slack_context,
+            response_future=response_future,
+        )
+        if slack_thread_id is not None and message_ts_to_respond_to:
+            parts = _remember_once_saved(
+                parts, chat_session_id, message_ts_to_respond_to
+            )
         outcome = run_thread_turn(
-            live_parts(
-                new_message_request,
-                user=search_user,
-                usage_user_id=usage_user.id,
-                additional_context=UNTAGGED_MESSAGE_INSTRUCTION
-                if message_info.is_thread_follow_up
-                else None,
-                slack_context=message_info.slack_context,
-                response_future=response_future,
-            ),
+            parts,
             partial(live_answer, response_future),
             delivery,
             context,

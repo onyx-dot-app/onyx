@@ -180,7 +180,12 @@ def _ask(dm: _Dm, client: MagicMock) -> bool:
 
 
 def _click(
-    dm: _Dm, client: MagicMock, slack_user_id: str, email: str, approval_id: str
+    dm: _Dm,
+    client: MagicMock,
+    slack_user_id: str,
+    email: str,
+    approval_id: str,
+    channel_lookup_error: Exception | None = None,
 ) -> MagicMock:
     req = MagicMock()
     req.payload = {
@@ -203,6 +208,11 @@ def _click(
             return_value=_expert(email),
         ),
         patch(f"{_HANDLERS}.handle_tool_approval.WebhookClient") as webhook,
+        patch(
+            f"{_HANDLERS}.handle_tool_approval.get_channel_name_from_id",
+            side_effect=channel_lookup_error,
+            return_value=("directmessage", True),
+        ),
     ):
         handle_tool_approval_button(req, socket_client, TOOL_APPROVE_ONCE_ACTION_ID)
     return webhook
@@ -282,6 +292,17 @@ def test_dm_answer_waits_for_approval_and_continues_after_the_owner_approves(
         == ONLY_ASKER_CAN_APPROVE
     )
     assert _request(approval_id).decision is None
+
+    # A click that fails before it posts leaves the answer to the next click.
+    with pytest.raises(RuntimeError):
+        _click(
+            dm,
+            _slack_client(),
+            _OWNER_SLACK_ID,
+            dm.owner.email,
+            approval_id,
+            channel_lookup_error=RuntimeError("Slack is down"),
+        )
 
     continued = _slack_client()
     webhook = _click(dm, continued, _OWNER_SLACK_ID, dm.owner.email, approval_id)
