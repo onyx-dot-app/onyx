@@ -4617,13 +4617,14 @@ class ModelConfiguration(Base):
     # Deprecated: use LLMModelFlow with VISION flow type instead
     supports_image_input: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
-    # Human-readable display name for the model.
-    # For dynamic providers (OpenRouter, Bedrock, Ollama), this comes from the source API.
-    # For static providers (OpenAI, Anthropic), this may be null and will fall back to LiteLLM.
+    # The name the model shows; null shows `name`. Set from the model's starter
+    # name when the row is created unless the save names it, then only by the
+    # admin.
     display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # Admin-specified override for the display name. When set, this takes precedence
-    # over both display_name and the LiteLLM-derived name everywhere in the UI.
+    # Deprecated: folded into display_name by migration 7c2e9b1d4f60. Only
+    # older Terraform providers read and write it, through the API's
+    # `custom_display_name` alias; it drops once they are gone.
     custom_display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # Never store AUTO in either column, an unset value already means AUTO.

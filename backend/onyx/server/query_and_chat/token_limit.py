@@ -322,7 +322,7 @@ def _model_label(model_configuration_id: int) -> str:
         model = fetch_model_configuration_by_id(db_session, model_configuration_id)
         if model is None:
             return str(model_configuration_id)
-        return model.custom_display_name or model.display_name or model.name
+        return model.display_name or model.name
 
 
 def raise_rate_limited(

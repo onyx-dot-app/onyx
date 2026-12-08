@@ -36,7 +36,7 @@ def ordered_gateway_providers(
 
 
 def _model_display_name(model: ModelConfigurationView) -> str:
-    return model.custom_display_name or model.display_name or model.name
+    return model.display_name or model.name
 
 
 def _capability_model_name(

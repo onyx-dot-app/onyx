@@ -1,5 +1,6 @@
 "use client";
 
+import { modelTitle } from "@/lib/languageModels/names";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
@@ -118,13 +119,11 @@ function LLMGatewayDetails() {
                 return first.is_recommended_default ? -1 : 1;
               }
 
-              return first.effectiveDisplayName.localeCompare(
-                second.effectiveDisplayName
-              );
+              return modelTitle(first).localeCompare(modelTitle(second));
             })
             .map((model) => ({
               id: `${provider.id}/${model.name}`,
-              name: model.effectiveDisplayName,
+              name: modelTitle(model),
             })),
         }))
         .filter((provider) => provider.models.length > 0)

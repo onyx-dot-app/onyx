@@ -132,7 +132,7 @@ def sync_auto_update_providers() -> dict[str, int]:
             if current is None or not current.is_auto_mode:
                 continue
             changes = (
-                _sync_catalog(db_session, current, recommendations, catalog)
+                _sync_catalog(db_session, current, catalog)
                 if catalog is not None
                 else 0
             )
@@ -166,7 +166,6 @@ def sync_auto_update_providers() -> dict[str, int]:
 def _sync_catalog(
     db_session: Session,
     provider: LLMProvider,
-    recommendations: LLMRecommendations,
     catalog: list[str],
 ) -> int:
     """Add the models the lab released since the last sync and remove the ones
@@ -183,17 +182,11 @@ def _sync_catalog(
         kv_store.store(_seen_catalog_key(provider.id), catalog)
         return 0
 
-    display_names = {
-        model.name: model.display_name
-        for model in recommendations.get_visible_models(provider.provider)
-        if model.display_name
-    }
     changes = sync_auto_mode_models(
         db_session=db_session,
         provider=provider,
         released_model_names=[name for name in catalog if name not in seen],
         retired_model_names=seen - set(catalog),
-        display_names=display_names,
     )
     kv_store.store(_seen_catalog_key(provider.id), catalog)
     return changes

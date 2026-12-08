@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
@@ -244,12 +246,14 @@ func (r *llmProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 							MarkdownDescription: "Override for reasoning-model classification; unset lets Onyx infer it.",
 						},
 						"display_name": schema.StringAttribute{
-							Optional:            true,
-							MarkdownDescription: "Source-API display name (dynamic providers such as OpenRouter/Ollama).",
+							Optional: true,
+							MarkdownDescription: "The name the model shows. Unset, Onyx keeps the saved name, " +
+								"or gives a new model its suggested name.",
 						},
 						"custom_display_name": schema.StringAttribute{
 							Optional:            true,
-							MarkdownDescription: "Admin-specified display-name override.",
+							DeprecationMessage:  "Use display_name instead.",
+							MarkdownDescription: "Deprecated: use `display_name`. Sets the same name.",
 						},
 						"reasoning_effort_max": schema.StringAttribute{
 							Optional: true,
@@ -328,14 +332,20 @@ func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmPr
 	var modelConfigs []modelConfigurationModel
 	diags.Append(plan.ModelConfigurations.ElementsAs(ctx, &modelConfigs, false)...)
 	for _, mc := range modelConfigs {
+		if conflictingDisplayNames(mc) {
+			diags.AddError(
+				"Conflicting model names",
+				fmt.Sprintf("Model %q sets display_name and custom_display_name to different values. Set only display_name.", mc.Name.ValueString()),
+			)
+			continue
+		}
 		upsert.ModelConfigurations = append(upsert.ModelConfigurations, client.ModelConfigurationUpsert{
 			Name:               mc.Name.ValueString(),
 			IsVisible:          mc.IsVisible.ValueBool(),
 			MaxInputTokens:     mc.MaxInputTokens.ValueInt64Pointer(),
 			SupportsImageInput: mc.SupportsImageInput.ValueBoolPointer(),
 			SupportsReasoning:  mc.SupportsReasoning.ValueBoolPointer(),
-			DisplayName:        mc.DisplayName.ValueStringPointer(),
-			CustomDisplayName:  mc.CustomDisplayName.ValueStringPointer(),
+			DisplayName:        configuredDisplayName(mc),
 
 			ReasoningEffortMax:     mc.ReasoningEffortMax.ValueStringPointer(),
 			ReasoningEffortDefault: mc.ReasoningEffortDefault.ValueStringPointer(),
@@ -423,8 +433,51 @@ func (r *llmProviderResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
+// configuredDisplayName is the name a model configuration sets: display_name,
+// else the deprecated custom_display_name, else nil to keep Onyx's.
+func configuredDisplayName(mc modelConfigurationModel) *string {
+	if !mc.DisplayName.IsNull() && !mc.DisplayName.IsUnknown() {
+		return mc.DisplayName.ValueStringPointer()
+	}
+	if !mc.CustomDisplayName.IsNull() && !mc.CustomDisplayName.IsUnknown() {
+		return mc.CustomDisplayName.ValueStringPointer()
+	}
+	return nil
+}
+
+// conflictingDisplayNames reports a model configuration that sets both name
+// attributes to different values. Only one is sent, so the other would drift.
+func conflictingDisplayNames(mc modelConfigurationModel) bool {
+	known := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
+	return known(mc.DisplayName) && known(mc.CustomDisplayName) &&
+		mc.DisplayName.ValueString() != mc.CustomDisplayName.ValueString()
+}
+
+// storedDisplayName is how Onyx stores a configured name: nil for a blank one
+// or one equal to the model's name, else the trimmed name.
+func storedDisplayName(modelName string, name *string) *string {
+	if name == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*name)
+	if trimmed == "" || trimmed == modelName {
+		return nil
+	}
+	return &trimmed
+}
+
+// refreshedName keeps a configured name that Onyx stored in its normal form,
+// so an equivalent name ("", padding, the model's own name) is no drift.
+func refreshedName(configured types.String, modelName string, remote *string) types.String {
+	stored := storedDisplayName(modelName, configured.ValueStringPointer())
+	if (stored == nil && remote == nil) || (stored != nil && remote != nil && *stored == *remote) {
+		return configured
+	}
+	return types.StringPointerValue(remote)
+}
+
 // reconcileModelConfigurations refreshes membership (by name) and the
-// persisted fields (is_visible, custom_display_name); the other per-model
+// persisted fields (is_visible, and the name when configured); the other per-model
 // fields are server-enriched resolved values that would show phantom drift,
 // so prior state is kept for them.
 func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, prior types.Set, remote []client.ModelConfigurationView, diags *diag.Diagnostics) types.Set {
@@ -446,8 +499,13 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 	for _, mc := range priorConfigs {
 		if remoteMC, exists := remoteNames[mc.Name.ValueString()]; exists {
 			mc.IsVisible = types.BoolValue(remoteMC.IsVisible)
-			mc.CustomDisplayName = types.StringPointerValue(remoteMC.CustomDisplayName)
 			// Null means unmanaged, so only refresh the values in configuration.
+			if !mc.DisplayName.IsNull() {
+				mc.DisplayName = refreshedName(mc.DisplayName, remoteMC.Name, remoteMC.DisplayName)
+			}
+			if !mc.CustomDisplayName.IsNull() {
+				mc.CustomDisplayName = refreshedName(mc.CustomDisplayName, remoteMC.Name, remoteMC.DisplayName)
+			}
 			if !mc.ReasoningEffortMax.IsNull() {
 				mc.ReasoningEffortMax = types.StringPointerValue(remoteMC.ReasoningEffortMax)
 			}
@@ -472,7 +530,7 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 			SupportsImageInput: types.BoolValue(mc.SupportsImageInput),
 			SupportsReasoning:  types.BoolValue(mc.SupportsReasoning),
 			DisplayName:        types.StringPointerValue(mc.DisplayName),
-			CustomDisplayName:  types.StringPointerValue(mc.CustomDisplayName),
+			CustomDisplayName:  types.StringNull(),
 
 			ReasoningEffortMax:     types.StringPointerValue(mc.ReasoningEffortMax),
 			ReasoningEffortDefault: types.StringPointerValue(mc.ReasoningEffortDefault),
@@ -552,7 +610,6 @@ func modelConfigUpsertsFromViews(views []client.ModelConfigurationView) []client
 			SupportsImageInput: &mc.SupportsImageInput,
 			SupportsReasoning:  &mc.SupportsReasoning,
 			DisplayName:        mc.DisplayName,
-			CustomDisplayName:  mc.CustomDisplayName,
 		})
 	}
 	return out

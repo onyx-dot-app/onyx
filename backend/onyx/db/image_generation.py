@@ -353,23 +353,27 @@ def link_image_generation_model__no_commit(
     llm_provider_id: int,
     model_name: str,
     is_default: bool = False,
-    custom_display_name: str | None = None,
+    display_name: str | None = None,
+    rename_existing: bool = False,
 ) -> ImageGenerationConfig:
     """Point a new image generation config at a model on an existing LLM
-    provider. The provider's own credentials are used at call time."""
+    provider. The provider's own credentials are used at call time. A model
+    row created here takes `display_name`; an existing row takes it only with
+    `rename_existing`, and keeps its name otherwise."""
     model_configuration = fetch_model_configuration_by_provider_id_and_name(
         db_session, llm_provider_id, model_name
     )
+    if model_configuration is not None and rename_existing:
+        model_configuration.display_name = display_name
     if model_configuration is None:
         model_configuration = ModelConfiguration(
             llm_provider_id=llm_provider_id,
             name=model_name,
             is_visible=False,
+            display_name=display_name,
         )
         db_session.add(model_configuration)
         db_session.flush()
-    if custom_display_name is not None:
-        model_configuration.custom_display_name = custom_display_name
 
     return create_image_generation_config__no_commit(
         db_session=db_session,
@@ -403,10 +407,11 @@ def unlink_image_generation_model__no_commit(
 
 
 def rename_image_generation_model__no_commit(
-    config: ImageGenerationConfig, custom_display_name: str | None
+    config: ImageGenerationConfig, display_name: str | None
 ) -> None:
-    """Sets the admin's name for a connected image model, on its model row."""
-    config.model_configuration.custom_display_name = custom_display_name
+    """Sets the name a connected image model shows, on its model row. None
+    shows the model's name."""
+    config.model_configuration.display_name = display_name
 
 
 def get_image_generation_configs_for_provider(

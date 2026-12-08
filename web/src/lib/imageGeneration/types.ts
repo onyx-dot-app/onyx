@@ -14,7 +14,10 @@ export interface ImageGenerationConfigView {
  *  `image_provider_id`. */
 export interface ImageGenerationProviderModel {
   name: string;
+  /** The admin's name for the model; null shows its suggested name. */
   display_name: string | null;
+  /** The suggested name, shown while `display_name` is null. */
+  starter_display_name?: string | null;
   is_recommended: boolean;
   image_provider_id: string | null;
 }

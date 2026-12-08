@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from enum import StrEnum
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
@@ -21,7 +20,6 @@ from onyx.llm.model_capabilities import (
 from onyx.llm.model_capabilities import (
     model_identity_names as resolve_model_identity_names,
 )
-from onyx.llm.model_catalog import voice_catalog_model
 from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
@@ -247,9 +245,11 @@ class DecisionProviderConnection(BaseModel):
 
 class DecisionProviderUpsertRequest(DecisionProviderConnection):
     selected_model_names: list[str]
-    # Admin names of selected models, by model name. None clears a name. A
-    # selected model left out keeps its stored name.
-    custom_display_names: dict[str, str | None] = {}
+    # The names selected models show, by model name. None shows the model's
+    # name. A selected model left out keeps its stored name, or takes its
+    # starter name when new.
+    display_names: dict[str, str | None] = {}
+    # Defaults this save moves or clears, as in LLMProviderUpsertRequest.
     default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
 
 
@@ -416,12 +416,37 @@ class ModelConfigurationUpsertRequest(BaseModel):
     max_input_tokens: int | None = None
     supports_image_input: bool | None = None
     supports_reasoning: bool | None = None
+    # The admin's name for the model; null shows its suggested name. Omitted
+    # keeps a saved model's name.
     display_name: str | None = None
+    # Deprecated: Terraform providers before the display_name contract send
+    # the admin's name here. See `_accept_legacy_custom_display_name`.
     custom_display_name: str | None = None
     is_router: bool = False
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
     temperature_default: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_custom_display_name(cls, data: Any) -> Any:
+        """Older clients send the admin's name as `custom_display_name`, and a
+        `display_name` (usually null) that meant something else. Their custom
+        name, when set, is the name; otherwise their `display_name` is
+        ignored, so the saved name stays."""
+        if not isinstance(data, dict) or "custom_display_name" not in data:
+            return data
+        data = dict(data)
+        custom = data.get("custom_display_name")
+        if isinstance(custom, str) and custom.strip():
+            data["display_name"] = custom
+        else:
+            data.pop("display_name", None)
+        return data
+
+    @property
+    def legacy_custom_name_sent(self) -> bool:
+        return "custom_display_name" in self.model_fields_set
 
     @field_validator("reasoning_effort_max", "reasoning_effort_default", mode="before")
     @classmethod
@@ -467,11 +492,14 @@ class ModelConfigurationUpsertRequest(BaseModel):
         return "temperature_default" in self.model_fields_set
 
 
-class ModelDisplayNameCode(StrEnum):
-    """A model name whose text the frontend owns, because it is translated.
-    It takes precedence over display_name, not over custom_display_name."""
+def suggested_display_name(provider_name: str, model_name: str) -> str | None:
+    """The name a model shows while it has no admin name."""
+    # Imported here: the provider options build these views.
+    from onyx.llm.well_known_providers.llm_provider_options import (
+        starter_display_name,
+    )
 
-    OPENAI_DECISIONS = "openai_decisions"
+    return starter_display_name(provider_name, model_name)
 
 
 class ModelConfigurationView(BaseModel):
@@ -499,10 +527,14 @@ class ModelConfigurationView(BaseModel):
     temperature_default: float | None = None
     is_router: bool = False
     is_recommended_default: bool = False
+    # The name an admin gave the model, or null to show the suggested name.
     display_name: str | None = None
+    # Deprecated: the name older Terraform providers last saved, which they
+    # read back. Newer clients use `display_name`.
     custom_display_name: str | None = None
-    display_name_code: ModelDisplayNameCode | None = None
-    provider_display_name: str | None = None
+    # The suggested name (curated, else built from the id), which the model
+    # shows while display_name is null. Computed when read, never stored.
+    starter_display_name: str | None = None
     vendor: str | None = None
     version: str | None = None
     region: str | None = None
@@ -528,24 +560,22 @@ class ModelConfigurationView(BaseModel):
         )
 
         flows = model_configuration_model.llm_model_flow_types
-        voice_model = voice_catalog_model(provider_name, model_configuration_model.name)
         if (LLMModelFlowType.STT in flows or LLMModelFlowType.TTS in flows) and not (
             set(flows) - {LLMModelFlowType.STT, LLMModelFlowType.TTS}
         ):
             return cls(
                 id=model_configuration_model.id,
                 name=model_configuration_model.name,
+                starter_display_name=suggested_display_name(
+                    provider_name, model_configuration_model.name
+                ),
                 supports_chat=False,
                 supports_stt=LLMModelFlowType.STT in flows,
                 supports_tts=LLMModelFlowType.TTS in flows,
                 is_visible=model_configuration_model.is_visible,
                 max_input_tokens=None,
                 supports_image_input=False,
-                display_name=(
-                    voice_model.display_name
-                    if voice_model
-                    else model_configuration_model.display_name
-                ),
+                display_name=model_configuration_model.display_name,
                 custom_display_name=model_configuration_model.custom_display_name,
             )
 
@@ -560,6 +590,9 @@ class ModelConfigurationView(BaseModel):
             return cls(
                 id=model_configuration_model.id,
                 name=model_configuration_model.name,
+                starter_display_name=suggested_display_name(
+                    provider_name, model_configuration_model.name
+                ),
                 supports_decisions=LLMModelFlowType.DECISION
                 in model_configuration_model.llm_model_flow_types,
                 supports_chat=LLMModelFlowType.CHAT
@@ -611,28 +644,27 @@ class ModelConfigurationView(BaseModel):
                 is_router=model_configuration_model.is_router,
                 display_name=model_configuration_model.display_name,
                 custom_display_name=model_configuration_model.custom_display_name,
-                provider_display_name=None,
                 vendor=vendor,
                 version=None,
                 region=None,
             )
 
+        # For static providers (OpenAI, Anthropic, etc.), the parsed name gives
+        # the vendor, version and region; the name shown is the stored one.
         from onyx.llm.model_name_parser import parse_litellm_model_name
 
+        # Include provider prefix if not already present (enrichments use full keys like "vertex_ai/...")
         model_name = model_configuration_model.name
         if provider_name and not model_name.startswith(f"{provider_name}/"):
             model_name = f"{provider_name}/{model_name}"
         parsed = parse_litellm_model_name(model_name)
 
-        display_name = (
-            f"{parsed.display_name} ({parsed.region})"
-            if parsed.region
-            else parsed.display_name
-        )
-
         return cls(
             id=model_configuration_model.id,
             name=model_configuration_model.name,
+            starter_display_name=suggested_display_name(
+                provider_name, model_configuration_model.name
+            ),
             supports_decisions=LLMModelFlowType.DECISION
             in model_configuration_model.llm_model_flow_types,
             supports_chat=LLMModelFlowType.CHAT
@@ -680,9 +712,8 @@ class ModelConfigurationView(BaseModel):
             reasoning_effort_default=model_configuration_model.reasoning_effort_default,
             temperature_default=model_configuration_model.temperature_default,
             is_router=model_configuration_model.is_router,
-            display_name=display_name,
+            display_name=model_configuration_model.display_name,
             custom_display_name=model_configuration_model.custom_display_name,
-            provider_display_name=parsed.provider_display_name,
             vendor=parsed.vendor,
             version=parsed.version,
             region=parsed.region,
@@ -881,9 +912,10 @@ class ImageModelRequest(BaseModel):
 
     name: str
     connected: bool
-    # The admin's name. Saved only for a connected model; an absent field
-    # keeps the stored name, and null clears it.
-    custom_display_name: str | None = None
+    # The name the model shows. Saved only for a connected model; an absent
+    # field keeps the stored name (or gives a new link its starter name), and
+    # null shows the model's name.
+    display_name: str | None = None
 
 
 class DefaultModelChanges(BaseModel):

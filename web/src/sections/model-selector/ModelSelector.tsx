@@ -1,5 +1,6 @@
 "use client";
 
+import { modelTitle } from "@/lib/languageModels/names";
 import React, { useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Popover, SelectButton } from "@opal/components";
@@ -113,7 +114,7 @@ export default function ModelSelector({
     return {
       provider: provider.provider,
       modelName: mc.name,
-      displayName: mc.effectiveDisplayName,
+      displayName: modelTitle(mc),
     };
   }
   const currentOption = resolveCurrentOption();
@@ -128,7 +129,7 @@ export default function ModelSelector({
     return {
       provider: provider.provider,
       modelName: mc.name,
-      displayName: mc.custom_display_name ?? mc.display_name ?? mc.name,
+      displayName: modelTitle(mc),
     };
   }
   const defaultModelOption = resolveDefaultModelOption();
@@ -146,11 +147,12 @@ export default function ModelSelector({
     const provider = globalProviderOptions.find(
       (option) => option.id === globalDefaultText.provider_id
     );
-    return (
-      provider?.model_configurations.find(
-        (model) => model.name === globalDefaultText.model_name
-      )?.effectiveDisplayName ?? null
-    );
+    return (() => {
+      const model = provider?.model_configurations.find(
+        (candidate) => candidate.name === globalDefaultText.model_name
+      );
+      return model ? modelTitle(model) : null;
+    })();
   }
   const globalDefaultDisplayName = resolveGlobalDefaultDisplayName();
 

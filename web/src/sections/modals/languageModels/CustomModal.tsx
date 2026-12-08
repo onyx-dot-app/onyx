@@ -346,7 +346,6 @@ export default function CustomModal({
         reasoning_effort_max: mc.reasoning_effort_max,
         reasoning_effort_default: mc.reasoning_effort_default,
         temperature_default: mc.temperature_default,
-        effectiveDisplayName: mc.effectiveDisplayName,
       })
     ) ?? [
       {
@@ -362,7 +361,6 @@ export default function CustomModal({
         reasoning_effort_max: null,
         reasoning_effort_default: null,
         temperature_default: null,
-        effectiveDisplayName: "",
       },
     ],
     custom_config_list: existingLlmProvider?.custom_config
@@ -412,7 +410,8 @@ export default function CustomModal({
           .filter((mc) => mc.name.trim() !== "")
           .map((mc) => ({
             name: mc.name,
-            display_name: mc.display_name || undefined,
+            // Empty shows the model's own name.
+            display_name: mc.display_name || null,
             is_visible: mc.is_visible,
             max_input_tokens: mc.max_input_tokens ?? null,
             supports_image_input: mc.supports_image_input,
@@ -423,7 +422,6 @@ export default function CustomModal({
             reasoning_effort_max: mc.reasoning_effort_max,
             reasoning_effort_default: mc.reasoning_effort_default,
             temperature_default: mc.temperature_default,
-            effectiveDisplayName: mc.display_name || mc.name,
           }));
 
         if (modelConfigurations.length === 0) {

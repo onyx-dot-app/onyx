@@ -194,8 +194,8 @@ function stagedImageModel(
   return {
     id: -(index + 1),
     name: model.name,
-    display_name: model.display_name ?? undefined,
-    effectiveDisplayName: model.display_name || model.name,
+    display_name: model.display_name ?? null,
+    starter_display_name: model.starter_display_name ?? null,
     is_visible: false,
     max_input_tokens: null,
     supports_image_input: false,

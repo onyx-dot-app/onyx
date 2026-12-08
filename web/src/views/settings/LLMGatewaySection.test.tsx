@@ -54,7 +54,7 @@ describe("LLMGatewaySection", () => {
           model_configurations: [
             {
               name: "gpt-4o",
-              effectiveDisplayName: "GPT-4o",
+              display_name: "GPT-4o",
               is_visible: true,
               is_recommended_default: true,
             },

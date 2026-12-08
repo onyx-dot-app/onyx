@@ -229,9 +229,9 @@ export interface DefaultModelRequest {
 /** A staged change to one image model of the provider. */
 export interface ImageModelChange {
   connect: boolean;
-  /** A new name: a string, null to restore the catalog name, or undefined
+  /** A new name: a string, null to show the model's own name, or undefined
    *  when unchanged. Saved only if the model is connected. */
-  customDisplayName?: string | null;
+  displayName?: string | null;
 }
 
 /** Bound stored policy by current capability, which can shrink after a save. */
@@ -280,7 +280,8 @@ export function mergeFetchedModelConfigurations(
 ): ModelConfiguration[] {
   // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
-  if (existing.length === 0) return sectionModels.map(clampModelSettings);
+  if (existing.length === 0)
+    return sectionModels.map((model) => clampModelSettings(model));
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
@@ -289,7 +290,7 @@ export function mergeFetchedModelConfigurations(
     return clampModelSettings({
       ...model,
       is_visible: prior.is_visible,
-      custom_display_name: prior.custom_display_name,
+      display_name: prior.display_name,
       reasoning_effort_max: prior.reasoning_effort_max,
       reasoning_effort_default: prior.reasoning_effort_default,
       temperature_default: prior.temperature_default,

@@ -15,7 +15,7 @@ const PROVIDER_API_KEY =
 type AdminModelConfiguration = {
   name: string;
   display_name: string | null;
-  custom_display_name: string | null;
+  starter_display_name?: string | null;
 };
 
 type AdminLLMProvider = {
@@ -101,7 +101,7 @@ async function getModelDisplayName(
     (mc) => mc.name === modelName
   );
   expect(model).toBeTruthy();
-  return model!.custom_display_name || model!.display_name || modelName;
+  return model!.display_name || model!.starter_display_name || modelName;
 }
 
 async function getDefaultTextModel(page: Page): Promise<DefaultModelInfo> {

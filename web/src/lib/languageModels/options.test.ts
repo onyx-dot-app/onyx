@@ -23,7 +23,7 @@ function makeModelConfiguration(id: number, name: string): ModelConfiguration {
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
-    effectiveDisplayName: name,
+    display_name: name,
   };
 }
 
@@ -156,7 +156,7 @@ describe("filterModelConfigurations", () => {
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
-          effectiveDisplayName: "GPT-6 Sol",
+          display_name: "GPT-6 Sol",
         },
         {
           id: 12,
@@ -165,7 +165,7 @@ describe("filterModelConfigurations", () => {
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          effectiveDisplayName: "o3-mini",
+          display_name: "o3-mini",
         },
       ],
     },
@@ -181,7 +181,7 @@ describe("filterModelConfigurations", () => {
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Claude Sonnet 4",
+          display_name: "Claude Sonnet 4",
         },
       ],
     },
@@ -227,7 +227,7 @@ describe("model select options", () => {
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
-          effectiveDisplayName: "GPT-6 Sol",
+          display_name: "GPT-6 Sol",
         },
         {
           id: 12,
@@ -236,7 +236,7 @@ describe("model select options", () => {
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
-          effectiveDisplayName: "o3-mini",
+          display_name: "o3-mini",
         },
         {
           name: "unsaved",
@@ -244,7 +244,7 @@ describe("model select options", () => {
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Unsaved",
+          display_name: "Unsaved",
         },
       ],
     },
@@ -260,7 +260,7 @@ describe("model select options", () => {
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
-          effectiveDisplayName: "Claude Sonnet 4",
+          display_name: "Claude Sonnet 4",
         },
       ],
     },

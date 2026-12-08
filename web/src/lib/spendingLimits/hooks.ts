@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { modelTitle } from "@/lib/languageModels/names";
 import type { SelectOption } from "@opal/components";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { getModelIcon } from "@/lib/languageModels/utils";
@@ -41,7 +42,7 @@ export function useModelOptions(): SelectOption[] {
       )
       .map((model) => ({
         value: String(model.id),
-        title: model.effectiveDisplayName,
+        title: modelTitle(model),
         description: provider.name ?? provider.provider,
         icon: getModelIcon(provider.provider, model.name),
       }))

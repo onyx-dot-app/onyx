@@ -56,19 +56,24 @@ class ImageGenerationConfigLink(BaseModel):
     llm_provider_id: int
     model_name: str
     is_default: bool = False
-    # The admin's name for the model; None keeps the catalog name.
-    custom_display_name: str | None = None
+    # The name the model shows. Omitted gives it its starter name; None shows
+    # the model's name.
+    display_name: str | None = None
 
 
 class ImageGenerationConfigRename(BaseModel):
-    """Rename a connected image model; None restores the catalog name."""
+    """Rename a connected image model; None shows the model's name."""
 
-    custom_display_name: str | None = None
+    display_name: str | None = None
 
 
 class ImageGenerationProviderModel(BaseModel):
     name: str
+    # The stored name of a saved model; null shows `name`.
     display_name: str | None
+    # The suggested name of a model with no saved row.
+    starter_display_name: str | None = None
+    # Catalog or model name says this is an image generation model.
     is_recommended: bool
     image_provider_id: str | None  # Set when this model is already connected
 

@@ -16,9 +16,6 @@ export type ReasoningEffortOverride =
   | "high"
   | "xhigh";
 
-/** A model name whose text the frontend owns, because it is translated. */
-export type ModelDisplayNameCode = "openai_decisions";
-
 export interface ModelConfiguration {
   id?: number;
   name: string;
@@ -56,24 +53,15 @@ export interface ModelConfiguration {
   /** Virtual entry that delegates model selection to a routing layer
    *  (openrouter/auto, a Portkey config) rather than naming a model. */
   is_router?: boolean;
-  display_name?: string;
-  /** Admin-set override that takes precedence over display_name everywhere in the UI. */
-  custom_display_name?: string | null;
-  /** Set by the API for a model with a translated name, such as the OpenAI
-   *  decision model. Wins over display_name, not over custom_display_name. */
-  display_name_code?: ModelDisplayNameCode | null;
-  provider_display_name?: string;
+  /** The admin's name for the model; null shows its suggested name. Render a
+   *  model's title with `modelTitle`. */
+  display_name?: string | null;
+  /** The suggested name (curated, else built from the id), shown while
+   *  `display_name` is null. The API computes it; it is never saved. */
+  starter_display_name?: string | null;
   vendor?: string;
   version?: string;
   region?: string;
-  /**
-   * Frontend-derived. Always populated by the SWR hooks before data reaches
-   * any consumer. Resolution order: custom_display_name → display_name_code
-   * label → display_name → name (`resolveModelDisplayName`).
-   * Use this field everywhere a model name is rendered — never read
-   * custom_display_name / display_name / name directly for display purposes.
-   */
-  effectiveDisplayName: string;
 }
 
 export enum LLMProviderName {

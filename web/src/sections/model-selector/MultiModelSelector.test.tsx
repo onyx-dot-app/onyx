@@ -106,7 +106,7 @@ const mockProviders: LLMProviderDescriptor[] = [PROVIDER, OTHER_PROVIDER].map(
           max_input_tokens: 128000,
           supports_image_input: false,
           supports_reasoning: model.reasoning ?? true,
-          effectiveDisplayName: displayName,
+          display_name: displayName,
         })),
     })
 );

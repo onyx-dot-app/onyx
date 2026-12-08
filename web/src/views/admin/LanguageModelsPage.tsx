@@ -111,20 +111,7 @@ export default function LanguageModelsPage() {
     data: routerProviders,
     error: routerProvidersError,
     mutate: mutateRouterProviders,
-  } = useSWR<LLMProviderView[]>(
-    SWR_KEYS.llmRouterModels,
-    async (url: string) => {
-      const providers = await errorHandlingFetcher<LLMProviderView[]>(url);
-      return providers.map((provider) => ({
-        ...provider,
-        model_configurations: provider.model_configurations.map((mc) => ({
-          ...mc,
-          effectiveDisplayName:
-            mc.custom_display_name || mc.display_name || mc.name,
-        })),
-      }));
-    }
-  );
+  } = useSWR<LLMProviderView[]>(SWR_KEYS.llmRouterModels, errorHandlingFetcher);
 
   const routerProvidersLoading =
     routerProviders === undefined && !routerProvidersError;

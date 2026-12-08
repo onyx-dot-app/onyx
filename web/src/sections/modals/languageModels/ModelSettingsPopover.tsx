@@ -9,7 +9,7 @@ import { Disabled } from "@opal/core";
 import type { IconFunctionComponent } from "@opal/types";
 import { isAnthropic } from "@/lib/languageModels/svc";
 import type { ModelConfiguration } from "@/lib/languageModels/types";
-import { useModelDisplayName } from "@/lib/languageModels/hooks";
+import { modelTitle } from "@/lib/languageModels/names";
 import {
   ALL_REASONING_STOPS,
   PaneSlider,
@@ -39,7 +39,6 @@ export type ModelSettingsModel = Pick<
   ModelConfiguration,
   | "name"
   | "display_name"
-  | "custom_display_name"
   | "vendor"
   | "max_input_tokens"
   | "supports_reasoning"
@@ -180,7 +179,6 @@ export function ModelSettingsPopover({
   onOpenChange,
 }: ModelSettingsPopoverProps) {
   const t = useTranslations("admin.languageModels.modals");
-  const resolveDisplayName = useModelDisplayName();
   // The reasoning, context and temperature vocabulary is shared with the chat
   // model selector, so both surfaces read the same messages.
   const tModelSelector = useTranslations("chat.modelSelector");
@@ -285,7 +283,7 @@ export function ModelSettingsPopover({
               color="text-02"
               wordWrap="whitespace-nowrap"
             >
-              {resolveDisplayName(model)}
+              {modelTitle(model)}
             </Text>
             <Text font="secondary-body" color="text-02">
               {capabilities.length

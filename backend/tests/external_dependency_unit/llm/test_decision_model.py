@@ -165,7 +165,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
                 ModelConfigurationUpsertRequest(
                     name="instructor-chat",
                     is_visible=True,
-                    custom_display_name="Team chat",
+                    display_name="Team chat",
                 )
             ],
         ),
@@ -174,7 +174,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
     db_session.expire_all()
     selected = fetch_role_model(db_session, ModelRole.CHAT)
     assert selected is not None
-    assert (selected.name, selected.custom_display_name) == (
+    assert (selected.name, selected.display_name) == (
         "instructor-chat",
         "Team chat",
     )

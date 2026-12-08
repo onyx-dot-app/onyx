@@ -1,5 +1,6 @@
 "use client";
 
+import { modelTitle } from "@/lib/languageModels/names";
 import { IconLoader, PageLoader } from "@opal/loaders";
 import { useProviderImageModels } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
@@ -64,10 +65,7 @@ import {
   type ModelSettingsPatch,
 } from "@/sections/modals/languageModels/ModelSettingsPopover";
 import { getProvider, sectionProductName } from "@/lib/languageModels/utils";
-import {
-  useModelDisplayName,
-  useWellKnownLLMProvider,
-} from "@/lib/languageModels/hooks";
+import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import {
   SvgArrowExchange,
@@ -706,7 +704,7 @@ const ModelRow = React.memo(function ModelRow({
   // Keeps the hover-revealed actions visible while the settings popover,
   // which is portaled outside the row, is open.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const displayName = useModelDisplayName()(model);
+  const displayName = modelTitle(model);
   const description = buildModelDescription(model, displayName);
   const decisionBadge = useCapabilityBadge("decision");
   const visionBadge = useCapabilityBadge("vision");
@@ -859,7 +857,7 @@ function imageModelStaging(
     updates: {
       model: ImageGenerationProviderModel;
       connect?: boolean;
-      customDisplayName?: string | null;
+      displayName?: string | null;
     }[]
   ) {
     const next = { ...changes };
@@ -869,19 +867,17 @@ function imageModelStaging(
       const isConnected = model.image_provider_id !== null;
       const connect = update.connect ?? previous?.connect ?? isConnected;
       const rawName =
-        "customDisplayName" in update
-          ? update.customDisplayName
-          : previous?.customDisplayName;
-      const customDisplayName =
-        rawName === undefined ||
-        (rawName ?? model.name) === (model.display_name || model.name)
+        "displayName" in update ? update.displayName : previous?.displayName;
+      // The name the row shows now is no change.
+      const displayName =
+        rawName === undefined || rawName === imageModelShownName(model)
           ? undefined
           : rawName;
       delete next[model.name];
-      if (connect !== isConnected || customDisplayName !== undefined) {
+      if (connect !== isConnected || displayName !== undefined) {
         next[model.name] = {
           connect,
-          ...(customDisplayName !== undefined && { customDisplayName }),
+          ...(displayName !== undefined && { displayName }),
         };
       }
     }
@@ -898,14 +894,26 @@ function imageModelStaging(
   return { changes, isChecked, stage };
 }
 
+/** The name an image model shows before any staged rename: the admin's
+ *  name, else its suggested name; null shows its id. */
+function imageModelShownName(
+  model: ImageGenerationProviderModel
+): string | null {
+  return model.display_name ?? model.starter_display_name ?? null;
+}
+
 /** The name an image model's row shows, with any staged rename. */
 function imageModelTitle(
   model: ImageGenerationProviderModel,
   changes: Record<string, ImageModelChange>
 ): string {
-  const staged = changes[model.name]?.customDisplayName;
-  if (staged === undefined) return model.display_name || model.name;
-  return staged ?? model.name;
+  const staged = changes[model.name]?.displayName;
+  // A cleared rename shows the suggested name again.
+  return (
+    (staged === undefined ? imageModelShownName(model) : staged) ||
+    model.starter_display_name ||
+    model.name
+  );
 }
 
 interface ImageModelRowsProps {
@@ -948,7 +956,7 @@ function ImageModelRows({ models, staging, rolesOf }: ImageModelRowsProps) {
           title={imageModelTitle(model, changes)}
           defaultRoles={rolesOf(model.name, true)}
           onToggle={(connect) => stage([{ model, connect }])}
-          onRename={(value) => stage([{ model, customDisplayName: value }])}
+          onRename={(value) => stage([{ model, displayName: value }])}
         />
       ))}
     </>
@@ -1059,7 +1067,6 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
 }: ModelSelectionListProps) {
   const t = useTranslations("admin.languageModels.modals");
   const purpose = useContext(PurposeContext);
-  const resolveDisplayName = useModelDisplayName();
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
   // Models the admin types in stay where they appear; a refetch re-sorts.
@@ -1129,18 +1136,11 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
       updateModel(modelName, (m) => ({ ...m, ...patch })),
     [updateModel]
   );
-  // A cleared name is null, as the API sends it, so clearing a new name is
-  // not a change.
-  const setCustomDisplayName = useCallback(
+  // The name the model saves as; null (a cleared name) shows its own name.
+  const setDisplayName = useCallback(
     (modelName: string, value: string | null) =>
-      updateModel(modelName, (m) => {
-        const renamed = { ...m, custom_display_name: value || null };
-        return {
-          ...renamed,
-          effectiveDisplayName: resolveDisplayName(renamed),
-        };
-      }),
-    [updateModel, resolveDisplayName]
+      updateModel(modelName, (m) => ({ ...m, display_name: value || null })),
+    [updateModel]
   );
 
   const imageModels = useListedImageModels(providerId);
@@ -1153,7 +1153,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
     ...imageModels.map((): Capability[] => ["image"]),
   ]);
   const isShown = (m: (typeof models)[number]) =>
-    matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
+    matchesModelQuery(query, m.name, modelTitle(m)) &&
     capabilityFilter.shows(modelRowCapabilities(m));
   const isImageShown = (m: ImageGenerationProviderModel) =>
     matchesModelQuery(
@@ -1246,7 +1246,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
             key={model.name}
             model={model}
             onToggleVisibility={setVisibility}
-            onRename={setCustomDisplayName}
+            onRename={setDisplayName}
             onSettingsChange={setModelSettings}
             defaultRoles={rolesOf(model.name, false)}
           />

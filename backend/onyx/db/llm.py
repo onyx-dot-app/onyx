@@ -75,6 +75,7 @@ from onyx.server.manage.llm.models import (
     ImageModelRequest,
     LLMProviderUpsertRequest,
     LLMProviderView,
+    ModelConfigurationUpsertRequest,
     SyncModelEntry,
     ensure_default_within_max,
 )
@@ -863,10 +864,10 @@ def upsert_decision_provider(
             create_new_flow_mapping__no_commit(
                 db_session, model_id, LLMModelFlowType.DECISION
             )
-    for name, custom_display_name in request.custom_display_names.items():
+    for name, display_name in request.display_names.items():
         kept = existing.get(name)
         if kept is not None and name in selected_names:
-            kept.custom_display_name = custom_display_name
+            kept.display_name = stored_display_name(name, display_name)
     insert_new_model_configurations__no_commit(
         db_session,
         provider.id,
@@ -876,8 +877,8 @@ def upsert_decision_provider(
                 supported_flows=[LLMModelFlowType.DECISION],
                 is_visible=False,
                 max_input_tokens=None,
-                display_name=None,
-                custom_display_name=request.custom_display_names.get(name),
+                # No name shows the suggested one.
+                display_name=stored_display_name(name, request.display_names.get(name)),
             )
             for name in sorted(selected_names - existing.keys())
         ],
@@ -1106,7 +1107,6 @@ def upsert_llm_provider(
             is_visible=False,
             max_input_tokens=mc.max_input_tokens,
             display_name=mc.display_name,
-            custom_display_name=mc.custom_display_name,
             reasoning_effort_max=mc.reasoning_effort_max,
             reasoning_effort_default=mc.reasoning_effort_default,
             temperature_default=mc.temperature_default,
@@ -1148,12 +1148,17 @@ def upsert_llm_provider(
                     max_input_tokens=model_config.max_input_tokens,
                     existing_max_input_tokens=existing.max_input_tokens,
                 ),
-                display_name=model_config.display_name,
-                custom_display_name=model_config.custom_display_name,
+                # An omitted name keeps the stored one.
+                display_name=(
+                    stored_display_name(model_config.name, model_config.display_name)
+                    if "display_name" in model_config.model_fields_set
+                    else existing.display_name
+                ),
                 reasoning_effort_max=merged_reasoning_max,
                 reasoning_effort_default=merged_reasoning_default,
                 temperature_default=merged_temperature,
             )
+            _apply_legacy_custom_name(existing, model_config)
         else:
             new_models.append(
                 NewModelConfiguration(
@@ -1167,12 +1172,15 @@ def upsert_llm_provider(
                         # New row, so there is no stored override to preserve.
                         existing_max_input_tokens=None,
                     ),
-                    display_name=model_config.display_name,
-                    custom_display_name=model_config.custom_display_name,
+                    # No name shows the suggested one.
+                    display_name=stored_display_name(
+                        model_config.name, model_config.display_name
+                    ),
                     reasoning_effort_max=model_config.reasoning_effort_max,
                     reasoning_effort_default=model_config.reasoning_effort_default,
                     temperature_default=model_config.temperature_default,
                     is_router=model_config.is_router,
+                    custom_display_name=model_config.custom_display_name,
                 )
             )
     insert_new_model_configurations__no_commit(
@@ -1521,9 +1529,6 @@ def fetch_model_configurations_page(
             or_(
                 ModelConfiguration.name.icontains(name_query, autoescape=True),
                 ModelConfiguration.display_name.icontains(name_query, autoescape=True),
-                ModelConfiguration.custom_display_name.icontains(
-                    name_query, autoescape=True
-                ),
             )
         )
     ranked = ranked_stmt.subquery()
@@ -2077,7 +2082,6 @@ def sync_auto_mode_models(
     provider: LLMProviderModel,
     released_model_names: list[str],
     retired_model_names: set[str],
-    display_names: dict[str, str] | None = None,
 ) -> int:
     """Apply a lab's model releases and retirements to an auto-update provider.
 
@@ -2116,7 +2120,8 @@ def sync_auto_mode_models(
             ),
             is_visible=True,
             max_input_tokens=None,
-            display_name=(display_names or {}).get(model_name),
+            # No name shows the suggested one.
+            display_name=None,
         )
         existing_names.add(model_name)
         changes += 1
@@ -2208,6 +2213,35 @@ def create_new_flow_mapping__no_commit(
     return flow
 
 
+def _apply_legacy_custom_name(
+    existing: ModelConfiguration, model_config: ModelConfigurationUpsertRequest
+) -> None:
+    """Keeps the deprecated column an older Terraform provider reads back. When
+    that provider removes its custom name, the name it set is cleared too, as
+    before the names were folded together."""
+    if not model_config.legacy_custom_name_sent:
+        return
+    cleared = not (model_config.custom_display_name or "").strip()
+    # Only clear a name the older provider set: compare its stored form, so a
+    # different admin rename survives.
+    if (
+        cleared
+        and existing.custom_display_name is not None
+        and existing.display_name
+        == stored_display_name(existing.name, existing.custom_display_name)
+    ):
+        existing.display_name = None
+    existing.custom_display_name = model_config.custom_display_name
+
+
+def stored_display_name(model_name: str, display_name: str | None) -> str | None:  # noqa: ARG001
+    """An admin's display name as stored: trimmed, and null for an empty one.
+    Null shows the model's suggested name, computed when read."""
+    if display_name is None:
+        return None
+    return display_name.strip() or None
+
+
 class NewModelConfiguration(BaseModel):
     """One model row to insert, with the flows it supports."""
 
@@ -2216,11 +2250,12 @@ class NewModelConfiguration(BaseModel):
     is_visible: bool
     max_input_tokens: int | None
     display_name: str | None
-    custom_display_name: str | None = None
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
     temperature_default: float | None = None
     is_router: bool = False
+    # Deprecated; see ModelConfigurationUpsertRequest.custom_display_name.
+    custom_display_name: str | None = None
 
 
 # Rows per INSERT. Keeps bind-parameter counts modest while tens of
@@ -2292,7 +2327,6 @@ def insert_new_model_configuration__no_commit(
     is_visible: bool,
     max_input_tokens: int | None,
     display_name: str | None,
-    custom_display_name: str | None = None,
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
     temperature_default: float | None = None,
@@ -2307,7 +2341,6 @@ def insert_new_model_configuration__no_commit(
                 is_visible=is_visible,
                 max_input_tokens=max_input_tokens,
                 display_name=display_name,
-                custom_display_name=custom_display_name,
                 reasoning_effort_max=reasoning_effort_max,
                 reasoning_effort_default=reasoning_effort_default,
                 temperature_default=temperature_default,
@@ -2324,7 +2357,6 @@ def update_model_configuration__no_commit(
     is_visible: bool,
     max_input_tokens: int | None,
     display_name: str | None,
-    custom_display_name: str | None = None,
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
     temperature_default: float | None = None,
@@ -2335,7 +2367,6 @@ def update_model_configuration__no_commit(
             is_visible=is_visible,
             max_input_tokens=max_input_tokens,
             display_name=display_name,
-            custom_display_name=custom_display_name,
             supports_image_input=LLMModelFlowType.VISION in supported_flows,
             reasoning_effort_max=reasoning_effort_max,
             reasoning_effort_default=reasoning_effort_default,
@@ -2411,7 +2442,7 @@ def apply_image_model_changes__no_commit(
     for image_model in image_models:
         name = image_model.name.strip()
         config = configs.get(name)
-        renames = "custom_display_name" in image_model.model_fields_set
+        renames = "display_name" in image_model.model_fields_set
         if not image_model.connected:
             if config is not None:
                 unlink_image_generation_model__no_commit(db_session, config)
@@ -2421,12 +2452,15 @@ def apply_image_model_changes__no_commit(
                 image_provider_id=linked_image_provider_id(llm_provider_id, name),
                 llm_provider_id=llm_provider_id,
                 model_name=name,
-                custom_display_name=image_model.custom_display_name,
             )
+            if renames:
+                rename_image_generation_model__no_commit(
+                    config, stored_display_name(name, image_model.display_name)
+                )
             connected.append(config.model_configuration_id)
         elif renames:
             rename_image_generation_model__no_commit(
-                config, image_model.custom_display_name
+                config, stored_display_name(name, image_model.display_name)
             )
     db_session.flush()
     return connected

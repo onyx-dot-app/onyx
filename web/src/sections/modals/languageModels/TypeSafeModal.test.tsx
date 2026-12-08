@@ -45,7 +45,7 @@ describe("TypeSafe provider setup", () => {
                 supports_decisions: true,
                 supports_image_input: false,
                 supports_reasoning: false,
-                effectiveDisplayName: "Jev Preview",
+                display_name: "Jev Preview",
                 max_input_tokens: null,
               },
             ],
