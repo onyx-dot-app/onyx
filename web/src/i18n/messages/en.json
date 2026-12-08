@@ -18209,7 +18209,8 @@
         "restored": "Restored v{number} as the newest version",
         "showing": "You are viewing v{number}.",
         "backToLatest": "View latest"
-      }
+      },
+      "trashed": "This file is in Trash. Restore it to change it."
     },
     "errors": {
       "load": "Your library did not load"

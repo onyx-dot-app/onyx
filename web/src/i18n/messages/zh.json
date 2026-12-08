@@ -18209,7 +18209,8 @@
         "restored": "已将 v{number} 恢复为最新版本",
         "showing": "你正在查看 v{number}。",
         "backToLatest": "查看最新"
-      }
+      },
+      "trashed": "此文件在回收站中。恢复后才能更改。"
     },
     "errors": {
       "load": "资料库未能加载"

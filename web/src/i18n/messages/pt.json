@@ -18209,7 +18209,8 @@
         "restored": "v{number} restaurada como a versão mais recente",
         "showing": "Você está vendo a v{number}.",
         "backToLatest": "Ver a mais recente"
-      }
+      },
+      "trashed": "Este arquivo está na lixeira. Restaure-o para alterá-lo."
     },
     "errors": {
       "load": "Sua biblioteca não carregou"

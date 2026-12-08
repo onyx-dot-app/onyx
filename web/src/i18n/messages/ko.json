@@ -18209,7 +18209,8 @@
         "restored": "v{number}을(를) 최신 버전으로 복원했습니다",
         "showing": "v{number}을(를) 보고 있습니다.",
         "backToLatest": "최신 보기"
-      }
+      },
+      "trashed": "이 파일은 휴지통에 있습니다. 변경하려면 복원하세요."
     },
     "errors": {
       "load": "라이브러리를 불러오지 못했습니다"

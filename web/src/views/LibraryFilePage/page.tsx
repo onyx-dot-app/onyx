@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { Button, Card, InputSwitch, Modal, Tabs, Text } from "@opal/components";
@@ -42,7 +42,11 @@ import {
   libraryFolderHref,
 } from "@/lib/library/paths";
 import { newChatWithPromptHref } from "@/lib/library/starters";
-import { restoreVersion, updateFile } from "@/lib/library/svc";
+import {
+  restoreFromTrash,
+  restoreVersion,
+  updateFile,
+} from "@/lib/library/svc";
 import type { LibraryFileDetail, LibraryVersion } from "@/lib/library/types";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { useLibraryCardMeta } from "@/sections/library/LibraryCards";
@@ -81,6 +85,8 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
     detail?.versions[0] ??
     null;
   const isLatest = !file || !shown || shown.version === file.version;
+  // A trashed file is read-only until it is restored.
+  const trashed = !!file?.trashed_at;
   // The folder that holds the file; My Library is the first crumb.
   const parent =
     detail && detail.breadcrumb.length > 1
@@ -128,29 +134,33 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
                 >
                   {t("file.download")}
                 </Button>,
-                <Button
-                  key="ask"
-                  icon={SvgSparkle}
-                  {...navigation.linkTo(
-                    newChatWithPromptHref(
-                      t("file.askPrompt", { name: file.name, id: file.id })
-                    )
-                  )}
-                >
-                  {t("file.askOnyx")}
-                </Button>,
-                <MoreMenu
-                  key="more"
-                  header
-                  label={t("card.menu")}
-                  items={actions
-                    .fileMenu(file)
-                    .filter(
-                      (item) =>
-                        item.kind === "action" &&
-                        ["rename", "move", "trash"].includes(item.id)
+                !trashed && (
+                  <Button
+                    key="ask"
+                    icon={SvgSparkle}
+                    {...navigation.linkTo(
+                      newChatWithPromptHref(
+                        t("file.askPrompt", { name: file.name, id: file.id })
+                      )
                     )}
-                />,
+                  >
+                    {t("file.askOnyx")}
+                  </Button>
+                ),
+                !trashed && (
+                  <MoreMenu
+                    key="more"
+                    header
+                    label={t("card.menu")}
+                    items={actions
+                      .fileMenu(file)
+                      .filter(
+                        (item) =>
+                          item.kind === "action" &&
+                          ["rename", "move", "trash"].includes(item.id)
+                      )}
+                  />
+                ),
               ]
             : undefined
         }
@@ -158,31 +168,52 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
       <SettingsLayouts.Body gap={4}>
         {detail && file && shown && (
           <>
-            {!isLatest && (
-              <Card padding={2} border="solid">
-                <Section
-                  flexDirection="row"
-                  justifyContent="between"
-                  alignItems="center"
-                  height="auto"
-                  gap={2}
-                >
-                  <div className="ps-2">
-                    <Text font="main-ui-body" color="text-04">
-                      {t("file.versions.showing", { number: shown.version })}
-                    </Text>
-                  </div>
+            {trashed ? (
+              <FileNotice
+                text={t("file.trashed")}
+                action={
                   <Button
                     size="sm"
                     prominence="secondary"
-                    {...navigation.linkTo(libraryFileHref(file.id), {
-                      replace: true,
-                    })}
+                    icon={SvgRevert}
+                    onClick={async () => {
+                      try {
+                        await restoreFromTrash([{ kind: "file", id: file.id }]);
+                        toast.success(
+                          t("toasts.restored", { name: file.name })
+                        );
+                      } catch (error) {
+                        toast.error(
+                          t("toasts.error", {
+                            detail: error instanceof Error ? error.message : "",
+                          })
+                        );
+                      } finally {
+                        await revalidateLibrary();
+                      }
+                    }}
                   >
-                    {t("file.versions.backToLatest")}
+                    {t("actions.restore")}
                   </Button>
-                </Section>
-              </Card>
+                }
+              />
+            ) : (
+              !isLatest && (
+                <FileNotice
+                  text={t("file.versions.showing", { number: shown.version })}
+                  action={
+                    <Button
+                      size="sm"
+                      prominence="secondary"
+                      {...navigation.linkTo(libraryFileHref(file.id), {
+                        replace: true,
+                      })}
+                    >
+                      {t("file.versions.backToLatest")}
+                    </Button>
+                  }
+                />
+              )
             )}
             <Section
               alignItems="stretch"
@@ -218,10 +249,14 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
                     </Tabs.Trigger>
                   </Tabs.List>
                   <Tabs.Content value="details">
-                    <FileDetails detail={detail} />
+                    <FileDetails detail={detail} readOnly={trashed} />
                   </Tabs.Content>
                   <Tabs.Content value="versions">
-                    <FileVersions detail={detail} shown={shown.version} />
+                    <FileVersions
+                      detail={detail}
+                      shown={shown.version}
+                      readOnly={trashed}
+                    />
                   </Tabs.Content>
                 </Tabs>
               </div>
@@ -233,11 +268,40 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
   );
 }
 
-interface FileDetailsProps {
-  detail: LibraryFileDetail;
+interface FileNoticeProps {
+  text: string;
+  action: ReactNode;
 }
 
-function FileDetails({ detail }: FileDetailsProps) {
+/** A line above the preview about what it shows, with one action. */
+function FileNotice({ text, action }: FileNoticeProps) {
+  return (
+    <Card padding={2} border="solid">
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        alignItems="center"
+        height="auto"
+        gap={2}
+      >
+        <div className="ps-2">
+          <Text font="main-ui-body" color="text-04">
+            {text}
+          </Text>
+        </div>
+        {action}
+      </Section>
+    </Card>
+  );
+}
+
+interface FileDetailsProps {
+  detail: LibraryFileDetail;
+  // A trashed file: Searchable cannot change
+  readOnly: boolean;
+}
+
+function FileDetails({ detail, readOnly }: FileDetailsProps) {
   const { file } = detail;
   const t = useTranslations("library");
   const locale = useLocale();
@@ -318,6 +382,7 @@ function FileDetails({ detail }: FileDetailsProps) {
           />
           <InputSwitch
             aria-label={t("file.details.searchable")}
+            disabled={readOnly}
             checked={searchable}
             onCheckedChange={async (on) => {
               setSearchable(on);
@@ -348,9 +413,11 @@ interface FileVersionsProps {
   detail: LibraryFileDetail;
   // The version the viewer shows
   shown: number;
+  // A trashed file: no version can be restored
+  readOnly: boolean;
 }
 
-function FileVersions({ detail, shown }: FileVersionsProps) {
+function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
   const { file, versions } = detail;
   const t = useTranslations("library");
   const locale = useLocale();
@@ -364,7 +431,7 @@ function FileVersions({ detail, shown }: FileVersionsProps) {
 
   async function restore(version: LibraryVersion) {
     try {
-      await restoreVersion(file.id, version.version);
+      await restoreVersion(file.id, version.version, file.version);
       toast.success(t("file.versions.restored", { number: version.version }));
       navigation.go(libraryFileHref(file.id), { replace: true });
     } catch (error) {
@@ -447,7 +514,7 @@ function FileVersions({ detail, shown }: FileVersionsProps) {
                     )}
                   />
                 )}
-                {!isLatest && (
+                {!isLatest && !readOnly && (
                   <Button
                     size="sm"
                     prominence="tertiary"

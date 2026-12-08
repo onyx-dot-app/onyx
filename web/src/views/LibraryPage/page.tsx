@@ -398,6 +398,7 @@ interface LibraryTrashViewProps {
 
 function LibraryTrashView({ actions }: LibraryTrashViewProps) {
   const t = useTranslations("library");
+  const navigation = useNavigation();
   const locale = useLocale();
   const { data, error } = useLibraryTrash();
   const trashedAgo = (time: string) =>
@@ -446,6 +447,7 @@ function LibraryTrashView({ actions }: LibraryTrashViewProps) {
               key={file.id}
               file={file}
               meta={trashedAgo(file.trashed_at ?? file.updated_at)}
+              onOpen={() => navigation.go(libraryFileHref(file.id))}
               menu={actions.trashMenu({ kind: "file", item: file })}
             />
           ))}

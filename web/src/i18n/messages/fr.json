@@ -18209,7 +18209,8 @@
         "restored": "v{number} restaurée comme version la plus récente",
         "showing": "Vous consultez v{number}.",
         "backToLatest": "Voir la dernière"
-      }
+      },
+      "trashed": "Ce fichier est dans la corbeille. Restaurez-le pour le modifier."
     },
     "errors": {
       "load": "Votre bibliothèque ne s’est pas chargée"

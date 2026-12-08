@@ -18209,7 +18209,8 @@
         "restored": "v{number} restaurada como la versión más reciente",
         "showing": "Estás viendo v{number}.",
         "backToLatest": "Ver la más reciente"
-      }
+      },
+      "trashed": "Este archivo está en la papelera. Restáuralo para cambiarlo."
     },
     "errors": {
       "load": "Tu biblioteca no se cargó"

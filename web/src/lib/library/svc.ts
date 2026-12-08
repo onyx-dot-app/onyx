@@ -12,7 +12,8 @@ type RequestBody =
   | { parent_id: string | null; name: string }
   | FolderPatch
   | FilePatch
-  | { items: LibraryItemRef[] };
+  | { items: LibraryItemRef[] }
+  | { expected_version: number };
 
 export interface FolderPatch {
   name?: string;
@@ -66,11 +67,20 @@ export function updateFile(
   return request(`${BASE}/files/${fileId}`, "PATCH", patch);
 }
 
+/** Copies `version` as the newest version. `expectedVersion` is the newest
+ * version the page showed: a newer one saved meanwhile fails with 409. */
 export function restoreVersion(
   fileId: string,
-  version: number
+  version: number,
+  expectedVersion: number
 ): Promise<LibraryFileDetail> {
-  return request(`${BASE}/files/${fileId}/versions/${version}/restore`, "POST");
+  return request(
+    `${BASE}/files/${fileId}/versions/${version}/restore`,
+    "POST",
+    {
+      expected_version: expectedVersion,
+    }
+  );
 }
 
 export function moveToTrash(items: LibraryItemRef[]): Promise<void> {
