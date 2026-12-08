@@ -39,9 +39,9 @@ def test_an_attachment_of_a_project_file_is_listed_once_by_its_user_file_id() ->
         ContextUserFiles(project=[project_file], agent=[]),
     )
 
-    assert [(f.file_id, f.source) for f in files] == [
-        (str(project_file.id), SessionFileSource.CHAT),
-        (str(upper_id), SessionFileSource.CHAT),
+    assert [(f.file_id, f.filename, f.source) for f in files] == [
+        (str(project_file.id), "plan.pdf", SessionFileSource.CHAT),
+        (str(upper_id), "notes.txt", SessionFileSource.CHAT),
     ]
 
 

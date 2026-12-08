@@ -128,6 +128,9 @@ def list_session_files(
     user_file_ids_by_stored_id = {
         user_file.file_id: str(user_file.id) for user_file in context_user_files
     }
+    context_names = {
+        str(user_file.id): user_file.name for user_file in context_user_files
+    }
     live_names = {
         descriptor["id"]: descriptor["name"]
         for descriptor in live_descriptors
@@ -148,6 +151,7 @@ def list_session_files(
                     # A content-free turn keeps no file names.
                     filename=descriptor.get("name")
                     or live_names.get(descriptor["id"])
+                    or context_names.get(file_id)
                     or file_id,
                     source=SessionFileSource.CHAT,
                 ),
