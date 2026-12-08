@@ -18075,10 +18075,6 @@
         "label": "جدول",
         "prompt": "أنشئ جدول بيانات "
       },
-      "chart": {
-        "label": "مخطط",
-        "prompt": "أنشئ مخططًا يعرض "
-      },
       "inFolder": "احفظ الملف في مجلد مكتبتي ”{name}“ (folder_id: {id}). {prompt}"
     },
     "empty": {

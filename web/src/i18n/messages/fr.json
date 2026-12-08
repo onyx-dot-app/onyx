@@ -18075,10 +18075,6 @@
         "label": "Tableur",
         "prompt": "Crée une feuille de calcul qui "
       },
-      "chart": {
-        "label": "Graphique",
-        "prompt": "Crée un graphique qui montre "
-      },
       "inFolder": "Enregistre le fichier dans mon dossier de bibliothèque « {name} » (folder_id: {id}). {prompt}"
     },
     "empty": {

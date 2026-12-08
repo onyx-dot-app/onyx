@@ -18075,10 +18075,6 @@
         "label": "表格",
         "prompt": "请做一个电子表格，用于："
       },
-      "chart": {
-        "label": "图表",
-        "prompt": "请做一个图表，展示："
-      },
       "inFolder": "请把文件保存到我的资料库文件夹“{name}”(folder_id: {id})。{prompt}"
     },
     "empty": {

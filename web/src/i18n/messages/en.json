@@ -18075,10 +18075,6 @@
         "label": "Sheet",
         "prompt": "Build a spreadsheet that "
       },
-      "chart": {
-        "label": "Chart",
-        "prompt": "Make a chart that shows "
-      },
       "inFolder": "Save the file in my Library folder “{name}” (folder_id: {id}). {prompt}"
     },
     "empty": {

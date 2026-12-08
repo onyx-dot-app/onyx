@@ -18075,10 +18075,6 @@
         "label": "Planilha",
         "prompt": "Crie uma planilha que "
       },
-      "chart": {
-        "label": "Gráfico",
-        "prompt": "Crie um gráfico que mostre "
-      },
       "inFolder": "Salve o arquivo na minha pasta da biblioteca “{name}” (folder_id: {id}). {prompt}"
     },
     "empty": {

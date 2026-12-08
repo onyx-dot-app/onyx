@@ -18075,10 +18075,6 @@
         "label": "시트",
         "prompt": "다음과 같은 스프레드시트를 만들어 주세요: "
       },
-      "chart": {
-        "label": "차트",
-        "prompt": "다음을 보여 주는 차트를 만들어 주세요: "
-      },
       "inFolder": "파일을 내 라이브러리 폴더 “{name}”(folder_id: {id})에 저장해 주세요. {prompt}"
     },
     "empty": {

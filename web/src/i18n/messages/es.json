@@ -18075,10 +18075,6 @@
         "label": "Hoja",
         "prompt": "Crea una hoja de cálculo que "
       },
-      "chart": {
-        "label": "Gráfico",
-        "prompt": "Crea un gráfico que muestre "
-      },
       "inFolder": "Guarda el archivo en mi carpeta de la biblioteca «{name}» (folder_id: {id}). {prompt}"
     },
     "empty": {
