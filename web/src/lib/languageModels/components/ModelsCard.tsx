@@ -13,6 +13,7 @@ import {
 } from "@opal/components";
 import { Hoverable, Interactive } from "@opal/core";
 import { SvgFilter } from "@opal/icons";
+import { LineLoader } from "@opal/loaders";
 import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
 import {
   CAPABILITY_ORDER,
@@ -35,6 +36,8 @@ export interface ModelsCardProps {
   hasModels: boolean;
   /** False when the search or the filters hide every model. */
   hasMatches: boolean;
+  /** True while the list is still loading: shimmering lines stand in for it. */
+  loading?: boolean;
   /** Under "No models": how to get some. Defaults to the shared hint. */
   emptyDescription?: string | RichStr;
   /** The rows, stacked while some model matches. */
@@ -56,6 +59,7 @@ export function ModelsCard({
   onQueryChange,
   hasModels,
   hasMatches,
+  loading = false,
   emptyDescription,
   children,
   footer,
@@ -74,21 +78,25 @@ export function ModelsCard({
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
         />
-        <SearchableListBody
-          query={query}
-          hasMatches={hasMatches}
-          item={t("models.item")}
-          emptyDescription={
-            hasModels
-              ? t("models.empty.filteredDescription")
-              : (emptyDescription ?? t("models.empty.description"))
-          }
-          fillPage={false}
-        >
-          <Section gap={1} alignItems="stretch" height="auto">
-            {children}
-          </Section>
-        </SearchableListBody>
+        {loading ? (
+          <LineLoader lines={3} width="2/3" />
+        ) : (
+          <SearchableListBody
+            query={query}
+            hasMatches={hasMatches}
+            item={t("models.item")}
+            emptyDescription={
+              hasModels
+                ? t("models.empty.filteredDescription")
+                : (emptyDescription ?? t("models.empty.description"))
+            }
+            fillPage={false}
+          >
+            <Section gap={1} alignItems="stretch" height="auto">
+              {children}
+            </Section>
+          </SearchableListBody>
+        )}
         {footer}
       </Section>
     </Card>

@@ -1,7 +1,8 @@
 "use client";
 
 import { modelTitle } from "@/lib/languageModels/names";
-import { IconLoader, PageLoader } from "@opal/loaders";
+import { IconLoader } from "@opal/loaders";
+import isEqual from "lodash/isEqual";
 import { useProviderImageModels } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 import { isSelectedImageModel } from "@/lib/imageGeneration/utils";
@@ -36,6 +37,7 @@ import type {
   LLMProviderPurpose,
   LLMProviderView,
   ModelConfiguration,
+  WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { InputTypeIn } from "@opal/components";
@@ -48,6 +50,7 @@ import { Text } from "@opal/components";
 import {
   BaseLLMFormValues,
   withFetchedModels,
+  withMissingModels,
   modelSection,
   type ImageModelChange,
 } from "@/sections/modals/languageModels/utils";
@@ -1074,6 +1077,9 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
   const t = useTranslations("admin.languageModels.modals");
   const purpose = useContext(PurposeContext);
   const providerName = useContext(ProviderNameContext);
+  // The form opens before the provider's known models load.
+  const { isLoading: knownModelsLoading } =
+    useWellKnownLLMProvider(providerName);
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
   // Models the admin types in stay where they appear; a refetch re-sorts.
@@ -1223,6 +1229,7 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
         onQueryChange={setQuery}
         hasModels={hasAnyModel}
         hasMatches={shownModels.length > 0 || shownImageModels.length > 0}
+        loading={knownModelsLoading}
         emptyDescription={emptyMessage}
         footer={
           <>
@@ -1312,15 +1319,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   } | null>(null);
   const [choices, setChoices] = useState<DefaultChoices>({});
   const [isConfirming, setIsConfirming] = useState(false);
-  // The form starts from the saved models merged with the provider's known
-  // ones, so an edit waits for the known list: a model added to the catalog
-  // later (e.g. a voice model) must be in the form when it mounts.
-  const { isLoading: knownModelsLoading } =
-    useWellKnownLLMProvider(providerName);
-  // Only the first response gates the form: an SWR retry after an error
-  // must not unmount it and drop what the admin typed.
-  const [catalogSettled, setCatalogSettled] = useState(false);
-  if (!knownModelsLoading && !catalogSettled) setCatalogSettled(true);
   const heading = useModalHeading(
     providerName,
     llmProvider,
@@ -1425,11 +1423,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     }
   }
 
-  // Every form starts from the known models, so a new provider waits too.
-  // One modal serves both states: only its body changes, so the modal does
-  // not close and open again when the models arrive.
-  const showLoader = knownModelsLoading && !catalogSettled;
-
   return (
     <Modal open onOpenChange={onClose}>
       <Modal.Content width="lg" height="lg">
@@ -1441,30 +1434,24 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
           description={heading.description}
           onClose={onClose}
         />
-        {showLoader ? (
-          <Modal.Body padding={2} gap={0}>
-            <PageLoader />
-          </Modal.Body>
-        ) : (
-          <Formik
-            initialValues={initialValues}
-            validationSchema={validationSchema}
-            validateOnMount
-            onSubmit={handleSubmit}
-          >
-            {() => (
-              <ModalWrapperInner
-                providerName={providerName}
-                llmProvider={llmProvider}
-                onClose={onClose}
-                modelConfigurations={initialValues.model_configurations}
-                purpose={purpose}
-              >
-                {children}
-              </ModalWrapperInner>
-            )}
-          </Formik>
-        )}
+        <Formik
+          initialValues={initialValues}
+          validationSchema={validationSchema}
+          validateOnMount
+          onSubmit={handleSubmit}
+        >
+          {() => (
+            <ModalWrapperInner
+              providerName={providerName}
+              llmProvider={llmProvider}
+              onClose={onClose}
+              modelConfigurations={initialValues.model_configurations}
+              purpose={purpose}
+            >
+              {children}
+            </ModalWrapperInner>
+          )}
+        </Formik>
         <confirmModal.Provider>
           <Modal open onOpenChange={(open) => !open && closeConfirmation()}>
             <Modal.Content width="md">
@@ -1549,13 +1536,15 @@ interface ModalWrapperInnerProps {
   providerName: string;
   llmProvider?: LLMProviderView;
   onClose: () => void;
-  modelConfigurations?: ModelConfiguration[];
+  /** The saved models merged with the provider's known ones, as
+   *  `useInitialValues` builds them on this render. */
+  modelConfigurations: ModelConfiguration[];
   children: React.ReactNode;
   purpose: LLMProviderPurpose;
 }
 
 /** The provider modal's form: its body and footer. `ModalWrapper` owns the
- *  modal and its header, which stay mounted while the models load. */
+ *  modal and its header. */
 function ModalWrapperInner({
   providerName,
   llmProvider,
@@ -1568,10 +1557,10 @@ function ModalWrapperInner({
   const {
     isValid,
     errors,
-    dirty,
+    initialValues,
     isSubmitting,
     status,
-    setFieldValue,
+    setValues,
     values,
   } = useFormikContext<BaseLLMFormValues>();
   const imageModels = useModalImageModels(
@@ -1593,18 +1582,26 @@ function ModalWrapperInner({
     ? isValid
     : Object.keys(errors).every((key) => key === "test_model_name");
 
-  // When SWR resolves after mount, populate model_configurations if still
-  // empty. test_model_name is then derived automatically by
-  // ModelSelectionField's useEffect.
+  // The form opens before the provider's known models load. When they
+  // arrive, the ones the form lacks join it without touching the admin's
+  // input, and ModelSelectionField derives test_model_name from them.
+  const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
+  const mergedCatalog = useRef<WellKnownLLMProviderDescriptor | null>(null);
   useEffect(() => {
-    if (
-      modelConfigurations &&
-      modelConfigurations.length > 0 &&
-      values.model_configurations.length === 0
-    ) {
-      setFieldValue("model_configurations", modelConfigurations);
+    if (!wellKnownLLMProvider || wellKnownLLMProvider === mergedCatalog.current)
+      return;
+    mergedCatalog.current = wellKnownLLMProvider;
+    void setValues(withMissingModels(modelConfigurations));
+  }, [wellKnownLLMProvider, modelConfigurations, setValues]);
+  // Known models that join after mount are not admin changes, and the test
+  // model follows the selected models.
+  const dirty = !isEqual(
+    { ...values, test_model_name: undefined },
+    {
+      ...withMissingModels(modelConfigurations)(initialValues),
+      test_model_name: undefined,
     }
-  }, [modelConfigurations, setFieldValue, values.model_configurations]);
+  );
 
   const isTesting = status?.isTesting === true;
   const busy = isTesting || isSubmitting;
