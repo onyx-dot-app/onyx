@@ -1839,6 +1839,7 @@ class LitellmLLM(LLM):
             LlmProviderNames.ANTHROPIC,
             LlmProviderNames.BEDROCK,
             LlmProviderNames.BEDROCK_CONVERSE,
+            LlmProviderNames.OPENROUTER,
         )
 
     def invoke_raw(
