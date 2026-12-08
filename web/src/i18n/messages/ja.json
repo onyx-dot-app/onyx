@@ -1300,8 +1300,8 @@
         "chatDefault": {
           "label": "チャットのデフォルト"
         },
-        "off": {
-          "label": "オフ"
+        "disableAutoApproval": {
+          "label": "自動承認を無効にする"
         }
       },
       "advanced": {

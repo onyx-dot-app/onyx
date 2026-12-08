@@ -1300,8 +1300,8 @@
         "chatDefault": {
           "label": "聊天默认"
         },
-        "off": {
-          "label": "关闭"
+        "disableAutoApproval": {
+          "label": "停用自动批准"
         }
       },
       "advanced": {

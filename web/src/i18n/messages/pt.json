@@ -1300,8 +1300,8 @@
         "chatDefault": {
           "label": "Padrão do chat"
         },
-        "off": {
-          "label": "Desativado"
+        "disableAutoApproval": {
+          "label": "Desativar aprovação automática"
         }
       },
       "advanced": {

@@ -1300,8 +1300,8 @@
         "chatDefault": {
           "label": "채팅 기본값"
         },
-        "off": {
-          "label": "끄기"
+        "disableAutoApproval": {
+          "label": "자동 승인 사용 안 함"
         }
       },
       "advanced": {

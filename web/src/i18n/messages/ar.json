@@ -1300,8 +1300,8 @@
         "chatDefault": {
           "label": "الافتراضي للمحادثة"
         },
-        "off": {
-          "label": "إيقاف"
+        "disableAutoApproval": {
+          "label": "تعطيل الموافقة التلقائية"
         }
       },
       "advanced": {

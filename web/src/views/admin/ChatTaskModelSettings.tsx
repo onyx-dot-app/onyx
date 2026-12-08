@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
+import { SvgSlash } from "@opal/icons";
 import { DropdownLoader } from "@opal/loaders";
 import { InputHorizontal, toast, useErrorToast } from "@opal/layouts";
 import { useAdminLanguageModels } from "@/lib/languageModels/hooks";
@@ -34,24 +35,18 @@ const TASK_COPY = {
   chatNaming: {
     section: "chatNaming",
     updateFailed: "toasts.chatNamingUpdateFailed",
-    // Unset, the task runs on the chat's own model.
-    unset: "taskModels.chatDefault.label",
   },
   searchSelection: {
     section: "searchDecisionModel",
     updateFailed: "toasts.searchDecisionUpdateFailed",
-    unset: "taskModels.chatDefault.label",
   },
   autoApproval: {
     section: "autoApprovalModel",
     updateFailed: "toasts.autoApprovalUpdateFailed",
-    // Unset, no model decides: each Auto call asks the user.
-    unset: "taskModels.off.label",
   },
   memoryDreaming: {
     section: "memoryDreamingModel",
     updateFailed: "toasts.memoryDreamingModelUpdateFailed",
-    unset: "taskModels.chatDefault.label",
   },
 } as const;
 
@@ -149,7 +144,16 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     control = (
       <SimpleModelSelector
         nullable
-        globalDefault={{ label: t(copy.unset) }}
+        // Unset, a task runs on the chat's own model, and no model decides
+        // Auto calls.
+        globalDefault={
+          task === "autoApproval"
+            ? {
+                icon: SvgSlash,
+                label: t("taskModels.disableAutoApproval.label"),
+              }
+            : { label: t("taskModels.chatDefault.label") }
+        }
         providers={
           llmProviders
             ? filterModelConfigurations(llmProviders, {

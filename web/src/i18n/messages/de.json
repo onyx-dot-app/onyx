@@ -1300,8 +1300,8 @@
         "chatDefault": {
           "label": "Chat-Standard"
         },
-        "off": {
-          "label": "Aus"
+        "disableAutoApproval": {
+          "label": "Automatische Freigabe deaktivieren"
         }
       },
       "advanced": {
