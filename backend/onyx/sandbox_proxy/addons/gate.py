@@ -20,8 +20,7 @@ from mitmproxy.proxy import server_hooks
 from sqlalchemy.orm import Session
 
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
-from onyx.chat.auto_approval import decide_auto_approval
-from onyx.chat.incognito import incognito_llm_request_policy
+from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S, decide_auto_approval
 from onyx.chat.models import (
     AutoApprovalCall,
     AutoApprovalDecision,
@@ -38,7 +37,6 @@ from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     IncognitoRecordMode,
-    ModelRole,
     record_mode_persists_content,
 )
 from onyx.db.integration import get_integration_by_id
@@ -54,7 +52,7 @@ from onyx.external_apps.presentation.decode import decode_payload
 from onyx.integrations.kinds.api import chat_tool_name
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import resolve_chat_action_policies
-from onyx.llm.factory import get_default_utility_llm
+from onyx.llm.factory import get_auto_approval_client
 from onyx.sandbox_proxy import approval_cache
 from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatcher
 from onyx.sandbox_proxy.destination_policy import (
@@ -991,11 +989,7 @@ class GateAddon:
             ),
         ):
             return decide_auto_approval(
-                partial(
-                    get_default_utility_llm,
-                    ModelRole.AUTO_APPROVAL,
-                    policy_fn=partial(incognito_llm_request_policy, record_mode),
-                ),
+                partial(get_auto_approval_client, timeout=AUTO_APPROVAL_TIMEOUT_S),
                 AutoApprovalCall(
                     tool_name=", ".join(a.action_type for a in asked),
                     description=f"{matched_actions.app_name}: "
