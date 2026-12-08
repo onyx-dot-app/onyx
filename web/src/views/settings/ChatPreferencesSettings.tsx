@@ -561,6 +561,23 @@ export default function ChatPreferencesSettings() {
       </SettingsSection>
 
       <SettingsSection title={t("memory.title")}>
+        <InputHorizontal
+          title={t("memory.searchPastChats.title")}
+          description={t("memory.searchPastChats.description", {
+            appName: settings.appName,
+          })}
+          withLabel
+        >
+          <InputSwitch
+            checked={personalizationValues.search_past_chats}
+            onCheckedChange={(checked) => {
+              toggleSearchPastChats(checked);
+              void handleSavePersonalization({
+                search_past_chats: checked,
+              });
+            }}
+          />
+        </InputHorizontal>
         {/* The admin's memory switch hides the user's memory controls. */}
         {memoryEnabled && (
           <>
@@ -598,23 +615,6 @@ export default function ChatPreferencesSettings() {
             </InputHorizontal>
           </>
         )}
-        <InputHorizontal
-          title={t("memory.searchPastChats.title")}
-          description={t("memory.searchPastChats.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.search_past_chats}
-            onCheckedChange={(checked) => {
-              toggleSearchPastChats(checked);
-              void handleSavePersonalization({
-                search_past_chats: checked,
-              });
-            }}
-          />
-        </InputHorizontal>
 
         {memoryEnabled &&
           (personalizationValues.use_memories ||
