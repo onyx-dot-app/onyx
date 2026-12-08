@@ -18187,7 +18187,8 @@
         "searchable": "Durchsuchbar",
         "searchableDescription": "Chats und die Suche können diese Datei finden.",
         "openChat": "Chat öffnen",
-        "uploaded": "Von Ihnen hochgeladen"
+        "uploaded": "Von Ihnen hochgeladen",
+        "title": "Details"
       },
       "versions": {
         "number": "v{number}",
@@ -18205,7 +18206,8 @@
         "noChanges": "Keine Änderungen. Diese Versionen haben denselben Text.",
         "title": "Versionsverlauf"
       },
-      "trashed": "Diese Datei liegt im Papierkorb. Stelle sie wieder her, um sie zu ändern."
+      "trashed": "Diese Datei liegt im Papierkorb. Stelle sie wieder her, um sie zu ändern.",
+      "unavailable": "Diese Datei ist nicht verfügbar."
     },
     "errors": {
       "load": "Deine Bibliothek wurde nicht geladen"

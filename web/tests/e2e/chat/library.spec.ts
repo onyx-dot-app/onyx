@@ -40,7 +40,14 @@ test("the Library rail tab shows the user's folders and files", async ({
   await expect(library.fileCard("plan.md")).toBeVisible();
 
   await library.openFile("plan.md");
-  await shell.expectUrl(new RegExp(`/app/library/files/${PLAN.id}$`));
+  await shell.expectUrl(new RegExp(`/app\\?libraryFile=${PLAN.id}$`));
+  await library.expectFilePage("plan.md", PLAN_TEXT);
+
+  // Ask Onyx brings the empty chat beside the file, with its question started
+  await library.askOnyx();
+  await expect(new ChatPage(page).inputBar.textbox).toContainText(
+    `About my Library file “plan.md” (library_file_id: ${PLAN.id})`
+  );
   await library.expectFilePage("plan.md", PLAN_TEXT);
 });
 

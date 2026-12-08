@@ -1,18 +1,16 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
- * The Library: `/app/library` with its folder and file cards, and a file's
- * page, `/app/library/files/<id>`.
+ * The Library: `/app/library` with its folder and file cards. A file opens
+ * in the panel of a new chat, `/app?libraryFile=<id>`.
  */
 export class LibraryPage {
   readonly page: Page;
   private readonly container: Locator;
-  private readonly filePage: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.container = page.getByTestId("LibraryPage");
-    this.filePage = page.getByTestId("LibraryFilePage");
   }
 
   async goto(path = "/app/library"): Promise<void> {
@@ -51,11 +49,19 @@ export class LibraryPage {
     await this.starter(kind).click();
   }
 
-  /** The file's page shows its name and its preview. */
+  /** The new chat's panel shows the file's tab and its preview. */
   async expectFilePage(name: string, text: string): Promise<void> {
-    await expect(this.filePage.getByRole("heading", { name })).toBeVisible();
+    await expect(this.page.getByRole("tab", { name })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
     await expect(
-      this.filePage.getByRole("region", { name: `Preview of ${name}` })
+      this.page.getByRole("region", { name: `Preview of ${name}` })
     ).toContainText(text);
+  }
+
+  /** Asks Onyx about the open file: its question starts in the composer. */
+  async askOnyx(): Promise<void> {
+    await this.page.getByRole("button", { name: "Ask Onyx" }).click();
   }
 }

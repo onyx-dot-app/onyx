@@ -18187,7 +18187,8 @@
         "searchable": "Pesquisável",
         "searchableDescription": "As conversas e a pesquisa podem encontrar este arquivo.",
         "openChat": "Abrir a conversa",
-        "uploaded": "Enviado por você"
+        "uploaded": "Enviado por você",
+        "title": "Detalhes"
       },
       "versions": {
         "number": "v{number}",
@@ -18205,7 +18206,8 @@
         "noChanges": "Sem alterações. Estas versões têm o mesmo texto.",
         "title": "Histórico de versões"
       },
-      "trashed": "Este arquivo está na lixeira. Restaure-o para alterá-lo."
+      "trashed": "Este arquivo está na lixeira. Restaure-o para alterá-lo.",
+      "unavailable": "Este arquivo não está disponível."
     },
     "errors": {
       "load": "Sua biblioteca não carregou"

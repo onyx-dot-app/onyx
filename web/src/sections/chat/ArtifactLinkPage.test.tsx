@@ -6,7 +6,7 @@ import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const LINK = `/app/artifacts/${ARTIFACT_ID}/v1`;
-const LIBRARY_PAGE = `/app/library/files/${ARTIFACT_ID}?version=1`;
+const LIBRARY_PAGE = `/app?libraryFile=${ARTIFACT_ID}&libraryVersion=1`;
 
 const mockGo = jest.fn();
 const mockNavigation = { go: mockGo };

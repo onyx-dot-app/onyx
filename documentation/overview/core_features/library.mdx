@@ -22,8 +22,8 @@ you can still open your Library at `/app/library`. The **My Library** tab shows 
 Each file shows as a card with a preview of its first page, its kind, and the time of its last change.
 The **Trash** tab shows the items that you moved to the trash.
 
-In a chat, open a file in the file panel and select **Open in Library** to go to the Library page of that file.
-A link to a file in a chat message also opens its Library page.
+In a chat, open a file in the file panel and select **Open in Library** to open the file from your Library.
+A link to a file in a chat message also opens the file from your Library.
 
 | Control        | What it does                                                                  |
 | -------------- | ----------------------------------------------------------------------------- |
@@ -60,7 +60,7 @@ Open the menu of a card to use these actions:
 
 | Action              | Applies to       | What it does                                                    |
 | ------------------- | ---------------- | --------------------------------------------------------------- |
-| **Open**            | Files, folders   | Opens the file page or the folder.                              |
+| **Open**            | Files, folders   | Opens the file in a new chat, or opens the folder.              |
 | **Rename**          | Files, folders   | Changes the name.                                               |
 | **Move**            | Files, folders   | Moves the item into a folder that you select. A folder moves with everything in it. |
 | **Download**        | Files            | Downloads the newest version.                                   |
@@ -69,12 +69,17 @@ Open the menu of a card to use these actions:
 You can also ask Onyx in a chat to make folders, move files, rename files, or move files to the trash.
 Onyx asks you to approve each move to the trash.
 
-## Use the file page
+## Open a file
 
-The file page shows the newest version of the file. The header has **Download**, **Ask Onyx**, and the actions menu.
-**Ask Onyx** opens a new chat with a prompt about the file, so that Onyx can read or change it.
+When you open a file, Onyx opens a new chat with the newest version of the file in the file panel.
+The panel covers the chat, so that the file has all the space. The bar above the file has the file's actions,
+such as **Download**, then **Ask Onyx** and the actions menu.
 
-The details at the side of the file show:
+**Ask Onyx** puts the panel at the side of the empty chat and starts a prompt about the file in the input.
+Finish the prompt, then send it. Onyx can then read or change the file, and the chat keeps the file in its panel.
+On a small screen, the chat replaces the panel. Select the panel button to see the file again.
+
+The actions menu has **Details**, **Version history**, **Rename**, **Move**, and **Move to trash**. **Details** shows:
 
 - **Location**: the folder path of the file.
 - **Modified**, **Created**, and **Size**.
@@ -87,14 +92,15 @@ The details at the side of the file show:
 
 Each time Onyx changes a file, it saves a new version. Onyx never changes an earlier version.
 When a file has more than one version,
-open the actions menu of the file page and select **Version history** to see all versions, newest first.
+open the actions menu of the file and select **Version history** to see all versions, newest first.
 
-- Select **Open** on a version to view it. A banner shows the version that you see. Select **View latest** to go back.
+- Select **Open** on a version to view it. The tab of the file shows the version that you see.
+  Select **View latest** in the actions menu to go back.
 - Select **Restore** on a version to save a copy of it as the newest version. The versions after it stay.
 - Select **Compare** on a version to see its changes against the newest version.
   Compare works for text files only. When the two versions have the same text, it shows **No changes**.
 
-If a different version was saved while the page was open, the restore fails and nothing changes.
+If a different version was saved while the file was open, the restore fails and nothing changes.
 Reload the page and try again.
 
 ## Edit one file from more than one chat

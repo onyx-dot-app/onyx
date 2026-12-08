@@ -35,9 +35,9 @@
   (`UserSettings.chat_sandbox_available`), as do the chat starter tiles
   (Doc, Slides, Sheet); Upload always shows, and `/app/library` opens
   without it.
-- **Versions are for power users.** The file page has no versions panel: a
-  file with more than one version has Version history in its header menu, a
-  dialog with Open, Restore and Compare.
+- **Versions are for power users.** A file opens in a new chat's panel with
+  no versions panel: a file with more than one version has Version history in
+  its menu, a dialog with Open, Restore and Compare.
 
 ## Scope
 

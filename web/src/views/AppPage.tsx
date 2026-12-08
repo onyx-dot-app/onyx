@@ -45,6 +45,7 @@ import PreviewModal from "@/sections/modals/PreviewModal";
 import { useSendMessageToParent } from "@/lib/extension/hooks";
 import { FederatedConnectorDetail } from "@/lib/types";
 import { SourcesPanel } from "@/sections/chat/SourcesPanel";
+import { useLibraryFileDraft } from "@/sections/library/LibraryFileInChat";
 import {
   CHAT_FILES_PANEL,
   CurrentChatRightPanel,
@@ -789,15 +790,27 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // these inputs changes, not on each streamed packet or panel change
   const rightPanelOpen =
     rightPanelShown && (!!retrievalEnabled || !sourcesPanelVisible);
+  // A Library file opens in a new chat's panel; asking about it starts the
+  // question in the composer
+  useLibraryFileDraft(currentChatSessionId);
+  const askAboutFile = useCallback((prompt: string) => {
+    chatInputBarRef.current?.restore({
+      message: prompt,
+      mentions: [],
+      files: [],
+    });
+    chatInputBarRef.current?.focus();
+  }, []);
   const rightPanel = useMemo(
     () => (
       <CurrentChatRightPanel
         open={rightPanelOpen}
         sources={sourcesView}
         hasSources={sourcesHaveContent}
+        onAsk={askAboutFile}
       />
     ),
-    [rightPanelOpen, sourcesView, sourcesHaveContent]
+    [rightPanelOpen, sourcesView, sourcesHaveContent, askAboutFile]
   );
 
   // When no chat session exists but a project is selected, fetch the

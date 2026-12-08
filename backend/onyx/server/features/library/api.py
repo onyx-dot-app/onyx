@@ -418,6 +418,15 @@ def create_library_folder(
     return _folder_snapshot(folder)
 
 
+def _upload_mime_type(name: str, sent: str | None) -> str:
+    """The type the browser sent, else the type of the name's extension. A
+    browser sends application/octet-stream for a type it does not know, such
+    as .md or .docx on some systems."""
+    if sent and sent != "application/octet-stream":
+        return sent
+    return mimetypes.guess_type(name)[0] or "application/octet-stream"
+
+
 @router.post("/files")
 def upload_library_file(
     file: UploadFile = File(...),
@@ -442,9 +451,7 @@ def upload_library_file(
         saved = save_chat_artifact(
             content,
             name=name,
-            mime_type=file.content_type
-            or mimetypes.guess_type(name)[0]
-            or "application/octet-stream",
+            mime_type=_upload_mime_type(name, file.content_type),
             title=None,
             thumbnail=None,
             preview_pdf=None,

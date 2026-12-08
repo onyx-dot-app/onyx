@@ -18187,7 +18187,8 @@
         "searchable": "可搜索",
         "searchableDescription": "对话和搜索可以找到此文件。",
         "openChat": "打开对话",
-        "uploaded": "由你上传"
+        "uploaded": "由你上传",
+        "title": "详细信息"
       },
       "versions": {
         "number": "v{number}",
@@ -18205,7 +18206,8 @@
         "noChanges": "没有更改。这些版本的文本相同。",
         "title": "版本历史"
       },
-      "trashed": "此文件在回收站中。恢复后才能更改。"
+      "trashed": "此文件在回收站中。恢复后才能更改。",
+      "unavailable": "此文件不可用。"
     },
     "errors": {
       "load": "资料库未能加载"

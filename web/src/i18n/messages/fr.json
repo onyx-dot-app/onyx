@@ -18187,7 +18187,8 @@
         "searchable": "Recherchable",
         "searchableDescription": "Les discussions et la recherche peuvent trouver ce fichier.",
         "openChat": "Ouvrir la discussion",
-        "uploaded": "Importé par vous"
+        "uploaded": "Importé par vous",
+        "title": "Détails"
       },
       "versions": {
         "number": "v{number}",
@@ -18205,7 +18206,8 @@
         "noChanges": "Aucune modification. Ces versions ont le même texte.",
         "title": "Historique des versions"
       },
-      "trashed": "Ce fichier est dans la corbeille. Restaurez-le pour le modifier."
+      "trashed": "Ce fichier est dans la corbeille. Restaurez-le pour le modifier.",
+      "unavailable": "Ce fichier n’est pas disponible."
     },
     "errors": {
       "load": "Votre bibliothèque ne s’est pas chargée"

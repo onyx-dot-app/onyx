@@ -5,6 +5,10 @@ export const SEARCH_PARAM_NAMES = {
   // version in its panel, then drops them
   ARTIFACT_ID: "artifactId",
   ARTIFACT_VERSION: "artifactVersion",
+  // A new chat with a Library file in its panel, at a version or the newest.
+  // The chat that the first message makes drops them.
+  LIBRARY_FILE: "libraryFile",
+  LIBRARY_VERSION: "libraryVersion",
   AGENT_ID: "agentId",
   SUBAGENT_ID: "subagent",
   PROJECT_ID: "projectId",

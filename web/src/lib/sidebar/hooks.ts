@@ -42,7 +42,10 @@ import {
   subscribeWindowPlaces,
 } from "@/lib/sidebar/windowPlaces";
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
-import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
+import {
+  ONE_SHOT_SEARCH_PARAMS,
+  SEARCH_PARAM_NAMES,
+} from "@/app/app/services/searchParams";
 
 /**
  * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
@@ -64,7 +67,15 @@ export function useSidebarWindow(): SidebarWindow {
 
 function windowOfUrl(url: string): SidebarWindow {
   const [pathname = "", query = ""] = url.split("?");
-  const position = appPositionOf(pathname, new URLSearchParams(query));
+  const searchParams = new URLSearchParams(query);
+  // A Library file opens in a new chat, which stays under the Library
+  if (
+    pathname === "/app" &&
+    searchParams.get(SEARCH_PARAM_NAMES.LIBRARY_FILE)
+  ) {
+    return "library";
+  }
+  const position = appPositionOf(pathname, searchParams);
   if (pathname === "/app" && position.location === "agent") return "agents";
   if (
     pathname === "/app" &&

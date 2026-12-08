@@ -837,7 +837,7 @@ test.describe("Artifact links", () => {
 
     await new ArtifactLinkPage(page).goto(LINK);
     await expect(page).toHaveURL(
-      new RegExp(`/app/library/files/${ARTIFACT_ID}\\?version=1$`)
+      new RegExp(`/app\\?libraryFile=${ARTIFACT_ID}&libraryVersion=1$`)
     );
     await new LibraryPage(page).expectFilePage(file.name, REPORT_TEXT);
   });

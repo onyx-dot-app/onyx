@@ -100,11 +100,15 @@ def _items(kind: str, item_id: object) -> dict[str, Any]:
 
 
 def _upload(
-    user: DATestUser, name: str, content: bytes, folder_id: object = None
+    user: DATestUser,
+    name: str,
+    content: bytes,
+    folder_id: object = None,
+    content_type: str = "text/csv",
 ) -> httpx.Response:
     return client.post(
         f"{API_SERVER_URL}/library/files",
-        files={"file": (name, content, "text/csv")},
+        files={"file": (name, content, content_type)},
         data={} if folder_id is None else {"folder_id": str(folder_id)},
         headers={
             key: value
@@ -253,6 +257,13 @@ def test_an_upload_is_a_new_file_that_never_changes() -> None:
     )
     listed = _agent_listing(owner, uploaded["id"])
     assert (listed.uploaded, listed.chat_id, listed.path) == (True, None, "data.csv")
+
+    # A browser that does not know the type sends octet-stream; the name
+    # gives the type.
+    notes = _upload(
+        owner, "notes.md", b"# Notes\n", content_type="application/octet-stream"
+    )
+    assert notes.json()["mime_type"] == "text/markdown", notes.text
 
     # An upload goes only into the uploader's own folders.
     folder = _new_folder(owner, "Uploads")

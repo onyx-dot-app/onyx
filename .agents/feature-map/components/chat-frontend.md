@@ -1440,13 +1440,22 @@ and a traffic-light row wherever its style tag is present; the row scales by `--
 My Library's folders and files as cards, the Trash, and "Make something new"
 tiles that open a new chat with a starter prompt in the input, not sent. The
 card preview is `sections/file-preview/FileThumbnail.tsx:FileThumbnail`, which
-the chat's Files list uses too. `/app/library/files/<id>`
-(`web/src/views/LibraryFilePage/page.tsx`) previews one file with its details and
-versions. The data comes from the `/api/library` routes through
-`web/src/lib/library/hooks.ts`, typed in `web/src/lib/library/types.ts`.
-`ArtifactLinkPage` sends the owner of
-an `/app/artifacts/<id>` link to the file's Library page, and a file tab in the
-chat's right panel links there too.
+the chat's Files list uses too. A file opens as Claude opens an artifact: in
+a new chat's right panel, at full size (`/app?libraryFile=<id>[&libraryVersion=<n>]`,
+`lib/library/paths.ts:libraryFileHref`; `/app/library/files/<id>` redirects
+there). Before its first message a new chat keeps a draft panel in the
+session store (`draftRightPanel`), which
+`sections/library/LibraryFileInChat.tsx:useLibraryFileDraft` fills, and the
+chat that the first message makes takes it
+(`web/src/hooks/useChatController.ts:updateStatesWithNewSessionId`). The draft's URL
+bar has `LibraryFileActions`: Ask Onyx puts the panel beside the chat (or
+closes it on a narrow screen) and starts a prompt with the file's
+`library_file_id` in the composer; its menu has Details, Version history
+(`sections/library/LibraryFileDetails.tsx`), Rename, Move and Trash. The data
+comes from the `/api/library` routes through `web/src/lib/library/hooks.ts`,
+typed in `web/src/lib/library/types.ts`. `ArtifactLinkPage` sends the owner of
+an `/app/artifacts/<id>` link to the file, and a file tab in a chat's right
+panel links there too.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;

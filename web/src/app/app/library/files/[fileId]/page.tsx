@@ -1,10 +1,14 @@
-import LibraryFilePage from "@/views/LibraryFilePage/page";
+import { redirect } from "@opal/navigation";
+import { libraryFileHref } from "@/lib/library/paths";
 
 interface PageProps {
   params: Promise<{ fileId: string }>;
+  searchParams: Promise<{ version?: string }>;
 }
 
-export default async function Page({ params }: PageProps) {
+/** An older link to a Library file: the file opens in a new chat's panel. */
+export default async function Page({ params, searchParams }: PageProps) {
   const { fileId } = await params;
-  return <LibraryFilePage key={fileId} fileId={fileId} />;
+  const version = Number((await searchParams).version);
+  redirect(libraryFileHref(fileId, Number.isInteger(version) ? version : null));
 }

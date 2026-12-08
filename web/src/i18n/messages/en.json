@@ -18187,7 +18187,8 @@
         "searchable": "Searchable",
         "searchableDescription": "Chats and search can find this file.",
         "openChat": "Open the chat",
-        "uploaded": "Uploaded by you"
+        "uploaded": "Uploaded by you",
+        "title": "Details"
       },
       "versions": {
         "number": "v{number}",
@@ -18205,7 +18206,8 @@
         "noChanges": "No changes. These versions have the same text.",
         "title": "Version history"
       },
-      "trashed": "This file is in Trash. Restore it to change it."
+      "trashed": "This file is in Trash. Restore it to change it.",
+      "unavailable": "This file is not available."
     },
     "errors": {
       "load": "Your library did not load"

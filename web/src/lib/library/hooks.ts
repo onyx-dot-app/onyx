@@ -99,9 +99,9 @@ export function useLibrarySearch(query: string | null, sort: LibrarySort) {
   return { ...rest, data: pages && pages.flatMap((page) => page.items) };
 }
 
-export function useLibraryFile(fileId: string) {
+export function useLibraryFile(fileId: string | null) {
   return useSWR<LibraryFileDetail, Error>(
-    SWR_KEYS.libraryFile(fileId),
+    fileId ? SWR_KEYS.libraryFile(fileId) : null,
     errorHandlingFetcher
   );
 }
