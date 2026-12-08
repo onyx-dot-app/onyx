@@ -65,7 +65,10 @@ document.addEventListener("DOMContentLoaded", async function () {
   // Only the newest read shows: an older reply can carry a grant that ended
   let latestRead = 0;
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "session" && ("onyxBrowserGrant" in changes || "onyxBrowserStatus" in changes))
+    if (
+      area === "session" &&
+      ("onyxBrowserGrant" in changes || "onyxBrowserStatus" in changes)
+    )
       void loadBrowserControl();
   });
 
@@ -76,9 +79,13 @@ document.addEventListener("DOMContentLoaded", async function () {
     });
     if (read !== latestRead) return;
     const status = answer?.value?.status ?? { state: "offline" };
+    // A server without chat browser control shows no row for it.
+    document.getElementById("browserControl").style.display =
+      status.state === "unsupported" ? "none" : "";
     // A grant past its end shows as none; the next check ends it.
     const stored = answer?.value?.grant;
-    const grant = stored && stored.expires_at * 1000 > Date.now() ? stored : null;
+    const grant =
+      stored && stored.expires_at * 1000 > Date.now() ? stored : null;
     document.getElementById("browserState").textContent =
       STATE_LABELS[status.state] ?? "Offline";
     const grantRow = document.getElementById("browserGrant");
