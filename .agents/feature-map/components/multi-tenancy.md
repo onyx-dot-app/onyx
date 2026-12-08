@@ -254,7 +254,11 @@ Once onboarding is done, the creator's Chats panel shows a getting-started card
 `backend/onyx/db/playground_checklist.py`: a connector or federated source, a sent question, a
 published file, a custom agent, a scheduled task, and an invite or a second
 active user. Deleted evidence un-ticks its step. Nothing is stored. The file step
-shows only while `sandbox_tools_available()` is true.
+shows only while `sandbox_tools_available()` is true. Before the first question,
+while no added connector has finished an index, the status says `still_indexing`
+and the card offers the agent.
+Once all steps are done, "Hide" sets `checklist_hidden` on the record, and the card
+never shows again, whatever is deleted later.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`

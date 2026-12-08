@@ -15049,6 +15049,26 @@
             "title": "Inviter un collègue",
             "hint": "Collègues avec une adresse @{domain}"
           }
+        },
+        "agentName": {
+          "hr": "Assistant RH",
+          "engineering": "Assistant ingénierie",
+          "support": "Assistant support",
+          "sales": "Assistant affaires",
+          "other": "Assistant de connaissances"
+        },
+        "indexing": {
+          "note": "Indexation en cours. Créez votre {agent} en attendant.",
+          "build": {
+            "label": "Créer {agent}"
+          }
+        },
+        "done": {
+          "title": "Vous êtes prêt",
+          "description": "Vous avez vu l'essentiel d'Onyx. Contactez-nous quand vous le voudrez pour votre entreprise.",
+          "hide": {
+            "label": "Masquer"
+          }
         }
       }
     },

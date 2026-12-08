@@ -46,6 +46,7 @@ function record(
     step: "role",
     source_skipped: false,
     completed_at: null,
+    checklist_hidden: false,
     ...fields,
   };
 }

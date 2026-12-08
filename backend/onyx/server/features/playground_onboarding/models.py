@@ -60,6 +60,8 @@ class PlaygroundOnboarding(BaseModel):
     source_skipped: bool = False
     # Set when the step first becomes DONE.
     completed_at: datetime | None = None
+    # The creator hid the getting-started checklist for good.
+    checklist_hidden: bool = False
 
 
 class OnboardingUpdate(BaseModel):
@@ -72,6 +74,7 @@ class OnboardingUpdate(BaseModel):
     company_confirmed: bool | None = None
     step: OnboardingStep | None = None
     source_skipped: bool | None = None
+    checklist_hidden: bool | None = None
 
 
 class ChecklistSteps(BaseModel):
@@ -89,3 +92,5 @@ class ChecklistStatus(BaseModel):
     steps: ChecklistSteps
     # The file step exists only while chat sandboxes are on.
     sandbox_available: bool
+    # A connector is added but none has finished a first index yet.
+    still_indexing: bool

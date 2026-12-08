@@ -107,6 +107,7 @@ def test_the_checklist_reads_the_creators_steps(
             invite=False,
         ),
         sandbox_available=True,
+        still_indexing=False,
     )
     asked: list[tuple[object, object]] = []
 

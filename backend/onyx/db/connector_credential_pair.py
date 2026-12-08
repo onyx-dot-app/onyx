@@ -201,6 +201,17 @@ def has_added_cc_pairs(db_session: Session) -> bool:
     return _has_cc_pair_matching(db_session, _added_cc_pair_clause())
 
 
+def has_indexed_added_cc_pairs(db_session: Session) -> bool:
+    """An added pair that has finished an index."""
+    return _has_cc_pair_matching(
+        db_session,
+        and_(
+            _added_cc_pair_clause(),
+            ConnectorCredentialPair.last_successful_index_time.is_not(None),
+        ),
+    )
+
+
 def has_guarded_cc_pairs(db_session: Session) -> bool:
     """False when the restricted guard can hide nothing, so readers skip it."""
     return _has_cc_pair_matching(db_session, _guarded_cc_pair_clause())

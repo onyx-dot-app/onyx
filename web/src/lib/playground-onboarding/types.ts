@@ -53,6 +53,8 @@ export interface PlaygroundOnboarding {
   step: OnboardingStep;
   source_skipped: boolean;
   completed_at: string | null;
+  /** The creator hid the getting-started checklist for good. */
+  checklist_hidden: boolean;
 }
 
 /** A PATCH: the fields it sets. Fields left out keep their value. */
@@ -66,6 +68,7 @@ export type OnboardingUpdate = Partial<
     | "company_confirmed"
     | "step"
     | "source_skipped"
+    | "checklist_hidden"
   >
 >;
 
@@ -84,4 +87,6 @@ export interface ChecklistStatus {
   steps: ChecklistSteps;
   /** The file step exists only while chat sandboxes are on. */
   sandbox_available: boolean;
+  /** A connector is added but none has finished a first index yet. */
+  still_indexing: boolean;
 }

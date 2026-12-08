@@ -15049,6 +15049,26 @@
             "title": "邀请同事",
             "hint": "使用 @{domain} 邮箱的同事"
           }
+        },
+        "agentName": {
+          "hr": "HR 助手",
+          "engineering": "工程助手",
+          "support": "客服助手",
+          "sales": "商机助手",
+          "other": "知识助手"
+        },
+        "indexing": {
+          "note": "仍在建立索引。等待时可以先创建你的{agent}。",
+          "build": {
+            "label": "创建{agent}"
+          }
+        },
+        "done": {
+          "title": "一切就绪",
+          "description": "你已体验了 Onyx 的核心功能。想在公司使用时，欢迎联系我们。",
+          "hide": {
+            "label": "隐藏"
+          }
         }
       }
     },

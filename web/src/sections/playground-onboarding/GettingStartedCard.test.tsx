@@ -37,10 +37,17 @@ jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ user: { email: "sam@acme.com" } }),
 }));
 
+const mockHide = jest.fn<Promise<void>, []>();
+
+interface ProgressOptions {
+  sandbox?: boolean;
+  stillIndexing?: boolean;
+}
+
 function progress(
   useCase: UseCase,
   steps: Partial<ChecklistSteps> = {},
-  sandbox_available = true
+  { sandbox = true, stillIndexing = false }: ProgressOptions = {}
 ): GettingStarted {
   const computed: ChecklistProgress = checklistProgress({
     steps: {
@@ -52,9 +59,10 @@ function progress(
       invite: false,
       ...steps,
     },
-    sandbox_available,
+    sandbox_available: sandbox,
+    still_indexing: stillIndexing,
   });
-  return { useCase, ...computed };
+  return { useCase, ...computed, hide: mockHide };
 }
 
 function href(name: string): string | null {
@@ -65,7 +73,16 @@ function href(name: string): string | null {
 
 beforeEach(() => {
   localStorage.clear();
+  mockHide.mockReset().mockResolvedValue(undefined);
 });
+
+const ALL_DONE: Partial<ChecklistSteps> = {
+  question: true,
+  file: true,
+  agent: true,
+  scheduled_task: true,
+  invite: true,
+};
 
 describe("getting started card", () => {
   test("ticks the done steps and points at the next one", () => {
@@ -137,7 +154,9 @@ describe("getting started card", () => {
   });
 
   test("leaves out the file step without a sandbox", () => {
-    render(<GettingStartedCard progress={progress("hr", {}, false)} />);
+    render(
+      <GettingStartedCard progress={progress("hr", {}, { sandbox: false })} />
+    );
 
     expect(screen.getByText("1/5")).toBeVisible();
     expect(screen.queryByText(/Make a file/)).not.toBeInTheDocument();
@@ -162,5 +181,39 @@ describe("getting started card", () => {
     expect(
       screen.getByRole("button", { name: "Expand the checklist" })
     ).toBeVisible();
+  });
+
+  test("offers the agent while the first source still indexes", () => {
+    render(
+      <GettingStartedCard
+        progress={progress("hr", {}, { stillIndexing: true })}
+      />
+    );
+
+    expect(
+      screen.getByText("Still indexing. Build your HR helper while you wait.")
+    ).toBeVisible();
+    expect(href("Build HR helper")).toBe("/app/agents");
+  });
+
+  test("says nothing about indexing once a question is asked", () => {
+    render(
+      <GettingStartedCard
+        progress={progress("hr", { question: true }, { stillIndexing: true })}
+      />
+    );
+
+    expect(screen.queryByText(/Still indexing/)).not.toBeInTheDocument();
+  });
+
+  test("all done offers to hide the card", async () => {
+    const user = setupUser();
+    render(<GettingStartedCard progress={progress("hr", ALL_DONE)} />);
+
+    expect(screen.getByText("You are all set")).toBeVisible();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Hide" }));
+    expect(mockHide).toHaveBeenCalled();
   });
 });
