@@ -21,6 +21,7 @@ from onyx.db.memory import (
     MEMORY_INDEX_PATH,
     MemoryEdit,
     edit_memory,
+    entry_lines,
     list_memory_files,
     list_memory_line_sources,
     memory_hash,
@@ -37,8 +38,8 @@ from onyx.llm.models import (
 )
 from onyx.llm.utils import check_number_of_tokens
 from onyx.prompts.memory_dreaming import DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT
-from onyx.secondary_llm_flows.models import DreamPlan, DreamResult
-from onyx.tools.models import MemoryArguments, MemoryRequest
+from onyx.secondary_llm_flows.models import DreamCommand, DreamPlan, DreamResult
+from onyx.tools.models import MemoryRequest
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
     apply_memory_command,
@@ -106,6 +107,14 @@ def _room_tokens(llm: LLM) -> int:
     return max(0, int(room * TOKENIZER_MARGIN))
 
 
+def _chat_numbers(messages: list[OwnChatMessage]) -> dict[UUID, int]:
+    """Each chat's number in the prompt, from 1 in order of first message."""
+    numbers: dict[UUID, int] = {}
+    for message in messages:
+        numbers.setdefault(message.chat_session_id, len(numbers) + 1)
+    return numbers
+
+
 def _chats_text(
     messages: list[OwnChatMessage], max_chars: int, max_tokens: int
 ) -> tuple[str, bool]:
@@ -117,12 +126,14 @@ def _chats_text(
     user_blocks: set[int] = set()
     header = ""
     current: tuple[UUID, str] | None = None
+    numbers = _chat_numbers(messages)
     for message in messages:
         day = f"{message.sent_at:%Y-%m-%d}"
         if (message.chat_session_id, day) != current:
             current = (message.chat_session_id, day)
             title = message.chat_title or "Untitled chat"
-            header = f'\n## "{title}" ({day})'
+            number = numbers[message.chat_session_id]
+            header = f'\n## Chat {number}: "{title}" ({day})'
             blocks.append((header, header))
         if message.message_type == MessageType.USER:
             text = f"user: {_clip(message.text, MAX_USER_MESSAGE_CHARS)}"
@@ -159,7 +170,7 @@ def _with_added_dates(text: str, added: dict[str, datetime]) -> str:
     )
 
 
-def _without_added_notes(command: MemoryArguments) -> MemoryArguments:
+def _without_added_notes(command: DreamCommand) -> DreamCommand:
     """`command` without the date notes the model copied from its input."""
 
     def clean(text: str | None) -> str | None:
@@ -236,7 +247,7 @@ def _is_index(path: str | None) -> bool:
 
 
 def _apply(
-    command: MemoryArguments, edit: MemoryEdit, read: dict[str, str | None]
+    command: DreamCommand, edit: MemoryEdit, read: dict[str, str | None]
 ) -> str | None:
     """Apply one command to the dream's locked edit; the reason it was
     skipped, or None. `apply_memory_command` applies it all or nothing."""
@@ -398,8 +409,10 @@ def dream_user_memory(
         # an add, update or merge can repeat a line already in the file.
         _remove_duplicate_entries(edit, read)
         index_appends = 0
+        chat_ids = {number: id for id, number in _chat_numbers(messages).items()}
         for command in plan.commands[:MAX_DREAM_OPERATIONS]:
             command = _without_added_notes(command)
+            before = dict(edit.files)
             to_index = (
                 len(_entries(command.content) or [])
                 if command.command == "append" and _is_index(command.path)
@@ -414,6 +427,11 @@ def dream_user_memory(
             if reason is None:
                 index_appends += to_index
                 result.applied.append(command)
+                # The lines the command added link to the chats it names.
+                sources = {chat_ids[n] for n in command.chats if n in chat_ids}
+                for path, text in edit.files.items():
+                    for line in entry_lines(text) - entry_lines(before.get(path)):
+                        edit.line_chats.setdefault((path, line), set()).update(sources)
             else:
                 result.skipped.append(f"{command.command} {command.path}: {reason}")
         _remove_duplicate_entries(edit, read)

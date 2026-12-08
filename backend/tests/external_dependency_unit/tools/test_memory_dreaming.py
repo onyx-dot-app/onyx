@@ -1,6 +1,7 @@
 """Dreaming against real memory files and chats, with a scripted model."""
 
 import json
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
@@ -28,7 +29,7 @@ from tests.external_dependency_unit.tools.conftest import create_chat, memory_co
 MEMORY = "- Prefers short answers\n- Going to Singapore in July 2026"
 
 
-def _llm(commands: list[dict[str, str]]) -> MagicMock:
+def _llm(commands: Sequence[Mapping[str, object]]) -> MagicMock:
     llm = MagicMock()
     llm.config.max_input_tokens = 200_000
     llm.invoke.return_value.text = json.dumps({"commands": commands})
@@ -413,6 +414,32 @@ def test_a_merge_keeps_every_entrys_chats_and_marks_the_dream(
     merged = entries["- Uses bun, not npm"]
     assert [c.title for c in merged.chats] == ["Tools"]
     assert merged.dream
+
+
+def test_a_line_a_dream_adds_links_to_the_chats_it_names(
+    user: User, db_session: Session
+) -> None:
+    create_chat(db_session, user.id, "Any good pizza places?", title="Pizza")
+    create_chat(db_session, user.id, "My sister Priya is vegetarian.", title="Family")
+    llm = _llm(
+        [
+            {
+                "command": "append",
+                "path": "MEMORY.md",
+                "content": "- Has a sister named Priya who is vegetarian",
+                "chats": [2, 9],
+            }
+        ]
+    )
+    dream_user_memory(user.id, llm)
+    prompt = llm.invoke.call_args.args[0].messages[1].content
+    assert '## Chat 2: "Family"' in prompt
+    db_session.expire_all()
+    [entry] = list_memory_line_sources(user.id, db_session)["MEMORY.md"]
+    # The chat it names, not the other chat it read; an unknown number is
+    # ignored.
+    assert [c.title for c in entry.chats] == ["Family"]
+    assert entry.dream
 
 
 def test_a_merge_that_fails_changes_nothing(user: User, db_session: Session) -> None:

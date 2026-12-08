@@ -20,13 +20,14 @@ Rules:
 - One bullet per line: a short fact, not an order, such as `- Vegetarian`. Write a date into an entry only when it is part of the fact ("Moved to Oslo in November 2026").
 - An entry may end with `⟨added 2026-11-01⟩`, the day it was saved. That note is not part of the line: never copy it into a command.
 - MEMORY.md is loaded into every chat, so keep in it only what every chat needs (limit 4,000 characters): add at most 3 entries to it a day. Put other facts, and detail on one subject, in a topic file such as `hobbies/cocktails.md` (add to an existing topic file when one fits), and list a new topic file in MEMORY.md under `## Index` as `- [[hobbies/cocktails]]: home bar and recipes`.
+- Give each change the numbers of the chats it comes from in `chats` ("## Chat 2" is 2); a removal of a stale entry can give none.
 - Most days need few or no changes. Make at most {max_operations} changes. An empty list is a good answer.
 
 Reply with JSON only: memory tool commands, in this shape.
 {{"commands": [
-  {{"command": "append", "path": "MEMORY.md", "content": "- ..."}},
-  {{"command": "str_replace", "path": "MEMORY.md", "old_str": "<existing line, copied exactly>", "new_str": "- ..."}},
-  {{"command": "str_replace", "path": "MEMORY.md", "old_str": "<existing line to remove>", "new_str": ""}}
+  {{"command": "append", "path": "MEMORY.md", "content": "- ...", "chats": [1]}},
+  {{"command": "str_replace", "path": "MEMORY.md", "old_str": "<existing line, copied exactly>", "new_str": "- ...", "chats": [2]}},
+  {{"command": "str_replace", "path": "MEMORY.md", "old_str": "<existing line to remove>", "new_str": "", "chats": []}}
 ]}}
 An add is an append (it also starts a new topic file); an update is a str_replace; a removal is a str_replace with an empty `new_str`.
 """.strip()
