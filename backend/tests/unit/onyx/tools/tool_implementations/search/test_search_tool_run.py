@@ -891,13 +891,14 @@ def test_selected_documents_are_published_before_context_expansion() -> None:
         user: object = None,  # noqa: ARG001
         llm_fallback: bool = True,  # noqa: ARG001
     ) -> InferenceSection:
-        expanded.append(True)
         details = updates[-1].details
         assert isinstance(details, SearchDocsResponse)
         assert details.displayed_docs is not None
         assert [doc.document_id for doc in details.displayed_docs] == ["ticket"]
         assert "ticket" in details.queries
         assert details.sources == ["confluence"]
+        # Recorded only once every check above passed.
+        expanded.append(True)
         return section
 
     with (

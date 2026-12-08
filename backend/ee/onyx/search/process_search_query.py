@@ -107,7 +107,6 @@ def _run_single_search(
     )
 
 
-@telemetry_query(mode=QueryMode.SEARCH)
 def _select_with_decision_model(
     sections: list[InferenceSection], user_query: str
 ) -> list[InferenceSection] | None:
@@ -129,6 +128,7 @@ def _select_with_decision_model(
     return [section for section, _ in ranked[:TARGET_NUM_SECTIONS_FOR_LLM_SELECTION]]
 
 
+@telemetry_query(mode=QueryMode.SEARCH)
 def stream_search_query(
     request: SendSearchQueryRequest,
     user: User,
@@ -299,31 +299,29 @@ def stream_search_query(
     llm_selection_failed = False
     if run_llm_selection and sections:
         try:
-            if primary_llm is None:
-                primary_llm = get_default_llm()
-            selection_llm = (
-                selection_llm_factory()
-                if selection_llm_factory is not None
-                else get_search_selection_llm(fallback=primary_llm)
-            )
             sections_to_evaluate = sections[: request.num_docs_fed_to_llm_selection]
-            # A decision-only Search Selection model ranks the sections; the
-            # selection LLM selects when there is none or the call fails.
-            decision_selected = _select_with_decision_model(
+            # A decision-only Search Selection model ranks the sections. Only
+            # when there is none, or it fails, is the selection LLM resolved
+            # (with its budget check) to select instead.
+            selected_sections = _select_with_decision_model(
                 sections_to_evaluate, original_query
             )
-            selected_sections = (
-                decision_selected
-                if decision_selected is not None
-                else select_sections_for_expansion(
+            if selected_sections is None:
+                if primary_llm is None:
+                    primary_llm = get_default_llm()
+                selection_llm = (
+                    selection_llm_factory()
+                    if selection_llm_factory is not None
+                    else get_search_selection_llm(fallback=primary_llm)
+                )
+                selected_sections, _ = select_sections_for_expansion(
                     sections=sections_to_evaluate,
                     user_query=original_query,
                     llm=selection_llm,
                     max_sections=TARGET_NUM_SECTIONS_FOR_LLM_SELECTION,
                     try_to_fill_to_max=True,
                     enforce_llm_input_budget=selection_llm is not primary_llm,
-                )[0]
-            )
+                )
             # Extract unique document IDs from selected sections (may be empty)
             llm_selected_doc_ids = list(
                 dict.fromkeys(

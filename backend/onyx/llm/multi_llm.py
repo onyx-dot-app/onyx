@@ -38,7 +38,6 @@ from onyx.llm.cancellation import (
     isolated_context,
 )
 from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
-from onyx.llm.cost import compute_cost_cents
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
     map_custom_config_to_model_kwargs,
@@ -993,48 +992,22 @@ class LitellmLLM(LLM):
         2. The API key is one of Onyx's managed default keys
         """
 
-        from onyx.server.usage_limits import is_usage_limits_enabled
+        # Imported here to avoid circular imports.
+        from onyx.server.usage_limits import record_managed_llm_cost
 
-        if not is_usage_limits_enabled():
-            return
-
-        from onyx.server.usage_limits import is_onyx_managed_provider
-
-        if not is_onyx_managed_provider(
-            self._model_provider, self._api_key, self._custom_config
-        ):
-            return
-        # Import here to avoid circular imports
-        from onyx.db.engine.sql_engine import get_session_with_current_tenant
-        from onyx.db.usage import UsageType
-        from onyx.server.usage_limits import record_usage
-        from shared_configs.contextvars import get_current_tenant_id
-
-        provider = self._custom_llm_provider or self._model_provider
-
-        try:
-            with get_session_with_current_tenant() as db_session:
-                input_cents, output_cents = compute_cost_cents(
-                    model=self._model_version,
-                    served_model=routed_model,
-                    provider=provider,
-                    model_configuration_id=self._model_configuration_id,
-                    prompt_tokens=usage.prompt_tokens,
-                    completion_tokens=usage.completion_tokens,
-                    cache_read_tokens=usage.cache_read_input_tokens,
-                    cache_creation_tokens=usage.cache_creation_input_tokens,
-                    db_session=db_session,
-                )
-                cost_cents = input_cents + output_cents
-                if cost_cents <= 0:
-                    return
-                record_usage(
-                    db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
-                )
-                db_session.commit()
-        except Exception as e:
-            # Log but don't fail the LLM call if tracking fails
-            logger.warning("Failed to track LLM cost: %s", e)
+        record_managed_llm_cost(
+            key_provider=self._model_provider,
+            api_key=self._api_key,
+            custom_config=self._custom_config,
+            cost_provider=self._custom_llm_provider or self._model_provider,
+            model=self._model_version,
+            served_model=routed_model,
+            model_configuration_id=self._model_configuration_id,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cache_read_tokens=usage.cache_read_input_tokens,
+            cache_creation_tokens=usage.cache_creation_input_tokens,
+        )
 
     def _completion(
         self,
