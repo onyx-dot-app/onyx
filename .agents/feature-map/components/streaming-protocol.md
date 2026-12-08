@@ -197,7 +197,8 @@ only), `rejected` (also a user Stop of a live turn), `disabled` (an
 approval of a tool that the policy now disables, or a request deleted with its
 tool's server), `cancelled` for a call that stopped waiting without a
 decision. The Auto Approve Model's approval is `approved` with
-`auto_approved: true` and the model's `reason`, so a client that does not know
+`auto_approved: true` and a `reason` field (null: the decision model gives
+none), so a client that does not know
 the flag shows a usual approval. An auto-approved call sends its request and
 its resolution together, live from a `ToolAutoApproval` progress update and on
 replay from its `AUTO_MODEL` row. Tool requests have no deadline. A command request expires after
