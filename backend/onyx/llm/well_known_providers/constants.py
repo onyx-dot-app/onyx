@@ -51,6 +51,9 @@ ANTHROPIC_PROVIDER_NAME = "anthropic"
 
 AZURE_PROVIDER_NAME = "azure"
 
+# Azure AI Foundry, configured as a custom provider.
+AZURE_AI_PROVIDER_NAME = "azure_ai"
+
 
 VERTEXAI_PROVIDER_NAME = "vertex_ai"
 VERTEX_CREDENTIALS_FILE_KWARG = "vertex_credentials"

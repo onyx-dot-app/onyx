@@ -383,7 +383,7 @@ voice row holds the Scribe model.
     and call-like text that names no declared tool stays part of the answer;
     after `NONE`, all call-like text stays part of the answer.
     Only the providers that receive `AUTO` reuse the whole cached prefix on a
-    final step. Claude through Anthropic, Vertex, OpenRouter or a proxy receives
+    final step. Claude through Anthropic, Vertex, Azure AI Foundry, OpenRouter or a proxy receives
     `NONE`, and its prompt cache counts a changed tool choice as a change to the
     messages, so the message history misses on that step. Raw calls
     (`invoke_raw`, `stream_raw`, used by the gateway) do not send `AUTO` for

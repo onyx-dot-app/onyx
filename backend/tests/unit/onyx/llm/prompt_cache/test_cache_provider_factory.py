@@ -2,6 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+from litellm.llms.anthropic.chat.transformation import AnthropicConfig
+from litellm.llms.azure_ai.anthropic.transformation import AzureAnthropicConfig
+from litellm.llms.vertex_ai.vertex_ai_partner_models.anthropic.transformation import (
+    VertexAIAnthropicConfig,
+)
+
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_request import ChatCompletionMessage, SystemMessage, UserMessage
 from onyx.llm.prompt_cache.processor import process_with_prompt_cache
@@ -10,6 +17,7 @@ from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.llm.prompt_cache.providers.noop import NoOpPromptCacheProvider
 from onyx.llm.prompt_cache.providers.openai import OpenAIPromptCacheProvider
+from onyx.llm.well_known_providers.constants import AZURE_AI_PROVIDER_NAME
 
 
 def _config(
@@ -133,11 +141,16 @@ def test_vertex_gemini_models_add_no_cache_markers() -> None:
     assert isinstance(adapter, NoOpPromptCacheProvider)
 
 
-def test_vertex_claude_request_body_carries_cache_control() -> None:
-    from litellm.llms.vertex_ai.vertex_ai_partner_models.anthropic.transformation import (
-        VertexAIAnthropicConfig,
-    )
-
+@pytest.mark.parametrize(
+    ("provider", "litellm_config"),
+    [
+        ("vertex_ai", VertexAIAnthropicConfig),
+        (AZURE_AI_PROVIDER_NAME, AzureAnthropicConfig),
+    ],
+)
+def test_claude_request_body_carries_cache_control(
+    provider: str, litellm_config: type[AnthropicConfig]
+) -> None:
     from onyx.llm import models as app
     from onyx.llm.multi_llm import prepare_request_messages
 
@@ -153,9 +166,9 @@ def test_vertex_claude_request_body_carries_cache_control() -> None:
         ],
     )
     messages, _ = prepare_request_messages(
-        request, _config("vertex_ai", "claude-sonnet-5")
+        request, _config(provider, "claude-sonnet-5")
     )
-    body: dict[str, Any] = VertexAIAnthropicConfig().transform_request(
+    body: dict[str, Any] = litellm_config().transform_request(
         model="claude-sonnet-5",
         messages=[message.model_dump(exclude_none=True) for message in messages],
         optional_params={"max_tokens": 32},
@@ -172,6 +185,27 @@ def test_vertex_claude_request_body_carries_cache_control() -> None:
     assert "cache_control" not in earlier_question["content"][-1]
     assert earlier_answer["content"][-1]["cache_control"] == ephemeral
     assert all("cache_control" not in block for block in new_question["content"])
+
+
+def test_azure_ai_claude_models_get_anthropic_adapter() -> None:
+    # LiteLLM routes on the deployment alias when one is set.
+    for config in (
+        _config(AZURE_AI_PROVIDER_NAME, "claude-sonnet-4-5"),
+        _config(AZURE_AI_PROVIDER_NAME, "sonnet", deployment_name="claude-sonnet-4-5"),
+    ):
+        adapter: PromptCacheProvider = get_provider_adapter(config)
+        assert isinstance(adapter, AnthropicPromptCacheProvider), config
+
+
+def test_azure_ai_non_claude_routes_add_no_cache_markers() -> None:
+    for config in (
+        _config(AZURE_AI_PROVIDER_NAME, "gpt-6-luna"),
+        _config(
+            AZURE_AI_PROVIDER_NAME, "claude-sonnet-4-5", deployment_name="my-deployment"
+        ),
+    ):
+        adapter: PromptCacheProvider = get_provider_adapter(config)
+        assert isinstance(adapter, NoOpPromptCacheProvider), config
 
 
 def test_direct_providers_unchanged() -> None:

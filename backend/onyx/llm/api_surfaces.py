@@ -9,6 +9,7 @@ from enum import Enum
 
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
     BIFROST_API_MODE_CHAT_COMPLETIONS,
     BIFROST_API_MODE_CONFIG_KEY,
     BIFROST_API_MODE_RESPONSES,
@@ -83,3 +84,18 @@ def resolve_api_surface(
         chosen = (custom_config or {}).get(config_key) or default
         return by_value.get(chosen, by_value[default])
     return _STATIC_SURFACES.get(model_provider)
+
+
+def uses_anthropic_messages_route(
+    model_provider: str, custom_config: dict[str, str] | None, routed_model: str
+) -> bool:
+    """True when a provider that also serves other APIs reaches the Anthropic
+    Messages API for this model: a gateway set to that surface, or Claude on
+    Azure AI Foundry. LiteLLM picks the Foundry route from the model name it
+    receives (`routed_model`), so that name decides here too."""
+    if (
+        resolve_api_surface(model_provider, custom_config)
+        is LlmApiSurface.ANTHROPIC_MESSAGES
+    ):
+        return True
+    return model_provider == AZURE_AI_PROVIDER_NAME and "claude" in routed_model.lower()
