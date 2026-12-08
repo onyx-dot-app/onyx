@@ -15069,6 +15069,9 @@
           "hide": {
             "label": "隐藏"
           }
+        },
+        "rail": {
+          "label": "快速入门：{done}/{total}"
         }
       }
     },

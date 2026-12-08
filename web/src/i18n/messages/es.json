@@ -15069,6 +15069,9 @@
           "hide": {
             "label": "Ocultar"
           }
+        },
+        "rail": {
+          "label": "Primeros pasos: {done} de {total}"
         }
       }
     },

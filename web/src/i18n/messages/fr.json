@@ -15069,6 +15069,9 @@
           "hide": {
             "label": "Masquer"
           }
+        },
+        "rail": {
+          "label": "Bien démarrer : {done} sur {total}"
         }
       }
     },

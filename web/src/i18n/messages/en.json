@@ -15069,6 +15069,9 @@
           "hide": {
             "label": "Hide"
           }
+        },
+        "rail": {
+          "label": "Get started: {done} of {total}"
         }
       }
     },
