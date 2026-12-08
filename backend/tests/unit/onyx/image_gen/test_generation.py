@@ -179,8 +179,8 @@ def _azure_model(
     model_id: int, deployment_name: str | None, other_selected: bool
 ) -> SimpleNamespace:
     llm_provider = SimpleNamespace(deployment_name=deployment_name)
-    model = SimpleNamespace(id=model_id, is_visible=True, llm_provider=llm_provider)
-    others = [SimpleNamespace(id=model_id + 1, is_visible=other_selected)]
+    model = SimpleNamespace(id=model_id, is_enabled=True, llm_provider=llm_provider)
+    others = [SimpleNamespace(id=model_id + 1, is_enabled=other_selected)]
     llm_provider.model_configurations = [model, *others]
     return model
 

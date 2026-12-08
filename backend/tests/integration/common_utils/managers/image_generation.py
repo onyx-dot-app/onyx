@@ -58,7 +58,7 @@ class ImageModelManager:
                 "groups": [],
                 "personas": [],
                 "model_configurations": [],
-                "image_models": [{"name": model_name, "is_visible": True}],
+                "image_models": [{"name": model_name, "is_enabled": True}],
             },
             headers=user_performing_action.headers,
         )
@@ -77,7 +77,7 @@ class ImageModelManager:
         llm_provider_id: int,
         model_name: str,
         user_performing_action: DATestUser,
-        is_visible: bool = True,
+        is_enabled: bool = True,
         is_default: bool = False,
     ) -> DATestImageModel:
         """Select (or deselect) an image model on a saved provider, as the
@@ -106,7 +106,7 @@ class ImageModelManager:
                 "personas": provider["personas"],
                 "model_configurations": [],
                 "keep_existing_models": True,
-                "image_models": [{"name": model_name, "is_visible": is_visible}],
+                "image_models": [{"name": model_name, "is_enabled": is_enabled}],
             },
             headers=user_performing_action.headers,
         )

@@ -339,7 +339,7 @@ def setup_postgres(db_session: Session) -> None:
             is_public=True,
             groups=[],
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=name, is_visible=True)
+                ModelConfigurationUpsertRequest(name=name, is_enabled=True)
                 for name in get_openai_model_names()
             ],
             api_key_changed=True,

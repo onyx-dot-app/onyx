@@ -33,7 +33,7 @@ def utility_model() -> ModelConfiguration:
     model = ModelConfiguration(
         id=1,
         name="utility-model",
-        is_visible=False,
+        is_enabled=False,
         max_input_tokens=4096,
         is_router=False,
     )

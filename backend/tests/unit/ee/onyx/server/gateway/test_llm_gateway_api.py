@@ -101,14 +101,14 @@ def _model(
     name: str,
     *,
     display_name: str | None = None,
-    is_visible: bool = True,
+    is_enabled: bool = True,
     supports_reasoning: bool = False,
     max_input_tokens: int | None = None,
 ) -> ModelConfigurationView:
     return ModelConfigurationView(
         name=name,
         display_name=display_name,
-        is_visible=is_visible,
+        is_enabled=is_enabled,
         supports_image_input=False,
         supports_reasoning=supports_reasoning,
         max_input_tokens=max_input_tokens,
@@ -172,7 +172,7 @@ def test_resolve_decision_model_requires_chat_capability(supports_chat: bool) ->
         name="gpt-6-luna",
         supports_chat=supports_chat,
         supports_decisions=True,
-        is_visible=True,
+        is_enabled=True,
         supports_image_input=False,
     )
     provider = _provider(23, "openai", [model])
@@ -219,7 +219,7 @@ def test_resolve_model_preserves_slashes_after_provider_id() -> None:
 def test_resolve_model_rejects_malformed_or_hidden_models(
     requested_model: str,
 ) -> None:
-    provider = _provider(23, "anthropic", [_model("hidden", is_visible=False)])
+    provider = _provider(23, "anthropic", [_model("hidden", is_enabled=False)])
 
     with (
         patch.object(
@@ -1160,7 +1160,7 @@ def _catalog_provider() -> LLMProviderView:
     return _provider(
         7,
         "openai",
-        [_model("gpt-6-sol"), _model("hidden", is_visible=False)],
+        [_model("gpt-6-sol"), _model("hidden", is_enabled=False)],
     )
 
 

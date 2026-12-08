@@ -15,7 +15,7 @@ from onyx.db.llm import (
     fetch_auto_mode_providers,
     fetch_role_model,
     get_llm_provider_by_pk,
-    set_model_visibility,
+    set_enabled_models,
     set_role_model,
     sync_auto_mode_models,
 )
@@ -140,7 +140,7 @@ def sync_auto_update_providers() -> dict[str, int]:
                 offered = _offered_on_playground(current, recommendations, catalog)
                 if offered is not None:
                     offered_by_provider[current.id] = offered
-                    changes += set_model_visibility(db_session, current, offered)
+                    changes += set_enabled_models(db_session, current, offered)
         if changes:
             results[str(provider.id)] = changes
             logger.info(
@@ -198,13 +198,13 @@ def _offered_on_playground(
     catalog: list[str] | None,
 ) -> set[str] | None:
     """The provider's models the playground shows: exactly those its price
-    rule offers. The rule owns visibility there, since playground admins cannot
-    change models. Rechecked on every sync, so a model hidden on release
+    rule offers. The rule owns is_enabled there, since playground admins cannot
+    change models. Rechecked on every sync, so a model disabled on release
     appears once the recommended list includes it, and a model that stops
-    qualifying is hidden.
+    qualifying is disabled.
 
-    With a lab catalog, only models in it count: a retired model kept hidden
-    because an agent still uses it stays hidden. A provider without a catalog
+    With a lab catalog, only models in it count: a retired model kept disabled
+    because an agent still uses it stays disabled. A provider without a catalog
     (``catalog`` None) is judged on its saved models. None for a provider on
     the tenant's own key: the rule, like the playground's model check, only
     bounds what runs on Onyx's keys."""
@@ -229,7 +229,7 @@ def _replace_unoffered_chat_default(
     """If the tenant's chat default is on a provider the rule manages and no
     longer offered, replace it with the playground default of the first
     provider that has one, so chat keeps working. The guard refuses the old
-    model, which the rule has already hidden."""
+    model, which the rule has already disabled."""
     chat_default = fetch_role_model(db_session, ModelRole.CHAT)
     if chat_default is None:
         return

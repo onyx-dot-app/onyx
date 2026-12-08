@@ -106,11 +106,11 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
     ModelRole.MEMORY_DREAMING: (frozenset({LLMModelFlowType.CHAT}),),
 }
 
-# Roles that only a selected (visible) model may hold, so holding one makes the
-# model visible and a save cannot hide it: the chat-side roles users pick from
+# Roles that only an enabled model may hold, so holding one enables the model
+# and a save cannot disable it: the chat-side roles users pick from
 # model lists, and the voice and image generation roles, whose models are
 # selected per provider. The others run in the background.
-_VISIBLE_ROLES = frozenset(
+_ENABLED_ROLES = frozenset(
     {
         ModelRole.CHAT,
         ModelRole.IMAGE_PROCESSING,
@@ -578,7 +578,7 @@ def _validate_provider_model_defaults(
     roles_by_model_id: dict[int, set[ModelRole]],
     removed_ids: list[int],
     contextual_rag_model_ids: set[int],
-    requested_visibility: dict[str, bool],
+    requested_enabled: dict[str, bool],
     merged_capabilities: dict[str, set[LLMModelFlowType]],
 ) -> None:
     for name, mc in existing_by_name.items():
@@ -597,13 +597,13 @@ def _validate_provider_model_defaults(
                 f"{held}. Please change those defaults before removing."
             )
         if (
-            held_roles & _VISIBLE_ROLES
-            and mc.is_visible
-            and not requested_visibility.get(name, True)
+            held_roles & _ENABLED_ROLES
+            and mc.is_enabled
+            and not requested_enabled.get(name, True)
         ):
             raise ValueError(
-                f"Cannot hide the default model '{name}'. It is the default for: "
-                f"{held}. Please change those defaults before hiding."
+                f"Cannot disable the default model '{name}'. It is the default for: "
+                f"{held}. Please change those defaults before disabling."
             )
         if name not in merged_capabilities:
             continue
@@ -669,7 +669,7 @@ def _provider_model_capabilities(
     stored or catalog one."""
     allowed = row_flow_types(request.provider, purpose)
     capabilities: dict[str, set[LLMModelFlowType]] = {}
-    visibility = {mc.name: mc.is_visible for mc in request.model_configurations}
+    enabled = {mc.name: mc.is_enabled for mc in request.model_configurations}
     for mc_request in request.model_configurations:
         existing = existing_by_name.get(mc_request.name)
         stored_flows = set(existing.stored_flow_types) if existing else set()
@@ -713,7 +713,7 @@ def _provider_model_capabilities(
                 merged.discard(capability_flow)
         if (
             mc_request.supports_decisions
-            and not mc_request.is_visible
+            and not mc_request.is_enabled
             and LLMModelFlowType.DECISION in stored_flows
         ):
             # A deselected saved model keeps its verified capability, so a
@@ -757,7 +757,7 @@ def _provider_model_capabilities(
                 f"'{mc_request.name}' is a voice model. Add it to a voice provider.",
             )
         capabilities[mc_request.name] = merged
-    return capabilities, visibility
+    return capabilities, enabled
 
 
 def resolve_upsert_purpose(
@@ -808,7 +808,7 @@ def upsert_decision_provider(
 ) -> LLMProviderView:
     """Create or edit a decision row: its credentials, name and decision
     models. As on every other row, each listed model keeps a row with the
-    DECISION capability, and `is_visible` is its selection: deselecting hides
+    DECISION capability, and `is_enabled` is its selection: deselecting disables
     a model, it never deletes it."""
     selected_names = set(request.selected_model_names)
     listed_names = selected_names | set(request.listed_model_names or ())
@@ -864,7 +864,7 @@ def upsert_decision_provider(
                 db_session, model_id, LLMModelFlowType.DECISION
             )
     for name, model in existing.items():
-        model.is_visible = name in selected_names
+        model.is_enabled = name in selected_names
     for name, display_name in request.display_names.items():
         kept = existing.get(name)
         if kept is not None:
@@ -876,7 +876,7 @@ def upsert_decision_provider(
             NewModelConfiguration(
                 name=name,
                 supported_flows=[LLMModelFlowType.DECISION],
-                is_visible=name in selected_names,
+                is_enabled=name in selected_names,
                 max_input_tokens=None,
                 # No name shows the suggested one.
                 display_name=stored_display_name(name, request.display_names.get(name)),
@@ -909,15 +909,15 @@ def upsert_decision_provider(
     return LLMProviderView.from_model(saved, include_voice_models=True)
 
 
-def _first_visible_voice_model(
+def _first_enabled_voice_model(
     db_session: Session, provider_id: int, provider: str, flow: LLMModelFlowType
 ) -> ModelConfiguration | None:
-    """The provider's first visible model with `flow`: catalog order, then
+    """The provider's first enabled model with `flow`: catalog order, then
     name."""
     models = db_session.scalars(
         select(ModelConfiguration).where(
             ModelConfiguration.llm_provider_id == provider_id,
-            ModelConfiguration.is_visible.is_(True),
+            ModelConfiguration.is_enabled.is_(True),
             model_capability_clause([flow]),
         )
     ).all()
@@ -940,7 +940,7 @@ def _assign_unset_voice_roles__no_commit(
     provider: str,
     roles_set_by_save: set[ModelRole],
 ) -> None:
-    """On a new voice provider's first save, its first visible voice model for
+    """On a new voice provider's first save, its first enabled voice model for
     a direction becomes that direction's default when none is set, unless the
     save sets or clears that role itself."""
     for role, flow in (
@@ -950,7 +950,7 @@ def _assign_unset_voice_roles__no_commit(
         if role in roles_set_by_save or fetch_role_model(db_session, role):
             continue
         db_session.flush()
-        first = _first_visible_voice_model(db_session, provider_id, provider, flow)
+        first = _first_enabled_voice_model(db_session, provider_id, provider, flow)
         if first is not None:
             set_role_model__no_commit(db_session, role, provider_id, first.name)
 
@@ -1033,7 +1033,7 @@ def upsert_llm_provider(
         mc.name for mc in llm_provider_upsert_request.model_configurations
     }
 
-    merged_capabilities, requested_visibility = _provider_model_capabilities(
+    merged_capabilities, requested_enabled = _provider_model_capabilities(
         llm_provider_upsert_request, existing_by_name, purpose, decision_models
     )
 
@@ -1054,11 +1054,11 @@ def upsert_llm_provider(
         ]
     )
 
-    # Only the visible-to-hidden transition is refused, not the steady state. A
-    # default can already sit on a hidden model — sync_auto_mode_models hides
+    # Only the enabled-to-disabled transition is refused, not the steady state. A
+    # default can already sit on a disabled model — sync_auto_mode_models disables
     # models dropped from the recommendations and re-points only the chat
     # default — and both the admin form and the auto-mode transition re-send
-    # every model's stored visibility. Refusing the steady state would fail
+    # every model's stored is_enabled. Refusing the steady state would fail
     # unrelated edits such as an API key rotation.
     # An omitted image model keeps its row and selection but leaves chat.
     image_only_models = (
@@ -1084,7 +1084,7 @@ def upsert_llm_provider(
         roles_by_model_id=roles_by_model_id,
         removed_ids=removed_ids,
         contextual_rag_model_ids=fetch_contextual_rag_model_ids(db_session),
-        requested_visibility=requested_visibility,
+        requested_enabled=requested_enabled,
         # An omitted image model keeps its row and only its image capability.
         merged_capabilities=merged_capabilities
         | {
@@ -1104,7 +1104,7 @@ def upsert_llm_provider(
             db_session=db_session,
             model_configuration_id=mc.id,
             supported_flows=[],
-            is_visible=mc.is_visible,
+            is_enabled=mc.is_enabled,
             max_input_tokens=mc.max_input_tokens,
             display_name=mc.display_name,
             reasoning_effort_max=mc.reasoning_effort_max,
@@ -1141,7 +1141,7 @@ def upsert_llm_provider(
                 db_session=db_session,
                 model_configuration_id=existing.id,
                 supported_flows=supported_flows,
-                is_visible=model_config.is_visible,
+                is_enabled=model_config.is_enabled,
                 max_input_tokens=_stored_max_input_tokens(
                     provider=llm_provider_upsert_request.provider,
                     model_name=model_config.name,
@@ -1164,7 +1164,7 @@ def upsert_llm_provider(
                 NewModelConfiguration(
                     name=model_config.name,
                     supported_flows=supported_flows,
-                    is_visible=model_config.is_visible,
+                    is_enabled=model_config.is_enabled,
                     max_input_tokens=_stored_max_input_tokens(
                         provider=llm_provider_upsert_request.provider,
                         model_name=model_config.name,
@@ -1287,7 +1287,7 @@ def sync_model_configurations(
     """Sync model configurations for a dynamic provider (OpenRouter, Bedrock, Ollama, etc.).
 
     Inserts NEW models and, for existing ones, adds any newly-reported capability
-    flag (VISION/REASONING). Flags are only added, never removed; is_visible and
+    flag (VISION/REASONING). Flags are only added, never removed; is_enabled and
     max_input_tokens are preserved. Caveat: an admin-removed flow is re-added on
     the next sync (ENG-4233).
 
@@ -1323,7 +1323,7 @@ def sync_model_configurations(
             # A decision-only model belongs on a decision row.
             if model.supports_decisions and not model.supports_chat:
                 continue
-            # Insert new model with is_visible=False (user must explicitly enable)
+            # Insert new model with is_enabled=False (user must explicitly enable)
             supported_flows = [LLMModelFlowType.CHAT] if model.supports_chat else []
             if model.supports_image_input:
                 supported_flows.append(LLMModelFlowType.VISION)
@@ -1334,7 +1334,7 @@ def sync_model_configurations(
                 NewModelConfiguration(
                     name=model.name,
                     supported_flows=supported_flows,
-                    is_visible=False,
+                    is_enabled=False,
                     max_input_tokens=model.max_input_tokens,
                     display_name=model.display_name,
                     is_router=model.is_router,
@@ -1496,7 +1496,7 @@ def fetch_model_configurations_page(
     flow_type: LLMModelFlowType | None = None,
 ) -> dict[int, ModelConfigurationWindow]:
     """The same LLM_PROVIDER_MODEL_PAGE_SIZE window of every provider's models,
-    visible first (routers before other visible models, so a picker's router
+    enabled first (routers before other enabled models, so a picker's router
     tab sees them all on page one) then by name. `name_query` narrows each
     provider to models whose name or display names contain it, so a picker can
     search models it has not paged in yet."""
@@ -1508,7 +1508,7 @@ def fetch_model_configurations_page(
         .over(
             partition_by=ModelConfiguration.llm_provider_id,
             order_by=(
-                ModelConfiguration.is_visible.desc(),
+                ModelConfiguration.is_enabled.desc(),
                 ModelConfiguration.is_router.desc(),
                 ModelConfiguration.name,
                 ModelConfiguration.id,
@@ -1908,14 +1908,14 @@ def fetch_llm_providers_with_router_models(
     )
 
 
-def mark_model_configuration_visible(
+def mark_model_configuration_enabled(
     db_session: Session, model_configuration: ModelConfiguration
 ) -> bool:
-    """Flip `is_visible` on and commit. False when it was already visible, so
+    """Flip `is_enabled` on and commit. False when it was already enabled, so
     the caller can skip downstream work like cache invalidation."""
-    if model_configuration.is_visible:
+    if model_configuration.is_enabled:
         return False
-    model_configuration.is_visible = True
+    model_configuration.is_enabled = True
     db_session.commit()
     return True
 
@@ -2041,33 +2041,33 @@ def fetch_auto_mode_providers(db_session: Session) -> list[LLMProviderModel]:
     return list(db_session.scalars(query).all())
 
 
-def set_model_visibility(
-    db_session: Session, provider: LLMProviderModel, visible_names: set[str]
+def set_enabled_models(
+    db_session: Session, provider: LLMProviderModel, enabled_names: set[str]
 ) -> int:
-    """Make exactly ``visible_names`` visible among the provider's models, and
-    hide the rest. Returns the number of models changed."""
-    shown = db_session.execute(
+    """Enable exactly ``enabled_names`` among the provider's models, and
+    disable the rest. Returns the number of models changed."""
+    enabled = db_session.execute(
         update(ModelConfiguration)
         .where(
             ModelConfiguration.llm_provider_id == provider.id,
-            ModelConfiguration.name.in_(visible_names),
-            ModelConfiguration.is_visible == False,  # noqa: E712
+            ModelConfiguration.name.in_(enabled_names),
+            ModelConfiguration.is_enabled == False,  # noqa: E712
         )
-        .values(is_visible=True)
+        .values(is_enabled=True)
         .execution_options(synchronize_session="fetch")
     )
-    hidden = db_session.execute(
+    disabled = db_session.execute(
         update(ModelConfiguration)
         .where(
             ModelConfiguration.llm_provider_id == provider.id,
-            ModelConfiguration.name.not_in(visible_names),
-            ModelConfiguration.is_visible == True,  # noqa: E712
+            ModelConfiguration.name.not_in(enabled_names),
+            ModelConfiguration.is_enabled == True,  # noqa: E712
             ~model_has_voice_flow(),
         )
-        .values(is_visible=False)
+        .values(is_enabled=False)
         .execution_options(synchronize_session="fetch")
     )
-    changes = int(shown.rowcount) + int(hidden.rowcount)  # ty: ignore[unresolved-attribute]
+    changes = int(enabled.rowcount) + int(disabled.rowcount)  # ty: ignore[unresolved-attribute]
     db_session.commit()
     if changes:
         db_session.refresh(provider)
@@ -2085,7 +2085,7 @@ def sync_auto_mode_models(
     Released models the provider does not have yet are added and selected.
     Retired models are removed, unless they hold a default or are image
     models, which the chat catalog does not manage. A retired model an agent or contextual RAG uses is
-    hidden instead. The admin's selection of every other model and all
+    disabled instead. The admin's selection of every other model and all
     defaults stay as they are.
 
     Returns the number of changes made.
@@ -2115,7 +2115,7 @@ def sync_auto_mode_models(
                     provider.provider, model_name, None, provider.purpose
                 )
             ),
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             # No name shows the suggested one.
             display_name=None,
@@ -2156,17 +2156,17 @@ def sync_auto_mode_models(
             ~is_image_model,
             ~model_has_voice_flow(),
         )
-        hidden = db_session.execute(
+        disabled = db_session.execute(
             update(ModelConfiguration)
             .where(
                 *retired,
                 chosen_elsewhere,
-                ModelConfiguration.is_visible == True,  # noqa: E712
+                ModelConfiguration.is_enabled == True,  # noqa: E712
             )
-            .values(is_visible=False)
+            .values(is_enabled=False)
             .execution_options(synchronize_session="fetch")
         )
-        changes += int(hidden.rowcount)  # ty: ignore[unresolved-attribute]
+        changes += int(disabled.rowcount)  # ty: ignore[unresolved-attribute]
         removed = db_session.execute(
             delete(ModelConfiguration)
             .where(*retired, ~chosen_elsewhere)
@@ -2245,7 +2245,7 @@ class NewModelConfiguration(BaseModel):
 
     name: str
     supported_flows: list[LLMModelFlowType]
-    is_visible: bool
+    is_enabled: bool
     max_input_tokens: int | None
     display_name: str | None
     reasoning_effort_max: ReasoningEffort | None = None
@@ -2280,7 +2280,7 @@ def insert_new_model_configurations__no_commit(
                     {
                         "llm_provider_id": llm_provider_id,
                         "name": model.name,
-                        "is_visible": model.is_visible,
+                        "is_enabled": model.is_enabled,
                         "max_input_tokens": model.max_input_tokens,
                         "display_name": model.display_name,
                         "custom_display_name": model.custom_display_name,
@@ -2322,7 +2322,7 @@ def insert_new_model_configuration__no_commit(
     llm_provider_id: int,
     model_name: str,
     supported_flows: list[LLMModelFlowType],
-    is_visible: bool,
+    is_enabled: bool,
     max_input_tokens: int | None,
     display_name: str | None,
     reasoning_effort_max: ReasoningEffort | None = None,
@@ -2336,7 +2336,7 @@ def insert_new_model_configuration__no_commit(
             NewModelConfiguration(
                 name=model_name,
                 supported_flows=supported_flows,
-                is_visible=is_visible,
+                is_enabled=is_enabled,
                 max_input_tokens=max_input_tokens,
                 display_name=display_name,
                 reasoning_effort_max=reasoning_effort_max,
@@ -2352,7 +2352,7 @@ def update_model_configuration__no_commit(
     db_session: Session,
     model_configuration_id: int,
     supported_flows: list[LLMModelFlowType],
-    is_visible: bool,
+    is_enabled: bool,
     max_input_tokens: int | None,
     display_name: str | None,
     reasoning_effort_max: ReasoningEffort | None = None,
@@ -2362,7 +2362,7 @@ def update_model_configuration__no_commit(
     result = db_session.execute(
         update(ModelConfiguration)
         .values(
-            is_visible=is_visible,
+            is_enabled=is_enabled,
             max_input_tokens=max_input_tokens,
             display_name=display_name,
             supports_image_input=LLMModelFlowType.VISION in supported_flows,
@@ -2431,9 +2431,9 @@ def apply_image_model_changes__no_commit(
     roles_by_model_id: dict[int, set[ModelRole]],
 ) -> list[int]:
     """Selects, deselects and renames a provider's image models. As for every
-    other model, `is_visible` is the selection: a deselected model keeps its
+    other model, `is_enabled` is the selection: a deselected model keeps its
     row. Each model sent has the image generation capability. A model that
-    holds a role it keeps (`roles_by_model_id`) cannot be hidden. Returns the
+    holds a role it keeps (`roles_by_model_id`) cannot be disabled. Returns the
     models it newly selected, in request order."""
     stored = {
         mc.name: mc
@@ -2450,15 +2450,15 @@ def apply_image_model_changes__no_commit(
             raise ValueError("An image model needs a name")
         model_configuration = stored.get(name)
         renames = "display_name" in image_model.model_fields_set
-        was_visible = False
+        was_enabled = False
         if model_configuration is None:
             # A model left unselected needs no row.
-            if not image_model.is_visible:
+            if not image_model.is_enabled:
                 continue
             model_configuration = ModelConfiguration(
                 llm_provider_id=llm_provider_id,
                 name=name,
-                is_visible=True,
+                is_enabled=True,
                 # No name shows the suggested one.
                 display_name=(
                     stored_display_name(name, image_model.display_name)
@@ -2470,23 +2470,23 @@ def apply_image_model_changes__no_commit(
             db_session.flush()
             stored[name] = model_configuration
         else:
-            was_visible = model_configuration.is_visible
+            was_enabled = model_configuration.is_enabled
             held_roles = (
-                roles_by_model_id.get(model_configuration.id, set()) & _VISIBLE_ROLES
+                roles_by_model_id.get(model_configuration.id, set()) & _ENABLED_ROLES
             )
-            if was_visible and not image_model.is_visible and held_roles:
+            if was_enabled and not image_model.is_enabled and held_roles:
                 held = ", ".join(sorted(role.value for role in held_roles))
                 raise ValueError(
-                    f"Cannot hide the default model '{name}'. It is the default "
-                    f"for: {held}. Please change those defaults before hiding."
+                    f"Cannot disable the default model '{name}'. It is the default "
+                    f"for: {held}. Please change those defaults before disabling."
                 )
-            model_configuration.is_visible = image_model.is_visible
+            model_configuration.is_enabled = image_model.is_enabled
             if renames:
                 model_configuration.display_name = stored_display_name(
                     name, image_model.display_name
                 )
         add_image_generation_flow__no_commit(db_session, model_configuration.id)
-        if image_model.is_visible and not was_visible:
+        if image_model.is_enabled and not was_enabled:
             selected.append(model_configuration.id)
     db_session.flush()
     return selected
@@ -2534,8 +2534,8 @@ def set_role_model__no_commit(
             set_={"model_configuration_id": model_config.id},
         )
     )
-    if role in _VISIBLE_ROLES:
-        model_config.is_visible = True
+    if role in _ENABLED_ROLES:
+        model_config.is_enabled = True
 
 
 def set_role_model(

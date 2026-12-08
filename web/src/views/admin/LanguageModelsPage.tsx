@@ -92,7 +92,7 @@ export default function LanguageModelsPage() {
     allLlmProviders.some((provider) =>
       provider.model_configurations.some(
         (model) =>
-          model.is_visible && (model.supports_stt || model.supports_tts)
+          model.is_enabled && (model.supports_stt || model.supports_tts)
       )
     );
   const hasImageModels = useHasSelectedImageModels();

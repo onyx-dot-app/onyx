@@ -147,19 +147,26 @@ the search settings ([[document-index]]).
 user access check. An admin designation applies
 to every user.
 
+**Enabled models.** `ModelConfiguration.is_enabled` means that the admin
+enabled the model on its provider, so model pickers show it; each picker also
+filters by capability. Migration `a4c7e1f93b20` renamed the column from
+`is_visible`. The API keeps `is_visible` as a deprecated alias
+(`server/manage/llm/models.py:EnabledModelFields`): requests may send it, and
+`is_enabled` wins when both are sent; responses echo it with the same value.
+
 **Setting a role.** `db/llm.py:set_role_model` upserts the role's row after
 `model_can_hold_role` checks the model's capabilities; `clear_role` deletes it.
-Holding CHAT, IMAGE_PROCESSING, STT, TTS or IMAGE_GENERATION (`_VISIBLE_ROLES`)
-makes the model visible. The other roles do not, so a hidden model can be the
+Holding CHAT, IMAGE_PROCESSING, STT, TTS or IMAGE_GENERATION (`_ENABLED_ROLES`)
+enables the model. The other roles do not, so a disabled model can be the
 naming or selection model and stay out of the chat picker. A provider edit
-cannot remove, hide (for the visible roles) or strip a capability from a model
+cannot remove, disable (for the enabled roles) or strip a capability from a model
 that holds a role (`_validate_provider_model_defaults`, and
 `apply_image_model_changes__no_commit` for the image models), or remove a model
 that Contextual Retrieval uses.
 
 **One save.** `PUT /admin/llm/provider` also carries `default_changes` (roles
 to move or clear; a model with no `provider_id` is on the provider being saved)
-and `image_models` (select, deselect or rename, by name, with `is_visible`).
+and `image_models` (select, deselect or rename, by name, with `is_enabled`).
 `upsert_llm_provider` applies them in the provider's transaction, so a save
 never half-applies. A sent image model gets a row with the IMAGE_GENERATION
 flow; a deselected one keeps its row, hidden. The chat list
@@ -228,8 +235,8 @@ spend lands on the ceiling like the key-based providers'. On every auto-update
 sync, the playground re-applies
 the rule to each provider's models
 (`backend/onyx/llm/well_known_providers/auto_update_service.py:_offered_on_playground`):
-a model hidden on release appears once it qualifies, and a retired one stays
-hidden. OpenRouter has no lab catalog, so the sync judges its saved models
+a model disabled on release appears once it qualifies, and a retired one stays
+disabled. OpenRouter has no lab catalog, so the sync judges its saved models
 without one (`PLAYGROUND_RULE_ONLY_PROVIDERS`). A chat default that stops qualifying is then replaced by the first
 provider's playground default (`_replace_unoffered_chat_default`). Craft's fallback
 uses the same default, and `llm/factory.py:llm_from_provider` refuses a model on Onyx's
@@ -246,12 +253,12 @@ choice, score) with probabilities, through
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
 decision rows. As on every other row, each listed model keeps a row with the
-DECISION capability and its admin name (`display_names`), and `is_visible` is
-its selection: deselecting hides a model and never deletes it. It applies the save's `default_changes` in the same
+DECISION capability and its admin name (`display_names`), and `is_enabled` is
+its selection: deselecting disables a model and never deletes it. It applies the save's `default_changes` in the same
 transaction. On the web,
 `web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
 standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
-selects models with `is_visible`, and `submitProvider` sends every listed model and the selection
+selects models with `is_enabled`, and `submitProvider` sends every listed model and the selection
 to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
 AI Gateway it lists the decision models from the vendor's catalog
 (`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
@@ -266,7 +273,7 @@ each decision request with a fresh token from its own key and secret
 
 **Voice models.** A voice model is a `model_configuration` with an `STT` or
 `TTS` flow on a voice row or a merged home row. An admin selects it with
-`is_visible` in the provider's modal, and the STT and TTS defaults are `model_role` rows that
+`is_enabled` in the provider's modal, and the STT and TTS defaults are `model_role` rows that
 `/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
 each type's voice models for the well-known descriptors. `azure_speech` and
 `elevenlabs` serve only voice. The admin listing shows voice rows, and
@@ -475,7 +482,7 @@ voice row holds the Scribe model.
   `ROLE_REQUIREMENTS` entry. If the name is longer than the `model_role.role`
   column, add a new migration that widens it; never edit a migration that has
   shipped. Write the factory with an explicit
-  empty-role behaviour, and add the role to `_VISIBLE_ROLES` only if its
+  empty-role behaviour, and add the role to `_ENABLED_ROLES` only if its
   picker lists selected models (chat, voice and image models). Copy CHAT_NAMING:
   `git grep -n ModelRole.CHAT_NAMING backend/onyx` lists its writer, factory
   and admin route.

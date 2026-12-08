@@ -607,7 +607,7 @@ export class OnyxApiClient {
             {
               name: CI_OPENAI_MODEL,
               display_name: providerName,
-              is_visible: true,
+              is_enabled: true,
             },
           ],
         },
@@ -641,7 +641,7 @@ export class OnyxApiClient {
           is_public: true,
           groups: [],
           personas: [],
-          model_configurations: [{ name: CI_OPENAI_MODEL, is_visible: true }],
+          model_configurations: [{ name: CI_OPENAI_MODEL, is_enabled: true }],
         },
       }
     );
@@ -703,7 +703,7 @@ export class OnyxApiClient {
           model_configurations: MOCK_LLM_MODELS.map((model) => ({
             name: model.name,
             display_name: model.displayName,
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: MOCK_LLM_MAX_INPUT_TOKENS,
             supports_image_input: true,
           })),
@@ -1669,7 +1669,7 @@ export class OnyxApiClient {
           groups: [],
           personas: [],
           model_configurations: [],
-          image_models: [{ name: modelName, is_visible: true }],
+          image_models: [{ name: modelName, is_enabled: true }],
         },
       }
     );

@@ -19,7 +19,7 @@ function makeModelConfiguration(id: number, name: string): ModelConfiguration {
   return {
     id,
     name,
-    is_visible: true,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
@@ -87,7 +87,7 @@ describe("buildLlmOptions", () => {
   it("includes hidden models when requested by an admin picker", () => {
     const hiddenModel = {
       ...makeModelConfiguration(11, "hidden-model"),
-      is_visible: false,
+      is_enabled: false,
     };
     const providers = [makeProvider(1, "OpenAI", "openai", [hiddenModel])];
 
@@ -152,7 +152,7 @@ describe("filterModelConfigurations", () => {
         {
           id: 11,
           name: "gpt-6-sol",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
@@ -161,7 +161,7 @@ describe("filterModelConfigurations", () => {
         {
           id: 12,
           name: "o3-mini",
-          is_visible: false,
+          is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
@@ -177,7 +177,7 @@ describe("filterModelConfigurations", () => {
         {
           id: 21,
           name: "claude-sonnet-4",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
@@ -223,7 +223,7 @@ describe("model select options", () => {
         {
           id: 11,
           name: "gpt-6-sol",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: true,
           supports_reasoning: false,
@@ -232,7 +232,7 @@ describe("model select options", () => {
         {
           id: 12,
           name: "o3-mini",
-          is_visible: false,
+          is_enabled: false,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: true,
@@ -240,7 +240,7 @@ describe("model select options", () => {
         },
         {
           name: "unsaved",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
@@ -256,7 +256,7 @@ describe("model select options", () => {
         {
           id: 21,
           name: "claude-sonnet-4",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,

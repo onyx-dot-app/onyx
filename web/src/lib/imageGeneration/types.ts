@@ -10,7 +10,7 @@ export interface ImageGenerationProviderModel {
   /** The saved row, or null for a model with no row yet. */
   model_configuration_id: number | null;
   /** The row's selection. False with no row. */
-  is_visible: boolean;
+  is_enabled: boolean;
   /** The row was saved as an image model. */
   supports_image_generation: boolean;
 }

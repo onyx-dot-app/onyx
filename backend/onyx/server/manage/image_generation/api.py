@@ -145,7 +145,7 @@ def list_llm_provider_image_models(
                         llm_provider.provider, name
                     ),
                     model_configuration_id=stored.id if stored else None,
-                    is_visible=stored.is_visible if stored else False,
+                    is_enabled=stored.is_enabled if stored else False,
                     supports_image_generation=(
                         stored is not None
                         and LLMModelFlowType.IMAGE_GENERATION
@@ -179,7 +179,7 @@ def list_catalog_image_models(
             starter_display_name=starter_display_name(provider, name),
             is_recommended=is_recommended_image_model(provider, name),
             model_configuration_id=None,
-            is_visible=False,
+            is_enabled=False,
             supports_image_generation=False,
         )
         for name in sorted(

@@ -24,19 +24,19 @@ OpenAI provider it makes from the deployment's `OPENAI_DEFAULT_API_KEY` when
 - **An admin** selects image models on the AI Providers page
   (`/admin/ai-providers`) and picks the default on Default Models (`/admin/default-models`).
   An image model is a `ModelConfiguration` row of an LLM provider, like a chat
-  model: `is_visible` is its selection and the IMAGE_GENERATION flow its
+  model: `is_enabled` is its selection and the IMAGE_GENERATION flow its
   capability. A provider's modal lists its recommended catalog image models
   and any saved image models in its Models list, after the chat models, each
   with an Image tag. A new provider's modal reads them from
   `/admin/image-generation/catalog/{provider}`. A click stages
   the change in the form (`image_model_changes`); Update sends the staged
-  models with the provider as `image_models` (`is_visible` by name), and one
+  models with the provider as `image_models` (`is_enabled` by name), and one
   transaction saves both (`sections/modals/languageModels/svc.ts:submitProvider`,
-  [[llm-providers]] "One save"). A deselected model keeps its row, hidden.
+  [[llm-providers]] "One save"). A deselected model keeps its row, disabled.
   When no default is set, the first model selected becomes the default. A save
   that deselects the default asks which model takes over
-  (`sections/modals/languageModels/defaults.tsx`); the backend refuses to hide
-  it otherwise, as for every role in `_VISIBLE_ROLES`. The page's "Image
+  (`sections/modals/languageModels/defaults.tsx`); the backend refuses to disable
+  it otherwise, as for every role in `_ENABLED_ROLES`. The page's "Image
   Model" select lists the selected image models and sets the
   IMAGE_GENERATION role through `POST /admin/llm/defaults`; "No Default" clears
   it and turns image generation off. Any chat provider can serve image models.
@@ -78,9 +78,9 @@ It does not own:
 ## Architecture
 
 ```
-admin page -> /admin/image-generation/llm-providers   providers + image models, with is_visible
+admin page -> /admin/image-generation/llm-providers   providers + image models, with is_enabled
             -> /admin/image-generation/catalog/{p}    catalog image models for a new provider
-            -> PUT /admin/llm/provider (image_models) select or deselect, by is_visible
+            -> PUT /admin/llm/provider (image_models) select or deselect, by is_enabled
             -> POST /admin/llm/defaults               the IMAGE_GENERATION role
 chat turn
   ImageGenerationTool.is_available               generation.py:is_image_generation_configured
@@ -115,7 +115,7 @@ status, without supplement-only entries (upstream pruned them) or dated
 snapshots that have an undated alias.
 `GET /admin/image-generation/llm-providers` adds the dated snapshots and every
 stored model of the provider for the unfiltered view. Each entry carries the
-row's `model_configuration_id`, `is_visible` and `supports_image_generation`
+row's `model_configuration_id`, `is_enabled` and `supports_image_generation`
 (the row has the IMAGE_GENERATION flow); the modal checks a row when both are
 true (`web/src/lib/imageGeneration/utils.ts:isSelectedImageModel`). A saved
 image model has the `IMAGE_GENERATION` flow, so chat model lists
@@ -187,8 +187,8 @@ not limited: Craft has its own limits.
    `ImageGenerationTool._generate_image` turns into a `ToolExecutionException`
    with an error packet that the user sees.
 6. `image-default-stays-selected` **The default image model stays selected.**
-   IMAGE_GENERATION is in `db/llm.py:_VISIBLE_ROLES`: setting it selects the
-   model, and a provider save that hides it fails unless the same save moves
+   IMAGE_GENERATION is in `db/llm.py:_ENABLED_ROLES`: setting it selects the
+   model, and a provider save that disables it fails unless the same save moves
    or clears the role (`db/llm.py:apply_image_model_changes__no_commit`).
 7. `images-carry-session` **Generated images carry the chat session ID.** The
    tool passes `chat_session_id` to `save_files`, and

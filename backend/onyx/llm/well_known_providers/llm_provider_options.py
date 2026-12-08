@@ -283,7 +283,7 @@ def model_configurations_for_provider(
         # A catalog model has no saved row: no name yet, only its starter.
         return ModelConfigurationView(
             name=model_name,
-            is_visible=model_name in recommended_visible_models_names,
+            is_enabled=model_name in recommended_visible_models_names,
             is_recommended_default=model_name == default_model_name,
             max_input_tokens=get_max_input_tokens(model_name, provider_name),
             supports_image_input=model_supports_image_input(model_name, provider_name),
@@ -307,7 +307,7 @@ def model_configurations_for_provider(
     ] + [
         ModelConfigurationView(
             name=voice_model.name,
-            is_visible=voice_model.recommended,
+            is_enabled=voice_model.recommended,
             max_input_tokens=None,
             supports_image_input=False,
             supports_chat=False,

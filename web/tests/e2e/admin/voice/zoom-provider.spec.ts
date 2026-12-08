@@ -22,7 +22,7 @@ const ZOOM_PROVIDER: MockProvider = {
       id: 72,
       name: "scribe-live",
       display_name: "Zoom Scribe Live",
-      is_visible: true,
+      is_enabled: true,
       supports_stt: true,
     },
   ],
@@ -76,7 +76,7 @@ test.describe("Zoom provider", () => {
     });
     expect(
       savedModels(saves[0])
-        .filter((model) => model.is_visible === true)
+        .filter((model) => model.is_enabled === true)
         .map((model) => model.name)
         .sort()
     ).toEqual(["scribe-live", "zoom-decisions"]);

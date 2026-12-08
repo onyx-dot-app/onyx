@@ -123,7 +123,7 @@ def test_routing_target_marks_hidden_router_visible(
     )
     monkeypatch.setattr(
         settings_api,
-        "mark_model_configuration_visible",
+        "mark_model_configuration_enabled",
         lambda _s, mc: marked.append(mc) or True,
     )
     monkeypatch.setattr(

@@ -1,5 +1,5 @@
 """Image models are model rows on an LLM provider. A provider save selects
-them with `is_visible`, as for every other model, and the IMAGE_GENERATION
+them with `is_enabled`, as for every other model, and the IMAGE_GENERATION
 role is the image model in use."""
 
 from typing import Any
@@ -84,7 +84,7 @@ def test_lists_catalog_image_models_for_connected_provider(
         m["name"]: m for m in _provider_entry(admin_user, llm_provider.id)["models"]
     }
     assert models[IMAGE_MODEL]["is_recommended"] is True
-    assert models[IMAGE_MODEL]["is_visible"] is False
+    assert models[IMAGE_MODEL]["is_enabled"] is False
     assert models[CHAT_MODEL]["is_recommended"] is False
     assert models[CHAT_MODEL]["supports_image_generation"] is False
     assert "gpt-image-1" not in models  # deprecated
@@ -105,7 +105,7 @@ def test_select_survives_provider_edit_and_deselect_keeps_row(
     listed = ImageModelManager.get_listed_model(
         llm_provider.id, IMAGE_MODEL, admin_user
     )
-    assert listed["is_visible"] is True
+    assert listed["is_enabled"] is True
     assert listed["supports_image_generation"] is True
     assert listed["model_configuration_id"] == image_model.model_configuration_id
 
@@ -118,7 +118,7 @@ def test_select_survives_provider_edit_and_deselect_keeps_row(
         llm_provider,
         [
             ModelConfigurationUpsertRequest(
-                name=CHAT_MODEL, is_visible=True, max_input_tokens=None
+                name=CHAT_MODEL, is_enabled=True, max_input_tokens=None
             )
         ],
         [],
@@ -127,14 +127,14 @@ def test_select_survives_provider_edit_and_deselect_keeps_row(
     listed = ImageModelManager.get_listed_model(
         llm_provider.id, IMAGE_MODEL, admin_user
     )
-    assert listed["is_visible"] is True
+    assert listed["is_enabled"] is True
 
     # The default cannot be hidden.
     status = _save_provider(
         admin_user,
         llm_provider,
         [],
-        [ImageModelRequest(name=IMAGE_MODEL, is_visible=False)],
+        [ImageModelRequest(name=IMAGE_MODEL, is_enabled=False)],
     )
     assert status == 400
 
@@ -144,13 +144,13 @@ def test_select_survives_provider_edit_and_deselect_keeps_row(
     ImageModelManager.select(
         llm_provider_id=llm_provider.id,
         model_name=IMAGE_MODEL,
-        is_visible=False,
+        is_enabled=False,
         user_performing_action=admin_user,
     )
     listed = ImageModelManager.get_listed_model(
         llm_provider.id, IMAGE_MODEL, admin_user
     )
-    assert listed["is_visible"] is False
+    assert listed["is_enabled"] is False
     assert listed["model_configuration_id"] == image_model.model_configuration_id
     assert CHAT_MODEL in _chat_model_names(admin_user, llm_provider.id)
 
@@ -159,7 +159,7 @@ def test_select_survives_provider_edit_and_deselect_keeps_row(
     listed = ImageModelManager.get_listed_model(
         llm_provider.id, IMAGE_MODEL, admin_user
     )
-    assert listed["is_visible"] is True
+    assert listed["is_enabled"] is True
 
 
 def test_default_moves_between_providers(admin_user: DATestUser) -> None:

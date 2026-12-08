@@ -54,7 +54,7 @@ function AzureModelSelection() {
           ...current,
           {
             name: modelName,
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,

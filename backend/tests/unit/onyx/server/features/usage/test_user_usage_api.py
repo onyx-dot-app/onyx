@@ -145,10 +145,10 @@ def _seed_usage(
 
 
 class _StubMC:
-    def __init__(self, model_id: int, name: str, is_visible: bool = True) -> None:
+    def __init__(self, model_id: int, name: str, is_enabled: bool = True) -> None:
         self.id = model_id
         self.name = name
-        self.is_visible = is_visible
+        self.is_enabled = is_enabled
 
 
 class _StubProviderWithModels:
@@ -157,8 +157,8 @@ class _StubProviderWithModels:
     ) -> None:
         self.provider = provider
         self.model_configurations = [
-            _StubMC(model_id, name, is_visible)
-            for model_id, name, is_visible in model_configs
+            _StubMC(model_id, name, is_enabled)
+            for model_id, name, is_enabled in model_configs
         ]
 
 
@@ -441,7 +441,7 @@ def _seed_model_configuration(db_session: Session, model: str = "gpt-6-sol") -> 
     db_session.add(llm_provider)
     db_session.flush()
     config = ModelConfiguration(
-        llm_provider_id=llm_provider.id, name=model, is_visible=True
+        llm_provider_id=llm_provider.id, name=model, is_enabled=True
     )
     db_session.add(config)
     db_session.commit()

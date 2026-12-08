@@ -1,5 +1,5 @@
-"""Migration a4c7e1f93b20: every model an image_generation_config linked is
-selected and has the IMAGE_GENERATION flow, the legacy "Image Gen - …"
+"""Migration a4c7e1f93b20: is_visible becomes is_enabled, every model an
+image_generation_config linked is enabled and has the IMAGE_GENERATION flow, the legacy "Image Gen - …"
 providers are listed with the other providers, a legacy Azure image model
 still goes to its deployment, the default image model stays, and the table is
 gone."""
@@ -196,11 +196,23 @@ def test_linked_image_models_become_selected_rows(engine: Engine, suffix: str) -
         assert (
             conn.execute(text("SELECT to_regclass('image_generation_config')"))
         ).scalar_one() is None
-
-        visible = dict(
+        assert (
             conn.execute(
                 text(
-                    "SELECT id, is_visible FROM model_configuration "
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = current_schema() "
+                    "AND table_name = 'model_configuration' "
+                    "AND column_name IN ('is_visible', 'is_enabled')"
+                )
+            )
+            .scalars()
+            .all()
+        ) == ["is_enabled"]
+
+        enabled = dict(
+            conn.execute(
+                text(
+                    "SELECT id, is_enabled FROM model_configuration "
                     "WHERE id = ANY(:ids)"
                 ),
                 {"ids": image_models},
@@ -208,7 +220,7 @@ def test_linked_image_models_become_selected_rows(engine: Engine, suffix: str) -
             .tuples()
             .all()
         )
-        assert visible == dict.fromkeys(image_models, True)
+        assert enabled == dict.fromkeys(image_models, True)
 
         with_flow = set(
             conn.execute(

@@ -450,12 +450,12 @@ def _build_model_configuration_upsert_requests(
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
             # The playground shows only the models its price rule offers.
-            is_visible=(
+            is_enabled=(
                 is_offered_on_playground(
                     provider_name, model_configuration.name, recommendations
                 )
                 if IS_PLAYGROUND
-                else model_configuration.is_visible
+                else model_configuration.is_enabled
             ),
             max_input_tokens=model_configuration.max_input_tokens,
             supports_image_input=model_configuration.supports_image_input,
@@ -475,7 +475,7 @@ def _build_voice_model_upsert_requests(
     return [
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
-            is_visible=True,
+            is_enabled=True,
             supports_stt=model_configuration.supports_stt,
             supports_tts=model_configuration.supports_tts,
         )
@@ -559,7 +559,7 @@ def configure_default_api_keys(db_session: Session) -> None:
             is_auto_mode=True,
             # Selecting it makes it the tenant's image model.
             image_models=[
-                ImageModelRequest(name=DEFAULT_IMAGE_MODEL_NAME, is_visible=True)
+                ImageModelRequest(name=DEFAULT_IMAGE_MODEL_NAME, is_enabled=True)
             ],
         )
         _upsert(openai_provider, default_model_name)
@@ -647,7 +647,7 @@ def configure_default_api_keys(db_session: Session) -> None:
         model_configurations = [
             ModelConfigurationUpsertRequest(
                 name=model.name,
-                is_visible=(
+                is_enabled=(
                     is_offered_on_playground(
                         OPENROUTER_PROVIDER_NAME, model.name, recommendations
                     )

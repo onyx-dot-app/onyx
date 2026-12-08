@@ -43,7 +43,7 @@ const provider: LLMProviderView = {
     {
       name: "chat-model",
       display_name: "Chat Model",
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: null,
       supports_chat: true,
       supports_decisions: false,
@@ -54,7 +54,7 @@ const provider: LLMProviderView = {
       name: "gpt-6-luna",
       display_name: "OpenAI Decisions",
       // A decision row's selected models are visible.
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: null,
       supports_chat: true,
       supports_decisions: true,
@@ -135,7 +135,7 @@ it.each([LLMProviderName.OPENAI, LLMProviderName.VERCEL_AI_GATEWAY] as const)(
         body: expect.stringContaining('"model":"gpt-6-luna"'),
       })
     );
-    expect(provider.model_configurations[0]?.is_visible).toBe(true);
+    expect(provider.model_configurations[0]?.is_enabled).toBe(true);
   }
 );
 
@@ -221,7 +221,7 @@ it.each([true, false])(
       name: "openai",
       known_models: provider.model_configurations.map((model) => ({
         ...model,
-        is_visible: true,
+        is_enabled: true,
       })),
       recommended_default_model: null,
     };

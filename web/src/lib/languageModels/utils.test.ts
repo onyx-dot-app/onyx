@@ -8,7 +8,7 @@ function makeModelConfiguration(id: number, name: string): ModelConfiguration {
   return {
     id,
     name,
-    is_visible: true,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,

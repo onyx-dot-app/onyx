@@ -508,7 +508,7 @@ class TestLLMProviderDescriptorRecommendedDefault:
     @staticmethod
     def _view(name: str) -> ModelConfigurationView:
         return ModelConfigurationView(
-            name=name, is_visible=True, supports_image_input=False
+            name=name, is_enabled=True, supports_image_input=False
         )
 
     def _from_model(
@@ -633,7 +633,7 @@ def _make_model_config(
     display_name: str | None = "Some Model",
     flow_types: list[LLMModelFlowType] | None = None,
     max_input_tokens: int | None = None,
-    is_visible: bool = True,
+    is_enabled: bool = True,
     supports_image_input: bool | None = None,
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
@@ -645,7 +645,7 @@ def _make_model_config(
     mc.display_name = display_name
     mc.custom_display_name = None
     mc.max_input_tokens = max_input_tokens
-    mc.is_visible = is_visible
+    mc.is_enabled = is_enabled
     mc.supports_image_input = supports_image_input
     mc.reasoning_effort_max = reasoning_effort_max
     mc.reasoning_effort_default = reasoning_effort_default

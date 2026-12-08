@@ -85,7 +85,7 @@ def _create_provider(
             api_key_changed=True,
             is_auto_mode=is_auto_mode,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=model, is_visible=visible)
+                ModelConfigurationUpsertRequest(name=model, is_enabled=visible)
                 for model, visible in models.items()
             ],
         ),
@@ -103,7 +103,7 @@ def _visibility(db_session: Session, name: str) -> dict[str, bool]:
     db_session.expire_all()
     provider = fetch_existing_llm_provider(name=name, db_session=db_session)
     assert provider is not None
-    return {mc.name: mc.is_visible for mc in provider.model_configurations}
+    return {mc.name: mc.is_enabled for mc in provider.model_configurations}
 
 
 @pytest.fixture
@@ -211,7 +211,7 @@ def test_turning_auto_update_on_records_a_new_baseline(
                 provider=LlmProviderNames.OPENAI,
                 is_auto_mode=is_auto_mode,
                 model_configurations=[
-                    ModelConfigurationUpsertRequest(name="gpt-a", is_visible=True)
+                    ModelConfigurationUpsertRequest(name="gpt-a", is_enabled=True)
                 ],
             ),
             is_creation=False,
@@ -243,7 +243,7 @@ def test_toggling_auto_update_keeps_the_saved_models(
             provider=LlmProviderNames.OPENAI,
             is_auto_mode=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=mc.name, is_visible=mc.is_visible)
+                ModelConfigurationUpsertRequest(name=mc.name, is_enabled=mc.is_enabled)
                 for mc in provider.model_configurations
             ],
         ),

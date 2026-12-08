@@ -47,7 +47,7 @@ export function hasVisibleLLMModel(
 ): boolean {
   return (
     llmProviders?.some((provider) =>
-      provider.model_configurations.some((model) => model.is_visible)
+      provider.model_configurations.some((model) => model.is_enabled)
     ) ?? false
   );
 }
@@ -61,13 +61,13 @@ export function getFinalLLM(
   const defaultProvider = defaultText
     ? llmProviders.find((p) => p.id === defaultText.provider_id)
     : llmProviders.find((p) =>
-        p.model_configurations.some((m) => m.is_visible)
+        p.model_configurations.some((m) => m.is_enabled)
       );
 
   let provider = defaultProvider?.provider || "";
   let model =
     defaultText?.model_name ||
-    defaultProvider?.model_configurations.find((m) => m.is_visible)?.name ||
+    defaultProvider?.model_configurations.find((m) => m.is_enabled)?.name ||
     "";
 
   if (agent) {

@@ -19,7 +19,7 @@ from onyx.configs.constants import KV_REINDEX_KEY, NotificationType
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.llm import (
-    mark_model_configuration_visible,
+    mark_model_configuration_enabled,
     require_router_model_configuration,
 )
 from onyx.db.models import User
@@ -168,8 +168,8 @@ def admin_patch_settings(
             and routing_id is not None
         ):
             routing_model = require_router_model_configuration(db_session, routing_id)
-            # Hidden routers don't reach the picker's provider payload.
-            if mark_model_configuration_visible(db_session, routing_model):
+            # Disabled routers don't reach the picker's provider payload.
+            if mark_model_configuration_enabled(db_session, routing_model):
                 invalidate_provider_listing_cache()
 
         store_settings(merged)

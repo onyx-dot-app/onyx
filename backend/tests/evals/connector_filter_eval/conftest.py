@@ -69,7 +69,7 @@ def _ensure_llm_provider(db_session: Session) -> None:  # noqa: F811
             api_key=api_key,
             is_public=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=_FALLBACK_MODEL, is_visible=True)
+                ModelConfigurationUpsertRequest(name=_FALLBACK_MODEL, is_enabled=True)
             ],
             groups=[],
         ),

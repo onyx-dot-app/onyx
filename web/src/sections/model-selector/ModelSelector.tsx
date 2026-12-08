@@ -33,7 +33,7 @@ export interface ModelSelectorProps {
   /** Pages in the models a host-supplied `providerOptions` list left out.
    *  Ignored when the selector fetches its own list, which pages itself. */
   modelPaging?: ModelPaging;
-  includeHiddenModels?: boolean;
+  includeDisabledModels?: boolean;
   requiresImageInput?: boolean;
 
   /**
@@ -71,7 +71,7 @@ export default function ModelSelector({
   agentId,
   providerOptions,
   modelPaging: modelPagingProp,
-  includeHiddenModels = false,
+  includeDisabledModels = false,
   requiresImageInput,
   renderTrigger,
   temperatureManager,
@@ -202,7 +202,7 @@ export default function ModelSelector({
             providerOptions === undefined ? fetchedModelPaging : modelPagingProp
           }
           isLoading={isLoading}
-          includeHiddenModels={includeHiddenModels}
+          includeDisabledModels={includeDisabledModels}
           requiresImageInput={requiresImageInput}
           onSelect={handleSelect}
           isSelected={isSelected}

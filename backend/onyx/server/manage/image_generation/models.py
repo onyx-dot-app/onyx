@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from onyx.server.manage.llm.models import EnabledModelFields
+
 
 class TestImageGenerationRequest(BaseModel):
     """Request model for testing image generation API key."""
@@ -15,7 +17,10 @@ class TestImageGenerationRequest(BaseModel):
     deployment_name: str | None = None
 
 
-class ImageGenerationProviderModel(BaseModel):
+class ImageGenerationProviderModel(EnabledModelFields):
+    """An image model a provider can serve. `is_enabled` is its row's, as for
+    every other model; False with no row."""
+
     name: str
     # The stored name of a saved model; null shows `name`.
     display_name: str | None
@@ -25,8 +30,6 @@ class ImageGenerationProviderModel(BaseModel):
     is_recommended: bool
     # The saved row, if any. None for a model with no row yet.
     model_configuration_id: int | None
-    # The row's selection, as for every other model. False with no row.
-    is_visible: bool
     # The row has the image generation capability: it was saved as an image
     # model.
     supports_image_generation: bool

@@ -102,7 +102,7 @@ const mockProviders: LLMProviderDescriptor[] = [PROVIDER, OTHER_PROVIDER].map(
         .map(([displayName, model]) => ({
           id: model.configId,
           name: model.modelName,
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: 128000,
           supports_image_input: false,
           supports_reasoning: model.reasoning ?? true,

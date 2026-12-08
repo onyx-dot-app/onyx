@@ -1,14 +1,19 @@
-"""image models are ordinary model rows
+"""image models are ordinary model rows; is_visible becomes is_enabled
 
 An image model was "connected" through a row in image_generation_config, and
 its own model_configuration row stayed hidden. Now an image model follows the
-rule of every other model: is_visible is its selection, the IMAGE_GENERATION
+rule of every other model: is_enabled is its selection, the IMAGE_GENERATION
 flow is its capability, and the IMAGE_GENERATION row of model_role (which
 already held the default) is the model in use. This revision:
 
-- selects (is_visible) every model a config links,
+- enables every model a config links,
 - gives each of them the IMAGE_GENERATION flow,
-- drops image_generation_config.
+- drops image_generation_config,
+- renames model_configuration.is_visible to is_enabled. The column means
+  that the admin enabled the model on its provider, so pickers show it (each
+  picker also filters by capability). No index or constraint name contains
+  the old name. The API still accepts and echoes is_visible as a deprecated
+  alias.
 
 A legacy config with its own key owned a hidden "Image Gen - <id>" provider.
 That provider is already an llm_provider row; without the table it is listed
@@ -18,13 +23,14 @@ model is sent to the provider's deployment (see
 onyx/image_gen/generation.py:image_deployment_name), which keeps a legacy
 Azure image deployment working.
 
-The downgrade recreates the table and rebuilds a config for each selected
-model with the IMAGE_GENERATION flow. A provider named "Image Gen - <id>"
+The downgrade renames is_enabled back to is_visible, recreates the table and
+rebuilds a config for each enabled model with the IMAGE_GENERATION flow. A provider named "Image Gen - <id>"
 gets back the owned config <id>; every other model gets a linked config with
-the id the link route made. The rows this upgrade selected stay selected.
+the id the link route made. The rows this upgrade enabled stay enabled.
 
 Dropping and creating the table lock model_configuration, which its foreign
-key references, so both run through with_bounded_lock_wait.
+key references, and the rename locks model_configuration itself, so each runs
+through with_bounded_lock_wait.
 
 Revision ID: a4c7e1f93b20
 Revises: 3d8f2a6c9b41
@@ -75,6 +81,13 @@ def upgrade() -> None:
         lambda: op.drop_table("image_generation_config"),
         "Dropping image_generation_config",
     )
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.alter_column(
+            "model_configuration", "is_visible", new_column_name="is_enabled"
+        ),
+        "Renaming model_configuration.is_visible to is_enabled",
+    )
 
 
 def _linked_image_provider_id(llm_provider_id: int, model_name: str) -> str:
@@ -111,6 +124,13 @@ def _create_table() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    with_bounded_lock_wait(
+        bind,
+        lambda: op.alter_column(
+            "model_configuration", "is_enabled", new_column_name="is_visible"
+        ),
+        "Renaming model_configuration.is_enabled to is_visible",
+    )
     with_bounded_lock_wait(bind, _create_table, "Creating image_generation_config")
     rows = bind.execute(
         sa.text(

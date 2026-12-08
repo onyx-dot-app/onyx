@@ -66,7 +66,7 @@ def assert_response_is_equivalent(
 
         filled_with_max_input_tokens = ModelConfigurationUpsertRequest(
             name=req.name,
-            is_visible=req.is_visible,
+            is_enabled=req.is_enabled,
             max_input_tokens=req.max_input_tokens
             or get_max_input_tokens(model_name=req.name, model_provider=provider_name),
         )
@@ -133,29 +133,29 @@ def assert_response_is_equivalent(
         (
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
         ),
         (
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
-                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
             ],
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
-                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
             ],
         ),
         # Test the case in which duplicate model-configuration are passed.
         (
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)] * 4,
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)],
+            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)] * 4,
+            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
         ),
     ],
 )
@@ -198,20 +198,20 @@ def test_create_llm_provider(
                 "gpt-4",
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-4", is_visible=True, max_input_tokens=4096
+                        name="gpt-4", is_enabled=True, max_input_tokens=4096
                     )
                 ],
             ),
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
             (
                 "gpt-4",
-                [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)],
+                [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
             ),
-            [ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True)],
+            [ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True)],
         ),
         # Test the case where we insert 2 model-configurations, and then in the update the first,
         # we update one and delete the second.
@@ -219,29 +219,29 @@ def test_create_llm_provider(
             (
                 "gpt-4",
                 [
-                    ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+                    ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
                     ModelConfigurationUpsertRequest(
-                        name="gpt-6-sol", is_visible=True, max_input_tokens=4096
+                        name="gpt-6-sol", is_enabled=True, max_input_tokens=4096
                     ),
                 ],
             ),
             [
-                ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True, max_input_tokens=4096
+                    name="gpt-6-sol", is_enabled=True, max_input_tokens=4096
                 ),
             ],
             (
                 "gpt-4",
                 [
                     ModelConfigurationUpsertRequest(
-                        name="gpt-4", is_visible=True, max_input_tokens=4096
+                        name="gpt-4", is_enabled=True, max_input_tokens=4096
                     )
                 ],
             ),
             [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-4", is_visible=True, max_input_tokens=4096
+                    name="gpt-4", is_enabled=True, max_input_tokens=4096
                 )
             ],
         ),
@@ -357,12 +357,12 @@ def test_update_model_configurations(
     [
         [
             ModelConfigurationUpsertRequest(
-                name="gpt-4", is_visible=True, max_input_tokens=4096
+                name="gpt-4", is_enabled=True, max_input_tokens=4096
             )
         ],
         [
-            ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
-            ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
+            ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
+            ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
         ],
     ],
 )
@@ -416,7 +416,7 @@ def test_delete_default_llm_provider_rejected(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
+                    name="gpt-6-luna", is_enabled=True
                 ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
@@ -463,7 +463,7 @@ def test_delete_non_default_llm_provider_with_default_set(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
+                    name="gpt-6-luna", is_enabled=True
                 ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
@@ -482,7 +482,7 @@ def test_delete_non_default_llm_provider_with_default_set(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True
+                    name="gpt-6-sol", is_enabled=True
                 ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
@@ -532,7 +532,7 @@ def test_force_delete_default_llm_provider(
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
+                    name="gpt-6-luna", is_enabled=True
                 ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
@@ -586,7 +586,7 @@ def test_delete_default_vision_provider_clears_vision_default(
             "api_key": "sk-000000000000000000000000000000000000000000000001",
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True
+                    name="gpt-6-luna", is_enabled=True
                 ).model_dump(exclude_unset=True)
             ],
             "is_public": True,
@@ -607,7 +607,7 @@ def test_delete_default_vision_provider_clears_vision_default(
             "model_configurations": [
                 ModelConfigurationUpsertRequest(
                     name="gpt-6-sol",
-                    is_visible=True,
+                    is_enabled=True,
                     supports_image_input=True,
                 ).model_dump(exclude_unset=True)
             ],
@@ -660,7 +660,7 @@ def test_duplicate_provider_name_allowed(reset: None) -> None:  # noqa: ARG001
         "api_key": "sk-000000000000000000000000000000000000000000000000",
         "model_configurations": [
             ModelConfigurationUpsertRequest(
-                name="gpt-6-luna", is_visible=True
+                name="gpt-6-luna", is_enabled=True
             ).model_dump(exclude_unset=True)
         ],
         "is_public": True,
@@ -698,7 +698,7 @@ def test_rename_provider_allowed(reset: None) -> None:  # noqa: ARG001
         "api_key": "sk-000000000000000000000000000000000000000000000000",
         "model_configurations": [
             ModelConfigurationUpsertRequest(
-                name="gpt-6-luna", is_visible=True
+                name="gpt-6-luna", is_enabled=True
             ).model_dump(exclude_unset=True)
         ],
         "is_public": True,
@@ -748,19 +748,19 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     model_configs = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -787,7 +787,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 2
     assert any(m["name"] == "gpt-6-sol" for m in visible_models)
@@ -796,19 +796,19 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     edit_configs_all_visible = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=True,
+            is_enabled=True,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=True,  # Now visible
+            is_enabled=True,  # Now visible
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -836,7 +836,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 3
 
@@ -844,19 +844,19 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     edit_configs_one_visible = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,  # Only this one visible
+            is_enabled=True,  # Only this one visible
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -885,7 +885,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 1
     assert visible_models[0]["name"] == "gpt-6-sol"
@@ -893,19 +893,19 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     edit_configs_none_visible = [
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-luna",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-4-turbo",
-            is_visible=False,
+            is_enabled=False,
             max_input_tokens=None,
             supports_image_input=None,
         ),
@@ -932,7 +932,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 0
 
@@ -941,7 +941,7 @@ def test_model_visibility_preserved_on_edit(reset: None) -> None:  # noqa: ARG00
     provider_data = _get_provider_by_id(admin_user, created_provider["id"])
     assert provider_data is not None
     visible_models = [
-        model for model in provider_data["model_configurations"] if model["is_visible"]
+        model for model in provider_data["model_configurations"] if model["is_enabled"]
     ]
     assert len(visible_models) == 1
     assert visible_models[0]["name"] == "gpt-6-sol"
@@ -1047,9 +1047,9 @@ def _validate_model_configurations(
     if expected_visible:
         for config in actual_configs:
             if config["name"] in expected_visible:
-                assert config["is_visible"] == expected_visible[config["name"]], (
+                assert config["is_enabled"] == expected_visible[config["name"]], (
                     f"Visibility mismatch for {config['name']}. "
-                    f"Expected: {expected_visible[config['name']]}, Actual: {config['is_visible']}"
+                    f"Expected: {expected_visible[config['name']]}, Actual: {config['is_enabled']}"
                 )
 
     if expected_image_support:
@@ -1135,11 +1135,11 @@ def test_default_model_persistence_and_update(
     model_configs = [
         ModelConfigurationUpsertRequest(
             name="gpt-4",
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
@@ -1374,22 +1374,22 @@ def test_multiple_providers_default_switching(
     provider_1_configs = [
         ModelConfigurationUpsertRequest(
             name=shared_model_name,
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_1_unique_model,
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
     provider_2_configs = [
         ModelConfigurationUpsertRequest(
             name=shared_model_name,
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_2_unique_model,
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
@@ -1717,11 +1717,11 @@ def test_default_provider_and_vision_provider_selection(
     provider_1_configs = [
         ModelConfigurationUpsertRequest(
             name=provider_1_non_vision_model,
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_1_vision_model,
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
@@ -1729,12 +1729,12 @@ def test_default_provider_and_vision_provider_selection(
     provider_2_configs = [
         ModelConfigurationUpsertRequest(
             name=provider_2_vision_model_1,
-            is_visible=True,
+            is_enabled=True,
             supports_image_input=True,
         ),
         ModelConfigurationUpsertRequest(
             name=provider_2_vision_model_2,
-            is_visible=True,
+            is_enabled=True,
             supports_image_input=True,
         ),
     ]
@@ -1925,11 +1925,11 @@ def test_default_provider_is_not_default_vision_provider(
     model_configs = [
         ModelConfigurationUpsertRequest(
             name="gpt-4",
-            is_visible=True,
+            is_enabled=True,
         ),
         ModelConfigurationUpsertRequest(
             name="gpt-6-sol",
-            is_visible=True,
+            is_enabled=True,
         ),
     ]
 
@@ -2016,16 +2016,16 @@ def test_all_three_provider_types_no_mixup(reset: None) -> None:  # noqa: ARG001
     vision_provider_name = f"test-vision-provider-{uuid.uuid4()}"
 
     regular_model_configs = [
-        ModelConfigurationUpsertRequest(name="gpt-4", is_visible=True),
-        ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=True),
+        ModelConfigurationUpsertRequest(name="gpt-4", is_enabled=True),
+        ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=True),
     ]
 
     vision_model_configs = [
         ModelConfigurationUpsertRequest(
-            name="gpt-4-vision-preview", is_visible=True, supports_image_input=True
+            name="gpt-4-vision-preview", is_enabled=True, supports_image_input=True
         ),
         ModelConfigurationUpsertRequest(
-            name="gpt-6-sol", is_visible=True, supports_image_input=True
+            name="gpt-6-sol", is_enabled=True, supports_image_input=True
         ),
     ]
 
@@ -2178,7 +2178,7 @@ def test_get_llm_provider_by_id(reset: None) -> None:  # noqa: ARG001
             "name": str(uuid.uuid4()),
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
-            "model_configurations": [{"name": "gpt-4", "is_visible": True}],
+            "model_configurations": [{"name": "gpt-4", "is_enabled": True}],
             "is_public": True,
             "groups": [],
         },
@@ -2219,8 +2219,8 @@ def test_keep_existing_models_preserves_unsent_models(
             "provider": LlmProviderNames.OPENAI,
             "api_key": "sk-000000000000000000000000000000000000000000000000",
             "model_configurations": [
-                {"name": "gpt-4", "is_visible": True},
-                {"name": "gpt-6-sol", "is_visible": True},
+                {"name": "gpt-4", "is_enabled": True},
+                {"name": "gpt-6-sol", "is_enabled": True},
             ],
             "is_public": True,
             "groups": [],
@@ -2237,7 +2237,7 @@ def test_keep_existing_models_preserves_unsent_models(
                 "id": provider_id,
                 "name": name,
                 "provider": LlmProviderNames.OPENAI,
-                "model_configurations": [{"name": "gpt-4", "is_visible": True}],
+                "model_configurations": [{"name": "gpt-4", "is_enabled": True}],
                 "is_public": True,
                 "groups": [],
                 "keep_existing_models": keep,

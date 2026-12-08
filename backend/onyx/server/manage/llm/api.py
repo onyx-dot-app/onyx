@@ -31,7 +31,7 @@ from onyx.db.llm import (
     fetch_persona_with_groups,
     fetch_role_model,
     fetch_user_group_ids,
-    mark_model_configuration_visible,
+    mark_model_configuration_enabled,
     remove_llm_provider,
     require_router_model_configuration,
     resolve_upsert_purpose,
@@ -1027,7 +1027,7 @@ def list_router_model_providers(
 ) -> list[LLMProviderView]:
     """Every router model configuration, grouped under its provider. Unlike
     the paged listings this never truncates: pickers offering a routing
-    target must see hidden routers too, so no visibility or page filter."""
+    target must see disabled routers too, so no is_enabled or page filter."""
     views: list[LLMProviderView] = [
         LLMProviderView.from_model(
             provider,
@@ -1060,8 +1060,8 @@ def update_model_routing(
                 routing_model: ModelConfiguration = require_router_model_configuration(
                     db_session, routing_id
                 )
-                # Hidden routers don't reach the picker's provider payload.
-                if mark_model_configuration_visible(db_session, routing_model):
+                # Disabled routers don't reach the picker's provider payload.
+                if mark_model_configuration_enabled(db_session, routing_model):
                     invalidate_provider_listing_cache()
         store_settings(settings)
     return settings
@@ -1274,7 +1274,7 @@ def _initial_auto_update_models(
         catalog = fetch_models_for_provider(provider_name)
     # A chat provider holds no voice models.
     return [
-        ModelConfigurationUpsertRequest(name=name, is_visible=name in recommended)
+        ModelConfigurationUpsertRequest(name=name, is_enabled=name in recommended)
         for name in catalog + [name for name in recommended if name not in catalog]
         if voice_catalog_model(provider_name, name) is None
     ]
@@ -1288,7 +1288,7 @@ def _keeps_voice_models(
         return False
     sent = {model.name for model in request.model_configurations}
     return any(
-        model.is_visible
+        model.is_enabled
         and model.name not in sent
         and set(model.llm_model_flow_types) & set(VOICE_FLOW_TYPES)
         for model in existing_provider.model_configurations
@@ -1393,7 +1393,7 @@ def put_llm_provider(
             resolve_upsert_purpose(llm_provider_upsert_request, existing_provider)
             == LLMProviderPurpose.VOICE
             or any(
-                model.is_visible
+                model.is_enabled
                 and (
                     model.supports_stt
                     or model.supports_tts
@@ -1999,7 +1999,7 @@ def get_valid_model_names_for_persona(
             valid_models.extend(
                 model_config.name
                 for model_config in llm_provider_model.model_configurations
-                if model_config.is_visible
+                if model_config.is_enabled
                 and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
             )
 
@@ -2031,7 +2031,7 @@ def get_valid_model_configuration_ids_for_persona(
         ):
             for model_config in llm_provider_model.model_configurations:
                 if (
-                    model_config.is_visible
+                    model_config.is_enabled
                     and model_config.id is not None
                     and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
                 ):

@@ -101,7 +101,7 @@ def _seed_config(
         llm_provider_id=llm_provider.id,
         name=model,
         display_name=display_name,
-        is_visible=True,
+        is_enabled=True,
     )
     db_session.add(config)
     db_session.commit()

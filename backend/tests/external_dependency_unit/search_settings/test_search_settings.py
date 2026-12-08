@@ -64,7 +64,7 @@ def _create_llm_provider_and_model(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name=model_name,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=4096,
                 )
             ],

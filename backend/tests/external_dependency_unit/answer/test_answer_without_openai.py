@@ -53,7 +53,7 @@ def test_answer_with_only_anthropic_provider(
             is_public=True,
             groups=[],
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=anthropic_model, is_visible=True)
+                ModelConfigurationUpsertRequest(name=anthropic_model, is_enabled=True)
             ],
             api_key_changed=True,
         ),

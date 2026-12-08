@@ -285,7 +285,7 @@ def create_provider_payload(
         "is_public": True,
         "groups": [],
         "personas": [],
-        "model_configurations": [{"name": model_name, "is_visible": True}],
+        "model_configurations": [{"name": model_name, "is_enabled": True}],
         "api_key_changed": bool(api_key),
         "custom_config_changed": bool(custom_config),
     }

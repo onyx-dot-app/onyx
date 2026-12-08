@@ -442,7 +442,7 @@ class TestSlackBotFederatedSearch:
                 model_configurations=[
                     ModelConfigurationUpsertRequest(
                         name="gpt-6-luna",
-                        is_visible=True,
+                        is_enabled=True,
                         max_input_tokens=None,
                         display_name="gpt-6-luna",
                     ),

@@ -306,7 +306,7 @@ export function useLanguageModelsForAgent(agentId: number | undefined) {
 }
 
 /**
- * The user's providers trimmed to visible models that accept image input,
+ * The user's providers trimmed to enabled models that accept image input,
  * for captioning and other vision-only pickers. Providers left with no
  * such model are dropped.
  */
@@ -318,7 +318,7 @@ export function useVisionLanguageModels() {
         ?.map((provider) => ({
           ...provider,
           model_configurations: provider.model_configurations.filter(
-            (mc) => mc.is_visible && mc.supports_image_input
+            (mc) => mc.is_enabled && mc.supports_image_input
           ),
         }))
         .filter((provider) => provider.model_configurations.length > 0),
@@ -512,7 +512,7 @@ export function useLlmDefaults(): LlmDefaults {
   const hasAnyLlm = useMemo(
     () =>
       (llmProviders ?? []).some((p) =>
-        p.model_configurations.some((m) => m.is_visible)
+        p.model_configurations.some((m) => m.is_enabled)
       ),
     [llmProviders]
   );
@@ -521,7 +521,7 @@ export function useLlmDefaults(): LlmDefaults {
     () =>
       (llmProviders ?? []).some((p) =>
         p.model_configurations.some(
-          (m) => m.is_visible && m.supports_image_input
+          (m) => m.is_enabled && m.supports_image_input
         )
       ),
     [llmProviders]

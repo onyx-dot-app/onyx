@@ -22,21 +22,21 @@ const OPENAI_PROVIDER: MockProvider = {
       id: 52,
       name: "whisper-1",
       display_name: "Whisper v1",
-      is_visible: true,
+      is_enabled: true,
       supports_stt: true,
     },
     {
       id: 53,
       name: "tts-1",
       display_name: "TTS-1",
-      is_visible: true,
+      is_enabled: true,
       supports_tts: true,
     },
     {
       id: 54,
       name: "tts-1-hd",
       display_name: "TTS-1 HD",
-      is_visible: false,
+      is_enabled: false,
       supports_tts: true,
     },
   ],
@@ -54,7 +54,7 @@ const ELEVENLABS_PROVIDER: MockProvider = {
       id: 61,
       name: "eleven_multilingual_v2",
       display_name: "Multilingual v2",
-      is_visible: true,
+      is_enabled: true,
       supports_tts: true,
     },
   ],
@@ -148,9 +148,9 @@ test.describe("Voice providers", () => {
     const models = savedModels(saves[0]);
     expect(models).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: "tts-1", is_visible: true }),
-        expect.objectContaining({ name: "tts-1-hd", is_visible: true }),
-        expect.objectContaining({ name: "whisper-1", is_visible: true }),
+        expect.objectContaining({ name: "tts-1", is_enabled: true }),
+        expect.objectContaining({ name: "tts-1-hd", is_enabled: true }),
+        expect.objectContaining({ name: "whisper-1", is_enabled: true }),
       ])
     );
     expect(

@@ -235,7 +235,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
         {
           name: "claude-3-opus",
           display_name: "",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
@@ -310,7 +310,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
         {
           name: "gpt-oss-20b-bw-failover",
           display_name: "",
-          is_visible: true,
+          is_enabled: true,
           max_input_tokens: null,
           supports_image_input: false,
           supports_reasoning: false,
@@ -338,7 +338,7 @@ describe("Custom LLM Provider Configuration Workflow", () => {
           {
             name: "nemotron",
             display_name: "",
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,

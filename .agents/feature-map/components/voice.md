@@ -79,7 +79,7 @@ maps the voice types (`openai`, `azure`, `elevenlabs`, `zoom`) to
 ([[llm-providers]]): `azure_speech`, `elevenlabs`, `openai` or `zoom_ai`. It
 holds only voice models. Voice models are
 `model_configuration` rows with an `STT` or `TTS` `llm_model_flow`, selected
-with `is_visible`. The defaults are the `STT` and `TTS` rows of `model_role`.
+with `is_enabled`. The defaults are the `STT` and `TTS` rows of `model_role`.
 Voice settings (`language`, `stt_languages`, `speech_region`, `default_voice`)
 are in `llm_provider.voice_config`, not in `custom_config`, which goes to
 LiteLLM. A stored `speech_region` wins over the region in the Azure
@@ -160,10 +160,10 @@ and refuses an API base or custom config. Zoom Decisions is a separate
    appear.** `server/manage/voice/user_api.py:get_voice_status` reports a direction as enabled only when its default provider
    exists and has a key. STT and TTS defaults are separate `model_role` rows
    (`STT`, `TTS`), so a check for one says nothing about the other.
-6. `voice-roles-need-flows` **A voice default needs a visible model of its
+6. `voice-roles-need-flows` **A voice default needs an enabled model of its
    direction.** `db/llm.py:ROLE_REQUIREMENTS` gives the STT role the STT flow
-   and the TTS role the TTS flow, and STT and TTS are in `_VISIBLE_ROLES`. A
-   save that hides or removes the model of a voice default fails unless the
+   and the TTS role the TTS flow, and STT and TTS are in `_ENABLED_ROLES`. A
+   save that disables or removes the model of a voice default fails unless the
    save's `default_changes` moves that default. The admin modals ask for it.
 7. `session-limit-fails-fast` **A session limit fails fast.**
    `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
@@ -184,7 +184,7 @@ and refuses an API base or custom config. Zoom Decisions is a separate
    remove or hide a voice model.
 10. `first-model-takes-default` **The first voice model takes the default.**
     When a new provider is saved, `db/llm.py:_assign_unset_voice_roles__no_commit`
-    gives an unset STT or TTS role to the provider's first visible model of that
+    gives an unset STT or TTS role to the provider's first enabled model of that
     direction, unless the save's `default_changes` sets the role. Edits of an
     existing provider never fill a role, so a cleared default stays cleared.
 11. `legacy-voice-model-names` **Voice model names are the clients' ids.**

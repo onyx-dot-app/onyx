@@ -49,7 +49,7 @@ def _seed_config(db_session: Session, model: str, provider: str = "openai") -> i
     db_session.add(llm_provider)
     db_session.flush()
     config = ModelConfiguration(
-        llm_provider_id=llm_provider.id, name=model, is_visible=True
+        llm_provider_id=llm_provider.id, name=model, is_enabled=True
     )
     db_session.add(config)
     db_session.commit()

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 )
@@ -44,7 +45,7 @@ func TestUpsertLLMProviderCreate(t *testing.T) {
 		IsPublic:      true,
 		APIKeyChanged: true,
 		ModelConfigurations: []ModelConfigurationUpsert{
-			{Name: "gpt-6-luna", IsVisible: true},
+			{Name: "gpt-6-luna", IsEnabled: true},
 		},
 	}
 	view, err := c.UpsertLLMProvider(context.Background(), req, true)
@@ -85,7 +86,7 @@ func TestUpsertLLMProviderCreate(t *testing.T) {
 	modelConfigs := body["model_configurations"].([]any)
 	mc := modelConfigs[0].(map[string]any)
 	for _, field := range []string{
-		"name", "is_visible", "max_input_tokens", "supports_image_input",
+		"name", "is_enabled", "is_visible", "max_input_tokens", "supports_image_input",
 		"supports_reasoning",
 	} {
 		if _, present := mc[field]; !present {
@@ -211,5 +212,32 @@ func TestClearDefaultChatNamingModel(t *testing.T) {
 	}
 	if captured.Method != http.MethodDelete || captured.Path != "/admin/llm/default-chat-naming" {
 		t.Errorf("got %s %s, want DELETE /admin/llm/default-chat-naming", captured.Method, captured.Path)
+	}
+}
+
+// Older Onyx reads and sends only is_visible, so the upsert sends both names
+// with one value, and the view reads either.
+func TestModelConfigurationEnabledWireNames(t *testing.T) {
+	raw, err := json.Marshal(ModelConfigurationUpsert{Name: "gpt-6-luna", IsEnabled: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := bodyAsMap(t, raw)
+	if body["is_enabled"] != false || body["is_visible"] != false {
+		t.Errorf("both names should carry is_enabled: %s", raw)
+	}
+
+	for payload, want := range map[string]bool{
+		`{"name": "m", "is_enabled": true}`:                      true,
+		`{"name": "m", "is_visible": true}`:                      true,
+		`{"name": "m", "is_enabled": false, "is_visible": true}`: false,
+	} {
+		var view ModelConfigurationView
+		if err := json.Unmarshal([]byte(payload), &view); err != nil {
+			t.Fatal(err)
+		}
+		if view.IsEnabled != want || view.Name != "m" {
+			t.Errorf("%s: got %+v, want is_enabled %v", payload, view, want)
+		}
 	}
 }

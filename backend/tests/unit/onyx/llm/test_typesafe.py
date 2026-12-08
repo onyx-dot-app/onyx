@@ -37,7 +37,7 @@ def test_configuration_has_no_auto_mode_or_model_rows() -> None:
             provider="typesafe",
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="jev-latest", is_visible=True, supports_chat=True
+                    name="jev-latest", is_enabled=True, supports_chat=True
                 )
             ],
         )
@@ -47,7 +47,7 @@ def test_configuration_has_no_auto_mode_or_model_rows() -> None:
         model_configurations=[
             ModelConfigurationUpsertRequest(
                 name="jev-preview",
-                is_visible=True,
+                is_enabled=True,
                 supports_decisions=True,
                 supports_chat=False,
             )

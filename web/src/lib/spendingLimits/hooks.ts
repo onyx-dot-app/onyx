@@ -37,7 +37,7 @@ export function useModelOptions(): SelectOption[] {
       .filter(
         (model) =>
           model.id !== undefined &&
-          model.is_visible &&
+          model.is_enabled &&
           model.supports_chat !== false
       )
       .map((model) => ({

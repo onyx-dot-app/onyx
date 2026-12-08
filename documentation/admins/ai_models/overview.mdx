@@ -101,7 +101,7 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 - Use **Bedrock**, **Vertex AI**, **Azure OpenAI**, or a gateway when procurement, routing,
   or cloud alignment matters more than a direct vendor integration.
 - Use open-weight families such as **Llama**, **Qwen**, **DeepSeek**, or **gpt-oss** if you self-host.
-- Keep the visible model list short so users choose between a few intentional options.
+- Keep the list of enabled models short so users choose between a few intentional options.
 
 ## Configure Your Providers
 
@@ -141,7 +141,8 @@ The **Chat Naming Model**, the **Search Decision Model** and the **Memory Model*
 
 Every provider dialog has a **Models** section. Use it to control what users see:
 
-- Select the models that users can pick in chat. Hidden models stay configured but do not appear in the model picker.
+- Select the models to enable. Users can pick enabled models in chat.
+  A model that you clear stays configured but does not appear in the model picker.
 - Click **Refresh models** to reload the list from a provider that publishes one.
   Type a name and click **Add Model** to add one by hand.
 - **Auto Update** (OpenAI, Anthropic, Vertex AI) adds and selects new chat models when the vendor releases them,
@@ -175,7 +176,7 @@ The **Chat** section of the **Default Models** page has settings that apply to e
 
 Each provider has a **Models Access** setting:
 
-- **All Users & Agents**: every user and agent can use the provider's visible models.
+- **All Users & Agents**: every user and agent can use the provider's enabled models.
 - **Named Groups & Agents**: only the groups and agents you add can use the provider. Admins can always use it.
 
 See [Language Model Access Controls](/admins/advanced_configs/llm_access_controls) for details.

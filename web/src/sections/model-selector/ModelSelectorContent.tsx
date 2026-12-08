@@ -403,7 +403,7 @@ export interface ModelSelectorContentProps {
   /** Set by a host that fetches `providerOptions` itself, so a truncated
    *  provider loads more on scroll and is searched on the server. */
   modelPaging?: ModelPaging;
-  includeHiddenModels?: boolean;
+  includeDisabledModels?: boolean;
   requiresImageInput?: boolean;
   onSelect: (option: LLMOption) => void;
   isSelected: (option: LLMOption) => boolean;
@@ -425,7 +425,7 @@ export default function ModelSelectorContent({
   providerOptions,
   isLoading: isLoadingProp = false,
   modelPaging: modelPagingProp,
-  includeHiddenModels = false,
+  includeDisabledModels = false,
   requiresImageInput,
   onSelect,
   isSelected,
@@ -464,10 +464,10 @@ export default function ModelSelectorContent({
       buildLlmOptions(
         llmProviders,
         currentModelName,
-        includeHiddenModels,
+        includeDisabledModels,
         providerNames
       ),
-    [llmProviders, currentModelName, includeHiddenModels, providerNames]
+    [llmProviders, currentModelName, includeDisabledModels, providerNames]
   );
 
   // "Auto" selects the admin-configured router; router rows never list.

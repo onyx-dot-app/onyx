@@ -95,7 +95,7 @@ def image_deployment_name(model_configuration: ModelConfiguration) -> str | None
     llm_provider = model_configuration.llm_provider
     if not llm_provider.deployment_name:
         return None
-    selected_ids = [mc.id for mc in llm_provider.model_configurations if mc.is_visible]
+    selected_ids = [mc.id for mc in llm_provider.model_configurations if mc.is_enabled]
     if selected_ids != [model_configuration.id]:
         return None
     return llm_provider.deployment_name

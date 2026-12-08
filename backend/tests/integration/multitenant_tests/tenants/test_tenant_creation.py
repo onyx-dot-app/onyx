@@ -124,4 +124,4 @@ def test_image_model_selected_on_tenant_provision(
     listed = ImageModelManager.get_listed_model(
         default["provider_id"], default["model_name"], test_user
     )
-    assert listed["is_visible"] is True
+    assert listed["is_enabled"] is True

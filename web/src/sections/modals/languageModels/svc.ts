@@ -25,12 +25,12 @@ function imageModelsRequest(
   changes: Record<string, ImageModelChange> | undefined
 ): {
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
   display_name?: string | null;
 }[] {
   return Object.entries(changes ?? {}).map(([name, change]) => ({
     name,
-    is_visible: change.isVisible,
+    is_enabled: change.isEnabled,
     ...(change.displayName !== undefined && {
       display_name: change.displayName,
     }),
@@ -176,7 +176,7 @@ export const decisionProviderRequests: ProviderRequests = {
       `${DECISION_PROVIDER_URL}/test`
     ),
   save: (connection, defaultChanges) => {
-    // Every listed model keeps a row; `is_visible` is its selection.
+    // Every listed model keeps a row; `is_enabled` is its selection.
     const listed = connection.model_configurations;
     return fetch(DECISION_PROVIDER_URL, {
       method: "PUT",
@@ -184,7 +184,7 @@ export const decisionProviderRequests: ProviderRequests = {
       body: JSON.stringify({
         ...decisionConnection(connection),
         selected_model_names: listed
-          .filter((model) => model.is_visible)
+          .filter((model) => model.is_enabled)
           .map((model) => model.name),
         listed_model_names: listed.map((model) => model.name),
         display_names: Object.fromEntries(
@@ -247,7 +247,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   } = values;
   const testModelName =
     test_model_name ||
-    values.model_configurations.find((m) => m.is_visible)?.name ||
+    values.model_configurations.find((m) => m.is_enabled)?.name ||
     "";
 
   const customConfigChanged = !isEqual(
@@ -324,7 +324,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     const isDecisionOnly = (model: ModelConfiguration | undefined) =>
       model?.supports_decisions === true && model.supports_chat === false;
     const otherSelected = values.model_configurations.find(
-      (model) => model.is_visible && !isDecisionOnly(model)
+      (model) => model.is_enabled && !isDecisionOnly(model)
     );
     const requestedTestModel = values.model_configurations.find(
       (model) => model.name === testModelName

@@ -46,7 +46,7 @@ export function DefaultVoiceModelSetting({
     llmProviders !== undefined &&
     !providers.some((provider) =>
       provider.model_configurations.some(
-        (model) => model.is_visible && hasModelCapability(model, [role])
+        (model) => model.is_enabled && hasModelCapability(model, [role])
       )
     );
   const value =

@@ -102,7 +102,7 @@ def _seed_default_llm_provider() -> Generator[None, None, None]:
                         api_key_changed=True,
                         model_configurations=[
                             ModelConfigurationUpsertRequest(
-                                name=CI_OPENAI_MODEL, is_visible=True
+                                name=CI_OPENAI_MODEL, is_enabled=True
                             )
                         ],
                     ),

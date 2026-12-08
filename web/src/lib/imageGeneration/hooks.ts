@@ -45,7 +45,7 @@ export function useHasSelectedImageModels(): boolean {
     llmProviders === undefined ||
     llmProviders.some((provider) =>
       provider.model_configurations.some(
-        (model) => model.is_visible && model.supports_image_generation === true
+        (model) => model.is_enabled && model.supports_image_generation === true
       )
     )
   );

@@ -16,7 +16,7 @@ _ids = count(100)
 
 
 def _model(name: str, *flows: LLMModelFlowType) -> ModelConfiguration:
-    model = ModelConfiguration(id=next(_ids), name=name, is_visible=True)
+    model = ModelConfiguration(id=next(_ids), name=name, is_enabled=True)
     model.llm_model_flows = [LLMModelFlow(llm_model_flow_type=flow) for flow in flows]
     return model
 

@@ -5,5 +5,5 @@ import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 export function isSelectedImageModel(
   model: ImageGenerationProviderModel
 ): boolean {
-  return model.supports_image_generation && model.is_visible;
+  return model.supports_image_generation && model.is_enabled;
 }

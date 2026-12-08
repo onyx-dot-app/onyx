@@ -101,7 +101,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
 
 /** Whether a model can hold `role`'s default. */
 function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
-  if (!model.is_visible || model.id == null) return false;
+  if (!model.is_enabled || model.id == null) return false;
   if (role === "image_generation")
     return model.supports_image_generation === true;
   if (role === "stt") return model.supports_stt === true;
@@ -190,7 +190,7 @@ function stagedImageModel(
     name: model.name,
     display_name: model.display_name ?? null,
     starter_display_name: model.starter_display_name ?? null,
-    is_visible: true,
+    is_enabled: true,
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,

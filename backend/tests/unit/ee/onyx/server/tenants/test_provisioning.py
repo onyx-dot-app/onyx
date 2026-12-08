@@ -83,7 +83,7 @@ def test_auto_provision_enabled_creates_default_providers() -> None:
         for call in upsert_mock.call_args_list
         if call.args[0].name == "OpenAI"
     )
-    assert [(m.name, m.is_visible) for m in openai_row.image_models] == [
+    assert [(m.name, m.is_enabled) for m in openai_row.image_models] == [
         (DEFAULT_IMAGE_MODEL_NAME, True)
     ]
 
@@ -142,7 +142,7 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
 
     models = []
     for name in ("cheap", "pricey"):
-        model = MagicMock(is_visible=True, max_input_tokens=None)
+        model = MagicMock(is_enabled=True, max_input_tokens=None)
         model.name = name
         model.supports_image_input = False
         model.supports_stt = False
@@ -165,11 +165,11 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
         with patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", False):
             cloud = _build_model_configuration_upsert_requests("openai", MagicMock())
 
-    assert {m.name: m.is_visible for m in playground} == {
+    assert {m.name: m.is_enabled for m in playground} == {
         "cheap": True,
         "pricey": False,
     }
-    assert {m.name: m.is_visible for m in cloud} == {"cheap": True, "pricey": True}
+    assert {m.name: m.is_enabled for m in cloud} == {"cheap": True, "pricey": True}
 
 
 def test_seeded_voice_models_go_on_their_own_row() -> None:
@@ -186,7 +186,7 @@ def test_seeded_voice_models_go_on_their_own_row() -> None:
         ("whisper-1", True, False),
         ("tts-1", False, True),
     ):
-        model = MagicMock(is_visible=True, max_input_tokens=None)
+        model = MagicMock(is_enabled=True, max_input_tokens=None)
         model.name = name
         model.supports_image_input = False
         model.supports_stt = stt
@@ -204,7 +204,7 @@ def test_seeded_voice_models_go_on_their_own_row() -> None:
 
     assert [m.name for m in chat] == ["gpt-chat"]
     # All selected, so the voice row's first save sets the speech defaults.
-    assert [(m.name, m.supports_stt, m.supports_tts, m.is_visible) for m in voice] == [
+    assert [(m.name, m.supports_stt, m.supports_tts, m.is_enabled) for m in voice] == [
         ("whisper-1", True, False, True),
         ("tts-1", False, True, True),
     ]
@@ -319,7 +319,7 @@ def test_playground_shows_only_the_openrouter_models_its_price_rule_offers() -> 
         configure_default_api_keys(MagicMock())
 
     request = upsert_mock.call_args.args[0]
-    assert {m.name: m.is_visible for m in request.model_configurations} == {
+    assert {m.name: m.is_enabled for m in request.model_configurations} == {
         "cheap": True,
         "pricey": False,
     }

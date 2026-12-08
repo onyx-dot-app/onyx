@@ -73,7 +73,7 @@ def _create_provider(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name="claude-3-5-sonnet-20240620",
-                    is_visible=True,
+                    is_enabled=True,
                 ),
             ],
         ),

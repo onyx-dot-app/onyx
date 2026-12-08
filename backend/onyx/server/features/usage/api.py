@@ -305,7 +305,7 @@ def get_my_usage(
     seen: set[tuple[str, str, float | None, float | None, float | None]] = set()
     for provider in accessible_providers:
         for model_configuration in provider.model_configurations:
-            if not model_configuration.is_visible:
+            if not model_configuration.is_enabled:
                 continue
             if model_configuration.id is not None:
                 accessible_model_configuration_ids.add(model_configuration.id)

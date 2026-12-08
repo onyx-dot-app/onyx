@@ -55,7 +55,7 @@ describe("LLMGatewaySection", () => {
             {
               name: "gpt-4o",
               display_name: "GPT-4o",
-              is_visible: true,
+              is_enabled: true,
               is_recommended_default: true,
             },
           ],

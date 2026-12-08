@@ -107,7 +107,7 @@ def _select_and_generate(
         ImageModelManager.select(
             llm_provider_id=llm_provider_id,
             model_name=model_name,
-            is_visible=False,
+            is_enabled=False,
             user_performing_action=admin_user,
         )
 

@@ -19,7 +19,7 @@ export type ReasoningEffortOverride =
 export interface ModelConfiguration {
   id?: number;
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
@@ -468,9 +468,9 @@ export interface DefaultLlmReference {
 export interface LlmDefaults {
   /** Raw provider list, passed through from `useLanguageModels`. */
   llmProviders: LLMProviderDescriptor[] | undefined;
-  /** True iff any provider exposes at least one visible model. */
+  /** True iff any provider exposes at least one enabled model. */
   hasAnyLlm: boolean;
-  /** True iff any provider exposes a visible model with `supports_image_input`. */
+  /** True iff any provider exposes an enabled model with `supports_image_input`. */
   hasAnyVisionLlm: boolean;
   /**
    * The admin-configured default text model as `{ providerId, modelName }`.

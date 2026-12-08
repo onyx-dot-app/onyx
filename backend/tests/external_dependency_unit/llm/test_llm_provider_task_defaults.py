@@ -83,8 +83,8 @@ def provider(db_session: Session) -> Generator[LLMProviderView, None, None]:
             name=f"test-naming-{uuid4().hex}",
             provider="openai",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
-                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_visible=False),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="gpt-6-sol", is_enabled=False),
             ],
         ),
         db_session,
@@ -141,10 +141,10 @@ def _update_provider(
             provider="openai",
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=mini_visible
+                    name="gpt-6-luna", is_enabled=mini_visible
                 ),
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=nano_visible
+                    name="gpt-6-sol", is_enabled=nano_visible
                 ),
             ],
         ),
@@ -153,13 +153,13 @@ def _update_provider(
 
 
 @pytest.mark.parametrize(
-    "model_name,is_visible", [("gpt-6-luna", True), ("gpt-6-sol", False)]
+    "model_name,is_enabled", [("gpt-6-luna", True), ("gpt-6-sol", False)]
 )
 def test_setting_chat_naming_is_idempotent_and_preserves_visibility(
     db_session: Session,
     provider: LLMProviderView,
     model_name: str,
-    is_visible: bool,
+    is_enabled: bool,
 ) -> None:
     set_role_model(
         db_session=db_session,
@@ -176,10 +176,10 @@ def test_setting_chat_naming_is_idempotent_and_preserves_visibility(
 
     default = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
     assert default is not None
-    assert (default.llm_provider_id, default.name, default.is_visible) == (
+    assert (default.llm_provider_id, default.name, default.is_enabled) == (
         provider.id,
         model_name,
-        is_visible,
+        is_enabled,
     )
     assert LLMModelFlowType.CHAT in default.llm_model_flow_types
 
@@ -209,7 +209,7 @@ def test_search_selection_persists_hidden_model_and_resets_independently(
 
     selection = fetch_role_model(db_session, ModelRole.SEARCH_SELECTION)
     assert selection is not None
-    assert (selection.name, selection.is_visible) == ("gpt-6-sol", False)
+    assert (selection.name, selection.is_enabled) == ("gpt-6-sol", False)
 
     clear_role(db_session, ModelRole.CHAT_NAMING)
     assert fetch_role_model(db_session, ModelRole.CHAT_NAMING) is None
@@ -256,7 +256,7 @@ def test_search_selection_survives_edit_discovery_and_auto_sync(
     )
     selection = fetch_role_model(db_session, ModelRole.SEARCH_SELECTION)
     assert selection is not None
-    assert (selection.name, selection.is_visible) == ("gpt-6-sol", False)
+    assert (selection.name, selection.is_enabled) == ("gpt-6-sol", False)
     assert LLMModelFlowType.REASONING in selection.llm_model_flow_types
 
 
@@ -271,7 +271,7 @@ def test_search_selection_can_be_hidden_but_not_removed(
     )
     _update_provider(db_session, provider, mini_visible=False)
     selection = fetch_role_model(db_session, ModelRole.SEARCH_SELECTION)
-    assert selection is not None and not selection.is_visible
+    assert selection is not None and not selection.is_enabled
     with pytest.raises(ValueError, match="Cannot remove the default model"):
         upsert_llm_provider(
             LLMProviderUpsertRequest(
@@ -324,7 +324,7 @@ def test_search_selection_shared_with_chat_cannot_be_hidden(
         provider_id=provider.id,
         model_name="gpt-6-luna",
     )
-    with pytest.raises(ValueError, match="Cannot hide the default model"):
+    with pytest.raises(ValueError, match="Cannot disable the default model"):
         _update_provider(db_session, provider, mini_visible=False)
 
 
@@ -358,7 +358,7 @@ def test_replacing_and_clearing_chat_naming_preserves_chat_and_search_selection(
 
     default = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
     assert default is not None
-    assert (default.name, default.is_visible) == ("gpt-6-sol", False)
+    assert (default.name, default.is_enabled) == ("gpt-6-sol", False)
     assert (
         sum(
             ModelRole.CHAT_NAMING in roles
@@ -376,7 +376,7 @@ def test_replacing_and_clearing_chat_naming_preserves_chat_and_search_selection(
         fetch_role_model(db_session, ModelRole.SEARCH_SELECTION),
     ]:
         assert model is not None
-        assert (model.llm_provider_id, model.name, model.is_visible) == (
+        assert (model.llm_provider_id, model.name, model.is_enabled) == (
             provider.id,
             "gpt-6-luna",
             True,
@@ -406,7 +406,7 @@ def test_hidden_chat_naming_default_survives_provider_edit_and_discovery(
 
     default = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
     assert default is not None
-    assert (default.name, default.is_visible) == ("gpt-6-sol", False)
+    assert (default.name, default.is_enabled) == ("gpt-6-sol", False)
     assert {LLMModelFlowType.CHAT, LLMModelFlowType.REASONING} <= set(
         default.llm_model_flow_types
     )
@@ -424,7 +424,7 @@ def test_chat_naming_only_default_can_be_hidden_but_shared_chat_default_cannot(
     _update_provider(db_session, provider, mini_visible=False)
     default = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
     assert default is not None
-    assert (default.name, default.is_visible) == ("gpt-6-luna", False)
+    assert (default.name, default.is_enabled) == ("gpt-6-luna", False)
 
     set_role_model(
         db_session=db_session,
@@ -432,7 +432,7 @@ def test_chat_naming_only_default_can_be_hidden_but_shared_chat_default_cannot(
         provider_id=provider.id,
         model_name="gpt-6-luna",
     )
-    with pytest.raises(ValueError, match="Cannot hide the default model"):
+    with pytest.raises(ValueError, match="Cannot disable the default model"):
         _update_provider(db_session, provider, mini_visible=False)
 
 
@@ -451,7 +451,7 @@ def test_chat_naming_default_cannot_be_removed_during_provider_edit(
                 id=provider.id,
                 provider="openai",
                 model_configurations=[
-                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True)
+                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True)
                 ],
             ),
             db_session,
@@ -479,7 +479,7 @@ def test_auto_sync_does_not_restore_hidden_chat_naming_only_default(
 
     default = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
     assert default is not None
-    assert (default.name, default.is_visible) == ("gpt-6-sol", False)
+    assert (default.name, default.is_enabled) == ("gpt-6-sol", False)
 
 
 @pytest.mark.parametrize("model_name", ["missing-model", ""])
@@ -502,7 +502,7 @@ def test_invalid_selection_preserves_existing_chat_naming_default(
 
     default = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
     assert default is not None
-    assert (default.llm_provider_id, default.name, default.is_visible) == (
+    assert (default.llm_provider_id, default.name, default.is_enabled) == (
         provider.id,
         "gpt-6-sol",
         False,

@@ -93,7 +93,7 @@ def test_model_configurations_vertex_are_sorted_by_name(
         "gamma-model",
         "zeta-model",
     ]
-    assert [model.is_visible for model in model_configurations] == [
+    assert [model.is_enabled for model in model_configurations] == [
         True,
         False,
         True,
@@ -149,7 +149,7 @@ def test_model_configurations_carry_display_name_and_dedupe_default(
     # A catalog model has no saved name, only its starter.
     assert by_name["claude-opus-4-8"].display_name is None
     assert by_name["claude-opus-4-8"].starter_display_name == "Claude Opus 4.8"
-    assert all(m.is_visible for m in model_configurations)
+    assert all(m.is_enabled for m in model_configurations)
     # Only the config's default model is flagged as the recommended default.
     assert by_name["claude-opus-4-8"].is_recommended_default is True
     assert by_name["claude-sonnet-4-6"].is_recommended_default is False
