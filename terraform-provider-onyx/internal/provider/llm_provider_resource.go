@@ -2,8 +2,10 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
@@ -330,6 +332,13 @@ func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmPr
 	var modelConfigs []modelConfigurationModel
 	diags.Append(plan.ModelConfigurations.ElementsAs(ctx, &modelConfigs, false)...)
 	for _, mc := range modelConfigs {
+		if conflictingDisplayNames(mc) {
+			diags.AddError(
+				"Conflicting model names",
+				fmt.Sprintf("Model %q sets display_name and custom_display_name to different values. Set only display_name.", mc.Name.ValueString()),
+			)
+			continue
+		}
 		upsert.ModelConfigurations = append(upsert.ModelConfigurations, client.ModelConfigurationUpsert{
 			Name:               mc.Name.ValueString(),
 			IsVisible:          mc.IsVisible.ValueBool(),
@@ -436,6 +445,37 @@ func configuredDisplayName(mc modelConfigurationModel) *string {
 	return nil
 }
 
+// conflictingDisplayNames reports a model configuration that sets both name
+// attributes to different values. Only one is sent, so the other would drift.
+func conflictingDisplayNames(mc modelConfigurationModel) bool {
+	known := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
+	return known(mc.DisplayName) && known(mc.CustomDisplayName) &&
+		mc.DisplayName.ValueString() != mc.CustomDisplayName.ValueString()
+}
+
+// storedDisplayName is how Onyx stores a configured name: nil for a blank one
+// or one equal to the model's name, else the trimmed name.
+func storedDisplayName(modelName string, name *string) *string {
+	if name == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*name)
+	if trimmed == "" || trimmed == modelName {
+		return nil
+	}
+	return &trimmed
+}
+
+// refreshedName keeps a configured name that Onyx stored in its normal form,
+// so an equivalent name ("", padding, the model's own name) is no drift.
+func refreshedName(configured types.String, modelName string, remote *string) types.String {
+	stored := storedDisplayName(modelName, configured.ValueStringPointer())
+	if (stored == nil && remote == nil) || (stored != nil && remote != nil && *stored == *remote) {
+		return configured
+	}
+	return types.StringPointerValue(remote)
+}
+
 // reconcileModelConfigurations refreshes membership (by name) and the
 // persisted fields (is_visible, and the name when configured); the other per-model
 // fields are server-enriched resolved values that would show phantom drift,
@@ -461,10 +501,10 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 			mc.IsVisible = types.BoolValue(remoteMC.IsVisible)
 			// Null means unmanaged, so only refresh the values in configuration.
 			if !mc.DisplayName.IsNull() {
-				mc.DisplayName = types.StringPointerValue(remoteMC.DisplayName)
+				mc.DisplayName = refreshedName(mc.DisplayName, remoteMC.Name, remoteMC.DisplayName)
 			}
 			if !mc.CustomDisplayName.IsNull() {
-				mc.CustomDisplayName = types.StringPointerValue(remoteMC.DisplayName)
+				mc.CustomDisplayName = refreshedName(mc.CustomDisplayName, remoteMC.Name, remoteMC.DisplayName)
 			}
 			if !mc.ReasoningEffortMax.IsNull() {
 				mc.ReasoningEffortMax = types.StringPointerValue(remoteMC.ReasoningEffortMax)

@@ -2229,9 +2229,18 @@ def create_new_flow_mapping__no_commit(
 def _apply_legacy_custom_name(
     existing: ModelConfiguration, model_config: ModelConfigurationUpsertRequest
 ) -> None:
-    """Keeps the deprecated column an older Terraform provider reads back."""
-    if model_config.legacy_custom_name_sent:
-        existing.custom_display_name = model_config.custom_display_name
+    """Keeps the deprecated column an older Terraform provider reads back. When
+    that provider removes its custom name, the name it set is cleared too, as
+    before the names were folded together."""
+    if not model_config.legacy_custom_name_sent:
+        return
+    if (
+        model_config.custom_display_name is None
+        and existing.custom_display_name is not None
+        and existing.display_name == existing.custom_display_name
+    ):
+        existing.display_name = None
+    existing.custom_display_name = model_config.custom_display_name
 
 
 def stored_display_name(model_name: str, display_name: str | None) -> str | None:

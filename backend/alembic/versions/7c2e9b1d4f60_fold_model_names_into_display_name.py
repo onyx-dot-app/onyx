@@ -256,8 +256,10 @@ def _readable_name(
     voice_only: bool,
     map_names: dict[str, str | None],
 ) -> str:
-    if voice_only and (provider, model_name) in _VOICE_NAMES:
-        return _VOICE_NAMES[(provider, model_name)]
+    # The voice catalog lookup ignored a provider prefix on the saved name.
+    voice_key = (provider, model_name.removeprefix(f"{provider}/"))
+    if voice_only and voice_key in _VOICE_NAMES:
+        return _VOICE_NAMES[voice_key]
     key = (
         model_name
         if model_name.startswith(f"{provider}/")
