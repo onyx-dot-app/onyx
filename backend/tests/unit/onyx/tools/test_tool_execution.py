@@ -133,7 +133,7 @@ def test_model_can_respond_after_tool_execution_failure(
 def test_tool_binding_preserves_complete_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    details = MemoryResult(command="append", path="MEMORY.md", added="- Prefers tea")
+    details = MemoryResult(command="append", path="MEMORY.md")
     expected = ToolResult(content="Saved", details=details, terminate=True)
     tool = _memory_tool()
     monkeypatch.setattr(tool, "_run", MagicMock(return_value=expected))

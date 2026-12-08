@@ -1136,7 +1136,7 @@ def test_thinking_preserves_signed_content_and_final_display_text(
         LlmPythonExecutionResult(
             stdout="hello", stderr="", exit_code=0, timed_out=False, generated_files=[]
         ),
-        MemoryResult(command="append", path="MEMORY.md", added="- Prefers tea"),
+        MemoryResult(command="append", path="MEMORY.md"),
         FileReadResult(
             file_name="notes.txt",
             file_id="notes",
@@ -2614,7 +2614,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
                 "content": "- Prefers tea",
             },
         )
-        memory = MemoryResult(command="append", path="MEMORY.md", added="- Prefers tea")
+        memory = MemoryResult(command="append", path="MEMORY.md")
         result = ToolResult(content="Saved MEMORY.md.", details=memory)
         progress = ToolProgress(details=result.details)
         implementation = MemoryTool.__name__
@@ -2800,11 +2800,7 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
                 for packet in packets
                 if isinstance(packet.obj, MemoryToolDelta)
             ]
-            assert memories == [
-                MemoryToolDelta(
-                    command="append", path="MEMORY.md", added="- Prefers tea"
-                )
-            ]
+            assert memories == [MemoryToolDelta(command="append", path="MEMORY.md")]
 
 
 def test_new_summary_replaces_previous_summary_on_selected_branch(
@@ -3757,8 +3753,6 @@ def test_projected_response_round_trip_replays_tool_and_answer(
                 details=MemoryResult(
                     command="str_replace",
                     path="MEMORY.md",
-                    removed="- Prefers coffee",
-                    added="- Prefers tea",
                 ),
             ),
             AssistantMessage(content=[TextContent(text="I saved your preference.")]),
@@ -3815,8 +3809,6 @@ def test_projected_response_round_trip_replays_tool_and_answer(
         MemoryToolDelta(
             command="str_replace",
             path="MEMORY.md",
-            removed="- Prefers coffee",
-            added="- Prefers tea",
         )
     ]
 
