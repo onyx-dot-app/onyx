@@ -100,8 +100,11 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
             ModelConfiguration.llm_provider_id == decision.id
         )
     )
-    assert model is not None and model.is_visible is False
+    # A decision row's selected models are visible.
+    assert model is not None and model.is_visible is True
 
+    # Deselecting hides the model; its row and capability stay, as on
+    # every other row.
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
             id=decision.id,
@@ -112,7 +115,13 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
         transaction,
     )
     transaction.expire_all()
-    assert _flows_by_name(transaction, decision.id) == {}
+    assert _flows_by_name(transaction, decision.id) == {name: {"decision"}}
+    model = transaction.scalar(
+        select(ModelConfiguration).where(
+            ModelConfiguration.llm_provider_id == decision.id
+        )
+    )
+    assert model is not None and model.is_visible is False
 
     with pytest.raises(OnyxError, match="decision provider API"):
         upsert_llm_provider(
@@ -169,7 +178,11 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
         transaction,
     )
     transaction.expire_all()
-    assert _flows_by_name(transaction, decisions.id) == {"zoom-decisions": {"decision"}}
+    # The deselected model stays, hidden.
+    assert _flows_by_name(transaction, decisions.id) == {
+        "zoom-decisions": {"decision"},
+        "zoom-decisions-pro": {"decision"},
+    }
     saved_scribe = transaction.get(LLMProvider, scribe.id)
     assert saved_scribe is not None and saved_scribe.api_key is not None
     assert saved_scribe.api_key.get_value(apply_mask=False) == "voice-key"

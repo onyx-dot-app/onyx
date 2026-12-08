@@ -117,6 +117,7 @@ export type InputSingleComboBoxProps = InputSingleBaseProps & {
   search?: never;
   onSearchChange?: never;
   onReachEnd?: never;
+  emptyText?: never;
   /** Trigger placeholder. */
   placeholder: string;
 };
@@ -148,6 +149,9 @@ export type InputSingleSelectProps = InputSingleBaseProps & {
   /** The rows scrolled near their end. `shown` is the rows on show, a folded
    *  group's rows left out, so a caller pages in only what is being read. */
   onReachEnd?: (shown: SelectOption[]) => void;
+  /** What the open list says when it has no options at all, e.g. why. Opal's
+   *  own text when left out. */
+  emptyText?: string | RichStr;
   /**
    * Shown while empty, and the field's accessible name when `aria-label` is
    * unset, so it is required even with a `defaultOption` that keeps the

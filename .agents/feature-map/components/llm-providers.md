@@ -24,7 +24,8 @@ restricting a provider to groups needs EE.
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.
 - **An admin** connects decision providers from the Decisions group of Add
-  Provider on AI Providers. No product feature uses a decision model yet.
+  Provider on AI Providers. A decision model can be the Search Decision
+  Model, which internal search uses to rank and expand sections.
 - **One provider holds every model its type offers.** For OpenAI, OpenRouter,
   Vercel AI Gateway and Zoom, one row (the merged home row) holds the type's
   chat, decision and voice models, and one modal edits them. Rows saved one per
@@ -239,21 +240,22 @@ choice, score) with probabilities, through
 `llm/decisions/client.py:DecisionClient`, not through LiteLLM. Decision
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
-decision rows. It stores the selected models with only the DECISION
-capability, hidden, with their admin names (`display_names`), and
-removes a deselected model, except one with a cost override, which keeps its
-row without the capability. It applies the save's `default_changes` in the same
+decision rows. As on every other row, each listed model keeps a row with the
+DECISION capability and its admin name (`display_names`), and `is_visible` is
+its selection: deselecting hides a model and never deletes it. It applies the save's `default_changes` in the same
 transaction. On the web,
 `web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
 standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
-selects models with `is_visible`, and `submitProvider` sends the selection
+selects models with `is_visible`, and `submitProvider` sends every listed model and the selection
 to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
 AI Gateway it lists the decision models from the vendor's catalog
 (`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
 (`sync_model_configurations`) writes to chat rows only and never adds a
-decision-only model to one. There is no decision role: no product
-feature uses a decision model yet, so none is selected. Only the admin test
-endpoints build decision clients, to check credentials. A Zoom provider signs
+decision-only model to one. The SEARCH_SELECTION role takes a chat or a
+decision model (`db/llm.py:ROLE_REQUIREMENTS`). For a decision-only model,
+`llm/factory.py:get_search_selection_decision_client` builds the client search
+uses, and `get_search_selection_llm` returns the fallback LLM. The admin test
+endpoints also build decision clients, to check credentials. A Zoom provider signs
 each decision request with a fresh token from its own key and secret
 (`llm/decisions/factory.py:build_decision_client`).
 

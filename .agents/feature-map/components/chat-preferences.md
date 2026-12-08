@@ -77,9 +77,10 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   include the team name and context that every prompt includes, the default
   language, the default assistant's system prompt and built-in tools, and the
   chat naming and search models. A change applies to every user on their next
-  request. The Search Decision Model row, in the Decisions section of Default Models,
-  sets the SEARCH_SELECTION model, which internal search uses to select and
-  expand sections; Chat Default uses the chat's own model.
+  request. The Search Decision Model row, in the Decisions section of Default
+  Models, sets the SEARCH_SELECTION model, a chat or decision model, which
+  internal search uses to select and expand sections; Chat Default uses the
+  chat's own model.
 - **An admin who sets a paid option below its tier** gets a 402 and the stored
   value does not change.
 - **In an incognito chat**, a memory request fails openly. The model is told
@@ -347,7 +348,8 @@ paths read it; find them with `git grep -n load_settings backend`.
     without it.
 12. `search-model-one-default` **Search reads only SEARCH_SELECTION.**
     `web/src/views/admin/ChatTaskModelSettings.tsx:SearchSelectionModelSetting`
-    sets or clears the SEARCH_SELECTION default; search reads no other role
+    sets or clears the SEARCH_SELECTION default, a chat or decision model
+    (`ROLE_REQUIREMENTS` in `db/llm.py`); search reads no other role
     ([[internal-search]]).
 
 ---

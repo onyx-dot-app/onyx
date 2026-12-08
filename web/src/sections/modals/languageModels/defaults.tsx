@@ -116,6 +116,9 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
   if (!model.is_visible || model.id == null) return false;
   if (role === "stt") return model.supports_stt === true;
   if (role === "tts") return model.supports_tts === true;
+  // Search Decision takes a chat or a decision model.
+  if (role === "search_selection" && model.supports_decisions === true)
+    return true;
   if (model.supports_chat === false) return false;
   return role !== "image_processing" || model.supports_image_input;
 }
@@ -340,6 +343,7 @@ const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
 ]);
 
 const CHAT: readonly ModelCapability[] = ["chat"];
+const CHAT_OR_DECISION: readonly ModelCapability[] = ["chat", "decision"];
 const VISION: readonly ModelCapability[] = ["vision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
 const STT: readonly ModelCapability[] = ["stt"];
@@ -375,7 +379,7 @@ function RoleSelect({
       return (
         <SimpleModelSelector
           nullable
-          capabilities={CHAT}
+          capabilities={role === "search_selection" ? CHAT_OR_DECISION : CHAT}
           globalDefault={{
             label: chatPreferences("taskModels.chatDefault.label"),
           }}

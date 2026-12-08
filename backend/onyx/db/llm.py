@@ -33,7 +33,6 @@ from onyx.db.models import (
     LLMProvider__Persona,
     LLMProvider__UserGroup,
     ModelConfiguration,
-    ModelCostOverride,
     ModelRoleAssignment,
     Persona,
     SearchSettings,
@@ -100,7 +99,12 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
         frozenset({LLMModelFlowType.CHAT, LLMModelFlowType.VISION}),
     ),
     ModelRole.CHAT_NAMING: (frozenset({LLMModelFlowType.CHAT}),),
-    ModelRole.SEARCH_SELECTION: (frozenset({LLMModelFlowType.CHAT}),),
+    # A chat model selects with its LLM, a decision-only model with a
+    # DecisionClient.
+    ModelRole.SEARCH_SELECTION: (
+        frozenset({LLMModelFlowType.CHAT}),
+        frozenset({LLMModelFlowType.DECISION}),
+    ),
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
     ModelRole.STT: (frozenset({LLMModelFlowType.STT}),),
     ModelRole.TTS: (frozenset({LLMModelFlowType.TTS}),),
@@ -802,11 +806,12 @@ def upsert_decision_provider(
     discovered_models: dict[str, bool] | None = None,
 ) -> LLMProviderView:
     """Create or edit a decision row: its credentials, name and decision
-    models. The row holds only the selected models, each with only the
-    DECISION capability; a model the admin deselects is removed, unless it
-    has a cost override, which keeps its row without the capability."""
+    models. As on every other row, each listed model keeps a row with the
+    DECISION capability, and `is_visible` is its selection: deselecting hides
+    a model, it never deletes it."""
     selected_names = set(request.selected_model_names)
-    for name in selected_names:
+    listed_names = selected_names | set(request.listed_model_names or ())
+    for name in listed_names:
         if not (
             name in discovered_models
             if discovered_models is not None
@@ -843,36 +848,9 @@ def upsert_decision_provider(
     provider.api_base = request.api_base
     provider.api_version = request.api_version
     provider.custom_config = request.custom_config
-    deselected_ids = [
-        model.id for name, model in existing.items() if name not in selected_names
-    ]
-    # A deselected model with a cost override keeps its row without the
-    # DECISION flow, so the override still applies when it is selected again.
-    priced_ids = (
-        set(
-            db_session.scalars(
-                select(ModelCostOverride.model_configuration_id).where(
-                    ModelCostOverride.model_configuration_id.in_(deselected_ids)
-                )
-            ).all()
-        )
-        if deselected_ids
-        else set()
-    )
-    removed_ids = [
-        model_id for model_id in deselected_ids if model_id not in priced_ids
-    ]
-    if removed_ids:
-        db_session.execute(
-            delete(ModelConfiguration).where(ModelConfiguration.id.in_(removed_ids))
-        )
-    if priced_ids:
-        db_session.execute(
-            delete(LLMModelFlow).where(
-                LLMModelFlow.model_configuration_id.in_(priced_ids)
-            )
-        )
-    kept_ids = [model.id for name, model in existing.items() if name in selected_names]
+    # The listed models are verified decision models: they hold only the
+    # DECISION capability. A saved row the form did not list keeps its flows.
+    kept_ids = [model.id for name, model in existing.items() if name in listed_names]
     if kept_ids:
         db_session.execute(
             delete(LLMModelFlow).where(
@@ -884,9 +862,11 @@ def upsert_decision_provider(
             create_new_flow_mapping__no_commit(
                 db_session, model_id, LLMModelFlowType.DECISION
             )
+    for name, model in existing.items():
+        model.is_visible = name in selected_names
     for name, display_name in request.display_names.items():
         kept = existing.get(name)
-        if kept is not None and name in selected_names:
+        if kept is not None:
             kept.display_name = stored_display_name(name, display_name)
     insert_new_model_configurations__no_commit(
         db_session,
@@ -895,12 +875,12 @@ def upsert_decision_provider(
             NewModelConfiguration(
                 name=name,
                 supported_flows=[LLMModelFlowType.DECISION],
-                is_visible=False,
+                is_visible=name in selected_names,
                 max_input_tokens=None,
                 # No name shows the suggested one.
                 display_name=stored_display_name(name, request.display_names.get(name)),
             )
-            for name in sorted(selected_names - existing.keys())
+            for name in sorted(listed_names - existing.keys())
         ],
     )
     if request.default_changes:

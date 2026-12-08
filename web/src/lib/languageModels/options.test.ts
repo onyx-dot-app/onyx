@@ -333,20 +333,14 @@ describe("model select options", () => {
       expect(rows).toHaveLength(2);
     });
 
-    test("labelSingleGroup keeps a lone provider's header, unfoldable", () => {
-      const only = providers.filter((p) => p.id === 1);
-      const [divider, ...rest] = buildModelSelectOptions(only, {
-        labelSingleGroup: true,
+    test("a provider with no passing model is left out, and does not count for grouping", () => {
+      const rows = buildModelSelectOptions(providers, {
+        capabilities: ["vision"],
       });
-      expect(rest).toHaveLength(0);
-      expect(divider && "options" in divider && divider.title).toBe("OpenAI");
-      expect(divider && "options" in divider && divider.foldable).toBeFalsy();
+      expect(rows.every((entry) => !("options" in entry))).toBe(true);
       expect(
-        buildModelSelectOptions(only, {
-          grouped: false,
-          labelSingleGroup: true,
-        }).every((entry) => !("options" in entry))
-      ).toBe(true);
+        rows.map((entry) => ("value" in entry ? entry.value : ""))
+      ).toEqual(["11"]);
     });
 
     test("an empty list yields no options", () => {

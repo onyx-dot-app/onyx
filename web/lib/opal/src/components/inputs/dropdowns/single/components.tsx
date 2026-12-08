@@ -94,6 +94,7 @@ function SingleSelectFieldInner({
   separatorLabel,
   showOtherOptions = false,
   dropdownMaxHeight,
+  emptyText,
   search = false,
   onSearchChange,
   onReachEnd,
@@ -418,6 +419,7 @@ function SingleSelectFieldInner({
                 }
               : undefined
           }
+          emptyText={emptyText}
           value={effectiveValue}
           // A pick closes through `commit`; a re-pick unselects and stays open.
           closeOnSelect={false}

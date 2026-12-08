@@ -1,7 +1,8 @@
+from collections.abc import Callable
 from functools import partial
 
 from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
-from onyx.llm.decisions.models import DecisionProvider
+from onyx.llm.decisions.models import DecisionProvider, DecisionUsage
 from onyx.voice.providers.zoom import build_zoom_scribe_jwt
 
 
@@ -15,6 +16,7 @@ def build_decision_client(
     extra_headers: dict[str, str] | None = None,
     model_configuration_id: int | None = None,
     timeout: float = DEFAULT_DECISION_TIMEOUT_S,
+    on_usage: Callable[[DecisionUsage, str], None] | None = None,
 ) -> DecisionClient:
     """A decision client with the provider's own credentials. Zoom signs a
     fresh JWT from its key and secret for each request."""
@@ -32,4 +34,5 @@ def build_decision_client(
         api_key_resolver=api_key_resolver,
         model_configuration_id=model_configuration_id,
         timeout=timeout,
+        on_usage=on_usage,
     )

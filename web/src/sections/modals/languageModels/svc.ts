@@ -176,17 +176,19 @@ export const decisionProviderRequests: ProviderRequests = {
       `${DECISION_PROVIDER_URL}/test`
     ),
   save: (connection, defaultChanges) => {
-    const selected = connection.model_configurations.filter(
-      (model) => model.is_visible
-    );
+    // Every listed model keeps a row; `is_visible` is its selection.
+    const listed = connection.model_configurations;
     return fetch(DECISION_PROVIDER_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...decisionConnection(connection),
-        selected_model_names: selected.map((model) => model.name),
+        selected_model_names: listed
+          .filter((model) => model.is_visible)
+          .map((model) => model.name),
+        listed_model_names: listed.map((model) => model.name),
         display_names: Object.fromEntries(
-          selected.map((model) => [model.name, model.display_name ?? null])
+          listed.map((model) => [model.name, model.display_name ?? null])
         ),
         default_changes: defaultChanges,
       }),

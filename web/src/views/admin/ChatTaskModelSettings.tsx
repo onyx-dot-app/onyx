@@ -10,6 +10,7 @@ import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { findProviderOwningModelConfig } from "@/lib/languageModels/utils";
 import { useSettings } from "@/lib/settings/hooks";
 import type { DefaultModel } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import {
   deleteDefaultChatNamingModel,
   deleteDefaultMemoryDreamingModel,
@@ -37,6 +38,14 @@ const TASK_COPY = {
     updateFailed: "toasts.memoryDreamingModelUpdateFailed",
   },
 } as const;
+
+// The models each task can run on: search selection takes a decision model
+// as well as a chat model.
+const TASK_CAPABILITIES: Record<TaskModel, readonly ModelCapability[]> = {
+  chatNaming: ["chat"],
+  searchSelection: ["chat", "decision"],
+  memoryDreaming: ["chat"],
+};
 
 const SAVE_TASK_MODEL = {
   chatNaming: setDefaultChatNamingModel,
@@ -69,6 +78,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     error,
   } = useAdminLanguageModels();
   const copy = TASK_COPY[task];
+  const capabilities = TASK_CAPABILITIES[task];
   const current = {
     chatNaming: defaultChatNaming,
     searchSelection: defaultSearchSelection,
@@ -121,9 +131,13 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
         globalDefault={{ label: t("taskModels.chatDefault.label") }}
         providers={
           llmProviders
-            ? filterModelConfigurations(llmProviders, { keep: modelConfigId })
+            ? filterModelConfigurations(llmProviders, {
+                keep: modelConfigId,
+                capabilities,
+              })
             : []
         }
+        capabilities={capabilities}
         value={modelConfigId}
         disabled={disabled || !!error}
         isError={error ? true : undefined}

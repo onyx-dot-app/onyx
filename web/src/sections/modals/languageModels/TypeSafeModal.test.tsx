@@ -20,7 +20,7 @@ describe("TypeSafe provider setup", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each([false, true])(
-    "updates a provider with all decision models hidden (rotate key: %s)",
+    "updates a saved decision provider (rotate key: %s)",
     async (rotateKey) => {
       const fetchSpy = jest.spyOn(global, "fetch").mockImplementation(
         async () =>
@@ -40,7 +40,8 @@ describe("TypeSafe provider setup", () => {
             model_configurations: [
               {
                 name: "jev-preview",
-                is_visible: false,
+                // A decision row's selected models are its visible ones.
+                is_visible: true,
                 supports_chat: false,
                 supports_decisions: true,
                 supports_image_input: false,

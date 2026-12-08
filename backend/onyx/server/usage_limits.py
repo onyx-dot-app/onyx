@@ -495,6 +495,54 @@ def is_onyx_managed_provider(
     return credentials == VERTEXAI_DEFAULT_CREDENTIALS
 
 
+def record_managed_llm_cost(
+    *,
+    key_provider: str,
+    api_key: str | None,
+    custom_config: dict[str, str] | None,
+    cost_provider: str,
+    model: str,
+    served_model: str | None,
+    model_configuration_id: int | None,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_creation_tokens: int = 0,
+) -> None:
+    """Charge a model call on an Onyx-managed key to the tenant's LLM cost
+    allowance. LLM and decision calls both report here. Tracking never fails
+    the call."""
+    if not is_usage_limits_enabled() or not is_onyx_managed_provider(
+        key_provider, api_key, custom_config
+    ):
+        return
+    # Imported here: onyx.llm.cost imports the model catalog, which is heavy.
+    from onyx.llm.cost import compute_cost_cents
+
+    try:
+        with get_session_with_current_tenant() as db_session:
+            input_cents, output_cents = compute_cost_cents(
+                model=model,
+                served_model=served_model,
+                provider=cost_provider,
+                model_configuration_id=model_configuration_id,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cache_read_tokens=cache_read_tokens,
+                cache_creation_tokens=cache_creation_tokens,
+                db_session=db_session,
+            )
+            cost_cents = input_cents + output_cents
+            if cost_cents <= 0:
+                return
+            record_usage(
+                db_session, UsageType.LLM_COST, cost_cents, get_current_tenant_id()
+            )
+            db_session.commit()
+    except Exception as e:
+        logger.warning("Failed to track LLM cost: %s", e)
+
+
 def is_usage_limits_enabled() -> bool:
     """Check if usage limits are enabled for this deployment."""
     return USAGE_LIMITS_ENABLED

@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.model_configs import GEN_AI_TEMPERATURE
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ModelRole, Permission
+from onyx.db.enums import LLMModelFlowType, ModelRole, Permission
 from onyx.db.llm import (
     can_user_access_llm_provider,
     fetch_existing_llm_provider,
@@ -25,6 +25,9 @@ from onyx.db.search_settings import get_current_search_settings
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import VOICE_ONLY_PROVIDER_NAMES, LlmProviderNames
+from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
+from onyx.llm.decisions.factory import build_decision_client
+from onyx.llm.decisions.models import DecisionUsage
 from onyx.llm.interfaces import LLM, LlmRequestPolicy
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
@@ -497,9 +500,21 @@ def get_default_utility_llm(
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
 ) -> LLM | None:
+    return _role_llm(role, additional_headers, policy_fn, chat_only=False)
+
+
+def _role_llm(
+    role: ModelRole,
+    additional_headers: dict[str, str] | None,
+    policy_fn: Callable[[str], LlmRequestPolicy] | None,
+    *,
+    chat_only: bool,
+) -> LLM | None:
+    """The role's model as an LLM; None when the role is unset, or, with
+    `chat_only`, held by a decision-only model."""
     with get_session_with_current_tenant() as db_session:
         model = fetch_role_model(db_session, role)
-        if model is None:
+        if model is None or (chat_only and _is_decision_only(model)):
             return None
         provider = _provider_view_within_cost_limit(
             db_session, model.llm_provider, model_configurations=[model]
@@ -525,17 +540,106 @@ def get_llm_for_provider(provider: str, model_name: str) -> LLM | None:
     return llm_from_provider(model_name=model_name, llm_provider=provider_view)
 
 
+def _is_decision_only(model: ModelConfiguration) -> bool:
+    """A model that makes decisions and cannot chat."""
+    flows = set(model.llm_model_flow_types)
+    return LLMModelFlowType.DECISION in flows and LLMModelFlowType.CHAT not in flows
+
+
 def get_search_selection_llm(
     *,
     fallback: LLM,
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
 ) -> LLM:
+    """The Search Selection model as an LLM, or `fallback` when none is set or
+    it is a decision-only model, which `get_search_selection_decision_client`
+    serves instead."""
     return (
-        get_default_utility_llm(
-            ModelRole.SEARCH_SELECTION, additional_headers, policy_fn
+        _role_llm(
+            ModelRole.SEARCH_SELECTION,
+            additional_headers,
+            policy_fn,
+            chat_only=True,
         )
         or fallback
+    )
+
+
+def get_search_selection_decision_client(
+    additional_headers: dict[str, str] | None = None,
+    timeout: float = DEFAULT_DECISION_TIMEOUT_S,
+) -> DecisionClient | None:
+    """A decision client for the Search Selection model when it is a
+    decision-only model; None when it is unset or can chat."""
+    with get_session_with_current_tenant() as db_session:
+        model = fetch_role_model(db_session, ModelRole.SEARCH_SELECTION)
+        if model is None or not _is_decision_only(model):
+            return None
+        provider = model.llm_provider
+        api_key = (
+            provider.api_key.get_value(apply_mask=False) if provider.api_key else ""
+        )
+        api_secret = (
+            provider.api_secret.get_value(apply_mask=False)
+            if provider.api_secret
+            else None
+        )
+        check_llm_cost_limit_for_provider(
+            db_session=db_session,
+            tenant_id=get_current_tenant_id(),
+            llm_provider_api_key=api_key,
+            provider=provider.provider,
+            custom_config=provider.custom_config,
+        )
+        return build_decision_client(
+            provider=provider.provider,
+            model=model.name,
+            api_key=api_key,
+            api_secret=api_secret,
+            api_base=provider.api_base,
+            extra_headers={
+                **build_llm_extra_headers(additional_headers),
+                **_build_provider_extra_headers(
+                    provider.provider, provider.custom_config
+                ),
+            },
+            model_configuration_id=model.id,
+            timeout=timeout,
+            on_usage=partial(
+                _track_managed_decision_cost,
+                provider.provider,
+                api_key,
+                provider.custom_config,
+                model.name,
+                model.id,
+            ),
+        )
+
+
+def _track_managed_decision_cost(
+    provider: str,
+    api_key: str,
+    custom_config: dict[str, str] | None,
+    model: str,
+    model_configuration_id: int | None,
+    usage: DecisionUsage,
+    served_model: str,
+) -> None:
+    """Charge a decision call on an Onyx-managed key, as LLM calls are."""
+    # Imported here to avoid circular imports, as LitellmLLM does.
+    from onyx.server.usage_limits import record_managed_llm_cost
+
+    record_managed_llm_cost(
+        key_provider=provider,
+        api_key=api_key,
+        custom_config=custom_config,
+        cost_provider=provider,
+        model=model,
+        served_model=served_model,
+        model_configuration_id=model_configuration_id,
+        prompt_tokens=usage.input_tokens,
+        completion_tokens=usage.output_tokens,
     )
 
 

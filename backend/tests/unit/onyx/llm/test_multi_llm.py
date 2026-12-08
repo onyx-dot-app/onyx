@@ -3855,7 +3855,7 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
         "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
-        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
     )
     monkeypatch.setattr(
         "onyx.llm.cost.cost_overrides.get_override",
@@ -3905,7 +3905,7 @@ def test_track_llm_cost_counts_onyx_vertex_on_the_playground_only(
         "onyx.server.usage_limits.VERTEXAI_DEFAULT_CREDENTIALS", service_account
     )
     monkeypatch.setattr(
-        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
     )
     monkeypatch.setattr(
         "onyx.llm.cost.cost_overrides.get_override",
@@ -3953,7 +3953,7 @@ def test_track_llm_cost_applies_override_for_its_model_configuration(
         "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
-        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
     )
     looked_up: list[int] = []
 
@@ -4029,7 +4029,7 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
         "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
     )
     monkeypatch.setattr(
-        "onyx.db.engine.sql_engine.get_session_with_current_tenant", _fake_session
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
     )
     priced: list[tuple[str, str | None, int | None]] = []
 
@@ -4039,7 +4039,7 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
         )
         return 1.0, 1.0
 
-    monkeypatch.setattr("onyx.llm.multi_llm.compute_cost_cents", _compute)
+    monkeypatch.setattr("onyx.llm.cost.compute_cost_cents", _compute)
     monkeypatch.setattr("onyx.db.usage.increment_usage", MagicMock())
     usage = Usage(
         prompt_tokens=10,

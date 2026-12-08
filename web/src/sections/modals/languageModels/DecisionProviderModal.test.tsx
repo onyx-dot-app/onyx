@@ -53,7 +53,8 @@ const provider: LLMProviderView = {
     {
       name: "gpt-6-luna",
       display_name: "OpenAI Decisions",
-      is_visible: false,
+      // A decision row's selected models are visible.
+      is_visible: true,
       max_input_tokens: null,
       supports_chat: true,
       supports_decisions: true,

@@ -54,16 +54,21 @@ The page is available in all editions.
 
 **Search Decision Model**,
 in the **Decisions** section of the [Default Models](/admins/ai_models/overview#default-models) page,
-sets the language model that picks the retrieved documents for an answer.
+sets the model that picks the retrieved documents for an answer. It accepts a chat model or a decision model.
 The same model decides how much of each document's surrounding text to add.
 
 | Choice | How internal search picks documents |
 | --- | --- |
-| A language model | The language model reads the candidates and selects the documents. A fast, low-cost model reduces search cost but can affect answer quality. |
+| A chat model | The chat model reads the candidates and selects the documents. A fast, low-cost model reduces search cost but can affect answer quality. |
+| A decision model | The decision model ranks a larger set of candidates in one request and keeps the best ones. If the decision model fails, the chat model selects the documents, within the chat model's budget. If that budget is used up, the search stops without a selection. |
 | **Chat Default** | The default chat model selects the documents. |
 
+An incognito chat that keeps no conversation content does not use a decision model:
+the chat's own model selects the documents. A search API request that names a `provider` and `model` uses that model,
+not the Search Decision Model.
+
 You can connect a decision model provider in the **Add Provider** section of the **AI Providers** page.
-A provider such as OpenAI lists its decision models with its chat models. Onyx does not use decision models yet.
+A provider such as OpenAI lists its decision models with its chat models.
 
 ## Team Information
 
