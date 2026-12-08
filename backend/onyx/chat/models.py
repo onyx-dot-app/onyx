@@ -1142,6 +1142,9 @@ class SavedToolApproval(BaseModel):
     id: UUID
     chat_message_id: int
     tool_call_id: str
+    # The index of the call that waits in the program of `tool_call_id`, when
+    # a code mode program made it.
+    nested_call_index: int | None = None
     action_id: str
     tool_name: str
     display_name: str

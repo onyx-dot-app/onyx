@@ -66,6 +66,7 @@ def open_tool_approval(
     details: ToolApprovalDetails,
     arguments: dict[str, JsonValue],
     scope: ToolApprovalScope,
+    nested_call_index: int | None = None,
 ) -> PendingToolInput | ToolResult | None:
     """A request for the call to wait for, an error result for a call that
     cannot run or wait, or None when a session grant approves the action.
@@ -73,7 +74,9 @@ def open_tool_approval(
     no payload.
 
     `tool_call_id` is the call of the response's step that the request
-    belongs to: the call that waits, or the call whose tool made it."""
+    belongs to: the call that waits, or the call whose tool made it.
+    `nested_call_index` is the index of the call that waits in the program
+    of `tool_call_id`, when a code mode program made it."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         lock_session_grants__no_commit(db_session, chat_session_id)
         can_approve_for_chat = not integration_action_always_asks(
@@ -99,6 +102,7 @@ def open_tool_approval(
             integration_id=scope.integration_id,
             action_id=scope.action_id,
             tool_call_id=tool_call_id,
+            nested_call_index=nested_call_index,
             tool_name=tool_name,
             display_name=details.display_name,
             arguments=arguments if details.payload is None else details.payload,

@@ -147,6 +147,7 @@ from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.chat import accept_picked_skills
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.tool_implementations.code_mode.models import nested_call_index
 from onyx.tools.tool_implementations.question.shapes import QUESTION_TOOL_NAMES
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -1645,6 +1646,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             response_id=int(run.id),
             user_id=self._user.id,
             tool_call_id=tool_call.id,
+            nested_call_index=(
+                None
+                if nested_call is None
+                else nested_call_index(tool_call.id, nested_call.id)
+            ),
             tool_name=call.name,
             details=details,
             arguments=tool_arguments_for_display(call),

@@ -87,6 +87,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     code_mode_results,
     entry_bytes,
     json_text,
+    nested_call_id,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
     closed_cell_text,
@@ -1672,7 +1673,7 @@ class CodeCell:
                 record = CellCallRecord(
                     call=CodeModeCall(
                         index=external.index,
-                        id=f"{self._call_id}:{external.index}",
+                        id=nested_call_id(self._call_id, external.index),
                         tool_name=function.tool.name,
                         tool_id=function.tool.id,
                         display_name=function.tool.display_name,

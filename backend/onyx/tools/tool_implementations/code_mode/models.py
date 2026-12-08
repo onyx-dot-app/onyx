@@ -59,6 +59,19 @@ CodeModeCallState = Literal["running", "ok", "error", "unfinished"]
 UNFINISHED_CALL_MESSAGE = "The call did not finish before the program ended."
 
 
+def nested_call_id(program_call_id: str, index: int) -> str:
+    """The ID of the call at `index` of the program that `program_call_id`
+    runs."""
+    return f"{program_call_id}:{index}"
+
+
+def nested_call_index(program_call_id: str, call_id: str) -> int | None:
+    """The index of `call_id` in the program that `program_call_id` runs, or
+    None when it is not one of that program's calls."""
+    index = call_id.removeprefix(f"{program_call_id}:")
+    return int(index) if index != call_id and index.isdigit() else None
+
+
 class CodeModeCall(BaseModel):
     """One tool call made by the program, with the result the program received."""
 

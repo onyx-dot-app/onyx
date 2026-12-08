@@ -3811,6 +3811,9 @@ class ApprovalRequest(Base):
     # that waits, or the call whose tool, such as a program, made it. Places
     # the request's record when the saved response is shown again.
     tool_call_id: Mapped[str] = mapped_column(String, nullable=False)
+    # The index of the call that waits in the program of `tool_call_id`, when
+    # a code mode program made it. Places the request's record on that call.
+    nested_call_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The name and display name of the tool of the call that waits, for the
     # request's record and the result the model sees.
     tool_name: Mapped[str] = mapped_column(String, nullable=False)

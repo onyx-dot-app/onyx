@@ -39,6 +39,7 @@ def create_approval_request__no_commit(
     tool_name: str,
     display_name: str,
     arguments: dict[str, JsonValue],
+    nested_call_index: int | None = None,
 ) -> UUID:
     return db_session.execute(
         insert(ApprovalRequest)
@@ -48,6 +49,7 @@ def create_approval_request__no_commit(
             integration_id=integration_id,
             action_id=action_id,
             tool_call_id=tool_call_id,
+            nested_call_index=nested_call_index,
             tool_name=tool_name,
             # The card's copy of the call; PostgreSQL stores no NUL or
             # surrogate characters.

@@ -644,9 +644,18 @@ def replay_response(
             ]
             for approval, agent_name in shown:
                 approval_id = str(approval.id)
+                # A program's call shows its own request. A background agent's
+                # request shows on the call that started the agent.
+                approval_placement = (
+                    tool_placement
+                    if agent_name is not None or approval.nested_call_index is None
+                    else tool_placement.model_copy(
+                        update={"sub_turn_index": approval.nested_call_index}
+                    )
+                )
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=approval_placement,
                         obj=ToolApprovalRequest(
                             approval_id=approval_id,
                             tool_call_id=call.id,
@@ -665,7 +674,7 @@ def replay_response(
                     continue
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=approval_placement,
                         obj=renderer_of_call.approval_resolved(
                             approval_id, approval_outcome(ended_answer(approval))
                         ),

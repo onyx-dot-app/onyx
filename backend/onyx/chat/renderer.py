@@ -73,6 +73,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCallStarted,
     CodeModeExecutionResult,
     CodeModeStdout,
+    nested_call_index,
 )
 from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_TOOL_NAMES,
@@ -782,7 +783,14 @@ class ToolRenderer:
             obj = self.approval_resolved(
                 event.request.request_id, approval_outcome(event.answer)
             )
-        return [packets.Packet(placement=self.placement, obj=obj)]
+        return [packets.Packet(placement=self._approval_placement(event), obj=obj)]
+
+    def _approval_placement(
+        self,
+        event: InputRequiredEvent | InputEndedEvent,  # noqa: ARG002
+    ) -> Placement:
+        """Where the card of an approval request of the call shows."""
+        return self.placement
 
     def _connect_request(
         self, event: InputRequiredEvent | InputEndedEvent
@@ -1438,6 +1446,21 @@ class CodeModeRenderer(ToolRenderer):
         if isinstance(details, CodeModeCallFinished):
             return self._complete_child(details.call)
         return []
+
+    @override
+    def _approval_placement(
+        self, event: InputRequiredEvent | InputEndedEvent
+    ) -> Placement:
+        """A program's call shows its own approval request, at the call's
+        index, as the saved request does on replay."""
+        index = (
+            None
+            if event.nested_call is None
+            else nested_call_index(self.call.id, event.nested_call.id)
+        )
+        if index is None:
+            return self.placement
+        return self.placement.model_copy(update={"sub_turn_index": index})
 
     def _child(self, call: CodeModeCall) -> ToolRenderer:
         child = self._children.get(call.index)

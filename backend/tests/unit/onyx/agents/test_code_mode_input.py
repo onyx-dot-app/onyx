@@ -1620,16 +1620,18 @@ def test_a_resumed_background_program_shows_its_next_request_in_its_saved_card()
     card = _card_placement(live, BACKGROUND_SEND_TWICE)
     assert _card_placement(packets[:replayed], BACKGROUND_SEND_TWICE) == card
     later = packets[replayed:]
+    # The request shows on the program's second call, the one that waits.
+    second_call = card.model_copy(update={"sub_turn_index": 1})
     assert [
         (packet.placement, packet.obj.approval_id)
         for packet in later
         if isinstance(packet.obj, ToolApprovalRequest)
-    ] == [(card, SECOND_BACKGROUND_REQUEST_ID)]
+    ] == [(second_call, SECOND_BACKGROUND_REQUEST_ID)]
     assert [
         (packet.placement, packet.obj.approval_id, packet.obj.outcome)
         for packet in later
         if isinstance(packet.obj, ToolApprovalResolved)
-    ] == [(card, SECOND_BACKGROUND_REQUEST_ID, "approved")]
+    ] == [(second_call, SECOND_BACKGROUND_REQUEST_ID, "approved")]
     assert not [
         packet
         for packet in later

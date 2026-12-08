@@ -65,6 +65,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolApprovalResolved,
 )
+from onyx.tools.tool_implementations.code_mode.models import nested_call_id
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
@@ -98,12 +99,14 @@ def _saved(
     decided_via: ApprovalDecidedVia | None = None,
     *,
     approval_id: UUID = APPROVAL_ID,
+    nested_call_index: int | None = None,
 ) -> SavedToolApproval:
     created_at = datetime(2026, 11, 13, tzinfo=UTC)
     return SavedToolApproval(
         id=approval_id,
         chat_message_id=1,
         tool_call_id=CALL.id,
+        nested_call_index=nested_call_index,
         action_id="send_email",
         tool_name=CALL.name,
         display_name="Send email",
@@ -134,7 +137,10 @@ def test_a_program_call_that_ends_without_a_decision_reports_how(
     def program(invocation: ToolInvocation) -> ToolOutcome:
         gate = invocation.nested_calls
         assert gate is not None
-        request = gate.decide(CALL)
+        # The program's first call, named as code mode names it.
+        request = gate.decide(
+            CALL.model_copy(update={"id": nested_call_id("program", 0)})
+        )
         assert isinstance(request, NestedInputRequest)
         return NestedInputWait(requests=[request])
 
@@ -191,7 +197,9 @@ def test_a_program_call_that_ends_without_a_decision_reports_how(
         ToolApprovalRequest,
         ToolApprovalResolved,
     ]
+    # Both show on the program's call that waits, not on the program.
     assert approval[0].placement == approval[1].placement
+    assert approval[0].placement.sub_turn_index == 0
     assert isinstance(approval[0].obj, ToolApprovalRequest)
     assert approval[0].obj.app_name == APP_NAME
     assert approval[1].obj == ToolApprovalResolved(
@@ -306,6 +314,38 @@ def test_a_saved_response_shows_each_request_as_its_stream_ended_it(
     assert card[2].obj == ToolApprovalResolved(
         approval_id=str(APPROVAL_ID), outcome=outcome
     )
+
+
+def test_a_saved_request_of_a_program_call_shows_on_that_call() -> None:
+    """A request that a code mode program's call made shows on the call, at
+    its index in the program, so the call's step reads how the request
+    ended."""
+    packets = replay_response(
+        _response(RunStatus.CANCELLED),
+        {},
+        {},
+        {},
+        approvals={
+            ("1", CALL.id): [
+                _saved(
+                    ApprovalDecision.REJECTED,
+                    ApprovalDecidedVia.POLICY,
+                    nested_call_index=2,
+                )
+            ]
+        },
+    )
+
+    [start] = [packet for packet in packets if isinstance(packet.obj, CustomToolStart)]
+    program_call = start.placement.model_copy(update={"sub_turn_index": 2})
+    assert [
+        (packet.placement, type(packet.obj))
+        for packet in packets
+        if isinstance(packet.obj, (ToolApprovalRequest, ToolApprovalResolved))
+    ] == [
+        (program_call, ToolApprovalRequest),
+        (program_call, ToolApprovalResolved),
+    ]
 
 
 @pytest.mark.parametrize("decided", [False, True], ids=["waiting", "decided"])
