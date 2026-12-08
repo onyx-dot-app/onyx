@@ -229,8 +229,8 @@ def role_for(user: User) -> str | None:
 
 
 def use_case_for(user: User) -> UseCase:  # noqa: ARG001
-    """The company's use case, picked by the workspace creator in onboarding.
-    OTHER until it is picked, so ranking by use case changes nothing."""
+    """The company's use case, picked by the workspace creator in onboarding;
+    OTHER until it is picked."""
     onboarding = load_onboarding()
     if onboarding is None or onboarding.use_case is None:
         return UseCase.OTHER
