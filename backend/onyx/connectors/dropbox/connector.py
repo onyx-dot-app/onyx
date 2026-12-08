@@ -88,7 +88,9 @@ class DropboxConnector(LoadConnector, PollConnector):
             batch: list[Document | HierarchyNode] = []
             for entry in result.entries:
                 if isinstance(entry, FileMetadata):
-                    modified_time = datetime_to_utc(entry.client_modified)
+                    # client_modified comes from the uploader's device, so a new
+                    # upload can have a time from before the poll window.
+                    modified_time = datetime_to_utc(entry.server_modified)
                     time_as_seconds = int(modified_time.timestamp())
                     if start and time_as_seconds < start:
                         continue
