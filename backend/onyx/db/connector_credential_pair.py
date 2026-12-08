@@ -203,7 +203,8 @@ def has_added_cc_pairs(db_session: Session) -> bool:
 
 def has_first_index_pending_cc_pairs(db_session: Session) -> bool:
     """An added pair that can index and has not finished an index yet. A
-    paused or invalid pair waits for someone, so it does not count."""
+    paused, invalid or repeatedly failing pair waits for someone, so it does
+    not count."""
     return _has_cc_pair_matching(
         db_session,
         and_(
@@ -211,6 +212,7 @@ def has_first_index_pending_cc_pairs(db_session: Session) -> bool:
             ConnectorCredentialPair.status.in_(
                 ConnectorCredentialPairStatus.active_statuses()
             ),
+            ConnectorCredentialPair.in_repeated_error_state.is_(False),
             ConnectorCredentialPair.last_successful_index_time.is_(None),
         ),
     )
