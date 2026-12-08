@@ -32,7 +32,7 @@ interface StepContentProps {
 function StepContent({ step, state, actions }: StepContentProps) {
   switch (step) {
     case OnboardingStep.Name:
-      return <NameStep state={state} actions={actions} />;
+      return <NameStep />;
     case OnboardingStep.LlmSetup:
       return <LLMStep state={state} actions={actions} />;
     case OnboardingStep.OptionalSetup:

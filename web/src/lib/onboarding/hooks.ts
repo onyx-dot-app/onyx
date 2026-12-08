@@ -6,7 +6,6 @@ import {
   DEBUG_FORCE_ONBOARDING,
   STEP_CONFIG,
   onboardingSteps,
-  prevStepIn,
 } from "@/lib/onboarding/constants";
 import {
   OnboardingActions,
@@ -129,69 +128,16 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       payload: { llmProviders: (llmProviders ?? []).map((p) => p.provider) },
     });
 
+    // No step blocks Next, so the flow resumes at any saved step.
     const savedStep = readOnboardingProgress(user.id);
-    const furthestReachable = !userName
-      ? OnboardingStep.Name
-      : !hasLlmProviders
-        ? OnboardingStep.LlmSetup
-        : OnboardingStep.PostStep;
-    if (
-      savedStep !== null &&
-      steps.includes(savedStep) &&
-      STEP_CONFIG[savedStep].index <= STEP_CONFIG[furthestReachable].index
-    ) {
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive:
-          savedStep === OnboardingStep.Name
-            ? !!userName
-            : savedStep === OnboardingStep.LlmSetup
-              ? hasLlmProviders
-              : true,
-      });
+    if (savedStep !== null && steps.includes(savedStep)) {
       dispatch({ type: OnboardingActionType.GO_TO_STEP, step: savedStep });
     }
     // Otherwise the flow starts at its first step: no step is skipped, even
     // one that is already done.
-  }, [
-    llmProviders,
-    isLoadingProviders,
-    userName,
-    hasLlmProviders,
-    user,
-    isAdmin,
-  ]);
+  }, [llmProviders, isLoadingProviders, userName, user, isAdmin]);
 
   const nextStep = useCallback(() => {
-    dispatch({
-      type: OnboardingActionType.SET_BUTTON_ACTIVE,
-      isButtonActive: false,
-    });
-
-    // A name already filled in (saved earlier or typed before) lets the
-    // Name step continue without another keystroke.
-    if (state.currentStep === OnboardingStep.PreStep) {
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: !!state.data.userName?.trim(),
-      });
-    }
-
-    if (state.currentStep === OnboardingStep.Name) {
-      const hasProviders = (state.data.llmProviders?.length ?? 0) > 0;
-      if (hasProviders) {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: true,
-        });
-      } else {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: false,
-        });
-      }
-    }
-
     if (state.currentStep === OnboardingStep.LlmSetup) {
       refreshProviderInfo();
       if (activeAgent) {
@@ -202,40 +148,12 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   }, [state, refreshProviderInfo, refreshPersonaProviders, activeAgent]);
 
   const prevStep = useCallback(() => {
-    const target = prevStepIn(state.steps, state.currentStep);
-    if (target !== undefined) {
-      const isActive =
-        target === OnboardingStep.Name
-          ? !!state.data.userName?.trim()
-          : target === OnboardingStep.LlmSetup
-            ? (state.data.llmProviders?.length ?? 0) > 0
-            : true;
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: isActive,
-      });
-    }
     dispatch({ type: OnboardingActionType.PREV_STEP });
-  }, [state]);
+  }, []);
 
-  const goToStep = useCallback(
-    (step: OnboardingStep) => {
-      const hasProviders = (state.data.llmProviders?.length ?? 0) > 0;
-      if (step === OnboardingStep.LlmSetup && hasProviders) {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: true,
-        });
-      } else if (step === OnboardingStep.LlmSetup) {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: false,
-        });
-      }
-      dispatch({ type: OnboardingActionType.GO_TO_STEP, step });
-    },
-    [state]
-  );
+  const goToStep = useCallback((step: OnboardingStep) => {
+    dispatch({ type: OnboardingActionType.GO_TO_STEP, step });
+  }, []);
 
   const updateData = useCallback((data: Partial<OnboardingData>) => {
     dispatch({ type: OnboardingActionType.UPDATE_DATA, payload: data });
@@ -243,13 +161,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   const setLoading = useCallback((isLoading: boolean) => {
     dispatch({ type: OnboardingActionType.SET_LOADING, isLoading });
-  }, []);
-
-  const setButtonActive = useCallback((active: boolean) => {
-    dispatch({
-      type: OnboardingActionType.SET_BUTTON_ACTIVE,
-      isButtonActive: active,
-    });
   }, []);
 
   const setError = useCallback((error: string | undefined) => {
@@ -266,7 +177,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       nextStep,
       prevStep,
       goToStep,
-      setButtonActive,
       updateData,
       setLoading,
       setError,
