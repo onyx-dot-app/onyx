@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import useSWR from "swr";
+import useSWR, { mutate } from "swr";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -16,7 +16,7 @@ import type {
 } from "@/lib/tools/types";
 export type { ChatSearchFilters } from "@/lib/tools/types";
 import type { TagSelection } from "@/lib/searchFilters/types";
-import type { PolicyValue } from "@/lib/integrations/types";
+import type { ChatActionPolicies, PolicyValue } from "@/lib/integrations/types";
 import { POLICY_ORDER } from "@/lib/integrations/utils";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -718,6 +718,29 @@ function settleToolOptionsSave(
       toolOptionsVersion: (session?.toolOptionsVersion ?? 0) + 1,
     }),
   });
+  if (stored && "action_policies" in sent) {
+    const picks = stored.action_policies ?? [];
+    // The cached action list is older than this save. `adoptSavedChatActionPicks`
+    // reads it when the list opens again, so it takes the saved picks now.
+    void mutate<ChatActionPolicies>(
+      SWR_KEYS.chatActionPolicies(chatSessionId),
+      (cached) =>
+        cached && {
+          integrations: cached.integrations.map((integration) => ({
+            ...integration,
+            actions: integration.actions.map((action) => ({
+              ...action,
+              chat_policy:
+                picks.find(
+                  (pick) =>
+                    pick.integration_id === integration.integration_id &&
+                    pick.action === action.key
+                )?.policy ?? null,
+            })),
+          })),
+        }
+    );
+  }
 }
 
 function saveToolOptionsEdits(
