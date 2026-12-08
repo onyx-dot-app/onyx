@@ -31,7 +31,7 @@ A command that a chat runs in its VM gets the same wait while the chat's
 once, approve for this command, or reject. A background process gets an
 error instead ([[#chat-command-approvals]]).
 
-The user can set personal Allow, Ask or Blocked choices per action when
+The user can set personal Allow, Auto, Ask or Blocked choices per action when
 the admin allows it. Scheduled tasks run in chat, not in Craft
 ([[craft-scheduled-tasks]]).
 

@@ -42,7 +42,7 @@
   continues.
 - **A user in the web chat approves an MCP or OpenAPI call.** Chat reads the
   integration tables. Each action of an integration has a policy:
-  Allow, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
+  Allow, Auto, Ask or Blocked, from `integrations/policy.py:resolve_action_policies`
   (see "Policy order" under Chat approvals). When no row sets it, a read-only
   MCP tool and an OpenAPI GET are Allow, and each other action is Ask. A
   Blocked action is not offered to the model. For an Ask tool the chat shows an approval
@@ -378,16 +378,16 @@ with its status. Only an error without a status is checked for auth words.
 presets, create, read, PATCH, DELETE, actions GET/PUT, `actions/refresh`,
 `organization-connection` PUT/DELETE) and `server/features/integrations/api.py`
 (`/integrations`: list, detail, `connection` PUT/DELETE, `agent-catalog`; and
-`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Ask or
-Blocked). The
+`/action-policies/integration/{id}` GET/PUT for the user's own Allow, Auto, Ask
+or Blocked). The
 OAuth start and callback stay in
 `backend/onyx/server/features/integrations/connections_api.py`. The logic is in
 `integrations/service.py`; the queries are in `db/integration.py` and
 `db/integration_policy.py`. Chat runs a preset. Create refuses the `custom` (URL-pattern) shape. A user
 can make an action stricter (Ask, Blocked) but not open an admin Blocked, and
-can save Allow only over an admin Ask. A value equal to the admin value is saved
-as no row, so it follows the admin, except Ask: a saved Ask is kept, because it
-is the user's only way to make an agent's Allow ask again.
+can save Allow or Auto only over an admin Ask. A value equal to the admin value
+is saved as no row, so it follows the admin, except Ask and Auto: they are kept,
+because they are the user's only way to make an agent's Allow stricter again.
 - The access routes take the integration id (logic in
   `integrations/access.py`):
   `PUT /integrations/{id}/enabled` writes the user's on/off choice (Required
