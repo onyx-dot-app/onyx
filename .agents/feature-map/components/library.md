@@ -28,14 +28,18 @@
 ## Scope
 
 - Owns the drive: `library_folder`, the placement, trash and provenance
-  columns of `chat_artifact` and `chat_artifact_version`, and the empty
-  `library_grant`, `library_view`, `library_checkout` and
+  columns of `chat_artifact` and `chat_artifact_version`, the
+  `library_checkout` rows (a chat's VM copy and the version it is based
+  on), and the empty `library_grant`, `library_view` and
   `library_admin_action` tables, which later features fill.
 - Owns ownership (`owns_library_item`) and the version rule
   (`can_read_version`), which `/chat/file`, `/chat/artifacts/{id}` and the
   chat's published-files list apply.
 - Owns placement of new files, the adopt step that places rows old code
   inserted, and the trash, restore and purge lifecycle.
+- Owns the three-way line merge and the read-merge-save loop that commits
+  an agent's copy of a file
+  (`backend/onyx/library/commit.py:commit_version`).
 - [[code-execution]] owns the publish tools and the agent write path;
   [[chat-persistence]] owns the save of a version (`save_chat_artifact`) and
   the chat delete; [[file-store-and-user-files]] owns the blobs and the file

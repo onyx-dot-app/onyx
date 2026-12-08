@@ -71,16 +71,19 @@
   `library_prepare_materialize` the model finds, sorts and filters the files
   that it published in the user's own chats and copies them into the current
   chat's working directory (generic tool cards), and with
-  `library_replace_library_file` it adds a version to one of them;
-  `library_manage_library` renames them, restores an older version, adds a
-  copy of any of their versions as a new version, or deletes them after the
-  user approves. With `library_read` and `library_find` it reads numbered
+  `library_replace_library_file` it adds a version to one of them. A
+  publish of a copied file adds a version to its Library file and merges
+  versions that other chats added meanwhile (three-way line merge; a
+  conflict puts markers in the VM copy and saves nothing).
+  `library_manage_library` renames them, makes folders, moves them,
+  restores an older version, adds a copy of any of their versions as a new
+  version, or moves them to the Trash after the user approves. With `library_read` and `library_find` it reads numbered
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
   content, name and title, with snippets. In code mode all of these are the
   deferred group `library`. Claude models get the same operations as one
-  `artifact` tool instead (actions publish, list, read, rename, restore and
-  delete; list with a query searches; read shows text, finds text with
+  `artifact` tool instead (actions publish, list, read, rename, restore,
+  create_folder, move and delete; list with a query searches; read shows text, finds text with
   `query`, or copies with `out_dir`), in its own deferred group `artifact`,
   for compatibility with how they work with artifacts. Every result links
   each version as
@@ -491,38 +494,47 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         ArtifactPublished to the model, and its call is
                                         not run again after a lost server.
                                         artifact_operations.publish (the artifact tool's
-                                        publish and replace_file run it too): at most
-                                        PUBLISH_FILES_MAX_FILES (25) files a call;
-                                        for each file in order: HarnessSandbox.read_file
-                                        (a working-directory path, or an absolute path
-                                        under ONYX_VM_FILES_ROOT; other paths are refused
-                                        with a hint to copy the file into the working
-                                        directory; a regular file of at most
-                                        PUBLISH_FILES_MAX_BYTES, 100 MiB); for a .pdf,
+                                        publish and replace_file run it too), the agent
+                                        write path of plans/library-build.md: at most
+                                        PUBLISH_FILES_MAX_FILES (25) files a call. Phase
+                                        1, before any save: HarnessSandbox.read_file of
+                                        every file (a working-directory path, or an
+                                        absolute path under ONYX_VM_FILES_ROOT; a
+                                        regular file of at most PUBLISH_FILES_MAX_BYTES,
+                                        100 MiB); a mergeable text that still holds
+                                        merge markers (library/merge.has_merge_markers)
+                                        is refused; _resolve_submission picks the target
+                                        (the given file, else the chat's
+                                        library_checkout row for the VM path, else the
+                                        chat's own file at the path, else a new file in
+                                        My Library or folder_id) and, for an existing
+                                        target without force, the base (the checkout of
+                                        the path, else the chat's one checkout of the
+                                        file, else expected_current_version or the url's
+                                        /vN, else the newest version this chat wrote of
+                                        its own file with no checkout; else the needs-
+                                        base tool error). Phase 2, per file: for a .pdf,
                                         .pptx or .docx of at most 20 MiB,
-                                        HarnessSandbox.render_preview with the first
-                                        page (typed argv execs, no shell: soffice to a
-                                        PDF for Office files, then pdftoppm to a 640 px
-                                        JPEG, in a scratch directory under
-                                        ONYX_VM_FILES_ROOT; the JPEG and an Office
-                                        file's PDF come back, each None when it fails
-                                        or is too large; all renders of the call share
-                                        one 30 s budget from the call's first read,
-                                        which wakes the VM, and files after it get
-                                        none; a file that the converter rejects, whose
-                                        render runs out of budget or raises, publishes
-                                        without them; a Stop stops the publish); then
-                                        db/chat.save_chat_artifact: a CHAT_ARTIFACT file
-                                        record and the next version of the chat_artifact
-                                        of its VM path in the SandboxTurn's chat session
-                                        (the root chat's: subagents share the turn), with
-                                        the title, in one commit.
-                                        A failure, or a Stop during or after the copies,
-                                        deletes the files that the call saved: all or none.
-                                        Saves PublishedFiles (file ID, artifact ID, version,
-                                        name, title, absolute path, size, MIME type,
-                                        thumbnail file ID); each
-                                        publish is a new file and version.
+                                        HarnessSandbox.render_preview within one 30 s
+                                        budget for the call; a new file goes through
+                                        db/chat.save_chat_artifact at its path; an
+                                        existing one through
+                                        library/commit.commit_version (saved, merged,
+                                        unchanged or conflict; a file that does not
+                                        merge and has a newer version is stale, a per-
+                                        file result). Phase 3, after the last Stop
+                                        check: merged, conflict or matched-head text is
+                                        written back to the VM copy only while the copy
+                                        still has the bytes the publish read (sha256 re-
+                                        read), then upsert_library_checkout moves the
+                                        checkout (to a merged or conflict head only
+                                        after its write-back). An error or a Stop before
+                                        phase 3 deletes every version that the call
+                                        saved. The model gets ArtifactPublished with a
+                                        status and message per file (publish_result; a
+                                        call whose files are all stale is a tool error);
+                                        the card (PublishedFiles) lists only the saved
+                                        and merged versions.
                                         save_chat_turn adds the files to the response's
                                         ChatMessage.files ([[chat-persistence]])
   LibraryListTool / LibraryPrepareMaterializeTool  sandbox_tools._LibraryTool: each
@@ -703,47 +715,40 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   LibraryReplaceLibraryFileTool (SEQUENTIAL)  library_replace_library_file, DEFERRED
                                         library.replace_library_file; _LibraryTool and
                                         _FileTool, with the default interrupted result
-                                        (not idempotent): artifact_operations.replace_file
-                                        looks the artifact up first
-                                        (_published_file by library_file_id, the shared
-                                        lookup over get_user_published_file: a listable
-                                        chat of the user, any chat, the newest available
-                                        version) and refuses a file whose
-                                        extension, in any case, is not the artifact's
-                                        (check_same_type, for every new version), so a
-                                        refused one never wakes the VM; then publish
-                                        reads the VM file with the create rules and
-                                        saves it into that artifact
-                                        (db/chat.save_chat_artifact with
-                                        ArtifactById: an UPDATE locks the row and bumps
-                                        updated_at, and a trashed or deleted file
-                                        raises ArtifactNotFound, the not-found tool error;
-                                        expected_version is checked against
-                                        the newest available version, the one the model
-                                        sees, under that lock, and a mismatch raises
-                                        ArtifactVersionConflict with that number inside the
-                                        commit hook, so the record and its upload roll
-                                        back; the new version is the highest number plus
-                                        one). The version keeps the artifact's name and
-                                        path and, without a title, the newest version's
-                                        title. Returns PublishedFiles (the publish card:
-                                        renderer publish_card_files maps `file` and
-                                        `title`; the version joins this chat's message
-                                        files and access) and, to the model,
-                                        ArtifactPublished, the publish result model of the
-                                        artifact tool. errors.py:artifact_errors lets the
-                                        conflict through, and each family words it
+                                        (not idempotent):
+                                        artifact_operations.replace_file looks the file
+                                        up first (_published_file by library_file_id)
+                                        and refuses a file whose extension, in any case,
+                                        is not the file's (check_same_type, for every
+                                        new version), so a refused one never wakes the
+                                        VM; then publish runs with that file as the
+                                        target, expected_current_version as the base
+                                        when no checkout names one, and force (only when
+                                        the user asks to discard other chats' changes)
+                                        as an overwrite without a merge. commit_version
+                                        reads the head without a lock, merges, and saves
+                                        through db/chat.save_chat_artifact with
+                                        ArtifactById and expected_version = that head
+                                        (row lock; a lost compare raises
+                                        ArtifactVersionConflict inside the commit hook,
+                                        so the record and its upload roll back, and the
+                                        loop merges again with the old head as base, at
+                                        most COMMIT_MAX_ATTEMPTS). The version records
+                                        the writing chat and user, keeps the file's name
+                                        and path and, without a title, the newest
+                                        version's title.
   LibraryManageLibraryTool (SEQUENTIAL)      library_manage_library, DEFERRED library.manage_library, the
                                         generic card; _LibraryTool and _FileTool, with the
                                         default interrupted result. `operations` (1-20) is a
                                         list of a union on `operation` (delete, rename,
-                                        restore_version, update).
+                                        restore_version, update, create_folder, move).
                                         artifact_operations.manage runs them in order, each
                                         in its own transaction, from the database and the
                                         file store only (never the VM), one ManageResult
                                         each ({operation, ok, error?, library_file_id,
                                         file_id, version_number, file_name, url,
-                                        version_reason, deleted_versions}); the call fails
+                                        version_reason, trashed, folder_id, folder_name});
+                                        the call fails
                                         only when none succeeds. It checks the Stop before
                                         each operation, as materialize does: a Stop ends
                                         the call, and the next operation does not start.
@@ -757,20 +762,22 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         version_number?}. delete
                                         (artifact_operations._deleted_file): a
                                         version_number, or the artifact tool's /v<N>, must
-                                        be the newest version, else the delete is refused,
-                                        because it removes every version. Then
-                                        db/library.delete_chat_artifact holds the artifact's
-                                        row lock while it removes the whole
-                                        artifact, every version, also one published after the
-                                        approval, oldest version first; a failed file delete
-                                        stops it, so the newest version stays and a later
-                                        publish never reuses a deleted number. A publish
-                                        during the delete waits and then makes a new
-                                        artifact. A delete that stops after its last file
-                                        leaves a row without a version: a publish at its
-                                        path replaces the row with a new artifact and
-                                        removes the row's search document, and a save by
-                                        its ID is not found
+                                        be the newest version, else the delete is
+                                        refused, because the file moves with every
+                                        version. Then
+                                        db/library.trash_library_items__no_commit moves
+                                        the file to the Trash (path cleared, search
+                                        document removed after the commit); the user
+                                        restores or purges it on the Library page, so a
+                                        later publish of the path makes a new file.
+                                        create_folder runs
+                                        db/library.create_library_folder__no_commit;
+                                        move runs move_library_file__no_commit. A row
+                                        without a version (a purge that stopped after
+                                        its last file): a publish at its path replaces
+                                        the row with a new artifact and removes the
+                                        row's search document, and a save by its ID is
+                                        not found
                                         (db/chat.save_chat_artifact). Every new name passes
                                         _checked_name: a name that safe_file_name keeps (the
                                         VM name rule), with the artifact's current
@@ -792,8 +799,9 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         replace_file); db/chat.append_copied_artifact_version
                                         reads the file and its thumbnail and saves copies
                                         under new IDs through save_chat_artifact by
-                                        artifact_id (row lock, expected_current_version
-                                        check in the commit hook, clean-up on failure). A
+                                        artifact_id (row lock, a compare-and-swap on
+                                        expected_current_version, by default the newest
+                                        version that the lookup read; clean-up on failure). A
                                         conflict is a tool error that each tool words (the
                                         conflict_message that it passes to manage; one message per family,
                                         _LibraryTool.conflict_message or
