@@ -8,7 +8,7 @@ from tests.utils.secret_names import TestSecret
 
 # The Claude deployment on the test Azure AI Foundry resource.
 AZURE_AI_CLAUDE_MODEL_ENV = "AZURE_AI_CLAUDE_MODEL"
-DEFAULT_AZURE_AI_CLAUDE_MODEL = "claude-opus-5-5"
+DEFAULT_AZURE_AI_CLAUDE_MODEL = "claude-haiku-5-5"
 
 
 @pytest.fixture
