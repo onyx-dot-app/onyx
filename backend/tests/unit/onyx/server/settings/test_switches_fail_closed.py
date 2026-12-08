@@ -46,3 +46,15 @@ def test_follows_stored_setting(
         lambda raise_on_error=False: settings,  # noqa: ARG005
     )
     assert load() is stored
+
+
+def test_chrome_is_off_until_an_admin_turns_it_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        store,
+        "load_settings",
+        lambda raise_on_error=False: Settings(),  # noqa: ARG005
+    )
+    assert load_browser_enabled() is True
+    assert load_browser_enabled(chrome=True) is False

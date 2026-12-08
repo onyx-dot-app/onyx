@@ -33,11 +33,14 @@ deployments only.
   domain and the new-tab default by Chrome policy. SSO sign-in inside the panel
   opens the IdP in a new tab, and the panel picks up the session when the user
   returns.
-- **A chat can use the user's Chrome.** Onyx asks per site with the normal tool
+- **A chat can use the user's Chrome** once an admin turns on "Use the User's
+  Chrome" (off by default). Onyx asks per site with the normal tool
   approval card in the chat. The side panel chat always uses Chrome, in the
   panel's window; the web chat uses the user's default browser. The chat's
-  activity card lists the agent's tab, with Stop. The user stops it from the
-  activity card, the extension popup, Chrome's debugging bar, or by closing
+  activity card lists the agent's tab, with Stop. Onyx streams no picture of
+  the tab: the agent works in background tabs, which Chrome does not paint.
+  The user stops it from the activity card, the extension popup, Chrome's
+  debugging bar, or by closing
   the side panel.
 
 On failure: the widget shows the error text in the chat when the send fails,

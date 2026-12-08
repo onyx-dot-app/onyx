@@ -81,7 +81,8 @@ but the agent can use the site only after you approve it.
 
 While a chat uses your Chrome, its activity card shows the agent's tab,
 with the tab's site and **Chrome on your computer**. Open the activity card from the chat's header.
-It opens by itself when the chat starts to use your Chrome.
+It opens by itself when the chat starts to use your Chrome. In a web chat,
+the agent opens its tabs behind your current tab. To watch the agent, open that tab in Chrome.
 
 The agent does not type into standard password fields, run page scripts, upload files, or take screenshots.
 Onyx puts the tabs that the agent opens in a tab group named **Onyx**.
@@ -97,14 +98,16 @@ To end access, do one of these:
 - Click **Cancel** on the "debugging this browser" bar, if Chrome shows it.
 - Close the side panel, for a side panel chat.
 
-Access also ends after 8 hours. One Chrome serves one chat at a time.
+Access also ends after 8 hours. One Chrome serves one chat at a time. If you close the agent's tabs,
+the chat keeps access. The agent opens a new tab when it needs one.
 
 <Warning>
   The text of the pages that the agent uses goes to Onyx and to your organization's AI model provider.
   Approve only the sites that the task needs.
 </Warning>
 
-Your administrator can turn this off in **Admin Panel → Chat Preferences** or with a browser policy.
+This is off until your administrator turns it on in **Admin Panel → Chat Preferences**.
+Your administrator can also turn it off with a browser policy.
 
 ## Settings and Options
 

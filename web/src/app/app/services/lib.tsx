@@ -197,8 +197,7 @@ export interface SendMessageParams {
   // Additional context injected into the LLM call but not stored/shown in chat.
   // Used e.g. by Chrome extension "Read this tab" feature.
   additionalContext?: string;
-  // The side panel's Chrome window and tab; only the extension side panel
-  // sends it
+  // The extension side panel's Chrome window and tab
   chromeContext?: ChromeContext | null;
 }
 

@@ -334,15 +334,10 @@ setupSidePanel();
 
 // Chat browser control: one socket to Onyx, kept up by pings and an alarm.
 chrome.debugger.onEvent.addListener(handleDebuggerEvent);
-chrome.debugger.onDetach.addListener((source, reason) => {
-  void browserRelay.onDebuggerDetach(source, reason);
-});
-chrome.tabs.onRemoved.addListener((tabId) => {
-  void browserRelay.onTabRemoved(tabId);
-});
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  void browserRelay.onTabUpdated(tabId, changeInfo);
-});
+chrome.debugger.onDetach.addListener(browserRelay.onDebuggerDetach);
+chrome.tabs.onRemoved.addListener(browserRelay.onTabRemoved);
+chrome.tabs.onAttached.addListener(browserRelay.onTabAttached);
+chrome.tabs.onUpdated.addListener(browserRelay.onTabUpdated);
 // A side panel holds a port with its window ID. When its last port closes,
 // the panel is gone and its chat loses access.
 const sidePanelPorts = new Map();

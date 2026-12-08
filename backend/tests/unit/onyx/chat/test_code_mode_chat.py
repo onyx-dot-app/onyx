@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel
 
 from onyx.agents.models import (
     AgentState,
@@ -17,6 +17,7 @@ from onyx.agents.models import (
     StepRecord,
     ToolExecutionRecord,
 )
+from onyx.browser_extension.relay import ChromeBrowser
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.presentation import project_response
@@ -101,7 +102,6 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
-    BrowserBackend,
     SandboxBrowser,
     build_browser_tools,
 )
@@ -670,16 +670,9 @@ def _sandbox_turn(family: ToolFamily, *, chat_files: bool = False) -> SandboxTur
         else [],
         copy_vm_chat_files=False,
         shell=SANDBOX_TOOLS[family].shell,
+        # Unit tests touch no cache
+        takes_copy_generation=False,
     )
-
-
-class _ChromeStub(BrowserBackend):
-    target = BrowserTarget.CHROME
-
-    def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
-    ) -> dict[str, JsonValue]:
-        raise NotImplementedError
 
 
 @pytest.mark.parametrize("target", list(BrowserTarget))
@@ -688,7 +681,13 @@ def test_only_vm_browser_results_carry_the_file_status(target: BrowserTarget) ->
     end with the copy status line, as the sandbox tools' do. The user's
     Chrome copies no files."""
     turn = _sandbox_turn(ToolFamily.OPENAI, chat_files=True)
-    backend = SandboxBrowser(turn) if target is BrowserTarget.SANDBOX else _ChromeStub()
+    backend = (
+        SandboxBrowser(turn)
+        if target is BrowserTarget.SANDBOX
+        else ChromeBrowser(
+            tenant_id="t", user_id=uuid4(), chat_session_id=uuid4(), response_id=1
+        )
+    )
     browser_tools = build_browser_tools(backend)
     feature = ChatFeature(
         messages=[],
