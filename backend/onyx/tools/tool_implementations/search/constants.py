@@ -32,7 +32,7 @@ FULL_DOC_NUM_CHUNKS_AROUND = 5
 # If a document is quite relevant and has many returned sections, likely it's enough to use the chunks around
 # the highest scoring section to detect relevance. This allows more other docs to be evaluated in the step.
 # This avoids documents with good titles or generally strong matches to flood out the rest of the search results.
-# If there are multiple indepedent sections from the doc, this won't truncate it, only if they're connected.
+# If there are multiple independent sections from the doc, this won't truncate it, only if they're connected.
 MAX_CHUNKS_FOR_RELEVANCE = 3
 
 # Search queries one call runs; later queries are ignored.
