@@ -338,7 +338,7 @@ def _check_latest(
         path,
         current,
         f"{path} changed since you last read it, or you have not read it in "
-        "this chat; another chat or a nightly memory pass may have written "
+        "this chat; another chat or the daily memory pass may have written "
         "it. Nothing was saved. Its latest text is below; make your change "
         f"against it.\n\n{edit.files.get(path) or '(empty file)'}",
     )

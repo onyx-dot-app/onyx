@@ -770,7 +770,7 @@ class Memory(Base):
 
 class MemoryLineSource(Base):
     """A chat that taught one line of a user's memory file. No chat means the
-    nightly dream wrote the line."""
+    daily dream wrote the line."""
 
     __tablename__ = "memory_line_source"
 

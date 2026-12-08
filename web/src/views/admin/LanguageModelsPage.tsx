@@ -46,6 +46,7 @@ import CostOverridesPanel from "@/views/admin/CostOverridesPanel";
 import { DefaultVoiceModelSetting } from "@/lib/voice/components";
 import {
   ChatNamingModelSetting,
+  MemoryDreamingModelSetting,
   SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
 import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
@@ -363,6 +364,7 @@ export default function LanguageModelsPage() {
                   </InputHorizontal>
                   <ChatNamingModelSetting disabled={!hasProviders} />
                   <SearchSelectionModelSetting disabled={!hasProviders} />
+                  <MemoryDreamingModelSetting disabled={!hasProviders} />
                   {/* Router Model: picking a router turns Auto Mode on; the
                       null row turns it off. */}
                   <InputHorizontal

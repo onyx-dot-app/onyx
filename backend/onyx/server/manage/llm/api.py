@@ -880,6 +880,9 @@ def list_llm_providers(
     )
     default_stt_model = fetch_role_model(db_session, ModelRole.STT)
     default_tts_model = fetch_role_model(db_session, ModelRole.TTS)
+    default_memory_dreaming_model = fetch_role_model(
+        db_session, ModelRole.MEMORY_DREAMING
+    )
     # page_models is opt-in: the admin UI takes one page per provider plus the
     # defaults, callers that omit it still get every model.
     windows = (
@@ -893,6 +896,7 @@ def list_llm_providers(
                 default_search_selection_model,
                 default_stt_model,
                 default_tts_model,
+                default_memory_dreaming_model,
             ],
         )
         if page_models
@@ -943,6 +947,9 @@ def list_llm_providers(
         ),
         default_stt=DefaultModel.from_model_config(default_stt_model),
         default_tts=DefaultModel.from_model_config(default_tts_model),
+        default_memory_dreaming=DefaultModel.from_model_config(
+            default_memory_dreaming_model
+        ),
     )
 
 
@@ -1571,6 +1578,34 @@ def clear_default_search_selection(
     db_session: Session = Depends(get_session),
 ) -> None:
     clear_role(db_session, ModelRole.SEARCH_SELECTION)
+    invalidate_provider_listing_cache()
+
+
+@admin_router.post("/default-memory-dreaming")
+def set_default_memory_dreaming_model(
+    default_model: DefaultModel,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    try:
+        set_role_model(
+            db_session,
+            ModelRole.MEMORY_DREAMING,
+            default_model.provider_id,
+            default_model.model_name,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    invalidate_provider_listing_cache()
+
+
+@admin_router.delete("/default-memory-dreaming")
+def clear_default_memory_dreaming(
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Clear the override; dreaming uses the default chat model."""
+    clear_role(db_session, ModelRole.MEMORY_DREAMING)
     invalidate_provider_listing_cache()
 
 

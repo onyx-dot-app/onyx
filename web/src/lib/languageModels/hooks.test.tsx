@@ -58,6 +58,7 @@ function mockProvidersResponse(
       default_vision: defaultVision,
       default_search_selection: defaultSearchSelection,
       default_chat_naming: defaultChatNaming,
+      default_memory_dreaming: null,
     },
     error: undefined,
     mutate: jest.fn(),

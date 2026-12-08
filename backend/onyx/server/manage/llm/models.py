@@ -930,6 +930,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
     default_search_selection: DefaultModel | None = None
     default_stt: DefaultModel | None = None
     default_tts: DefaultModel | None = None
+    default_memory_dreaming: DefaultModel | None = None
 
     @classmethod
     def from_models(
@@ -941,6 +942,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
         default_search_selection: DefaultModel | None = None,
         default_stt: DefaultModel | None = None,
         default_tts: DefaultModel | None = None,
+        default_memory_dreaming: DefaultModel | None = None,
     ) -> LLMProviderResponse[T]:
         return cls(
             providers=providers,
@@ -950,6 +952,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
             default_search_selection=default_search_selection,
             default_stt=default_stt,
             default_tts=default_tts,
+            default_memory_dreaming=default_memory_dreaming,
         )
 
 

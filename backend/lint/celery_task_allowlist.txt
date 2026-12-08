@@ -100,6 +100,8 @@ task EVAL_RUN_TASK: Superuser-started evaluation run, too long for an API reques
 task SCHEDULED_EVAL_TASK: Weekly evaluation of the configured datasets.
 
 # Auth, licensing and SSO
+task CHECK_FOR_MEMORY_DREAMING: Hourly beat check that queues, once a day, a dream for each user who chatted that day.
+task DREAM_USER_MEMORY: Consolidates one user's memory files from their day of chats, one model call of about 10 to 60 seconds.
 task CLEANUP_OAUTH_PROVIDER_GRANTS: Beat cleanup of expired OAuth provider grants.
 task CLEANUP_OAUTH_PROVIDER_CLIENTS: Beat cleanup of idle OAuth provider clients.
 task CHECK_LICENSE_EXPIRY_NOTIFICATIONS: Daily check that notifies admins of a license that expires soon.
@@ -158,6 +160,7 @@ beat {ONYX_CLOUD_CELERY_TASK_PREFIX}_scale-sandbox-fc-node-demand: Sets the KVM 
 beat dispatch-due-scheduled-tasks: Dispatches due scheduled tasks every 30 seconds.
 beat cleanup-stuck-scheduled-runs: Fails stuck scheduled runs every hour.
 beat scheduled-eval-pipeline: Runs the configured eval datasets weekly.
+beat check-for-memory-dreaming: Consolidates each active user's memory once a day.
 beat cleanup-oauth-provider-grants: Deletes expired OAuth grants daily.
 beat cleanup-oauth-provider-clients: Deletes idle OAuth clients daily on a self-hosted deployment.
 beat {ONYX_CLOUD_CELERY_TASK_PREFIX}_cleanup-oauth-provider-clients: Deletes idle OAuth clients daily across the cloud.

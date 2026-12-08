@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "No se pudo actualizar la configuración",
         "systemPromptUpdateFailed": "No se pudo actualizar el prompt del sistema",
         "toolsUpdateFailed": "No se pudieron actualizar las herramientas",
-        "unknownError": "Ocurrió un error desconocido"
+        "unknownError": "Ocurrió un error desconocido",
+        "memoryDreamingModelUpdateFailed": "No se pudo actualizar el modelo de memoria"
       },
       "tools": {
         "description": "Herramientas y capacidades que el chat puede usar. Esto no se aplica a los agentes.",
@@ -1449,7 +1450,11 @@
       },
       "memory": {
         "title": "Memoria",
-        "description": "Permite que el agente recuerde datos de cada usuario entre chats. Los usuarios pueden ver su memoria en su configuración."
+        "description": "Permite que el agente recuerde datos de cada usuario entre chats. Una vez al día, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
+      },
+      "memoryDreamingModel": {
+        "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño como Haiku o Luna: un modelo de frontera cuesta entre 40 y 80 veces más.",
+        "title": "Modelo de memoria"
       }
     },
     "connector": {
@@ -14322,6 +14327,7 @@
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
         "searchSelection": "Selección de búsqueda predeterminada",
+        "memoryDreaming": "Memoria predeterminada",
         "stt": "STT predeterminado",
         "tts": "TTS predeterminado"
       },
@@ -15201,7 +15207,8 @@
       "sources": {
         "label": "Fuentes",
         "added": "Añadido el {date}",
-        "untitled": "Chat sin título"
+        "untitled": "Chat sin título",
+        "dream": "Actualizado en la limpieza diaria"
       }
     },
     "personalPreferences": {

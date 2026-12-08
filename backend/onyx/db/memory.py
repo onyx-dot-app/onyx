@@ -199,6 +199,8 @@ class MemoryEdit:
         # replacement, so a rewritten line keeps the sources of the lines it
         # replaced.
         self.replacements: list[tuple[str, list[str], list[str]]] = []
+        # More chats that taught a line this edit adds, beyond its own.
+        self.line_chats: dict[tuple[str, str], set[UUID]] = {}
         # (old path, new path) of each renamed file, in order.
         self._renames: list[tuple[str, str]] = []
         self._before = dict(self.files)
@@ -279,8 +281,12 @@ class MemoryEdit:
         inherited: dict[tuple[str, str], set[UUID | None]] = {}
         inherited_added: dict[tuple[str, str], datetime.datetime] = {}
         for path, olds, news in self.replacements:
-            removed = _lines(self._before.get(path)) - _lines(self.files.get(path))
-            added = _lines(self.files.get(path)) - _lines(self._before.get(path))
+            removed = entry_lines(self._before.get(path)) - entry_lines(
+                self.files.get(path)
+            )
+            added = entry_lines(self.files.get(path)) - entry_lines(
+                self._before.get(path)
+            )
             targets = [line for line in news if line in added]
             for line in olds:
                 if not targets or line not in removed:
@@ -298,7 +304,7 @@ class MemoryEdit:
                         date, inherited_added.get(target, date)
                     )
         for path in changed:
-            kept = _lines(self.files.get(path))
+            kept = entry_lines(self.files.get(path))
             self.db_session.execute(
                 delete(MemoryLineSource).where(
                     MemoryLineSource.user_id == self.user_id,
@@ -306,9 +312,14 @@ class MemoryEdit:
                     MemoryLineSource.line.not_in(kept),
                 )
             )
-            for line in kept - _lines(self._before.get(path)):
+            for line in kept - entry_lines(self._before.get(path)):
                 added_at = inherited_added.get((path, line))
-                for source in inherited.get((path, line), set()) | {chat_session_id}:
+                sources = (
+                    inherited.get((path, line), set())
+                    | self.line_chats.get((path, line), set())
+                    | {chat_session_id}
+                )
+                for source in sources:
                     row = MemoryLineSource(
                         user_id=self.user_id,
                         path=path,
@@ -320,7 +331,8 @@ class MemoryEdit:
                     self.db_session.add(row)
 
 
-def _lines(text: str | None) -> set[str]:
+def entry_lines(text: str | None) -> set[str]:
+    """The non-blank lines of a memory file's text."""
     return {line for line in (text or "").splitlines() if line.strip()}
 
 
@@ -335,7 +347,7 @@ class MemoryLineSources(BaseModel):
     line: str
     # Chats that taught the line, oldest first.
     chats: list[MemorySourceChat]
-    # The nightly dream wrote or rewrote the line.
+    # The daily dream wrote or rewrote the line.
     dream: bool
     added_at: datetime.datetime
 

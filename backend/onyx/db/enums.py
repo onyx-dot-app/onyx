@@ -822,6 +822,7 @@ class ModelRole(str, PyEnum):
     IMAGE_GENERATION = "image_generation"
     STT = "stt"
     TTS = "tts"
+    MEMORY_DREAMING = "memory_dreaming"
 
 
 class HookPoint(str, PyEnum):

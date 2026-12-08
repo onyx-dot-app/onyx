@@ -12,6 +12,7 @@ that runs from the API server process.  Two responsibilities:
    lock deduplication across multiple API server instances.
 """
 
+import contextvars
 import threading
 import time
 from collections.abc import Callable
@@ -127,6 +128,31 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
+# The thread of the day's dreams, so the next start waits for it to end.
+_DREAMING_THREADS: list[threading.Thread] = []
+
+
+def _run_memory_dreaming() -> None:
+    """Start the day's dreams on their own thread: they make one model call
+    for each user, and the recovery loop must keep running meanwhile."""
+    from onyx.background.celery.tasks.memory_dreaming.tasks import (
+        run_memory_dreaming_inline,
+    )
+    from shared_configs.contextvars import get_current_tenant_id
+
+    if any(thread.is_alive() for thread in _DREAMING_THREADS):
+        return
+    _DREAMING_THREADS.clear()
+    thread = threading.Thread(
+        target=contextvars.copy_context().run,
+        args=(run_memory_dreaming_inline, get_current_tenant_id()),
+        name="memory-dreaming",
+        daemon=True,
+    )
+    _DREAMING_THREADS.append(thread)
+    thread.start()
+
+
 def _run_fleet_telemetry() -> None:
     from onyx.utils.fleet_telemetry_collector import collect_snapshots
     from shared_configs.contextvars import get_current_tenant_id
@@ -136,6 +162,9 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
+# Hourly, as on Celery: a cache key lets one run a day dream, and a run that
+# failed to pick its users releases the key so the next hour retries.
+_MEMORY_DREAMING_INTERVAL_SECONDS = 3600
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 
@@ -197,6 +226,14 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             interval_seconds=_OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS,
             lock_id=PERIODIC_TASK_LOCK_BASE + 4,
             run_fn=_run_oauth_provider_cleanup,
+        )
+    )
+    tasks.append(
+        _PeriodicTaskDef(
+            name="memory-dreaming",
+            interval_seconds=_MEMORY_DREAMING_INTERVAL_SECONDS,
+            lock_id=PERIODIC_TASK_LOCK_BASE + 6,
+            run_fn=_run_memory_dreaming,
         )
     )
     if not DISABLE_TELEMETRY:

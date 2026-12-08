@@ -12,14 +12,16 @@ import { useSettings } from "@/lib/settings/hooks";
 import type { DefaultModel } from "@/lib/languageModels/types";
 import {
   deleteDefaultChatNamingModel,
+  deleteDefaultMemoryDreamingModel,
   deleteDefaultSearchSelectionModel,
   setDefaultChatNamingModel,
+  setDefaultMemoryDreamingModel,
   setDefaultSearchSelectionModel,
 } from "@/lib/languageModels/svc";
 
 // Background tasks with their own language model. Each row reads and writes
 // one designation; the Global Default row leaves it unset.
-type TaskModel = "chatNaming" | "searchSelection";
+type TaskModel = "chatNaming" | "searchSelection" | "memoryDreaming";
 
 const TASK_COPY = {
   chatNaming: {
@@ -30,16 +32,22 @@ const TASK_COPY = {
     section: "searchDecisionModel",
     updateFailed: "toasts.searchDecisionUpdateFailed",
   },
+  memoryDreaming: {
+    section: "memoryDreamingModel",
+    updateFailed: "toasts.memoryDreamingModelUpdateFailed",
+  },
 } as const;
 
 const SAVE_TASK_MODEL = {
   chatNaming: setDefaultChatNamingModel,
   searchSelection: setDefaultSearchSelectionModel,
+  memoryDreaming: setDefaultMemoryDreamingModel,
 } as const;
 
 const CLEAR_TASK_MODEL = {
   chatNaming: deleteDefaultChatNamingModel,
   searchSelection: deleteDefaultSearchSelectionModel,
+  memoryDreaming: deleteDefaultMemoryDreamingModel,
 } as const;
 
 interface TaskModelSettingProps {
@@ -55,6 +63,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     llmProviders,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
     modelPaging,
     refetch,
     error,
@@ -63,6 +72,7 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   const current = {
     chatNaming: defaultChatNaming,
     searchSelection: defaultSearchSelection,
+    memoryDreaming: defaultMemoryDreaming,
   }[task];
 
   const modelConfigId = useMemo(() => {
@@ -92,7 +102,8 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
   }
 
   useErrorToast(error, {
-    id: "task-models-load-failed",
+    // One per row, so a row that unmounts closes only its own toast.
+    id: `task-models-load-failed-${task}`,
     message: t("taskModels.loadFailed"),
     retry: {
       label: t("taskModels.retry.label"),
@@ -160,6 +171,13 @@ export function ChatNamingModelSetting({
   disabled,
 }: Pick<TaskModelSettingProps, "disabled">) {
   return <TaskModelSetting task="chatNaming" disabled={disabled} />;
+}
+
+/** Model that tidies each user's memory once a day. */
+export function MemoryDreamingModelSetting({
+  disabled,
+}: Pick<TaskModelSettingProps, "disabled">) {
+  return <TaskModelSetting task="memoryDreaming" disabled={disabled} />;
 }
 
 /**

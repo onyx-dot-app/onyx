@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "更新设置失败",
         "systemPromptUpdateFailed": "更新系统提示词失败",
         "toolsUpdateFailed": "更新工具失败",
-        "unknownError": "发生未知错误"
+        "unknownError": "发生未知错误",
+        "memoryDreamingModelUpdateFailed": "无法更新记忆模型"
       },
       "tools": {
         "description": "对话可以使用的工具和能力。此项不适用于智能体。",
@@ -1449,7 +1450,11 @@
       },
       "memory": {
         "title": "记忆",
-        "description": "让智能体在各次聊天之间记住每位用户的信息。用户可以在设置中查看自己的记忆。"
+        "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
+      },
+      "memoryDreamingModel": {
+        "description": "每天整理一次每位用户的记忆。请使用 Haiku 或 Luna 等小型模型：前沿模型的成本高出 40 到 80 倍。",
+        "title": "记忆模型"
       }
     },
     "connector": {
@@ -14322,6 +14327,7 @@
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
         "searchSelection": "默认搜索选择",
+        "memoryDreaming": "默认记忆",
         "stt": "默认 STT",
         "tts": "默认 TTS"
       },
@@ -15201,7 +15207,8 @@
       "sources": {
         "label": "来源",
         "added": "添加于 {date}",
-        "untitled": "未命名聊天"
+        "untitled": "未命名聊天",
+        "dream": "由每日整理更新"
       }
     },
     "personalPreferences": {

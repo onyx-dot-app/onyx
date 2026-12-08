@@ -105,6 +105,7 @@ export type ModelRoleName =
   | "image_processing"
   | "chat_naming"
   | "search_selection"
+  | "memory_dreaming"
   | "stt"
   | "tts";
 
@@ -116,6 +117,7 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   | "imageProcessing"
   | "chatNaming"
   | "searchSelection"
+  | "memoryDreaming"
   | "stt"
   | "tts"
 > = {
@@ -124,6 +126,7 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   image_processing: "imageProcessing",
   chat_naming: "chatNaming",
   search_selection: "searchSelection",
+  memory_dreaming: "memoryDreaming",
   stt: "stt",
   tts: "tts",
 };

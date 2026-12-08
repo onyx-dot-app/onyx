@@ -38,10 +38,11 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   that taught it; memories that the migration carried over have none
   (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
   takes the edit's chat, a rewritten line keeps the sources and the earliest
-  added date of the lines it replaced). There is no change history or undo.
-  To change memory, the user asks the assistant; the input below the memory
-  window (`sections/settings/MemoryEditInput.tsx`) opens a new chat that
-  sends the request.
+  added date of the lines it replaced). Lines carry no dates; the daily
+  dream reads each line's added date from its sources. There is no change
+  history or undo. To change memory, the user asks the assistant; the input
+  below the memory window (`sections/settings/MemoryEditInput.tsx`) opens a
+  new chat that sends the request.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the
   `search_chats` tool
   (`backend/onyx/tools/tool_implementations/memory/search_chats_tool.py`), which
@@ -298,7 +299,7 @@ paths read it; find them with `git grep -n load_settings backend`.
    does not claim it saved something.
 5. `memory-read-only-outside-chat` **Every memory write goes through
    `db/memory.py:edit_memory`.** It holds the user's advisory lock, so
-   concurrent writers lose no change. The memory tool is the only writer;
+   concurrent writers lose no change. The memory tool and dreams are the only writers;
    `PATCH /user/personalization` takes no memories. A new writer must apply
    changes with `tools/tool_implementations/memory/memory_tool.py:apply_memory_command`, so limits and path
    rules hold.
@@ -308,7 +309,8 @@ paths read it; find them with `git grep -n load_settings backend`.
    `rename` remove none). The turn's
    approval mode picks `removals` in `tools/tool_constructor.py`: interactive
    asks, an eval run allows, and a run with nobody to ask (bots, anonymous)
-   refuses the call. Adds and one-for-one updates never ask. A client that
+   refuses the call. Adds and one-for-one updates never ask. Daily dreams
+   remove without asking; the user sees the result in Settings. A client that
    sends chat messages through the API must answer the approval, or the
    removal never runs.
 7. `prompt-section-explicit-position` **A new prompt section needs an explicit
@@ -352,6 +354,51 @@ paths read it; find them with `git grep -n load_settings backend`.
 
 ## Decisions
 
+- **Dreaming tidies memory without approval.** Once a day
+  `background/celery/tasks/memory_dreaming/tasks.py:check_for_memory_dreaming` queues a
+  `dream_user_memory` for each user who chatted in the last 25 hours with the
+  memory tool on, while the admin's `memory_enabled` setting is on. Dreaming
+  has no switch of its own: without it, memory shrinks only when a chat's
+  memory tool removes entries, with the user's approval. Both tasks check
+  the setting with `load_memory_enabled`, which fails closed; the dream also
+  checks the user's memory tool again. Beat runs
+  the checker hourly and a cache key (`_LAST_RUN_KEY`, 23 hours) lets one run
+  a day queue dreams: cloud multiplies each beat interval, so a daily entry
+  would dream only every few days and miss the chats between. Onyx Lite has
+  no Celery, so `background/periodic_poller.py` starts
+  `run_memory_dreaming_inline` hourly on its own thread, off the recovery
+  loop. It claims the same key, so Lite with the optional Celery
+  profile still dreams once a day. One model call reads the day's
+  chats next to the memory files
+  (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) over the 25
+  hours before the time the day's users were picked, so a dream that waits
+  in the queue reads the same chats. The prompt holds MEMORY.md, the newest
+  topic files up to 40,000 characters (the rest by path only), and the
+  newest chats that fit 60,000 characters and the model's input tokens; a
+  model too small for any chat is not called. It returns
+  memory tool commands (`append`, and `str_replace` with an empty `new_str`
+  to remove) on whole bullet lines. A merge is one `str_replace` whose
+  `old_str` lists entries anywhere in the file; it applies all or nothing,
+  and the merged entry keeps every entry's sources. Commands apply in one
+  locked edit through
+  `apply_memory_command`, so every write check applies. Each entry it reads
+  ends with `⟨added YYYY-MM-DD⟩` from its line sources; the note is stripped
+  from the commands. It drops repeats of an exact bullet line, which
+  `str_replace` cannot remove, before and after its commands, within each
+  list (a heading or a label line starts a new one). It skips each
+  command on a file whose text hash changed after it read the files, and
+  adds at most 3 entries to MEMORY.md, counted by entry. A selection that fails releases the
+  day's key, so the next hourly check retries. As in
+  Devin, it catches facts the chat missed, rewrites entries that time or a
+  newer chat made wrong, merges duplicates and removes stale or transient
+  entries, so memory does not only grow. It skips the chat's removal approval
+  ([[#memory-removals-need-approval]]); the user sees the result in Settings.
+  The call runs inside a trace with the user's id in
+  `CURRENT_USER_ID_CONTEXTVAR`: without both, `user_usage` records nothing.
+  The task skips a user over a rate, spend or provider limit.
+  The model is the admin's MEMORY_DREAMING designation, else the chat model.
+  The admin row recommends a small model: a frontier model costs 40 to 80
+  times more per dream (real dreams: median 2,993 input tokens).
 - **No memory history or undo**, as in Devin and the other memory products
   (decided 2026-12-07).
 - **The latest-version check compares a hash of the text, not a stored

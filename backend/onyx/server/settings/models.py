@@ -138,7 +138,7 @@ class Settings(BaseModel):
     browser_enabled: bool = True
 
     # Workspace-wide switch for user memory. Off, chats neither read nor
-    # update memory. Default on.
+    # update memory, and no daily dream tidies it. Default on.
     memory_enabled: bool = True
 
     # Who can publish skills to the organization. Organization-wide skill

@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
         "systemPromptUpdateFailed": "Échec de la mise à jour du prompt système",
         "toolsUpdateFailed": "Échec de la mise à jour des outils",
-        "unknownError": "Une erreur inconnue est survenue"
+        "unknownError": "Une erreur inconnue est survenue",
+        "memoryDreamingModelUpdateFailed": "Échec de la mise à jour du modèle de mémoire"
       },
       "tools": {
         "description": "Outils et fonctionnalités que la discussion peut utiliser. Cela ne s'applique pas aux agents.",
@@ -1449,7 +1450,11 @@
       },
       "memory": {
         "title": "Mémoire",
-        "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Les utilisateurs voient leur mémoire dans leurs paramètres."
+        "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Une fois par jour, il range la mémoire de chaque utilisateur qui a discuté : il ajoute les informations manquantes, fusionne les doublons et supprime les notes obsolètes. Les utilisateurs voient leur mémoire dans leurs paramètres."
+      },
+      "memoryDreamingModel": {
+        "description": "Range une fois par jour la mémoire de chaque utilisateur. Utilisez un petit modèle comme Haiku ou Luna : un modèle de pointe coûte 40 à 80 fois plus.",
+        "title": "Modèle de mémoire"
       }
     },
     "connector": {
@@ -14322,6 +14327,7 @@
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
         "searchSelection": "Sélection de recherche par défaut",
+        "memoryDreaming": "Mémoire par défaut",
         "stt": "STT par défaut",
         "tts": "TTS par défaut"
       },
@@ -15201,7 +15207,8 @@
       "sources": {
         "label": "Sources",
         "added": "Ajouté le {date}",
-        "untitled": "Chat sans titre"
+        "untitled": "Chat sans titre",
+        "dream": "Mis à jour par le rangement quotidien"
       }
     },
     "personalPreferences": {

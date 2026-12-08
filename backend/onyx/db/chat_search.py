@@ -13,15 +13,16 @@ from sqlalchemy import (
     column,
     desc,
     func,
+    or_,
     select,
 )
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import InstrumentedAttribute, Session, joinedload
 from sqlalchemy.sql.expression import ColumnClause
 
-from onyx.configs.constants import MessageType
+from onyx.configs.constants import ANONYMOUS_USER_UUID, MessageType
 from onyx.db.chat import not_a_scheduled_run_chat, visible_chat_messages_filter
-from onyx.db.models import ChatMessage, ChatSession
+from onyx.db.models import ChatMessage, ChatSession, UserPreferences
 
 
 def _searchable_sessions(
@@ -222,3 +223,50 @@ def search_past_messages(
     return [
         OwnChatMessage.model_validate(row._mapping) for row in db_session.execute(stmt)
     ]
+
+
+def recent_chat_messages(
+    user_id: UUID,
+    since: datetime,
+    until: datetime,
+    limit: int,
+    max_chars: int,
+    db_session: Session,
+) -> list[OwnChatMessage]:
+    """The newest `limit` messages in the user's own chats from `since` to
+    `until`, each cut to `max_chars`, oldest first."""
+    stmt = (
+        _own_chat_messages(user_id, func.left(ChatMessage.message, max_chars))
+        .where(ChatMessage.time_sent >= since)
+        .where(ChatMessage.time_sent <= until)
+        .order_by(desc(ChatMessage.time_sent))
+        .limit(limit)
+    )
+    return [
+        OwnChatMessage.model_validate(row._mapping)
+        for row in reversed(db_session.execute(stmt).all())
+    ]
+
+
+def users_with_recent_chats(since: datetime, db_session: Session) -> list[UUID]:
+    """Signed-in users who sent a message in one of their own chats since
+    `since` and let the memory tool write memory."""
+    stmt = (
+        select(ChatSession.user_id)
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .outerjoin(UserPreferences, UserPreferences.user_id == ChatSession.user_id)
+        .where(*_searchable_sessions(None, include_deleted=False))
+        .where(ChatSession.user_id.is_not(None))
+        .where(ChatSession.user_id != UUID(ANONYMOUS_USER_UUID))
+        .where(ChatMessage.message_type == MessageType.USER)
+        .where(ChatMessage.time_sent >= since)
+        # A user with no preferences row has the default: the tool is on.
+        .where(
+            or_(
+                UserPreferences.user_id.is_(None),
+                UserPreferences.enable_memory_tool.is_(True),
+            )
+        )
+        .distinct()
+    )
+    return [user_id for user_id in db_session.scalars(stmt) if user_id is not None]

@@ -23,7 +23,14 @@ The page is available in all editions.
   and only where chat sandboxes run.
 - **Memory**: Lets the agent remember facts about each user across chats.
   Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory,
-  and users do not see their memory settings.
+  and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting,
+  and you cannot turn it off, so the agent can still find facts in a user's earlier chats. Once a day,
+  memory also reviews the last 25 hours of chats of each user who has **Update Memories** on at that time.
+  It adds facts that the chats missed and updates entries that are out of date.
+  It also merges duplicate entries and removes stale ones without asking the user first, so memory does not only grow.
+  Each user sees the result in their memory. It skips a user who is over a usage limit,
+  and its cost counts against each user's usage limits. It also runs on Onyx Lite, which has no background workers.
+  To choose its model, see **Memory Model** on the [Default Models](/admins/ai_models/overview#default-models) page.
 - **Chat Auto-Scroll**: Scrolls the chat view to new content while the model generates a response.
   Users can override this in their personal settings.
 - **Search Mode**: A quick document search view across your organization.
@@ -32,7 +39,7 @@ The page is available in all editions.
 - **Auto-Detect Search Filters**: Applies source and time filters that Onyx infers from the query,
   for example "in Slack" or "last quarter".
 
-<img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_features.webp" alt="Chat Preferences switches for Multi-Model Generation, Deep Research, Browser, Chat Auto-Scroll, Search Mode, and Auto-Detect Search Filters"/>
+<img className="rounded-image" src="/assets/admins/chat_preferences/chat_preferences_features.webp" alt="Chat Preferences switches for Multi-Model Generation, Deep Research, Browser, Memory, Chat Auto-Scroll, Search Mode, and Auto-Detect Search Filters"/>
 
 ## Search Settings
 

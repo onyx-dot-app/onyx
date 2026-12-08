@@ -96,6 +96,7 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
     ModelRole.STT: (frozenset({LLMModelFlowType.STT}),),
     ModelRole.TTS: (frozenset({LLMModelFlowType.TTS}),),
+    ModelRole.MEMORY_DREAMING: (frozenset({LLMModelFlowType.CHAT}),),
 }
 
 # Roles that only a selected (visible) model may hold, so holding one makes the
