@@ -28,12 +28,12 @@ from sqlalchemy import (
     and_,
     any_,
     delete,
-    exists,
     func,
     literal,
     or_,
     select,
     true,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects import postgresql
@@ -629,13 +629,14 @@ def file_is_searchable() -> ColumnElement[bool]:
         ChatArtifact.folder_id.is_not(None),
         ChatArtifact.trashed_at.is_(None),
         ChatArtifact.searchable.is_(True),
-        ~exists()
+        ~select(ancestor.id)
         .select_from(parent)
         .join(
             ancestor,
             ancestor.id == any_(func.array_append(parent.ancestor_ids, parent.id)),
         )
-        .where(parent.id == ChatArtifact.folder_id, ancestor.searchable.is_(False)),
+        .where(parent.id == ChatArtifact.folder_id, ancestor.searchable.is_(False))
+        .exists(),
     )
 
 
@@ -1193,7 +1194,7 @@ def purge_library_targets(targets: LibraryPurgeTargets) -> LibraryPurgeResult:
                 delete(LibraryFolder).where(
                     LibraryFolder.id == folder.id,
                     LibraryFolder.trashed_at.is_not(None),
-                    ~exists().where(_files_in_subtree(folder)),
+                    ~select(ChatArtifact.id).where(_files_in_subtree(folder)).exists(),
                 )
             )
         db_session.commit()
@@ -1294,6 +1295,12 @@ def library_file_rows(*where: ColumnElement[bool]) -> tuple[Select, LateralFromC
     return statement, newest
 
 
+def get_library_file_row(db_session: Session, file_id: UUID) -> Row | None:
+    """The file with its newest available version (`library_file_rows`)."""
+    statement, _ = library_file_rows(ChatArtifact.id == file_id)
+    return db_session.execute(statement).one_or_none()
+
+
 def list_library_folder(
     db_session: Session, folder: LibraryFolder
 ) -> tuple[list[LibraryFolder], list[Row]]:
@@ -1389,3 +1396,43 @@ def list_library_file_versions(db_session: Session, file_id: UUID) -> list[Row]:
             .order_by(ChatArtifactVersion.version.desc())
         ).all()
     )
+
+
+def list_recent_library_files(
+    db_session: Session,
+    root_id: UUID,
+    *,
+    query: str | None,
+    sort_by_name: bool,
+    after: tuple[str, UUID] | None,
+    limit: int,
+) -> list[Row]:
+    """Up to `limit` live files of the drive whose name holds `query` (any
+    case), newest change first, or by name; each row has `sort_key`, the
+    text that `after` (the last row's sort key and id) pages from."""
+    key = (
+        func.lower(ChatArtifact.name)
+        if sort_by_name
+        else func.to_char(
+            func.timezone("UTC", ChatArtifact.updated_at),
+            'YYYY-MM-DD"T"HH24:MI:SS.US',
+        )
+    )
+    statement, _ = library_file_rows(
+        ChatArtifact.root_id == root_id,
+        ChatArtifact.trashed_at.is_(None),
+        true() if not query else ChatArtifact.name.icontains(query, autoescape=True),
+    )
+    statement = statement.add_columns(key.label("sort_key"))
+    if after is not None:
+        position = tuple_(key, ChatArtifact.id)
+        bound = tuple_(literal(after[0]), literal(after[1]))
+        statement = statement.where(
+            position > bound if sort_by_name else position < bound
+        )
+    order = (
+        (key.asc(), ChatArtifact.id.asc())
+        if sort_by_name
+        else (key.desc(), ChatArtifact.id.desc())
+    )
+    return list(db_session.execute(statement.order_by(*order).limit(limit)).all())

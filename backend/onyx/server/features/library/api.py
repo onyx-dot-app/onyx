@@ -1,0 +1,444 @@
+"""The /library routes behind the Library page: the signed-in user's My
+Library. Every route is owner only: another user's item, or one that does
+not exist, is the same 404."""
+
+import base64
+import binascii
+import json
+import posixpath
+from collections.abc import Iterator
+from contextlib import contextmanager
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import Row
+from sqlalchemy.orm import Session
+
+from onyx.auth.permissions import require_permission
+from onyx.db.chat import append_copied_artifact_version, get_user_published_file
+from onyx.db.engine.sql_engine import get_session
+from onyx.db.enums import LibraryItemKind, Permission
+from onyx.db.library import (
+    LibraryError,
+    LibraryIndexChanges,
+    LibraryInvalidOperation,
+    LibraryItemRef,
+    LibraryNameTaken,
+    LibraryNotFound,
+    collect_library_purge_targets__no_commit,
+    count_library_items,
+    create_library_folder__no_commit,
+    get_library_file_row,
+    get_or_create_library_root,
+    get_owned_library_file,
+    get_owned_library_folder,
+    library_breadcrumb,
+    library_root_id,
+    list_library_file_versions,
+    list_library_folder,
+    list_library_trash,
+    list_recent_library_files,
+    move_library_file__no_commit,
+    move_library_folder__no_commit,
+    purge_library_targets,
+    rename_library_file__no_commit,
+    rename_library_folder__no_commit,
+    restore_library_items__no_commit,
+    set_library_searchable__no_commit,
+    trash_library_items__no_commit,
+)
+from onyx.db.models import ChatArtifact, LibraryFolder, User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.indexing.chat_artifact_index import (
+    delete_chat_artifacts_from_index,
+    send_chat_artifact_index_tasks,
+)
+from onyx.server.features.library.models import (
+    LIBRARY_RECENT_PAGE_DEFAULT,
+    LIBRARY_RECENT_PAGE_MAX,
+    CreateLibraryFolderRequest,
+    LibraryBreadcrumbItem,
+    LibraryFileDetail,
+    LibraryFilePage,
+    LibraryFileSnapshot,
+    LibraryFileVersionSnapshot,
+    LibraryFolderContents,
+    LibraryFolderSnapshot,
+    LibraryItemsRequest,
+    LibraryOkResponse,
+    LibraryRecentSort,
+    LibraryRootResponse,
+    LibraryTrash,
+    RestoreLibraryVersionRequest,
+    UpdateLibraryFileRequest,
+    UpdateLibraryFolderRequest,
+)
+from onyx.tools.tool_implementations.sandbox.models import ArtifactVersionConflict
+
+router = APIRouter(prefix="/library")
+
+
+@contextmanager
+def _library_errors() -> Iterator[None]:
+    try:
+        yield
+    except LibraryNotFound as error:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
+    except LibraryNameTaken as error:
+        raise OnyxError(OnyxErrorCode.DUPLICATE_RESOURCE, str(error)) from error
+    except (LibraryInvalidOperation, LibraryError) as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
+
+
+def _apply_index_changes(changes: LibraryIndexChanges) -> None:
+    """The search index work of a Library change, after its commit."""
+    delete_chat_artifacts_from_index(changes.remove_ids)
+    send_chat_artifact_index_tasks(changes.index_ids)
+
+
+def _folder_snapshot(folder: LibraryFolder) -> LibraryFolderSnapshot:
+    return LibraryFolderSnapshot(
+        id=folder.id,
+        name=folder.name,
+        parent_id=folder.parent_id,
+        searchable=folder.searchable,
+        is_root=folder.parent_id is None,
+        created_at=folder.created_at,
+        updated_at=folder.updated_at,
+        trashed_at=folder.trashed_at,
+    )
+
+
+def _file_snapshot(row: Row) -> LibraryFileSnapshot:
+    return LibraryFileSnapshot(
+        id=row.id,
+        name=row.name,
+        folder_id=row.folder_id,
+        mime_type=row.file_type,
+        size=row.file_size,
+        updated_at=row.updated_at,
+        version=row.version,
+        file_id=row.file_id,
+        thumbnail_file_id=row.thumbnail_file_id,
+        chat_id=row.chat_session_id,
+        searchable=row.searchable,
+        trashed_at=row.trashed_at,
+    )
+
+
+def _breadcrumb(folders: list[LibraryFolder]) -> list[LibraryBreadcrumbItem]:
+    return [LibraryBreadcrumbItem(id=folder.id, name=folder.name) for folder in folders]
+
+
+def _file_detail(
+    db_session: Session, user_id: UUID, file: ChatArtifact
+) -> LibraryFileDetail:
+    row = get_library_file_row(db_session, file.id)
+    if row is None or file.folder_id is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    with _library_errors():
+        folder = get_owned_library_folder(db_session, user_id, file.folder_id)
+    return LibraryFileDetail(
+        file=_file_snapshot(row),
+        breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
+        versions=[
+            LibraryFileVersionSnapshot(
+                version=version.version,
+                file_id=version.file_id,
+                title=version.title,
+                version_reason=version.version_reason,
+                mime_type=version.file_type,
+                size=version.file_size,
+                thumbnail_file_id=version.thumbnail_file_id,
+                chat_id=version.chat_session_id,
+                created_at=version.created_at,
+            )
+            for version in list_library_file_versions(db_session, file.id)
+        ],
+    )
+
+
+def _item_refs(request: LibraryItemsRequest) -> list[LibraryItemRef]:
+    return [LibraryItemRef(kind=item.kind, id=item.id) for item in request.items]
+
+
+@router.get("/root")
+def get_library_root(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryRootResponse:
+    root = get_or_create_library_root(db_session, user.id)
+    db_session.commit()
+    folder_count, file_count = count_library_items(db_session, root.id)
+    return LibraryRootResponse(
+        folder=_folder_snapshot(root), folder_count=folder_count, file_count=file_count
+    )
+
+
+@router.get("/folders/{folder_id}")
+def get_library_folder(
+    folder_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFolderContents:
+    with _library_errors():
+        folder = get_owned_library_folder(db_session, user.id, folder_id)
+    folders, files = list_library_folder(db_session, folder)
+    return LibraryFolderContents(
+        folder=_folder_snapshot(folder),
+        breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
+        folders=[_folder_snapshot(child) for child in folders],
+        files=[_file_snapshot(row) for row in files],
+    )
+
+
+def _encode_cursor(sort_key: str, file_id: UUID) -> str:
+    return base64.urlsafe_b64encode(
+        json.dumps([sort_key, str(file_id)]).encode()
+    ).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[str, UUID]:
+    try:
+        sort_key, file_id = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        return str(sort_key), UUID(str(file_id))
+    except (ValueError, TypeError, binascii.Error) as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor") from error
+
+
+@router.get("/recent")
+def get_recent_library_files(
+    q: str | None = Query(None, max_length=200),
+    sort: LibraryRecentSort = Query("recent"),
+    cursor: str | None = Query(None, max_length=1000),
+    limit: int = Query(LIBRARY_RECENT_PAGE_DEFAULT, ge=1, le=LIBRARY_RECENT_PAGE_MAX),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFilePage:
+    """The live files of the whole drive whose name holds `q`, newest change
+    first (`recent`) or by name, a page at a time."""
+    rows = list_recent_library_files(
+        db_session,
+        library_root_id(user.id),
+        query=q.strip() if q else None,
+        sort_by_name=sort == "name",
+        after=None if cursor is None else _decode_cursor(cursor),
+        limit=limit + 1,
+    )
+    page = rows[:limit]
+    return LibraryFilePage(
+        items=[_file_snapshot(row) for row in page],
+        next_cursor=_encode_cursor(page[-1].sort_key, page[-1].id)
+        if len(rows) > limit
+        else None,
+    )
+
+
+@router.get("/files/{file_id}")
+def get_library_file(
+    file_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFileDetail:
+    with _library_errors():
+        file = get_owned_library_file(db_session, user.id, file_id)
+    return _file_detail(db_session, user.id, file)
+
+
+@router.get("/trash")
+def get_library_trash(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryTrash:
+    folders, files = list_library_trash(db_session, library_root_id(user.id))
+    return LibraryTrash(
+        folders=[_folder_snapshot(folder) for folder in folders],
+        files=[_file_snapshot(row) for row in files],
+    )
+
+
+@router.post("/folders")
+def create_library_folder(
+    request: CreateLibraryFolderRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFolderSnapshot:
+    with _library_errors():
+        folder = create_library_folder__no_commit(
+            db_session, user.id, request.parent_id, request.name
+        )
+        db_session.commit()
+    return _folder_snapshot(folder)
+
+
+@router.patch("/folders/{folder_id}")
+def update_library_folder(
+    folder_id: UUID,
+    request: UpdateLibraryFolderRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFolderSnapshot:
+    changes = LibraryIndexChanges()
+    with _library_errors():
+        if request.name is not None:
+            rename_library_folder__no_commit(
+                db_session, user.id, folder_id, request.name
+            )
+        if request.parent_id is not None:
+            moved = move_library_folder__no_commit(
+                db_session, user.id, folder_id, request.parent_id
+            )
+            changes.remove_ids += moved.remove_ids
+            changes.index_ids += moved.index_ids
+        if request.searchable is not None:
+            toggled = set_library_searchable__no_commit(
+                db_session,
+                user.id,
+                LibraryItemRef(kind=LibraryItemKind.FOLDER, id=folder_id),
+                request.searchable,
+            )
+            changes.remove_ids += toggled.remove_ids
+            changes.index_ids += toggled.index_ids
+        db_session.commit()
+        folder = get_owned_library_folder(db_session, user.id, folder_id)
+    _apply_index_changes(changes)
+    return _folder_snapshot(folder)
+
+
+@router.patch("/files/{file_id}")
+def update_library_file(
+    file_id: UUID,
+    request: UpdateLibraryFileRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFileSnapshot:
+    changes = LibraryIndexChanges()
+    with _library_errors():
+        file = get_owned_library_file(db_session, user.id, file_id)
+        if file.trashed_at is not None:
+            raise LibraryInvalidOperation("A file in the Trash cannot be changed")
+        if request.name is not None:
+            old_extension = posixpath.splitext(file.name or "")[1].lower()
+            new_extension = posixpath.splitext(request.name.strip())[1].lower()
+            if old_extension != new_extension:
+                raise LibraryInvalidOperation(
+                    f"Keep the file's extension ({old_extension or 'none'})"
+                )
+            rename_library_file__no_commit(db_session, file_id, request.name)
+            changes.index_ids.append(file_id)
+        if request.folder_id is not None:
+            moved = move_library_file__no_commit(
+                db_session, user.id, file_id, request.folder_id
+            )
+            changes.remove_ids += moved.remove_ids
+            changes.index_ids += moved.index_ids
+        if request.searchable is not None:
+            toggled = set_library_searchable__no_commit(
+                db_session,
+                user.id,
+                LibraryItemRef(kind=LibraryItemKind.FILE, id=file_id),
+                request.searchable,
+            )
+            changes.remove_ids += toggled.remove_ids
+            changes.index_ids += toggled.index_ids
+        db_session.commit()
+    _apply_index_changes(changes)
+    row = get_library_file_row(db_session, file_id)
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    return _file_snapshot(row)
+
+
+@router.post("/files/{file_id}/versions/{version}/restore")
+def restore_library_file_version(
+    file_id: UUID,
+    version: int,
+    request: RestoreLibraryVersionRequest | None = None,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFileDetail:
+    """Copy an older version as the file's newest version. With
+    `expected_version`, a newer version saved meanwhile makes this a 409."""
+    with _library_errors():
+        file = get_owned_library_file(db_session, user.id, file_id)
+    source = get_user_published_file(
+        db_session, user.id, artifact_id=file_id, version=version
+    )
+    if source is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Version not found")
+    db_session.commit()
+    try:
+        append_copied_artifact_version(
+            source,
+            artifact_id=file_id,
+            name=file.name or source.file_name,
+            rename=False,
+            title=source.title,
+            expected_version=None if request is None else request.expected_version,
+            version_reason=f"Restored v{version}",
+            writer_user_id=user.id,
+        )
+    except ArtifactVersionConflict as error:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"The file changed; its newest version is v{error.current_version}",
+        ) from error
+    send_chat_artifact_index_tasks([file_id])
+    db_session.expire_all()
+    with _library_errors():
+        file = get_owned_library_file(db_session, user.id, file_id)
+    return _file_detail(db_session, user.id, file)
+
+
+@router.post("/trash")
+def trash_library_items(
+    request: LibraryItemsRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryOkResponse:
+    with _library_errors():
+        changes = trash_library_items__no_commit(
+            db_session, user.id, _item_refs(request)
+        )
+        db_session.commit()
+    _apply_index_changes(changes)
+    return LibraryOkResponse()
+
+
+@router.post("/trash/restore")
+def restore_library_items(
+    request: LibraryItemsRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryOkResponse:
+    with _library_errors():
+        changes = restore_library_items__no_commit(
+            db_session, user.id, _item_refs(request)
+        )
+        db_session.commit()
+    _apply_index_changes(changes)
+    return LibraryOkResponse()
+
+
+@router.delete("/trash")
+def delete_library_items_forever(
+    request: LibraryItemsRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryOkResponse:
+    """Delete items in the Trash for good, with every version and stored
+    file. The file store deletes hold no lock and no transaction."""
+    with _library_errors():
+        targets = collect_library_purge_targets__no_commit(
+            db_session, user.id, _item_refs(request)
+        )
+    db_session.commit()
+    result = purge_library_targets(targets)
+    delete_chat_artifacts_from_index(result.purged_ids)
+    if result.failed_ids:
+        raise OnyxError(
+            OnyxErrorCode.SERVICE_UNAVAILABLE,
+            "Some files could not be deleted yet. Try again shortly.",
+        )
+    return LibraryOkResponse()
