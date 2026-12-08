@@ -15165,10 +15165,7 @@
       "editInput": {
         "placeholder": "Dile a {appName} qué cambiar"
       },
-      "editPrompt": {
-        "any": "Actualiza mi memoria: ",
-        "file": "En mi archivo de memoria {path}, cambia: "
-      },
+      "editPrompt": "Actualiza mi memoria: ",
       "empty": {
         "description": "{appName} aún no tiene memorias. Guarda tus preferencias y correcciones mientras chateas.",
         "title": "Aún no hay memorias"

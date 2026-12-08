@@ -15165,10 +15165,7 @@
       "editInput": {
         "placeholder": "変更内容を {appName} に伝えてください"
       },
-      "editPrompt": {
-        "any": "メモリを更新してください: ",
-        "file": "メモリファイル {path} で次を変更してください: "
-      },
+      "editPrompt": "メモリを更新してください: ",
       "empty": {
         "description": "{appName} にはまだメモリがありません。チャット中にあなたの好みや訂正を保存します。",
         "title": "メモリはまだありません"

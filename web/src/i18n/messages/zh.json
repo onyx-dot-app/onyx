@@ -15165,10 +15165,7 @@
       "editInput": {
         "placeholder": "告诉 {appName} 要更改什么"
       },
-      "editPrompt": {
-        "any": "更新我的记忆：",
-        "file": "在我的记忆文件 {path} 中，修改："
-      },
+      "editPrompt": "更新我的记忆：",
       "empty": {
         "description": "{appName} 还没有任何记忆。它会在你聊天时保存你的偏好和更正。",
         "title": "暂无记忆"

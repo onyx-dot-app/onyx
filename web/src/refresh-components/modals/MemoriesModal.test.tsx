@@ -52,7 +52,7 @@ test("The edit input is hidden while the memory tool is off", async () => {
   expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
 });
 
-test("Sending a request opens a chat that sends it about the open file", async () => {
+test("Sending a request opens a chat that sends it as a memory update", async () => {
   mockUseUser.mockReturnValue({
     user: {
       personalization: {
@@ -78,7 +78,7 @@ test("Sending a request opens a chat that sends it about the open file", async (
   const url = new URL(mockGo.mock.calls[0][0], "http://x");
   expect(url.pathname).toBe("/app");
   expect(url.searchParams.get("user-prompt")).toBe(
-    "In my memory file travel.md, change: I prefer planes now"
+    "Update my memory: I prefer planes now"
   );
   expect(url.searchParams.get("send-on-load")).toBe("true");
 });

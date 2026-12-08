@@ -95,12 +95,7 @@ export default function MemoriesModal({
         height="full"
         bottomSlot={
           showEditInput &&
-          canEdit && (
-            <MemoryEditInput
-              path={shown && shown.path !== MEMORY_INDEX ? shown.path : null}
-              onSend={() => close?.()}
-            />
-          )
+          canEdit && <MemoryEditInput onSend={() => close?.()} />
         }
       >
         <Modal.Header

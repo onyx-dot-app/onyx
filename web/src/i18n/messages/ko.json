@@ -15165,10 +15165,7 @@
       "editInput": {
         "placeholder": "{appName}에 변경할 내용을 알려주세요"
       },
-      "editPrompt": {
-        "any": "내 메모리를 업데이트해 줘: ",
-        "file": "내 메모리 파일 {path}에서 다음을 변경해 줘: "
-      },
+      "editPrompt": "내 메모리를 업데이트해 줘: ",
       "empty": {
         "description": "{appName}에 아직 메모리가 없습니다. 채팅하는 동안 선호 사항과 수정 사항을 저장합니다.",
         "title": "아직 메모리가 없습니다"

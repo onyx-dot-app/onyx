@@ -15165,10 +15165,7 @@
       "editInput": {
         "placeholder": "Sag {appName}, was geändert werden soll"
       },
-      "editPrompt": {
-        "any": "Aktualisiere meine Erinnerungen: ",
-        "file": "Ändere in meiner Erinnerungsdatei {path}: "
-      },
+      "editPrompt": "Aktualisiere meine Erinnerungen: ",
       "empty": {
         "description": "{appName} hat noch keine Erinnerungen. Es speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
         "title": "Noch keine Erinnerungen"
