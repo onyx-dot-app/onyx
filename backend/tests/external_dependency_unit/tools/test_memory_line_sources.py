@@ -56,6 +56,26 @@ def test_a_rewritten_line_keeps_its_sources(user: User, db_session: Session) -> 
     assert entry.added_at.date() == date(2026, 1, 5)
 
 
+def test_a_line_added_with_a_rewrite_links_only_to_its_own_chat(
+    user: User, db_session: Session
+) -> None:
+    first = create_chat(db_session, user.id, "I live in Toronto.", title="Move")
+    _run(user, first, command="append", path="MEMORY.md", content="- Lives in Toronto")
+    second = create_chat(
+        db_session, user.id, "Vancouver now; I play cello.", title="Cello"
+    )
+    _run(
+        user,
+        second,
+        command="str_replace",
+        path="MEMORY.md",
+        old_str="- Lives in Toronto",
+        new_str="- Lives in Vancouver\n- Plays the cello",
+    )
+    assert _chats(user, db_session, "- Lives in Vancouver") == ["Move", "Cello"]
+    assert _chats(user, db_session, "- Plays the cello") == ["Cello"]
+
+
 def test_a_removed_line_and_a_deleted_chat_lose_their_links(
     user: User, db_session: Session
 ) -> None:

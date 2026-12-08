@@ -2,6 +2,7 @@ import datetime
 import hashlib
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from difflib import SequenceMatcher
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -271,29 +272,39 @@ class MemoryEdit:
             key = (row.path, row.line)
             known.setdefault(key, set()).add(row.chat_session_id)
             first_added[key] = min(first_added.get(key, row.created_at), row.created_at)
-        # A replacement can cover whole lines or part of one line.
+        # A replacement can cover whole lines or part of one line. Each line
+        # it replaced passes its sources and date to the one new line most
+        # like it, so a line added next to a rewrite gets none of them.
         inherited: dict[tuple[str, str], set[UUID | None]] = {}
         inherited_added: dict[tuple[str, str], datetime.datetime] = {}
         for path, old, new in self.replacements:
             removed = _lines(self._before.get(path)) - _lines(self.files.get(path))
             added = _lines(self.files.get(path)) - _lines(self._before.get(path))
-            replaced = [(path, line) for line in removed if old in line or line in old]
-            sources = set().union(*(known.get(key, set()) for key in replaced))
-            dates = [first_added[key] for key in replaced if key in first_added]
-            # An empty replacement inherits only into what is left of a line
-            # it cut part of, not into other lines the edit added.
+            # An empty replacement leaves only what is left of a line it cut
+            # part of.
             remainders = {
                 line.replace(old.strip("\n"), "", 1) for line in removed if not new
             }
-            for line in added:
-                if (new and (new in line or line in new)) or line in remainders:
-                    inherited.setdefault((path, line), set()).update(sources)
-                    if dates:
-                        earliest = min(dates)
-                        key = (path, line)
-                        inherited_added[key] = min(
-                            earliest, inherited_added.get(key, earliest)
-                        )
+            targets = [
+                line
+                for line in added
+                if (new and (new in line or line in new)) or line in remainders
+            ]
+            for line in removed:
+                if not targets or not (old in line or line in old):
+                    continue
+                target = (
+                    path,
+                    max(targets, key=lambda t: SequenceMatcher(None, line, t).ratio()),
+                )
+                inherited.setdefault(target, set()).update(
+                    known.get((path, line), set())
+                )
+                if (path, line) in first_added:
+                    date = first_added[(path, line)]
+                    inherited_added[target] = min(
+                        date, inherited_added.get(target, date)
+                    )
         for path in changed:
             kept = _lines(self.files.get(path))
             self.db_session.execute(
