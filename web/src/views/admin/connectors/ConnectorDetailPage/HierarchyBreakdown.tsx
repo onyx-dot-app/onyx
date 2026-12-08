@@ -168,7 +168,12 @@ function BreakdownGroup({ title, children }: BreakdownGroupProps) {
       </Section>
       <Fold open={open}>
         {/* The gap to the title lives inside the fold, so a closed group has none. */}
-        <Section alignItems="stretch" gap={2} height="fit" className="mt-2">
+        <Section
+          alignItems="stretch"
+          gap={2}
+          height="fit"
+          padding={[2, 0, 0, 0]}
+        >
           {children}
         </Section>
       </Fold>

@@ -12,6 +12,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 export const THIRTY_DAYS = "1M";
 
@@ -102,6 +103,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   size = "md",
   disabled: disabledProp,
   tooltip,
+  loading = false,
 }: {
   value: DateRange;
   onValueChange: (value: DateRange) => void;
@@ -110,6 +112,11 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as loading data for the range. A
+   * spinner shows at the group's end; the presets stay fully usable.
+   */
+  loading?: boolean;
 }) {
   const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
@@ -155,6 +162,7 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
         role="group"
         aria-label={strings.dateRange}
         data-testid="admin-date-range-selector"
+        aria-busy={loading || undefined}
       >
         {PRESETS.map((preset) => {
           const active = !isOpen && activePreset?.label === preset.label;
@@ -260,6 +268,8 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
             </div>
           </Popover.Content>
         </Popover>
+        {/* At the group's end; the presets stay usable. */}
+        {loading && <InputLoader />}
       </div>
     </InputTooltip>
   );

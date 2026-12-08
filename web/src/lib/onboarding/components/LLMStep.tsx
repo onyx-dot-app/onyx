@@ -151,7 +151,6 @@ const LLMStep = memo(
                         providerName,
                       ],
                     });
-                    onboardingActions.setButtonActive(true);
                   }}
                 />
               </setupModal.Provider>

@@ -176,6 +176,12 @@ function ModalContent({
     hasUserTypedRef.current = false;
   }, []);
 
+  // What had focus when the modal opened. Radix returns focus only to a
+  // `Modal.Trigger`, so a modal opened by code (a card's onClick, a hotkey)
+  // would leave focus on the page body when it closes. Keyboard users then
+  // lose their place, for example in a card grid they were arrowing through.
+  const returnFocusRef = React.useRef<HTMLElement | null>(null);
+
   // Trusted input events on text fields mark the modal dirty for the
   // accidental-close guard.
   const handleInput = React.useCallback((e: Event) => {
@@ -292,11 +298,21 @@ function ModalContent({
     ...props,
     onOpenAutoFocus: (e: Event) => {
       resetState();
+      const focused = document.activeElement;
+      returnFocusRef.current =
+        focused instanceof HTMLElement && focused !== document.body
+          ? focused
+          : null;
       props.onOpenAutoFocus?.(e);
     },
     onCloseAutoFocus: (e: Event) => {
       resetState();
       props.onCloseAutoFocus?.(e);
+      const returnTo = returnFocusRef.current;
+      returnFocusRef.current = null;
+      if (e.defaultPrevented || !returnTo?.isConnected) return;
+      e.preventDefault();
+      returnTo.focus();
     },
     onEscapeKeyDown: (e: KeyboardEvent) => {
       handleInteractOutside(e);

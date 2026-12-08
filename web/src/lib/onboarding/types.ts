@@ -24,7 +24,6 @@ export interface OnboardingState {
   /** This user's sequence: admins get every step, members the intro, name, and finish. */
   steps: readonly OnboardingStep[];
   data: OnboardingData;
-  isButtonActive: boolean;
   isLoading?: boolean;
   error?: string;
 }
@@ -34,7 +33,6 @@ export enum OnboardingActionType {
   PREV_STEP = "PREV_STEP",
   GO_TO_STEP = "GO_TO_STEP",
   UPDATE_DATA = "UPDATE_DATA",
-  SET_BUTTON_ACTIVE = "SET_BUTTON_ACTIVE",
   SET_LOADING = "SET_LOADING",
   SET_ERROR = "SET_ERROR",
   SET_STEPS = "SET_STEPS",
@@ -46,7 +44,6 @@ export type OnboardingAction =
   | { type: OnboardingActionType.PREV_STEP }
   | { type: OnboardingActionType.GO_TO_STEP; step: OnboardingStep }
   | { type: OnboardingActionType.UPDATE_DATA; payload: Partial<OnboardingData> }
-  | { type: OnboardingActionType.SET_BUTTON_ACTIVE; isButtonActive: boolean }
   | { type: OnboardingActionType.SET_LOADING; isLoading: boolean }
   | { type: OnboardingActionType.SET_ERROR; error: string | undefined }
   | {
@@ -59,7 +56,6 @@ export type OnboardingActions = {
   nextStep: () => void;
   prevStep: () => void;
   goToStep: (step: OnboardingStep) => void;
-  setButtonActive: (active: boolean) => void;
   updateData: (data: Partial<OnboardingData>) => void;
   setLoading: (isLoading: boolean) => void;
   setError: (error: string | undefined) => void;

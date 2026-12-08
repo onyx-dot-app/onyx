@@ -68,6 +68,12 @@ type InputSingleBaseProps = Omit<
   onValueChange?: (value: string) => void;
   /** Disabled state */
   disabled?: boolean;
+  /**
+   * Work behind the field is running, such as saving a pick. A spinner shows
+   * beside the chevron; the field stays fully usable, so the caller decides
+   * what a pick made meanwhile does.
+   */
+  loading?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
   /** External error state - overrides internal validation */

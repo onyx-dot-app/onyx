@@ -113,7 +113,7 @@ export interface RunsCardProps {
 function NoRecentRuns() {
   const t = useTranslations("admin.connector.runs.empty");
   return (
-    <Section height="fit" className="my-5">
+    <Section height="fit" padding={[5, 0]}>
       <IllustrationContent
         size="sm"
         illustration={SvgLongWait}
@@ -567,10 +567,9 @@ export default function RunsCard({
             justifyContent="between"
             alignItems="center"
             gap={2}
-            padding={2}
             width="auto"
             height="fit"
-            className="mx-1"
+            padding={[2, 3]}
           >
             <Text font="secondary-body" color="text-03">
               {richNodes(
@@ -613,7 +612,7 @@ export default function RunsCard({
           gap={1}
           width="auto"
           height="fit"
-          className="mx-2 mt-1 mb-2"
+          padding={[1, 2, 2, 2]}
         >
           {filters}
           {actions}

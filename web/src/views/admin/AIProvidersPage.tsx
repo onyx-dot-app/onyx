@@ -2,7 +2,8 @@
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import {
-  DefaultCapabilities,
+  CAPABILITY_ORDER,
+  CapabilityBadge,
   type Capability,
 } from "@/lib/languageModels/capabilities";
 import { useState, useMemo, useEffect, useDeferredValue } from "react";
@@ -258,48 +259,65 @@ function ExistingProviderCard({
               descriptionMaxLines={1}
               padding={2}
               rightChildren={
-                <Section flexDirection="row" width="fit" height="fit" gap={0}>
-                  <Hoverable.Item
-                    group="ExistingProviderCard"
-                    variant="appear-on-hover"
-                  >
+                // The actions, with the defaults this provider holds under them.
+                <Section width="fit" height="fit" alignItems="end" gap={0}>
+                  <Section flexDirection="row" width="fit" height="fit" gap={0}>
+                    <Hoverable.Item
+                      group="ExistingProviderCard"
+                      variant="appear-on-hover"
+                    >
+                      <Button
+                        icon={SvgTrash}
+                        prominence="tertiary"
+                        aria-label={t("providerCard.deleteButton.ariaLabel", {
+                          provider: displayName,
+                        })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openDeleteModal();
+                        }}
+                      />
+                    </Hoverable.Item>
                     <Button
-                      icon={SvgTrash}
+                      icon={SvgSettings}
                       prominence="tertiary"
-                      aria-label={t("providerCard.deleteButton.ariaLabel", {
+                      // Does what clicking the card does, so the card is the
+                      // tab stop.
+                      tabIndex={-1}
+                      aria-label={t("providerCard.editButton.ariaLabel", {
                         provider: displayName,
                       })}
                       onClick={(e) => {
                         e.stopPropagation();
-                        openDeleteModal();
+                        setIsOpen(true);
                       }}
                     />
-                  </Hoverable.Item>
-                  <Button
-                    icon={SvgSettings}
-                    prominence="tertiary"
-                    // Does what clicking the card does, so the card is the
-                    // tab stop.
-                    tabIndex={-1}
-                    aria-label={t("providerCard.editButton.ariaLabel", {
-                      provider: displayName,
-                    })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setIsOpen(true);
-                    }}
-                  />
+                  </Section>
+                  {defaultCapabilities.length > 0 && (
+                    <Section
+                      flexDirection="row"
+                      justifyContent="end"
+                      width="fit"
+                      height="fit"
+                      gap={0.25}
+                      wrap
+                      // The badges' end edge lines up with the action icons,
+                      // which sit 0.375rem inside their 1.75rem buttons.
+                      padding={[0, 1.5, 1, 1.5]}
+                    >
+                      {CAPABILITY_ORDER.filter((capability) =>
+                        defaultCapabilities.includes(capability)
+                      ).map((capability) => (
+                        <CapabilityBadge
+                          key={capability}
+                          capability={capability}
+                        />
+                      ))}
+                    </Section>
+                  )}
                 </Section>
               }
             />
-            {defaultCapabilities.length > 0 && (
-              <div className="ps-2 pb-2">
-                <DefaultCapabilities
-                  label={t("providerCard.defaultsFor")}
-                  capabilities={defaultCapabilities}
-                />
-              </div>
-            )}
           </Section>
         </SelectCard>
       </Hoverable.Root>

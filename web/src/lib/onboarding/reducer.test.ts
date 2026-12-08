@@ -14,7 +14,6 @@ describe("onboardingReducer", () => {
         stepIndex: 0,
         steps: ADMIN_STEPS,
         data: {},
-        isButtonActive: true,
         isLoading: false,
       });
     });
@@ -42,19 +41,17 @@ describe("onboardingReducer", () => {
       expect(result.stepIndex).toBe(2);
     });
 
-    it("advances LlmSetup -> OptionalSetup and sets isButtonActive to true", () => {
+    it("advances LlmSetup -> OptionalSetup", () => {
       const state: OnboardingState = {
         ...initialState,
         currentStep: OnboardingStep.LlmSetup,
         stepIndex: 2,
-        isButtonActive: false,
       };
       const result = onboardingReducer(state, {
         type: OnboardingActionType.NEXT_STEP,
       });
       expect(result.currentStep).toBe(OnboardingStep.OptionalSetup);
       expect(result.stepIndex).toBe(3);
-      expect(result.isButtonActive).toBe(true);
     });
 
     it("advances OptionalSetup -> PostStep", () => {
@@ -68,7 +65,6 @@ describe("onboardingReducer", () => {
       });
       expect(result.currentStep).toBe(OnboardingStep.PostStep);
       expect(result.stepIndex).toBe(4);
-      expect(result.isButtonActive).toBe(true);
     });
 
     it("is a no-op when already at the post-step", () => {
@@ -128,31 +124,6 @@ describe("onboardingReducer", () => {
       expect(result.currentStep).toBe(OnboardingStep.LlmSetup);
       expect(result.stepIndex).toBe(2);
     });
-
-    it("sets isButtonActive to true when jumping to the post-step", () => {
-      const state: OnboardingState = {
-        ...initialState,
-        isButtonActive: false,
-      };
-      const result = onboardingReducer(state, {
-        type: OnboardingActionType.GO_TO_STEP,
-        step: OnboardingStep.PostStep,
-      });
-      expect(result.isButtonActive).toBe(true);
-      expect(result.stepIndex).toBe(4);
-    });
-
-    it("preserves isButtonActive when jumping to a step that asks for input", () => {
-      const state: OnboardingState = {
-        ...initialState,
-        isButtonActive: false,
-      };
-      const result = onboardingReducer(state, {
-        type: OnboardingActionType.GO_TO_STEP,
-        step: OnboardingStep.Name,
-      });
-      expect(result.isButtonActive).toBe(false);
-    });
   });
 
   describe("UPDATE_DATA", () => {
@@ -186,28 +157,6 @@ describe("onboardingReducer", () => {
     });
   });
 
-  describe("SET_BUTTON_ACTIVE", () => {
-    it("sets isButtonActive to false", () => {
-      const result = onboardingReducer(initialState, {
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: false,
-      });
-      expect(result.isButtonActive).toBe(false);
-    });
-
-    it("sets isButtonActive to true", () => {
-      const state: OnboardingState = {
-        ...initialState,
-        isButtonActive: false,
-      };
-      const result = onboardingReducer(state, {
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: true,
-      });
-      expect(result.isButtonActive).toBe(true);
-    });
-  });
-
   describe("SET_LOADING", () => {
     it("sets isLoading to true", () => {
       const result = onboardingReducer(initialState, {
@@ -237,7 +186,6 @@ describe("onboardingReducer", () => {
         stepIndex: 4,
         steps: ADMIN_STEPS,
         data: { userName: "Alice", llmProviders: ["openai"] },
-        isButtonActive: false,
         isLoading: true,
         error: "some error",
       };

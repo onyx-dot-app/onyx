@@ -30,10 +30,12 @@ export function DefaultImageModelSetting() {
   async function handleChange(modelConfigurationId: number | null) {
     try {
       if (modelConfigurationId === null) {
-        if (defaultConfig) {
-          await unsetDefaultImageGenerationConfig(
-            defaultConfig.image_provider_id
-          );
+        // A clear can run queued behind a pick, so read the default now
+        // rather than the one this render saw.
+        const latest = await refetch();
+        const current = latest?.find((config) => config.is_default);
+        if (current) {
+          await unsetDefaultImageGenerationConfig(current.image_provider_id);
         }
       } else {
         const config = configs?.find(

@@ -16,6 +16,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface TagItem {
   id: string;
@@ -59,6 +60,11 @@ interface TagFieldBaseProps {
 
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /** Leading icon. */
   icon?: IconFunctionComponent;
@@ -148,6 +154,7 @@ function TagField({
   variant = "primary",
   disabled: disabledProp,
   tooltip,
+  loading = false,
   icon: Icon,
   onClear,
   minRows = 1,
@@ -312,6 +319,7 @@ function TagField({
   return (
     <InputTooltip tooltip={tooltip}>
       <InputContainer
+        aria-busy={loading || undefined}
         ref={setRootRef}
         className="opal-input-type-in-tag"
         variant={disabled ? "disabled" : variant}
@@ -397,6 +405,8 @@ function TagField({
             )}
           </div>
         </InputTitleLine>
+        {/* Before the field's own controls; the field stays usable. */}
+        {loading && <InputLoader />}
         {children}
         {onClear !== undefined && !disabled && (
           <Button

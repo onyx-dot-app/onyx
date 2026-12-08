@@ -521,7 +521,8 @@ function StageDetails({ indexAttemptId, noDocs, onClose }: StageDetailsProps) {
       alignItems="stretch"
       gap={1}
       height="auto"
-      className="my-1 min-h-0"
+      padding={[1, 0]}
+      className="min-h-0"
     >
       <DetailLine
         name={

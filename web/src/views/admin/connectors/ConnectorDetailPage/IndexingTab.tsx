@@ -31,7 +31,8 @@ function TabHeading({ children }: { children: string | RichStr }) {
       alignItems="start"
       width="auto"
       height="fit"
-      className="mx-0.5 min-h-6"
+      padding={[0, 0.5]}
+      className="min-h-6"
     >
       <Text font="main-content-emphasis" color="text-04">
         {children}
@@ -133,12 +134,7 @@ function DocumentIndexingCard({
               />
             </Section>
           </Section>
-          <Section
-            padding={2}
-            alignItems="stretch"
-            height="fit"
-            className="mx-1"
-          >
+          <Section alignItems="stretch" height="fit" padding={[2, 3]}>
             <ThroughputChartView
               throughput={throughput}
               range={timeWindow.window}

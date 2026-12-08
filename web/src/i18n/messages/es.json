@@ -1457,7 +1457,7 @@
         "description": "Permite que el agente recuerde datos de cada usuario entre chats. Una vez al día, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
       },
       "memoryDreamingModel": {
-        "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño como Haiku o Luna: un modelo de frontera cuesta entre 40 y 80 veces más.",
+        "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño, como Claude Haiku o GPT-6 Luna. Un modelo de frontera cuesta entre 40 y 80 veces más.",
         "title": "Modelo de memoria"
       }
     },
@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "Editar {provider}"
-        },
-        "defaultsFor": "Proveedor predeterminado de:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "No se pudo eliminar el proveedor: {message}",

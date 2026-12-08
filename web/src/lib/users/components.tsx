@@ -46,16 +46,11 @@ function BlurSaveTextField({
   );
 }
 
-export interface ProfileFieldsProps {
-  /** Called on each keystroke in Full Name, before it saves on blur. */
-  onFullNameChange?: (value: string) => void;
-}
-
 /**
  * The user's Full Name, Nickname and Role, each saved on blur. Account
  * settings and onboarding both show these rows, so the two read the same.
  */
-export function ProfileFields({ onFullNameChange }: ProfileFieldsProps) {
+export function ProfileFields() {
   const t = useTranslations("settings");
   const tProfile = useTranslations("profile");
   const { appName } = useSettings();
@@ -102,7 +97,6 @@ export function ProfileFields({ onFullNameChange }: ProfileFieldsProps) {
           savedValue={savedName}
           onChange={(value) => {
             updatePersonalizationField("name", value);
-            onFullNameChange?.(value);
           }}
           onSave={() =>
             void handleSavePersonalization({

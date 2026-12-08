@@ -43,7 +43,13 @@
   text-overflow: ellipsis;
 }
 
-.opal-text-loader-wave {
+/* A loading select's chosen option (InputSingleSelect with a button
+   trigger) shimmers the same way. Its text is inside an input and cannot be
+   measured, so it takes the variables' defaults. */
+.opal-text-loader-wave,
+.opal-input-single-select[data-trigger="button"]
+  .opal-input[aria-busy]
+  .opal-input-field:not(:placeholder-shown) {
   color: transparent;
   background-image:
     linear-gradient(90deg, transparent, var(--text-04) 50%, transparent),
@@ -98,7 +104,10 @@
 }
 
 .opal-shimmer-block:dir(rtl)::after,
-.opal-text-loader-wave:dir(rtl) {
+.opal-text-loader-wave:dir(rtl),
+.opal-input-single-select[data-trigger="button"]
+  .opal-input[aria-busy]
+  .opal-input-field:not(:placeholder-shown):dir(rtl) {
   animation-direction: reverse;
 }
 
@@ -106,7 +115,10 @@
    the text's glyphs are painted only by its clipped background. Show plain
    system-coloured text instead. */
 @media (forced-colors: active) {
-  .opal-text-loader-wave {
+  .opal-text-loader-wave,
+  .opal-input-single-select[data-trigger="button"]
+    .opal-input[aria-busy]
+    .opal-input-field:not(:placeholder-shown) {
     color: CanvasText;
     background: none;
     animation: none;
@@ -124,7 +136,10 @@
   }
 }
 
-.opal-text-loader-wave {
+.opal-text-loader-wave,
+.opal-input-single-select[data-trigger="button"]
+  .opal-input[aria-busy]
+  .opal-input-field:not(:placeholder-shown) {
   @variant motion-reduce {
     animation: none;
   }

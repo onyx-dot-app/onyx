@@ -38,14 +38,15 @@ Closing the list drops whatever was typed: the filter is transient UI state, so 
 
 Every [InputTypeInTag](../../texts/input-type-in-tag/README.md) prop, plus:
 
-| Prop                | Type                                | Default        | Description                                                        |
-| ------------------- | ----------------------------------- | -------------- | ------------------------------------------------------------------ |
-| `options`           | `SelectOptions` | **(required)** | Loose options and dividers, in order        |
-| `onSelectOption`    | `(option: SelectOption) => void`    | **(required)** | Called when an option is chosen                                    |
-| `mode`              | `"closed" \| "open"`                | `"closed"`     | Set openness, see above                                            |
-| `dropdownMaxHeight` | `string`                            | `"15rem"`      | Max height of the dropdown in CSS units                            |
-| `showTags`          | `boolean`                           | `true`         | `false` keeps the chosen options out of the field: they show only as selected rows in the list, for a caller that lists them elsewhere |
-| `tooltip`           | `string \| RichStr`                 | —              | Shown on hover, in any state                                       |
+| Prop                | Type                             | Default        | Description                                                                                                                                                                                               |
+| ------------------- | -------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`           | `SelectOptions`                  | **(required)** | Loose options and dividers, in order                                                                                                                                                                      |
+| `onSelectOption`    | `(option: SelectOption) => void` | **(required)** | Called when an option is chosen                                                                                                                                                                           |
+| `mode`              | `"closed" \| "open"`             | `"closed"`     | Set openness, see above                                                                                                                                                                                   |
+| `dropdownMaxHeight` | `string`                         | `"15rem"`      | Max height of the dropdown in CSS units                                                                                                                                                                   |
+| `showTags`          | `boolean`                        | `true`         | `false` keeps the chosen options out of the field: they show only as selected rows in the list, for a caller that lists them elsewhere                                                                    |
+| `tooltip`           | `string \| RichStr`              | —              | Shown on hover, in any state                                                                                                                                                                              |
+| `loading`           | `boolean`                        | `false`        | Work behind the field is running, such as saving its value: a spinner shows at the field's end, before its own controls, and the field stays usable. Use it, not `disabled`, for a field's own short save |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
 the field, and its `disabledTooltip` replaces `tooltip` while disabled.

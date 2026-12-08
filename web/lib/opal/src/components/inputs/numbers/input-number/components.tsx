@@ -13,6 +13,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 type InputNumberVariant =
   | "primary"
@@ -81,6 +82,11 @@ export interface InputNumberProps {
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
   placeholder?: string;
   /** Unit text shown after the value, inside the field (e.g. "minutes"). */
   suffix?: string;
@@ -117,6 +123,7 @@ export default function InputNumber({
   variant: variantProp = "primary",
   disabled = false,
   tooltip,
+  loading = false,
   placeholder,
   suffix,
   valueSuffix,
@@ -282,7 +289,11 @@ export default function InputNumber({
     // Pointer convenience only — this forwards a click to the input, which is
     // already keyboard reachable.
     <InputTooltip tooltip={tooltip}>
-      <InputContainer variant={variant} focusTarget={() => inputRef.current}>
+      <InputContainer
+        aria-busy={loading || undefined}
+        variant={variant}
+        focusTarget={() => inputRef.current}
+      >
         {valueSuffix ? (
           <span className="opal-input-number-value">
             {/* The input grows with its text, so the suffix follows the value. */}
@@ -310,6 +321,8 @@ export default function InputNumber({
           input
         )}
 
+        {/* Before the field's own controls; the field stays usable. */}
+        {loading && <InputLoader />}
         <div
           role="presentation"
           className="flex flex-row items-center gap-1"

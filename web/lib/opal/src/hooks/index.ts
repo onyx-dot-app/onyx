@@ -19,6 +19,10 @@ export {
   type PendingAction,
 } from "@opal/hooks/usePendingAction";
 export {
+  default as useLatestAction,
+  type LatestAction,
+} from "@opal/hooks/useLatestAction";
+export {
   default as useGridNavigation,
   type GridDirection,
   type UseGridNavigationOptions,

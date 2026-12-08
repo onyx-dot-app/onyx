@@ -1457,7 +1457,7 @@
         "description": "에이전트가 채팅 간에 각 사용자에 대한 사실을 기억합니다. 하루에 한 번 채팅한 각 사용자의 메모리를 정리합니다. 빠진 사실을 추가하고, 중복을 병합하고, 오래된 메모를 제거합니다. 사용자는 설정에서 자신의 메모리를 볼 수 있습니다."
       },
       "memoryDreamingModel": {
-        "description": "하루에 한 번 각 사용자의 메모리를 정리합니다. Haiku나 Luna 같은 작은 모델을 사용하세요. 최첨단 모델은 비용이 40~80배 더 듭니다.",
+        "description": "하루에 한 번 각 사용자의 메모리를 정리합니다. Claude Haiku나 GPT-6 Luna 같은 작은 모델을 사용하세요. 최첨단 모델은 비용이 40~80배 더 듭니다.",
         "title": "메모리 모델"
       }
     },
@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} 편집"
-        },
-        "defaultsFor": "다음의 기본 제공자:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "제공자를 삭제하지 못했습니다: {message}",

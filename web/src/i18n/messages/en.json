@@ -1457,7 +1457,7 @@
         "description": "Let the agent remember facts about each user across chats. Once a day, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
       },
       "memoryDreamingModel": {
-        "description": "Tidies each user's memory once a day. Use a small model such as Haiku or Luna: a frontier model costs 40 to 80 times more.",
+        "description": "Tidies each user's memory once a day. Use a small model, such as Claude Haiku or GPT-6 Luna. A frontier model costs 40 to 80 times more.",
         "title": "Memory Model"
       }
     },
@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "Edit {provider}"
-        },
-        "defaultsFor": "Default provider for:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Failed to delete provider: {message}",

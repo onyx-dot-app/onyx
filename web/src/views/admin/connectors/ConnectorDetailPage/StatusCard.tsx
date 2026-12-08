@@ -741,7 +741,7 @@ function IndexingCard({
                 gap={4}
                 width="fit"
                 height="fit"
-                className="mt-1"
+                padding={[1, 0, 0, 0]}
               >
                 <Section
                   width="fit"

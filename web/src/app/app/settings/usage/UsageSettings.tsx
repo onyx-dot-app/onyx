@@ -286,7 +286,8 @@ function ModelPriceSection({ prices, defaultPrice }: ModelPriceSectionProps) {
                         width="auto"
                         height="fit"
                         gap={2}
-                        className="my-1 ms-3"
+                        padding={[1, 0]}
+                        className="ms-3"
                       >
                         <Text
                           as="p"

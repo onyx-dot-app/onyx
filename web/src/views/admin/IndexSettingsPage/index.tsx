@@ -651,9 +651,8 @@ function CustomModelGroup({ onAddCustomModel }: CustomModelGroupProps) {
         flexDirection="row"
         justifyContent="start"
         gap={0}
-        padding={1}
         height="fit"
-        className="mt-1"
+        padding={[2, 1, 1, 1]}
       >
         <Spacer orientation="horizontal" rem={0.675} />
         <Content
@@ -2144,7 +2143,7 @@ export default function IndexSettingsPage() {
                                         alignItems="start"
                                         width="auto"
                                         height="fit"
-                                        className="mt-2 mx-6"
+                                        padding={[2, 6, 0, 6]}
                                       >
                                         <Text
                                           font="secondary-body"

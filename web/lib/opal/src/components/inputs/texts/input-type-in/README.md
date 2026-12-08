@@ -7,17 +7,18 @@ Visual states are driven by a `variant` prop; all border, background, and focus 
 
 ## Props
 
-| Prop            | Type                    | Default     | Description                                                                                  |
-| --------------- | ----------------------- | ----------- | -------------------------------------------------------------------------------------------- |
-| `variant`       | `InputVariants`         | `"primary"` | Visual state                                                                                 |
-| `leftChildren`  | `ReactNode`             | —           | Content before the text, after the leading icon (e.g. a chosen value shown as a tag)         |
-| `icon`          | `"search" \| IconFunctionComponent` | — | Leading icon. `"search"` shows the search icon and renders a native `type="search"` field; a component shows that icon (a select's chosen option icon) |
-| `rightChildren` | `ReactNode`             | —           | Custom content rendered to the right of the input; suppresses the built-in clear button      |
-| `tooltip`       | `string \| RichStr`     | —           | Shown on hover, in any state                                                                 |
-| `clearButton`   | `boolean`               | `false`     | Show the clear (×) button when the field has a value; suppressed when `rightChildren` is set |
-| `open`          | `boolean`               | `false`     | The list the field opens is open: keeps the focused border while focus is in the list        |
-| `value`         | `string`                | —           | Controlled value                                                                             |
-| `onChange`      | `ChangeEventHandler`    | —           | Change handler                                                                               |
+| Prop            | Type                                | Default     | Description                                                                                                                                                                                               |
+| --------------- | ----------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `variant`       | `InputVariants`                     | `"primary"` | Visual state                                                                                                                                                                                              |
+| `leftChildren`  | `ReactNode`                         | —           | Content before the text, after the leading icon (e.g. a chosen value shown as a tag)                                                                                                                      |
+| `icon`          | `"search" \| IconFunctionComponent` | —           | Leading icon. `"search"` shows the search icon and renders a native `type="search"` field; a component shows that icon (a select's chosen option icon)                                                    |
+| `rightChildren` | `ReactNode`                         | —           | Custom content rendered to the right of the input; suppresses the built-in clear button                                                                                                                   |
+| `tooltip`       | `string \| RichStr`                 | —           | Shown on hover, in any state                                                                                                                                                                              |
+| `loading`       | `boolean`                           | `false`     | Work behind the field is running, such as saving its value: a spinner shows at the field's end, before its own controls, and the field stays usable. Use it, not `disabled`, for a field's own short save |
+| `clearButton`   | `boolean`                           | `false`     | Show the clear (×) button when the field has a value; suppressed when `rightChildren` is set                                                                                                              |
+| `open`          | `boolean`                           | `false`     | The list the field opens is open: keeps the focused border while focus is in the list                                                                                                                     |
+| `value`         | `string`                            | —           | Controlled value                                                                                                                                                                                          |
+| `onChange`      | `ChangeEventHandler`                | —           | Change handler                                                                                                                                                                                            |
 
 `InputTypeIn` also forwards all standard `<input>` attributes (except `disabled` and `readOnly` — use `variant="disabled"` / `variant="readOnly"` instead).
 

@@ -18,7 +18,8 @@ const SIZE_CLASS = /^(w|h|size)-.+$/;
  * Flags utility classes on an Opal `Section` that its props own. Padding and gap
  * classes are dead: Section always sets both as inline styles. Size classes
  * override the `width`/`height` defaults; use the props instead. Margin classes
- * stay allowed for asymmetric spacing.
+ * stay allowed (for example `ms-*`/`me-*`, which follow the text direction),
+ * but `padding` takes an array for different sides.
  */
 export const noSectionUtilityClassesRule = defineRule({
   meta: {
@@ -29,7 +30,7 @@ export const noSectionUtilityClassesRule = defineRule({
     },
     messages: {
       deadClass:
-        "`{{className}}` on `Section` is ignored: Section sets gap and padding as inline styles. Use `gap={n}` or `padding={n}` (N / 4 rem), or a margin class for asymmetric spacing.",
+        "`{{className}}` on `Section` is ignored: Section sets gap and padding as inline styles. Use `gap={n}` or `padding={n}` (N / 4 rem); for different sides, `padding={[y, x]}` or `padding={[top, right, bottom, left]}`.",
       sizeClass:
         '`{{className}}` on `Section` overrides its width/height defaults. Use `width`/`height` (`"auto" | "fit" | "full"` or a number in rem).',
     },

@@ -11,8 +11,6 @@ import {
   SvgBarChart,
   SvgBubbleText,
   SvgClipboard,
-  SvgSliders,
-  SvgSparkle,
   SvgDownload,
   SvgHardDrive,
   SvgEmpty,
@@ -28,6 +26,8 @@ import {
   SvgPlug,
   SvgSearchMenu,
   SvgServer,
+  SvgCpu,
+  SvgDevKit,
   SvgShield,
   SvgThumbsUp,
   SvgUser,
@@ -106,7 +106,7 @@ export const ADMIN_ROUTES = {
   AI_PROVIDERS: {
     path: "/admin/ai-providers",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
-    icon: SvgSparkle,
+    icon: SvgServer,
     title: "AI Providers",
     sidebarLabel: "AI Providers",
     requiredPermission: Permission.MANAGE_LLMS,
@@ -117,7 +117,7 @@ export const ADMIN_ROUTES = {
   LLM_MODELS: {
     path: "/admin/default-models",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
-    icon: SvgSliders,
+    icon: SvgCpu,
     title: "Default Models",
     sidebarLabel: "Default Models",
     requiredPermission: Permission.MANAGE_LLMS,
@@ -477,7 +477,7 @@ export const ADMIN_ROUTES = {
   // The sandbox node registry is cluster-wide; not on multi-tenant cloud.
   SANDBOX_STATUS: {
     path: "/admin/sandbox",
-    icon: SvgServer,
+    icon: SvgDevKit,
     title: "Sandbox Status",
     sidebarLabel: "Sandbox Status",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,

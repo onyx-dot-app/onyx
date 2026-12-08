@@ -133,9 +133,8 @@ export default function AdminChrome({
               flexDirection="row"
               justifyContent="start"
               gap={1}
-              padding={2}
               width="auto"
-              className="mx-2"
+              padding={[2, 4]}
             >
               <Button
                 prominence="internal"

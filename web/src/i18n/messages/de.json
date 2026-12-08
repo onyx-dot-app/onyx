@@ -1457,7 +1457,7 @@
         "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
       "memoryDreamingModel": {
-        "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Haiku oder Luna: Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
+        "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
         "title": "Gedächtnismodell"
       }
     },
@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} bearbeiten"
-        },
-        "defaultsFor": "Standardanbieter für:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Der Anbieter konnte nicht gelöscht werden: {message}",

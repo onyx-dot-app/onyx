@@ -136,12 +136,7 @@ function OnboardingHeader({
                   onClick={onboardingActions.prevStep}
                 />
               </Presence>
-              <Button
-                disabled={!onboardingState.isButtonActive}
-                onClick={handleButtonClick}
-              >
-                {stepButtonText}
-              </Button>
+              <Button onClick={handleButtonClick}>{stepButtonText}</Button>
             </Section>
           </Section>
         ) : (

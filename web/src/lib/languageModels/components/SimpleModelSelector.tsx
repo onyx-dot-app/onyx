@@ -5,7 +5,7 @@ import { SvgSparkle } from "@opal/icons";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { usePendingAction } from "@opal/hooks";
+import { useLatestAction } from "@opal/hooks";
 import {
   InputSingleSelect,
   type InputSingleSelectProps,
@@ -99,7 +99,7 @@ export interface DecisionSection {
   /** True when `value` is one of this section's models. */
   selected: boolean;
   /** Called instead of `onChange` when a row of this section is picked.
-   *  A returned promise holds the select disabled, as `onChange`'s does. */
+   *  A returned promise queues later picks, as `onChange`'s does. */
   onChange: (modelConfigurationId: number) => void | Promise<void>;
 }
 
@@ -121,8 +121,8 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
   value: number | null;
   /**
    * Called with the picked model. Return the save's promise: until it
-   * settles the select is disabled and ignores further picks, so a second
-   * pick cannot race the first.
+   * settles the select shows a spinner; a pick made meanwhile waits for it,
+   * and only the latest waiting pick is saved, so saves never overlap.
    */
   onChange: (
     modelConfigurationId: EmittedModelConfigurationId<Nullable>
@@ -213,7 +213,17 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
 }: SimpleModelSelectorProps<Nullable>) {
   const t = useTranslations("common.modelSelectors");
   const providerNames = useProviderNames();
-  const pick = usePendingAction((save: () => void | Promise<void>) => save());
+  // Every pick runs through one queue: saves never overlap, and a pick made
+  // while one runs replaces any older pick still waiting. The select stays
+  // usable meanwhile and shows the latest pick until its save settles.
+  const pick = useLatestAction(async (save: () => void | Promise<void>) => {
+    try {
+      await save();
+    } catch (error) {
+      console.error(error);
+    }
+  });
+  const [latestPick, setLatestPick] = useState<string | null>(null);
   const decisionTitle = decisionSection?.title;
   const decisionProviders = decisionSection?.providers;
   const decisionRows = useMemo(
@@ -403,11 +413,15 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   const showPlaceholder =
     disabled ||
     (models.length === 0 && decisionRows.length === 0 && !autoOption);
-  const selectValue = showPlaceholder
-    ? ""
-    : decisionSection?.selected && value !== null
+  const savedValue =
+    decisionSection?.selected && value !== null
       ? DECISION_SELECT_PREFIX + value
       : toSelectValue(value);
+  const selectValue = showPlaceholder
+    ? ""
+    : pick.isPending && latestPick !== null
+      ? latestPick
+      : savedValue;
 
   // The Global Default row is what null shows as; otherwise a non-nullable
   // field's own value is its floor. Either way a re-pick is a no-op.
@@ -424,17 +438,24 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       search
       value={selectValue}
       defaultOption={defaultOption}
-      disabled={disabled || pick.isPending}
+      disabled={disabled}
+      // A spinner beside the chevron while a pick saves; the field stays usable.
+      loading={pick.isPending}
       isError={isError}
       onValueChange={(next) => {
+        const isDecisionPick =
+          !!decisionSection && next.startsWith(DECISION_SELECT_PREFIX);
+        // A non-nullable field never emits null, and an empty emission (a
+        // re-pick of the pending model) must not blank what it shows.
+        if (!nullable && !isDecisionPick && fromSelectValue(next) === null)
+          return;
+        setLatestPick(next);
         if (decisionSection && next.startsWith(DECISION_SELECT_PREFIX)) {
           const decisionId = fromSelectValue(
             next.slice(DECISION_SELECT_PREFIX.length)
           );
           if (decisionId !== null) {
-            pick
-              .run(() => decisionSection.onChange(decisionId))
-              .catch(console.error);
+            pick.run(() => decisionSection.onChange(decisionId));
           }
           return;
         }
@@ -442,14 +463,19 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         // The Global Default row stands for null, so picking it while
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
-        if (id === null && value === null && !emitNullWhenEmpty) return;
-        pick
-          .run(() =>
-            // SAFETY: a non-nullable select never emits an empty value,
-            // since its own value is the default option.
-            onChange(id as EmittedModelConfigurationId<Nullable>)
-          )
-          .catch(console.error);
+        // While a pick saves, the value is about to change, so a null pick
+        // queues behind it.
+        if (
+          id === null &&
+          value === null &&
+          !emitNullWhenEmpty &&
+          !pick.isPending
+        )
+          return;
+        pick.run(() =>
+          // SAFETY: a null id returned above unless the field is nullable.
+          onChange(id as EmittedModelConfigurationId<Nullable>)
+        );
       }}
       placeholder={placeholder ?? t("placeholder")}
       aria-label={ariaLabel}

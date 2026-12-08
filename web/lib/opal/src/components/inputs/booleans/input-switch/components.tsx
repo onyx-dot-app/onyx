@@ -8,6 +8,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 /**
  * Accessible toggle switch. Supports controlled and uncontrolled modes.
@@ -24,6 +25,12 @@ type InputSwitchProps = WithoutStyles<
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the control is running, such as saving its value. A spinner
+   * shows on its start side; the control stays fully usable and keeps its
+   * normal look.
+   */
+  loading?: boolean;
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
@@ -34,6 +41,7 @@ function InputSwitch({
   ref,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   checked: controlledChecked,
   defaultChecked,
   onCheckedChange,
@@ -62,7 +70,9 @@ function InputSwitch({
     // The mocks pad the track by 1px vertically and 2px horizontally; the
     // wrapper carries that so the button stays the exact track size.
     <InputTooltip tooltip={tooltip}>
-      <div className="opal-switch">
+      <div className="opal-switch" aria-busy={loading || undefined}>
+        {/* On the start side: at the end of a row, the switch does not move. */}
+        {loading && <InputLoader />}
         <button
           // Spread first: type/role/aria-checked/disabled/onClick are this
           // control's contract and must not be overridable through the spread.

@@ -1457,7 +1457,7 @@
         "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Une fois par jour, il range la mémoire de chaque utilisateur qui a discuté : il ajoute les informations manquantes, fusionne les doublons et supprime les notes obsolètes. Les utilisateurs voient leur mémoire dans leurs paramètres."
       },
       "memoryDreamingModel": {
-        "description": "Range une fois par jour la mémoire de chaque utilisateur. Utilisez un petit modèle comme Haiku ou Luna : un modèle de pointe coûte 40 à 80 fois plus.",
+        "description": "Range une fois par jour la mémoire de chaque utilisateur. Utilisez un petit modèle, comme Claude Haiku ou GPT-6 Luna. Un modèle de pointe coûte 40 à 80 fois plus.",
         "title": "Modèle de mémoire"
       }
     },
@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "Modifier {provider}"
-        },
-        "defaultsFor": "Fournisseur par défaut pour :"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Échec de la suppression du fournisseur : {message}",

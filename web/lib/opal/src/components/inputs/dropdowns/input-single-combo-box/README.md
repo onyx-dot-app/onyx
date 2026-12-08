@@ -56,18 +56,19 @@ is typed text, so it shows no option icon.
 
 Key props (`InputSingleComboBoxProps` also passes DOM input attributes through):
 
-| Prop            | Type                                | Default    | Description                                          |
-| --------------- | ----------------------------------- | ---------- | ---------------------------------------------------- |
-| `value`         | `string`                            | —          | Current value (controlled)                           |
-| `onValueChange` | `(value: string) => void`           | —          | Fires on option selection (and create-row commit)    |
-| `onChange`      | `(e) => void`                       | —          | Fires on every keystroke (controlled-input style)    |
-| `options`       | `SelectOptions` | `[]`       | Loose options and dividers, in order             |
-| `mode`          | `"closed" \| "open"`                | `"closed"` | Set openness                                         |
-| `placeholder`   | `string`                            | —          | Trigger placeholder (required)                       |
-| `aria-label`    | `string`                            | `placeholder` | The accessible name, such as the field's title    |
-| `isError`       | `boolean`                           | —          | External error state (overrides internal validation) |
-| `rightChildren` | `React.ReactNode`                   | —          | Extra trigger-side controls                          |
-| `tooltip`       | `string \| RichStr`                 | —          | Shown on hover, in any state                         |
+| Prop            | Type                      | Default       | Description                                                                                                                                                                                          |
+| --------------- | ------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`         | `string`                  | —             | Current value (controlled)                                                                                                                                                                           |
+| `onValueChange` | `(value: string) => void` | —             | Fires on option selection (and create-row commit)                                                                                                                                                    |
+| `onChange`      | `(e) => void`             | —             | Fires on every keystroke (controlled-input style)                                                                                                                                                    |
+| `options`       | `SelectOptions`           | `[]`          | Loose options and dividers, in order                                                                                                                                                                 |
+| `mode`          | `"closed" \| "open"`      | `"closed"`    | Set openness                                                                                                                                                                                         |
+| `placeholder`   | `string`                  | —             | Trigger placeholder (required)                                                                                                                                                                       |
+| `aria-label`    | `string`                  | `placeholder` | The accessible name, such as the field's title                                                                                                                                                       |
+| `isError`       | `boolean`                 | —             | External error state (overrides internal validation)                                                                                                                                                 |
+| `loading`       | `boolean`                 | `false`       | Work behind the field is running, such as saving its value: a spinner shows at the field's end, before the chevron, and the field stays usable. Use it, not `disabled`, for a field's own short save |
+| `rightChildren` | `React.ReactNode`         | —             | Extra trigger-side controls                                                                                                                                                                          |
+| `tooltip`       | `string \| RichStr`       | —             | Shown on hover, in any state                                                                                                                                                                         |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
 the field, and its `disabledTooltip` replaces `tooltip` while disabled.

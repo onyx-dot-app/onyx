@@ -132,7 +132,6 @@ test.describe("Voice providers", () => {
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
     const card = voicePage.providerCard("OpenAI (Voice)");
-    await expect(card).toContainText("Default provider for:");
     await expect(card).toContainText("Speech to Text");
     await expect(card).toContainText("Text to Speech");
 

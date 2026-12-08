@@ -1,7 +1,8 @@
 @reference "#reference.css";
 
 .opal-checkbox {
-  @apply relative inline-flex shrink-0;
+  /* The gap spaces the loading spinner; the hidden input is out of flow. */
+  @apply relative inline-flex shrink-0 items-center gap-1;
 }
 
 .opal-checkbox-surface {

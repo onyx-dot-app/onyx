@@ -1457,7 +1457,7 @@
         "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
       },
       "memoryDreamingModel": {
-        "description": "每天整理一次每位用户的记忆。请使用 Haiku 或 Luna 等小型模型：前沿模型的成本高出 40 到 80 倍。",
+        "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
         "title": "记忆模型"
       }
     },
@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "编辑 {provider}"
-        },
-        "defaultsFor": "以下用途的默认提供商："
+        }
       },
       "toasts": {
         "providerDeleteFailed": "删除提供商失败：{message}",

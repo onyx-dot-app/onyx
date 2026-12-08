@@ -1774,7 +1774,8 @@ const AppInputBar = React.memo(function AppInputBar({
           alignItems="center"
           height="fit"
           gap={0.125}
-          className="mt-3 text-center"
+          padding={[3, 0, 0, 0]}
+          className="text-center"
         >
           <Text font="secondary-body" color="text-02">
             {t("appInputBar.incognitoNotice.text")}
