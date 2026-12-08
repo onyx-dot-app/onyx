@@ -170,7 +170,7 @@ def test_only_generated_images_are_shared_by_their_session_stamp(
     assert user_can_access_chat_file(file_id, users.intruder, db_session) is shared
 
 
-def test_a_published_file_follows_its_artifacts_chat(
+def test_a_published_file_follows_the_chat_that_wrote_its_version(
     db_session: Session, users: _Users
 ) -> None:
     session = _new_session(db_session, users.owner.id)
@@ -184,7 +184,12 @@ def test_a_published_file_follows_its_artifacts_chat(
     db_session.add(artifact)
     db_session.flush()
     db_session.add(
-        ChatArtifactVersion(artifact_id=artifact.id, version=1, file_id=file_id)
+        ChatArtifactVersion(
+            artifact_id=artifact.id,
+            version=1,
+            file_id=file_id,
+            chat_session_id=session.id,
+        )
     )
     db_session.commit()
 

@@ -22,10 +22,14 @@ from onyx.db.chat import (
     get_user_artifact_search_candidates,
     get_user_published_file,
     get_user_published_files,
-    rename_chat_artifact,
     save_chat_artifact,
 )
-from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.enums import ChatSessionSharedStatus, LibraryItemKind
+from onyx.db.library import (
+    LibraryItemRef,
+    rename_library_file__no_commit,
+    trash_library_items__no_commit,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -453,7 +457,7 @@ def test_the_filters_keep_files_by_time_extension_and_category(
     assert found({"category": "image", "modified_before": "2026-11-19"}) == set()
 
 
-def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
+def test_the_list_holds_the_users_own_library_files_only(
     db_session: Session, owner: User, other: User
 ) -> None:
     own = _chat(db_session, owner, "Mine")
@@ -477,7 +481,13 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
     in_private = _publish(db_session, private_of_other, "/w/private.txt")
     in_child = _publish(db_session, child, "/w/child.txt")
 
-    assert _ids(_list(db_session, owner)[0]) == [mine.file_id]
+    # The user's drive holds the files of every chat of theirs, also of a
+    # deleted chat and of a subagent run.
+    assert set(_ids(_list(db_session, owner)[0])) == {
+        mine.file_id,
+        in_deleted.file_id,
+        in_child.file_id,
+    }
     assert _ids(_list(db_session, owner, chat=own)[0]) == [mine.file_id]
     for chat_id in (
         deleted.id,
@@ -500,10 +510,12 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
             is None
         )
 
-    assert (
-        get_user_published_file(db_session, owner.id, file_id=mine.file_id) is not None
-    )
-    for file in (in_deleted, in_public, in_private, in_child):
+    for file in (mine, in_deleted, in_child):
+        assert (
+            get_user_published_file(db_session, owner.id, file_id=file.file_id)
+            is not None
+        )
+    for file in (in_public, in_private):
         assert (
             get_user_published_file(db_session, owner.id, file_id=file.file_id) is None
         )
@@ -580,8 +592,16 @@ def test_the_copy_lookup_by_artifact_takes_its_newest_available_version(
         get_user_published_file(db_session, owner.id, artifact_id=theirs.artifact_id)
         is None
     )
+    # A deleted chat keeps its files in the Library; a trashed file is gone.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
+    )
+    db_session.commit()
+    assert newest() == first.file_id
+    trash_library_items__no_commit(
+        db_session,
+        owner.id,
+        [LibraryItemRef(kind=LibraryItemKind.FILE, id=first.artifact_id)],
     )
     db_session.commit()
     assert newest() is None
@@ -703,8 +723,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert older is not None and older.file_id == first.file_id
     assert opened(owner, 3) is None
 
-    # A chat of another user that holds the first version, as a replace from
-    # it would: its owner may open that version alone, by its number.
+    # A message of another user's chat that lists the first version gives
+    # that user nothing: only the chat that wrote a version opens it.
     holder = _chat(db_session, other, "Theirs")
     root = get_or_create_root_message(holder.id, db_session)
     db_session.add(
@@ -719,10 +739,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     )
     db_session.commit()
     assert opened(other) is None
+    assert opened(other, 1) is None
     assert opened(other, 2) is None
-    only_file = opened(other, 1)
-    assert only_file is not None
-    assert (only_file.file_id, only_file.access) == (first.file_id, "file_only")
 
     db_session.execute(
         update(ChatSession)
@@ -733,6 +751,8 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     shared = opened(other)
     assert shared is not None
     assert (shared.file_id, shared.access) == (second.file_id, "chat_reader")
+    by_number = opened(other, 1)
+    assert by_number is not None and by_number.access == "chat_reader"
     # A version whose object is gone gives way to the version before it.
     db_session.execute(
         update(FileRecord)
@@ -744,11 +764,14 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert fallback is not None and fallback.file_id == first.file_id
     assert opened(owner, 2) is None
 
+    # A deleted chat's file stays its owner's; the chat's readers lose it.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )
     db_session.commit()
-    assert opened(owner) is None
+    kept = opened(owner)
+    assert kept is not None and kept.access == "owner"
+    assert opened(other) is None
     assert opened(other, 1) is None
 
 
@@ -899,11 +922,11 @@ def test_a_replace_without_a_title_keeps_a_title_published_during_it(
     )
 
 
-def test_a_replace_into_a_chat_deleted_during_it_writes_no_version(
+def test_a_replace_of_a_file_trashed_during_it_writes_no_version(
     db_session: Session, owner: User
 ) -> None:
-    """The artifact's chat is checked under the row lock: a chat deleted
-    while the replace reads its file gets the not-found error and no
+    """The file's trash is checked under the row lock: a file trashed while
+    the replace reads its content gets the not-found error and no
     version."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md")
@@ -911,10 +934,10 @@ def test_a_replace_into_a_chat_deleted_during_it_writes_no_version(
     assert artifact_id is not None
 
     def read_during_a_delete(*_args: object, **_kwargs: object) -> bytes:
-        db_session.execute(
-            update(ChatSession)
-            .where(ChatSession.id == owning_chat.id)
-            .values(deleted=True)
+        trash_library_items__no_commit(
+            db_session,
+            owner.id,
+            [LibraryItemRef(kind=LibraryItemKind.FILE, id=artifact_id)],
         )
         db_session.commit()
         return b"replaced"
@@ -1003,7 +1026,7 @@ def test_a_rename_clears_a_title_that_repeated_the_old_name(
     second = _publish(db_session, chat, "/w/report.md", "Q3 summary")
     assert first.artifact_id is not None
 
-    rename_chat_artifact(db_session, first.artifact_id, "summary.md")
+    rename_library_file__no_commit(db_session, first.artifact_id, "summary.md")
     db_session.commit()
 
     titles = {
@@ -1017,7 +1040,7 @@ def test_a_rename_clears_a_title_that_repeated_the_old_name(
     assert titles == {first.file_id: None, second.file_id: "Q3 summary"}
 
 
-def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_files(
+def test_the_owner_of_a_deleted_chat_keeps_its_files(
     db_session: Session, owner: User
 ) -> None:
     chat = _chat(db_session, owner)
@@ -1028,9 +1051,8 @@ def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_files(
     db_session.commit()
 
     assert not user_can_read_chat_session(db_session, chat.id, owner.id)
-    with pytest.raises(OnyxError) as error:
-        chat_backend._readable_chat_file_record(file.file_id, owner, db_session)
-    assert error.value.error_code is OnyxErrorCode.NOT_FOUND
+    record = chat_backend._readable_chat_file_record(file.file_id, owner, db_session)
+    assert record.file_id == file.file_id
 
 
 def test_a_readable_file_whose_record_is_gone_is_not_found(

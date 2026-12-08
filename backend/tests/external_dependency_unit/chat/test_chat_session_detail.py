@@ -22,12 +22,14 @@ from onyx.configs.constants import (
 )
 from onyx.db.chat import (
     create_new_chat_message,
-    delete_chat_artifact_files,
     delete_unpublished_chat_artifacts,
     get_or_create_root_message,
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library import (
+    delete_chat_artifact_files,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -297,7 +299,8 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
     db_session: Session, owner: User
 ) -> None:
     """Publishes of one new path that all start at once number their versions
-    1 to N on one artifact: the artifact's row lock makes them take turns."""
+    1 to N on one artifact: the folder's and the artifact's row locks make
+    them take turns."""
     publish_count = 6
     chat = _new_chat(db_session, owner)
     publishes: list[TimeoutThread[PublishedFile]] = []
@@ -326,7 +329,8 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
                     text(
                         "SELECT count(*) FROM pg_stat_activity "
                         "WHERE wait_event_type = 'Lock' "
-                        "AND query ILIKE '%chat_artifact%'"
+                        "AND (query ILIKE '%chat_artifact%' "
+                        "OR query ILIKE '%library_folder%')"
                     )
                 )
                 db_session.rollback()

@@ -1,0 +1,335 @@
+"""The Library: the /library routes are owner only, files outlive their
+chats, a shared chat's readers open only the versions that chat wrote, and
+trash, restore, purge and user delete keep the drive consistent."""
+
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+from sqlalchemy import select, update
+
+from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.chat import save_chat_artifact
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.library import library_root_id
+from onyx.db.models import ChatArtifact, ChatSession, FileRecord, LibraryFolder
+from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactAtPath,
+    ArtifactById,
+    PublishedFile,
+)
+from tests.integration.common_utils.constants import API_SERVER_URL
+from tests.integration.common_utils.http_client import client
+from tests.integration.common_utils.managers.chat import ChatSessionManager
+from tests.integration.common_utils.managers.user import UserManager
+from tests.integration.common_utils.test_models import (
+    DATestChatSession,
+    DATestUser,
+)
+
+
+def _user() -> DATestUser:
+    return UserManager.create(name=f"library_{uuid4().hex[:8]}")
+
+
+def _chat(user: DATestUser, *, shared: bool = False) -> UUID:
+    chat_id = uuid4()
+    with get_session_with_current_tenant() as db_session:
+        db_session.add(
+            ChatSession(
+                id=chat_id,
+                user_id=UUID(user.id),
+                persona_id=DEFAULT_PERSONA_ID,
+                shared_status=ChatSessionSharedStatus.PUBLIC
+                if shared
+                else ChatSessionSharedStatus.PRIVATE,
+            )
+        )
+        db_session.commit()
+    return chat_id
+
+
+def _share(chat_id: UUID) -> None:
+    with get_session_with_current_tenant() as db_session:
+        db_session.execute(
+            update(ChatSession)
+            .where(ChatSession.id == chat_id)
+            .values(shared_status=ChatSessionSharedStatus.PUBLIC)
+        )
+        db_session.commit()
+
+
+def _publish(chat_id: UUID, name: str, content: bytes = b"text\n") -> PublishedFile:
+    return save_chat_artifact(
+        content,
+        name=name,
+        mime_type="text/markdown",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactAtPath(chat_session_id=chat_id, path=f"/workspace/{name}"),
+    )
+
+
+def _get(user: DATestUser, path: str) -> httpx.Response:
+    return client.get(f"{API_SERVER_URL}{path}", headers=user.headers)
+
+
+def _send(
+    user: DATestUser, method: str, path: str, body: dict[str, Any] | None = None
+) -> httpx.Response:
+    return client.request(
+        method, f"{API_SERVER_URL}{path}", json=body, headers=user.headers
+    )
+
+
+def _items(kind: str, item_id: object) -> dict[str, Any]:
+    return {"items": [{"kind": kind, "id": str(item_id)}]}
+
+
+def _stored(file_id: str) -> bool:
+    with get_session_with_current_tenant() as db_session:
+        return db_session.get(FileRecord, file_id) is not None
+
+
+def test_the_library_routes_are_owner_only() -> None:
+    owner, stranger = _user(), _user()
+    published = _publish(_chat(owner), "plan.md")
+    file_id = published.artifact_id
+
+    root = _get(owner, "/library/root").json()
+    assert root["file_count"] == 1
+    root_id = root["folder"]["id"]
+    folder = _send(owner, "POST", "/library/folders", {"name": "Plans"}).json()
+    assert _send(owner, "POST", "/library/folders", {"name": "plans"}).status_code == (
+        409
+    )
+
+    listing = _get(owner, f"/library/folders/{root_id}").json()
+    assert [entry["name"] for entry in listing["folders"]] == ["Plans"]
+    [entry] = listing["files"]
+    assert (entry["id"], entry["name"], entry["version"], entry["file_id"]) == (
+        str(file_id),
+        "plan.md",
+        1,
+        published.file_id,
+    )
+    recent = _get(owner, "/library/recent?q=PLA&sort=name").json()
+    assert [item["id"] for item in recent["items"]] == [str(file_id)]
+
+    # The same 404 for another user's items as for missing ones.
+    for path in (
+        f"/library/folders/{root_id}",
+        f"/library/folders/{folder['id']}",
+        f"/library/files/{file_id}",
+        f"/library/files/{uuid4()}",
+    ):
+        assert _get(stranger, path).status_code == 404
+    for method, path, body in (
+        ("PATCH", f"/library/files/{file_id}", {"name": "x.md"}),
+        ("PATCH", f"/library/folders/{folder['id']}", {"name": "x"}),
+        ("POST", "/library/folders", {"parent_id": folder["id"], "name": "x"}),
+        ("POST", f"/library/files/{file_id}/versions/1/restore", None),
+        ("POST", "/library/trash", _items("file", file_id)),
+    ):
+        assert _send(stranger, method, path, body).status_code == 404
+    assert _get(stranger, "/library/root").json()["file_count"] == 0
+    assert _get(stranger, "/library/recent").json()["items"] == []
+
+    moved = _send(
+        owner,
+        "PATCH",
+        f"/library/files/{file_id}",
+        {"folder_id": folder["id"], "name": "roadmap.md"},
+    ).json()
+    assert (moved["folder_id"], moved["name"]) == (folder["id"], "roadmap.md")
+    detail = _get(owner, f"/library/files/{file_id}").json()
+    assert [crumb["name"] for crumb in detail["breadcrumb"]] == ["My Library", "Plans"]
+    assert (
+        _send(owner, "PATCH", f"/library/files/{file_id}", {"name": "x.txt"})
+    ).status_code == 400
+
+
+def test_a_chat_delete_keeps_its_files() -> None:
+    owner = _user()
+    chat_id = _chat(owner)
+    published = _publish(chat_id, "keep.md")
+
+    assert ChatSessionManager.hard_delete(
+        chat_session=DATestChatSession(
+            id=chat_id, persona_id=DEFAULT_PERSONA_ID, description=""
+        ),
+        user_performing_action=owner,
+    )
+
+    detail = _get(owner, f"/library/files/{published.artifact_id}").json()
+    assert (detail["file"]["chat_id"], detail["file"]["version"]) == (None, 1)
+    assert _get(owner, f"/chat/file/{published.file_id}").status_code == 200
+    opened = _get(owner, f"/chat/artifacts/{published.artifact_id}").json()
+    assert (opened["access"], opened["chat_id"]) == ("owner", None)
+
+
+def test_a_chat_reader_opens_only_the_versions_that_chat_wrote() -> None:
+    owner, reader = _user(), _user()
+    shared_chat = _chat(owner, shared=True)
+    other_chat = _chat(owner)
+    first = _publish(shared_chat, "notes.md", b"v1\n")
+    assert first.artifact_id is not None
+    # Another chat writes v2 of the same file.
+    second = save_chat_artifact(
+        b"v2\n",
+        name="notes.md",
+        mime_type="text/markdown",
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=first.artifact_id),
+        writer_chat_session_id=other_chat,
+    )
+
+    assert _get(reader, f"/chat/file/{first.file_id}").status_code == 200
+    assert _get(reader, f"/chat/file/{second.file_id}").status_code == 404
+    assert _get(owner, f"/chat/file/{second.file_id}").status_code == 200
+    opened = _get(reader, f"/chat/artifacts/{first.artifact_id}").json()
+    assert (opened["version"], opened["access"]) == (1, "chat_reader")
+    assert (
+        _get(reader, f"/chat/artifacts/{first.artifact_id}?version=2").status_code
+        == 404
+    )
+    session = _get(reader, f"/chat/get-chat-session/{shared_chat}?is_shared=true")
+    [listed] = session.json()["published_files"]
+    assert (listed["file_id"], listed["version"]) == (first.file_id, 1)
+
+    _share(other_chat)
+    by_number = _get(reader, f"/chat/artifacts/{first.artifact_id}?version=2").json()
+    assert (by_number["version"], by_number["access"]) == (2, "file_only")
+
+    # A trashed file is the owner's alone.
+    assert (
+        _send(owner, "POST", "/library/trash", _items("file", first.artifact_id))
+    ).status_code == 200
+    assert _get(reader, f"/chat/file/{first.file_id}").status_code == 404
+    assert _get(reader, f"/chat/artifacts/{first.artifact_id}").status_code == 404
+    session = _get(reader, f"/chat/get-chat-session/{shared_chat}?is_shared=true")
+    assert session.json()["published_files"] == []
+    assert _get(owner, f"/chat/file/{first.file_id}").status_code == 200
+
+
+def test_trash_restore_and_delete_forever() -> None:
+    owner = _user()
+    chat_id = _chat(owner)
+    published = _publish(chat_id, "report.md")
+    file_id = published.artifact_id
+    root_id = _get(owner, "/library/root").json()["folder"]["id"]
+    folder = _send(owner, "POST", "/library/folders", {"name": "Reports"}).json()
+    inner = _send(
+        owner, "POST", "/library/folders", {"parent_id": folder["id"], "name": "Q3"}
+    ).json()
+    _send(owner, "PATCH", f"/library/files/{file_id}", {"folder_id": inner["id"]})
+    # A move into its own subtree is refused.
+    assert (
+        _send(
+            owner,
+            "PATCH",
+            f"/library/folders/{folder['id']}",
+            {"parent_id": inner["id"]},
+        )
+    ).status_code == 400
+
+    assert (
+        _send(owner, "POST", "/library/trash", _items("folder", folder["id"]))
+    ).status_code == 200
+    trash = _get(owner, "/library/trash").json()
+    assert [entry["id"] for entry in trash["folders"]] == [folder["id"]]
+    assert trash["files"] == []
+    assert _get(owner, "/library/recent").json()["items"] == []
+    # Only the item the user trashed comes back from the Trash.
+    assert (
+        _send(owner, "POST", "/library/trash/restore", _items("folder", inner["id"]))
+    ).status_code == 400
+    # The trash freed the VM path: a new publish there is a new file.
+    republished = _publish(chat_id, "report.md")
+    assert republished.artifact_id != file_id
+
+    assert (
+        _send(owner, "POST", "/library/trash/restore", _items("folder", folder["id"]))
+    ).status_code == 200
+    detail = _get(owner, f"/library/files/{file_id}").json()
+    assert detail["file"]["trashed_at"] is None
+    assert [crumb["id"] for crumb in detail["breadcrumb"]] == [
+        root_id,
+        folder["id"],
+        inner["id"],
+    ]
+
+    # A file whose folder is still in the Trash comes back to the root, under
+    # a free name.
+    _send(owner, "POST", "/library/trash", _items("file", file_id))
+    _send(owner, "POST", "/library/trash", _items("folder", folder["id"]))
+    _send(owner, "POST", "/library/trash/restore", _items("file", file_id))
+    restored = _get(owner, f"/library/files/{file_id}").json()["file"]
+    assert (restored["folder_id"], restored["name"]) == (root_id, "report (2).md")
+
+    _send(owner, "POST", "/library/trash", _items("file", file_id))
+    assert (
+        _send(owner, "DELETE", "/library/trash", _items("file", file_id))
+    ).status_code == 200
+    assert (
+        _send(owner, "DELETE", "/library/trash", _items("folder", folder["id"]))
+    ).status_code == 200
+    assert _get(owner, f"/library/files/{file_id}").status_code == 404
+    assert _get(owner, f"/library/folders/{folder['id']}").status_code == 404
+    assert not _stored(published.file_id)
+    assert _get(owner, "/library/trash").json() == {"folders": [], "files": []}
+
+
+def test_a_version_restore_adds_a_newest_version() -> None:
+    owner = _user()
+    chat_id = _chat(owner)
+    first = _publish(chat_id, "draft.md", b"one\n")
+    _publish(chat_id, "draft.md", b"two\n")
+
+    stale = _send(
+        owner,
+        "POST",
+        f"/library/files/{first.artifact_id}/versions/1/restore",
+        {"expected_version": 1},
+    )
+    assert stale.status_code == 409
+    detail = _send(
+        owner,
+        "POST",
+        f"/library/files/{first.artifact_id}/versions/1/restore",
+        {"expected_version": 2},
+    ).json()
+    assert [version["version"] for version in detail["versions"]] == [3, 2, 1]
+    newest = detail["versions"][0]
+    assert (newest["version_reason"], newest["chat_id"]) == ("Restored v1", None)
+
+
+def test_a_user_delete_purges_their_library(admin_user: DATestUser) -> None:
+    leaver = _user()
+    published = _publish(_chat(leaver), "mine.md")
+    _send(leaver, "POST", "/library/folders", {"name": "Stuff"})
+
+    UserManager.set_status(leaver, False, user_performing_action=admin_user)
+    response = client.request(
+        "DELETE",
+        f"{API_SERVER_URL}/manage/admin/delete-user",
+        json={"user_email": leaver.email},
+        headers=admin_user.headers,
+    )
+    assert response.status_code == 200, response.text
+
+    with get_session_with_current_tenant() as db_session:
+        assert db_session.get(ChatArtifact, published.artifact_id) is None
+        assert (
+            db_session.scalars(
+                select(LibraryFolder.id).where(
+                    LibraryFolder.root_id == library_root_id(UUID(leaver.id))
+                )
+            ).all()
+            == []
+        )
+    assert not _stored(published.file_id)
