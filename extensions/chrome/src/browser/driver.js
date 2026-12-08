@@ -661,10 +661,17 @@ const SCROLL_STEP_PX = 40;
 const SCROLL_MAX_STEPS = 16;
 const SCROLL_STEP_MS = 24;
 const CURSOR_ACTIVE_MS = 700;
-// Without actions for this long, the cursor removes itself. It also goes
-// when the debugger detaches without the driver (Chrome's Cancel), or after
-// a worker restart loses the tab's state.
+// Without actions for this long, the cursor hides.
 const CURSOR_IDLE_MS = 30_000;
+// The glow stays this long after the agent's last call: a model can think
+// for a minute between two steps.
+const GLOW_IDLE_MS = 120_000;
+// The driver refreshes the glow this often while it stays.
+const GLOW_REFRESH_MS = 5_000;
+// Without a refresh for this long, the glow and the cursor remove
+// themselves. That also covers a detach without the driver (Chrome's
+// Cancel) and a worker restart that loses the tab's state.
+const GLOW_TTL_MS = 15_000;
 // A cursor call waits no longer than this: a dialog or a busy page blocks
 // page scripts, and the cursor must never hold up input or a detach.
 const CURSOR_CALL_MS = 1_000;
@@ -683,6 +690,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   const alive = !!cursor && cursor.host.isConnected;
   const remove = () => {
     clearTimeout(cursor.timer);
+    clearTimeout(cursor.hide);
     clearTimeout(cursor.idle);
     cursor.host.remove();
     cursor.frame.remove();
@@ -712,7 +720,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
     glow.style.cssText = "position: absolute; inset: 0; pointer-events: none;";
     frame.attachShadow({ mode: "closed" }).append(glow);
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      glow.animate([{ opacity: 0.55 }, { opacity: 1 }], {
+      glow.animate([{ opacity: 0.7 }, { opacity: 1 }], {
         duration: 1600,
         iterations: Infinity,
         direction: "alternate",
@@ -729,16 +737,16 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
     const root = host.attachShadow({ mode: "closed" });
     const ring = document.createElement("div");
     ring.style.cssText =
-      "position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; " +
+      "position: absolute; left: -13.5px; top: -13.5px; width: 27px; height: 27px; " +
       "box-sizing: border-box; border-radius: 50%; border: 2px solid; opacity: 0;";
     const svgNs = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNs, "svg");
-    svg.setAttribute("width", "43");
-    svg.setAttribute("height", "43");
+    svg.setAttribute("width", "36");
+    svg.setAttribute("height", "36");
     svg.setAttribute("viewBox", "0 0 24 24");
-    // The arrow's tip (4, 3 in the view box, 1.79 px a unit) is at the point.
+    // The arrow's tip (4, 3 in the view box, 1.5 px a unit) is at the point.
     svg.style.cssText =
-      "position: absolute; left: -7.17px; top: -5.38px; overflow: visible; " +
+      "position: absolute; left: -6px; top: -4.5px; overflow: visible; " +
       "filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));";
     const path = document.createElementNS(svgNs, "path");
     path.setAttribute(
@@ -751,12 +759,12 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
     // The Onyx mark on a small chip below the arrow's right side, clear of it.
     const badge = document.createElement("div");
     badge.style.cssText =
-      "position: absolute; left: 22px; top: 25px; width: 18px; height: 18px; " +
-      "box-sizing: border-box; border-radius: 5px; display: flex; " +
+      "position: absolute; left: 19px; top: 21px; width: 15px; height: 15px; " +
+      "box-sizing: border-box; border-radius: 4px; display: flex; " +
       "align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);";
     const mark = document.createElementNS(svgNs, "svg");
-    mark.setAttribute("width", "13");
-    mark.setAttribute("height", "13");
+    mark.setAttribute("width", "11");
+    mark.setAttribute("height", "11");
     mark.setAttribute("viewBox", "0 0 16 16");
     for (const d of [
       "M8 4L4.5 2.5L8 1L11.5 2.5L8 4Z",
@@ -819,10 +827,11 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   // Onyx's theme blue (theme-blue-05): blue-50 on a light page, blue-45 on a dark one
   const tint = dark ? "57, 123, 255" : "40, 109, 248";
   glow.style.boxShadow =
-    "inset 0 0 0 2px rgba(" + tint + ", 0.75), inset 0 0 36px 8px rgba(" + tint + ", 0.32)";
+    "inset 0 0 0 2px rgba(" + tint + ", 0.85), inset 0 0 20px 3px rgba(" + tint + ", 0.4), " +
+    "inset 0 0 140px 32px rgba(" + tint + ", 0.22)";
   frame.style.opacity = "1";
   clearTimeout(cursor.idle);
-  cursor.idle = setTimeout(remove, ${CURSOR_IDLE_MS});
+  cursor.idle = setTimeout(remove, ${GLOW_TTL_MS});
   // "glow" shows the frame only: the agent works in the page without the pointer
   if (phase === "glow") return { visible: document.visibilityState === "visible", wait: 0 };
   mark.setAttribute("fill", edge);
@@ -853,6 +862,12 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   cursor.placed = true;
   clearTimeout(cursor.timer);
   cursor.timer = setTimeout(() => (host.style.opacity = "0.6"), ${CURSOR_ACTIVE_MS});
+  clearTimeout(cursor.hide);
+  cursor.hide = setTimeout(() => {
+    host.style.opacity = "0";
+    // The next action shows the cursor at its point, without a glide.
+    cursor.placed = false;
+  }, ${CURSOR_IDLE_MS});
   if (phase === "click" && !still) {
     ring.animate(
       [{ opacity: 0.6, transform: "scale(0.6)" }, { opacity: 0, transform: "scale(1.8)" }],
@@ -932,10 +947,30 @@ function isConnected() {
   return this.isConnected;
 }
 
-/** Glow around the page while the agent works in the tab. Not awaited:
- * the call never waits for it. */
+/** Glow around the page while the agent works in the tab, kept for
+ * GLOW_IDLE_MS after the last call. Not awaited: the call never waits for it. */
 function glowTab(tabId) {
+  const state = tabStates.get(tabId);
+  if (state) state.glowUntil = Date.now() + GLOW_IDLE_MS;
   void cursorCall(tabId, ["glow", 0, 0]);
+  glowRefresh ||= setInterval(refreshGlows, GLOW_REFRESH_MS);
+}
+
+let glowRefresh = 0;
+
+/** Keeps each glow alive, and shows it again on a page that loaded since. A
+ * tab that the driver let go has no state, so its glow times out. */
+function refreshGlows() {
+  let active = false;
+  for (const [tabId, state] of tabStates) {
+    if (!(state.glowUntil > Date.now())) continue;
+    active = true;
+    void cursorCall(tabId, ["glow", 0, 0]);
+  }
+  if (!active) {
+    clearInterval(glowRefresh);
+    glowRefresh = 0;
+  }
 }
 
 /** Show the agent's cursor at the point. When the user can see the tab and
@@ -1089,7 +1124,10 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         // attach: the tab may be on any site.
         if (url === undefined) await checkTab(grant, grant.current, true);
         else await sharedTab(grant, grant.current, { leaving: true, writable: true });
-        if (url !== undefined) await navigateTab(grant, grant.current, { url }, "domcontentloaded", deadline);
+        if (url !== undefined) {
+          await navigateTab(grant, grant.current, { url }, "domcontentloaded", deadline);
+          glowTab(grant.current);
+        }
         return result(grant.current);
       }
       if (grant.tabs.length >= MAX_TABS)
@@ -1119,6 +1157,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           () => new OperationError("timeout", "The page did not start to load in time. Check browser_status.")
         );
       await waitForReady(tab.id, "domcontentloaded", deadline);
+      glowTab(tab.id);
       return result(tab.id);
     }
     case "navigate": {
@@ -1200,6 +1239,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       const hasTarget = target.ref !== undefined || target.selector !== undefined;
       if (!hasTarget && text === undefined && urlIncludes === undefined)
         throw invalid("Pass ref, selector, text or urlIncludes.");
+      glowTab(tabId);
       // A ref inside a child frame needs that frame's document unchanged; a
       // selector or a ref in the page itself needs only the page's.
       const refKey =
