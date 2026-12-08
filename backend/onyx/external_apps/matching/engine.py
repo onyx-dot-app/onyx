@@ -33,6 +33,9 @@ class MatchedAction(BaseModel):
     display_name: str
     description: str
     policy: ActionPolicy
+    # An ASK action whose stored policy is Auto: the Auto Approve Model
+    # decides the request before it asks (sandbox_proxy/addons/gate.py).
+    auto: bool = False
 
 
 class GatedTarget(BaseModel):

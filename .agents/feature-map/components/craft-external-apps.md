@@ -251,7 +251,16 @@ credentials through `OAuthExternalAppProvider.resolve_oauth_flow`.
    check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`)
    with no chat grant and no run mode. Allow goes out, and Blocked is denied.
-   Auto is Ask here (`sandbox_proxy/addons/gate.py:_GATE_POLICY`). Ask is held only while a call of the chat waits on the command
+   Auto is Ask with `MatchedAction.auto` set. When each action that asks is
+   Auto (`sandbox_proxy/addons/gate.py:_auto_only`), `GateAddon._auto_approve` first asks the Auto
+   Approve Model (`chat/auto_approval.py`, in a worker thread with no database
+   session; a body that the card cannot show is never sent and asks). Safe ->
+   an `action_approval` row APPROVED with decided_via AUTO_MODEL and
+   `decision_reason`, then the usual recheck (which refuses an AUTO_MODEL row
+   when an action is no longer Auto); the command card does not show it, as
+   for a command grant. Not safe -> the Ask path below (with no call that waits on
+   the command, its row expires at once and the request gets
+   `approval_needs_tool`). Ask is held only while a call of the chat waits on the command
    ([[#chat-command-approvals]]); otherwise, as for a background process, it is
    refused with `approval_needs_tool`, which names the chat tool
    (`integrations/kinds/api.py:chat_tool_name`: `custom__<id>__<action key>` for a REST or GraphQL app,

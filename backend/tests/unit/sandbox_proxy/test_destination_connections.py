@@ -435,10 +435,11 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
     import json
     from unittest.mock import MagicMock
 
-    from onyx.db.enums import ActionPolicy, IntegrationKind
+    from onyx.db.enums import IntegrationKind
     from onyx.db.models import Integration, User
     from onyx.integrations.call_credentials import CallCredentials
     from onyx.integrations.kinds import mcp_server as mcp_kind
+    from onyx.integrations.models import EffectivePolicy
     from onyx.sandbox_proxy import request_evaluator
     from onyx.sandbox_proxy import usable_integrations as usable
     from onyx.sandbox_proxy.resolvers import integration as integration_resolver
@@ -483,7 +484,7 @@ def test_private_mcp_http_enforces_path_credentials_and_policy(
             monkeypatch.setattr(
                 gate,
                 "resolve_gate_policies",
-                lambda *_args, **_kwargs: {"delete_records": ActionPolicy.DENY},
+                lambda *_args, **_kwargs: {"delete_records": EffectivePolicy.BLOCKED},
             )
             credentials = MagicMock(
                 return_value=CallCredentials(

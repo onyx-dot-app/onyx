@@ -16,6 +16,7 @@ import base64
 import json
 import logging
 import threading
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from email.message import EmailMessage
@@ -42,7 +43,7 @@ from onyx.external_apps.matching.engine import (
     MatchedAction,
 )
 from onyx.external_apps.providers.gmail import GmailAction
-from onyx.integrations.models import ApiShape
+from onyx.integrations.models import ApiShape, EffectivePolicy
 from onyx.sandbox_proxy import approval_cache, destination_policy
 from onyx.sandbox_proxy.addons import gate
 from onyx.sandbox_proxy.addons.gate import GateAddon, ParkedApprovals
@@ -98,6 +99,26 @@ def _defaults(recognized: AllMatchedActions) -> dict[str, ActionPolicy]:
     return {action.action_type: action.policy for action in recognized.actions}
 
 
+_EFFECTIVE = {
+    ActionPolicy.ALWAYS: EffectivePolicy.ALLOW,
+    ActionPolicy.ASK: EffectivePolicy.ASK,
+    ActionPolicy.DENY: EffectivePolicy.BLOCKED,
+}
+
+
+def _as_effective(
+    resolve: Callable[..., dict[str, ActionPolicy]],
+) -> Callable[..., dict[str, EffectivePolicy]]:
+    """A fake of `resolve_gate_policies` from the gate policies it gives."""
+
+    def resolved(*args: Any, **kwargs: Any) -> dict[str, EffectivePolicy]:
+        return {
+            key: _EFFECTIVE[policy] for key, policy in resolve(*args, **kwargs).items()
+        }
+
+    return resolved
+
+
 def _foreground_cache_factory(tenant_id: str) -> CacheBackend:  # noqa: ARG001
     """A cache where a call of the chat waits on the tagged command, so an
     Ask request can show a card."""
@@ -142,7 +163,9 @@ def _patch_gate_session(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
-        lambda _db, *, recognized_actions, **_kwargs: _defaults(recognized_actions),
+        _as_effective(
+            lambda _db, *, recognized_actions, **_kwargs: _defaults(recognized_actions)
+        ),
     )
     monkeypatch.setattr(
         gate.action_approval,
@@ -1611,8 +1634,10 @@ async def test_personal_setting_restricts_catalog_auto_approval(
     monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
-        lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
-            _defaults(recognized_actions), policy
+        _as_effective(
+            lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
+                _defaults(recognized_actions), policy
+            )
         ),
     )
     addon = _build(
@@ -1651,7 +1676,7 @@ async def test_settings_are_read_live_without_grant_cache(
         reads += 1
         return dict.fromkeys(_defaults(recognized_actions), current_policy)
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     addon = _build(
         resolver=StubResolver(
             sandbox=make_resolved_sandbox(), chat_session=UUID(_TAG_UUID)
@@ -1682,8 +1707,10 @@ async def test_approval_cannot_bypass_changes_during_wait(
     monkeypatch.setattr(
         gate,
         "resolve_gate_policies",
-        lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
-            _defaults(recognized_actions), current_policy
+        _as_effective(
+            lambda _db, *, recognized_actions, **_kwargs: dict.fromkeys(
+                _defaults(recognized_actions), current_policy
+            )
         ),
     )
     matcher = _StubMatcher(result=_MATCH)
@@ -1724,7 +1751,7 @@ async def test_policy_read_failure_does_not_fall_back_to_catalog(
     def fail(*_args: object, **_kwargs: object) -> dict[str, ActionPolicy]:
         raise RuntimeError("database unavailable")
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", fail)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(fail))
     addon = _build(
         resolver=StubResolver(
             sandbox=make_resolved_sandbox(), chat_session=UUID(_TAG_UUID)
@@ -1758,7 +1785,7 @@ async def test_policy_recheck_uses_catalog_defaults_not_previous_effective_choic
             for action, default in catalog_policies.items()
         }
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     addon = _build(
         resolver=StubResolver(
             sandbox=make_resolved_sandbox(), chat_session=UUID(_TAG_UUID)
@@ -1818,7 +1845,7 @@ def _chat_policies(
         chats.append(chat_session_id)
         return dict.fromkeys(_defaults(recognized_actions), policy)
 
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     return chats
 
 
@@ -2227,7 +2254,7 @@ async def test_a_command_grant_does_not_cover_an_action_that_asks_since(
         }
 
     addon, cache = _command_gate(monkeypatch, match=_MATCH_MULTI_ASK)
-    monkeypatch.setattr(gate, "resolve_gate_policies", resolve)
+    monkeypatch.setattr(gate, "resolve_gate_policies", _as_effective(resolve))
     approval_cache.grant_command_actions(_COMMAND, UUID(_TAG_UUID), 42, [upload], cache)
     inserted = _spy_approval_insert(monkeypatch)
     spy = _spy_pipeline(addon, monkeypatch, decision=ApprovalDecision.APPROVED)
