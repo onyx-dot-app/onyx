@@ -15029,9 +15029,9 @@
             "title": "Créer un agent",
             "hint": {
               "hr": "Assistant RH, prérempli pour votre équipe",
-              "engineering": "Assistant d'ingénierie, prérempli pour votre équipe",
+              "engineering": "Assistant ingénierie, prérempli pour votre équipe",
               "support": "Assistant support, prérempli pour votre équipe",
-              "sales": "Assistant commercial, prérempli pour votre équipe",
+              "sales": "Assistant affaires, prérempli pour votre équipe",
               "other": "Assistant de connaissances, prérempli pour votre équipe"
             }
           },

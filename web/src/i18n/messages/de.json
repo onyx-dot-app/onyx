@@ -15028,9 +15028,9 @@
           "agent": {
             "title": "Agent erstellen",
             "hint": {
-              "hr": "HR-Helfer, für Ihr Team ausgefüllt",
-              "engineering": "Engineering-Helfer, für Ihr Team ausgefüllt",
-              "support": "Support-Helfer, für Ihr Team ausgefüllt",
+              "hr": "HR-Assistent, für Ihr Team ausgefüllt",
+              "engineering": "Engineering-Assistent, für Ihr Team ausgefüllt",
+              "support": "Support-Assistent, für Ihr Team ausgefüllt",
               "sales": "Deal-Assistent, für Ihr Team ausgefüllt",
               "other": "Wissensassistent, für Ihr Team ausgefüllt"
             }
