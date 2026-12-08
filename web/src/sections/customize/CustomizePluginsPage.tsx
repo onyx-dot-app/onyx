@@ -28,7 +28,6 @@ import {
 } from "@/lib/skills/hooks";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
-import { canManageSkill } from "@/lib/skills/sharing";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -297,7 +296,6 @@ export default function CustomizePluginsPage() {
             onOpen={(skill) => openPlugin(skill.id)}
             onShare={setSharing}
             onDelete={(skill) => bulk.confirmDelete([skill])}
-            canSelect={canManageSkill}
           />
         )}
         {modals}

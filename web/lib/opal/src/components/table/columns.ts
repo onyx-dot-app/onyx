@@ -41,6 +41,7 @@ function resolveQualifier<TData>(
     getImageSrc: col.imageSrc,
     getImageAlt: col.imageAlt,
     getSelectLabel: col.selectLabel,
+    getSelectDisabledReason: col.selectDisabledReason,
     background: col.background,
     avatar: col.avatar,
   };

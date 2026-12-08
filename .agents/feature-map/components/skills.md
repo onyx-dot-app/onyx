@@ -209,7 +209,7 @@
   share settings. Admin Panel → Skills (`views/SkillsPage.tsx`,
   `sections/skills/AdminSkillsTable.tsx`; a plugin is on Admin Panel →
   Plugins, and each of its skills is a row here, "from <plugin>", with the
-  plugin's access, no selection and only View details, which opens
+  plugin's access, no selection (the checkbox tooltip names the plugin) and only View details, which opens
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
   Create) with source pills (All, Organization library: the published skills), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a

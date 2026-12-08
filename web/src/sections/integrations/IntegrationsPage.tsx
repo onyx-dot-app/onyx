@@ -118,7 +118,13 @@ export default function IntegrationsPage() {
     {
       kind: "qualifier",
       selectLabel: (row) => t("select", { name: row.name }),
-      canSelect: (row) => row.can_delete,
+      // The only bulk action is delete.
+      selectDisabledReason: (row) =>
+        row.can_delete
+          ? null
+          : row.can_manage
+            ? t("selectReason.onyxProvided")
+            : t("selectReason.notManaged"),
     },
     {
       kind: "data",
