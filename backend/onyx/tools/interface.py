@@ -51,6 +51,9 @@ UNEXPECTED_FAILURE_PREFIX = "Tool failed with error: "
 
 CITATIONS_PER_TOOL_CALL = 100
 
+# The span's output holds the whole result; its error is a short label.
+_SPAN_ERROR_MESSAGE_CHARS = 1000
+
 
 _MESSAGE_TYPES = {
     "user": MessageType.USER,
@@ -177,6 +180,18 @@ def _invoke_tool[T: ToolOutcome](
                 if isinstance(error, ToolExecutionException) and error.emit_error_packet
                 else None,
             )
+        else:
+            # A tool reports most failures by returning them, not by raising.
+            if isinstance(result, ToolResult) and result.is_error:
+                span.set_error(
+                    {
+                        "message": result.text[:_SPAN_ERROR_MESSAGE_CHARS],
+                        "data": {
+                            "tool_name": name,
+                            "tool_call_id": invocation.call_id,
+                        },
+                    }
+                )
         span.span_data.output = (
             result.text if isinstance(result, ToolResult) else result.model_dump_json()
         )

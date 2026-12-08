@@ -162,6 +162,8 @@ MAX_BUFFERED_PROGRESS_EVENTS = 1_000
 STOP_GRACE_SECONDS = 5.0
 # The tracing span of a cell, from its start to its program's end.
 CELL_SPAN_NAME = "code_mode_cell"
+# The statuses that a cell's result and its span report as an error.
+_ERROR_STATUSES = ("failed", "timed_out", "cancelled")
 
 LIVE_OUTPUT_CHARS = DEFAULT_MAX_OUTPUT_CHARS
 # Printed text for an attached observer goes out in batches: at this size, after
@@ -1338,7 +1340,7 @@ class CodeCell:
             formatted = ToolResult(
                 content=content.text,
                 details=cut.saved,
-                is_error=status in ("failed", "timed_out", "cancelled"),
+                is_error=status in _ERROR_STATUSES,
                 full_value=content.full_value,
             )
             return formatted
@@ -1442,6 +1444,8 @@ class CodeCell:
             with self._lock:
                 status = self._final_status()
                 span.span_data.output = status
+                if status in _ERROR_STATUSES:
+                    span.set_error({"message": end.error or status, "data": None})
                 span.span_data.metadata = {
                     "code_mode.cell_id": self.id,
                     "code_mode.status": status,
