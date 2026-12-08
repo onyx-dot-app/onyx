@@ -129,6 +129,8 @@ export interface ChatActionRow {
   value: PolicyValue;
   /** The user changed the policy for this chat. */
   changed: boolean;
+  /** "Approve for this chat" runs the action with no question. */
+  approvedForChat: boolean;
   /** The values that the user cannot pick for this chat. */
   disabledValues: PolicyValue[];
 }
@@ -179,6 +181,7 @@ export function useChatActionRows(
               description: view.description,
               value,
               changed: picked !== null,
+              approvedForChat: view.approved_for_chat,
               disabledValues: POLICY_ORDER.filter(
                 (policy) => policy !== value && !view.choices.includes(policy)
               ),

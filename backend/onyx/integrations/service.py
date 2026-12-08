@@ -69,7 +69,11 @@ from onyx.db.integration_connection import (
     get_oauth_clients,
     list_connections,
 )
-from onyx.db.integration_policy import get_policy_rows, list_admin_policy_rows
+from onyx.db.integration_policy import (
+    get_policy_rows,
+    get_session_granted_actions,
+    list_admin_policy_rows,
+)
 from onyx.db.models import (
     ExternalApp,
     Integration,
@@ -2389,6 +2393,16 @@ def chat_action_policies(
             granted=False,
             approval_mode=ApprovalMode.INTERACTIVE,
         )
+        granted = get_session_granted_actions(
+            db_session, chat_session_id, integration.id
+        )
+
+        def shown(policy: EffectivePolicy) -> EffectivePolicy:
+            # With no Auto Approve Model, Auto asks, as tool construction does.
+            if policy is EffectivePolicy.AUTO and not has_auto_approval_model:
+                return EffectivePolicy.ASK
+            return policy
+
         views: list[ChatActionPolicyView] = []
         for action in integration_actions(integration.id, db_session):
             chat_value = agent_integration.chat_policies.get(action.key)
@@ -2407,19 +2421,22 @@ def chat_action_policies(
                     is STORED_TO_EFFECTIVE[value]
                 ]
             )
+            effective = shown(decide(action.key, action, chat_value=chat_value))
             views.append(
                 ChatActionPolicyView(
                     key=action.key,
                     display_name=action.display_name,
                     description=action.description,
-                    policy=decide(action.key, action, chat_value=None),
+                    policy=shown(decide(action.key, action, chat_value=None)),
                     chat_policy=(
                         STORED_TO_EFFECTIVE[chat_value]
                         if chat_value is not None
                         else None
                     ),
-                    effective_policy=decide(action.key, action, chat_value=chat_value),
+                    effective_policy=effective,
                     choices=choices,
+                    approved_for_chat=action.key in granted
+                    and effective in (EffectivePolicy.ASK, EffectivePolicy.AUTO),
                 )
             )
         if views:

@@ -16519,6 +16519,7 @@
           "loadError": "Die Aktionen konnten nicht geladen werden.",
           "empty": "Diese Integration hat keine Aktionen.",
           "changed": "Für diesen Chat geändert",
+          "approvedForChat": "Für diesen Chat genehmigt",
           "reset": {
             "label": "Standardrichtlinie verwenden",
             "ariaLabel": "Standardrichtlinie für {name} verwenden"

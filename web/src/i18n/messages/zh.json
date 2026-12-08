@@ -16519,6 +16519,7 @@
           "loadError": "无法加载操作。",
           "empty": "此集成没有操作。",
           "changed": "已为此聊天更改",
+          "approvedForChat": "已为此聊天批准",
           "reset": {
             "label": "使用默认策略",
             "ariaLabel": "为 {name} 使用默认策略"

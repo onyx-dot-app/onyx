@@ -16519,6 +16519,7 @@
           "loadError": "작업을 불러올 수 없습니다.",
           "empty": "이 통합에는 작업이 없습니다.",
           "changed": "이 채팅에서 변경됨",
+          "approvedForChat": "이 채팅에서 승인됨",
           "reset": {
             "label": "기본 정책 사용",
             "ariaLabel": "{name}에 기본 정책 사용"

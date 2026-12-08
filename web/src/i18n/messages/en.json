@@ -16519,6 +16519,7 @@
           "loadError": "Could not load the actions.",
           "empty": "This integration has no actions.",
           "changed": "Changed for this chat",
+          "approvedForChat": "Approved for this chat",
           "reset": {
             "label": "Use the default policy",
             "ariaLabel": "Use the default policy for {name}"

@@ -307,6 +307,9 @@ export interface ChatActionPolicyView {
   effective_policy: PolicyValue;
   /** The values that the user can pick for this chat. */
   choices: PolicyValue[];
+  /** "Approve for this chat" runs the action with no question; an Ask or
+   * Auto pick does not end it. */
+  approved_for_chat: boolean;
 }
 
 export interface ChatIntegrationActionPolicies {

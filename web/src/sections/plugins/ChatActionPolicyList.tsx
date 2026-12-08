@@ -179,6 +179,11 @@ function ActionRow({ row, onPick, onReset, disabled }: ActionRowProps) {
             {t("actions.changed")}
           </Text>
         )}
+        {row.approvedForChat && (
+          <Text font="secondary-body" color="text-03" maxLines={1}>
+            {t("actions.approvedForChat")}
+          </Text>
+        )}
       </Section>
       {row.changed && (
         <Button

@@ -16519,6 +16519,7 @@
           "loadError": "No se pudieron cargar las acciones.",
           "empty": "Esta integración no tiene acciones.",
           "changed": "Cambiado para este chat",
+          "approvedForChat": "Aprobado para este chat",
           "reset": {
             "label": "Usar la política predeterminada",
             "ariaLabel": "Usar la política predeterminada para {name}"

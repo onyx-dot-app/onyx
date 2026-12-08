@@ -16519,6 +16519,7 @@
           "loadError": "Impossible de charger les actions.",
           "empty": "Cette intégration n'a aucune action.",
           "changed": "Modifié pour ce chat",
+          "approvedForChat": "Approuvé pour ce chat",
           "reset": {
             "label": "Utiliser la politique par défaut",
             "ariaLabel": "Utiliser la politique par défaut pour {name}"

@@ -96,6 +96,9 @@ class ChatActionPolicyView(BaseModel):
     effective_policy: EffectivePolicy
     # The values that the user can pick for this chat.
     choices: list[EffectivePolicy]
+    # "Approve for this chat" runs the action with no question; a pick of Ask
+    # or Auto does not end that grant.
+    approved_for_chat: bool = False
 
 
 class ChatIntegrationActionPolicies(BaseModel):
