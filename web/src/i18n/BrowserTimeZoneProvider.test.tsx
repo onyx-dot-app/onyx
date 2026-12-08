@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { NextIntlClientProvider, useFormatter } from "next-intl";
 import BrowserTimeZoneProvider from "@/i18n/BrowserTimeZoneProvider";
 
@@ -20,6 +22,20 @@ function formatSent(wrapInBrowserZone: boolean): string {
   }
   const { result } = renderHook(() => useFormatter(), { wrapper: Wrapper });
   return result.current.dateTime(SENT, { timeStyle: "short" });
+}
+
+function SentTime() {
+  return <p>{useFormatter().dateTime(SENT, { timeStyle: "short" })}</p>;
+}
+
+function App() {
+  return (
+    <NextIntlClientProvider timeZone="UTC" locale="en" messages={{}}>
+      <BrowserTimeZoneProvider>
+        <SentTime />
+      </BrowserTimeZoneProvider>
+    </NextIntlClientProvider>
+  );
 }
 
 describe("BrowserTimeZoneProvider", () => {
@@ -45,5 +61,26 @@ describe("BrowserTimeZoneProvider", () => {
 
   it("would show the server's UTC time without it", () => {
     expect(formatSent(false)).toBe("12:07 AM");
+  });
+
+  it("keeps the server's zone through hydration, then uses the browser's", async () => {
+    const html = renderToString(<App />);
+    expect(html).toContain("12:07 AM");
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const recoverableErrors: unknown[] = [];
+    const consoleError = jest.spyOn(console, "error");
+    await act(async () => {
+      hydrateRoot(container, <App />, {
+        onRecoverableError: (error) => recoverableErrors.push(error),
+      });
+    });
+
+    expect(recoverableErrors).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(container.textContent).toBe("4:07 PM");
+    container.remove();
   });
 });
