@@ -1,7 +1,7 @@
 """widen credential_capability_report.source
 
 Revision ID: 4b5443f5aedb
-Revises: a466739e2e2a
+Revises: b7d4e9a1c2f3
 Create Date: 2026-09-24 00:00:00.000000
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "4b5443f5aedb"
-down_revision = "a466739e2e2a"
+down_revision = "b7d4e9a1c2f3"
 branch_labels = None
 depends_on = None
 
