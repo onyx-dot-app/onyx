@@ -530,9 +530,16 @@ export const SWR_KEYS = {
 
   // ── Library ───────────────────────────────────────────────────────────────
   libraryRoot: "/api/library/root",
-  libraryFolder: (folderId: string) => `/api/library/folders/${folderId}`,
+  libraryFolder: (folderId: string, sort: string, cursor: string | null) => {
+    const params = new URLSearchParams({ sort });
+    if (cursor) params.set("cursor", cursor);
+    return `/api/library/folders/${folderId}?${params}`;
+  },
   libraryRecent: (query: string, sort: string) =>
     `/api/library/recent?${new URLSearchParams({ q: query, sort })}`,
   libraryFile: (fileId: string) => `/api/library/files/${fileId}`,
-  libraryTrash: "/api/library/trash",
+  libraryTrash: (cursor: string | null) =>
+    cursor
+      ? `/api/library/trash?${new URLSearchParams({ cursor })}`
+      : "/api/library/trash",
 } as const;

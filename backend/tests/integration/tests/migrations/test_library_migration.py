@@ -72,14 +72,14 @@ class _Seed:
         self.user_ids.append(user_id)
         return user_id
 
-    def chat(self, conn: Connection, user_id: UUID) -> UUID:
+    def chat(self, conn: Connection, user_id: UUID, *, deleted: bool = False) -> UUID:
         chat_id = uuid4()
         conn.execute(
             text(
                 "INSERT INTO chat_session (id, user_id, deleted, shared_status, "
-                "onyxbot_flow) VALUES (:id, :user_id, false, 'PRIVATE', false)"
+                "onyxbot_flow) VALUES (:id, :user_id, :deleted, 'PRIVATE', false)"
             ),
-            {"id": chat_id, "user_id": user_id},
+            {"id": chat_id, "user_id": user_id, "deleted": deleted},
         )
         self.chat_ids.append(chat_id)
         return chat_id
@@ -178,6 +178,19 @@ def _placement(conn: Connection, artifact_id: UUID) -> tuple[UUID | None, str | 
     return row.folder_id, row.name
 
 
+def _assert_in_trash(
+    conn: Connection, artifact_id: UUID, root_id: UUID, name: str
+) -> None:
+    row = conn.execute(
+        text(
+            "SELECT folder_id, root_id, name, trashed_at IS NOT NULL AS trashed, "
+            "trash_root_id, path, index_status FROM chat_artifact WHERE id = :id"
+        ),
+        {"id": artifact_id},
+    ).one()
+    assert tuple(row) == (root_id, root_id, name, True, artifact_id, None, "REMOVED")
+
+
 def test_the_upgrade_places_unique_names_and_adopt_places_the_clashes(
     engine: Engine,
 ) -> None:
@@ -214,6 +227,12 @@ def test_the_upgrade_places_unique_names_and_adopt_places_the_clashes(
             theirs = seed.artifact(
                 conn, second_user, seed.chat(conn, second_user), ["a.txt"]
             )
+            # Old code hid the files of a soft-deleted chat. Its name clashes
+            # with "a.txt", which still gets the plain name.
+            deleted_chat = seed.chat(conn, first_user, deleted=True)
+            hidden = seed.artifact(
+                conn, first_user, deleted_chat, ["A.TXT"], index_status="REMOVED"
+            )
 
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
 
@@ -248,7 +267,7 @@ def test_the_upgrade_places_unique_names_and_adopt_places_the_clashes(
                 ).scalar_one()
                 == 0
             )
-            # A file of a deleted chat is a live Library file, to index again.
+            # REMOVED for another reason: a live Library file, to index again.
             assert (
                 conn.execute(
                     text("SELECT index_status FROM chat_artifact WHERE id = :id"),
@@ -256,6 +275,7 @@ def test_the_upgrade_places_unique_names_and_adopt_places_the_clashes(
                 ).scalar_one()
                 == "PENDING"
             )
+            _assert_in_trash(conn, hidden, first_root, "A.TXT")
             provenance = conn.execute(
                 text(
                     "SELECT chat_session_id, created_by_user_id, content_sha256 "
@@ -281,11 +301,16 @@ def test_the_upgrade_places_unique_names_and_adopt_places_the_clashes(
                 "chat_artifact_user_id_fkey": "n",
             }
 
+        # Old code, still running in the deploy, publishes into the deleted
+        # chat: adopt puts the unplaced row in the Trash too.
+        with engine.begin() as conn:
+            late = seed.artifact(conn, first_user, deleted_chat, ["late.md"])
         with get_session_with_current_tenant() as db_session:
             adopt_unplaced_files(db_session)
         with engine.connect() as conn:
             # The lowest free suffix: "a (2).txt" is taken.
             assert _placement(conn, upper) == (first_root, "A (3).txt")
+            _assert_in_trash(conn, late, first_root, "late.md")
     finally:
         seed.cleanup(engine)
 

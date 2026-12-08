@@ -50,10 +50,12 @@ export interface LibraryFolderContents {
   folder: LibraryFolder;
   // Root first, this folder last
   breadcrumb: LibraryCrumb[];
-  // By name
+  // In the page's sort (newest change first, or by name)
   folders: LibraryFolder[];
-  // Newest first
+  // In the page's sort, after every folder
   files: LibraryFile[];
+  // Null: no more items
+  next_cursor: string | null;
 }
 
 export type LibrarySort = "recent" | "name";
@@ -93,7 +95,9 @@ export interface LibraryItemRef {
 }
 
 export interface LibraryTrash {
-  // Newest trash first
+  // Newest trash first; files follow every folder
   folders: LibraryFolder[];
   files: LibraryFile[];
+  // Null: no more items
+  next_cursor: string | null;
 }

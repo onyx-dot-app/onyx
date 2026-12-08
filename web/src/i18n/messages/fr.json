@@ -18214,6 +18214,7 @@
     },
     "errors": {
       "load": "Votre bibliothèque ne s’est pas chargée"
-    }
+    },
+    "loadMore": "Charger plus"
   }
 }

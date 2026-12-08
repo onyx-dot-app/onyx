@@ -19,6 +19,7 @@ from uuid import UUID
 
 import regex
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
+from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
@@ -39,11 +40,17 @@ from onyx.db.enums import LibraryItemKind
 from onyx.db.library import (
     LibraryIndexChanges,
     LibraryItemRef,
+    LibraryNotFound,
     create_library_folder__no_commit,
     get_chat_file_at_path,
     get_library_checkouts,
     get_library_folder_name,
+    get_library_folder_path,
+    get_owned_library_folder,
+    library_root_id,
+    list_library_folder_paths,
     move_library_file__no_commit,
+    move_library_folder__no_commit,
     newest_version_written_by_chat,
     rename_library_file__no_commit,
     trash_library_items__no_commit,
@@ -108,7 +115,9 @@ from onyx.tools.tool_implementations.sandbox.errors import artifact_errors, tool
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
     ARTIFACT_RESULT_MAX_CHARS,
+    ARTIFACTS_LIST_MAX_FOLDERS,
     ARTIFACTS_LIST_MAX_LIMIT,
+    ARTIFACTS_NAME_MAX_CHARS,
     DELETE_OF_A_VERSION,
     FIND_TIMEOUT_SECONDS,
     LIBRARY_SEARCH_CHUNKS_PER_QUERY,
@@ -136,6 +145,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibraryCreateLibraryFileArguments,
     LibraryFileTarget,
     LibraryFindArguments,
+    LibraryFolderTarget,
     LibraryListArguments,
     LibraryListFilters,
     LibraryPrepareMaterializeArguments,
@@ -147,6 +157,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibrarySearchHit,
     LibrarySearchResult,
     ListedArtifact,
+    ListedFolder,
     ManageLibraryArguments,
     ManageResult,
     ManageResults,
@@ -168,6 +179,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     artifact_url,
     parse_file_reference,
     shown_artifact,
+    shown_path,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.search.search_utils import (
@@ -208,8 +220,8 @@ def _copy_directory(session_id: UUID, directory: str) -> str:
 def _published_file(
     db_session: Session, user_id: UUID, reference: ArtifactFileReference
 ) -> ListedArtifact:
-    """The published file version that `reference` names, in a listable
-    chat of the user (`get_user_published_file`). A tool error when there
+    """The published file version that `reference` names, a live file of
+    the user's Library (`get_user_published_file`). A tool error when there
     is none; it names the artifact's newest version when only the version
     is missing."""
     file = get_user_published_file(
@@ -663,13 +675,18 @@ def _checkout_after(outcome: _Outcome) -> tuple[UUID, int] | None:
 _RESULT_DIFF_MAX_LINES = 40
 
 
-def _chats_text(writers: Sequence[str]) -> str:
-    if not writers:
-        return ""
-    names = ", ".join(
-        f"'{title}'" if title else "an untitled chat" for title in writers
-    )
-    return f" (chat{'' if len(writers) == 1 else 's'} {names})"
+def _chats_text(writers: Sequence[str], by_this_chat: bool) -> str:
+    """Who wrote the newer versions: the other chats by title, and this
+    chat's own earlier publish, never this chat by its title."""
+    parts: list[str] = []
+    if writers:
+        names = ", ".join(
+            f"'{title}'" if title else "an untitled chat" for title in writers
+        )
+        parts.append(f"chat{'' if len(writers) == 1 else 's'} {names}")
+    if by_this_chat:
+        parts.append("your earlier publish")
+    return f" ({' and '.join(parts)})" if parts else ""
 
 
 def _versions_text(versions: Sequence[int]) -> str:
@@ -698,7 +715,8 @@ def outcome_message(outcome: _Outcome) -> str:
     if isinstance(result, Merged):
         start = (
             f"Merged with {_versions_text(result.merged_with)}"
-            f"{_chats_text(result.writers)} and saved v{result.file.version}."
+            f"{_chats_text(result.writers, result.by_this_chat)} and saved "
+            f"v{result.file.version}."
         )
         if not outcome.written_back:
             return (
@@ -725,7 +743,7 @@ def outcome_message(outcome: _Outcome) -> str:
             f"Not saved. {len(regions)} region{'' if len(regions) == 1 else 's'} "
             f"in {path} overlap{'s' if len(regions) == 1 else ''} with "
             f"v{result.head_version}"
-            f"{_chats_text(result.writers)}: lines {spans}."
+            f"{_chats_text(result.writers, result.by_this_chat)}: lines {spans}."
         )
         if not outcome.written_back:
             return (
@@ -739,10 +757,16 @@ def outcome_message(outcome: _Outcome) -> str:
         )
     if isinstance(result, Unchanged):
         if result.based_on < result.head_version:
+            source = (
+                "your earlier publish"
+                if result.head_by_this_chat
+                else repr(result.head_writer)
+                if result.head_writer
+                else "another chat"
+            )
             return (
                 f"No changes to save. v{result.head_version} exists from "
-                f"{'another chat' if not result.head_writer else repr(result.head_writer)}"
-                f"; your copy is still based on v{result.based_on}."
+                f"{source}; your copy is still based on v{result.based_on}."
             )
         if result.write_back is not None:
             return (
@@ -895,8 +919,9 @@ def _fit_page[T, P: BaseModel](shown: list[T], page: Callable[[list[T]], P]) -> 
 
 
 def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactList:
-    """A page of the published files in the user's listable chats, from the
-    database only; it never starts the VM. A page keeps to
+    """A page of the user's Library files, from the database only, and on
+    the first page the child folders of `folder_id` (by default My
+    Library); it never starts the VM. A page keeps to
     ARTIFACT_RESULT_MAX_CHARS, under the spill limit of one result, and the
     step's budget does not spill it."""
     cursor: ArtifactCursor | None = None
@@ -912,8 +937,22 @@ def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactLi
                 "without the cursor"
             )
     limit = min(max(arguments.limit, 1), ARTIFACTS_LIST_MAX_LIMIT)
+    listed: ListedFolder | None = None
+    folders: list[ListedFolder] | None = None
+    more_folders: bool | None = None
     with artifact_errors("The listing"):
         with get_session_with_current_tenant() as db_session:
+            if arguments.folder_id is not None:
+                try:
+                    folder = get_owned_library_folder(
+                        db_session, user_id, arguments.folder_id
+                    )
+                except LibraryNotFound:
+                    raise tool_error(
+                        f"No folder {arguments.folder_id} in your Library"
+                    ) from None
+                if folder.trashed_at is not None:
+                    raise tool_error(f"The folder {folder.name} is in the Trash")
             rows = get_user_published_files(
                 db_session,
                 user_id,
@@ -923,7 +962,21 @@ def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactLi
                 sort_order=arguments.sort_order,
                 limit=limit,
                 cursor=cursor,
+                folder_id=arguments.folder_id,
             )
+            listed_id = arguments.folder_id or library_root_id(user_id)
+            # The root is made by the first publish or folder.
+            listed_row = get_library_folder_path(db_session, listed_id)
+            if rows is not None and cursor is None and listed_row is not None:
+                listed = _listed_folder(listed_row)
+                children = list_library_folder_paths(
+                    db_session, listed_id, ARTIFACTS_LIST_MAX_FOLDERS + 1
+                )
+                folders = [
+                    _listed_folder(child)
+                    for child in children[:ARTIFACTS_LIST_MAX_FOLDERS]
+                ]
+                more_folders = len(children) > ARTIFACTS_LIST_MAX_FOLDERS or None
     if rows is None:
         raise tool_error(f"No chat {arguments.chat_id} of yours")
     shown = rows[:limit]
@@ -934,7 +987,18 @@ def list_artifacts(user_id: UUID, arguments: LibraryListArguments) -> ArtifactLi
             next_cursor=_encode_cursor(ARTIFACT_CURSOR, page[-1][1])
             if page and len(page) < len(rows)
             else None,
+            folder=listed,
+            folders=folders,
+            more_folders=more_folders,
         ),
+    )
+
+
+def _listed_folder(row: Row) -> ListedFolder:
+    return ListedFolder(
+        folder_id=row.id,
+        name=row.name[:ARTIFACTS_NAME_MAX_CHARS],
+        path=shown_path(row.path),
     )
 
 
@@ -1178,14 +1242,13 @@ _OtherOperation = (
 
 def _changed_file(operation: _OtherOperation) -> ArtifactFileReference | None:
     """The file that an operation other than a delete changes; None for a
-    new folder."""
+    new folder or a moved folder."""
     if isinstance(operation, CreateFolderOperation):
         return None
-    return (
-        operation.target
-        if isinstance(operation, RenameOperation | MoveOperation)
-        else ArtifactFileReference(library_file_id=operation.library_file_id)
-    )
+    if isinstance(operation, RenameOperation | MoveOperation):
+        target = operation.target
+        return None if isinstance(target, LibraryFolderTarget) else target
+    return ArtifactFileReference(library_file_id=operation.library_file_id)
 
 
 def _other_operation_line(operation: _OtherOperation, name: str) -> str:
@@ -1194,6 +1257,11 @@ def _other_operation_line(operation: _OtherOperation, name: str) -> str:
     if isinstance(operation, CreateFolderOperation):
         return f"create the folder {operation.name}"
     if isinstance(operation, MoveOperation):
+        if isinstance(operation.target, LibraryFolderTarget):
+            return (
+                f"move the folder {operation.target.folder_id} to folder "
+                f"{operation.folder_id}"
+            )
         return f"move {name} to folder {operation.folder_id}"
     if isinstance(operation, RenameOperation):
         return f"rename {name} to {operation.new_name}"
@@ -1420,6 +1488,24 @@ def _manage_one(
                 folder_id=folder.id,
                 folder_name=folder.name,
             )
+    if isinstance(operation, MoveOperation) and isinstance(
+        operation.target, LibraryFolderTarget
+    ):
+        with get_session_with_current_tenant() as db_session:
+            changes = move_library_folder__no_commit(
+                db_session, user_id, operation.target.folder_id, operation.folder_id
+            )
+            db_session.commit()
+            folder_name = get_library_folder_name(db_session, operation.folder_id)
+        delete_chat_artifacts_from_index(changes.remove_ids)
+        send_chat_artifact_index_tasks(changes.index_ids)
+        return ManageResult(
+            operation=operation.operation,
+            ok=True,
+            moved_folder_id=operation.target.folder_id,
+            folder_id=operation.folder_id,
+            folder_name=folder_name,
+        )
     if isinstance(operation, RestoreVersionOperation | UpdateOperation):
         with get_session_with_current_tenant() as db_session:
             artifact = _published_file(
@@ -1474,11 +1560,14 @@ def _manage_one(
             url=added.url,
             version_reason=version_reason,
         )
+    target = operation.target
+    if isinstance(target, LibraryFolderTarget):
+        raise RuntimeError("Bug: a folder move reached the file operations")
     with get_session_with_current_tenant() as db_session:
         file = (
-            _deleted_file(db_session, user_id, operation.target)
+            _deleted_file(db_session, user_id, target)
             if isinstance(operation, DeleteOperation)
-            else _published_file(db_session, user_id, operation.target)
+            else _published_file(db_session, user_id, target)
         )
     if isinstance(operation, DeleteOperation):
         with get_session_with_current_tenant() as db_session:
@@ -1507,6 +1596,7 @@ def _manage_one(
         else:
             rename_library_file__no_commit(
                 db_session,
+                user_id,
                 file.library_file_id,
                 _checked_name(operation.new_name, file.file_name),
             )

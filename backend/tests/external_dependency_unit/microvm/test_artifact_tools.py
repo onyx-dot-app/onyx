@@ -58,6 +58,7 @@ from onyx.db.models import (
     ChatSession,
     FileRecord,
     LibraryCheckout,
+    LibraryFolder,
     User,
 )
 from onyx.db.sandbox import get_or_create_sandbox
@@ -3321,7 +3322,7 @@ def test_a_rename_of_a_file_trashed_during_it_writes_no_name(
     real_rename = artifact_operations.rename_library_file__no_commit
 
     def trash_the_file_then_rename(
-        session: Session, renamed_id: UUID, name: str
+        session: Session, owner_id: UUID, renamed_id: UUID, name: str
     ) -> None:
         with get_session_with_current_tenant() as other:
             trash_library_items__no_commit(
@@ -3330,7 +3331,7 @@ def test_a_rename_of_a_file_trashed_during_it_writes_no_name(
                 [LibraryItemRef(kind=LibraryItemKind.FILE, id=renamed_id)],
             )
             other.commit()
-        real_rename(session, renamed_id, name)
+        real_rename(session, owner_id, renamed_id, name)
 
     monkeypatch.setattr(
         artifact_operations,
@@ -4990,3 +4991,146 @@ def test_folders_take_new_files_and_moves(
             ).folder_id
             == folder_id
         )
+
+
+def _listed(result: ToolResult) -> dict[str, Any]:
+    assert not result.is_error, result.content
+    return json.loads(result.content)
+
+
+def _folder(entry: dict[str, Any]) -> tuple[str, str]:
+    return entry["name"], entry["path"]
+
+
+@pytest.mark.usefixtures("node")
+def test_an_agent_lists_folders_and_moves_one_with_everything_in_it(
+    db_session: Session,
+    sandbox: FirecrackerHarnessSandbox,
+    user: User,
+) -> None:
+    """A list shows each file's folder and the listed folder's child
+    folders; folder_id lists one folder. A move takes a folder too, in both
+    tool families."""
+    chat = _chat(db_session, user, "Reports")
+    turn = _turn(user, chat, ToolFamily.CLAUDE)
+    tool = ArtifactTool(turn)
+
+    def create_folder(name: str, parent: str | None = None) -> str:
+        result = _listed(
+            _call(
+                tool,
+                _without_none(
+                    {"action": "create_folder", "name": name, "folder_id": parent}
+                ),
+            )
+        )["results"][0]
+        assert result["ok"], result
+        return result["folder_id"]
+
+    reports = create_folder("Reports")
+    q3 = create_folder("Q3", reports)
+    sandbox.write_file(_ref(db_session, user, chat), "plan.md", b"# Plan\n")
+    [plan] = _published(_call(tool, {"file_path": "plan.md", "folder_id": q3}))
+
+    top = _listed(_call(tool, {"action": "list"}))
+    [entry] = top["files"]
+    assert (entry["library_file_id"], entry["folder_id"], entry["folder_path"]) == (
+        plan["library_file_id"],
+        q3,
+        "My Library/Reports/Q3",
+    )
+    assert _folder(top["folder"]) == ("My Library", "My Library")
+    root = top["folder"]["folder_id"]
+    assert [_folder(folder) for folder in top["folders"]] == [
+        ("Reports", "My Library/Reports")
+    ]
+    inside = _listed(_call(tool, {"action": "list", "folder_id": reports}))
+    assert inside["files"] == []
+    assert [folder["folder_id"] for folder in inside["folders"]] == [q3]
+    assert _folder(inside["folders"][0]) == ("Q3", "My Library/Reports/Q3")
+    in_q3 = _listed(_call(LibraryListTool(turn), {"folder_id": q3}))
+    assert [file["library_file_id"] for file in in_q3["files"]] == [
+        plan["library_file_id"]
+    ]
+    assert in_q3["folders"] == []
+    refused = _call(tool, {"action": "list", "folder_id": q3, "query": "plan"})
+    assert refused.is_error
+
+    moved = _listed(
+        _call(tool, {"action": "move", "move_folder_id": q3, "folder_id": root})
+    )["results"][0]
+    assert (moved["ok"], moved["moved_folder_id"], moved["folder_name"]) == (
+        True,
+        q3,
+        "My Library",
+    )
+    again = _listed(_call(tool, {"action": "list"}))
+    assert again["files"][0]["folder_path"] == "My Library/Q3"
+    assert sorted(_folder(folder) for folder in again["folders"]) == [
+        ("Q3", "My Library/Q3"),
+        ("Reports", "My Library/Reports"),
+    ]
+
+    back = _listed(
+        _call(
+            LibraryManageLibraryTool(turn),
+            {
+                "operations": [
+                    {
+                        "operation": "move",
+                        "target": {"kind": "folder", "folder_id": q3},
+                        "folder_id": reports,
+                    }
+                ]
+            },
+        )
+    )["results"][0]
+    assert (back["ok"], back["folder_name"]) == (True, "Reports")
+    db_session.expire_all()
+    assert db_session.get_one(LibraryFolder, UUID(q3)).ancestor_ids == [
+        UUID(root),
+        UUID(reports),
+    ]
+    # A folder cannot move into itself.
+    into_itself = _call(
+        tool, {"action": "move", "move_folder_id": reports, "folder_id": q3}
+    )
+    assert into_itself.is_error
+    assert "cannot move into itself" in str(into_itself.content)
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_merge_with_this_chats_own_version_names_its_earlier_publish(
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+) -> None:
+    """Two copies of one file in one chat: the second publish merges the
+    first one's version, which the result calls this chat's earlier
+    publish, not a chat by its title."""
+    other = _chat(db_session, user, "Q3 notes")
+    artifact_id = _artifact_id(_publish(other, "report.md", _REPORT.encode()))
+    calling = _chat(db_session, user, "Today")
+    turn = _turn(user, calling)
+    ref = _ref(db_session, user, calling)
+    for directory in ("one", "two"):
+        _items(
+            _call(
+                LibraryPrepareMaterializeTool(turn),
+                {
+                    "items": [{"library_file_id": str(artifact_id)}],
+                    "destination": {"directory": directory},
+                },
+            )
+        )
+    publish_tool = LibraryCreateLibraryFileTool(turn)
+    _put_vm_file(node, ref, "one/report.md", _edited(_REPORT, 2, "first").encode())
+    [saved] = _published(_call(publish_tool, {"file": "one/report.md"}))
+    assert (saved["status"], saved["version_number"]) == ("saved", 2)
+
+    _put_vm_file(node, ref, "two/report.md", _edited(_REPORT, 9, "second").encode())
+    [merged] = _published(_call(publish_tool, {"file": "two/report.md"}))
+    assert (merged["status"], merged["version_number"]) == ("merged", 3)
+    assert str(merged["message"]).startswith(
+        "Merged with v2 (your earlier publish) and saved v3."
+    )

@@ -281,7 +281,136 @@ def test_trash_restore_and_delete_forever() -> None:
     assert _get(owner, f"/library/files/{file_id}").status_code == 404
     assert _get(owner, f"/library/folders/{folder['id']}").status_code == 404
     assert not _stored(published.file_id)
-    assert _get(owner, "/library/trash").json() == {"folders": [], "files": []}
+    assert _get(owner, "/library/trash").json() == {
+        "folders": [],
+        "files": [],
+        "next_cursor": None,
+    }
+
+
+def _ancestors(folder_id: object) -> list[UUID]:
+    with get_session_with_current_tenant() as db_session:
+        return list(
+            db_session.get_one(LibraryFolder, UUID(str(folder_id))).ancestor_ids
+        )
+
+
+def _new_folder(user: DATestUser, name: str, parent_id: object = None) -> UUID:
+    response = _send(
+        user,
+        "POST",
+        "/library/folders",
+        {"name": name, "parent_id": None if parent_id is None else str(parent_id)},
+    )
+    assert response.status_code == 200, response.text
+    return UUID(response.json()["id"])
+
+
+def test_a_folder_move_and_restore_keep_the_paths_below_it() -> None:
+    owner = _user()
+    published = _publish(_chat(owner), "deep.md")
+    file_id = published.artifact_id
+    root_id = UUID(_get(owner, "/library/root").json()["folder"]["id"])
+    target = _new_folder(owner, "Target")
+    parent = _new_folder(owner, "Parent")
+    child = _new_folder(owner, "Child", parent)
+    grandchild = _new_folder(owner, "Grandchild", child)
+    _send(owner, "PATCH", f"/library/files/{file_id}", {"folder_id": str(grandchild)})
+
+    moved = _send(
+        owner, "PATCH", f"/library/folders/{parent}", {"parent_id": str(target)}
+    )
+    assert moved.status_code == 200, moved.text
+    assert _ancestors(child) == [root_id, target, parent]
+    assert _ancestors(grandchild) == [root_id, target, parent, child]
+    assert [
+        crumb["id"]
+        for crumb in _get(owner, f"/library/files/{file_id}").json()["breadcrumb"]
+    ] == [str(folder) for folder in (root_id, target, parent, child, grandchild)]
+
+    # Searchable off on the moved folder reaches the file below.
+    _send(owner, "PATCH", f"/library/folders/{parent}", {"searchable": False})
+    with get_session_with_current_tenant() as db_session:
+        assert db_session.get_one(ChatArtifact, file_id).index_status == "REMOVED"
+    _send(owner, "PATCH", f"/library/folders/{parent}", {"searchable": True})
+
+    # Its old folder is in the Trash, so the restore moves it to the root.
+    _send(owner, "POST", "/library/trash", _items("folder", parent))
+    _send(owner, "POST", "/library/trash", _items("folder", target))
+    restored = _send(owner, "POST", "/library/trash/restore", _items("folder", parent))
+    assert restored.status_code == 200, restored.text
+    assert _ancestors(child) == [root_id, parent]
+    assert _ancestors(grandchild) == [root_id, parent, child]
+
+    # A trash of the parent reaches every folder and file below it, and a
+    # delete forever removes them all.
+    _send(owner, "POST", "/library/trash", _items("folder", parent))
+    assert _get(owner, f"/library/files/{file_id}").json()["file"]["trashed_at"]
+    with get_session_with_current_tenant() as db_session:
+        assert db_session.get_one(LibraryFolder, grandchild).trash_root_id == parent
+    deleted = _send(owner, "DELETE", "/library/trash", _items("folder", parent))
+    assert deleted.status_code == 200, deleted.text
+    with get_session_with_current_tenant() as db_session:
+        for folder in (parent, child, grandchild):
+            assert db_session.get(LibraryFolder, folder) is None
+    assert not _stored(published.file_id)
+
+
+def _all_pages(user: DATestUser, path: str) -> list[dict[str, Any]]:
+    pages: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        separator = "&" if "?" in path else "?"
+        page_path = path if cursor is None else f"{path}{separator}cursor={cursor}"
+        response = _get(user, page_path)
+        assert response.status_code == 200, response.text
+        pages.append(response.json())
+        cursor = pages[-1]["next_cursor"]
+        if cursor is None:
+            return pages
+
+
+def test_a_folder_and_the_trash_list_in_pages() -> None:
+    owner = _user()
+    chat_id = _chat(owner)
+    folder = _new_folder(owner, "Paged")
+    sub_names = ["b", "A", "c"]
+    for name in sub_names:
+        _new_folder(owner, name, folder)
+    file_names = ["z.md", "y.md", "X.md"]
+    file_ids = []
+    for name in file_names:
+        file_id = _publish(chat_id, name).artifact_id
+        _send(owner, "PATCH", f"/library/files/{file_id}", {"folder_id": str(folder)})
+        file_ids.append(file_id)
+
+    by_name = _all_pages(owner, f"/library/folders/{folder}?sort=name&limit=2")
+    assert [len(page["folders"]) + len(page["files"]) for page in by_name] == [
+        2,
+        2,
+        2,
+    ]
+    assert [f["name"] for page in by_name for f in page["folders"]] == ["A", "b", "c"]
+    assert [f["name"] for page in by_name for f in page["files"]] == [
+        "X.md",
+        "y.md",
+        "z.md",
+    ]
+    # Newest change first: the last publish is the newest.
+    recent = _all_pages(owner, f"/library/folders/{folder}?limit=4")
+    assert [f["id"] for page in recent for f in page["files"]] == [
+        str(file_id) for file_id in reversed(file_ids)
+    ]
+    assert _get(owner, f"/library/folders/{folder}?cursor=x").status_code == 400
+
+    for file_id in file_ids:
+        _send(owner, "POST", "/library/trash", _items("file", file_id))
+    _send(owner, "POST", "/library/trash", _items("folder", folder))
+    trash = _all_pages(owner, "/library/trash?limit=2")
+    assert [f["id"] for page in trash for f in page["folders"]] == [str(folder)]
+    assert [f["id"] for page in trash for f in page["files"]] == [
+        str(file_id) for file_id in reversed(file_ids)
+    ]
 
 
 def test_a_version_restore_adds_a_newest_version() -> None:

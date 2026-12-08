@@ -107,8 +107,10 @@ class Merged(BaseModel):
     base_version: int
     # The versions that came in after the base: base + 1 to the last head.
     merged_with: list[int]
-    # The titles of the chats that wrote them ("" for an untitled chat).
+    # The titles of the other chats that wrote them ("" for an untitled
+    # chat), and whether the submitting chat wrote some of them.
     writers: list[str]
+    by_this_chat: bool = False
     merged_text: str
     # base → the last head, the changes that came in.
     incoming_diff: str
@@ -125,7 +127,10 @@ class Unchanged(BaseModel):
     head_version: int
     based_on: int
     write_back: str | None = None
+    # The title of the other chat that wrote the head; None for no chat.
     head_writer: str | None = None
+    # The submitting chat wrote the head.
+    head_by_this_chat: bool = False
 
 
 class Conflict(BaseModel):
@@ -136,7 +141,9 @@ class Conflict(BaseModel):
 
     kind: Literal["conflict"] = "conflict"
     head_version: int
+    # As in Merged.
     writers: list[str]
+    by_this_chat: bool = False
     text: str
     regions: list[ConflictRegion]
 
@@ -205,10 +212,28 @@ def _version_sha(version: LibraryVersionRef) -> str:
     return digest
 
 
-def _writers(file_id: UUID, after: int, upto: int) -> list[str]:
+class _Writers(BaseModel):
+    """Who wrote a range of versions: the titles of the other chats, in
+    version order without repeats, and whether the submitting chat wrote
+    any of them."""
+
+    others: list[str]
+    this_chat: bool
+
+
+def _writers(file_id: UUID, after: int, upto: int, chat_session_id: UUID) -> _Writers:
     with get_session_with_current_tenant() as db_session:
         rows = library_version_writers(db_session, file_id, after, upto)
-    return list(dict.fromkeys(title for _, title in rows if title is not None))
+    return _Writers(
+        others=list(
+            dict.fromkeys(
+                title
+                for _, writer, title in rows
+                if title is not None and writer != chat_session_id
+            )
+        ),
+        this_chat=any(writer == chat_session_id for _, writer, _ in rows),
+    )
 
 
 def _head(file_id: UUID, name: str) -> LibraryHead:
@@ -309,6 +334,7 @@ def commit_version(
                 raise RuntimeError("Bug: a merged copy without its base texts")
             return _merged(
                 file_id,
+                chat_session_id,
                 saved,
                 first_base,
                 first_base_text,
@@ -316,12 +342,14 @@ def commit_version(
                 current_yours.decode("utf-8"),
             )
         if current_yours == yours and yours_sha == _version_sha(base):
+            head_writers = _writers(
+                file_id, head.version - 1, head.version, chat_session_id
+            )
             return Unchanged(
                 head_version=head.version,
                 based_on=base.version,
-                head_writer=next(
-                    iter(_writers(file_id, head.version - 1, head.version)), None
-                ),
+                head_writer=next(iter(head_writers.others), None),
+                head_by_this_chat=head_writers.this_chat,
             )
 
         yours_text = mergeable_text(name, current_yours)
@@ -340,9 +368,13 @@ def commit_version(
             yours_label=YOURS_LABEL,
         )
         if isinstance(merged, MergeConflict):
+            writers = _writers(
+                file_id, first_base.version, head.version, chat_session_id
+            )
             return Conflict(
                 head_version=head.version,
-                writers=_writers(file_id, first_base.version, head.version),
+                writers=writers.others,
+                by_this_chat=writers.this_chat,
                 text=merged.text,
                 regions=merged.regions,
             )
@@ -362,13 +394,20 @@ def commit_version(
         if first_base_text is None:
             raise RuntimeError("Bug: a merge without its base text")
         return _merged(
-            file_id, saved, first_base, first_base_text, head_text, merged.text
+            file_id,
+            chat_session_id,
+            saved,
+            first_base,
+            first_base_text,
+            head_text,
+            merged.text,
         )
     raise CommitBusy(name)
 
 
 def _merged(
     file_id: UUID,
+    chat_session_id: UUID,
     saved: PublishedFile,
     first_base: LibraryVersionRef,
     first_base_text: str,
@@ -380,11 +419,13 @@ def _merged(
     if saved.version is None:
         raise RuntimeError("Bug: a saved version without its number")
     head_version = saved.version - 1
+    writers = _writers(file_id, first_base.version, head_version, chat_session_id)
     return Merged(
         file=saved,
         base_version=first_base.version,
         merged_with=list(range(first_base.version + 1, head_version + 1)),
-        writers=_writers(file_id, first_base.version, head_version),
+        writers=writers.others,
+        by_this_chat=writers.this_chat,
         merged_text=merged_text,
         incoming_diff=unified_diff(
             first_base_text,

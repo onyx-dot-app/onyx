@@ -6,8 +6,10 @@ import base64
 import binascii
 import json
 import posixpath
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -25,6 +27,7 @@ from onyx.db.library import (
     LibraryItemRef,
     LibraryNameTaken,
     LibraryNotFound,
+    LibraryPagePosition,
     collect_library_purge_targets__no_commit,
     count_library_items,
     create_library_folder__no_commit,
@@ -34,9 +37,11 @@ from onyx.db.library import (
     get_owned_library_folder,
     library_breadcrumb,
     library_root_id,
+    list_library_child_folders,
     list_library_file_versions,
-    list_library_folder,
-    list_library_trash,
+    list_library_folder_files,
+    list_library_trash_files,
+    list_library_trash_folders,
     list_recent_library_files,
     move_library_file__no_commit,
     move_library_folder__no_commit,
@@ -55,8 +60,8 @@ from onyx.indexing.chat_artifact_index import (
     send_chat_artifact_index_tasks,
 )
 from onyx.server.features.library.models import (
-    LIBRARY_RECENT_PAGE_DEFAULT,
-    LIBRARY_RECENT_PAGE_MAX,
+    LIBRARY_PAGE_DEFAULT,
+    LIBRARY_PAGE_MAX,
     CreateLibraryFolderRequest,
     LibraryBreadcrumbItem,
     LibraryFileDetail,
@@ -67,14 +72,17 @@ from onyx.server.features.library.models import (
     LibraryFolderSnapshot,
     LibraryItemsRequest,
     LibraryOkResponse,
-    LibraryRecentSort,
     LibraryRootResponse,
+    LibrarySort,
     LibraryTrash,
     RestoreLibraryVersionRequest,
     UpdateLibraryFileRequest,
     UpdateLibraryFolderRequest,
 )
-from onyx.tools.tool_implementations.sandbox.models import ArtifactVersionConflict
+from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactNotFound,
+    ArtifactVersionConflict,
+)
 
 router = APIRouter(prefix="/library")
 
@@ -85,9 +93,12 @@ def _library_errors() -> Iterator[None]:
         yield
     except LibraryNotFound as error:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, str(error)) from error
+    except ArtifactNotFound as error:
+        # The file was trashed or purged while the request ran.
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found") from error
     except LibraryNameTaken as error:
         raise OnyxError(OnyxErrorCode.DUPLICATE_RESOURCE, str(error)) from error
-    except (LibraryInvalidOperation, LibraryError) as error:
+    except LibraryError as error:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
 
 
@@ -175,60 +186,161 @@ def get_library_root_folder(
     )
 
 
+def _encode_cursor(parts: list[str | None]) -> str:
+    return base64.urlsafe_b64encode(json.dumps(parts).encode()).decode()
+
+
+def _decode_cursor(cursor: str, size: int) -> list[str | None]:
+    try:
+        parts = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+    except (ValueError, binascii.Error) as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor") from error
+    if (
+        not isinstance(parts, list)
+        or len(parts) != size
+        or not all(part is None or isinstance(part, str) for part in parts)
+    ):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor")
+    return parts
+
+
+def _sort_key_text(key: str | datetime) -> str:
+    return key.isoformat() if isinstance(key, datetime) else key
+
+
+def _position(
+    key: str | None, item_id: str | None, by_name: bool
+) -> LibraryPagePosition | None:
+    """The page position that a cursor's key and id name; None for the
+    start."""
+    if key is None or item_id is None:
+        return None
+    try:
+        return (key if by_name else datetime.fromisoformat(key), UUID(item_id))
+    except ValueError as error:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor") from error
+
+
+_Phase = Literal["folders", "files"]
+_Lister = Callable[[LibraryPagePosition | None, int], list[Row]]
+
+
+def _folders_then_files(
+    cursor: str | None,
+    limit: int,
+    *,
+    by_name: bool,
+    list_folders: _Lister,
+    list_files: _Lister,
+) -> tuple[list[LibraryFolder], list[Row], str | None]:
+    """One page of folders, then files, from the cursor `[phase, key, id]`:
+    the folders after the position, and when they run out, the files from
+    the start. Returns the folders, the file rows and the next cursor."""
+    phase: _Phase = "folders"
+    after: LibraryPagePosition | None = None
+    if cursor is not None:
+        raw_phase, key, item_id = _decode_cursor(cursor, 3)
+        if raw_phase not in ("folders", "files"):
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor")
+        phase = "files" if raw_phase == "files" else "folders"
+        after = _position(key, item_id, by_name)
+    folders: list[LibraryFolder] = []
+    if phase == "folders":
+        rows = list_folders(after, limit + 1)
+        folders = [row[0] for row in rows[:limit]]
+        if len(rows) > limit:
+            last = rows[limit - 1]
+            return (
+                folders,
+                [],
+                _encode_cursor(
+                    ["folders", _sort_key_text(last.sort_key), str(last[0].id)]
+                ),
+            )
+        after = None
+    room = limit - len(folders)
+    files = list_files(after, room + 1)
+    if len(files) <= room:
+        return folders, files, None
+    files = files[:room]
+    last_file = files[-1] if files else None
+    return (
+        folders,
+        files,
+        _encode_cursor(
+            [
+                "files",
+                None if last_file is None else _sort_key_text(last_file.sort_key),
+                None if last_file is None else str(last_file.id),
+            ]
+        ),
+    )
+
+
 @router.get("/folders/{folder_id}")
 def get_library_folder(
     folder_id: UUID,
+    sort: LibrarySort = Query("recent"),
+    cursor: str | None = Query(None, max_length=1000),
+    limit: int = Query(LIBRARY_PAGE_DEFAULT, ge=1, le=LIBRARY_PAGE_MAX),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFolderContents:
+    """One page of the folder's live child folders, then its live files,
+    newest change first (`recent`) or by name."""
     with _library_errors():
         folder = get_owned_library_folder(db_session, user.id, folder_id)
-    folders, files = list_library_folder(db_session, folder)
+    by_name = sort == "name"
+    folders, files, next_cursor = _folders_then_files(
+        cursor,
+        limit,
+        by_name=by_name,
+        list_folders=lambda after, most: list_library_child_folders(
+            db_session, folder.id, sort_by_name=by_name, after=after, limit=most
+        ),
+        list_files=lambda after, most: list_library_folder_files(
+            db_session, folder.id, sort_by_name=by_name, after=after, limit=most
+        ),
+    )
     return LibraryFolderContents(
         folder=_folder_snapshot(folder),
         breadcrumb=_breadcrumb(library_breadcrumb(db_session, folder)),
         folders=[_folder_snapshot(child) for child in folders],
         files=[_file_snapshot(row) for row in files],
+        next_cursor=next_cursor,
     )
-
-
-def _encode_cursor(sort_key: str, file_id: UUID) -> str:
-    return base64.urlsafe_b64encode(
-        json.dumps([sort_key, str(file_id)]).encode()
-    ).decode()
-
-
-def _decode_cursor(cursor: str) -> tuple[str, UUID]:
-    try:
-        sort_key, file_id = json.loads(base64.urlsafe_b64decode(cursor.encode()))
-        return str(sort_key), UUID(str(file_id))
-    except (ValueError, TypeError, binascii.Error) as error:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid cursor") from error
 
 
 @router.get("/recent")
 def get_recent_library_files(
     q: str | None = Query(None, max_length=200),
-    sort: LibraryRecentSort = Query("recent"),
+    sort: LibrarySort = Query("recent"),
     cursor: str | None = Query(None, max_length=1000),
-    limit: int = Query(LIBRARY_RECENT_PAGE_DEFAULT, ge=1, le=LIBRARY_RECENT_PAGE_MAX),
+    limit: int = Query(LIBRARY_PAGE_DEFAULT, ge=1, le=LIBRARY_PAGE_MAX),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryFilePage:
     """The live files of the whole drive whose name holds `q`, newest change
     first (`recent`) or by name, a page at a time."""
+    by_name = sort == "name"
+    after = None
+    if cursor is not None:
+        key, item_id = _decode_cursor(cursor, 2)
+        after = _position(key, item_id, by_name)
     rows = list_recent_library_files(
         db_session,
         library_root_id(user.id),
         query=q.strip() if q else None,
-        sort_by_name=sort == "name",
-        after=None if cursor is None else _decode_cursor(cursor),
+        sort_by_name=by_name,
+        after=after,
         limit=limit + 1,
     )
     page = rows[:limit]
     return LibraryFilePage(
         items=[_file_snapshot(row) for row in page],
-        next_cursor=_encode_cursor(page[-1].sort_key, page[-1].id)
+        next_cursor=_encode_cursor(
+            [_sort_key_text(page[-1].sort_key), str(page[-1].id)]
+        )
         if len(rows) > limit
         else None,
     )
@@ -247,13 +359,29 @@ def get_library_file(
 
 @router.get("/trash")
 def get_library_trash(
+    cursor: str | None = Query(None, max_length=1000),
+    limit: int = Query(LIBRARY_PAGE_DEFAULT, ge=1, le=LIBRARY_PAGE_MAX),
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryTrash:
-    folders, files = list_library_trash(db_session, library_root_id(user.id))
+    """One page of the items that the user moved to the Trash: folders,
+    then files, newest trash first."""
+    root_id = library_root_id(user.id)
+    folders, files, next_cursor = _folders_then_files(
+        cursor,
+        limit,
+        by_name=False,
+        list_folders=lambda after, most: list_library_trash_folders(
+            db_session, root_id, after=after, limit=most
+        ),
+        list_files=lambda after, most: list_library_trash_files(
+            db_session, root_id, after=after, limit=most
+        ),
+    )
     return LibraryTrash(
         folders=[_folder_snapshot(folder) for folder in folders],
         files=[_file_snapshot(row) for row in files],
+        next_cursor=next_cursor,
     )
 
 
@@ -324,7 +452,7 @@ def update_library_file(
                 raise LibraryInvalidOperation(
                     f"Keep the file's extension ({old_extension or 'none'})"
                 )
-            rename_library_file__no_commit(db_session, file_id, request.name)
+            rename_library_file__no_commit(db_session, user.id, file_id, request.name)
             changes.index_ids.append(file_id)
         if request.folder_id is not None:
             moved = move_library_file__no_commit(
@@ -368,16 +496,17 @@ def restore_library_file_version(
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Version not found")
     db_session.commit()
     try:
-        append_copied_artifact_version(
-            source,
-            artifact_id=file_id,
-            name=file.name or source.file_name,
-            rename=False,
-            title=source.title,
-            expected_version=None if request is None else request.expected_version,
-            version_reason=f"Restored v{version}",
-            writer_user_id=user.id,
-        )
+        with _library_errors():
+            append_copied_artifact_version(
+                source,
+                artifact_id=file_id,
+                name=file.name or source.file_name,
+                rename=False,
+                title=source.title,
+                expected_version=None if request is None else request.expected_version,
+                version_reason=f"Restored v{version}",
+                writer_user_id=user.id,
+            )
     except ArtifactVersionConflict as error:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,

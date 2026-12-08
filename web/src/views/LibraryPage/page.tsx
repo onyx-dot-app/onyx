@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, Dropdown, InputTypeIn, Tabs, Text } from "@opal/components";
 import {
@@ -48,18 +48,6 @@ export type LibraryView =
 
 interface LibraryPageProps {
   view: LibraryView;
-}
-
-function sortItems<T extends { name: string; updated_at: string }>(
-  items: T[],
-  sort: LibrarySort,
-  locale: string
-): T[] {
-  return [...items].sort((a, b) =>
-    sort === "name"
-      ? a.name.localeCompare(b.name, locale, { numeric: true })
-      : b.updated_at.localeCompare(a.updated_at)
-  );
 }
 
 /** The Library: My Library's folders and files, or the Trash. */
@@ -285,6 +273,22 @@ function FolderGrid({ folders, actions }: FolderGridProps) {
   );
 }
 
+interface LoadMoreProps {
+  loading: boolean;
+  onLoad: () => void;
+}
+
+function LoadMore({ loading, onLoad }: LoadMoreProps) {
+  const t = useTranslations("library");
+  return (
+    <Section height="auto">
+      <Button prominence="secondary" disabled={loading} onClick={onLoad}>
+        {t("loadMore")}
+      </Button>
+    </Section>
+  );
+}
+
 interface LibraryFolderViewProps {
   folderId: string | null;
   sort: LibrarySort;
@@ -297,15 +301,9 @@ function LibraryFolderView({
   actions,
 }: LibraryFolderViewProps) {
   const t = useTranslations("library");
-  const locale = useLocale();
-  const { data, error } = useLibraryFolder(folderId);
-  const folders = useMemo(
-    () => sortItems(data?.folders ?? [], sort, locale),
-    [data, sort, locale]
-  );
-  const files = useMemo(
-    () => sortItems(data?.files ?? [], sort, locale),
-    [data, sort, locale]
+  const { data, error, hasMore, loadingMore, loadMore } = useLibraryFolder(
+    folderId,
+    sort
   );
 
   if (error)
@@ -324,6 +322,7 @@ function LibraryFolderView({
       </Section>
     );
 
+  const { folders, files } = data;
   const atRoot = data.folder.is_root;
   const empty = folders.length === 0 && files.length === 0;
   return (
@@ -356,6 +355,7 @@ function LibraryFolderView({
           <FileGrid files={files} actions={actions} />
         </Section>
       )}
+      {hasMore && <LoadMore loading={loadingMore} onLoad={loadMore} />}
     </Section>
   );
 }
@@ -400,7 +400,7 @@ function LibraryTrashView({ actions }: LibraryTrashViewProps) {
   const t = useTranslations("library");
   const navigation = useNavigation();
   const locale = useLocale();
-  const { data, error } = useLibraryTrash();
+  const { data, error, hasMore, loadingMore, loadMore } = useLibraryTrash();
   const trashedAgo = (time: string) =>
     t("trash.trashedAgo", {
       time: timeAgo(time, locale) ?? t("card.justNow"),
@@ -453,6 +453,7 @@ function LibraryTrashView({ actions }: LibraryTrashViewProps) {
           ))}
         </CardGrid>
       )}
+      {hasMore && <LoadMore loading={loadingMore} onLoad={loadMore} />}
     </Section>
   );
 }

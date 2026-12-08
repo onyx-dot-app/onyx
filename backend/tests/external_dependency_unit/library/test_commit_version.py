@@ -135,7 +135,8 @@ def test_each_result_kind(db_session: Session, user: User) -> None:
     # Both sides changed line 1.
     conflict = _commit(v1, 1, _edit(BASE, 1, "c"), chat_b, user)
     assert isinstance(conflict, Conflict) and conflict.head_version == 3
-    assert conflict.writers == ["Q3 notes", "Drafts"]
+    # B wrote v3 itself: only A's chat is named.
+    assert (conflict.writers, conflict.by_this_chat) == (["Q3 notes"], True)
     assert conflict.text.startswith(
         "<<<<<<< library v3\na\n=======\nc\n>>>>>>> your copy\n"
     )

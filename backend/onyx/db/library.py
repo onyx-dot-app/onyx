@@ -39,7 +39,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 from sqlalchemy.sql.dml import Update
 from sqlalchemy.sql.selectable import LateralFromClause, Select
 
@@ -192,7 +192,6 @@ def can_read_version(
         return True
     return (
         file.trashed_at is None
-        and not user.is_anonymous
         and version.chat_session_id is not None
         and user_can_read_chat_session(db_session, version.chat_session_id, user.id)
     )
@@ -289,7 +288,16 @@ def free_library_name(
     """`name`, or the first "stem (n).ext" from n = 2 that no live sibling of
     the same kind has, ignoring case. The caller holds the folder's lock, so
     the name stays free until it commits."""
-    taken = _live_sibling_names(db_session, folder_id, kind, exclude_id=exclude_id)
+    return _free_name(
+        _live_sibling_names(db_session, folder_id, kind, exclude_id=exclude_id),
+        name,
+        kind,
+    )
+
+
+def _free_name(taken: set[str], name: str, kind: LibraryItemKind) -> str:
+    """`name`, or the first "stem (n).ext" from n = 2 that is not in `taken`
+    (lowercase names)."""
     if name.lower() not in taken:
         return name
     stem, extension = _split_name(name, kind)
@@ -685,15 +693,17 @@ def set_library_version_sha256(file_id: str, content_sha256: str) -> None:
 
 def library_version_writers(
     db_session: Session, file_id: UUID, after: int, upto: int
-) -> list[tuple[int, str | None]]:
+) -> list[tuple[int, UUID | None, str | None]]:
     """The versions after `after` up to `upto` of the file, each with the
-    title of the chat that wrote it ("" for a chat without a title, None
-    when no chat is recorded), in version order."""
+    chat that wrote it and that chat's title ("" for a chat without a
+    title; the chat and title are None when no chat is recorded), in
+    version order."""
     return [
-        (row.version, row.title)
+        (row.version, row.chat_session_id, row.title)
         for row in db_session.execute(
             select(
                 ChatArtifactVersion.version,
+                ChatSession.id.label("chat_session_id"),
                 case(
                     (ChatSession.id.is_(None), None),
                     else_=func.coalesce(ChatSession.description, ""),
@@ -801,9 +811,12 @@ class AdoptResult(BaseModel):
 def adopt_unplaced_files(db_session: Session) -> AdoptResult:
     """Place the files that old code inserted without a folder in their
     creator's My Library root, under a free name, at most ADOPT_BATCH_SIZE a
-    run. Deletes the versionless rows that an interrupted delete left, and
-    returns the unplaced rows without a creator (orphans of an old-code user
-    delete), which the caller purges. Commits once per drive."""
+    run. A file whose chat is deleted goes there already in the Trash, as
+    the migration (ac494296dcae_add_library) places such files: old code
+    hid it, so it does not come back as a live file. Deletes the versionless
+    rows that an interrupted delete left, and returns the unplaced rows
+    without a creator (orphans of an old-code user delete), which the
+    caller purges. Commits once per drive."""
     deleted_ids = delete_versionless_artifacts(
         db_session, ChatArtifact.folder_id.is_(None)
     )
@@ -843,21 +856,36 @@ def adopt_unplaced_files(db_session: Session) -> AdoptResult:
                 func.coalesce(ChatArtifact.name, newest.c.name, newest_any).label(
                     "name"
                 ),
+                func.coalesce(ChatSession.deleted, False).label("chat_deleted"),
             )
+            .select_from(ChatArtifact)
             .outerjoin(newest, true())
+            .outerjoin(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
             .where(ChatArtifact.folder_id.is_(None), ChatArtifact.user_id == owner_id)
             .order_by(ChatArtifact.created_at, ChatArtifact.id)
             .limit(ADOPT_BATCH_SIZE - placed)
             .with_for_update(of=ChatArtifact, skip_locked=True)
         ).all()
+        taken = _live_sibling_names(db_session, root.id, LibraryItemKind.FILE)
+        now = datetime.now(timezone.utc)
         for row in rows:
-            name = free_library_name(
-                db_session, root.id, row.name or str(row.id), LibraryItemKind.FILE
-            )
+            name = row.name or str(row.id)
+            if row.chat_deleted:
+                values = {
+                    "name": name,
+                    "trashed_at": now,
+                    "trash_root_id": row.id,
+                    "path": None,
+                    **_INDEX_REMOVED,
+                }
+            else:
+                name = _free_name(taken, name, LibraryItemKind.FILE)
+                taken.add(name.lower())
+                values = {"name": name, **INDEX_PENDING}
             db_session.execute(
                 update(ChatArtifact)
                 .where(ChatArtifact.id == row.id)
-                .values(folder_id=root.id, root_id=root.id, name=name, **INDEX_PENDING)
+                .values(folder_id=root.id, root_id=root.id, **values)
             )
             placed += 1
         db_session.commit()
@@ -967,10 +995,13 @@ def create_library_folder__no_commit(
     db_session: Session, user_id: UUID, parent_id: UUID | None, name: str
 ) -> LibraryFolder:
     """A new folder in `parent_id`, by default the user's root. Raises
-    LibraryNameTaken when a live sibling folder has the name."""
+    LibraryNameTaken when a live sibling folder has the name. It locks the
+    root first: the folder copies its parent's ancestors, which a concurrent
+    move or trash of an ancestor would otherwise miss."""
     name = check_library_name(name)
+    root = _lock_root(db_session, user_id)
     if parent_id is None:
-        parent_id = get_or_create_library_root(db_session, user_id).id
+        parent_id = root.id
     parent = _lock_owned_folder(db_session, user_id, parent_id)
     if parent.trashed_at is not None:
         raise LibraryInvalidOperation(f"The folder '{parent.name}' is in the Trash")
@@ -1006,6 +1037,7 @@ def rename_library_folder__no_commit(
     db_session: Session, user_id: UUID, folder_id: UUID, name: str
 ) -> None:
     name = check_library_name(name)
+    _lock_root(db_session, user_id)
     folder = _lock_owned_folder(db_session, user_id, folder_id)
     if folder.parent_id is None:
         raise LibraryInvalidOperation("My Library cannot be renamed")
@@ -1024,19 +1056,20 @@ def rename_library_folder__no_commit(
 
 
 def rename_library_file__no_commit(
-    db_session: Session, file_id: UUID, name: str
+    db_session: Session, user_id: UUID, file_id: UUID, name: str
 ) -> None:
-    """Give the file `file_id` the name `name`, and bump its updated_at as a
-    publish does, which makes it PENDING for the search index. Its file
-    records keep their names. A file that is gone or trashed raises
-    LibraryNotFound, and a name that a live file of its folder has raises
-    LibraryNameTaken. The caller checks the user's access and the
-    extension, commits, and sends its indexing task.
+    """Give the file `file_id` of the user's drive the name `name`, and bump
+    its updated_at as a publish does, which makes it PENDING for the search
+    index. Its file records keep their names. A file that is gone or
+    trashed raises LibraryNotFound, and a name that a live file of its
+    folder has raises LibraryNameTaken. The caller checks the user's access
+    and the extension, commits, and sends its indexing task.
 
     A version title that is the file's old name only repeats the file name,
     so the rename clears it and the label shows the new name. It locks the
-    file before its versions, as a delete does."""
+    root, then the file, then its versions, as a trash and a delete do."""
     name = check_library_name(name)
+    _lock_root(db_session, user_id)
     old = db_session.execute(
         select(ChatArtifact.name, ChatArtifact.folder_id)
         .where(ChatArtifact.id == file_id, ChatArtifact.trashed_at.is_(None))
@@ -1111,6 +1144,30 @@ def set_library_searchable__no_commit(
 # --- Move --------------------------------------------------------------------
 
 
+def _rebase_descendants(
+    db_session: Session, folder: LibraryFolder, new_ancestors: list[UUID]
+) -> None:
+    """Give every folder below `folder` the path `new_ancestors || [folder,
+    ...rest]`, where `folder` now has the ancestors `new_ancestors`. The
+    slice has an explicit upper bound: an open `[n:]` compiles to
+    `[n:NULL]`, which is NULL."""
+    old_depth = len(folder.ancestor_ids)
+    db_session.execute(
+        update(LibraryFolder)
+        .where(LibraryFolder.ancestor_ids.contains([folder.id]))
+        .values(
+            ancestor_ids=literal(
+                new_ancestors, postgresql.ARRAY(postgresql.UUID(as_uuid=True))
+            ).op("||")(
+                LibraryFolder.ancestor_ids[
+                    old_depth + 1 : func.cardinality(LibraryFolder.ancestor_ids)
+                ]
+            )
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
 def move_library_file__no_commit(
     db_session: Session, user_id: UUID, file_id: UUID, folder_id: UUID
 ) -> LibraryIndexChanges:
@@ -1170,18 +1227,7 @@ def move_library_folder__no_commit(
     _require_free_name(
         db_session, target.id, folder.name, LibraryItemKind.FOLDER, exclude_id=folder.id
     )
-    # Every folder below keeps its path below the moved folder:
-    # new ancestors || [folder, ...rest].
-    db_session.execute(
-        update(LibraryFolder)
-        .where(LibraryFolder.ancestor_ids.contains([folder.id]))
-        .values(
-            ancestor_ids=literal(
-                new_ancestors, postgresql.ARRAY(postgresql.UUID(as_uuid=True))
-            ).op("||")(LibraryFolder.ancestor_ids[old_depth + 1 :])
-        )
-        .execution_options(synchronize_session=False)
-    )
+    _rebase_descendants(db_session, folder, new_ancestors)
     db_session.execute(
         update(LibraryFolder)
         .where(LibraryFolder.id == folder.id)
@@ -1325,17 +1371,7 @@ def restore_library_items__no_commit(
 def _move_folder_to_root__no_commit(
     db_session: Session, folder: LibraryFolder, root: LibraryFolder
 ) -> None:
-    old_depth = len(folder.ancestor_ids)
-    db_session.execute(
-        update(LibraryFolder)
-        .where(LibraryFolder.ancestor_ids.contains([folder.id]))
-        .values(
-            ancestor_ids=literal(
-                [root.id], postgresql.ARRAY(postgresql.UUID(as_uuid=True))
-            ).op("||")(LibraryFolder.ancestor_ids[old_depth + 1 :])
-        )
-        .execution_options(synchronize_session=False)
-    )
+    _rebase_descendants(db_session, folder, [root.id])
     db_session.execute(
         update(LibraryFolder)
         .where(LibraryFolder.id == folder.id)
@@ -1500,6 +1536,69 @@ def purge_user_library__no_commit(
 # --- Reads for the Library page --------------------------------------------
 
 
+def library_folder_path(
+    folder_id: ColumnElement[UUID] | InstrumentedAttribute[UUID | None],
+) -> ColumnElement[str]:
+    """The path of the folder `folder_id` (a column of the enclosing query)
+    from its root, such as "My Library/Reports/Q3", as a scalar subquery;
+    NULL for no folder."""
+    folder = aliased(LibraryFolder)
+    ancestor = aliased(LibraryFolder)
+    chain = (
+        func.unnest(func.array_append(folder.ancestor_ids, folder.id))
+        .table_valued("id", with_ordinality="ordinal")
+        .render_derived(name="chain")
+    )
+    return (
+        select(
+            func.array_to_string(
+                func.array_agg(
+                    postgresql.aggregate_order_by(ancestor.name, chain.c.ordinal)
+                ),
+                "/",
+            )
+        )
+        .select_from(folder)
+        .join(chain, true())
+        .join(ancestor, ancestor.id == chain.c.id)
+        .where(folder.id == folder_id)
+        .scalar_subquery()
+    )
+
+
+def _folder_paths() -> Select:
+    return select(
+        LibraryFolder.id,
+        LibraryFolder.name,
+        library_folder_path(LibraryFolder.id).label("path"),
+    )
+
+
+def get_library_folder_path(db_session: Session, folder_id: UUID) -> Row | None:
+    """The folder's `id`, `name` and `path` (`library_folder_path`)."""
+    return db_session.execute(
+        _folder_paths().where(LibraryFolder.id == folder_id)
+    ).one_or_none()
+
+
+def list_library_folder_paths(
+    db_session: Session, parent_id: UUID, limit: int
+) -> list[Row]:
+    """Up to `limit` live child folders of `parent_id` by name, each with
+    its `id`, `name` and `path` (`library_folder_path`)."""
+    return list(
+        db_session.execute(
+            _folder_paths()
+            .where(
+                LibraryFolder.parent_id == parent_id,
+                LibraryFolder.trashed_at.is_(None),
+            )
+            .order_by(func.lower(LibraryFolder.name), LibraryFolder.id)
+            .limit(limit)
+        ).all()
+    )
+
+
 def library_breadcrumb(
     db_session: Session, folder: LibraryFolder
 ) -> list[LibraryFolder]:
@@ -1549,30 +1648,90 @@ def get_library_file_row(db_session: Session, file_id: UUID) -> Row | None:
     return db_session.execute(statement).one_or_none()
 
 
-def list_library_folder(
-    db_session: Session, folder: LibraryFolder
-) -> tuple[list[LibraryFolder], list[Row]]:
-    """The live child folders, by name, and the live child files, newest
-    change first."""
-    folders = list(
-        db_session.scalars(
-            select(LibraryFolder)
-            .where(
-                LibraryFolder.parent_id == folder.id,
-                LibraryFolder.trashed_at.is_(None),
-            )
-            .order_by(func.lower(LibraryFolder.name), LibraryFolder.id)
+# A position in a keyset-paged listing: the last row's sort key (a
+# lowercase name or a time) and id.
+LibraryPagePosition = tuple[str | datetime, UUID]
+
+
+def _keyset_page(
+    statement: Select,
+    key: ColumnElement[str] | ColumnElement[datetime] | InstrumentedAttribute,
+    id_column: InstrumentedAttribute[UUID],
+    *,
+    descending: bool,
+    after: LibraryPagePosition | None,
+    limit: int,
+) -> Select:
+    """`statement` ordered by (`key`, `id_column`), from after `after`, at
+    most `limit` rows, each with its `sort_key`."""
+    if after is not None:
+        position = tuple_(key, id_column)
+        bound = tuple_(literal(after[0]), literal(after[1]))
+        statement = statement.where(
+            position < bound if descending else position > bound
         )
+    order = (
+        (key.desc(), id_column.desc()) if descending else (key.asc(), id_column.asc())
     )
-    statement, _ = library_file_rows(
-        ChatArtifact.folder_id == folder.id, ChatArtifact.trashed_at.is_(None)
-    )
-    files = list(
+    return statement.add_columns(key.label("sort_key")).order_by(*order).limit(limit)
+
+
+def list_library_child_folders(
+    db_session: Session,
+    parent_id: UUID,
+    *,
+    sort_by_name: bool,
+    after: LibraryPagePosition | None,
+    limit: int,
+) -> list[Row]:
+    """Up to `limit` live child folders of `parent_id` (each row: the
+    LibraryFolder and its `sort_key`), by name, or newest change first."""
+    return list(
         db_session.execute(
-            statement.order_by(ChatArtifact.updated_at.desc(), ChatArtifact.id.desc())
+            _keyset_page(
+                select(LibraryFolder).where(
+                    LibraryFolder.parent_id == parent_id,
+                    LibraryFolder.trashed_at.is_(None),
+                ),
+                func.lower(LibraryFolder.name)
+                if sort_by_name
+                else LibraryFolder.updated_at,
+                LibraryFolder.id,
+                descending=not sort_by_name,
+                after=after,
+                limit=limit,
+            )
         ).all()
     )
-    return folders, files
+
+
+def list_library_folder_files(
+    db_session: Session,
+    folder_id: UUID,
+    *,
+    sort_by_name: bool,
+    after: LibraryPagePosition | None,
+    limit: int,
+) -> list[Row]:
+    """Up to `limit` live files of the folder (`library_file_rows`, with
+    `sort_key`), by name, or newest change first."""
+    statement, _ = library_file_rows(
+        ChatArtifact.folder_id == folder_id, ChatArtifact.trashed_at.is_(None)
+    )
+    return list(
+        db_session.execute(
+            _keyset_page(
+                statement,
+                func.lower(ChatArtifact.name)
+                if sort_by_name
+                else ChatArtifact.updated_at,
+                ChatArtifact.id,
+                descending=not sort_by_name,
+                after=after,
+                limit=limit,
+            )
+        ).all()
+    )
 
 
 def count_library_items(db_session: Session, root_id: UUID) -> tuple[int, int]:
@@ -1594,30 +1753,57 @@ def count_library_items(db_session: Session, root_id: UUID) -> tuple[int, int]:
     return folders or 0, files or 0
 
 
-def list_library_trash(
-    db_session: Session, root_id: UUID
-) -> tuple[list[LibraryFolder], list[Row]]:
-    """The items that the user moved to the Trash, newest trash first."""
-    folders = list(
-        db_session.scalars(
-            select(LibraryFolder)
-            .where(
-                LibraryFolder.root_id == root_id,
-                LibraryFolder.trash_root_id == LibraryFolder.id,
+def list_library_trash_folders(
+    db_session: Session,
+    root_id: UUID,
+    *,
+    after: LibraryPagePosition | None,
+    limit: int,
+) -> list[Row]:
+    """Up to `limit` folders that the user moved to the Trash (each row:
+    the LibraryFolder and its `sort_key`), newest trash first."""
+    return list(
+        db_session.execute(
+            _keyset_page(
+                select(LibraryFolder).where(
+                    LibraryFolder.root_id == root_id,
+                    LibraryFolder.trash_root_id == LibraryFolder.id,
+                ),
+                LibraryFolder.trashed_at,
+                LibraryFolder.id,
+                descending=True,
+                after=after,
+                limit=limit,
             )
-            .order_by(LibraryFolder.trashed_at.desc(), LibraryFolder.id)
-        )
+        ).all()
     )
+
+
+def list_library_trash_files(
+    db_session: Session,
+    root_id: UUID,
+    *,
+    after: LibraryPagePosition | None,
+    limit: int,
+) -> list[Row]:
+    """Up to `limit` files that the user moved to the Trash
+    (`library_file_rows`, with `sort_key`), newest trash first."""
     statement, _ = library_file_rows(
         ChatArtifact.root_id == root_id,
         ChatArtifact.trash_root_id == ChatArtifact.id,
     )
-    files = list(
+    return list(
         db_session.execute(
-            statement.order_by(ChatArtifact.trashed_at.desc(), ChatArtifact.id)
+            _keyset_page(
+                statement,
+                ChatArtifact.trashed_at,
+                ChatArtifact.id,
+                descending=True,
+                after=after,
+                limit=limit,
+            )
         ).all()
     )
-    return folders, files
 
 
 def list_library_file_versions(db_session: Session, file_id: UUID) -> list[Row]:
@@ -1652,35 +1838,29 @@ def list_recent_library_files(
     *,
     query: str | None,
     sort_by_name: bool,
-    after: tuple[str, UUID] | None,
+    after: LibraryPagePosition | None,
     limit: int,
 ) -> list[Row]:
     """Up to `limit` live files of the drive whose name holds `query` (any
-    case), newest change first, or by name; each row has `sort_key`, the
-    text that `after` (the last row's sort key and id) pages from."""
-    key = (
-        func.lower(ChatArtifact.name)
-        if sort_by_name
-        else func.to_char(
-            func.timezone("UTC", ChatArtifact.updated_at),
-            'YYYY-MM-DD"T"HH24:MI:SS.US',
-        )
-    )
+    case), newest change first from ix_chat_artifact_root_id_updated_at, or
+    by name; each row has `sort_key`, the lowercase name or the change time
+    that `after` (the last row's sort key and id) pages from."""
     statement, _ = library_file_rows(
         ChatArtifact.root_id == root_id,
         ChatArtifact.trashed_at.is_(None),
         true() if not query else ChatArtifact.name.icontains(query, autoescape=True),
     )
-    statement = statement.add_columns(key.label("sort_key"))
-    if after is not None:
-        position = tuple_(key, ChatArtifact.id)
-        bound = tuple_(literal(after[0]), literal(after[1]))
-        statement = statement.where(
-            position > bound if sort_by_name else position < bound
-        )
-    order = (
-        (key.asc(), ChatArtifact.id.asc())
-        if sort_by_name
-        else (key.desc(), ChatArtifact.id.desc())
+    return list(
+        db_session.execute(
+            _keyset_page(
+                statement,
+                func.lower(ChatArtifact.name)
+                if sort_by_name
+                else ChatArtifact.updated_at,
+                ChatArtifact.id,
+                descending=not sort_by_name,
+                after=after,
+                limit=limit,
+            )
+        ).all()
     )
-    return list(db_session.execute(statement.order_by(*order).limit(limit)).all())

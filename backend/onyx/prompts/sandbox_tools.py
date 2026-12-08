@@ -182,7 +182,8 @@ LIBRARY_LIST_DESCRIPTION = """Lists the files published in the user's chats, thi
 Usage:
 - `sort` orders by first publish (created_at), latest change, a publish or rename (modified_at), file name or size; `sort_order` is asc or desc.
 - `filters` keeps files by first publish, by latest change (publish or rename), by extension, or by category. `chat_id` lists the files of one chat. To find files by their content, name or title, search them instead.
-- Each entry has the file's `library_file_id`, which stays the same across versions, and the `file_id` of its newest version, the path relative to its chat's working directory, and its chat. A version_number over 1 means that older versions exist.
+- Each entry has the file's `library_file_id`, which stays the same across versions, and the `file_id` of its newest version, the path relative to its chat's working directory, its chat, and its Library folder (`folder_id`, and `folder_path` such as "My Library/Reports"). A version_number over 1 means that older versions exist.
+- `folder_id` lists only the files directly in that folder. The first page also gives `folder`, the listed folder (by default My Library), and `folders`, its child folders, each with its `folder_id`, name and path. List a child's folder_id to go down a level. Use these folder_ids to publish into a folder or to move files and folders.
 - When more files exist, the result has a `next_cursor`. Send it with the same other arguments to get the next page.
 """
 
@@ -227,7 +228,7 @@ Usage:
 - restore_version: `{{{{"operation": "restore_version", "library_file_id": ..., "version_number": 2}}}}` adds a copy of that version as the newest version, with its title. Earlier versions stay.
 - update: `{{{{"operation": "update", "library_file_id": ..., "file_uri": {{{{"file_id": ...}}}}}}}}` adds a copy of a version of any published file of the user, of the same type, as the file's newest version. `file_id` takes a file ID or a url. `file_name` renames the file, with the same extension.
 - create_folder: `{{{{"operation": "create_folder", "name": "Reports"}}}}` makes a folder in My Library, or in `parent_folder_id`. The result has its `folder_id`.
-- move: `{{{{"operation": "move", "target": {{{{"library_file_id": ...}}}}, "folder_id": ...}}}}` puts the file in that folder.
+- move: `{{{{"operation": "move", "target": {{{{"library_file_id": ...}}}}, "folder_id": ...}}}}` puts the file in that folder. `"target": {{{{"kind": "folder", "folder_id": ...}}}}` moves a folder with everything in it. {{list}} gives the folder_ids.
 - delete: `{{{{"operation": "delete", "target": {{{{"library_file_id": ...}}}}}}}}` moves the file with all its versions to the Trash, where the user can restore it. `target` takes a `library_file_id` or the `file_id` of any version; a `version_number` must be the newest.
 - A delete asks the user, and the whole call waits for the answer. Put deletes in their own call.
 """
@@ -264,14 +265,14 @@ Actions:
 - publish with `url` and `file_path`: adds a version to that file; it keeps its name and type, so `file_path` needs its extension. The url's /v<N> is the version your file is based on; newer versions merge in. `force` is only for when the user asks to discard other chats' changes. `label` is a short note on why the version exists.
 {_PUBLISH_RESULTS}
 - publish with `url` and `path`: adds a copy of the published file that `path` names (a file ID or a url), of the same type, as the url's newest version.
-- list: the user's published files from all their chats, newest first. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page. With `query`, list searches the content, names and titles of the files and gives the best matches first, with snippets of the matching text. A result with `content_indexed` false is not searchable by content yet, usually for a minute after its publish: it matches by name and title, and its content matches and snippets can come from its previous version.
+- list: the user's published files from all their chats, newest first, each with its Library folder (`folder_id`, `folder_path`). `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page. `folder_id` lists only the files directly in that folder. The first page also gives `folder`, the listed folder (by default My Library), and `folders`, its child folders, with their folder_ids. With `query`, list searches the content, names and titles of the files and gives the best matches first, with snippets of the matching text. A result with `content_indexed` false is not searchable by content yet, usually for a minute after its publish: it matches by name and title, and its content matches and snippets can come from its previous version.
 - read: shows the text of published files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result; one that ends in /v<N> names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
 - read with `query`: finds the lines that contain the text, in any case, with their line and page numbers; `limit` caps the matches and `offset` skips matches (`next_match_offset`).
 - read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} published files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. To change a file, read it straight into your work directory with `out_dir` and edit that copy. Do not copy it elsewhere. Then publish that path.
 - rename: gives the file at `url` the file name `name`, not a path, with the current extension. Every version and later publishes keep it.
 - restore: adds a copy of the version at `url`, which ends in /v<N>, as the newest version. Earlier versions stay.
 - create_folder: makes a Library folder named `name`, in `folder_id` or My Library. The result has its folder_id.
-- move: puts the file at `url` in the folder `folder_id`.
+- move: puts the file at `url`, or the folder `move_folder_id` with everything in it, in the folder `folder_id`.
 - delete: moves the file at `url` (the url of its newest version, or one without /v<N>) with all its versions to the Trash, after the user approves. The user can restore it.
 - A url is a link the user can open; give it to the user to point at a file.
 """
@@ -279,8 +280,9 @@ ARTIFACT_RESULTS = (
     "publish: {files: [{status, message, library_file_id, file_id, "
     "version_number, file_name, title, path, url}]}. list: {files: [{library_file_id, file_id, "
     "version_number, file_name, title, artifact_type, mime_type, "
-    "file_size_bytes, created_at, modified_at, chat_id, chat_title, path, url}], "
-    "next_cursor}. list with query: {results: [{file: {the list entry keys}, "
+    "file_size_bytes, created_at, modified_at, chat_id, chat_title, path, url, "
+    "folder_id, folder_path}], next_cursor, folder: {folder_id, name, path}, "
+    "folders: [{folder_id, name, path}]}. list with query: {results: [{file: {the list entry keys}, "
     "score, content_indexed, snippets}], next_cursor, complete}. read: "
     "{items: [{file: {...the list entry, "
     "latest_version_number}, total_lines, total_pages, start_line, end_line, "
@@ -293,5 +295,5 @@ ARTIFACT_RESULTS = (
     "file_id, version_number, file_name, url, version_reason}]}. delete: "
     "{results: [{operation, ok, library_file_id, file_name, trashed}]}. "
     "create_folder and move: {results: [{operation, ok, folder_id, "
-    "folder_name, ...}]}."
+    "folder_name, moved_folder_id, ...}]}."
 )

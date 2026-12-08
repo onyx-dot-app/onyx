@@ -78,11 +78,12 @@ export async function mockLibrary(
     breadcrumb: [{ id: LIBRARY_ROOT.id, name: LIBRARY_ROOT.name }],
     folders,
     files,
+    next_cursor: null,
   };
   await page.route("**/api/library/root", (route) =>
     route.fulfill({ json: root })
   );
-  await page.route(`**/api/library/folders/${ROOT_ID}`, (route) =>
+  await page.route(`**/api/library/folders/${ROOT_ID}?*`, (route) =>
     route.fulfill({ json: contents })
   );
   for (const folder of folders) {
@@ -94,13 +95,16 @@ export async function mockLibrary(
       ],
       folders: [],
       files: [],
+      next_cursor: null,
     };
-    await page.route(`**/api/library/folders/${folder.id}`, (route) =>
+    await page.route(`**/api/library/folders/${folder.id}?*`, (route) =>
       route.fulfill({ json: inside })
     );
   }
   await page.route("**/api/library/trash", (route) =>
-    route.fulfill({ json: trash ?? { folders: [], files: [] } })
+    route.fulfill({
+      json: trash ?? { folders: [], files: [], next_cursor: null },
+    })
   );
   for (const file of files) {
     const detail: LibraryFileDetail = {

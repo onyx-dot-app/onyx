@@ -77,6 +77,7 @@ from onyx.db.library import (
     delete_chat_artifact_files,
     delete_versionless_artifacts,
     file_is_searchable,
+    library_folder_path,
     library_root_id,
     lock_folder_for_new_file,
     newest_available_version,
@@ -1685,10 +1686,11 @@ def get_chat_artifact_file(
 
 
 def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
-    """The chats whose files the artifact tools list on their own: the
-    user's own root chats that are not deleted. Never another user's chat,
-    also not a public one; the owner's exact match leaves out chats without
-    one."""
+    """The chats that a `chat_id` filter of the artifact tools may name:
+    the user's own root chats that are not deleted. Never another user's
+    chat, also not a public one; the owner's exact match leaves out chats
+    without one. The tools list Library files, so a file of a deleted chat
+    stays listed without the filter."""
     return and_(
         ChatSession.user_id == user_id,
         ChatSession.deleted.is_(False),
@@ -1726,6 +1728,8 @@ def _listed_artifact(row: Row) -> ListedArtifact:
         chat_title=row.description,
         path=published_display_path(row.path),
         url=artifact_url(row.id, row.version),
+        folder_id=row.folder_id,
+        folder_path=row.folder_path,
     )
 
 
@@ -1735,10 +1739,11 @@ def _user_published_files(
     *,
     chat_session_id: UUID | None,
     filters: LibraryListFilters,
+    folder_id: UUID | None = None,
 ) -> tuple[Select, LateralFromClause] | None:
     """The user's Library files (`_owned_live_file`), only those made in
-    `chat_session_id` when set (a listable chat, `_listable_chat`), that pass
-    `filters`: one row for each artifact with its chat's title and its
+    `chat_session_id` when set (a listable chat, `_listable_chat`), only
+    those directly in `folder_id` when set, that pass `filters`: one row for each artifact with its chat's title and its
     newest available version, the lateral `newest`, whose name (the
     artifact's effective name) the type filters use. None when
     `chat_session_id` is not a listable chat of the user."""
@@ -1763,6 +1768,8 @@ def _user_published_files(
             ChatArtifact.updated_at,
             ChatArtifact.chat_session_id,
             ChatArtifact.index_status,
+            ChatArtifact.folder_id,
+            library_folder_path(ChatArtifact.folder_id).label("folder_path"),
             ChatSession.description,
             newest,
         )
@@ -1772,6 +1779,8 @@ def _user_published_files(
     )
     if chat_session_id is not None:
         statement = statement.where(ChatArtifact.chat_session_id == chat_session_id)
+    if folder_id is not None:
+        statement = statement.where(ChatArtifact.folder_id == folder_id)
     if filters.created_after is not None:
         statement = statement.where(ChatArtifact.created_at >= filters.created_after)
     if filters.created_before is not None:
@@ -1812,19 +1821,24 @@ def get_user_published_files(
     sort_order: SortOrder,
     limit: int,
     cursor: ArtifactCursor | None,
+    folder_id: UUID | None = None,
 ) -> list[tuple[ListedArtifact, ArtifactCursor]] | None:
-    """Up to `limit` + 1 of the user's published files
+    """Up to `limit` + 1 of the user's Library files
     (`_user_published_files`), as a page shows them (`shown_artifact`), each
     with the cursor that starts after it, in `sort` order with the artifact
-    ID as the tie-break. `modified_at` reads
-    ix_chat_artifact_root_id_updated_at in order and stops at the limit; the
-    other sorts read and sort all of the user's matching artifacts. An
-    artifact that changes its sort key while the caller pages can move past
-    the cursor or behind it. `name` and `size` use the newest available
-    version. None when `chat_session_id` is not a listable chat of the
-    user."""
+    ID as the tie-break. Every sort reads the user's matching files: their
+    rows are the drive's files and the unplaced files they created, which
+    no one index orders. An artifact that changes its sort key while the
+    caller pages can move past the cursor or behind it. `name` and `size`
+    use the newest available version; `folder_id` keeps the files directly
+    in that folder. None when `chat_session_id` is not a listable chat of
+    the user."""
     found = _user_published_files(
-        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+        db_session,
+        user_id,
+        chat_session_id=chat_session_id,
+        filters=filters,
+        folder_id=folder_id,
     )
     if found is None:
         return None
@@ -1879,9 +1893,9 @@ def get_user_artifact_search_candidates(
     term_sets: Sequence[Sequence[str]],
     limit: int,
 ) -> list[tuple[UUID, tuple[bool, ...]]] | None:
-    """Up to `limit` of the user's published files that a search reaches
+    """Up to `limit` of the user's Library files that a search reaches
     (`_user_published_files`), only `artifact_ids` when set, latest change
-    (publish or rename) first from ix_chat_artifact_root_id_updated_at: the ID of each, and for
+    (publish or rename) first: the ID of each, and for
     each of `term_sets` whether every term is in the file's name, its title
     or its chat's title, in any case; an empty term set matches no file.
     None when `chat_session_id` is not a listable chat of the user."""
@@ -1980,6 +1994,8 @@ def get_user_published_file(
             ChatArtifact.created_at,
             ChatArtifact.updated_at,
             ChatArtifact.chat_session_id,
+            ChatArtifact.folder_id,
+            library_folder_path(ChatArtifact.folder_id).label("folder_path"),
             ChatSession.description,
             newest,
             latest.c.version.label("latest_version"),

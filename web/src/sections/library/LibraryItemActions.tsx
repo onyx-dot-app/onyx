@@ -426,10 +426,14 @@ interface MoveModalProps {
 /** Move: walk the folders from My Library and move the item into one. */
 function MoveModal({ target, onClose, onMove }: MoveModalProps) {
   const t = useTranslations("library.modals");
+  const tLibrary = useTranslations("library");
   const root = useLibraryRoot();
   const [openId, setOpenId] = useState<string | null>(null);
   const shownId = openId ?? parentOf(target) ?? root.data?.folder.id ?? null;
-  const { data, error } = useLibraryFolder(shownId);
+  const { data, error, moreFolders, loadingMore, loadMore } = useLibraryFolder(
+    shownId,
+    "name"
+  );
   const [moving, setMoving] = useState(false);
   // A folder cannot move into itself, so it is not listed.
   const folders = (data?.folders ?? []).filter(
@@ -487,6 +491,15 @@ function MoveModal({ target, onClose, onMove }: MoveModalProps) {
                   />
                 </SelectCard>
               ))}
+              {moreFolders && (
+                <Button
+                  prominence="tertiary"
+                  disabled={loadingMore}
+                  onClick={loadMore}
+                >
+                  {tLibrary("loadMore")}
+                </Button>
+              )}
             </Section>
           )}
         </Modal.Body>

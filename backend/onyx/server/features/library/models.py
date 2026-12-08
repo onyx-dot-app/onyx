@@ -12,10 +12,11 @@ from onyx.db.library import LIBRARY_NAME_MAX_CHARS
 
 # The most items one trash, restore or delete request names.
 LIBRARY_ITEMS_MAX = 200
-LIBRARY_RECENT_PAGE_MAX = 100
-LIBRARY_RECENT_PAGE_DEFAULT = 50
+# The most items of one page of a folder, the Trash or the recent files.
+LIBRARY_PAGE_MAX = 100
+LIBRARY_PAGE_DEFAULT = 50
 
-LibraryRecentSort = Literal["recent", "name"]
+LibrarySort = Literal["recent", "name"]
 
 
 class LibraryBreadcrumbItem(BaseModel):
@@ -71,10 +72,15 @@ class LibraryRootResponse(BaseModel):
 
 
 class LibraryFolderContents(BaseModel):
+    """One page of a folder: its child folders first, then its files, each
+    in the page's sort."""
+
     folder: LibraryFolderSnapshot
     breadcrumb: list[LibraryBreadcrumbItem]
     folders: list[LibraryFolderSnapshot]
     files: list[LibraryFileSnapshot]
+    # None: no more items.
+    next_cursor: str | None
 
 
 class LibraryFilePage(BaseModel):
@@ -90,8 +96,13 @@ class LibraryFileDetail(BaseModel):
 
 
 class LibraryTrash(BaseModel):
+    """One page of the Trash: folders first, then files, each newest trash
+    first."""
+
     folders: list[LibraryFolderSnapshot]
     files: list[LibraryFileSnapshot]
+    # None: no more items.
+    next_cursor: str | None
 
 
 class LibraryItemReference(BaseModel):

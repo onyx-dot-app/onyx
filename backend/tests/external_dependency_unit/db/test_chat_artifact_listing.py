@@ -27,6 +27,7 @@ from onyx.db.chat import (
 from onyx.db.enums import ChatSessionSharedStatus, LibraryItemKind
 from onyx.db.library import (
     LibraryItemRef,
+    library_root_id,
     rename_library_file__no_commit,
     trash_library_items__no_commit,
 )
@@ -218,6 +219,8 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
             chat_title="First chat",
             path="out/report.csv",
             url=artifact_url(report_artifact.id, 2),
+            folder_id=library_root_id(owner.id),
+            folder_path="My Library",
         ),
         ListedArtifact(
             library_file_id=notes_artifact.id,
@@ -234,6 +237,8 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
             chat_title="Second chat",
             path="/tmp/onyx/notes.md",
             url=artifact_url(notes_artifact.id, 1),
+            folder_id=library_root_id(owner.id),
+            folder_path="My Library",
         ),
     ]
     assert entries[0].modified_at > entries[1].modified_at
@@ -1030,7 +1035,9 @@ def test_a_rename_clears_a_title_that_repeated_the_old_name(
     second = _publish(db_session, chat, "/w/report.md", "Q3 summary")
     assert first.artifact_id is not None
 
-    rename_library_file__no_commit(db_session, first.artifact_id, "summary.md")
+    rename_library_file__no_commit(
+        db_session, owner.id, first.artifact_id, "summary.md"
+    )
     db_session.commit()
 
     titles = {

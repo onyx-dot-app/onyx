@@ -239,13 +239,13 @@ ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
             "folder_id",
         }
     ),
-    "list": frozenset({"scope", "type", "query", "limit", "after"}),
+    "list": frozenset({"scope", "type", "query", "limit", "after", "folder_id"}),
     "read": frozenset({"url", "path", "paths", "out_dir", "query", "offset", "limit"}),
     "delete": frozenset({"url"}),
     "rename": frozenset({"url", "name"}),
     "restore": frozenset({"url", "label"}),
     "create_folder": frozenset({"name", "folder_id"}),
-    "move": frozenset({"url", "folder_id"}),
+    "move": frozenset({"url", "move_folder_id", "folder_id"}),
 }
 
 
@@ -264,7 +264,8 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         "text, finds text in them with query, or copies them into the VM with "
         "out_dir; delete moves a file to the Trash, after the user approves; "
         "rename renames a file; restore makes an older version the newest; "
-        "create_folder makes a Library folder; move puts a file in a folder.",
+        "create_folder makes a Library folder; move puts a file or a folder in "
+        "a folder.",
     )
     file_path: EchoedText | None = Field(
         default=None,
@@ -354,7 +355,14 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         default=None,
         description="publish: the Library folder of new files (default My "
         "Library). create_folder: the parent folder. move: the folder to move "
-        "the file into. A folder_id comes from a create_folder result or the user.",
+        "the item into. list: only the files directly in this folder, and its "
+        "child folders. A folder_id comes from a list result, a create_folder "
+        "result or the user.",
+    )
+    move_folder_id: UUID | None = Field(
+        default=None,
+        description="move: the folder to move, with everything in it, instead "
+        "of the file at url.",
     )
 
     @model_validator(mode="after")
@@ -375,18 +383,22 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     "takes": ", ".join(sorted(takes)),
                 },
             )
-        if self.action in ("delete", "rename", "restore", "move") and self.url is None:
+        if self.action in ("delete", "rename", "restore") and self.url is None:
             raise PydanticCustomError(
                 "action_arguments", "{action} takes url", {"action": self.action}
+            )
+        if self.action == "move" and (self.url is None) == (
+            self.move_folder_id is None
+        ):
+            raise PydanticCustomError(
+                "action_arguments", "move takes url or move_folder_id, not both"
             )
         if self.action == "rename" and self.name is None:
             raise PydanticCustomError("action_arguments", "rename takes url and name")
         if self.action == "create_folder" and self.name is None:
             raise PydanticCustomError("action_arguments", "create_folder takes name")
         if self.action == "move" and self.folder_id is None:
-            raise PydanticCustomError(
-                "action_arguments", "move takes url and folder_id"
-            )
+            raise PydanticCustomError("action_arguments", "move takes folder_id")
         # One offset holds for one file's lines or matches.
         targets = [self.url, self.path, *(self.paths or [])]
         if self.offset is not None and len(targets) - targets.count(None) > 1:
@@ -492,6 +504,15 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                 )
         if (
             self.action == "list"
+            and self.folder_id is not None
+            and (self.query or "").strip()
+        ):
+            raise PydanticCustomError(
+                "action_arguments",
+                "folder_id lists one folder; list without query to use it",
+            )
+        if (
+            self.action == "list"
             and self.query is not None
             and len(self.query.strip()) > ARTIFACTS_QUERY_MAX_CHARS
         ):
@@ -554,13 +575,15 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     ]
                 }
             )
-        if reference is not None and self.action == "move":
+        if self.action == "move":
             return ManageLibraryArguments.model_validate(
                 {
                     "operations": [
                         {
                             "operation": "move",
-                            "target": {"library_file_id": reference[0]},
+                            "target": {"library_file_id": reference[0]}
+                            if reference is not None
+                            else {"kind": "folder", "folder_id": self.move_folder_id},
                             "folder_id": self.folder_id,
                         }
                     ]
@@ -606,7 +629,11 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     }
                 )
             return LibraryListArguments.model_validate(
-                {**page, **({} if self.limit is None else {"limit": self.limit})}
+                {
+                    **page,
+                    **({} if self.limit is None else {"limit": self.limit}),
+                    "folder_id": self.folder_id,
+                }
             )
         # A url names an artifact; another target is a file ID.
         references = [

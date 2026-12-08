@@ -321,6 +321,8 @@ class PublishedFiles(BaseModel):
 
 ARTIFACTS_LIST_MAX_LIMIT = 50
 ARTIFACTS_LIST_DEFAULT_LIMIT = 25
+# library_list: the most child folders of a first page.
+ARTIFACTS_LIST_MAX_FOLDERS = 50
 # The longest library_search query, and the longest name, path and chat
 # title that a page keeps; a version's title is at most
 # PUBLISH_FILES_MAX_TITLE_CHARS. ARTIFACTS_PATH_MAX_CHARS also bounds each
@@ -491,6 +493,11 @@ class LibraryListArguments(BaseModel):
         default=None,
         description="List only the files of this chat (a chat_id of an entry).",
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="List only the files directly in this Library folder, and "
+        "its child folders (a folder_id of an entry or of `folders`).",
+    )
 
 
 # The version that an agent's copy of a Library file is based on.
@@ -621,23 +628,44 @@ class ListedArtifact(BaseModel):
     chat_title: str | None
     path: str
     url: str
+    # The Library folder, and its path from My Library ("My Library/Reports");
+    # None until the file is placed.
+    folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
+    folder_path: Annotated[str | None, OMITTED_WHEN_NONE] = None
+
+
+def shown_path(path: str) -> str:
+    """`path`, or its last ARTIFACTS_PATH_MAX_CHARS when longer."""
+    if len(path) <= ARTIFACTS_PATH_MAX_CHARS:
+        return path
+    return "…" + path[-(ARTIFACTS_PATH_MAX_CHARS - 1) :]
 
 
 def shown_artifact(artifact: ListedArtifact) -> ListedArtifact:
     """`artifact` as a list page, read or find shows it: its name and chat
     title cut to ARTIFACTS_NAME_MAX_CHARS and ARTIFACTS_CHAT_TITLE_MAX_CHARS,
-    and a longer path to its last ARTIFACTS_PATH_MAX_CHARS."""
+    and a longer path or folder path to its last ARTIFACTS_PATH_MAX_CHARS."""
     return artifact.model_copy(
         update={
             "file_name": artifact.file_name[:ARTIFACTS_NAME_MAX_CHARS],
             "chat_title": None
             if artifact.chat_title is None
             else artifact.chat_title[:ARTIFACTS_CHAT_TITLE_MAX_CHARS],
-            "path": artifact.path
-            if len(artifact.path) <= ARTIFACTS_PATH_MAX_CHARS
-            else "…" + artifact.path[-(ARTIFACTS_PATH_MAX_CHARS - 1) :],
+            "path": shown_path(artifact.path),
+            "folder_path": None
+            if artifact.folder_path is None
+            else shown_path(artifact.folder_path),
         }
     )
+
+
+class ListedFolder(BaseModel):
+    """A Library folder in a library_list page."""
+
+    folder_id: UUID
+    name: str
+    # Its path from My Library, such as "My Library/Reports/Q3".
+    path: str
 
 
 class ArtifactList(BaseModel):
@@ -645,6 +673,12 @@ class ArtifactList(BaseModel):
 
     files: list[ListedArtifact]
     next_cursor: str | None
+    # On a first page: the listed folder (by default My Library), and its
+    # child folders by name, at most ARTIFACTS_LIST_MAX_FOLDERS.
+    folder: Annotated[ListedFolder | None, OMITTED_WHEN_NONE] = None
+    folders: Annotated[list[ListedFolder] | None, OMITTED_WHEN_NONE] = None
+    # More child folders exist than `folders` shows.
+    more_folders: Annotated[bool | None, OMITTED_WHEN_NONE] = None
 
 
 ARTIFACTS_MATERIALIZE_MAX_ITEMS = 20
@@ -779,6 +813,15 @@ class LibraryFileTarget(ArtifactFileReference):
     kind: Literal["file"] = "file"
 
 
+class LibraryFolderTarget(BaseModel):
+    """The folder that a move moves, with everything in it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["folder"]
+    folder_id: UUID
+
+
 # A delete removes every version, so a target that names a version names
 # the newest one.
 DELETE_OF_A_VERSION = (
@@ -868,8 +911,11 @@ class MoveOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     operation: Literal["move"]
-    target: LibraryFileTarget
-    folder_id: UUID = Field(description="The folder to move the file into.")
+    target: LibraryFileTarget | LibraryFolderTarget = Field(
+        description='A file, or `{"kind": "folder", "folder_id": ...}` to move '
+        "a folder with everything in it."
+    )
+    folder_id: UUID = Field(description="The folder to move the item into.")
 
 
 ManageOperation = Annotated[
@@ -910,9 +956,11 @@ class ManageResult(BaseModel):
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
     # A delete's: the file is in the Trash, where the user can restore it.
     trashed: Annotated[bool | None, OMITTED_WHEN_NONE] = None
-    # A create_folder's or a move's folder.
+    # A create_folder's folder, or the folder that a move moved into.
     folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
     folder_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    # A move of a folder: the folder it moved.
+    moved_folder_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
 
 
 class ManageResults(BaseModel):

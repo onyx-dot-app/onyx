@@ -1401,7 +1401,6 @@ def get_chat_artifact(
         access = "chat_reader"
         if (
             file.trashed_at is None
-            and not user.is_anonymous
             and file.chat_session_id is not None
             and user_can_read_chat_session(db_session, file.chat_session_id, user.id)
         ):

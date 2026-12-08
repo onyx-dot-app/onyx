@@ -247,6 +247,10 @@ def _run(
 
     monkeypatch.setattr(artifact_operations, "get_session_with_current_tenant", session)
     monkeypatch.setattr(artifact_operations, "get_user_published_files", published)
+    # No root yet: the page lists no folders.
+    monkeypatch.setattr(
+        artifact_operations, "get_library_folder_path", lambda *_args: None
+    )
     turn = _mock_turn(ToolFamily.OPENAI)
     outcome = LibraryListTool(turn).run(
         ToolInvocation(
@@ -597,7 +601,7 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
         ),
         (
             {"action": "list", "url": "x"},
-            "Invalid tool arguments: Action list does not take url; it takes after, limit, query, scope, type",
+            "Invalid tool arguments: Action list does not take url; it takes after, folder_id, limit, query, scope, type",
         ),
         (
             {
