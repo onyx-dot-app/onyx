@@ -136,7 +136,9 @@ export default function IntegrationActionsTab({
   }
 
   function applied(action: IntegrationAction, value: PolicyValue): PolicyValue {
-    return action.always_asks && value === "allow" ? "ask" : value;
+    return action.always_asks && (value === "allow" || value === "auto")
+      ? "ask"
+      : value;
   }
 
   function fallback(action: IntegrationAction): PolicyValue {
@@ -162,7 +164,7 @@ export default function IntegrationActionsTab({
           ? action.description
           : "",
       defaultPolicy: fallback(action),
-      disabledPolicies: action.always_asks ? ["allow"] : undefined,
+      disabledPolicies: action.always_asks ? ["allow", "auto"] : undefined,
       note: action.always_asks
         ? t("alwaysAsks")
         : (current.actions[action.key] ?? null) === null

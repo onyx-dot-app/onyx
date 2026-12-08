@@ -158,7 +158,10 @@
   server sends `tool_approval_resolved` for every request that it ends, live
   and in replay, with `cancelled` when there is no decision. A card's status
   comes only from that outcome, or from this client's decision until the
-  outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). A
+  outcome arrives (`lib/chat/toolApprovals.ts:toolApprovalStatus`). An
+  `approved` outcome with `auto_approved` (the Auto Approve Model) arrives
+  with its request and shows only the "Auto-approved" record, with the packet's `reason` as
+  the record's subtitle (`ToolApprovalCard`). A
   continuation sends a resolution again live after its replay sent it; the
   read keeps one entry per `approval_id`. The decision response names the
   resume stream of a suspended answer in `continuation`

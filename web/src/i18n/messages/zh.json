@@ -181,6 +181,9 @@
       "always": {
         "label": "允许"
       },
+      "auto": {
+        "label": "自动"
+      },
       "ask": {
         "label": "询问"
       },
@@ -10729,7 +10732,7 @@
           "title": "其他操作的默认设置"
         },
         "description": "为智能体添加集成。除非你选择其他设置，否则每个操作都使用集成的设置。",
-        "effective": "{policy, select, allow {允许} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
+        "effective": "{policy, select, allow {允许} auto {自动批准安全的调用} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
         "empty": "没有可供你使用的集成。",
         "loadFailed": "无法加载集成。",
         "lock": {
@@ -12736,7 +12739,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} 想要运行 {tool}"
+        "agentRequest": "{agent} 想要运行 {tool}",
+        "autoApprovedReason": "自动批准模型：{reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14425,7 +14429,8 @@
         "rejected": "未批准：{headline}",
         "approvedForChat": "已在此聊天中批准：{headline}",
         "approvedForCommand": "已为此命令批准：{headline}",
-        "approvedForSession": "已在此会话中批准：{headline}"
+        "approvedForSession": "已在此会话中批准：{headline}",
+        "autoApproved": "已自动批准：{headline}"
       },
       "submitError": "无法提交你的决定。请重试。",
       "actionWithDescription": "{action}：{description}"
@@ -17431,12 +17436,14 @@
     "resetDefaults": "全部重置为默认值",
     "resetAll": "全部重置为工作区默认值",
     "needsSignIn": "{name} 需要登录。",
-    "taskPolicyCounts": "允许 {allow} · 询问 {ask} · 已阻止 {blocked}",
+    "taskPolicyCounts": "允许 {allow} · 自动 {auto} · 询问 {ask} · 已阻止 {blocked}",
     "actionSetting": "{action} 的设置",
     "lockedAllow": "此操作适用工作区设置，因此“允许”无效。",
+    "lockedAuto": "此操作适用工作区设置，因此“自动”无效。",
     "value": {
       "inherit": "使用集成设置（{policy}）",
       "allow": "允许",
+      "auto": "自动",
       "ask": "询问",
       "blocked": "已阻止"
     },

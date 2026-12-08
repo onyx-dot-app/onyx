@@ -11,12 +11,14 @@ import type {
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
 import type { LinkValue, PolicyValue } from "@/lib/integrations/types";
+import { stricterPolicy } from "@/lib/integrations/utils";
 
 function runPolicy(value: LinkValue, action: TaskActionView): PolicyValue {
   if (value === "blocked" || action.integration_policy === "blocked")
     return "blocked";
-  if (value === "inherit" || (value === "allow" && action.locked))
-    return action.integration_policy;
+  if (value === "inherit") return action.integration_policy;
+  // A locked action can only become stricter.
+  if (action.locked) return stricterPolicy(action.integration_policy, value);
   return value;
 }
 
@@ -38,6 +40,7 @@ export default function TaskIntegrationCard({
   const t = useTranslations("actionPolicies");
   const counts: Record<PolicyValue, number> = {
     allow: 0,
+    auto: 0,
     ask: 0,
     blocked: 0,
   };

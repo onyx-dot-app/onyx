@@ -181,6 +181,9 @@
       "always": {
         "label": "Erlauben"
       },
+      "auto": {
+        "label": "Automatisch"
+      },
       "ask": {
         "label": "Nachfragen"
       },
@@ -10729,7 +10732,7 @@
           "title": "Standard für andere Aktionen"
         },
         "description": "Geben Sie dem Agenten Integrationen. Jede Aktion verwendet die Integrationseinstellung, sofern Sie keine andere wählen.",
-        "effective": "{policy, select, allow {Erlaubt} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
+        "effective": "{policy, select, allow {Erlaubt} auto {Gibt sichere Aufrufe automatisch frei} ask {Fragt} other {Blockiert}} ({source, select, integration {Integrationseinstellung} agentDefault {Agentenstandard} other {Agenteneinstellung}})",
         "empty": "Für Sie sind keine Integrationen verfügbar.",
         "loadFailed": "Die Integrationen konnten nicht geladen werden.",
         "lock": {
@@ -12736,7 +12739,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} möchte {tool} ausführen"
+        "agentRequest": "{agent} möchte {tool} ausführen",
+        "autoApprovedReason": "Modell für automatische Freigabe: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14425,7 +14429,8 @@
         "rejected": "Nicht freigegeben: {headline}",
         "approvedForChat": "Für diesen Chat freigegeben: {headline}",
         "approvedForCommand": "Für diesen Befehl freigegeben: {headline}",
-        "approvedForSession": "Für diese Sitzung freigegeben: {headline}"
+        "approvedForSession": "Für diese Sitzung freigegeben: {headline}",
+        "autoApproved": "Automatisch freigegeben: {headline}"
       },
       "submitError": "Ihre Entscheidung konnte nicht gesendet werden. Versuchen Sie es erneut.",
       "actionWithDescription": "{action}: {description}"
@@ -17431,12 +17436,14 @@
     "resetDefaults": "Alle auf Standardwerte zurücksetzen",
     "resetAll": "Alle auf Workspace-Standardwerte zurücksetzen",
     "needsSignIn": "{name} erfordert eine Anmeldung.",
-    "taskPolicyCounts": "{allow} erlauben · {ask} fragen · {blocked} blockiert",
+    "taskPolicyCounts": "{allow} erlauben · {auto} automatisch · {ask} fragen · {blocked} blockiert",
     "actionSetting": "Einstellung für {action}",
     "lockedAllow": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Erlauben keine Wirkung.",
+    "lockedAuto": "Für diese Aktion gelten die Arbeitsbereichseinstellungen, daher hat Automatisch keine Wirkung.",
     "value": {
       "inherit": "Integrationseinstellung verwenden ({policy})",
       "allow": "Erlauben",
+      "auto": "Automatisch",
       "ask": "Fragen",
       "blocked": "Blockiert"
     },

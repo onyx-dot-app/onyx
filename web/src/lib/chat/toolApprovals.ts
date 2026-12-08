@@ -38,6 +38,10 @@ export interface ToolApprovalEntry {
   request: ToolApprovalRequest;
   /** Null until the resolution packet arrives. */
   outcome: ToolApprovalResolved["outcome"] | null;
+  /** The Auto Approve Model approved the request. */
+  autoApproved: boolean;
+  /** The model's reason for an auto approval. */
+  reason: string | null;
 }
 
 /** Where a call sits in its response, which names the step that shows it. */
@@ -50,6 +54,8 @@ export interface ToolApproval {
   turnIndex: number;
   request: ToolApprovalRequest;
   status: ApprovalStatus;
+  /** The Auto Approve Model's reason, for an "autoApproved" status. */
+  reason?: string | null;
 }
 
 const OUTCOMES: ReadonlySet<string> = new Set<ToolApprovalResolved["outcome"]>([
@@ -79,7 +85,7 @@ const APPROVAL_PACKETS: ReadonlySet<string> = new Set([
 export function readToolApprovals(packets: Packet[]): ToolApprovalRead {
   return readOnce(approvalReads, packets, APPROVAL_PACKETS, (packets) => {
     const entries = new Map<string, ToolApprovalEntry>();
-    const outcomes = new Map<string, ToolApprovalResolved["outcome"]>();
+    const outcomes = new Map<string, ToolApprovalResolved>();
     for (const packet of packets) {
       if (packet.obj.type === PacketType.TOOL_APPROVAL_REQUEST) {
         entries.set(packet.obj.approval_id, {
@@ -88,19 +94,26 @@ export function readToolApprovals(packets: Packet[]): ToolApprovalRead {
           subTurnIndex: packet.placement.sub_turn_index ?? null,
           request: packet.obj,
           outcome: null,
+          autoApproved: false,
+          reason: null,
         });
       } else if (
         packet.obj.type === PacketType.TOOL_APPROVAL_RESOLVED &&
         OUTCOMES.has(packet.obj.outcome)
       ) {
-        outcomes.set(packet.obj.approval_id, packet.obj.outcome);
+        outcomes.set(packet.obj.approval_id, packet.obj);
       }
     }
     return {
-      entries: Array.from(entries.values(), (entry) => ({
-        ...entry,
-        outcome: outcomes.get(entry.request.approval_id) ?? null,
-      })),
+      entries: Array.from(entries.values(), (entry) => {
+        const resolved = outcomes.get(entry.request.approval_id);
+        return {
+          ...entry,
+          outcome: resolved?.outcome ?? null,
+          autoApproved: resolved?.auto_approved === true,
+          reason: resolved?.reason ?? null,
+        };
+      }),
     };
   });
 }
@@ -145,6 +158,8 @@ export function toolApprovalStatus(
     case "approved_for_chat":
     case "approved_for_command":
       return "approvedForSession";
+    case "approved":
+      return entry.autoApproved ? "autoApproved" : "approved";
     case "cancelled":
       return "closed";
     default:

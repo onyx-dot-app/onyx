@@ -8,6 +8,7 @@ import { IconLoader } from "@opal/loaders";
 import { useMemberActionPolicies } from "@/lib/integrations/hooks";
 import { saveMemberActionPolicies } from "@/lib/integrations/svc";
 import type { MemberAction, PolicyValue } from "@/lib/integrations/types";
+import { stricterPolicy } from "@/lib/integrations/utils";
 import PolicyToggle from "@/sections/actions/PolicyToggle";
 import { PanelSection } from "@/sections/customize/CustomizePanel";
 
@@ -40,15 +41,22 @@ export default function AlwaysAllowList({
   if (data.actions.length === 0) return null;
   const canSave = data.users_can_save_always_allow;
 
-  // A saved Allow stays selectable after the admin stops new grants, so the
-  // user can still move off it and back.
+  // Allow and Auto in place of a stricter admin value need the admin's
+  // permission. A saved value stays selectable after the admin stops new
+  // grants, so the user can still move off it and back.
   function canPick(action: MemberAction, value: PolicyValue): boolean {
-    if (value !== "allow") return true;
+    if (value !== "allow" && value !== "auto") return true;
     return (
       !action.always_asks &&
       (canSave ||
-        action.effective_admin_policy === "allow" ||
-        currentPolicy(action) === "allow")
+        stricterPolicy(action.effective_admin_policy, value) === value ||
+        currentPolicy(action) === value)
+    );
+  }
+
+  function lockedValues(actions: MemberAction[]): PolicyValue[] {
+    return (["allow", "auto"] as const).filter(
+      (value) => !actions.some((action) => canPick(action, value))
     );
   }
 
@@ -117,11 +125,7 @@ export default function AlwaysAllowList({
                 label={t("setAll.label")}
                 value={overall}
                 disabled={saving}
-                disabledValues={
-                  runnable.some((action) => canPick(action, "allow"))
-                    ? []
-                    : ["allow"]
-                }
+                disabledValues={lockedValues(runnable)}
                 onChange={setAll}
               />
             </Section>
@@ -154,7 +158,7 @@ export default function AlwaysAllowList({
                     <ActionRow
                       key={action.key}
                       action={action}
-                      canAllow={canPick(action, "allow")}
+                      disabledValues={lockedValues([action])}
                       disabled={saving}
                       onChange={(value) => {
                         if (value !== action.user_policy)
@@ -178,12 +182,17 @@ export default function AlwaysAllowList({
 
 interface ActionRowProps {
   action: MemberAction;
-  canAllow: boolean;
+  disabledValues: PolicyValue[];
   disabled: boolean;
   onChange: (value: PolicyValue) => void;
 }
 
-function ActionRow({ action, canAllow, disabled, onChange }: ActionRowProps) {
+function ActionRow({
+  action,
+  disabledValues,
+  disabled,
+  onChange,
+}: ActionRowProps) {
   const t = useTranslations("plugins.member.alwaysAllow");
   const tooltip = action.always_asks
     ? t("alwaysAsks")
@@ -214,7 +223,7 @@ function ActionRow({ action, canAllow, disabled, onChange }: ActionRowProps) {
         label={t("choice", { name: action.display_name })}
         value={currentPolicy(action)}
         disabled={disabled}
-        disabledValues={canAllow ? [] : ["allow"]}
+        disabledValues={disabledValues}
         onChange={onChange}
       />
     </Section>

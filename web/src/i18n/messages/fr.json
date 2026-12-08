@@ -181,6 +181,9 @@
       "always": {
         "label": "Autoriser"
       },
+      "auto": {
+        "label": "Automatique"
+      },
       "ask": {
         "label": "Demander"
       },
@@ -10729,7 +10732,7 @@
           "title": "Par Défaut pour les Autres Actions"
         },
         "description": "Donnez des intégrations à l'agent. Chaque action utilise le paramètre de l'intégration, sauf si vous en choisissez un autre.",
-        "effective": "{policy, select, allow {Autorise} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
+        "effective": "{policy, select, allow {Autorise} auto {Approuve automatiquement les appels sûrs} ask {Demande} other {Bloquée}} ({source, select, integration {réglage de l'intégration} agentDefault {défaut de l'agent} other {réglage de l'agent}})",
         "empty": "Aucune intégration ne vous est disponible.",
         "loadFailed": "Impossible de charger les intégrations.",
         "lock": {
@@ -12736,7 +12739,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} veut exécuter {tool}"
+        "agentRequest": "{agent} veut exécuter {tool}",
+        "autoApprovedReason": "Modèle d'approbation automatique : {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14425,7 +14429,8 @@
         "rejected": "Non approuvé : {headline}",
         "approvedForChat": "Approuvé pour ce chat : {headline}",
         "approvedForCommand": "Approuvé pour cette commande : {headline}",
-        "approvedForSession": "Approuvé pour cette session : {headline}"
+        "approvedForSession": "Approuvé pour cette session : {headline}",
+        "autoApproved": "Approuvé automatiquement : {headline}"
       },
       "submitError": "Impossible d'envoyer votre décision. Réessayez.",
       "actionWithDescription": "{action} : {description}"
@@ -17431,12 +17436,14 @@
     "resetDefaults": "Tout rétablir par défaut",
     "resetAll": "Tout réinitialiser aux valeurs de l’espace de travail",
     "needsSignIn": "{name} nécessite une connexion.",
-    "taskPolicyCounts": "{allow} autoriser · {ask} demander · {blocked} bloquées",
+    "taskPolicyCounts": "{allow} autoriser · {auto} automatique · {ask} demander · {blocked} bloquées",
     "actionSetting": "Paramètre pour {action}",
     "lockedAllow": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Autoriser n'a aucun effet.",
+    "lockedAuto": "Les paramètres de l'espace de travail s'appliquent à cette action, donc Automatique n'a aucun effet.",
     "value": {
       "inherit": "Utiliser le paramètre de l'intégration ({policy})",
       "allow": "Autoriser",
+      "auto": "Automatique",
       "ask": "Demander",
       "blocked": "Bloquée"
     },

@@ -216,6 +216,7 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
           subTurnIndex: entry.subTurnIndex,
           request: entry.request,
           status,
+          ...(entry.reason !== null && { reason: entry.reason }),
         });
       else if (entry.request.agent_name === null && status === "pending")
         awaitingApproval = true;

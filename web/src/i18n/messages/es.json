@@ -181,6 +181,9 @@
       "always": {
         "label": "Permitir"
       },
+      "auto": {
+        "label": "Automático"
+      },
       "ask": {
         "label": "Preguntar"
       },
@@ -10729,7 +10732,7 @@
           "title": "Predeterminado para Otras Acciones"
         },
         "description": "Dale integraciones al agente. Cada acción usa la configuración de la integración, salvo que elijas otra.",
-        "effective": "{policy, select, allow {Permite} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
+        "effective": "{policy, select, allow {Permite} auto {Aprueba automáticamente las llamadas seguras} ask {Pregunta} other {Bloqueada}} ({source, select, integration {configuración de la integración} agentDefault {predeterminado del agente} other {configuración del agente}})",
         "empty": "No tienes integraciones disponibles.",
         "loadFailed": "No se pudieron cargar las integraciones.",
         "lock": {
@@ -12736,7 +12739,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "{agent} quiere ejecutar {tool}"
+        "agentRequest": "{agent} quiere ejecutar {tool}",
+        "autoApprovedReason": "Modelo de aprobación automática: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14425,7 +14429,8 @@
         "rejected": "No aprobado: {headline}",
         "approvedForChat": "Aprobado para este chat: {headline}",
         "approvedForCommand": "Aprobado para este comando: {headline}",
-        "approvedForSession": "Aprobado para esta sesión: {headline}"
+        "approvedForSession": "Aprobado para esta sesión: {headline}",
+        "autoApproved": "Aprobado automáticamente: {headline}"
       },
       "submitError": "No se pudo enviar tu decisión. Inténtalo de nuevo.",
       "actionWithDescription": "{action}: {description}"
@@ -17431,12 +17436,14 @@
     "resetDefaults": "Restablecer todos los valores predeterminados",
     "resetAll": "Restablecer todo a los valores del espacio de trabajo",
     "needsSignIn": "{name} requiere iniciar sesión.",
-    "taskPolicyCounts": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas",
+    "taskPolicyCounts": "{allow} permitir · {auto} automático · {ask} preguntar · {blocked} bloqueadas",
     "actionSetting": "Configuración de {action}",
     "lockedAllow": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Permitir no tiene efecto.",
+    "lockedAuto": "La configuración del espacio de trabajo se aplica a esta acción, por lo que Automático no tiene efecto.",
     "value": {
       "inherit": "Usar la configuración de la integración ({policy})",
       "allow": "Permitir",
+      "auto": "Automático",
       "ask": "Preguntar",
       "blocked": "Bloqueada"
     },

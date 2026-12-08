@@ -181,6 +181,9 @@
       "always": {
         "label": "سماح"
       },
+      "auto": {
+        "label": "تلقائي"
+      },
       "ask": {
         "label": "سؤال"
       },
@@ -10729,7 +10732,7 @@
           "title": "الافتراضي للإجراءات الأخرى"
         },
         "description": "امنح الوكيل تكاملات. يستخدم كل إجراء إعداد التكامل ما لم تختر إعدادًا آخر.",
-        "effective": "{policy, select, allow {يسمح} ask {يسأل} other {محظور}} ({source, select, integration {إعداد التكامل} agentDefault {افتراضي الوكيل} other {إعداد الوكيل}})",
+        "effective": "{policy, select, allow {يسمح} auto {يوافق تلقائيًا على الاستدعاءات الآمنة} ask {يسأل} other {محظور}} ({source, select, integration {إعداد التكامل} agentDefault {افتراضي الوكيل} other {إعداد الوكيل}})",
         "empty": "لا تتوفر لك أي تكاملات.",
         "loadFailed": "تعذر تحميل التكاملات.",
         "lock": {
@@ -12736,7 +12739,8 @@
         }
       },
       "toolApproval": {
-        "agentRequest": "يريد {agent} تشغيل {tool}"
+        "agentRequest": "يريد {agent} تشغيل {tool}",
+        "autoApprovedReason": "نموذج الموافقة التلقائية: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -14425,7 +14429,8 @@
         "rejected": "لم تتم الموافقة: {headline}",
         "approvedForChat": "تمت الموافقة لهذه المحادثة: {headline}",
         "approvedForCommand": "تمت الموافقة لهذا الأمر: {headline}",
-        "approvedForSession": "تمت الموافقة لهذه الجلسة: {headline}"
+        "approvedForSession": "تمت الموافقة لهذه الجلسة: {headline}",
+        "autoApproved": "تمت الموافقة تلقائيًا: {headline}"
       },
       "submitError": "تعذر إرسال قرارك. حاول مرة أخرى.",
       "actionWithDescription": "{action}: {description}"
@@ -17431,12 +17436,14 @@
     "resetDefaults": "إعادة تعيين الكل إلى الإعدادات الافتراضية",
     "resetAll": "إعادة تعيين الكل إلى إعدادات مساحة العمل الافتراضية",
     "needsSignIn": "يتطلب {name} تسجيل الدخول.",
-    "taskPolicyCounts": "{allow} سماح · {ask} سؤال · {blocked} محظور",
+    "taskPolicyCounts": "{allow} سماح · {auto} تلقائي · {ask} سؤال · {blocked} محظور",
     "actionSetting": "إعداد {action}",
     "lockedAllow": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للسماح أي تأثير.",
+    "lockedAuto": "تنطبق إعدادات مساحة العمل على هذا الإجراء، لذا لا يكون للوضع التلقائي أي تأثير.",
     "value": {
       "inherit": "استخدام إعداد التكامل ({policy})",
       "allow": "سماح",
+      "auto": "تلقائي",
       "ask": "سؤال",
       "blocked": "محظور"
     },

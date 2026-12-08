@@ -69,21 +69,22 @@ export default function PolicyEditor({
               },
             ]}
             onValueChange={(value) => {
-              if (value === "reset") onReset();
-              else if (
-                value === "allow" ||
-                value === "ask" ||
-                value === "blocked"
-              ) {
-                onChange({
-                  ...policies,
-                  ...Object.fromEntries(
-                    items
-                      .filter((item) => accepts(item, value))
-                      .map((item) => [item.id, value])
-                  ),
-                });
+              if (value === "reset") {
+                onReset();
+                return;
               }
+              const picked = options.find(
+                (option) => option.value === value
+              )?.value;
+              if (picked === undefined) return;
+              onChange({
+                ...policies,
+                ...Object.fromEntries(
+                  items
+                    .filter((item) => accepts(item, picked))
+                    .map((item) => [item.id, picked])
+                ),
+              });
             }}
           />
         </div>

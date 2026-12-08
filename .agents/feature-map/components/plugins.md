@@ -206,10 +206,11 @@ Group or user restriction needs EE.
   description, server URL (MCP only) and status line, one fixed control (Install, Uninstall, or a
   Required badge, so nothing shifts) with the "..." menu, then Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
-  read then write actions in cards, each with the admin's Allow, Ask or
-  Blocked, as an Allow/Ask/Blocked icon toggle
+  read then write actions in cards, each with the admin's Allow, Auto, Ask or
+  Blocked, as an Allow/Auto/Ask/Blocked icon toggle
   (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
-  the admin's; Allow is disabled where the user cannot save it; the Set all
+  the admin's; Allow and Auto are disabled where they would loosen a value
+  that the user cannot loosen; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
   admin-blocked actions are only a count) and a folded
   Advanced (type, sign-in, owner). There are no tabs; a `?tab=` link is
@@ -272,7 +273,8 @@ URL is the base URL, prefilled for the admin to check. A catalog card fills a pr
 client, header template, transport and owner are under Advanced. The Actions tab
 (`sections/integrations/IntegrationActionsTab.tsx`) is built from
 `PolicyEditor` and `PolicyToggle`, which take the API values
-`allow|ask|blocked`.
+`allow|auto|ask|blocked` (`lib/integrations/utils.ts:stricterPolicy` holds
+their order).
 
 **Member flow.** `web/src/sections/customize/` (the three tabs, in the
 Customize window's sidebar, `CustomizeSidebarContent`) and `web/src/sections/plugins/MemberPluginDetailPage.tsx`
@@ -490,7 +492,7 @@ only the configuration of a chat that does not exist yet.
     (`sections/plugins/AlwaysAllowList.tsx`) shows the policy of each
     action to members, who can set Ask or Blocked on any action the admin
     does not block. `users_can_save_always_allow` only controls whether an
-    Ask action can be set to Allow. It reads and writes
+    Ask action can be set to Allow or Auto. It reads and writes
     `/action-policies/integration/{id}` (`server/features/integrations/api.py`),
     which checks plugin visibility. Task choices cover the integrations that
     the user has on (`integrations/craft.py:list_task_integration_views`). The

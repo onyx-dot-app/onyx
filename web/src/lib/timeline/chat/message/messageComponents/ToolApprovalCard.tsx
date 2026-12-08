@@ -69,6 +69,11 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
             actions={[{ id: request.tool_name, name: request.display_name }]}
             appName={request.app_name ?? undefined}
             body={<PayloadView payload={request.arguments} />}
+            subtitle={
+              approval.status === "autoApproved" && approval.reason
+                ? t("autoApprovedReason", { reason: approval.reason })
+                : undefined
+            }
             expiresAt={request.expires_at}
             sessionScope={request.can_approve_for_command ? "command" : "chat"}
             canApproveForSession={
@@ -91,6 +96,7 @@ export default memo(
   (prev, next) =>
     prev.approval.request === next.approval.request &&
     prev.approval.status === next.approval.status &&
+    prev.approval.reason === next.approval.reason &&
     prev.model?.displayName === next.model?.displayName &&
     prev.model?.provider === next.model?.provider &&
     prev.model?.modelName === next.model?.modelName
