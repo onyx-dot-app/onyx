@@ -275,7 +275,8 @@ It gives the server the chat session ID and the file IDs. The server downloads e
 ### What the agent sees
 
 In each chat that has files, the agent's prompt lists the chat session ID and, for each file, its file ID, its name,
-and its source (`chat`, `project`, or `agent`). When a chat has more than 200 files,
+and its source (`chat`, `project`, or `agent`). Onyx shortens a file name to 200 characters.
+When a chat has more than 200 files, or the list is longer than about 24,000 characters,
 the prompt gives only the chat session ID and the number of files.
 The agent then gets a `list_files` tool that finds files by name pattern (for example `*.pdf`) and by source,
 200 files or fewer at a time.
@@ -336,15 +337,17 @@ The response is the file content, with the file's content type. The token can be
 
 | Token | Files it can download |
 | --- | --- |
-| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of the user who owns the chat | Every file of that user's chats. |
+| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of the user who owns the chat, with **Full access** or with **Chat → Read** | Every file of that user's chats. |
 | A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of another user who can read the chat, for example a publicly shared chat | Only the attachments of the chat's messages. |
-| The API key of a [service account](/admins/user_management/api_keys) in a group with the **Read Chat Files for Actions** permission | Every file of every chat. |
+| The API key of a [service account](/admins/user_management/api_keys), or a **Full access** personal access token of a user, in a group with the **Read Chat Files for Actions** permission | Every file of every chat. |
 
 **Read Chat Files for Actions** counts only when a group grants it. The admin role alone does not give it.
-Give it only to the service account that your MCP server uses, because that key can download the files of all users.
+A **Limited access** personal access token cannot use it. Give it only to the service account that your MCP server uses,
+because that key can download the files of all users.
 
-Agent files count only while the chat's owner can still use the agent. Onyx answers `404` when the chat does not exist,
-when the token cannot read the chat, or when the file is not a file of that chat.
+Agent files count only while the chat's owner can still use the agent. A token that cannot read chats gets `403`.
+For other tokens, Onyx answers `404` when the chat does not exist, when the token cannot read the chat,
+or when the file is not a file of that chat.
 When the `file_download` category of the [audit log](/admins/auditing/audit_logs) is on,
 each download event includes the chat session ID.
 
