@@ -2,8 +2,8 @@ from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from slack_sdk.models.blocks import Block
 
-from onyx.onyxbot.slack.answer_view import THINKING
 from onyx.onyxbot.slack.blocks import WAITING_FOR_APPROVAL_TEXT, build_waiting_blocks
+from onyx.onyxbot.slack.constants import THINKING_STATUS
 from onyx.onyxbot.slack.files import upload_generated_files
 from onyx.onyxbot.slack.models import SlackMessageInfo
 from onyx.onyxbot.slack.utils import respond_in_thread_or_channel
@@ -21,8 +21,8 @@ class AnswerDelivery:
     While the status shows, the thread's agent session is `processing`, which
     is what shows Slack's Stop button. Slack keeps a session in that state
     after the answer is posted, so ending the turn sets it back to `active`.
-    Slack refuses the status without the assistant:write scope; it then stays
-    off for the turn."""
+    Slack refuses the step text without the assistant:write scope; it then
+    stays off for the turn, and the session still returns to `active`."""
 
     def __init__(
         self,
@@ -39,35 +39,46 @@ class AnswerDelivery:
             None if message_info.is_slash_command else message_info.thread_to_respond
         )
         self._processing = False
+        self._steps_on = True
 
     def set_status(self, status: str) -> None:
-        thread_ts = self._status_thread
-        if thread_ts is None:
+        if self._status_thread is None:
             return
-        channel_id = self._message_info.channel_to_respond
-        try:
-            if status and not self._processing:
-                self._client.agents_sessions_setStatus(
-                    channel_id=channel_id,
-                    thread_ts=thread_ts,
-                    status="processing",
-                    initiator_user_id=self._message_info.sender_id,
-                )
-                self._processing = True
-            self._client.assistant_threads_setStatus(
-                channel_id=channel_id, thread_ts=thread_ts, status=status
+        if status and not self._processing:
+            self._processing = self._set_session(
+                "processing", initiator_user_id=self._message_info.sender_id
             )
-            if not status and self._processing:
-                self._client.agents_sessions_setStatus(
-                    channel_id=channel_id, thread_ts=thread_ts, status="active"
+        if self._steps_on:
+            try:
+                self._client.assistant_threads_setStatus(
+                    channel_id=self._message_info.channel_to_respond,
+                    thread_ts=self._status_thread,
+                    status=status,
                 )
-                self._processing = False
+            except SlackApiError as e:
+                logger.info("Slack step status is off: %s", e.response.get("error"))
+                self._steps_on = False
+        if not status and self._processing:
+            self._set_session("active")
+            self._processing = False
+
+    def _set_session(self, status: str, initiator_user_id: str | None = None) -> bool:
+        if self._status_thread is None:
+            return False
+        try:
+            self._client.agents_sessions_setStatus(
+                channel_id=self._message_info.channel_to_respond,
+                thread_ts=self._status_thread,
+                status=status,
+                initiator_user_id=initiator_user_id,
+            )
         except SlackApiError as e:
-            logger.info("Slack assistant status is off: %s", e.response.get("error"))
-            self._status_thread = None
+            logger.info("Slack agent session is off: %s", e.response.get("error"))
+            return False
+        return True
 
     def start(self) -> None:
-        self.set_status(THINKING)
+        self.set_status(THINKING_STATUS)
 
     def finish(self, blocks: list[Block]) -> None:
         self.set_status("")

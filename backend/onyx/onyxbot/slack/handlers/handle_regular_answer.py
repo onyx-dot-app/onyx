@@ -20,18 +20,21 @@ from onyx.db.persona import get_persona_by_id
 from onyx.db.users import get_or_create_slack_service_account, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.onyxbot.slack.answer_view import TurnOutcome
 from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.delivery import AnswerDelivery
 from onyx.onyxbot.slack.files import store_message_files
-from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
-from onyx.onyxbot.slack.thread_turn import (
-    UNTAGGED_MESSAGE_INSTRUCTION,
+from onyx.onyxbot.slack.models import (
+    SlackMessageInfo,
+    ThreadMessage,
     ThreadTurnContext,
+    TurnOutcome,
+)
+from onyx.onyxbot.slack.thread_turn import (
     failure_text,
     live_answer,
     live_parts,
     one_turn_per_thread,
+    remember_bot_thread,
     run_thread_turn,
     wait_until_session_idle,
 )
@@ -41,6 +44,7 @@ from onyx.onyxbot.slack.utils import (
     get_channel_name_from_id,
     respond_in_thread_or_channel,
 )
+from onyx.prompts.slack_bot import FILES_WITHOUT_TEXT, UNTAGGED_MESSAGE_INSTRUCTION
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
     MessageOrigin,
@@ -292,7 +296,8 @@ def handle_regular_answer(
     )
 
     user_message = ThreadMessage(
-        message=resolved_message,
+        message=resolved_message
+        or (FILES_WITHOUT_TEXT if message_info.files else resolved_message),
         sender=user_message.sender,
         role=user_message.role,
     )
@@ -371,6 +376,13 @@ def handle_regular_answer(
                 persona_id=persona.id,
                 search_user=search_user,
             )
+            if slack_thread_id is not None:
+                remember_bot_thread(
+                    slack_channel_config.slack_bot_id,
+                    channel,
+                    slack_thread_id,
+                    chat_session_id,
+                )
             wait_until_session_idle(chat_session_id)
             file_descriptors, context.rejected_files = store_message_files(
                 message_info.files, client, search_user

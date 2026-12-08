@@ -136,6 +136,8 @@ def handle_generate_answer_button(
         ),
         slack_channel_config=slack_channel_config,
         client=client.web_client,
+        # The click asks for a full answer instead of the standard answer.
+        skip_standard_answers=True,
     )
 
 

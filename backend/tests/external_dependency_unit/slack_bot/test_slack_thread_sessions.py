@@ -4,9 +4,14 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.users import get_anonymous_user
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import get_chat_session_by_id, slack_thread_has_bot_session
+from onyx.db.chat import get_chat_session_by_id
 from onyx.onyxbot.slack.handlers.handle_regular_answer import _resolve_chat_session
 from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
+from onyx.onyxbot.slack.thread_turn import (
+    bot_is_in_thread,
+    bot_thread_session_ids,
+    remember_bot_thread,
+)
 from tests.external_dependency_unit.conftest import create_test_user
 
 
@@ -31,7 +36,6 @@ def _thread_ts() -> str:
 def test_thread_reuses_its_session(db_session: Session) -> None:
     user = create_test_user(db_session, "slack_thread")
     thread_ts = _thread_ts()
-    assert not slack_thread_has_bot_session(thread_ts, db_session)
 
     first_id, first_is_new = _resolve_chat_session(
         message_info=_message_info(thread_ts),
@@ -52,7 +56,6 @@ def test_thread_reuses_its_session(db_session: Session) -> None:
     )
     assert session.slack_thread_id == thread_ts
     assert session.onyxbot_flow
-    assert slack_thread_has_bot_session(thread_ts, db_session)
 
 
 def test_thread_session_is_not_shared_across_identities(db_session: Session) -> None:
@@ -92,3 +95,16 @@ def test_slash_command_gets_a_new_session(db_session: Session) -> None:
         chat_session_id=first_id, user_id=user.id, db_session=db_session
     )
     assert session.slack_thread_id is None
+
+
+def test_only_the_bot_that_answered_is_in_the_thread() -> None:
+    thread_ts = _thread_ts()
+    session_id = uuid4()
+    assert not bot_is_in_thread(1, "C123", thread_ts)
+
+    remember_bot_thread(1, "C123", thread_ts, session_id)
+
+    assert bot_is_in_thread(1, "C123", thread_ts)
+    assert not bot_is_in_thread(2, "C123", thread_ts)
+    assert not bot_is_in_thread(1, "C999", thread_ts)
+    assert bot_thread_session_ids(1, "C123", thread_ts) == [session_id]

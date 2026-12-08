@@ -1,10 +1,10 @@
 from functools import partial
 from uuid import UUID
 
-from pydantic import BaseModel
 from slack_sdk.socket_mode.request import SocketModeRequest
 from slack_sdk.webhook import WebhookClient
 
+from onyx.auth.permissions import has_permission
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_processing_checker import get_processing_stream
 from onyx.chat.process_message import dispatch_pending_chat_messages
@@ -12,7 +12,12 @@ from onyx.chat.tool_approvals import decide_tool_approval__no_commit
 from onyx.connectors.slack.utils import expert_info_from_slack_id
 from onyx.db.approval_request import get_approval_request_for_user
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
+from onyx.db.enums import (
+    ApprovalDecidedVia,
+    ApprovalDecision,
+    Permission,
+    PermissionAuthority,
+)
 from onyx.db.users import get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -24,9 +29,13 @@ from onyx.onyxbot.slack.constants import (
     TOOL_DENY_ACTION_ID,
 )
 from onyx.onyxbot.slack.delivery import AnswerDelivery
-from onyx.onyxbot.slack.models import SlackMessageInfo
-from onyx.onyxbot.slack.thread_turn import (
+from onyx.onyxbot.slack.models import (
+    DecidedApproval,
+    SlackMessageInfo,
     ThreadTurnContext,
+)
+from onyx.onyxbot.slack.thread_turn import (
+    completed_parts,
     resumed_parts,
     run_thread_turn,
     saved_answer,
@@ -52,23 +61,21 @@ ONLY_ASKER_CAN_APPROVE = "Only the person who asked can approve this."
 ALREADY_DECIDED = "This request was already decided or no longer waits."
 
 
-class DecidedApproval(BaseModel):
-    user_id: UUID
-    chat_session_id: UUID
-    response_id: int
-    card: ToolApprovalRequest
-    decision: ApprovalDecision
-    decided_via: ApprovalDecidedVia
-
-
 def decide_slack_approval(
     approval_id: UUID, choice: ApprovalChoice, email: str | None
 ) -> DecidedApproval | None:
     with get_session_with_current_tenant() as db_session:
         user = get_user_by_email(email, db_session) if email else None
+        # The same check as the decision route: an active user who may chat.
+        can_decide = (
+            user is not None
+            and user.is_active
+            and has_permission(user, Permission.WRITE_CHAT)
+            is PermissionAuthority.GLOBAL
+        )
         approval = (
             get_approval_request_for_user(db_session, approval_id, user.id)
-            if user is not None
+            if user is not None and can_decide
             else None
         )
         if user is None or approval is None:
@@ -160,11 +167,16 @@ def handle_tool_approval_button(
     )
     stream = get_processing_stream(decided.chat_session_id, get_cache_backend())
     if (
-        stream is None
-        or not stream.resumed
-        or decided.response_id not in stream.response_ids
+        stream is not None
+        and stream.resumed
+        and decided.response_id in stream.response_ids
     ):
-        return
+        parts = resumed_parts(decided.chat_session_id, stream.stream_id)
+    else:
+        completed = completed_parts(decided.user_id, decided.response_id)
+        if not completed:
+            return
+        parts = iter(completed)
 
     channel_name, _ = get_channel_name_from_id(client=web_client, channel_id=channel_id)
     with get_session_with_current_tenant() as db_session:
@@ -185,7 +197,7 @@ def handle_tool_approval_button(
         is_bot_dm=payload["channel"]["name"] == "directmessage",
     )
     run_thread_turn(
-        resumed_parts(decided.chat_session_id, stream.stream_id),
+        parts,
         partial(saved_answer, decided.user_id),
         AnswerDelivery(
             web_client,

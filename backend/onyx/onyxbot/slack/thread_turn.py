@@ -5,8 +5,9 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from uuid import UUID
 
-from pydantic import BaseModel, SkipValidation, TypeAdapter
+from pydantic import TypeAdapter
 
+from onyx.agents.models import RunStatus
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_processing_checker import is_chat_session_processing
 from onyx.chat.models import (
@@ -23,30 +24,33 @@ from onyx.configs.chat_configs import (
     CHAT_RESPONSE_WAIT_TIMEOUT_S,
     CHAT_RESUME_POLL_INTERVAL_S,
 )
-from onyx.configs.onyxbot_configs import (
-    ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER,
-    ONYX_BOT_DISPLAY_ERROR_MSGS,
-)
-from onyx.context.search.models import SearchDoc, Tag
+from onyx.context.search.models import SearchDoc
 from onyx.db.chat import get_chat_message, translate_db_message_to_chat_message_detail
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import ChannelConfig, User
+from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.integrations.models import ApprovalMode
-from onyx.onyxbot.slack.answer_view import (
-    SlackAnswerView,
-    TurnOutcome,
-    apply_part,
-)
+from onyx.onyxbot.slack.answer_view import apply_part
 from onyx.onyxbot.slack.blocks import (
     build_rejected_files_block,
     build_slack_response_blocks,
     build_tool_approval_blocks,
 )
 from onyx.onyxbot.slack.delivery import AnswerDelivery
-from onyx.onyxbot.slack.models import SlackContext, SlackMessageInfo
-from onyx.server.query_and_chat.models import SendMessageRequest
-from onyx.server.query_and_chat.streaming_models import CitationInfo
+from onyx.onyxbot.slack.models import (
+    SlackAnswerView,
+    SlackContext,
+    ThreadTurnContext,
+    TurnOutcome,
+)
+from onyx.prompts.slack_bot import NO_REPLY
+from onyx.server.query_and_chat.models import MessageResponseIDInfo, SendMessageRequest
+from onyx.server.query_and_chat.placement import Placement
+from onyx.server.query_and_chat.streaming_models import (
+    CitationInfo,
+    OverallStop,
+    Packet,
+)
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
@@ -64,11 +68,11 @@ _MAX_BLOCKS = 50
 # approval started in the same session.
 _SESSION_IDLE_WAIT_S = 600.0
 
-NO_REPLY = "NO_REPLY"
-UNTAGGED_MESSAGE_INSTRUCTION = (
-    "This Slack thread message does not tag you. If it is not meant for you, "
-    f"or needs no answer from you, reply with exactly {NO_REPLY} and nothing else."
-)
+# Untagged replies reach the bot until this long after its last turn in the
+# thread. A tag after that reuses the thread's session and starts the time again.
+_BOT_THREAD_TTL_S = 30 * 24 * 60 * 60
+# Many people can each have a session in one thread (DMs and private answers).
+_MAX_THREAD_SESSIONS = 100
 
 _thread_locks: dict[str, tuple[threading.Lock, int]] = {}
 _thread_locks_guard = threading.Lock()
@@ -97,6 +101,35 @@ def one_turn_per_thread(channel: str, slack_thread_id: str | None) -> Iterator[N
                 _thread_locks[key] = (lock, users - 1)
 
 
+def _bot_thread_key(slack_bot_id: int, channel: str, thread_ts: str) -> str:
+    return f"onyxbot_thread_sessions:{slack_bot_id}:{channel}:{thread_ts}"
+
+
+def remember_bot_thread(
+    slack_bot_id: int, channel: str, thread_ts: str, chat_session_id: UUID
+) -> None:
+    """Record that the bot has a session in the thread. The cache answers
+    "is the bot in this thread?" for every thread reply in its channels, so
+    that check does not read chat_session."""
+    cache = get_cache_backend()
+    key = _bot_thread_key(slack_bot_id, channel, thread_ts)
+    cache.set_add(key, str(chat_session_id))
+    cache.expire(key, _BOT_THREAD_TTL_S)
+
+
+def bot_is_in_thread(slack_bot_id: int, channel: str, thread_ts: str) -> bool:
+    return get_cache_backend().exists(_bot_thread_key(slack_bot_id, channel, thread_ts))
+
+
+def bot_thread_session_ids(
+    slack_bot_id: int, channel: str, thread_ts: str
+) -> list[UUID]:
+    members = get_cache_backend().set_members(
+        _bot_thread_key(slack_bot_id, channel, thread_ts), limit=_MAX_THREAD_SESSIONS
+    )
+    return [UUID(member.decode()) for member in members]
+
+
 def wait_until_session_idle(chat_session_id: UUID) -> None:
     """Wait for a turn that this process did not start, or for the last turn's
     storage to drain. After the wait, the turn reports a busy session."""
@@ -107,18 +140,6 @@ def wait_until_session_idle(chat_session_id: UUID) -> None:
         and time.monotonic() < deadline
     ):
         time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
-
-
-class ThreadTurnContext(BaseModel):
-    message_info: SlackMessageInfo
-    channel_conf: SkipValidation[ChannelConfig | None]
-    offer_ephemeral_publication: bool = False
-    skip_restated_question: bool = False
-    channel_tags: list[Tag] = []
-    drop_uncited_answer: bool = False
-    drop_docs_only_answer: bool = ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER
-    rejected_files: list[str] = []
-    show_errors: bool = ONYX_BOT_DISPLAY_ERROR_MSGS
 
 
 def live_parts(
@@ -185,6 +206,23 @@ def resumed_parts(chat_session_id: UUID, stream_id: int) -> Iterator[AnswerStrea
         ):
             return
         time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
+
+
+def completed_parts(user_id: UUID, response_id: int) -> list[AnswerStreamPart]:
+    """The parts of a response that already completed, or none. A fast answer
+    can end before its stream is read; its saved record then stands in."""
+    with get_session_with_current_tenant() as db_session:
+        status = get_chat_message(response_id, user_id, db_session).response_status
+    if status != RunStatus.COMPLETE:
+        return []
+    return [
+        MessageResponseIDInfo(
+            user_message_id=None, reserved_assistant_message_id=response_id, mentions=[]
+        ),
+        Packet(
+            placement=Placement(turn_index=0), obj=OverallStop(stop_reason="finished")
+        ),
+    ]
 
 
 def saved_answer(user_id: UUID, message_id: int) -> ChatBasicResponse:

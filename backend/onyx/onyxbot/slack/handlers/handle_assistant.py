@@ -8,12 +8,12 @@ from onyx.cache.factory import get_cache_backend
 from onyx.chat.chat_processing_checker import stop_current_turn
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.connectors.slack.utils import expert_info_from_slack_id
-from onyx.db.chat import get_slack_thread_chat_session_ids
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import StarterMessage
 from onyx.db.persona import get_persona_by_id
 from onyx.db.users import get_user_by_email
 from onyx.onyxbot.slack.config import get_slack_channel_config_for_bot_and_channel
+from onyx.onyxbot.slack.thread_turn import bot_thread_session_ids
 from onyx.onyxbot.slack.utils import (
     TenantSocketModeClient,
     bot_user_info_fetcher,
@@ -90,8 +90,9 @@ def handle_agent_session_stopped(
     event = cast(dict[str, Any], req.payload["event"])
     channel_id: str = event["channel"]
     thread_ts: str = event["thread_ts"]
-    with get_session_with_current_tenant() as db_session:
-        chat_session_ids = get_slack_thread_chat_session_ids(thread_ts, db_session)
+    chat_session_ids = bot_thread_session_ids(
+        client.slack_bot_id, channel_id, thread_ts
+    )
     cache = get_cache_backend()
     for chat_session_id in chat_session_ids:
         stop_current_turn(chat_session_id, cache)

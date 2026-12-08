@@ -29,7 +29,6 @@ from onyx.configs.constants import MessageType, OnyxRedisLocks
 from onyx.configs.onyxbot_configs import NOTIFY_SLACKBOT_NO_ANSWER
 from onyx.configs.slack_configs import SLACK_API_URL
 from onyx.connectors.slack.utils import expert_info_from_slack_id
-from onyx.db.chat import slack_thread_has_bot_session
 from onyx.db.engine.sql_engine import (
     SqlEngine,
     get_session_with_current_tenant,
@@ -86,6 +85,7 @@ from onyx.onyxbot.slack.models import (
     SlackMessageInfo,
     ThreadMessage,
 )
+from onyx.onyxbot.slack.thread_turn import bot_is_in_thread
 from onyx.onyxbot.slack.utils import (
     TenantSocketModeClient,
     bot_user_info_fetcher,
@@ -766,7 +766,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
 
     if req.type == "events_api":
         event = cast(dict[str, Any], req.payload.get("event", {}))
-        msg = cast(str | None, event.get("text"))
+        msg = cast(str, event.get("text") or "")
         channel = cast(str | None, event.get("channel"))
         channel_specific_logger = setup_logger(extra={SLACK_CHANNEL_ID: channel})
 
@@ -776,7 +776,7 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             channel_specific_logger.warning("Found message without channel - skipping")
             return False
 
-        if not msg:
+        if not msg and not event.get("files"):
             channel_specific_logger.warning(
                 "Cannot respond to empty message - skipping"
             )
@@ -886,18 +886,14 @@ def prefilter_requests(req: SocketModeRequest, client: TenantSocketModeClient) -
             and event_type != "app_mention"
             and event.get("channel_type") != "im"
         ):
-            with get_session_with_current_tenant() as db_session:
-                is_bot_thread = slack_thread_has_bot_session(
-                    slack_thread_id=thread_ts, db_session=db_session
-                )
-            if not is_bot_thread:
+            if not bot_is_in_thread(client.slack_bot_id, event["channel"], thread_ts):
                 channel_specific_logger.debug(
                     "Skipping message since it is not the root of a thread"
                 )
                 return False
 
         msg = cast(str, event.get("text", ""))
-        if not msg:
+        if not msg and not event.get("files"):
             channel_specific_logger.error("Unable to process empty message")
             return False
 
@@ -968,7 +964,7 @@ def build_request_details(
     tenant_id = get_current_tenant_id()
     if req.type == "events_api":
         event = cast(dict[str, Any], req.payload["event"])
-        msg = cast(str, event["text"])
+        msg = cast(str, event.get("text", ""))
         channel = cast(str, event["channel"])
 
         bot_token_user_id, _ = get_onyx_bot_auth_ids(
@@ -1024,6 +1020,7 @@ def build_request_details(
                 channel=channel,
                 thread=thread_ts,
                 client=client.web_client,
+                until_ts=message_ts,
             )
         else:
             sender_display_name = None

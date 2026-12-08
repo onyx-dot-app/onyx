@@ -3613,11 +3613,6 @@ class ChatSession(Base):
             "onyxbot_flow",
             desc("time_updated"),
         ),
-        Index(
-            "ix_chat_session_slack_thread_id",
-            "slack_thread_id",
-            postgresql_where=text("slack_thread_id IS NOT NULL"),
-        ),
     )
 
     id: Mapped[UUID] = mapped_column(

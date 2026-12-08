@@ -23,13 +23,15 @@ from onyx.onyxbot.slack.handlers.handle_regular_answer import (
 from onyx.onyxbot.slack.models import (
     ChannelType,
     SlackContext,
+    SlackFile,
     SlackMessageInfo,
     ThreadMessage,
 )
-from onyx.onyxbot.slack.thread_turn import (
+from onyx.onyxbot.slack.thread_turn import one_turn_per_thread
+from onyx.prompts.slack_bot import (
+    FILES_WITHOUT_TEXT,
     NO_REPLY,
     UNTAGGED_MESSAGE_INSTRUCTION,
-    one_turn_per_thread,
 )
 from onyx.server.query_and_chat.streaming_models import (
     SearchToolFilterDelta,
@@ -63,6 +65,7 @@ def _mock_session_resolution() -> Generator[MagicMock, None, None]:
             return_value=(_SESSION_ID, True),
         ) as mock_resolve,
         patch(f"{_HANDLE_REGULAR_ANSWER}.wait_until_session_idle"),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.remember_bot_thread"),
     ):
         yield mock_resolve
 
@@ -735,22 +738,13 @@ def test_first_turn_carries_the_earlier_thread() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("is_thread_follow_up", "answer", "posts"),
-    [
-        pytest.param(True, NO_REPLY, False, id="untagged-not-for-the-bot"),
-        pytest.param(True, "answer", True, id="untagged-for-the-bot"),
-        pytest.param(False, "answer", True, id="tagged"),
-    ],
-)
-def test_untagged_thread_message_may_get_no_reply(
-    is_thread_follow_up: bool, answer: str, posts: bool
-) -> None:
+def _answer_in_channel(
+    message_info: SlackMessageInfo, answer: str = "answer"
+) -> tuple[dict[str, Any], MagicMock]:
+    """Run one public-channel answer. Returns the chat turn's arguments and
+    the Slack client."""
     turn_calls: list[dict[str, Any]] = []
     client = MagicMock()
-    message_info = _make_slack_message_info(ChannelType.PUBLIC_CHANNEL)
-    message_info.is_thread_follow_up = is_thread_follow_up
-
     with (
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
@@ -767,6 +761,7 @@ def test_untagged_thread_message_may_get_no_reply(
             f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
             return_value=("general", False),
         ),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.store_message_files", return_value=([], [])),
         patch(
             _CHAT_TURN,
             side_effect=_fake_chat_turn(answer=answer, on_start=turn_calls.append),
@@ -780,12 +775,40 @@ def test_untagged_thread_message_may_get_no_reply(
             channel="C123",
             logger=_mock_logger(),
         )
+    return turn_calls[0], client
 
-    assert turn_calls[0]["new_msg_req"].message == "User: answer this?"
-    assert (turn_calls[0]["additional_context"] == UNTAGGED_MESSAGE_INSTRUCTION) is (
+
+@pytest.mark.parametrize(
+    ("is_thread_follow_up", "answer", "posts"),
+    [
+        pytest.param(True, NO_REPLY, False, id="untagged-not-for-the-bot"),
+        pytest.param(True, "answer", True, id="untagged-for-the-bot"),
+        pytest.param(False, "answer", True, id="tagged"),
+    ],
+)
+def test_untagged_thread_message_may_get_no_reply(
+    is_thread_follow_up: bool, answer: str, posts: bool
+) -> None:
+    message_info = _make_slack_message_info(ChannelType.PUBLIC_CHANNEL)
+    message_info.is_thread_follow_up = is_thread_follow_up
+
+    turn, client = _answer_in_channel(message_info, answer)
+
+    assert turn["new_msg_req"].message == "User: answer this?"
+    assert (turn["additional_context"] == UNTAGGED_MESSAGE_INSTRUCTION) is (
         is_thread_follow_up
     )
     assert client.chat_postMessage.called is posts
+
+
+def test_files_without_text_are_the_question() -> None:
+    message_info = _make_slack_message_info(ChannelType.PUBLIC_CHANNEL)
+    message_info.thread_messages = [ThreadMessage(message="", sender="User")]
+    message_info.files = [SlackFile(id="F1", name="screenshot.png")]
+
+    turn, _ = _answer_in_channel(message_info)
+
+    assert turn["new_msg_req"].message == f"User: {FILES_WITHOUT_TEXT}"
 
 
 def test_messages_in_one_thread_take_turns_in_order() -> None:

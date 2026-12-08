@@ -1,13 +1,8 @@
-from enum import Enum
-
-from pydantic import BaseModel
-
 from onyx.chat.models import AnswerStreamPart
+from onyx.onyxbot.slack.models import SlackAnswerView
 from onyx.server.query_and_chat.models import MessageResponseIDInfo
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
-    AWAITING_USER,
-    USER_CANCELLED,
     AgentResponseDelta,
     ApplyPatchStart,
     BaseObj,
@@ -37,8 +32,6 @@ from onyx.server.query_and_chat.streaming_models import (
     WriteStdinStart,
 )
 
-THINKING = "is thinking…"
-
 _STEP_TITLES: dict[type[BaseObj], str] = {
     OpenUrlStart: "Reading pages",
     PythonToolStart: "Running code",
@@ -54,46 +47,6 @@ _STEP_TITLES: dict[type[BaseObj], str] = {
     ApplyPatchStart: "Editing files",
     PublishFilesStart: "Publishing files",
 }
-
-
-class TurnOutcome(str, Enum):
-    FINISHED = "finished"
-    AWAITING_APPROVAL = "awaiting_approval"
-    STOPPED = "stopped"
-    FAILED = "failed"
-
-
-class SlackAnswerView(BaseModel):
-    text: str = ""
-    # The running tool steps, by placement, with their titles.
-    open_steps: dict[str, str] = {}
-    pending_approvals: list[ToolApprovalRequest] = []
-    generated_file_ids: list[str] = []
-    message_id: int | None = None
-    stop_reason: str | None = None
-    error: StreamingError | None = None
-    internal_search_steps: set[str] = set()
-    internal_search_returned: bool = False
-
-    @property
-    def outcome(self) -> TurnOutcome:
-        if self.stop_reason == USER_CANCELLED:
-            return TurnOutcome.STOPPED
-        if self.error is not None or self.message_id is None:
-            return TurnOutcome.FAILED
-        if self.stop_reason == AWAITING_USER:
-            return TurnOutcome.AWAITING_APPROVAL
-        if self.stop_reason == "finished":
-            return TurnOutcome.FINISHED
-        return TurnOutcome.FAILED
-
-    @property
-    def status(self) -> str:
-        """The thread status: the latest running step, or thinking."""
-        if not self.open_steps:
-            return THINKING
-        title = list(self.open_steps.values())[-1]
-        return f"is {title[:1].lower()}{title[1:]}…"
 
 
 def _step_key(placement: Placement) -> str:

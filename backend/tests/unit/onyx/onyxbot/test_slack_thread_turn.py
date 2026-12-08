@@ -2,11 +2,12 @@ from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import TypeAdapter
 from slack_sdk.errors import SlackApiError
 from slack_sdk.models.blocks import ActionsBlock, ButtonElement
 
-from onyx.chat.models import ChatBasicResponse
-from onyx.onyxbot.slack.answer_view import SlackAnswerView, TurnOutcome, apply_part
+from onyx.chat.models import AnswerStreamPart, ChatBasicResponse
+from onyx.onyxbot.slack.answer_view import apply_part
 from onyx.onyxbot.slack.blocks import build_tool_approval_blocks
 from onyx.onyxbot.slack.constants import (
     TOOL_APPROVE_FOR_CHAT_ACTION_ID,
@@ -14,8 +15,14 @@ from onyx.onyxbot.slack.constants import (
     TOOL_DENY_ACTION_ID,
 )
 from onyx.onyxbot.slack.delivery import AnswerDelivery
-from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
-from onyx.onyxbot.slack.thread_turn import ThreadTurnContext, run_thread_turn
+from onyx.onyxbot.slack.models import (
+    SlackAnswerView,
+    SlackMessageInfo,
+    ThreadMessage,
+    ThreadTurnContext,
+    TurnOutcome,
+)
+from onyx.onyxbot.slack.thread_turn import run_thread_turn
 from onyx.server.query_and_chat.streaming_models import (
     AWAITING_USER,
     AgentResponseDelta,
@@ -151,6 +158,16 @@ def test_turn_files_and_internal_search_results() -> None:
     )
     assert view.internal_search_returned
     assert view.generated_file_ids == ["img-1"]
+
+
+def test_buffered_tool_error_reads_back() -> None:
+    error = packet(PacketException(exception=RuntimeError("boom")), turn=1)
+
+    read_back = TypeAdapter(AnswerStreamPart).validate_json(error.model_dump_json())
+
+    view = SlackAnswerView(open_steps={"1.0.None": "Searching"})
+    assert apply_part(view, read_back)
+    assert view.open_steps == {}
 
 
 @pytest.mark.parametrize(
@@ -396,6 +413,11 @@ def test_status_errors_turn_status_off() -> None:
 
     assert outcome is TurnOutcome.FINISHED
     assert client.assistant_threads_setStatus.call_count == 1
+    sessions = [
+        call.kwargs["status"]
+        for call in client.agents_sessions_setStatus.call_args_list
+    ]
+    assert sessions == ["processing", "active"]
 
 
 def test_stopped_turn_posts_nothing() -> None:

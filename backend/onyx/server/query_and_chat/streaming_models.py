@@ -143,7 +143,11 @@ class ReplayEnd(BaseObj):
 class PacketException(BaseObj):
     type: Literal["error"] = StreamingType.ERROR.value
 
-    exception: Exception = Field(exclude=True)
+    # The stream buffer stores packets without the exception, so a reader of
+    # the buffer (a resumed Slack answer) gets this placeholder.
+    exception: Exception = Field(
+        default_factory=lambda: Exception("The tool failed"), exclude=True
+    )
     model_config = {"arbitrary_types_allowed": True}
 
 

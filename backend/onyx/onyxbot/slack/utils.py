@@ -553,10 +553,28 @@ def read_slack_thread(
     channel: str,
     thread: str,
     client: WebClient,
+    until_ts: str | None = None,
 ) -> list[ThreadMessage]:
+    """The thread's messages, oldest first. With `until_ts`, the thread ends at
+    that message, so a reply posted later is not taken for the question."""
+    replies: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        response = client.conversations_replies(
+            channel=channel,
+            ts=thread,
+            cursor=cursor,
+            latest=until_ts,
+            inclusive=True,
+            limit=200,
+        )
+        data = cast(dict[str, Any], response.data)
+        replies.extend(data.get("messages", []))
+        cursor = (data.get("response_metadata") or {}).get("next_cursor")
+        if not cursor:
+            break
+
     thread_messages: list[ThreadMessage] = []
-    response = client.conversations_replies(channel=channel, ts=thread)
-    replies = cast(dict, response.data).get("messages", [])
     for reply in replies:
         if "user" in reply and "bot_id" not in reply:
             message = reply["text"]

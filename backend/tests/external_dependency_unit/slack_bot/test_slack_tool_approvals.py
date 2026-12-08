@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from functools import partial
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -20,12 +21,23 @@ from onyx.db.models import ApprovalRequest, SlackBot, SlackChannelConfig, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.onyxbot.slack.constants import TOOL_APPROVE_ONCE_ACTION_ID
+from onyx.onyxbot.slack.delivery import AnswerDelivery
 from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
 from onyx.onyxbot.slack.handlers.handle_tool_approval import (
     ONLY_ASKER_CAN_APPROVE,
     handle_tool_approval_button,
 )
-from onyx.onyxbot.slack.models import SlackMessageInfo, ThreadMessage
+from onyx.onyxbot.slack.models import (
+    SlackMessageInfo,
+    ThreadMessage,
+    ThreadTurnContext,
+    TurnOutcome,
+)
+from onyx.onyxbot.slack.thread_turn import (
+    completed_parts,
+    run_thread_turn,
+    saved_answer,
+)
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat.chat_backend import decide_approval
 from onyx.server.query_and_chat.models import ChatApprovalDecisionRequest
@@ -229,6 +241,12 @@ def _posted_text(client: MagicMock) -> str:
     )
 
 
+def _set_active(user_id: UUID, is_active: bool) -> None:
+    with get_session_with_current_tenant() as session:
+        session.get_one(User, user_id).is_active = is_active
+        session.commit()
+
+
 def test_dm_answer_waits_for_approval_and_continues_after_the_owner_approves(
     dm: _Dm,
 ) -> None:
@@ -255,6 +273,16 @@ def test_dm_answer_waits_for_approval_and_continues_after_the_owner_approves(
     assert not_found.value.error_code == OnyxErrorCode.NOT_FOUND
     assert _request(approval_id).decision is None
 
+    _set_active(dm.owner.id, False)
+    deactivated = _slack_client()
+    _click(dm, deactivated, _OWNER_SLACK_ID, dm.owner.email, approval_id)
+    _set_active(dm.owner.id, True)
+    assert (
+        deactivated.chat_postEphemeral.call_args.kwargs["text"]
+        == ONLY_ASKER_CAN_APPROVE
+    )
+    assert _request(approval_id).decision is None
+
     continued = _slack_client()
     webhook = _click(dm, continued, _OWNER_SLACK_ID, dm.owner.email, approval_id)
 
@@ -267,3 +295,29 @@ def test_dm_answer_waits_for_approval_and_continues_after_the_owner_approves(
     assert dm.sent == ["team"]
     assert continued.chat_postMessage.call_args.kwargs["thread_ts"] == dm.thread_ts
     assert "done" in _posted_text(continued)
+
+    # A fast answer can end before the click reads its stream: the saved
+    # response then stands in, and its answer is posted.
+    late = _slack_client()
+    response_id = request.chat_message_id
+    message_info = SlackMessageInfo(
+        thread_messages=[],
+        channel_to_respond=_CHANNEL,
+        msg_to_respond=None,
+        thread_to_respond=dm.thread_ts,
+        sender_id=_OWNER_SLACK_ID,
+        email=dm.owner.email,
+        bypass_filters=True,
+        is_slash_command=False,
+        is_bot_dm=True,
+    )
+    outcome = run_thread_turn(
+        iter(completed_parts(dm.owner.id, response_id)),
+        partial(saved_answer, dm.owner.id),
+        AnswerDelivery(late, message_info, thread_ts=dm.thread_ts, receiver_ids=None),
+        ThreadTurnContext(
+            message_info=message_info, channel_conf=None, skip_restated_question=True
+        ),
+    )
+    assert outcome is TurnOutcome.FINISHED
+    assert "done" in _posted_text(late)

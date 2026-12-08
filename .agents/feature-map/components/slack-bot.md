@@ -240,8 +240,12 @@ prefix. Deleting the channel config marks that persona deleted.
    when Slack rejects a posted payload.
 10. `thread-follow-ups` **An untagged channel thread reply reaches the bot
     only in a thread it answered.** `onyxbot/slack/listener.py:prefilter_requests`
-    passes it when `db/chat.py:slack_thread_has_bot_session` finds a bot session
-    for the thread ts, and sets `is_thread_follow_up`. `handle_message` drops it
+    passes it when `onyxbot/slack/thread_turn.py:bot_is_in_thread` finds the
+    cache key that the bot's turns in that thread set, and sets
+    `is_thread_follow_up`. The key holds the thread's session IDs for that bot
+    and channel, so no thread reply reads `chat_session`, and a second bot in
+    the channel does not take the reply. It expires 30 days after the bot's
+    last turn there; after that, a reply needs a tag again. `handle_message` drops it
     when the channel sets `require_tag_in_threads` or `is_ephemeral`. Otherwise
     the tag-only and question-mark filters, and the citation postfilter, do not
     apply to it. The allowlist still does. Its turn gets
@@ -264,10 +268,12 @@ prefix. Deleting the channel config marks that persona deleted.
     There is no retry around the turn: a failed turn takes the failure path
     once. Slack's Stop (`agent_session_stopped`, needs that event in the
     manifest) shows while the agent session is `processing`;
-    `AssistantStatus` sets that with `agents.sessions.setStatus` on the first
-    status; with only the older `assistant.threads.setStatus`, Slack showed
-    "Stop isn't available for this agent". `handle_agent_session_stopped` stops every turn whose session has that
-    `slack_thread_id`, and anyone in the thread can stop it. The turn ends as
+    `AnswerDelivery` sets that with `agents.sessions.setStatus` on the first
+    status and sets `active` when the turn ends, even if the step text failed;
+    with only the older `assistant.threads.setStatus`, Slack showed "Stop isn't
+    available for this agent". `handle_agent_session_stopped` stops every
+    session in the thread's cache key ([[#thread-follow-ups]]), and anyone in
+    the thread can stop it. The turn ends as
     `TurnOutcome.STOPPED` and posts nothing.
 13. `slack-approvals-asker-only` **Approvals happen only in DMs and private
     answers, and only the asker decides.** `live_parts` passes

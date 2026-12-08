@@ -274,34 +274,6 @@ def get_chat_sessions_by_slack_thread_id(
     return db_session.scalars(stmt).all()
 
 
-def slack_thread_has_bot_session(slack_thread_id: str, db_session: Session) -> bool:
-    return bool(
-        db_session.scalar(
-            select(
-                exists().where(
-                    ChatSession.slack_thread_id == slack_thread_id,
-                    ChatSession.onyxbot_flow.is_(True),
-                    ChatSession.deleted.is_(False),
-                )
-            )
-        )
-    )
-
-
-def get_slack_thread_chat_session_ids(
-    slack_thread_id: str, db_session: Session
-) -> list[UUID]:
-    return list(
-        db_session.scalars(
-            select(ChatSession.id).where(
-                ChatSession.slack_thread_id == slack_thread_id,
-                ChatSession.onyxbot_flow.is_(True),
-                ChatSession.deleted.is_(False),
-            )
-        )
-    )
-
-
 def get_slack_thread_chat_session(
     slack_thread_id: str,
     user_id: UUID,

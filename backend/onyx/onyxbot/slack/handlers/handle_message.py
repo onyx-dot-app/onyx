@@ -79,6 +79,7 @@ def handle_message(
     message_info: SlackMessageInfo,
     slack_channel_config: SlackChannelConfig,
     client: WebClient,
+    skip_standard_answers: bool = False,
 ) -> bool:
     """Potentially respond to the user message depending on filters and if an answer was generated
 
@@ -383,7 +384,7 @@ def handle_message(
 
     # first check if we need to respond with a standard answer
     # standard answers should be published in a thread
-    used_standard_answer = handle_standard_answers(
+    used_standard_answer = not skip_standard_answers and handle_standard_answers(
         message_info=message_info,
         receiver_ids=send_to,
         slack_channel_config=slack_channel_config,
