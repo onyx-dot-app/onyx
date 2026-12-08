@@ -13,12 +13,19 @@
 
 ## User experience
 
-- **A Slack user** tags the bot, sends it a DM, or posts in a channel that is
-  set to answer every message. The bot adds a reaction while it works, then
-  replies in the thread with the answer, its sources and feedback buttons. A
-  configured channel can also show "Continue Chat in Onyx", which opens the
-  conversation as a web chat session. The copy keeps the text, files and
-  final reasoning of each message, but no tool calls or sources.
+- **A Slack user** tags the bot, sends it a DM, opens it in Slack's AI app
+  pane, uses the "Ask Onyx about this" message shortcut, or posts in a channel
+  that is set to answer every message. The bot adds no reaction.
+  The thread status shows the current step, and the whole answer with its
+  sources is posted at the end ([[#answer-posted-at-the-end]]). A new AI app
+  thread suggests the agent's starter messages. Files on the message go into the turn; images and
+  published files that the turn makes go to the thread. A configured channel
+  can also show "Continue Chat in Onyx", which opens the conversation as a web
+  chat session. The copy keeps the text, files and final reasoning of each
+  message, but no tool calls or sources.
+- **An action that asks for approval** posts a card with Approve, Approve for
+  this chat and Deny in a DM or a private answer. Only the asker decides, and
+  the answer continues in the thread ([[#slack-approvals-asker-only]]).
 - **In a public channel, the answer uses only indexed documents that an
   anonymous user can see,** even when the asker has wider access. Federated
   Slack results do not follow this rule ([[#public-channel-anonymous-search]]).
@@ -33,8 +40,8 @@
   agent, a token budget is reached, the workspace is invite-only or
   domain-restricted, or no seat is free. A gated tenant or an expired license
   gets a "subscription has expired" reply.
-- **Other failures are silent by default.** The reaction goes away and nothing
-  is posted. An operator can turn on an apology (`NOTIFY_SLACKBOT_NO_ANSWER`)
+- **Other failures are silent by default.** The status clears and nothing is
+  posted. An operator can turn on an apology (`NOTIFY_SLACKBOT_NO_ANSWER`)
   or the raw exception text (`ONYX_BOT_DISPLAY_ERROR_MSGS`). Both are off when
   unset.
 - **An admin** with the manage-bots permission adds a Slack app at Admin > Bots
@@ -78,8 +85,11 @@ SlackbotHandler, every 60 s: acquire_tenants         one socket client per
 process_slack_event                                  per event
   acknowledge_message                                ack first, or Slack retries
   _check_tenant_gated                                cloud gating, expired license
-  action_routing / view_routing                      buttons and modals (handle_buttons.py)
-  process_message
+  action_routing / view_routing                      buttons and modals (handle_buttons.py,
+                                                     handle_tool_approval.py)
+  handle_assistant_thread_started                    AI app pane: suggested prompts
+  handle_agent_session_stopped                       Slack Stop: stops every turn in the thread
+  process_message                                    also the message shortcut
     prefilter_requests                               disabled bot, self, greetings,
                                                      subtypes, non-root thread replies,
                                                      check_message_limit
@@ -91,8 +101,12 @@ process_slack_event                                  per event
       handle_standard_answers -> True: stop
       handle_regular_answer                          handlers/handle_regular_answer.py
         persona access check, check_token_rate_limits
-        run_chat_turn                                in-process, origin SLACKBOT
-        build_slack_response_blocks, respond_in_thread_or_channel
+        store_message_files                          files.py: message files as user files
+        AnswerDelivery                               delivery.py: status, then one post
+        run_thread_turn(live_parts)                  thread_turn.py; answer_view.py:apply_part
+          FINISHED: final blocks, generated files
+          AWAITING_APPROVAL: approval cards
+          FAILED: NOTIFY_SLACKBOT_NO_ANSWER, ONYX_BOT_DISPLAY_ERROR_MSGS
 ```
 
 **Process and tenancy.** `onyx/onyxbot/slack/listener.py` runs as its own
@@ -130,10 +144,15 @@ search identity and persona (`onyxbot/slack/handlers/handle_regular_answer.py:_r
 in `slack_thread_id` and sets `onyxbot_flow`, so it stays out of the web
 sidebar. The owner must match exactly: a public-channel answer (anonymous)
 never continues a session that ran with a user's access. A slash command gets
-a new session with no thread. A new session gets the earlier thread messages as
-`additional_context` (`build_slack_context_str`), which the chat loop does not
-persist. A continued session gets only the messages posted after the bot's last
-answer. The message
+a new session with no thread. Each thread message that reaches the bot is one
+turn whose saved user message is the message, prefixed with the sender's name
+outside DMs (`build_turn_message`); the session history is the thread, and the
+prompt cache holds across turns. Only the first turn of a session also carries
+the earlier thread messages. Messages that never reach the bot (for example
+under `require_tag_in_threads`) are not in the history. A thread runs one turn
+at a time: `onyxbot/slack/thread_turn.py:one_turn_per_thread` makes a later
+message wait in this process, and `wait_until_session_idle` waits for a turn
+that the web or an approval started. The message
 carries `slack_context`, which lets the search tool run federated Slack search
 when the persona's document sets link a Slack federated connector
 (`tools/tool_implementations/search/search_tool.py:SearchTool._prefetch_slack_data`).
@@ -155,20 +174,21 @@ prefix. Deleting the channel config marks that persona deleted.
 
 1. `chat-route-depends-skipped` **Checks that are a `Depends` on the HTTP chat
    route do not run here.**
-   `onyxbot/slack/handlers/handle_regular_answer.py:handle_regular_answer` calls
-   `chat/process_message.py:run_chat_turn` directly, so it
-   skips the dependency chain on
+   `onyxbot/slack/handlers/handle_regular_answer.py:handle_regular_answer` runs
+   `chat/process_message.py:handle_stream_message_objects` directly
+   (`onyxbot/slack/thread_turn.py:live_parts`), so it skips the dependency
+   chain on
    `server/query_and_chat/chat_backend.py:handle_send_chat_message`. It calls
    `check_token_rate_limits(usage_user)` inline for that reason.
    `check_api_key_usage` does not apply, because no API key is involved. Add a
-   new chat-route check to `handle_regular_answer` before `_get_slack_answer`,
+   new chat-route check to `handle_regular_answer` before `run_thread_turn`,
    or accept it as web-only. Tests that drive `handle_regular_answer` on the
    shared database must patch the budget check, or budgets left by other suites
    fail them.
 2. `public-channel-anonymous-search` **Public-channel answers search as the
    anonymous user.** `can_search_over_private_docs = message_info.is_bot_dm or
    send_as_ephemeral` in `handle_regular_answer` is the only switch, and for indexed documents the only
-   lever is the `onyx_user` passed to `_get_slack_answer`. Do not pass the
+   lever is the `user` passed to `live_parts`. Do not pass the
    mapped user in a shared channel. It would post private document content
    where others can read it. Keep the persona access check on the mapped user,
    as it is: it decides who may use the channel's agent. Federated Slack
@@ -202,11 +222,12 @@ prefix. Deleting the channel config marks that persona deleted.
    post their own message and return `False`.
    `onyxbot/slack/listener.py:process_message` posts the
    apology only for `True` and only when `NOTIFY_SLACKBOT_NO_ANSWER` is on. An
-   exception that escapes another way leaves the reaction in place with no
+   exception that escapes another way leaves the thread status set with no
    reply.
 7. `display-error-msgs-leaks` **`ONYX_BOT_DISPLAY_ERROR_MSGS` posts raw
-   exception text.** It is off when unset. When on, `handle_regular_answer`
-   posts the exception string into the thread, which can include tool arguments
+   exception text.** It is off when unset. When on,
+   `onyxbot/slack/thread_turn.py:failure_text` puts the exception string into
+   the thread, which can include tool arguments
    or document text. Keep it behind this flag.
 8. `ack-before-work` **Acknowledge before any work.**
    `process_slack_event`, built by
@@ -214,39 +235,56 @@ prefix. Deleting the channel config marks that persona deleted.
    `acknowledge_message` first, because Slack treats a slow ack as a dead
    bot. Slack never retries an acked event, so a crash after the ack loses it.
 9. `block-payload-limits` **Block payloads have hard limits.**
-   `handle_regular_answer` cuts the block list to 50.
+   `onyxbot/slack/thread_turn.py:_finish` cuts the block list to 50.
    `respond_in_thread_or_channel` retries once without blocks that contain URLs
-   when Slack rejects a payload. A change to `onyxbot/slack/blocks.py` must
-   keep both paths working.
+   when Slack rejects a posted payload.
 10. `thread-follow-ups` **An untagged channel thread reply reaches the bot
     only in a thread it answered.** `onyxbot/slack/listener.py:prefilter_requests`
     passes it when `db/chat.py:slack_thread_has_bot_session` finds a bot session
     for the thread ts, and sets `is_thread_follow_up`. `handle_message` drops it
     when the channel sets `require_tag_in_threads` or `is_ephemeral`. Otherwise
     the tag-only and question-mark filters, and the citation postfilter, do not
-    apply to it. The allowlist still does.
+    apply to it. The allowlist still does. Its turn gets
+    `UNTAGGED_MESSAGE_INSTRUCTION`, and an answer of exactly `NO_REPLY` posts
+    nothing but stays in the session.
 11. `share-with-everyone-publishes` **"Share with Everyone" posts the asker's
     private answer publicly.** An ephemeral reply to one receiver searches with
     the asker's ACL ([[#public-channel-anonymous-search]]) and offers the button
     (`offer_ephemeral_publication` in `onyxbot/slack/blocks.py`).
     `onyxbot/slack/handlers/handle_buttons.py:handle_publish_ephemeral_message_button`
-    rebuilds the answer and its sources from the saved `ChatMessage` and posts
-    them with `receiver_ids=None`. No access check runs for the channel
+    rebuilds the answer and its sources from the asker's saved `ChatMessage`
+    (`onyxbot/slack/thread_turn.py:saved_answer`) and posts them with
+    `receiver_ids=None`. No access check runs for the channel
     audience. The asker's click is the only gate.
-12. `answer-retry-reruns-turn` **Each retry is a new chat turn in the
-    thread's session.** `_get_slack_answer` in `handle_regular_answer` retries on any
-    exception, up to `ONYX_BOT_NUM_RETRIES` (5) times. It raises whenever
-    `run_chat_turn` returns an `error_msg`, including execution and
-    persistence failures. Exceptions raised while consuming the stream also
-    reach this retry. Every attempt continues the same session, so it adds
-    another user message and runs the LLM and tools again. A
-    `RESPONSE_SAVE_ERROR` after a complete answer
-    (`chat/persistence.py:ChatResponsePersistence`) and a `QUERY_REJECTED` hook
-    rejection both cause retries. An unconfirmed save can still finish, so one
-    question can leave up to five turns and five billed turns. A new error
-    type in the chat runtime reaches this retry with no change here. To stop
-    the retry for an error, pass `retry_if` to the `retry_builder` on
-    `_get_slack_answer`.
+12. `answer-posted-at-the-end` **The bot does not stream; it posts the whole
+    answer at the end.** `onyxbot/slack/delivery.py:AnswerDelivery` shows the
+    turn's steps only as the thread status (`assistant.threads.setStatus`),
+    then posts once, so a post-filter can still drop the answer. Do not add
+    Slack streaming (chat.startStream): the product chose posted answers.
+    There is no retry around the turn: a failed turn takes the failure path
+    once. Slack's Stop (`agent_session_stopped`, needs that event in the
+    manifest) shows while the agent session is `processing`;
+    `AssistantStatus` sets that with `agents.sessions.setStatus` on the first
+    status; with only the older `assistant.threads.setStatus`, Slack showed
+    "Stop isn't available for this agent". `handle_agent_session_stopped` stops every turn whose session has that
+    `slack_thread_id`, and anyone in the thread can stop it. The turn ends as
+    `TurnOutcome.STOPPED` and posts nothing.
+13. `slack-approvals-asker-only` **Approvals happen only in DMs and private
+    answers, and only the asker decides.** `live_parts` passes
+    `ApprovalMode.INTERACTIVE`; `prepare_chat_turn` turns it into
+    `NO_APPROVER` for the anonymous user, so a shared channel never asks
+    ([[#public-channel-anonymous-search]]). The button handler
+    (`onyxbot/slack/handlers/handle_tool_approval.py`) resolves the clicker by
+    Slack email and decides through
+    `chat/tool_approvals.py:decide_tool_approval__no_commit`, the same
+    function as the HTTP route. Anyone who does not own the chat gets a
+    refusal. The continuation runs in the bot process
+    (`dispatch_pending_chat_messages`) and is read from its stream buffer
+    (`onyxbot/slack/thread_turn.py:resumed_parts`); its final answer is the saved message.
+    A thread message while the response waits gets the chat's
+    `APPROVAL_PENDING` refusal. Bot turns get no question tool (and so no
+    connect requests) in `prepare_chat_turn`, because Slack cannot collect
+    the answers and the chat would stay parked.
 
 ---
 
@@ -263,17 +301,9 @@ prefix. Deleting the channel config marks that persona deleted.
 
 ## Known issues
 
-- **"Generate Full Answer" skips the `handle_message` gates.**
-  `onyxbot/slack/handlers/handle_buttons.py:handle_generate_answer_button`
-  calls `handle_regular_answer` directly with `receiver_ids=None`. It does not
-  check the allowlist, invite or seat rules, and it posts publicly unless the
-  channel is ephemeral.
-- **The publish button reloads the message without its owner.** If
-  `get_chat_message` fails for the asker, the handler retries with no user id,
-  which succeeds only for a session that no user owns.
-- **The slash-command refusal does not stop the answer.** With an allowlist,
-  `handle_message` posts "The OnyxBot slash command is not enabled for this
-  channel" and then goes on to answer.
+- **A private answer posts no files, and a continued private answer has no
+  "Share with Everyone".** Files in a thread are public. The continuation
+  after an approval has no publication context.
 - **In-process limits are per process, not per tenant.**
   `onyxbot/slack/utils.py:check_message_limit` keeps one global counter, so on
   cloud one tenant's traffic can use up the limit for every tenant on that pod.
@@ -288,7 +318,7 @@ prefix. Deleting the channel config marks that persona deleted.
 
 ## Dependencies
 
-- [[core-chat-loop]]: a change to `chat/process_message.py:run_chat_turn`, `handle_stream_message_objects` or `gather_stream_full` reaches the bot with no change here. `run_chat_turn` drains the stream with `gather_stream_full`, then builds the answer, tool calls, sources, and citations from the final response outcome.
+- [[core-chat-loop]]: a change to `chat/process_message.py:handle_stream_message_objects`, `dispatch_pending_chat_messages`, the stream buffer (`chat/stream_buffer.py:read_stream_chunks`) or the packet types (`server/query_and_chat/streaming_models.py`) reaches the bot with no change here. `onyxbot/slack/answer_view.py:apply_part` reads the packets; the final answer comes from the response future of a live turn and the saved message of a continued one.
 - [[standard-answers]]: runs before the regular answer and can end the turn.
 - [[agents-personas]]: the channel's persona sets the prompt, tools and document sets.
 - [[access-control]]: the anonymous user's scope bounds public-channel answers.
@@ -328,10 +358,9 @@ prefix. Deleting the channel config marks that persona deleted.
 - `investigate-private-doc-in-answer` **Investigate a private document in a
   channel answer.** Check these paths in
   order: the federated Slack lane ([[#public-channel-anonymous-search]]), a
-  published ephemeral answer ([[#share-with-everyone-publishes]]), a "Generate
-  Full Answer" post (Known issues), a chunk ACL that permission sync has not
-  yet updated ([[permission-sync]]), and a connector that marks the document
-  public.
+  published ephemeral answer ([[#share-with-everyone-publishes]]), a chunk
+  ACL that permission sync has not yet updated ([[permission-sync]]), and a
+  connector that marks the document public.
 - `run-listener-locally` **Run the listener locally.** Use the "Slack Bot" entry in
   `.vscode/launch.json`, or run `onyx/onyxbot/slack/listener.py` from
   `backend/`. Create a Slack app with Socket Mode on, add it at Admin > Bots,
@@ -341,8 +370,11 @@ prefix. Deleting the channel config marks that persona deleted.
 
 ## Verification
 
-- Unit: `backend/tests/unit/onyx/onyxbot/`.
-- External dependency: `backend/tests/external_dependency_unit/slack_bot/`, and
+- Unit: `backend/tests/unit/onyx/onyxbot/`; `backend/tests/unit/onyx/onyxbot/test_slack_thread_turn.py` drives
+  `run_thread_turn` against a scripted Slack client.
+- External dependency: `backend/tests/external_dependency_unit/slack_bot/`
+  (`backend/tests/external_dependency_unit/slack_bot/test_slack_tool_approvals.py` parks a real turn and continues it from its
+  buffer), and
   the budget order on every LLM entry point in
   `backend/tests/external_dependency_unit/server/`.
 - Integration: `backend/tests/integration/tests/users/`, which covers Slack user

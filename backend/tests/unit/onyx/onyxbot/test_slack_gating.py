@@ -9,6 +9,7 @@ import pytest
 from onyx.db.enums import AccountType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.onyxbot.slack.models import ChannelType
 from onyx.server.settings.models import ApplicationStatus
 
 _HANDLE_MSG = "onyx.onyxbot.slack.handlers.handle_message"
@@ -90,7 +91,6 @@ def _call_handle_message(
         message_info=_make_message_info(email),
         slack_channel_config=slack_channel_config or _make_channel_config(),
         client=client or MagicMock(),
-        feedback_reminder_id=None,
     )
 
 
@@ -680,7 +680,6 @@ class TestHandleMessageInvocationAllowlist:
             message_info=info,
             slack_channel_config=self._make_config(allowlist=["allowed@test.com"]),
             client=MagicMock(),
-            feedback_reminder_id=None,
         )
 
         assert result is False
@@ -689,9 +688,6 @@ class TestHandleMessageInvocationAllowlist:
 
 
 class TestHandleMessageThreadFollowUp:
-    """An untagged reply in a thread the bot answered gets an answer unless
-    the channel requires a tag in threads or answers ephemerally."""
-
     @pytest.fixture(autouse=True)
     def _common_patches(self) -> Any:
         with (
@@ -717,7 +713,6 @@ class TestHandleMessageThreadFollowUp:
             message_info=message_info,
             slack_channel_config=config,
             client=MagicMock(),
-            feedback_reminder_id=None,
         )
 
     @pytest.mark.usefixtures("db_session")
@@ -737,3 +732,218 @@ class TestHandleMessageThreadFollowUp:
     ) -> None:
         assert self._call(**channel_config) is False
         mock_answer.assert_not_called()
+
+
+class TestHandleMessageSlashCommandRefusal:
+    @pytest.mark.usefixtures("db_session")
+    @patch(f"{_HANDLE_MSG}.respond_in_thread_or_channel")
+    @patch(f"{_HANDLE_MSG}.handle_standard_answers", return_value=False)
+    @patch(f"{_HANDLE_MSG}.handle_regular_answer", return_value=False)
+    @patch(f"{_HANDLE_MSG}.fetch_user_ids_from_groups", return_value=([], []))
+    @patch(
+        f"{_HANDLE_MSG}.fetch_slack_user_ids_from_emails", return_value=(["U123"], [])
+    )
+    def test_slash_command_refusal_stops_the_answer(
+        self,
+        _mock_fetch_emails: MagicMock,
+        _mock_fetch_groups: MagicMock,
+        mock_answer: MagicMock,
+        _mock_standard: MagicMock,
+        mock_respond: MagicMock,
+    ) -> None:
+        from onyx.onyxbot.slack.handlers.handle_message import handle_message
+
+        info = _make_message_info()
+        info.is_slash_command = True
+        config = _make_channel_config()
+        config.channel_config = {"respond_member_group_list": ["a@test.com"]}
+
+        result = handle_message(
+            message_info=info,
+            slack_channel_config=config,
+            client=MagicMock(),
+        )
+
+        assert result is False
+        mock_answer.assert_not_called()
+        assert (
+            mock_respond.call_args.kwargs["text"]
+            == "The OnyxBot slash command is not enabled for this channel"
+        )
+
+
+_BUTTONS = "onyx.onyxbot.slack.handlers.handle_buttons"
+
+
+class TestGenerateFullAnswerGates:
+    def _click(self, clicker: str, allowlist_ids: list[str]) -> MagicMock:
+        from onyx.onyxbot.slack.handlers.handle_buttons import (
+            handle_generate_answer_button,
+        )
+        from onyx.onyxbot.slack.models import ThreadMessage
+
+        req = MagicMock()
+        req.payload = {
+            "channel": {"id": "C123", "name": "general"},
+            "container": {"message_ts": "2.0", "thread_ts": "1.0"},
+            "user": {"id": clicker, "team_id": "T1"},
+        }
+        client = MagicMock()
+        client.slack_bot_id = 1
+        config = _make_channel_config()
+        config.channel_config = {
+            "channel_name": "general",
+            "respond_member_group_list": ["allowed@test.com"],
+        }
+        expert = MagicMock()
+        expert.email = "clicker@test.com"
+        with (
+            patch(
+                f"{_BUTTONS}.read_slack_thread",
+                return_value=[ThreadMessage(message="what is x?")],
+            ),
+            patch(f"{_BUTTONS}.expert_info_from_slack_id", return_value=expert),
+            patch(f"{_BUTTONS}.get_session_with_current_tenant"),
+            patch(
+                f"{_BUTTONS}.get_slack_channel_config_for_bot_and_channel",
+                return_value=config,
+            ),
+            patch(
+                f"{_BUTTONS}.get_channel_type_from_id",
+                return_value=ChannelType.PUBLIC_CHANNEL,
+            ),
+            patch(
+                f"{_HANDLE_MSG}.fetch_slack_user_ids_from_emails",
+                return_value=(allowlist_ids, []),
+            ),
+            patch(f"{_HANDLE_MSG}.fetch_user_ids_from_groups", return_value=([], [])),
+            patch(f"{_HANDLE_MSG}.get_session_with_current_tenant"),
+            patch(f"{_HANDLE_MSG}.get_user_by_email", return_value=MagicMock()),
+            patch(f"{_HANDLE_MSG}.add_slack_user_if_not_exists"),
+            patch(f"{_HANDLE_MSG}.fetch_ee_implementation_or_noop") as mock_fetch_ee,
+            patch(f"{_HANDLE_MSG}.send_msg_ack_to_user"),
+            patch(f"{_HANDLE_MSG}.handle_standard_answers", return_value=False),
+            patch(
+                f"{_HANDLE_MSG}.handle_regular_answer", return_value=False
+            ) as mock_answer,
+        ):
+            mock_fetch_ee.return_value = lambda *_a, **_kw: MagicMock(available=True)
+            handle_generate_answer_button(req, client)
+        return mock_answer
+
+    def test_sender_off_the_allowlist_gets_no_answer(self) -> None:
+        assert not self._click("U999", allowlist_ids=["U123"]).called
+
+    def test_answer_goes_only_to_the_allowlist(self) -> None:
+        mock_answer = self._click("U123", allowlist_ids=["U123"])
+
+        kwargs = mock_answer.call_args.kwargs
+        assert kwargs["receiver_ids"] == ["U123"]
+        assert kwargs["message_info"].sender_id == "U123"
+        assert kwargs["message_info"].thread_to_respond == "1.0"
+
+
+class TestAskOnyxShortcut:
+    def test_shortcut_message_becomes_the_question(self) -> None:
+        from onyx.onyxbot.slack.listener import build_request_details
+
+        req = MagicMock()
+        req.type = "interactive"
+        req.payload = {
+            "type": "message_action",
+            "callback_id": "ask_onyx_about_this",
+            "channel": {"id": "C123", "name": "general"},
+            "user": {"id": "UCLICKER", "team_id": "T1"},
+            "message": {
+                "ts": "5.5",
+                "thread_ts": "4.4",
+                "user": "UAUTHOR",
+                "text": "Why did the deploy fail?",
+                "files": [{"id": "F1", "name": "log.txt", "size": 10}],
+            },
+        }
+        client = MagicMock()
+        client.slack_bot_id = 1
+        expert = MagicMock()
+        expert.email = "clicker@test.com"
+        with (
+            patch(f"{_LISTENER}.get_current_tenant_id", return_value="public"),
+            patch(f"{_LISTENER}.expert_info_from_slack_id", return_value=expert),
+            patch(
+                f"{_LISTENER}.remove_onyx_bot_tag",
+                side_effect=lambda _t, _b, text, **_kwargs: text,
+            ),
+            patch(f"{_LISTENER}.fetch_user_semantic_id_from_id", return_value="Ann"),
+            patch(
+                f"{_LISTENER}.get_channel_type_from_id",
+                return_value=ChannelType.PUBLIC_CHANNEL,
+            ),
+        ):
+            info = build_request_details(req, client)
+
+        assert info.thread_messages[-1].message == "Why did the deploy fail?"
+        assert info.thread_messages[-1].sender == "Ann"
+        assert info.sender_id == "UCLICKER"
+        assert info.email == "clicker@test.com"
+        assert info.msg_to_respond == "5.5"
+        assert info.thread_to_respond == "4.4"
+        assert info.bypass_filters
+        assert [file.id for file in info.files] == ["F1"]
+
+
+_ASSISTANT = "onyx.onyxbot.slack.handlers.handle_assistant"
+
+
+class TestAssistantThreadStarted:
+    def _start_thread(self, disabled: bool) -> MagicMock:
+        from onyx.db.models import StarterMessage
+        from onyx.onyxbot.slack.listener import create_process_slack_event
+
+        req = MagicMock()
+        req.type = "events_api"
+        req.payload = {
+            "event": {
+                "type": "assistant_thread_started",
+                "assistant_thread": {
+                    "user_id": "U123",
+                    "channel_id": "D123",
+                    "thread_ts": "9.9",
+                },
+            }
+        }
+        client = MagicMock()
+        client.slack_bot_id = 1
+        config = _make_channel_config()
+        config.persona_id = 5
+        config.channel_config = {"channel_name": None, "disabled": disabled}
+        persona = MagicMock()
+        persona.starter_messages = [
+            StarterMessage(name=f"Prompt {i}", message=f"Ask {i}") for i in range(6)
+        ]
+        with (
+            patch(f"{_LISTENER}.acknowledge_message"),
+            patch(f"{_LISTENER}._check_tenant_gated", return_value=False),
+            patch(f"{_ASSISTANT}.get_channel_name_from_id", return_value=(None, True)),
+            patch(f"{_ASSISTANT}.expert_info_from_slack_id", return_value=None),
+            patch(f"{_ASSISTANT}.get_session_with_current_tenant"),
+            patch(
+                f"{_ASSISTANT}.get_slack_channel_config_for_bot_and_channel",
+                return_value=config,
+            ),
+            patch(f"{_ASSISTANT}.get_persona_by_id", return_value=persona),
+        ):
+            create_process_slack_event()(client, req)
+        return client.web_client.assistant_threads_setSuggestedPrompts
+
+    def test_suggests_the_first_four_starter_messages(self) -> None:
+        set_prompts = self._start_thread(disabled=False)
+
+        kwargs = set_prompts.call_args.kwargs
+        assert kwargs["channel_id"] == "D123"
+        assert kwargs["thread_ts"] == "9.9"
+        assert kwargs["prompts"] == [
+            {"title": f"Prompt {i}", "message": f"Ask {i}"} for i in range(4)
+        ]
+
+    def test_no_prompts_where_the_bot_is_off(self) -> None:
+        assert not self._start_thread(disabled=True).called

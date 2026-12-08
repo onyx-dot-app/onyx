@@ -41,9 +41,16 @@ and with selected data from your index.
         home_tab_enabled: false
         messages_tab_enabled: true
         messages_tab_read_only_enabled: false
+      assistant_view:
+        assistant_description: Ask Onyx about your company's knowledge.
       bot_user:
         display_name: OnyxBot
         always_online: true
+      shortcuts:
+        - name: Ask Onyx about this
+          type: message
+          callback_id: ask_onyx_about_this
+          description: Ask Onyx about this message
       slash_commands:
         - command: /onyx
           description: Get back a private answer!
@@ -53,11 +60,14 @@ and with selected data from your index.
       scopes:
         bot:
           - app_mentions:read
+          - assistant:write
           - channels:history
           - channels:join
           - channels:read
           - chat:write
           - commands
+          - files:read
+          - files:write
           - groups:history
           - groups:read
           - im:history
@@ -79,7 +89,9 @@ and with selected data from your index.
     settings:
       event_subscriptions:
         bot_events:
+          - agent_session_stopped
           - app_mention
+          - assistant_thread_started
           - message.channels
           - message.groups
           - message.im
@@ -158,6 +170,33 @@ For the default configuration and for each channel, you can set:
   channels. The bot then also stops answering DMs.
 </Tip>
 
+## How the bot answers
+
+- **Status while it works.** The thread status shows each step, such as searching or reading pages.
+  The bot then posts the whole answer, with its sources, in one message.
+- **Approvals.** When an action of the Agent asks for approval, the bot posts a card with the action, its inputs,
+  and **Approve** and **Deny** buttons. An action that allows it also gets **Approve for this chat**.
+  Only the person who asked can decide.
+  A reply in the thread before the decision gets a message that asks for the decision first.
+  The answer continues in the thread after the decision. Approvals happen only in DMs and private answers.
+  In a channel that everyone can see, the bot answers as an anonymous user,
+  so actions that ask for approval are not available there.
+- **Files.** The bot reads the files that are attached to the question, up to the **File Size Limit** in
+  **Admin Panel > Chat Preferences**. The answer names the files that it could not read.
+  Images and files that the answer makes go to the thread. A private answer does not post files.
+- **Slack AI app.** The bot works in the Slack AI app pane. It suggests the starter messages of the Agent and shows
+  its status while it works.
+- **Stop.** While the bot works, anyone who can see the thread can click **Stop** on its status to end the answer.
+  The bot then posts nothing.
+- **Ask Onyx about this.** Any user can open the menu of a message and pick **Ask Onyx about this**. The bot answers
+  about that message in its thread, with the same channel rules as a tag.
+
+<Note>
+  An app that you made from an older manifest does not have these scopes, events, or the shortcut.
+  Update the app manifest and reinstall the app. Without the update, the bot still answers, but the status, Stop,
+  suggested prompts, file features, and the shortcut stay off.
+</Note>
+
 <HowToUseOnyxBot />
 
 ## Advanced Configuration (Self-Hosted)
@@ -170,7 +209,7 @@ GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyx
 
 <AccordionGroup>
   <Accordion title="ONYX_BOT_NUM_RETRIES">
-    Number of retry attempts for generating an answer before failing.
+    Number of attempts to post a message to Slack before failing. The bot does not run an answer again.
 
     Default: `5 (int)`
   </Accordion>
@@ -187,23 +226,10 @@ GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyx
     Default: `false (bool)`
   </Accordion>
 
-  <Accordion title="ONYX_BOT_REACT_EMOJI">
-    Emoji reaction shown while Onyx considers a message.
-
-    Default: `eyes (str)`
-  </Accordion>
-
   <Accordion title="ONYX_BOT_FOLLOWUP_EMOJI">
     Emoji used to suggest that the user may need more help.
 
     Default: `sos (str)`
-  </Accordion>
-
-  <Accordion title="ONYX_BOT_FEEDBACK_VISIBILITY">
-    Visibility for AI answer feedback submitted to OnyxBot. Options: `private` (only the clicking user),
-    `anonymous` (public but anonymous), `public` (public with username).
-
-    Default: `private (str)`
   </Accordion>
 
   <Accordion title="NOTIFY_SLACKBOT_NO_ANSWER">
@@ -228,12 +254,6 @@ GitHub](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/onyx
     Maximum time in seconds a question will wait in the queue before timing out.
 
     Default: `180 (seconds; 3 minutes)`
-  </Accordion>
-
-  <Accordion title="ONYX_BOT_FEEDBACK_REMINDER">
-    Minutes after which a reminder DM is sent to request feedback on an answer. Set to `0` to disable.
-
-    Default: `0 (disabled; 0 minutes)`
   </Accordion>
 
   <Accordion title="ONYX_BOT_RESPONSE_LIMIT_PER_TIME_PERIOD">

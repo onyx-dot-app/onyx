@@ -20,6 +20,7 @@ request gives the same answer to its call, and to its record in the saved
 response.
 """
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -36,11 +37,15 @@ from onyx.chat.models import SavedToolApproval, ToolApprovalDenial
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
+    record_approval_decision__no_commit,
 )
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision
 from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_policy import get_session_granted_actions
+from onyx.db.models import ApprovalRequest
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.policy import (
     ApprovalRecheck,
     current_chat_action_policies,
@@ -48,6 +53,8 @@ from onyx.integrations.policy import (
     recheck_approval,
 )
 from onyx.llm.models import ToolResult
+from onyx.server.features.action_policies.models import ApprovalChoice
+from onyx.server.query_and_chat.command_approvals import saved_answer_or_conflict
 from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
@@ -145,6 +152,46 @@ def action_now_blocked(
         recheck_approval(policies, [action_id], asked=[action_id])
         is ApprovalRecheck.BLOCKED
     )
+
+
+def decide_tool_approval__no_commit(
+    db_session: Session,
+    approval: ApprovalRequest,
+    choice: ApprovalChoice,
+    user_id: UUID,
+) -> tuple[
+    Literal[ApprovalDecision.APPROVED, ApprovalDecision.REJECTED],
+    ApprovalDecidedVia,
+]:
+    """Record `choice` on a request that the caller loaded for its owner. The
+    caller commits, then resumes the response with
+    `dispatch_pending_chat_messages`."""
+    if choice == ApprovalChoice.APPROVE_COMMAND:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
+        )
+    if choice == ApprovalChoice.APPROVE_SESSION and integration_action_always_asks(
+        db_session, approval.integration_id, approval.action_id
+    ):
+        choice = ApprovalChoice.APPROVE_ONCE
+    if approval.decision is None or choice.upgrades(
+        approval.decision, approval.decided_via
+    ):
+        record_approval_decision__no_commit(
+            db_session,
+            approval,
+            *choice.outcome(
+                blocked=action_now_blocked(
+                    db_session,
+                    integration_id=approval.integration_id,
+                    action_id=approval.action_id,
+                    user_id=user_id,
+                    chat_session_id=approval.chat_session_id,
+                )
+            ),
+        )
+    db_session.refresh(approval)
+    return saved_answer_or_conflict(choice, approval.decision, approval.decided_via)
 
 
 def _disabled_result(display_name: str) -> ToolResult:

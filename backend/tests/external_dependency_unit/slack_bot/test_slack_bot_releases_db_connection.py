@@ -5,7 +5,7 @@ the chat turn (LLM, search) are mocked, and each mock records how many pool
 connections are checked out while it runs.
 """
 
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import Any, cast
 from unittest.mock import Mock, patch
@@ -16,7 +16,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
-from onyx.chat.models import ChatFullResponse
+from onyx.chat.models import AnswerStreamPart
 from onyx.db.engine.sql_engine import SqlEngine
 from onyx.db.models import (
     ChatSession,
@@ -31,13 +31,14 @@ from onyx.onyxbot.slack.listener import SlackbotHandler, process_message
 from onyx.onyxbot.slack.models import ChannelType
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
+from tests.unit.onyx.onyxbot.slack_turn_fakes import chat_outcome, turn_parts
 
 _CHANNEL_ID = "C0CONNTEST"
 _SENDER_ID = "U0SENDER"
 _BOT_USER_ID = "U0ONYXBOT"
 _MESSAGE_TS = "1700000000.000100"
 _LISTENER = "onyx.onyxbot.slack.listener"
-_HANDLE_REGULAR_ANSWER = "onyx.onyxbot.slack.handlers.handle_regular_answer"
+_CHAT_TURN = "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects"
 
 
 @dataclass
@@ -156,10 +157,6 @@ def _mock_socket_client(slack_bot_id: int, email: str, recorder: _PoolRecorder) 
         ),
     )
     posted = {"ok": True, "ts": _MESSAGE_TS, "message_ts": _MESSAGE_TS}
-    web_client.reactions_add.side_effect = recorder.recording("reactions_add", posted)
-    web_client.reactions_remove.side_effect = recorder.recording(
-        "reactions_remove", posted
-    )
     web_client.chat_postMessage.side_effect = recorder.recording(
         "chat_postMessage", posted
     )
@@ -181,7 +178,7 @@ def _mention(text: str) -> Mock:
             "channel": _CHANNEL_ID,
             "user": _SENDER_ID,
             "ts": _MESSAGE_TS,
-        }
+        },
     }
     return req
 
@@ -194,21 +191,21 @@ def _assert_no_connection_held(recorder: _PoolRecorder, calls: list[str]) -> Non
     ), recorder.by_call
 
 
+def _chat_turn(recorder: _PoolRecorder) -> Callable[..., Iterator[AnswerStreamPart]]:
+    def _turn(**kwargs: Any) -> Iterator[AnswerStreamPart]:
+        recorder.record("chat_turn")
+        kwargs["response_future"].set_result(chat_outcome("Here is the answer."))
+        for part in turn_parts("Here is the answer."):
+            recorder.record("chat_turn")
+            yield part
+
+    return _turn
+
+
 def test_answer_and_slack_calls_hold_no_db_connection(
     slack_setup: _SlackSetup,
 ) -> None:
     recorder = _PoolRecorder()
-
-    def _run_chat_turn(**_kwargs: Any) -> ChatFullResponse:
-        recorder.record("run_chat_turn")
-        return ChatFullResponse(
-            answer="Here is the answer.",
-            answer_citationless="Here is the answer.",
-            top_documents=[],
-            citation_info=[],
-            message_id=1,
-        )
-
     client = _mock_socket_client(
         slack_setup.slack_bot.id, slack_setup.user.email, recorder
     )
@@ -217,13 +214,11 @@ def test_answer_and_slack_calls_hold_no_db_connection(
             f"{_LISTENER}.get_channel_type_from_id",
             return_value=ChannelType.PUBLIC_CHANNEL,
         ),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn", side_effect=_run_chat_turn),
+        patch(_CHAT_TURN, side_effect=_chat_turn(recorder)),
     ):
         process_message(_mention("how do I reset my password?"), client)
 
-    _assert_no_connection_held(
-        recorder, ["run_chat_turn", "chat_postMessage", "reactions_remove"]
-    )
+    _assert_no_connection_held(recorder, ["chat_turn", "chat_postMessage"])
 
 
 @pytest.mark.usefixtures("enable_ee")
@@ -259,12 +254,12 @@ def test_standard_answer_slack_calls_hold_no_db_connection(
                 f"{_LISTENER}.get_channel_type_from_id",
                 return_value=ChannelType.PUBLIC_CHANNEL,
             ),
-            patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn") as run_chat_turn,
+            patch(_CHAT_TURN) as chat_turn,
         ):
             process_message(_mention(f"what does {keyword} mean?"), client)
 
-        run_chat_turn.assert_not_called()
-        _assert_no_connection_held(recorder, ["chat_postMessage", "reactions_remove"])
+        chat_turn.assert_not_called()
+        _assert_no_connection_held(recorder, ["chat_postMessage"])
     finally:
         db_session.rollback()
         db_session.delete(db_session.merge(category))

@@ -63,9 +63,10 @@
   response continues in a new stream, on any server, and the answer continues.
   A policy change applies from the next message.
   Web, mobile, the widget, the CLI and API callers all show requests; a
-  non-streaming API call returns them when the response stops. A Slack bot run
-  and a run of the Discord bot's service key have no approver, so an action
-  that is still Ask is not offered. Evals run Ask actions with no question.
+  non-streaming API call returns them when the response stops. The Slack bot
+  shows them as cards with Approve and Deny buttons in DMs and private answers.
+  A run of the Discord bot's service key has no approver, so an action that is
+  still Ask is not offered. Evals run Ask actions with no question.
   Usage-only incognito
   chats and anonymous users cannot wait, so they also have no approver and an
   Ask action is not offered. Agent runs, foreground or background, ask and park as
@@ -840,7 +841,8 @@ default agent, is Blocked.
     questions in `pending_tool_questions`. The
     run's `ApprovalMode` (`ChatTurnSetup.approval_mode`,
     `construct_tools(approval_mode=...)`) decides what Ask does: the Slack
-    handler passes `NO_APPROVER` (Ask is Blocked and not built), evals pass
+    bot passes `INTERACTIVE` (the runtime makes it `NO_APPROVER` for the
+    anonymous user, so Ask is Blocked and not built there), evals pass
     `RUN_WITHOUT_ASKING` (Ask runs), and
     `server/query_and_chat/chat_backend.py:handle_send_chat_message` passes
     `NO_APPROVER` for the Discord bot's service API key. Authentication marks that key
@@ -1134,9 +1136,9 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 
 ## Known issues
 
-- The Slack and Discord bots have no approval buttons, so they get no Ask
-  action. An admin sets an action to Allow, or the agent sets it to Allow, to
-  let a bot run it.
+- The Discord bot, and the Slack bot in a public channel, get no Ask action.
+  An admin sets an action to Allow, or the agent sets it to Allow, to let them
+  run it.
 - An MCP server or OpenAPI tool made through the admin MCP or tool routes has
   no integration, so chat offers none of its actions.
 - The temporary shapes of API apps are in the tech debt register:

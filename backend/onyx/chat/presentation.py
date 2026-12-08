@@ -71,6 +71,7 @@ from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     APPROVAL_EXPIRED,
     AWAITING_USER,
+    USER_CANCELLED,
     OverallStop,
     Packet,
     ReplayEnd,
@@ -549,7 +550,7 @@ def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
         return OverallStop(stop_reason="timed_out")
     if failure is not None and failure.kind == RunFailureKind.APPROVAL_EXPIRED:
         return OverallStop(stop_reason=APPROVAL_EXPIRED)
-    return OverallStop(stop_reason="user_cancelled")
+    return OverallStop(stop_reason=USER_CANCELLED)
 
 
 def replay_response(

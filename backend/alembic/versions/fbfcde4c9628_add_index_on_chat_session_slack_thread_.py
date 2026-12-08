@@ -1,7 +1,7 @@
 """add index on chat_session slack_thread_id
 
 Revision ID: fbfcde4c9628
-Revises: a466739e2e2a
+Revises: fdd2317444f2
 Create Date: 2026-12-07 12:04:02.046121
 
 Adds a partial btree index on chat_session (slack_thread_id). The Slack bot
@@ -26,7 +26,7 @@ from sqlalchemy.exc import DBAPIError
 
 # revision identifiers, used by Alembic.
 revision = "fbfcde4c9628"
-down_revision = "a466739e2e2a"
+down_revision = "fdd2317444f2"
 branch_labels = None
 depends_on = None
 

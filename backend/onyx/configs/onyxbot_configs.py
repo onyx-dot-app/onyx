@@ -5,17 +5,8 @@ ONYX_BOT_NUM_DOCS_TO_DISPLAY = int(os.environ.get("ONYX_BOT_NUM_DOCS_TO_DISPLAY"
 ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER = os.environ.get(
     "ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER", ""
 ).lower() not in ["false", ""]
-ONYX_BOT_REACT_EMOJI = os.environ.get("ONYX_BOT_REACT_EMOJI") or "eyes"
 # When User needs more help, what should the emoji be
 ONYX_BOT_FOLLOWUP_EMOJI = os.environ.get("ONYX_BOT_FOLLOWUP_EMOJI") or "sos"
-# What kind of message should be shown when someone gives an AI answer feedback to OnyxBot
-# Defaults to Private if not provided or invalid
-# Private: Only visible to user clicking the feedback
-# Anonymous: Public but anonymous
-# Public: Visible with the user name who submitted the feedback
-ONYX_BOT_FEEDBACK_VISIBILITY = (
-    os.environ.get("ONYX_BOT_FEEDBACK_VISIBILITY") or "private"
-)
 # Should OnyxBot send an apology message if it's not able to find an answer
 # That way the user isn't confused as to why OnyxBot reacted but then said nothing
 # Off by default to be less intrusive (don't want to give a notif that just says we couldnt help)
@@ -31,10 +22,6 @@ ONYX_BOT_DISPLAY_ERROR_MSGS = os.environ.get(
 
 ONYX_BOT_MAX_QPM = int(os.environ.get("ONYX_BOT_MAX_QPM") or 0) or None
 ONYX_BOT_MAX_WAIT_TIME = int(os.environ.get("ONYX_BOT_MAX_WAIT_TIME") or 180)
-
-# Time (in minutes) after which a Slack message is sent to the user to remind him to give feedback.
-# Set to 0 to disable it (default)
-ONYX_BOT_FEEDBACK_REMINDER = int(os.environ.get("ONYX_BOT_FEEDBACK_REMINDER") or 0)
 
 # ONYX_BOT_RESPONSE_LIMIT_PER_TIME_PERIOD is the number of
 # responses OnyxBot can send in a given time period.

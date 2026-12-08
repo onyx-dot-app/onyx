@@ -275,7 +275,6 @@ def get_chat_sessions_by_slack_thread_id(
 
 
 def slack_thread_has_bot_session(slack_thread_id: str, db_session: Session) -> bool:
-    """True when the Slack bot has answered in this thread."""
     return bool(
         db_session.scalar(
             select(
@@ -289,15 +288,28 @@ def slack_thread_has_bot_session(slack_thread_id: str, db_session: Session) -> b
     )
 
 
+def get_slack_thread_chat_session_ids(
+    slack_thread_id: str, db_session: Session
+) -> list[UUID]:
+    return list(
+        db_session.scalars(
+            select(ChatSession.id).where(
+                ChatSession.slack_thread_id == slack_thread_id,
+                ChatSession.onyxbot_flow.is_(True),
+                ChatSession.deleted.is_(False),
+            )
+        )
+    )
+
+
 def get_slack_thread_chat_session(
     slack_thread_id: str,
     user_id: UUID,
     persona_id: int,
     db_session: Session,
 ) -> ChatSession | None:
-    """The Slack bot session for this thread, owned by `user_id` with this
-    persona. The owner must match exactly, so an answer never continues a
-    session that ran with another user's access."""
+    """The owner must match exactly, so an answer never continues a session
+    that ran with another user's access."""
     return db_session.scalars(
         select(ChatSession)
         .where(

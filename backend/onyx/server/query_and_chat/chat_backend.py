@@ -74,7 +74,7 @@ from onyx.chat.run_store import (
 from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
-from onyx.chat.tool_approvals import action_now_blocked
+from onyx.chat.tool_approvals import decide_tool_approval__no_commit
 from onyx.chat.tool_questions import card_answers, connect_target, connected
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.chat_configs import (
@@ -95,7 +95,6 @@ from onyx.db.approval_request import (
     approvals_version,
     close_pending_approval_requests__no_commit,
     get_approval_request_for_user,
-    record_approval_decision__no_commit,
 )
 from onyx.db.chat import (
     add_chat_session__no_commit,
@@ -163,7 +162,6 @@ from onyx.db.incognito import (
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.models import (
-    ApprovalRequest,
     ChatMessage,
     ChatSessionSharedStatus,
     FileRecord,
@@ -192,7 +190,6 @@ from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import ConnectionProblem
 from onyx.integrations.models import ApprovalMode
-from onyx.integrations.policy import integration_action_always_asks
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -207,7 +204,6 @@ from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
 from onyx.server.api_key_usage import check_api_key_usage
-from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_deleted_chat_sessions,
 )
@@ -217,10 +213,7 @@ from onyx.server.query_and_chat.chat_utils import (
     is_spreadsheet_mime_type,
     parse_spreadsheet_for_preview,
 )
-from onyx.server.query_and_chat.command_approvals import (
-    decide_command_approval,
-    saved_answer_or_conflict,
-)
+from onyx.server.query_and_chat.command_approvals import decide_command_approval
 from onyx.server.query_and_chat.models import (
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
@@ -2249,22 +2242,6 @@ def stop_chat_subagents(
     return StopSubagentsResponse(stopped_count=len(stopped))
 
 
-def _chat_choice(
-    db_session: Session, approval: ApprovalRequest, choice: ApprovalChoice
-) -> ApprovalChoice:
-    """The choice that a tool call in the chat can take."""
-    if choice == ApprovalChoice.APPROVE_COMMAND:
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "A tool call has no command to approve for"
-        )
-    # An action that asks each time takes a chat approval as a single one.
-    if choice == ApprovalChoice.APPROVE_SESSION and integration_action_always_asks(
-        db_session, approval.integration_id, approval.action_id
-    ):
-        return ApprovalChoice.APPROVE_ONCE
-    return choice
-
-
 @router.post("/approvals/{approval_id}/decision", tags=PUBLIC_API_TAGS)
 def decide_approval(
     approval_id: UUID,
@@ -2301,28 +2278,8 @@ def decide_approval(
         return decide_command_approval(
             db_session, command_approval, body.decision, user.id
         )
-    choice = _chat_choice(db_session, approval, body.decision)
-    if approval.decision is None or choice.upgrades(
-        approval.decision, approval.decided_via
-    ):
-        record_approval_decision__no_commit(
-            db_session,
-            approval,
-            *choice.outcome(
-                blocked=action_now_blocked(
-                    db_session,
-                    integration_id=approval.integration_id,
-                    action_id=approval.action_id,
-                    user_id=user.id,
-                    chat_session_id=approval.chat_session_id,
-                )
-            ),
-        )
-    db_session.refresh(approval)
-    # A saved answer also comes from an earlier attempt, a session grant from
-    # another request, or a concurrent decision.
-    decision, decided_via = saved_answer_or_conflict(
-        choice, approval.decision, approval.decided_via
+    decision, decided_via = decide_tool_approval__no_commit(
+        db_session, approval, body.decision, user.id
     )
     return ApprovalDecisionResponse(
         approval_id=approval_id,

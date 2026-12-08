@@ -125,6 +125,8 @@ class SectionEnd(BaseObj):
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
 APPROVAL_EXPIRED = "approval_expired"
+# A user's Stop ended the response.
+USER_CANCELLED = "user_cancelled"
 
 
 class OverallStop(BaseObj):

@@ -1,22 +1,24 @@
 """Slack answer handling: references, access checks, and usage attribution."""
 
-from collections.abc import Callable, Generator
+import threading
+from collections.abc import Callable, Generator, Iterator
 from contextlib import nullcontext
+from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
 from slack_sdk.errors import SlackApiError
 
-from onyx.chat.models import ChatFullResponse, ToolCallResponse
+from onyx.chat.models import AnswerStreamPart
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import Tag
 from onyx.onyxbot.slack.constants import SLACK_CHANNEL_REF_PATTERN
 from onyx.onyxbot.slack.handlers.handle_regular_answer import (
     SLACK_PERSONA_ACCESS_DENIED_MESSAGE,
+    build_turn_message,
     handle_regular_answer,
     resolve_channel_references,
-    thread_messages_since_last_answer,
 )
 from onyx.onyxbot.slack.models import (
     ChannelType,
@@ -24,10 +26,22 @@ from onyx.onyxbot.slack.models import (
     SlackMessageInfo,
     ThreadMessage,
 )
+from onyx.onyxbot.slack.thread_turn import (
+    NO_REPLY,
+    UNTAGGED_MESSAGE_INSTRUCTION,
+    one_turn_per_thread,
+)
+from onyx.server.query_and_chat.streaming_models import (
+    SearchToolFilterDelta,
+    SearchToolStart,
+    SectionEnd,
+)
 from onyx.tools.models import CapabilityEntry
 from shared_configs.contextvars import get_current_user_id
+from tests.unit.onyx.onyxbot.slack_turn_fakes import chat_outcome, packet, turn_parts
 
 _HANDLE_REGULAR_ANSWER = "onyx.onyxbot.slack.handlers.handle_regular_answer"
+_CHAT_TURN = "onyx.onyxbot.slack.thread_turn.handle_stream_message_objects"
 
 
 @pytest.fixture(autouse=True)
@@ -43,10 +57,13 @@ _SESSION_ID = UUID("00000000-0000-0000-0000-00000000abcd")
 
 @pytest.fixture(autouse=True)
 def _mock_session_resolution() -> Generator[MagicMock, None, None]:
-    with patch(
-        f"{_HANDLE_REGULAR_ANSWER}._resolve_chat_session",
-        return_value=(_SESSION_ID, True),
-    ) as mock_resolve:
+    with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}._resolve_chat_session",
+            return_value=(_SESSION_ID, True),
+        ) as mock_resolve,
+        patch(f"{_HANDLE_REGULAR_ANSWER}.wait_until_session_idle"),
+    ):
         yield mock_resolve
 
 
@@ -104,13 +121,29 @@ def _make_slack_message_info(
     )
 
 
-def _identity_decorator(
-    *_args: object, **_kwargs: object
-) -> Callable[[Callable[..., object]], Callable[..., object]]:
-    def _decorate(func: Callable[..., object]) -> Callable[..., object]:
-        return func
+def _fake_chat_turn(
+    answer: str = "answer",
+    before: list[AnswerStreamPart] | None = None,
+    on_start: Callable[[dict[str, Any]], None] | None = None,
+) -> Callable[..., Iterator[AnswerStreamPart]]:
 
-    return _decorate
+    def _turn(**kwargs: Any) -> Iterator[AnswerStreamPart]:
+        if on_start is not None:
+            on_start(kwargs)
+        kwargs["response_future"].set_result(chat_outcome(answer))
+        yield from turn_parts(answer, before=before)
+
+    return _turn
+
+
+def _posted_text(client: MagicMock) -> str:
+    return str(
+        [
+            block.to_dict()
+            for call in client.chat_postMessage.call_args_list
+            for block in call.kwargs.get("blocks") or []
+        ]
+    )
 
 
 def _make_slack_channel_config(
@@ -125,7 +158,10 @@ def _make_slack_channel_config(
     slack_channel_config = MagicMock()
     slack_channel_config.persona = persona
     slack_channel_config.persona_id = persona.id
-    slack_channel_config.channel_config = {"is_ephemeral": is_ephemeral}
+    slack_channel_config.channel_config = {
+        "channel_name": "general",
+        "is_ephemeral": is_ephemeral,
+    }
     return slack_channel_config
 
 
@@ -135,7 +171,6 @@ def _assert_access_denied_response(
     expected_receiver_ids: list[str] | None,
     expected_thread_ts: str | None,
     expected_send_as_ephemeral: bool,
-    expect_reaction_removal: bool,
 ) -> None:
     user = MagicMock()
     client = MagicMock()
@@ -153,8 +188,7 @@ def _assert_access_denied_response(
             side_effect=ValueError("persona access denied"),
         ) as mock_get_persona_by_id,
         patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel") as mock_respond,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn") as mock_run_chat_turn,
+        patch(_CHAT_TURN) as mock_chat_turn,
     ):
         result = handle_regular_answer(
             message_info=message_info,
@@ -163,7 +197,6 @@ def _assert_access_denied_response(
             client=client,
             channel="C123",
             logger=logger,
-            feedback_reminder_id=None,
             should_respond_with_error_msgs=False,
         )
 
@@ -182,11 +215,7 @@ def _assert_access_denied_response(
         thread_ts=expected_thread_ts,
         send_as_ephemeral=expected_send_as_ephemeral,
     )
-    if expect_reaction_removal:
-        assert mock_update_react.call_args.kwargs["remove"] is True
-    else:
-        mock_update_react.assert_not_called()
-    mock_run_chat_turn.assert_not_called()
+    mock_chat_turn.assert_not_called()
 
 
 class TestSlackChannelRefPattern:
@@ -347,7 +376,6 @@ class TestResolveChannelReferences:
         "expected_receiver_ids",
         "expected_thread_ts",
         "expected_send_as_ephemeral",
-        "expect_reaction_removal",
     ),
     [
         pytest.param(
@@ -357,7 +385,6 @@ class TestResolveChannelReferences:
             False,
             ["U123"],
             "111.222",
-            True,
             True,
             id="public-channel",
         ),
@@ -369,7 +396,6 @@ class TestResolveChannelReferences:
             ["U123"],
             "111.222",
             True,
-            True,
             id="private-channel",
         ),
         pytest.param(
@@ -379,7 +405,6 @@ class TestResolveChannelReferences:
             False,
             ["U123"],
             None,
-            True,
             True,
             id="configured-ephemeral",
         ),
@@ -391,7 +416,6 @@ class TestResolveChannelReferences:
             ["U123"],
             None,
             True,
-            False,
             id="slash-command",
         ),
         pytest.param(
@@ -402,7 +426,6 @@ class TestResolveChannelReferences:
             None,
             "111.222",
             False,
-            True,
             id="dm",
         ),
     ],
@@ -415,7 +438,6 @@ def test_persona_access_denied_response(
     expected_receiver_ids: list[str] | None,
     expected_thread_ts: str | None,
     expected_send_as_ephemeral: bool,
-    expect_reaction_removal: bool,
 ) -> None:
     _assert_access_denied_response(
         message_info=_make_slack_message_info(
@@ -427,7 +449,6 @@ def test_persona_access_denied_response(
         expected_receiver_ids=expected_receiver_ids,
         expected_thread_ts=expected_thread_ts,
         expected_send_as_ephemeral=expected_send_as_ephemeral,
-        expect_reaction_removal=expect_reaction_removal,
     )
 
 
@@ -441,7 +462,6 @@ def test_persona_access_denied_without_sender_falls_back_to_channel_message() ->
         expected_receiver_ids=None,
         expected_thread_ts="111.222",
         expected_send_as_ephemeral=False,
-        expect_reaction_removal=True,
     )
 
 
@@ -456,43 +476,6 @@ def test_configured_persona_missing_uses_configured_id_for_denial() -> None:
         expected_receiver_ids=["U123"],
         expected_thread_ts="111.222",
         expected_send_as_ephemeral=True,
-        expect_reaction_removal=True,
-    )
-
-
-def test_persona_access_denied_cancels_feedback_reminder() -> None:
-    client = MagicMock()
-    db_session = MagicMock()
-
-    with (
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
-            return_value=nullcontext(db_session),
-        ),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=MagicMock()),
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
-            side_effect=ValueError("persona access denied"),
-        ),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel"),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react"),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn"),
-    ):
-        result = handle_regular_answer(
-            message_info=_make_slack_message_info(ChannelType.PUBLIC_CHANNEL),
-            slack_channel_config=_make_slack_channel_config(),
-            receiver_ids=None,
-            client=client,
-            channel="C123",
-            logger=_mock_logger(),
-            feedback_reminder_id="scheduled-reminder",
-            should_respond_with_error_msgs=False,
-        )
-
-    assert result is False
-    client.chat_deleteScheduledMessage.assert_called_once_with(
-        channel="U123",
-        scheduled_message_id="scheduled-reminder",
     )
 
 
@@ -509,19 +492,12 @@ def test_private_channel_non_ephemeral_attributes_usage(
     anonymous_user = MagicMock()
     client = MagicMock()
     db_session = MagicMock()
-    logger = _mock_logger()
+    turn_calls: list[dict[str, Any]] = []
     observed_user_ids: list[str | None] = []
 
-    def _run_chat_turn(**_kwargs: object) -> ChatFullResponse:
+    def _on_start(kwargs: dict[str, Any]) -> None:
+        turn_calls.append(kwargs)
         observed_user_ids.append(get_current_user_id())
-        return ChatFullResponse(
-            answer="answer",
-            answer_citationless="answer",
-            top_documents=[],
-            error_msg=None,
-            message_id=1,
-            citation_info=[],
-        )
 
     with (
         patch(
@@ -540,23 +516,11 @@ def test_private_channel_non_ephemeral_attributes_usage(
             f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
             return_value=_make_slack_channel_config().persona,
         ) as mock_get_persona_by_id,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.rate_limits", side_effect=_identity_decorator),
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.retry_builder", side_effect=_identity_decorator
-        ),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
             return_value=("private-channel", False),
         ),
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.build_slack_response_blocks",
-            return_value=[],
-        ),
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn", side_effect=_run_chat_turn
-        ) as mock_run_chat_turn,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel") as mock_respond,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
+        patch(_CHAT_TURN, side_effect=_fake_chat_turn(on_start=_on_start)),
     ):
         result = handle_regular_answer(
             message_info=_make_slack_message_info(ChannelType.PRIVATE_CHANNEL),
@@ -564,8 +528,7 @@ def test_private_channel_non_ephemeral_attributes_usage(
             receiver_ids=None,
             client=client,
             channel="C123",
-            logger=logger,
-            feedback_reminder_id=None,
+            logger=_mock_logger(),
         )
 
     assert result is False
@@ -580,16 +543,14 @@ def test_private_channel_non_ephemeral_attributes_usage(
     else:
         mock_get_service_account.assert_called_once_with(db_session)
 
-    stream_call_kwargs = mock_run_chat_turn.call_args.kwargs
-    assert stream_call_kwargs["user"] is anonymous_user
-    assert stream_call_kwargs["new_msg_req"].chat_session_id == _SESSION_ID
+    assert turn_calls[0]["user"] is anonymous_user
+    assert turn_calls[0]["new_msg_req"].chat_session_id == _SESSION_ID
     assert observed_user_ids == [str(usage_user.id)]
     assert get_current_user_id() is None
 
-    mock_respond.assert_called_once()
-    assert mock_respond.call_args.kwargs["receiver_ids"] is None
-    mock_update_react.assert_called_once()
-    assert mock_update_react.call_args.kwargs["remove"] is True
+    client.chat_postMessage.assert_called_once()
+    client.chat_postEphemeral.assert_not_called()
+    assert "answer" in _posted_text(client)
 
 
 @pytest.mark.parametrize(
@@ -637,26 +598,19 @@ def test_search_tool_preferred_only_when_usable(
 
     user = MagicMock()
     user.id = uuid4()
-
-    def _run_chat_turn(**_kwargs: object) -> ChatFullResponse:
-        return ChatFullResponse(
-            answer="answer",
-            answer_citationless="answer",
-            top_documents=[],
-            error_msg=None,
-            message_id=1,
-            citation_info=[],
-            tool_calls=[
-                ToolCallResponse(
-                    tool_name=called_tool,
-                    tool_arguments={},
-                    tool_result="No results",
-                    search_docs=[] if search_completed else None,
-                )
-            ]
-            if called_tool
-            else [],
-        )
+    turn_calls: list[dict[str, Any]] = []
+    search_packets = (
+        [
+            packet(
+                SearchToolStart(is_internet_search=called_tool == "web_search"), turn=1
+            ),
+            *([packet(SearchToolFilterDelta(), turn=1)] if search_completed else []),
+            packet(SectionEnd(), turn=1),
+        ]
+        if called_tool
+        else []
+    )
+    client = MagicMock()
 
     with (
         patch(
@@ -666,58 +620,50 @@ def test_search_tool_preferred_only_when_usable(
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=user),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_anonymous_user", return_value=MagicMock()),
         patch(f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id", return_value=persona),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.rate_limits", side_effect=_identity_decorator),
-        patch(
-            f"{_HANDLE_REGULAR_ANSWER}.retry_builder", side_effect=_identity_decorator
-        ),
         patch(
             f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
             return_value=("channel", False),
         ),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.build_slack_response_blocks", return_value=[]
-        ) as build_blocks,
-        patch(
             f"{_HANDLE_REGULAR_ANSWER}.resolve_channel_references",
             return_value=("Question", [Tag(tag_key="Channel", tag_value="eng")]),
         ),
         patch(
-            f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn", side_effect=_run_chat_turn
-        ) as mock_run_chat_turn,
+            _CHAT_TURN,
+            side_effect=_fake_chat_turn(
+                before=search_packets, on_start=turn_calls.append
+            ),
+        ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.SearchTool") as mock_search_tool_cls,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel"),
-        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react"),
     ):
         mock_search_tool_cls.is_available.return_value = search_available
-        mock_search_tool_cls.NAME = "internal_search"
         handle_regular_answer(
             message_info=_make_slack_message_info(ChannelType.IM),
             slack_channel_config=slack_channel_config,
             receiver_ids=None,
-            client=MagicMock(),
+            client=client,
             channel="C123",
             logger=_mock_logger(),
-            feedback_reminder_id=None,
         )
 
-    stream_call_kwargs = mock_run_chat_turn.call_args.kwargs
-    tool_options = stream_call_kwargs["new_msg_req"].tool_options
+    tool_options = turn_calls[0]["new_msg_req"].tool_options
     assert tool_options.preferred == (
         CapabilityEntry(tool_id=expected_preferred_id)
         if expected_preferred_id is not None
         else None
     )
 
-    answer = build_blocks.call_args.kwargs["answer"]
+    posted = _posted_text(client)
     if called_tool == "internal_search" and search_completed:
-        assert answer.answer.startswith("No indexed data found for #eng.")
+        assert "No indexed data found for #eng." in posted
     else:
-        assert answer.answer == "answer"
+        assert "No indexed data found" not in posted
+        assert "answer" in posted
 
 
 def test_search_availability_error_takes_the_answer_error_path() -> None:
-    """A failed availability check replies with the error and clears the reaction,
-    so the caller can cancel the feedback reminder."""
+    """A failed availability check replies with the error, so the caller can
+    report the failure."""
     slack_channel_config = _make_slack_channel_config()
     search_tool = MagicMock()
     search_tool.id = 77
@@ -726,6 +672,7 @@ def test_search_availability_error_takes_the_answer_error_path() -> None:
     slack_channel_config.persona.tools = [search_tool]
     user = MagicMock()
     user.id = uuid4()
+    client = MagicMock()
 
     with (
         patch(
@@ -742,34 +689,135 @@ def test_search_availability_error_takes_the_answer_error_path() -> None:
             return_value=("channel", False),
         ),
         patch(f"{_HANDLE_REGULAR_ANSWER}.SearchTool") as mock_search_tool_cls,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.run_chat_turn") as mock_run_chat_turn,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.respond_in_thread_or_channel") as mock_respond,
-        patch(f"{_HANDLE_REGULAR_ANSWER}.update_emote_react") as mock_update_react,
+        patch(_CHAT_TURN) as mock_chat_turn,
     ):
         mock_search_tool_cls.is_available.side_effect = RuntimeError("db down")
         result = handle_regular_answer(
             message_info=_make_slack_message_info(ChannelType.IM),
             slack_channel_config=slack_channel_config,
             receiver_ids=None,
-            client=MagicMock(),
+            client=client,
             channel="C123",
             logger=_mock_logger(),
-            feedback_reminder_id=None,
             should_respond_with_error_msgs=True,
         )
 
     assert result is True
-    mock_run_chat_turn.assert_not_called()
-    mock_respond.assert_called_once()
-    assert "db down" in mock_respond.call_args.kwargs["text"]
-    mock_update_react.assert_called_once()
-    assert mock_update_react.call_args.kwargs["remove"] is True
+    mock_chat_turn.assert_not_called()
+    client.chat_postMessage.assert_called_once()
+    assert "db down" in client.chat_postMessage.call_args.kwargs["text"]
 
 
-def test_thread_messages_since_last_answer() -> None:
-    first = ThreadMessage(message="q1", sender="A")
-    answer = ThreadMessage(message="a1", role=MessageType.ASSISTANT)
-    later = ThreadMessage(message="side note", sender="B")
-    assert thread_messages_since_last_answer([first, answer, later]) == [later]
-    assert thread_messages_since_last_answer([first, answer]) == []
-    assert thread_messages_since_last_answer([first]) == [first]
+def test_each_thread_message_is_its_own_named_user_message() -> None:
+    message = ThreadMessage(message="started after the deploy", sender="Bob")
+    assert (
+        build_turn_message(message, [], "ops", name_sender=True)
+        == "Bob: started after the deploy"
+    )
+    assert (
+        build_turn_message(message, [], None, name_sender=False)
+        == "started after the deploy"
+    )
+
+
+def test_first_turn_carries_the_earlier_thread() -> None:
+    earlier = [
+        ThreadMessage(message="checkout 502s", sender="Alice"),
+        ThreadMessage(message="an older answer", role=MessageType.ASSISTANT),
+    ]
+    message = ThreadMessage(message="what changed?", sender="Bob")
+
+    assert build_turn_message(message, earlier, "ops", name_sender=True) == (
+        "Earlier messages in this Slack thread in #ops:\n"
+        "Alice: checkout 502s\n"
+        "AI: an older answer\n\n"
+        "Bob: what changed?"
+    )
+
+
+@pytest.mark.parametrize(
+    ("is_thread_follow_up", "answer", "posts"),
+    [
+        pytest.param(True, NO_REPLY, False, id="untagged-not-for-the-bot"),
+        pytest.param(True, "answer", True, id="untagged-for-the-bot"),
+        pytest.param(False, "answer", True, id="tagged"),
+    ],
+)
+def test_untagged_thread_message_may_get_no_reply(
+    is_thread_follow_up: bool, answer: str, posts: bool
+) -> None:
+    turn_calls: list[dict[str, Any]] = []
+    client = MagicMock()
+    message_info = _make_slack_message_info(ChannelType.PUBLIC_CHANNEL)
+    message_info.is_thread_follow_up = is_thread_follow_up
+
+    with (
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_session_with_current_tenant",
+            return_value=nullcontext(MagicMock()),
+        ),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.get_user_by_email", return_value=None),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.get_anonymous_user", return_value=MagicMock()),
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_persona_by_id",
+            return_value=_make_slack_channel_config().persona,
+        ),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.get_or_create_slack_service_account"),
+        patch(
+            f"{_HANDLE_REGULAR_ANSWER}.get_channel_name_from_id",
+            return_value=("general", False),
+        ),
+        patch(
+            _CHAT_TURN,
+            side_effect=_fake_chat_turn(answer=answer, on_start=turn_calls.append),
+        ),
+    ):
+        handle_regular_answer(
+            message_info=message_info,
+            slack_channel_config=_make_slack_channel_config(),
+            receiver_ids=None,
+            client=client,
+            channel="C123",
+            logger=_mock_logger(),
+        )
+
+    assert turn_calls[0]["new_msg_req"].message == "User: answer this?"
+    assert (turn_calls[0]["additional_context"] == UNTAGGED_MESSAGE_INSTRUCTION) is (
+        is_thread_follow_up
+    )
+    assert client.chat_postMessage.called is posts
+
+
+def test_messages_in_one_thread_take_turns_in_order() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    order: list[str] = []
+
+    def first() -> None:
+        with one_turn_per_thread("C1", "1.0"):
+            order.append("first starts")
+            entered.set()
+            release.wait(timeout=5)
+            order.append("first ends")
+
+    def second() -> None:
+        with one_turn_per_thread("C1", "1.0"):
+            order.append("second starts")
+
+    first_thread = threading.Thread(target=first)
+    first_thread.start()
+    assert entered.wait(timeout=5)
+    second_thread = threading.Thread(target=second)
+    second_thread.start()
+    with one_turn_per_thread("C1", "2.0"):
+        order.append("other thread runs")
+    release.set()
+    first_thread.join(timeout=5)
+    second_thread.join(timeout=5)
+
+    assert order == [
+        "first starts",
+        "other thread runs",
+        "first ends",
+        "second starts",
+    ]

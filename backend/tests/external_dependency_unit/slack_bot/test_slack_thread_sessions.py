@@ -1,5 +1,3 @@
-"""A Slack thread keeps one chat session for each search identity."""
-
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -58,8 +56,6 @@ def test_thread_reuses_its_session(db_session: Session) -> None:
 
 
 def test_thread_session_is_not_shared_across_identities(db_session: Session) -> None:
-    """A public-channel answer (anonymous) never continues a session that ran
-    with a user's private access, and two users never share one."""
     first_user = create_test_user(db_session, "slack_thread_a")
     second_user = create_test_user(db_session, "slack_thread_b")
     thread_ts = _thread_ts()

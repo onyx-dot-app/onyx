@@ -31,6 +31,17 @@ class ThreadMessage(BaseModel):
     role: MessageType = MessageType.USER
 
 
+class SlackFile(BaseModel):
+    """A file attached to a Slack message, as the event lists it. A file the
+    bot cannot open (deleted, or hidden by the workspace plan) has no URL."""
+
+    id: str
+    name: str | None = None
+    mimetype: str | None = None
+    size: int = 0
+    url_private_download: str | None = None
+
+
 class SlackMessageInfo(BaseModel):
     thread_messages: list[ThreadMessage]
     channel_to_respond: str
@@ -41,9 +52,9 @@ class SlackMessageInfo(BaseModel):
     bypass_filters: bool  # User has tagged @OnyxBot
     is_slash_command: bool  # User is using /OnyxBot
     is_bot_dm: bool  # User is direct messaging to OnyxBot
-    # An untagged reply in a channel thread that the bot has answered
     is_thread_follow_up: bool = False
     slack_context: SlackContext | None = None
+    files: list[SlackFile] = []
 
 
 class ActionValuesEphemeralMessageMessageInfo(BaseModel):
@@ -73,7 +84,6 @@ class ActionValuesEphemeralMessageChannelConfig(BaseModel):
 
 class ActionValuesEphemeralMessage(BaseModel):
     original_question_ts: str | None
-    feedback_reminder_id: str | None
     chat_message_id: int
     message_info: ActionValuesEphemeralMessageMessageInfo
     channel_conf: ActionValuesEphemeralMessageChannelConfig

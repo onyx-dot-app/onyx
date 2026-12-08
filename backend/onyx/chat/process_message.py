@@ -806,6 +806,8 @@ def prepare_chat_turn(
             # saved step declared it (restoration.py:restore_chat_agent).
             question_tool = (
                 approval_mode == ApprovalMode.INTERACTIVE
+                and new_msg_req.origin
+                not in (MessageOrigin.SLACKBOT, MessageOrigin.DISCORDBOT)
                 and not agent_host
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research

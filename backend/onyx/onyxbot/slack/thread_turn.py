@@ -1,0 +1,326 @@
+import threading
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future
+from contextlib import contextmanager
+from uuid import UUID
+
+from pydantic import BaseModel, SkipValidation, TypeAdapter
+
+from onyx.cache.factory import get_cache_backend
+from onyx.chat.chat_processing_checker import is_chat_session_processing
+from onyx.chat.models import (
+    AnswerStreamPart,
+    ChatBasicResponse,
+    ChatResponseOutcome,
+)
+from onyx.chat.process_message import (
+    handle_stream_message_objects,
+    remove_answer_citations,
+)
+from onyx.chat.stream_buffer import read_stream_chunks
+from onyx.configs.chat_configs import (
+    CHAT_RESPONSE_WAIT_TIMEOUT_S,
+    CHAT_RESUME_POLL_INTERVAL_S,
+)
+from onyx.configs.onyxbot_configs import (
+    ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER,
+    ONYX_BOT_DISPLAY_ERROR_MSGS,
+)
+from onyx.context.search.models import SearchDoc, Tag
+from onyx.db.chat import get_chat_message, translate_db_message_to_chat_message_detail
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import ChannelConfig, User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.integrations.models import ApprovalMode
+from onyx.onyxbot.slack.answer_view import (
+    SlackAnswerView,
+    TurnOutcome,
+    apply_part,
+)
+from onyx.onyxbot.slack.blocks import (
+    build_rejected_files_block,
+    build_slack_response_blocks,
+    build_tool_approval_blocks,
+)
+from onyx.onyxbot.slack.delivery import AnswerDelivery
+from onyx.onyxbot.slack.models import SlackContext, SlackMessageInfo
+from onyx.server.query_and_chat.models import SendMessageRequest
+from onyx.server.query_and_chat.streaming_models import CitationInfo
+from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import (
+    CURRENT_TENANT_ID_CONTEXTVAR,
+    CURRENT_USER_ID_CONTEXTVAR,
+)
+
+logger = setup_logger()
+
+_PART = TypeAdapter[AnswerStreamPart](AnswerStreamPart)
+_WRITER_FINAL_FLUSH_GRACE_S = 10.0
+# Slack takes at most 50 blocks in a message.
+_MAX_BLOCKS = 50
+
+# A thread message can wait this long for a turn that the web chat or an
+# approval started in the same session.
+_SESSION_IDLE_WAIT_S = 600.0
+
+NO_REPLY = "NO_REPLY"
+UNTAGGED_MESSAGE_INSTRUCTION = (
+    "This Slack thread message does not tag you. If it is not meant for you, "
+    f"or needs no answer from you, reply with exactly {NO_REPLY} and nothing else."
+)
+
+_thread_locks: dict[str, tuple[threading.Lock, int]] = {}
+_thread_locks_guard = threading.Lock()
+
+
+@contextmanager
+def one_turn_per_thread(channel: str, slack_thread_id: str | None) -> Iterator[None]:
+    """A Slack thread's messages share one chat session, which runs one turn at
+    a time. A message that arrives while a turn runs waits for it here."""
+    if slack_thread_id is None:
+        yield
+        return
+    key = f"{CURRENT_TENANT_ID_CONTEXTVAR.get()}:{channel}:{slack_thread_id}"
+    with _thread_locks_guard:
+        lock, users = _thread_locks.get(key, (threading.Lock(), 0))
+        _thread_locks[key] = (lock, users + 1)
+    try:
+        with lock:
+            yield
+    finally:
+        with _thread_locks_guard:
+            lock, users = _thread_locks[key]
+            if users == 1:
+                del _thread_locks[key]
+            else:
+                _thread_locks[key] = (lock, users - 1)
+
+
+def wait_until_session_idle(chat_session_id: UUID) -> None:
+    """Wait for a turn that this process did not start, or for the last turn's
+    storage to drain. After the wait, the turn reports a busy session."""
+    cache = get_cache_backend()
+    deadline = time.monotonic() + _SESSION_IDLE_WAIT_S
+    while (
+        is_chat_session_processing(chat_session_id, cache)
+        and time.monotonic() < deadline
+    ):
+        time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
+
+
+class ThreadTurnContext(BaseModel):
+    message_info: SlackMessageInfo
+    channel_conf: SkipValidation[ChannelConfig | None]
+    offer_ephemeral_publication: bool = False
+    skip_restated_question: bool = False
+    channel_tags: list[Tag] = []
+    drop_uncited_answer: bool = False
+    drop_docs_only_answer: bool = ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER
+    rejected_files: list[str] = []
+    show_errors: bool = ONYX_BOT_DISPLAY_ERROR_MSGS
+
+
+def live_parts(
+    new_msg_req: SendMessageRequest,
+    user: User,
+    usage_user_id: UUID,
+    additional_context: str | None,
+    slack_context: SlackContext | None,
+    response_future: Future[ChatResponseOutcome],
+) -> Iterator[AnswerStreamPart]:
+    token = CURRENT_USER_ID_CONTEXTVAR.set(str(usage_user_id))
+    try:
+        yield from handle_stream_message_objects(
+            new_msg_req=new_msg_req,
+            user=user,
+            additional_context=additional_context,
+            slack_context=slack_context,
+            response_future=response_future,
+            approval_mode=ApprovalMode.INTERACTIVE,
+        )
+    finally:
+        CURRENT_USER_ID_CONTEXTVAR.reset(token)
+
+
+def live_answer(
+    response_future: Future[ChatResponseOutcome], message_id: int
+) -> ChatBasicResponse:
+    outcome = response_future.result(timeout=CHAT_RESPONSE_WAIT_TIMEOUT_S)
+    text = outcome.response.answer or ""
+    return ChatBasicResponse(
+        answer=text,
+        answer_citationless=remove_answer_citations(text),
+        top_documents=outcome.response.top_documents,
+        citation_info=outcome.response.citation_info,
+        message_id=message_id,
+        error_msg=outcome.error,
+    )
+
+
+def resumed_parts(chat_session_id: UUID, stream_id: int) -> Iterator[AnswerStreamPart]:
+    cache = get_cache_backend()
+    cursor = 0
+    writer_stopped_at: float | None = None
+    while True:
+        read = read_stream_chunks(cache, chat_session_id, stream_id, cursor)
+        if read is None or read.gap:
+            return
+        for block in read.blocks:
+            for line in block.splitlines():
+                if line:
+                    yield _PART.validate_json(line)
+        cursor = read.next_cursor
+        if read.blocks:
+            continue
+        if read.done:
+            return
+        if writer_stopped_at is None and not is_chat_session_processing(
+            chat_session_id, cache
+        ):
+            writer_stopped_at = time.monotonic()
+        if (
+            writer_stopped_at is not None
+            and time.monotonic() - writer_stopped_at >= _WRITER_FINAL_FLUSH_GRACE_S
+        ):
+            return
+        time.sleep(CHAT_RESUME_POLL_INTERVAL_S)
+
+
+def saved_answer(user_id: UUID, message_id: int) -> ChatBasicResponse:
+    with get_session_with_current_tenant() as db_session:
+        detail = translate_db_message_to_chat_message_detail(
+            get_chat_message(message_id, user_id, db_session)
+        )
+    top_documents = [
+        SearchDoc.from_saved_search_doc(doc) for doc in detail.context_docs or []
+    ]
+    document_ids = {doc.document_id for doc in top_documents}
+    return ChatBasicResponse(
+        answer=detail.message,
+        answer_citationless=remove_answer_citations(detail.message),
+        top_documents=top_documents,
+        citation_info=[
+            CitationInfo(citation_number=number, document_id=document_id)
+            for number, document_id in (detail.citations or {}).items()
+            if document_id in document_ids
+        ],
+        message_id=message_id,
+        error_msg=detail.error,
+    )
+
+
+def run_thread_turn(
+    parts: Iterator[AnswerStreamPart],
+    final_answer: Callable[[int], ChatBasicResponse],
+    delivery: AnswerDelivery,
+    context: ThreadTurnContext,
+) -> TurnOutcome:
+    view = SlackAnswerView()
+    delivery.start()
+    try:
+        for part in parts:
+            if apply_part(view, part):
+                delivery.set_status(view.status)
+        outcome = view.outcome
+        if outcome is TurnOutcome.STOPPED:
+            delivery.fail(None)
+            return outcome
+        if outcome is TurnOutcome.AWAITING_APPROVAL:
+            delivery.wait_for_user(
+                view.text,
+                [build_tool_approval_blocks(r) for r in view.pending_approvals],
+            )
+            return outcome
+        if view.error is not None and view.error.error_code == (
+            OnyxErrorCode.APPROVAL_PENDING.code
+        ):
+            delivery.fail(view.error.error)
+            return TurnOutcome.AWAITING_APPROVAL
+        if outcome is TurnOutcome.FAILED:
+            logger.error(
+                "Slack answer failed: stop=%s error=%s",
+                view.stop_reason,
+                view.error.error if view.error else None,
+            )
+            delivery.fail(
+                failure_text(
+                    context,
+                    view.error.error
+                    if view.error
+                    else f"The answer stopped: {view.stop_reason}",
+                )
+            )
+            return TurnOutcome.FAILED
+        if view.message_id is None:
+            raise RuntimeError("Bug: a finished turn names its message")
+        return _finish(view, final_answer(view.message_id), delivery, context)
+    except Exception as e:
+        logger.exception("Unable to answer in Slack")
+        delivery.fail(failure_text(context, str(e)))
+        return TurnOutcome.FAILED
+
+
+def failure_text(context: ThreadTurnContext, detail: str) -> str | None:
+    if not context.show_errors:
+        return None
+    return f"Encountered exception when trying to answer: \n\n```{detail}```"
+
+
+def _finish(
+    view: SlackAnswerView,
+    answer: ChatBasicResponse,
+    delivery: AnswerDelivery,
+    context: ThreadTurnContext,
+) -> TurnOutcome:
+    if answer.error_msg:
+        logger.error("Slack answer failed: %s", answer.error_msg)
+        delivery.fail(failure_text(context, answer.error_msg))
+        return TurnOutcome.FAILED
+    if answer.answer.strip() == NO_REPLY:
+        delivery.fail(None)
+        return TurnOutcome.FINISHED
+    if (
+        context.channel_tags
+        and view.internal_search_returned
+        and not answer.citation_info
+        and not answer.top_documents
+    ):
+        channel_names = ", ".join(f"#{tag.tag_value}" for tag in context.channel_tags)
+        answer = answer.model_copy(
+            update={
+                "answer": f"No indexed data found for {channel_names}. "
+                "This channel may not be indexed, or there may be no messages "
+                "matching your query within it."
+            }
+        )
+    if not answer.answer and context.drop_docs_only_answer:
+        logger.notice(
+            "Unable to find answer - not responding since the "
+            "`ONYX_BOT_DISABLE_DOCS_ONLY_ANSWER` env variable is set"
+        )
+        delivery.fail(None)
+        return TurnOutcome.FAILED
+    if context.drop_uncited_answer and not answer.citation_info:
+        logger.error(
+            "Unable to find citations to answer: '%s' - not answering!", answer.answer
+        )
+        delivery.fail(
+            "Found no citations or quotes when trying to answer."
+            if context.show_errors
+            else None
+        )
+        return TurnOutcome.FAILED
+
+    blocks = build_slack_response_blocks(
+        answer=answer,
+        message_info=context.message_info,
+        channel_conf=context.channel_conf,
+        offer_ephemeral_publication=context.offer_ephemeral_publication,
+        skip_restated_question=context.skip_restated_question,
+    )
+    if context.rejected_files:
+        blocks.append(build_rejected_files_block(context.rejected_files))
+    delivery.finish(blocks[:_MAX_BLOCKS])
+    delivery.upload_files(view.generated_file_ids)
+    return TurnOutcome.FINISHED

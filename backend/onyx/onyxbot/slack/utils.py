@@ -16,7 +16,6 @@ from slack_sdk.socket_mode import SocketModeClient
 
 from onyx.configs.constants import ID_SEPARATOR, MessageType
 from onyx.configs.onyxbot_configs import (
-    ONYX_BOT_FEEDBACK_VISIBILITY,
     ONYX_BOT_MAX_QPM,
     ONYX_BOT_MAX_WAIT_TIME,
     ONYX_BOT_NUM_RETRIES,
@@ -25,7 +24,6 @@ from onyx.configs.onyxbot_configs import (
 )
 from onyx.connectors.slack.source_operations import SlackUserInfoResponse
 from onyx.connectors.slack.utils import FetchUserInfo, SlackTextCleaner
-from onyx.onyxbot.slack.constants import FeedbackVisibility
 from onyx.onyxbot.slack.models import ChannelType, ThreadMessage
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_wrapper import retry_builder
@@ -568,59 +566,31 @@ def read_slack_thread(
             )
             message_type = MessageType.USER
         else:
-            blocks: Any
-            is_onyx_bot_response = False
-
-            reply_user = reply.get("user")
-            reply_bot_id = reply.get("bot_id")
-
+            blocks = reply.get("blocks") or []
+            first_text = blocks[0].get("text") if blocks else None
+            block_text = (
+                first_text.get("text") if isinstance(first_text, dict) else None
+            )
             self_slack_bot_user_id, self_slack_bot_bot_id = get_onyx_bot_auth_ids(
                 tenant_id, slack_bot_id, client
             )
-            if reply_user is not None and reply_user == self_slack_bot_user_id:
-                is_onyx_bot_response = True
-
-            if reply_bot_id is not None and reply_bot_id == self_slack_bot_bot_id:
-                is_onyx_bot_response = True
+            reply_user = reply.get("user")
+            reply_bot_id = reply.get("bot_id")
+            is_onyx_bot_response = (
+                reply_user is not None and reply_user == self_slack_bot_user_id
+            ) or (reply_bot_id is not None and reply_bot_id == self_slack_bot_bot_id)
 
             if is_onyx_bot_response:
                 message_type = MessageType.ASSISTANT
                 user_sem_id = "Assistant"
-
-                # OnyxBot responses have both text and blocks
-                # The useful content is in the blocks, specifically the first block unless there are
-                # auto-detected filters
-                blocks = reply.get("blocks")
-                if not blocks:
-                    logger.warning("OnyxBot response has no blocks: %s", reply)
-                    continue
-
-                message = blocks[0].get("text", {}).get("text")
-
-                # If auto-detected filters are on, use the second block for the actual answer
-                # The first block is the auto-detected filters
-                if message is not None and message.startswith("_Filters"):
-                    if len(blocks) < 2:
-                        logger.warning("Only filter blocks found: %s", reply)
-                        continue
-                    # This is the OnyxBot answer format, if there is a change to how we respond,
-                    # this will need to be updated to get the correct "answer" portion
-                    message = reply["blocks"][1].get("text", {}).get("text")
+                message = block_text or reply.get("text")
             else:
-                # Other bots are not counted as the LLM response which only comes from Onyx
                 message_type = MessageType.USER
                 bot_user_name = fetch_user_semantic_id_from_id(
                     reply.get("user"), client
                 )
                 user_sem_id = bot_user_name or "Unknown" + " Bot"
-
-                message = reply.get("text")
-                if not message:
-                    message = (
-                        blocks[0]  # ty: ignore[possibly-unresolved-reference]
-                        .get("text", {})
-                        .get("text")
-                    )
+                message = reply.get("text") or block_text
 
             if not message:
                 logger.warning("Skipping Slack thread message, no text found")
@@ -691,13 +661,6 @@ class SlackRateLimiter:
             self.refill()
 
         del self.waiting_questions[0]
-
-
-def get_feedback_visibility() -> FeedbackVisibility:
-    try:
-        return FeedbackVisibility(ONYX_BOT_FEEDBACK_VISIBILITY.lower())
-    except ValueError:
-        return FeedbackVisibility.PRIVATE
 
 
 class TenantSocketModeClient(SocketModeClient):

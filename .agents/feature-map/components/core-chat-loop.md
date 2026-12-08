@@ -49,7 +49,8 @@
   shows 1-4 multiple-choice questions and waits like an approval request. The
   user answers on the card, or types a message, which the agent reads as the
   answer to every waiting question of the response; a Stop of a live turn
-  cancels the questions ([[tools-framework]]).
+  cancels the questions ([[tools-framework]]). Bot turns (Slack, Discord) get
+  no question tool, because a bot cannot collect the answers.
 - **Leaving is not stopping.** If the user closes the tab, navigates away or loses
   the network, the run continues on the server and is saved. When the user returns
   while the run is live, the client resumes the stream ([[streaming-protocol]]).
@@ -88,12 +89,13 @@
   call returns with `pending_tool_approvals`, the response waits saved, and it
   continues in the chat session after the decisions
   ([[mcp-and-custom-tools#chat-approval-durable-wait]]).
-- **Bots.** The Slack bot runs the same turn in-process
-  (`onyxbot/slack/handlers/handle_regular_answer.py`). The Discord bot calls the
-  HTTP endpoint (`onyxbot/discord/api_client.py`). A change here reaches both.
-  Neither has an approver (`ChatTurnSetup.approval_mode` is `NO_APPROVER`), so
-  an action that is still Ask is not offered
-  ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
+- **Bots.** The Slack bot runs the same turn in-process and reads its packets
+  as they arrive (`onyxbot/slack/thread_turn.py:live_parts`). The Discord bot
+  calls the HTTP endpoint (`onyxbot/discord/api_client.py`). A change here
+  reaches both. The Slack bot passes `INTERACTIVE` and shows approval cards; the
+  runtime makes that `NO_APPROVER` for the anonymous user of a public channel.
+  The Discord bot has no approver, so an action that is still Ask is not
+  offered ([[mcp-and-custom-tools#chat-approval-needs-waiting-client]]).
 
 ---
 
@@ -517,10 +519,11 @@ termination grace period is much shorter, so it ends running turns first
   is agent state that a later step reads, also add it to `ChatFeatureState` and
   to `ChatFeature.capture_state` and `restore_state`. Decide what each incognito
   mode stores ([[chat-persistence#incognito-decision-per-field]]).
-- `in-process-caller` **A new in-process caller.** Copy the Slack bot: it calls
+- `in-process-caller` **A new in-process caller.** For one final answer, call
   `chat/process_message.py:run_chat_turn`, which drains
   `handle_stream_message_objects` into a `ChatFullResponse` with
-  `gather_stream_full`. List the callers with
+  `gather_stream_full`. To show progress, read the packets yourself as
+  `onyxbot/slack/thread_turn.py:live_parts` does. List the callers with
   `git grep -n "run_chat_turn(\|handle_stream_message_objects(" backend`. Do not
   start the `Agent` that `ChatFeature.agent()` builds directly: admission,
   delivery and saving live in `start_chat_turn`.

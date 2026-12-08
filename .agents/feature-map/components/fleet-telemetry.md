@@ -211,8 +211,8 @@ A 422 makes the same call enroll again at once without the field.
 11. `feedback-caller-passes-origin` **A feedback caller must pass its
     `MessageOrigin`.** The `origin` argument of
     `db/feedback.py:create_chat_message_feedback` defaults to `WEBAPP`. The
-    Slack buttons in `onyxbot/slack/handlers/handle_buttons.py` pass
-    `SLACKBOT`. The feedback endpoint passes nothing, so a vote through an API
+    Slack follow-up button passes `SLACKBOT`. The feedback endpoint passes
+    nothing, so a vote through an API
     key or PAT reports channel `web`, unlike a query
     ([[#discord-reports-api-channel]]). A new caller that does not pass its
     origin reports `web`, and nothing fails.
