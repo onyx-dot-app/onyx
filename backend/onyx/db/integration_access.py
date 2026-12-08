@@ -81,16 +81,12 @@ class UserIntegrationState(BaseModel):
 
     user_id: UUID
     integration_id: int
-    # The install setting for the user, with the owner and share floor.
     installation_policy: PluginInstallationPolicy
     is_owner: bool
     # The company setting is above NOT_AVAILABLE, so each user has access.
     for_everyone: bool
-    # The saved choice of the user. None: the user made no choice.
     choice: bool | None
-    # The choice under the setting.
     turned_on: bool
-    # False: an admin turned the integration off.
     integration_enabled: bool
 
     @property

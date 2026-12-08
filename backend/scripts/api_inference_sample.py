@@ -1,5 +1,3 @@
-# This file is used to demonstrate how to use the backend APIs directly
-# In this case, the equivalent of asking a question in Onyx Chat in a new chat session
 import argparse
 import json
 import os
@@ -34,14 +32,11 @@ def process_question(onyx_url: str, question: str, api_key: str | None) -> None:
         "chat_session_id": chat_session_id,
         "parent_message_id": None,
         "file_descriptors": [],
-        # Default Question Answer prompt
         "prompt_id": 0,
-        # Not specifying any specific docs to chat to, we want to run a search
         "search_doc_ids": None,
         "retrieval_options": {
             "real_time": True,
             "enable_auto_detect_filters": False,
-            # No filters applied, check all sources, document-sets, time ranges, etc.
             "filters": {},
         },
     }
@@ -51,10 +46,6 @@ def process_question(onyx_url: str, question: str, api_key: str | None) -> None:
 
         for packet in response.iter_lines():
             response_text = json.loads(packet.decode())
-            # Can also check "top_documents" to capture the streamed search results
-            # that include the highest matching documents to the query
-            # or check "message_id" to get the message_id used as parent_message_id
-            # to create follow-up messages
             new_token = response_text.get("answer_piece")
 
             if new_token:

@@ -63,7 +63,6 @@ DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
-    # No run mode answers Auto yet.
     IntegrationActionPolicyValue.AUTO: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.ASK: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: EffectivePolicy.BLOCKED,
@@ -75,7 +74,6 @@ class AgentIntegration(BaseModel):
     the agent for it."""
 
     integration: InstanceOf[Integration]
-    # The install setting for the user.
     installation_policy: PluginInstallationPolicy
     # The settings of the agent link. The default agent uses an integration
     # with no link; each action then inherits.

@@ -72,7 +72,6 @@ class TaskCreate(BaseModel):
     editor_mode: EditorMode
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
-    # None: each integration of the new-task catalog, with inherited actions.
     integrations: list[IntegrationLinkConfiguration] | None = None
 
 
@@ -133,15 +132,12 @@ class _ScheduledTaskBase(BaseModel):
     human_readable_schedule: str
     rrule: str
     timezone: str
-    # None: the rule has no cron form.
     cron_expression: str | None
     editor_mode: str
     # The editor mode and payload of the rule; None when the editor cannot
     # show it.
     editor_state: EditorState | None
     status: ScheduledTaskStatus
-    # The next fire of the schedule, also while the task is paused. Its run
-    # starts up to the task's offset later. None for a COMPLETED task.
     next_run_at: datetime | None
     last_run: RunSummary | None
     created_at: datetime
@@ -194,7 +190,6 @@ class _TaskApproval(BaseModel):
     prompt: str
     schedule: str
     timezone: str
-    # The rule that the task saves when the user approves (schedule.py).
     rrule: str
     next_runs: list[datetime]
     integrations: list[ApprovalIntegration] | None

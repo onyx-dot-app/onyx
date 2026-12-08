@@ -34,8 +34,6 @@ _TIME_FILTER_PAIR_RE = re.compile(r"\(([^(),]+),([^(),]+)\)")
 # The expected output is under ~40 chars; only a short prefix is parsed.
 _MAX_TIME_FILTER_OUTPUT_CHARS = 512
 
-# The date field the model prefixes its pair with ("created (...)" /
-# "updated (...)"). Absent / anything else defaults to updated.
 _TIME_FILTER_FIELD_RE = re.compile(r"\b(created|updated)\b", re.IGNORECASE)
 
 # Signed ISO-8601 duration before today (e.g. "-P15W"), emitted for numeric
@@ -89,7 +87,6 @@ def _parse_time_decision(
     if not content:
         return None
     content = content[:_MAX_TIME_FILTER_OUTPUT_CHARS]
-    # search() tolerates code fences / stray text around the pair.
     match = _TIME_FILTER_PAIR_RE.search(content)
     if match is None:
         logger.warning("Time filter output was not a (start, end) pair: %s", content)

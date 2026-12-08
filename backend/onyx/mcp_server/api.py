@@ -125,7 +125,6 @@ def create_mcp_fastapi_app() -> FastAPI:
     )
     register_onyx_exception_handlers(app)
 
-    # Public health check endpoint (bypasses MCP auth)
     @app.middleware("http")
     async def health_check(
         request: Request, call_next: RequestResponseEndpoint
@@ -133,8 +132,6 @@ def create_mcp_fastapi_app() -> FastAPI:
         if request.url.path.rstrip("/") == "/health":
             return JSONResponse({"status": "healthy", "service": "mcp_server"})
         return await call_next(request)
-
-    # Authentication is handled by FastMCP's OnyxTokenVerifier (see auth.py)
 
     if MCP_SERVER_CORS_ORIGINS:
         logger.info("CORS origins: %s", MCP_SERVER_CORS_ORIGINS)

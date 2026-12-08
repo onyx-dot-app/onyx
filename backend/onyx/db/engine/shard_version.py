@@ -32,8 +32,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Global (not per-tenant) key, namespaced under the cloud tenant by convention —
-# the same one `GATED_TENANTS_KEY` uses.
 SHARD_MAP_VERSION_KEY = "db_shard_map_version"
 
 # Safety margin added to the poll interval so a migrator's wait covers a process
@@ -82,8 +80,6 @@ class _VersionPoller:
         if last is not None and now - last < ONYX_DB_SHARD_MAP_VERSION_POLL_SECONDS:
             return False
 
-        # Non-blocking: if another thread is already polling, use its result next
-        # time rather than piling up on Redis.
         if not cls._lock.acquire(blocking=False):
             return False
         try:

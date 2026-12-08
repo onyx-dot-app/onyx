@@ -133,8 +133,6 @@ BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
     "CacheStorage",
     "Crashpad",
 )
-# One session's save (capture and upload, 15 min each at most) ends within
-# this time. A stop renews its sandbox lock for each session.
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
 ARCHIVE_FILE_TYPE = "application/zstd"
 ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
@@ -379,7 +377,6 @@ def save_session(
     except SandboxDaemonError as e:
         if e.reason is not SandboxDaemonErrorReason.FILE_NOT_FOUND:
             raise
-        # No call made the session directory on this VM: nothing changed.
         if previous is not None:
             return previous
         listing = None
@@ -477,7 +474,6 @@ def _discard_capture(agent: HostAgentClient, capture_id: str) -> None:
     try:
         agent.discard_capture(capture_id=capture_id)
     except HostAgentError:
-        # The agent deletes the spool at its TTL.
         logger.warning("sandbox_fc_capture_discard_failed capture=%s", capture_id)
 
 
@@ -508,7 +504,6 @@ def delete_session_archives(
                 "the file store cannot sign URLs"
             )
         store.delete(save.file_id)
-    # A save that commits meanwhile sees the purge mark and deletes its file.
     pop_session_save(cache, session_id)
     remove_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
 
@@ -575,7 +570,6 @@ def save_instance_sessions(
             try:
                 with session_save_lock(tenant_cache, session_id) as held:
                     if not held:
-                        # A turn-end save runs: the next stop tries again.
                         return False
                     save_session(
                         tenant_cache,
@@ -683,7 +677,6 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
                     cancelled=cancelled,
                     renew_lease=renew_lease,
                 )
-                # A call, turn, approval or command that began during the saves.
                 and not cancelled()
                 and not self._activity.is_busy(
                     tenant_id=tenant_id, sandbox_id=sandbox_id

@@ -22,7 +22,6 @@ from onyx.utils.url import (
     validate_outbound_http_url,
 )
 
-# Mirror the MCP SDK defaults (see mcp.shared._httpx_utils.create_mcp_http_client).
 _MCP_DEFAULT_TIMEOUT = 30.0
 _MCP_DEFAULT_SSE_READ_TIMEOUT = 300.0
 

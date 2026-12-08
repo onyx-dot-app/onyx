@@ -47,8 +47,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# The result of a call on a step where no tool can run. It asks the model for
-# its final answer.
 NO_TOOL_CAN_RUN_RESULT = (
     "No more tools can run in this response. Write your final answer now."
 )
@@ -57,8 +55,6 @@ NO_TOOL_CAN_RUN_RESULT = (
 MAX_TOOL_CALLS_PER_STEP = 64
 # What the model sees for a call whose request was denied without a result.
 DENIED_CALL_MESSAGE = "The tool call was not approved, so it did not run."
-# What the model sees for an approved call whose tool was removed, or whose
-# parameters changed, while the call waited.
 UNAVAILABLE_CALL_MESSAGE = "This tool is no longer available, so this call did not run."
 # What the model sees for a call that started, then waited for input or lost
 # its owner, and whose tool was removed: its effects so far are not known.
@@ -92,7 +88,6 @@ class ToolBatch:
             raise ValueError("Tool execution requires a message ID")
         self.message_id = self.message.id
         self.options = progress.options
-        # The model's view of the conversation, shared by every call of the step.
         self.context_messages = tuple(history)
         # Every recorded tool result before this step.
         self.recorded_results = tuple(
@@ -193,7 +188,6 @@ class ToolBatch:
                 self.run.record_tool_results(outcome, calls)
             return outcome
 
-        # The run's work wakes the tool phase when the operation ends.
         future = self.run.work.start(operation)
         for member in calls:
             self.futures[member.id] = future
@@ -281,8 +275,6 @@ class ToolBatch:
                         # after its offer, gets another cycle.
                         if self.run.work.tool_phase_idle:
                             return False
-                    # Each held job that ends, such as a call or a program
-                    # that parks, starts another cycle.
                     self.run.wait_for_tool_activity()
         except BaseException:
             self.run.cancellation_signal.cancel()
@@ -367,7 +359,6 @@ class ToolBatch:
                 call_index=self.call_indices.get(call.id, 0),
                 arguments=deepcopy(call.arguments),
                 cancellation=self.run.cancellation_signal,
-                # Nothing observes the call, which already returned.
                 update=lambda _progress: None,
                 messages=self.context_messages,
                 recorded_results=self._recorded_before(),
@@ -379,7 +370,6 @@ class ToolBatch:
             try:
                 taken = tool.continue_open_input(invocation, answered)
             except Exception:
-                # The requests stay open with their answers.
                 logger.exception("Tool %s did not take its answers", call.name)
                 continue
             self.run.resolve_open_inputs(taken)
@@ -556,7 +546,6 @@ class ToolBatch:
                 else:
                     outcome = tool.resume_with_input(invocation, nested_answers)
             except BeforeToolCallFailed as failed:
-                # As when the hook raises for a direct call: the run fails.
                 raise failed.error
             except Exception as error:
                 logger.exception("Tool execution failed for %s", call.name)
@@ -591,7 +580,6 @@ class _NestedCallGate(NestedCallGate):
         try:
             decision = batch.decide_call(self._call, call)
         except Exception as error:
-            # As when the hook raises for a direct call: the run fails.
             raise BeforeToolCallFailed(error) from error
         if not isinstance(decision, PendingToolInput):
             return decision

@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict
 
 FileSet: TypeAlias = dict[str, bytes]
 
-# Parent of each chat session's working directory in the sandbox.
 SESSION_WORKSPACE_ROOT = "/home/onyx/workspaces"
 
 
@@ -30,9 +29,6 @@ def chat_skill_folder(folder: str) -> str:
 class SandboxProvisionContentionError(Exception):
     """Another provisioner holds this sandbox's provisioning lock. Retryable:
     the lifecycle layer records the attempt FAILED and the caller re-reserves."""
-
-
-# Harness sandboxes (harness_base.HarnessSandbox).
 
 
 class HarnessSandboxKey(BaseModel):
@@ -95,17 +91,13 @@ class SandboxPathInfo(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The entry itself exists, a broken link included.
     exists: bool
     is_link: bool
-    # A link's stored target, as text.
     link_target: str | None
     # What the path names through its links; None when it names nothing
     # (missing or a broken link) or with `error`.
     type: SandboxFileType | None
-    # Permission bits (mode & 0o777) of what the path names.
     mode: int | None
-    # Equal for two paths that name one file.
     identity: tuple[int, int] | None
     # Why the path names nothing, other than a missing file: a link leads
     # out of the session directory, the links loop, or another error.
@@ -120,7 +112,6 @@ class ExecOutputDelta(BaseModel):
     text: str
 
 
-# How a command ended.
 ExecCompletionName = Literal["exited", "signaled", "canceled", "deadline_exceeded"]
 
 
@@ -135,7 +126,6 @@ class ExecCommandResult(BaseModel):
     head: str
     tail: str
     omitted_chars: int
-    # Set while the command runs: pass it to write_stdin.
     session_id: str | None
     # Set when the command exited. None while it runs, or when a signal,
     # an interrupt or its deadline ended it.

@@ -39,7 +39,6 @@ LAUNCHER_PATHS = (
     ".zed/tasks.json",
     ".zed/process-compose.k8s.yaml",
 )
-# Versioned apps that run no worker.
 _NOT_WORKERS = ("__init__", "beat", "client")
 
 _APP = re.compile(r"versioned_apps\.(\w+)")
@@ -48,7 +47,6 @@ _HELM_WORKER = re.compile(
 )
 _HELM_QUEUES = re.compile(r'"-Q",\s*"([^"]*)"')
 _QUEUE_FLAG = re.compile(r"(?<![\w-])(?:-Q|--queues)(?![\w-])")
-# A quoted string or the "]" that ends a Helm command array.
 _COMMAND_TOKEN = re.compile(r'"(?:[^"\\\n]|\\.)*"|\]')
 _QUEUE_LIST = re.compile(r"[a-z0-9_]+(?:,[a-z0-9_]+)*")
 _FIX = "Run python3 backend/lint/check_celery_queue_consumers.py --fix."
@@ -60,7 +58,6 @@ class Problem(NamedTuple):
 
 
 class Owner(NamedTuple):
-    # queue value -> (constant name, line)
     queues: dict[str, tuple[str, int]]
     # worker -> queue values, in map order
     workers: dict[str, list[str]]
@@ -75,7 +72,6 @@ def read_owner(files: dict[str, str]) -> Owner:
     """The declared queues and the worker map of constants.py, with the map's
     problems (Q1, Q2)."""
     tree = ast.parse(files[CONSTANTS_PATH])
-    # class -> member name -> (value, line)
     members: dict[str, dict[str, tuple[str, int]]] = {
         "OnyxCeleryQueues": {},
         "OnyxCeleryWorker": {},
@@ -178,7 +174,6 @@ def read_owner(files: dict[str, str]) -> Owner:
                 )
             else:
                 workers[worker].append(names[element.attr])
-    # Q1
     consumers: dict[str, list[str]] = {queue: [] for queue in queues}
     for worker, worker_queues in workers.items():
         for queue in worker_queues:
@@ -206,7 +201,6 @@ def read_owner(files: dict[str, str]) -> Owner:
                 )
             )
 
-    # Q2
     apps = {
         Path(path).stem
         for path in files
@@ -256,7 +250,6 @@ def check(files: dict[str, str]) -> list[Problem]:
     owner = read_owner(files)
     problems = list(owner.problems)
 
-    # Q3
     templated: set[str] = set()
     for path, text in sorted(files.items()):
         if not path.startswith(f"{HELM_TEMPLATES_DIR}/"):
@@ -330,7 +323,6 @@ def check(files: dict[str, str]) -> list[Problem]:
         if worker not in templated
     )
 
-    # Q4
     for path in LAUNCHER_PATHS:
         text = files.get(path)
         if text is None:

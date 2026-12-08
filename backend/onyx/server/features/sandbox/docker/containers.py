@@ -123,13 +123,11 @@ def proxy_env_vars(
     """
     proxy_url = f"http://{sandbox_proxy_host}:{SANDBOX_PROXY_PORT}"
     return {
-        # firewall-init.sh contract.
         "SANDBOX_PROXY_HOST": sandbox_proxy_host,
         "SANDBOX_PROXY_PORT": str(SANDBOX_PROXY_PORT),
         "SANDBOX_PROXY_BOOTSTRAP_MODE": "entrypoint",
         "SANDBOX_PROXY_CA_BUNDLE_SRC": f"{PROXY_CA_SOURCE_DIR}/ca.crt",
         "SANDBOX_PROXY_CA_BUNDLE_DST": PROXY_CA_BUNDLE_FILE,
-        # Agent-side proxy + CA wiring.
         "HTTPS_PROXY": proxy_url,
         "HTTP_PROXY": proxy_url,
         "https_proxy": proxy_url,
@@ -138,7 +136,6 @@ def proxy_env_vars(
         "no_proxy": _NO_PROXY_LIST,
         # Node's built-in fetch ignores HTTPS_PROXY without this.
         "NODE_USE_ENV_PROXY": "1",
-        # SDK-specific CA env vars for libs that bypass /etc/ssl/certs.
         "NODE_EXTRA_CA_CERTS": PROXY_CA_BUNDLE_FILE,
         "REQUESTS_CA_BUNDLE": PROXY_CA_BUNDLE_FILE,
         "SSL_CERT_FILE": PROXY_CA_BUNDLE_FILE,

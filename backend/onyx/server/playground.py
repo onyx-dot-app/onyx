@@ -84,7 +84,6 @@ class PlaygroundRestrictedFeature(StrEnum):
     RECURSIVE_CRAWL = "recursive_crawl"
 
 
-# The one list. Remove a feature to allow it on the playground.
 PLAYGROUND_RESTRICTIONS: frozenset[PlaygroundRestrictedFeature] = frozenset(
     PlaygroundRestrictedFeature
 )
@@ -119,9 +118,6 @@ class PlaygroundRestriction:
         self.feature = feature
         self.block_reads = block_reads
 
-    # Async on purpose: a sync dependency runs in the threadpool, which costs
-    # a thread hop on every request. Async runs inline and costs nothing
-    # measurable when the flag is off.
     async def __call__(self, request: Request) -> None:
         if not IS_PLAYGROUND:
             return

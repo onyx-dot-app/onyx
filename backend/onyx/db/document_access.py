@@ -63,7 +63,6 @@ class DocumentAccessPairs(BaseModel):
     """`apply_document_access_filter`'s pair-level checks, resolved to
     (connector_id, credential_id) pairs before the document query."""
 
-    # Pairs whose documents the user sees with no document ACL match.
     open_pairs: list[tuple[int, int]]
     # Perm-synced pairs whose documents need a document ACL match.
     acl_pairs: list[tuple[int, int]]
@@ -137,7 +136,6 @@ def apply_resolved_document_access_filter(
 def _open_cc_pair_clause(user_id: UUID | None) -> ColumnElement[bool]:
     """Pairs whose documents the user may see with no document ACL match."""
     if user_id:
-        # Includes PUBLIC pairs.
         return build_user_cc_pair_access_filter(user_id)
     return ConnectorCredentialPair.access_type == AccessType.PUBLIC
 

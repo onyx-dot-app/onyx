@@ -152,7 +152,6 @@ def _inherit_contextual_rag_model(
     ):
         return search_settings_new
     inherited = current.contextual_rag_model_configuration_id
-    # A swap can land between validation and the caller's PRESENT lock.
     if inherited is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -184,7 +183,6 @@ def set_new_search_settings(
     if search_settings_new.index_name:
         logger.warning("Index name was specified by request, this is not suggested")
 
-    # Disallow contextual RAG for cloud deployments.
     if MULTI_TENANT and search_settings_new.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Contextual RAG disabled in Onyx Cloud"
@@ -198,14 +196,11 @@ def set_new_search_settings(
         if spec is not None and spec.status == EmbeddingModelStatus.SELECTABLE
         else None
     )
-    # A selectable model gets its canonical name: the probe, the model server and
-    # the tokenizer match it exactly.
     if selectable_spec is not None:
         search_settings_new = search_settings_new.model_copy(
             update={"model_name": selectable_spec.model_name}
         )
 
-    # Validate cloud provider exists or create new LiteLLM provider.
     if search_settings_new.provider_type is not None:
         cloud_provider = get_embedding_provider_from_provider_type(
             db_session, provider_type=search_settings_new.provider_type
@@ -257,8 +252,6 @@ def set_new_search_settings(
             "finish before starting another reindex.",
         )
 
-    # One re-index at a time: refuse a new one while a secondary FUTURE is still in flight
-    # (no supersede). Reuse of a retired index's name is handled by _guard_index_name_reuse.
     if get_secondary_search_settings(db_session) is not None:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -342,7 +335,6 @@ def set_new_search_settings(
         embedding_dim=search_settings.final_embedding_dim,
     )
 
-    # Pause index attempts for the currently in-use index to preserve resources.
     if DISABLE_INDEX_UPDATE_ON_SWAP:
         expire_index_attempts(
             search_settings_id=search_settings.id,
@@ -386,7 +378,6 @@ def set_new_search_settings(
                 poll_range_end=poll_range_end,
             )
 
-    # Atomic: FUTURE row, its seeds, and the reclaim intent become visible together.
     db_session.commit()
     return IdReturn(id=new_search_settings.id)
 
@@ -1034,7 +1025,6 @@ def update_cc_pair_access_mode(
     effect only once the cc_pair_ids backfill is complete, so it is refused
     before then."""
     if MULTI_TENANT:
-        # The flags are shared by every tenant of a multi-tenant deployment.
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "The search access mode is operator-controlled in multi-tenant "
@@ -1193,7 +1183,6 @@ def update_saved_search_settings(
     with a model, a new model, or off. Only documents indexed from now on take
     the change; the rest keep the context they have until they are updated or
     re-indexed."""
-    # Disallow contextual RAG for cloud deployments
     if MULTI_TENANT and search_settings.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1233,8 +1222,6 @@ def update_saved_search_settings(
     update_current_search_settings(
         search_settings=search_settings,
         db_session=db_session,
-        # The flag is normally fixed for the life of an index. This endpoint
-        # is the one writer that changes it on PRESENT.
         preserved_fields=[
             field
             for field in PRESERVED_SEARCH_FIELDS

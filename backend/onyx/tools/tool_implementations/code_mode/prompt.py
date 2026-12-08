@@ -179,7 +179,6 @@ RUN_USE = "Run a program with `{run}`."
 WAIT_USE = "Wait on a running cell with `{wait}`."
 PROGRAM_FUNCTION_USE = "Call `await {function}({arguments})` in `{run}` programs."
 
-# The result of a call of a code mode function as a tool of its own.
 INNER_CALL_MESSAGE = (
     "`{name}` is available only inside `{run}` programs. Call it there: "
     "`await {called_name}({arguments})`."
@@ -196,7 +195,6 @@ def program_function_operation(
     return f"{called_name} (a function in `{shape.run_name}` programs{found})"
 
 
-# How each status reads in a sentence about the cell.
 _STATUS_TEXT: dict[CodeModeStatus, str] = {
     "running": "running",
     "completed": "completed",
@@ -205,7 +203,6 @@ _STATUS_TEXT: dict[CodeModeStatus, str] = {
     "terminated": "terminated",
     "cancelled": "was cancelled",
 }
-# Statuses of a program that ended by itself.
 _ENDED: frozenset[CodeModeStatus] = frozenset({"completed", "failed", "timed_out"})
 
 

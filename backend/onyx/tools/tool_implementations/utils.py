@@ -102,7 +102,6 @@ def convert_inference_sections_to_llm_string(
 
     Returns a JSON string with document results and a citation mapping.
     """
-    # Group sections by document_id to assign same citation_id to sections from same document
     document_id_to_citation_id: dict[str, int] = {}
     citation_mapping: dict[int, str] = {}
     current_citation_id = citation_start
@@ -115,7 +114,6 @@ def convert_inference_sections_to_llm_string(
             citation_mapping[current_citation_id] = document_id
             current_citation_id += 1
 
-    # Second pass: build results with citation_ids assigned per document
     results: list[SearchResult] = []
     for section in top_sections:
         chunk = section.center_chunk

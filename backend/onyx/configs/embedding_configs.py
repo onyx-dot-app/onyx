@@ -8,7 +8,6 @@ class SupportedEmbeddingModel(BaseModel):
 
 
 SUPPORTED_EMBEDDING_MODELS = [
-    # Cloud-based models
     SupportedEmbeddingModel(
         name="cohere/embed-english-v3.0",
         dim=1024,
@@ -94,7 +93,6 @@ SUPPORTED_EMBEDDING_MODELS = [
         dim=384,
         index_name="danswer_chunk_light_2_instruct",
     ),
-    # Self-hosted models
     SupportedEmbeddingModel(
         name="nomic-ai/nomic-embed-text-v1",
         dim=768,

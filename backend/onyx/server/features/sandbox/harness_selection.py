@@ -180,8 +180,6 @@ class SelectingHarnessSandbox(HarnessSandbox):
         backend = running_backend(tenant_id, sandbox_id)
         return self._backends[backend or HarnessBackend.CONTAINER]
 
-    # Calls that can start the sandbox
-
     def ensure_running(self, ref: HarnessSandboxRef) -> None:
         self.backend_for(ref).ensure_running(ref)
 

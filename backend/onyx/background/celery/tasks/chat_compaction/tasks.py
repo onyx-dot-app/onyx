@@ -61,7 +61,6 @@ def compact_chat_before_cache_expiry(
         if user is None or not user.is_active:
             task_logger.info("Chat %s moved on or has no active owner", session_id)
             return
-        # Usage records charge the compaction to the chat's user.
         user_token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             setup = prepare_chat_turn(

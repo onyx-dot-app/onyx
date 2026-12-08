@@ -66,7 +66,6 @@ def _truncate_content_around_snippet(
 
     truncated_content = content[new_start:new_end]
 
-    # Add the AFFIX to the start and end of truncated content
     if new_start > 0:
         truncated_content = TRUNCATED_CONTENT_PREFIX + truncated_content
 
@@ -100,7 +99,6 @@ def _expand_range_centered(
     padding_top = padding_needed // 2
     padding_bottom = padding_needed - padding_top
 
-    # Try expand symmetrically
     new_start = start_idx - padding_top
     new_end = end_idx + padding_bottom
 
@@ -123,18 +121,15 @@ def inference_section_from_internet_page_scrape(
     snippet: str,
     rank: int = 0,
 ) -> InferenceSection:
-    # truncate the content around snippet if snippet exists
     truncated_content = ""
     if snippet:
         truncated_content = _truncate_content_around_snippet(
             result.full_content, snippet
         )
 
-    # Fallback if no snippet exists or we failed to find it
     if not truncated_content:
         truncated_content = truncate_search_result_content(result.full_content)
 
-    # Calculate score using reciprocal rank to preserve ordering
     score = 1.0 / (rank + 1)
 
     inference_chunk = InferenceChunk(
@@ -168,7 +163,6 @@ def inference_section_from_internet_search_result(
     result: WebSearchResult,
     rank: int = 0,
 ) -> InferenceSection:
-    # Calculate score using reciprocal rank to preserve ordering
     score = 1.0 / (rank + 1)
 
     chunk = InferenceChunk(

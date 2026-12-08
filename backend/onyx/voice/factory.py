@@ -41,7 +41,6 @@ def get_voice_provider(
     if tts_model is not None:
         tts_model = voice_model_id(provider.provider, tts_model)
 
-    # Handle both SensitiveValue (from DB) and plain string (from temp model)
     api_key = _extract_sensitive_string(provider.api_key)
     api_secret = _extract_sensitive_string(provider.api_secret)
     api_base = provider.api_base

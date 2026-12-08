@@ -52,7 +52,6 @@ async def upsert_saml_user(email: str) -> User:
             async with get_user_manager_context(user_db) as user_manager:
                 try:
                     user = await user_manager.get_by_email(email)
-                    # If user has a non-authenticated account type, treat as non-existent
                     if not user.account_type.is_web_login():
                         raise exceptions.UserNotExists()
                     return user
@@ -75,7 +74,6 @@ async def upsert_saml_user(email: str) -> User:
                         secrets.choice(
                             "!@#$%^&*()-_=+[]{}|;:,.<>?"
                         ),  # at least one special
-                        # Fill remaining length with random chars (mix of all types)
                         "".join(
                             secrets.choice(
                                 string.ascii_letters
@@ -126,7 +124,6 @@ async def prepare_from_fastapi_request(request: Request) -> dict[str, Any]:
         "get_data": {},
     }
 
-    # Handle query parameters (for GET requests)
     if request.query_params:
         rv["get_data"] = dict(request.query_params)
 

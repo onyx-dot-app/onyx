@@ -42,8 +42,6 @@ class ReasoningEffort(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
-    # Supported by OpenAI and Anthropic adaptive-thinking models (Claude >= 4.7).
-    # Other provider mappings clamp it to their highest supported effort.
     XHIGH = "xhigh"
 
 
@@ -69,7 +67,6 @@ def parse_user_selectable_reasoning_effort(value: str) -> ReasoningEffort:
     return effort
 
 
-# AUTO has no rank: it defers a choice rather than naming an amount.
 _REASONING_EFFORT_RANK: dict[ReasoningEffort, int] = {
     ReasoningEffort.OFF: 0,
     ReasoningEffort.LOW: 1,
@@ -124,8 +121,6 @@ def resolve_reasoning_effort(
     return effort
 
 
-# Content part structures for multimodal messages
-# The classes in this mirror the OpenAI Chat Completions message types and work well with routers like LiteLLM
 class TextContentPart(BaseModel):
     type: Literal["text"] = "text"
     text: str
@@ -346,8 +341,6 @@ class GenerationRequest(BaseModel):
     tools: list[ToolDefinition] = Field(default_factory=list)
     allowed_tool_names: frozenset[str] | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
-    # Tool call IDs that the conversation uses outside `messages`, such as calls
-    # that compaction left out. New calls get other IDs.
     reserved_tool_call_ids: frozenset[str] = frozenset()
 
 
@@ -527,5 +520,4 @@ class VoiceCatalogModel(BaseModel):
     name: str
     display_name: str
     direction: Literal["stt", "tts"]
-    # Selected by default on a new provider.
     recommended: bool = False

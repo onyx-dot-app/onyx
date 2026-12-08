@@ -105,26 +105,20 @@ COPY --from=builder --chown=1001:1001 /var/log/onyx /var/log/onyx
 # in at startup without overwriting files, so a volume keeps its models (e.g. nomic).
 COPY --chown=1001:1001 --from=embedding-models /app/.cache/huggingface /app/.cache/temp_huggingface
 
-# Utils used by model server
 COPY --chown=1001:1001 ./onyx/utils/logger.py /app/onyx/utils/logger.py
 COPY --chown=1001:1001 ./onyx/utils/platform_utils.py /app/onyx/utils/platform_utils.py
 COPY --chown=1001:1001 ./onyx/utils/middleware.py /app/onyx/utils/middleware.py
 COPY --chown=1001:1001 ./onyx/utils/tenant.py /app/onyx/utils/tenant.py
 
-# Sentry configuration (used when SENTRY_DSN is set)
 COPY --chown=1001:1001 ./onyx/configs/__init__.py /app/onyx/configs/__init__.py
 COPY --chown=1001:1001 ./onyx/configs/sentry.py /app/onyx/configs/sentry.py
 
-# Place to fetch version information
 COPY --chown=1001:1001 ./onyx/__init__.py /app/onyx/__init__.py
 
-# Shared between Onyx Backend and Model Server
 COPY --chown=1001:1001 ./shared_configs /app/shared_configs
 
-# Model Server main code
 COPY --chown=1001:1001 ./model_server /app/model_server
 
-# Default ONYX_VERSION, typically overriden during builds by GitHub Actions.
 ARG ONYX_VERSION=0.0.0-dev
 ENV ONYX_VERSION=${ONYX_VERSION}
 

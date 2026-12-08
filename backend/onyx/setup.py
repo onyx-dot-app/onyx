@@ -115,7 +115,6 @@ def setup_onyx(
                 db_session=db_session,
             )
 
-    # Expire all old embedding models indexing attempts, technically redundant
     cancel_indexing_attempts_past_model(db_session)
 
     logger.notice('Using Embedding model: "%s"', search_settings.model_name)
@@ -123,7 +122,6 @@ def setup_onyx(
         logger.notice('Query embedding prefix: "%s"', search_settings.query_prefix)
         logger.notice('Passage embedding prefix: "%s"', search_settings.passage_prefix)
 
-    # setup Postgres with default credential, llm providers, etc.
     setup_postgres(db_session)
 
     # Does the user need to trigger a reindexing to bring the document index
@@ -167,7 +165,6 @@ def setup_onyx(
         ):
             wait_for_local_embedding_model(search_settings)
 
-        # update multipass indexing setting based on GPU availability
         update_default_multipass_indexing(db_session)
 
 
@@ -202,7 +199,6 @@ def wait_for_local_embedding_model(search_settings: SearchSettings) -> None:
                 name="embedding-model-startup-check",
             ).result(timeout=remaining)
         except TimeoutError:
-            # The deadline passed during a request, e.g. a slow download.
             last_error = None
             break
         except Exception as e:
@@ -379,7 +375,6 @@ def update_default_multipass_indexing(db_session: Session) -> None:
 
         logger.notice("Updating multipass indexing setting to: %s", gpu_available)
         updated_settings = SavedSearchSettings.from_db_model(current_settings)
-        # Enable multipass indexing if GPU is available or if using a cloud provider
         updated_settings.multipass_indexing = (
             gpu_available or current_settings.cloud_provider is not None
         )

@@ -229,7 +229,6 @@ def _resolve_source_types(
                 "Read the `indexed_sources` resource for the current list.",
             )
         )
-    # Membership in the inventory guarantees these parse.
     return [DocumentSource(source) for source in canonical]
 
 
@@ -407,15 +406,12 @@ async def search_indexed_documents(
     agent = (agent or "").strip() or None
     time_cutoff = (time_cutoff or "").strip() or None
 
-    # Get authenticated user from FastMCP's access token
     access_token = require_access_token()
     outcome = MCPToolCallStatus.ERROR
     result_count: int | None = None
 
     try:
         try:
-            # fromisoformat, not a pydantic datetime: pydantic also reads a
-            # number such as "2026" as a Unix timestamp.
             parsed_cutoff = (
                 datetime.fromisoformat(time_cutoff) if time_cutoff is not None else None
             )

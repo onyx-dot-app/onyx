@@ -59,9 +59,6 @@ def _check_bot_config_api_access() -> None:
         )
 
 
-# === Bot Config ===
-
-
 @router.get("/config")
 def get_bot_config(
     _: None = Depends(_check_bot_config_api_access),
@@ -127,9 +124,6 @@ def delete_bot_config_endpoint(
     return {"deleted": True}
 
 
-# === Service API Key ===
-
-
 @router.delete("/service-api-key")
 def delete_service_api_key_endpoint(
     _: User = Depends(require_permission(Permission.MANAGE_BOTS)),
@@ -147,9 +141,6 @@ def delete_service_api_key_endpoint(
     if not deleted:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Service API key not found")
     return {"deleted": True}
-
-
-# === Guild Config ===
 
 
 @router.get("/guilds")
@@ -238,9 +229,6 @@ def delete_guild_request(
 
     db_session.commit()
     return {"deleted": True}
-
-
-# === Channel Config ===
 
 
 @router.get("/guilds/{config_id}/channels")

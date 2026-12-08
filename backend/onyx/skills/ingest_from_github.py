@@ -30,8 +30,6 @@ _ARCHIVE_MAX_MEMBERS: Final[int] = 10_000
 # limit counts each file's full size, since the stream decompresses all of
 # it, and each entry's path and link target, since both are held.
 _ARCHIVE_UNPACKED_MAX_BYTES: Final[int] = 256 * 1024 * 1024
-# The most links followed to resolve one path, nested links included, as in
-# Linux (MAXSYMLINKS).
 _LINK_MAX_HOPS: Final[int] = 40
 # The longest path in a copy, as POSIX PATH_MAX.
 _PATH_MAX_BYTES: Final[int] = 4096
@@ -41,7 +39,6 @@ class RepositoryArchive(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     files: dict[str, bytes]
-    # Symbolic links by path, with their targets.
     links: dict[str, str] = {}
     # Files and links whose name or link target is not UTF-8, by path with
     # each such byte as a \\xNN escape and each backslash doubled, with the
@@ -117,7 +114,6 @@ def read_repository_archive(archive_bytes: bytes) -> RepositoryArchive:
                         OnyxErrorCode.INVALID_INPUT,
                         f"Repository contains duplicate path '{name}'.",
                     )
-                # A name with a backslash is refused above.
                 if name != member.name:
                     unreadable[name] = None
                 elif member.issym() and target != member.linkname.replace("\\", "\\\\"):
@@ -342,9 +338,6 @@ def copy_repository_paths(
     # Without links, no copy visits a repository entry twice, so more dropped
     # entries than the repository holds means links repeat them.
     dropped_entries = 0
-    # Each folder to copy: its real path, its path in the copy, and the link
-    # that led to it, whose chain names the real folders that the copy is in,
-    # as in the folder stack of cp -RL.
     pending: list[tuple[str, str, _LinkFrame | None]] = []
     # Sorted by name, a path comes right after the paths it is inside.
     kept: list[str] = []
@@ -359,7 +352,6 @@ def copy_repository_paths(
         real, copy_path, frame = pending.pop()
         entries: Iterator[tuple[str, str]]
         if real in files:
-            # The root itself has no path in the copy.
             entries = iter([(real, copy_path)] if copy_path else [])
         else:
             prefix = f"{real}/" if real else ""
@@ -520,7 +512,6 @@ def listed_skill_paths(
 
     kept: list[str] = []
     scanned = 0
-    # A folder that both skills fields list is scanned once.
     for folder in dict.fromkeys(folders):
         scanned += 1
         if scanned > _ARCHIVE_MAX_MEMBERS:

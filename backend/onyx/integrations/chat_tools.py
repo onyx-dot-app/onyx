@@ -105,8 +105,6 @@ def _integration_tools(
             or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []
-        # An MCP server or a preset, OpenAPI or GraphQL app: one tool that
-        # asks the user to connect.
         return [
             AppConnectTool(
                 integration_id=integration.id,
@@ -216,7 +214,6 @@ def build_integration_chat_tools(
                 config=config,
             )
         except Exception:
-            # One broken integration does not stop the turn.
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id
             )

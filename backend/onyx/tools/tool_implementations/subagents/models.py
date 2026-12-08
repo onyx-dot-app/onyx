@@ -19,7 +19,6 @@ class AgentWaitDetails(BaseModel):
     agent_ids: list[str] | None
 
 
-# The description of an argument that names an agent.
 TARGET_DESCRIPTION = (
     "An agent's path, as list_agents shows it, e.g. /root/research; .. is your parent."
 )

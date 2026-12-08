@@ -155,7 +155,6 @@ def consume_authorization_request(
     ):
         return None
     shared = get_shared_cache_backend()
-    # getdel on the shared request lets exactly one decision win.
     pending = _loads_model(
         shared.getdel(pending_key), PendingOAuthProviderAuthorization
     )

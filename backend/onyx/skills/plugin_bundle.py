@@ -347,8 +347,6 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 + declared_folders
             )
         )
-        # A SKILL.md inside a skill's folder, such as a test fixture, is a
-        # file of that skill.
         folders: list[str] = []
         for folder in candidates:
             outer = next(

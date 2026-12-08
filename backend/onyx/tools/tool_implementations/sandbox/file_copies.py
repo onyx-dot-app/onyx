@@ -156,14 +156,10 @@ COPY_MIN_BYTES_PER_SECOND = 2 * _MIB
 MAX_TURN_BYTES = _GIB
 # The longest cache call of a copy.
 COPY_CACHE_SECONDS = 5.0
-# The shortest busy mark of a copy's downloads and writes.
 BUSY_MARK_SECONDS = 120.0
-# The most entries listed in one directory.
 MAX_LISTED = 100_000
-# The directories of chat files, and those that the copy cleans up.
 _CHAT_FILE_DIRS = (CHAT_FILES_DIR, PROJECT_FILES_DIR, AGENT_FILES_DIR)
 _CLEANED_DIRS = (PROJECT_FILES_DIR, AGENT_FILES_DIR)
-# The search files of one turn of a chat, and of one chat.
 MAX_TURN_SEARCH_FILES = 50
 MAX_TURN_SEARCH_BYTES = 512 * _MIB
 MAX_CHAT_SEARCH_BYTES = _GIB
@@ -171,9 +167,7 @@ MAX_CHAT_SEARCH_BYTES = _GIB
 # record's last write, so a VM clock that runs ahead of the database's still
 # gets a changed file again.
 SEARCH_COPY_CLOCK_SKEW = timedelta(minutes=1)
-# The modification time of a listed file that has none: it goes last.
 _UNKNOWN_AGE = datetime.max.replace(tzinfo=timezone.utc)
-# The status line names at most this many files of each state.
 _NAMED_FILES = 5
 _INDENT = "\n        "
 # Threads per API pod, and per VM. With the Postgres cache and file store,
@@ -200,7 +194,6 @@ class _Slots:
         self._pool = ThreadPoolExecutor(threads, thread_name_prefix=name)
         self._per_vm = per_vm
         self._stopped = stopped
-        # By sandbox: the tasks that run, and the copies that wait, in turn.
         self._running: dict[UUID, int] = {}
         self._waiting: dict[UUID, deque[tuple[Context, Callable[[], Task | None]]]] = {}
 
@@ -237,7 +230,6 @@ class _Slots:
                 continue
             waiting.append((context, next_task))
             self._running[sandbox_id] = self._running.get(sandbox_id, 0) + 1
-            # Two tasks of one copy can run at once, each in its own context.
             starts.append((context.copy(), task))
         if not waiting:
             self._waiting.pop(sandbox_id, None)
@@ -322,11 +314,9 @@ class CopyState(str, Enum):
 class CopyFailure(NamedTuple):
     # For the status line only.
     reason: str
-    # The copy stops, and its waiting files fail too.
     ends_copy: bool = False
 
 
-# A newer copy of the chat, a purge, or pod shutdown.
 _SUPERSEDED = CopyFailure("the copy stopped", ends_copy=True)
 NO_RESPONSE = CopyFailure("the sandbox did not respond", ends_copy=True)
 _NO_START = CopyFailure("the sandbox did not start")
@@ -341,7 +331,6 @@ class FileWrite(NamedTuple):
     path: str
     file_id: str
     size: int
-    # False: a file at the path fails the write with EXISTS, and stays.
     overwrite: bool = True
 
 
@@ -390,7 +379,6 @@ def _list_chat_dirs(files: SessionFiles, sandbox_id: UUID) -> _Listing | None:
             return _Listing(None, not_dirs)
         for entry in listing.entries:
             if entry.path in _CHAT_FILE_DIRS and entry.type is not FileType.DIRECTORY:
-                # What a link names is not the chat's to clean up or fill.
                 not_dirs.update(
                     (chat_dir, f"{entry.path} is not a directory")
                     for chat_dir in _CHAT_FILE_DIRS
@@ -474,7 +462,6 @@ class CopyStatus:
         self._new_done: list[str] = []
         self._new_done_count = 0
         self._changed = True
-        # The last line given, and whether it named files as copying.
         self._last: str | None = None
         self._saw_copying = False
 
@@ -582,10 +569,8 @@ class FileWrites:
         self._superseded = superseded
         self._on_end = on_end
         self._lock = threading.Lock()
-        # The files that wait for a write slot, and the number being written.
         self._pending = deque(sorted(writes, key=lambda file: file.size))
         self._writing = 0
-        # A call timed out or found the VM instance gone: no more tries.
         self._no_response = False
         # Until when (monotonic) the busy mark lasts, once it is set; the
         # lock keeps the writes from setting it twice.
@@ -623,7 +608,6 @@ class FileWrites:
                         try:
                             self._files.mark_busy(None)
                         except Exception:
-                            # The mark expires on its own.
                             logger.warning(
                                 "sandbox_file_copy_mark_clear_failed", exc_info=True
                             )
@@ -687,7 +671,6 @@ class FileWrites:
                 if self._pool.stopped.is_set():
                     return _SUPERSEDED
                 try:
-                    # The write streams the file from its start each time.
                     self._files.write(
                         file.path,
                         content,
@@ -735,7 +718,6 @@ class TurnFileCopies:
         any file store file that it gets, so callers must authorize every
         `file_id`. Raises SandboxPathError for a path outside the directories
         of chat files."""
-        # By path: the file store file.
         self._vm_chat_files: dict[str, str] = {}
         for chat_file in vm_chat_files:
             path = session_relative_path(ref.session_id, chat_file.path)
@@ -768,8 +750,6 @@ class TurnFileCopies:
             self.status.update(
                 (file.path, CopyState.FAILED, failure.reason) for file in files
             )
-
-    # The intake runs in a VM intake slot.
 
     def _intake(self) -> None:
         try:
@@ -823,7 +803,6 @@ class TurnFileCopies:
                     except FileNotFoundError:
                         pass
                 elif size == FILE_SIZE_MISSING_SENTINEL:
-                    # The file store found the object gone.
                     size = None
             entry = None if listing.entries is None else listing.entries.get(path)
             state, reason = CopyState.COPYING, None
@@ -905,7 +884,6 @@ def _evictions(
     order; deletes make room only for them, so no write means no delete. A
     write can fail and keep what is at its path, so until it lands its path
     counts the larger of its current bytes and the write's."""
-    # By path: the most bytes that can stay.
     kept = {path: entry.size for path, entry in held.items() if path in protected}
     for path, size in writing.items():
         kept[path] = max(size, held[path].size if path in held else 0)
@@ -946,7 +924,6 @@ class _SearchFile(NamedTuple):
     path: str
     # The file record's size; None: not recorded.
     size: int | None
-    # The file record's last write.
     updated_at: datetime
     document_ids: tuple[str, ...]
 
@@ -964,7 +941,6 @@ class TurnSearchFiles:
         self._target = target
         self._user_id = user_id
         self._lock = threading.Lock()
-        # By file store ID: the files that the turn offered.
         self._offered: dict[str, _SearchFile] = {}
         # By file store ID: the bytes that each offered file holds of the
         # turn's budget; MAX_TURN_SEARCH_FILES counts the entries.
@@ -974,7 +950,6 @@ class TurnSearchFiles:
         # queued or runs; it takes them all.
         self._waiting: list[_SearchFile] = []
         self._intake_queued = False
-        # By path: the sizes of the turn's writes that are queued or running.
         self._writing: dict[str, int] = {}
 
     def offer(self, files: Mapping[str, SearchResultFile]) -> dict[str, str]:
@@ -1042,8 +1017,6 @@ class TurnSearchFiles:
             target.ref.sandbox_id, lambda: intake.pop() if intake else None
         )
 
-    # The intake runs in a VM intake slot.
-
     def _intake(self, target: CopyTarget, pool: FileCopyPool) -> None:
         """Take in the waiting files: check access, list attachments/search/,
         evict, and queue the writes of the files that are not in place. A file
@@ -1071,8 +1044,6 @@ class TurnSearchFiles:
                 return
             with get_session_with_current_tenant() as db_session:
                 user = fetch_user_by_id(db_session, self._user_id)
-                # A file is copied when a document that the user can
-                # read still has it.
                 readable = (
                     set()
                     if user is None
@@ -1159,7 +1130,6 @@ class TurnSearchFiles:
             ]
             placed = len(sized) - len(writes)
             evicted: list[str] = []
-            # A truncated or failed listing deletes nothing.
             if listing is not None and not listing.truncated:
                 evicted, fitting = _evictions(held, writing, writes, protected)
                 not_copied += len(writes) - len(fitting)
@@ -1212,7 +1182,6 @@ class TurnSearchFiles:
         with self._lock:
             for file in files:
                 self._writing.pop(file.path, None)
-                # A file that the turn did not write gives its budget back.
                 if failure is not None:
                     self._bytes -= self._shares.pop(file.file_id, 0)
         for file in files:

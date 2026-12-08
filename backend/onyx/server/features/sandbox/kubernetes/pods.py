@@ -310,12 +310,10 @@ class SandboxPodOps:
                 logger.debug("Waiting for %s %s to be deleted...", resource_type, name)
             except ApiException as e:
                 if e.status == 404:
-                    # Resource is gone
                     logger.debug(
                         "%s %s fully deleted", resource_type.capitalize(), name
                     )
                     return True
-                # Other error, log and continue waiting
                 logger.warning(
                     "Error checking %s %s status: %s", resource_type, name, e
                 )

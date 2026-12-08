@@ -148,8 +148,6 @@ class _GenerationRun:
         reference_images: list[ReferenceImage],
         target: ImageModelTarget,
     ) -> None:
-        # The model the user was authorized for, even if the default changes
-        # while the run waits in the queue.
         self._target = target
         self._prompt = request.prompt
         self._shape = request.shape

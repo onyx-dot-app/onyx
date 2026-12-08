@@ -8,8 +8,6 @@ logger = setup_logger()
 
 
 def configure_litellm_settings() -> None:
-    # If a user configures a different model and it doesn't support all the same
-    # parameters like frequency and presence, just ignore them
     litellm.drop_params = True
     litellm.telemetry = False  # ty: ignore[invalid-assignment]
     litellm.modify_params = True

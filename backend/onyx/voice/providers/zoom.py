@@ -459,7 +459,6 @@ class ZoomVoiceProvider(VoiceProviderInterface):
                 )
                 closed = True
                 if transcriber.failed:
-                    # A partial transcript is not a successful result.
                     raise RuntimeError("Zoom Scribe stream failed.")
                 return transcript
             finally:

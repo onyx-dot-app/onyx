@@ -111,15 +111,10 @@ _PORT_ORPHAN_DELETE_BATCH_SIZE = 1000
 # (1024 on Cloud).
 _MAX_CHUNK_KEYS_PER_FETCH = 100
 
-# Distinct document IDs per page of a content count.
 _CONTENT_COUNT_PAGE_SIZE = 1000
 
-# Chunk IDs logged per direction when the cc-pair access shadow comparison
-# finds a disagreement.
 CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE = 5
 CC_PAIR_ACCESS_SHADOW_QUERY_TIMEOUT_S = 2
-# Shadow comparisons run off the request thread. When all workers are busy, a
-# comparison is skipped rather than queued.
 _CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT = 4
 _cc_pair_access_shadow_executor = ThreadPoolExecutor(
     max_workers=_CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT,
@@ -218,7 +213,6 @@ def convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
     return InferenceChunkUncleaned(
         chunk_id=chunk.chunk_index,
         blurb=chunk.blurb,
-        # Includes extra content prepended/appended during indexing.
         content=chunk.content,
         # When we read a string and turn it into a dict the keys will be
         # strings, but in this case they need to be ints.
@@ -331,7 +325,6 @@ def _convert_onyx_chunk_to_opensearch_document(
         # instance variable. One source of truth -> less chance of a very bad
         # bug in prod.
         tenant_id=TenantState(tenant_id=chunk.tenant_id, multitenant=MULTI_TENANT),
-        # Store ancestor hierarchy node IDs for hierarchy-based filtering.
         ancestor_hierarchy_node_ids=chunk.ancestor_hierarchy_node_ids or None,
     )
 
@@ -586,8 +579,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             if not group:
                 raise RuntimeError("Bug: group is empty.")
 
-            # An error midway can leave a doc with its chunks deleted and not
-            # all of its new chunks indexed.
             chunk_batch: list[DocumentChunk] = [
                 _convert_onyx_chunk_to_opensearch_document(chunk) for chunk in group
             ]
@@ -878,7 +869,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     source_values[0] if len(source_values) == 1 else source_values
                 )
             if update_request.created_at is not None:
-                # Stored as epoch seconds
                 properties_to_update[CREATED_AT_FIELD_NAME] = int(
                     datetime_to_utc(update_request.created_at).timestamp()
                 )
@@ -1033,7 +1023,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             or filters.project_id_filter is not None
         ):
             raise ValueError("Only attached_document_ids may choose the documents.")
-        # One query returns at most this many chunks.
         if (
             len(filters.attached_document_ids) * (max_chunk_index + 1)
             > DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW
@@ -1173,8 +1162,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 search_type=OpenSearchSearchType.HYBRID,
             )
 
-        # Good place for a breakpoint to inspect the search hits if you have
-        # "explain" enabled.
         inference_chunks_uncleaned: list[InferenceChunkUncleaned] = [
             convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
                 search_hit.document_chunk, search_hit.score, search_hit.match_highlights
@@ -1354,8 +1341,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
         )
 
     def count_phrase_terms(self, phrase: str) -> int:
-        # A content match analyzes the phrase as it is, with no stopword list
-        # of its own. Title and content share one analyzer.
         return len(self._client.analyze(phrase, field=CONTENT_FIELD_NAME))
 
     def count_documents_by_content(

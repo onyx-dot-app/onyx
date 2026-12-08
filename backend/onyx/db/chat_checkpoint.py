@@ -284,7 +284,6 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
     children = select(child.id).where(
         child.id == any_(ChatResponseCheckpoint.child_run_ids)
     )
-    # The root does not wait for the runs that it delegates.
     delegations = (
         select(delegated.id)
         .join(ChatInput, ChatInput.source_response_id == delegated.id)

@@ -25,7 +25,6 @@ class IndexAttemptStage(str, PyEnum):
     serialization and the frontend's stage list rely on this.
     """
 
-    # --- Docfetching (one process per attempt) ---
     CONNECTOR_VALIDATION = "CONNECTOR_VALIDATION"
     PERMISSION_VALIDATION = "PERMISSION_VALIDATION"
     CHECKPOINT_LOAD = "CHECKPOINT_LOAD"
@@ -42,7 +41,6 @@ class IndexAttemptStage(str, PyEnum):
     CONVERSION_DOC_BATCH_STORE = "CONVERSION_DOC_BATCH_STORE"
     CONVERSION_DISPATCH = "CONVERSION_DISPATCH"
 
-    # --- Docprocessing (one task per batch, many tasks per attempt) ---
     QUEUE_WAIT = "QUEUE_WAIT"
     DOCPROCESSING_SETUP = "DOCPROCESSING_SETUP"
     BATCH_LOAD = "BATCH_LOAD"
@@ -67,7 +65,6 @@ class IndexAttemptStage(str, PyEnum):
     # Residual (BATCH_TOTAL minus in-span stages); read-time, never written.
     BATCH_UNACCOUNTED = "BATCH_UNACCOUNTED"
 
-    # --- Aggregate ---
     BATCH_TOTAL = "BATCH_TOTAL"
 
 

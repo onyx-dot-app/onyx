@@ -62,7 +62,6 @@ MARKETPLACE_MANIFEST_PATHS: Final = (
     ".agents/plugins/marketplace.json",
 )
 _MANIFEST_MAX_BYTES: Final = 1024 * 1024
-# A fixed time makes the same files give the same zip.
 _ZIP_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
 _ENTRY_FIELDS: Final = (
     "name",
@@ -80,9 +79,7 @@ _GITHUB_HOSTS: Final = frozenset({"github.com", "www.github.com"})
 _GIT_SOURCE_KINDS: Final = frozenset({"github", "url", "git-subdir"})
 # Remote repositories fetched at once; each worker holds one archive.
 REMOTE_REPOSITORY_FETCH_WORKERS: Final = 4
-# How often a running download renews the caller's lock.
 HEARTBEAT_SECONDS: Final = 30.0
-# Local entries whose stored plugins are loaded at once for the comparison.
 LOCAL_COMPARE_BATCH: Final = 32
 
 BuiltEntry = ReadyPlugin | BlockedPlugin | UnsupportedPlugin
@@ -154,7 +151,6 @@ def _plugin_files(
     if not listed_only and not is_repository_folder(repository, root):
         raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
     manifest_file = first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
-    # The built plugin.json replaces every manifest candidate.
     folder_files = (
         {}
         if listed_only
@@ -186,12 +182,10 @@ def _plugin_files(
             )
             server_paths = {MCP_JSON_PATH}
             for server_file in server_files:
-                # read_plugin_bundle warns about a path outside the plugin.
                 if isinstance(server_file, str):
                     with suppress(ValueError):
                         server_paths.add(relative_bundle_path(server_file))
             server_paths.discard("")
-            # declared_skill_folders warns about the entries skipped here.
             kept = listed_skill_paths(
                 repository,
                 root,
@@ -367,7 +361,6 @@ def _read_entry(
         relative = relative_bundle_path(source)
     except ValueError as exc:
         return BlockedPlugin(entry_key=entry_key, path=None, reason=str(exc))
-    # metadata.pluginRoot applies to a bare folder name.
     if source.strip() not in {"", ".", "./"} and "/" not in source:
         relative = join_bundle_path(plugin_root, relative)
     root = join_bundle_path(base, relative)

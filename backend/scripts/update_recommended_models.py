@@ -128,7 +128,6 @@ class FamilyRule:
     vendor_prefix: str
     include_regex: str
     exclude_regex: str | None
-    # The rule whose pick becomes the section's default_model.
     is_default_source: bool
 
 
@@ -138,10 +137,7 @@ class SectionRules:
 
     id_transform: IdTransform
     emit_display_name: bool
-    # OpenRouter id -> native model name, taking precedence over id_transform.
     id_overrides: dict[str, str]
-    # Native model name -> display name, taking precedence over the
-    # catalog-derived display name.
     display_name_overrides: dict[str, str]
     # Forces the section's default_model regardless of what the rules select.
     pinned_default: str | None
@@ -231,7 +227,6 @@ def fetch_catalog(url: str, timeout: float) -> list[CatalogModel]:
     request = urllib.request.Request(  # noqa: S310
         url, headers={"Accept": "application/json"}
     )
-    # Non-2xx responses raise HTTPError.
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
         payload = json.loads(response.read())
     return _parse_catalog(payload)

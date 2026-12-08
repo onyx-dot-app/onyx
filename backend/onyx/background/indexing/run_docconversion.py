@@ -106,8 +106,6 @@ class ConversionContext(BaseModel):
     is_connector_public: bool
     include_permissions: bool
     docprocessing_priority: OnyxCeleryPriority
-    # A FUTURE attempt below HIGH checks again for each batch: the priority
-    # rises when its port-flow reindex starts to finalize.
     recheck_finalizing: bool
     search_settings_id: int | None
     is_backfill: bool
@@ -156,8 +154,6 @@ def _build_context(
             bulk_source_api_calls=True,
             cc_pair_id=cc_pair_id,
         )
-        # The same rules as docfetching, which makes these choices for the
-        # documents it fetches itself.
         include_permissions = (
             cc_pair.access_type.is_perm_synced()
             and source_should_fetch_permissions_during_indexing(db_connector.source)
@@ -169,7 +165,6 @@ def _build_context(
                 )
             )
         )
-        # The same rule as docfetching.
         docprocessing_priority = select_docprocessing_priority(
             db_session,
             is_primary=is_primary,
@@ -229,8 +224,6 @@ def get_conversion_context(
         context = _context_cache.get(key)
         if context is not None and now - context.built_at < _CONNECTOR_CACHE_SECONDS:
             return context
-    # Built outside the lock: a build signs in to the source. Two threads can
-    # build at the same time, and the last one stays.
     context = _build_context(index_attempt_id, cc_pair_id, tenant_id)
     with _context_cache_lock:
         for stale in [
@@ -479,7 +472,6 @@ def _convert_claimed_stub_batch(
     with time_stage(IndexAttemptStage.STUB_BATCH_LOAD, index_attempt_id):
         stubs = stub_storage.get_batch(batch_num, connector.listing_payload_type)
     if stubs is None:
-        # An earlier run of this task converted the batch.
         logger.info(
             "Conversion skipped: attempt=%s batch_num=%s has no stub batch",
             index_attempt_id,
@@ -526,9 +518,6 @@ def _convert_claimed_stub_batch(
                 _unconverted_stub_failures(stubs, documents, failures, batch_error)
             )
         except Exception as e:
-            # One batch's error does not end the attempt: the documents it did
-            # not convert become failures. The threshold below ends an
-            # attempt whose source fails for many batches.
             logger.exception(
                 "Conversion failed: attempt=%s batch_num=%s",
                 index_attempt_id,

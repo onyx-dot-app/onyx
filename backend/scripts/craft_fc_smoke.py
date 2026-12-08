@@ -396,7 +396,6 @@ class FirecrackerSmoke:
             except Exception as e:
                 problems.append(f"sandbox purge: {type(e).__name__}: {e}")
         if problems:
-            # --cleanup-leaked finds the sandbox through its user.
             raise StepFailedError(
                 "; ".join(problems) + "; test user kept, run with --cleanup-leaked"
             )

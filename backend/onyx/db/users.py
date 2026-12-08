@@ -183,7 +183,6 @@ def _membership_lock_id(tenant_id: str) -> int:
     digest = hashlib.sha256(
         f"{_MEMBERSHIP_LOCK_NAMESPACE}:{tenant_id}".encode()
     ).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     return struct.unpack("q", digest[:8])[0]
 
 
@@ -366,7 +365,6 @@ def get_all_users(
         )
     )
 
-    # Exclude system users (anonymous user, no-auth placeholder)
     stmt = stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
     )
@@ -421,7 +419,6 @@ def _get_accepted_user_where_clause(
 
     where_clause: list[ColumnElement[bool]] = [
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
-        # Exclude system users (anonymous user, no-auth placeholder)
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
@@ -479,9 +476,7 @@ def get_page_of_filtered_users(
         is_active_filter=is_active_filter,
         account_type_filter=account_type_filter,
     )
-    # Apply pagination
     users_stmt = users_stmt.offset((page_num) * page_size).limit(page_size)
-    # Apply filtering
     users_stmt = users_stmt.where(*where_clause)
 
     return db_session.scalars(users_stmt).unique().all()
@@ -501,7 +496,6 @@ def get_total_filtered_users_count(
         account_type_filter=account_type_filter,
     )
     total_count_stmt = select(func.count()).select_from(User)
-    # Apply filtering
     total_count_stmt = total_count_stmt.where(*where_clause)
 
     return db_session.scalar(total_count_stmt) or 0
@@ -775,7 +769,6 @@ def add_slack_user_if_not_exists(
     email = email.lower()
     user = get_user_by_email(email, db_session)
     if user is not None:
-        # If the user is an external permissioned user, we update it to a slack user
         if user.account_type == AccountType.EXT_PERM_USER:
             if enforce_seat_check is not None:
                 enforce_seat_check(db_session, 1)
@@ -827,7 +820,6 @@ def _get_users_by_emails(
     # Extract found emails and convert to lowercase to avoid case sensitivity issues
     found_users_emails = [user.email.lower() for user in found_users]
 
-    # Separate emails for users that were not found
     missing_user_emails = [
         email for email in lower_emails if email not in found_users_emails
     ]
@@ -915,7 +907,6 @@ def assign_user_to_default_groups__no_commit(
             f"Ensure the seed_default_groups migration has run."
         )
 
-    # Check if the user is already in the group
     existing = (
         db_session.query(User__UserGroup)
         .filter(
@@ -999,13 +990,10 @@ class UserDeleteCleanup(BaseModel):
     """What the caller does after the user delete commits."""
 
     file_ids: list[str] = []
-    # Their search documents match the user's email, which a new account can
-    # take.
     chat_artifact_ids: list[UUID] = []
 
 
 def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
-    # The index module imports this module through onyx.db.connector_alerts.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
@@ -1019,8 +1007,6 @@ def delete_user_from_db__no_commit(
     """Removes the user's personal marketplaces too, and queues their profile
     photo for deletion. The caller runs `finish_user_delete` after the
     commit."""
-    # onyx.db.plugin imports this module through onyx.db.user_group, and
-    # onyx.db.chat through onyx.db.connector_alerts.
     from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete

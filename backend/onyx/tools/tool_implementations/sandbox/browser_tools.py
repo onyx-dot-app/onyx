@@ -54,9 +54,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.utils import truncate_output
 
-# Time that a call gets beyond the service's own wait: the hop to the VM.
 _CALL_MARGIN_SECONDS = 15.0
-# Largest result text that the model gets.
 BROWSER_RESULT_MAX_CHARS = 80_000
 
 _INTERRUPTED_BROWSER_MESSAGE = (
@@ -159,7 +157,6 @@ class BrowserStatusTool(_BrowserTool[BrowserStatusArguments]):
 
 
 class BrowserOpenTool(_BrowserTool[BrowserOpenArguments]):
-    # The web panel opens itself on a call of this name.
     NAME = "browser_open"
     DISPLAY_NAME = "Open Page"
     DESCRIPTION = BROWSER_OPEN_DESCRIPTION

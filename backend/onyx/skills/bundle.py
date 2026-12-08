@@ -42,7 +42,6 @@ _MIB: Final[int] = 1024 * 1024
 DEFAULT_PER_FILE_MAX_BYTES: Final[int] = 25 * _MIB
 DEFAULT_TOTAL_MAX_BYTES: Final[int] = 100 * _MIB
 DEFAULT_ZIP_MAX_BYTES: Final[int] = 25 * _MIB
-# Each new version stores its SKILL.md text in the database.
 SKILL_MD_MAX_BYTES: Final[int] = 256 * 1024
 # Saved bundles are read up to this many ZIP bytes; before the ZIP limit, uploads
 # were capped at the expanded total.
@@ -51,8 +50,6 @@ STORED_ZIP_MAX_BYTES: Final[int] = DEFAULT_TOTAL_MAX_BYTES
 # bundles can predate the upload limit, so they get a larger one.
 ZIP_DIRECTORY_MAX_BYTES: Final[int] = 1 * _MIB
 STORED_ZIP_DIRECTORY_MAX_BYTES: Final[int] = 4 * _MIB
-# The fixed part of each entry's record in a ZIP file list (the central
-# directory header), besides its path.
 ZIP_FILE_RECORD_BYTES: Final[int] = 46
 
 SkillBundleLimit = Literal[

@@ -347,7 +347,6 @@ def _cleanup_documents(
             )
             completion_status = OnyxCeleryTaskCompletionStatus.NON_RETRYABLE_EXCEPTION
         else:
-            # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64
             countdown = 2 ** (task.request.retries + 4)
             task.retry(exc=e, countdown=countdown)  # this will raise a celery exception
     finally:

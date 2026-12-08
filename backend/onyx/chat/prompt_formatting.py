@@ -33,7 +33,6 @@ logger = setup_logger()
 # default — no cap is applied to any provider.
 _AZURE_DEFAULT_IMAGE_CAP = 50
 
-# Match main when no tokenizer is available for a non-vision marker.
 _NON_VISION_MARKER_TOKEN_FALLBACK = 40
 
 
@@ -200,7 +199,6 @@ def prepare_model_messages(  # noqa: C901
     """Resolve attachments and reminders into model messages; each is a new
     message object whose nested content may be shared with `history`."""
     messages: list[Message] = []
-    # Replay images as text markers when the selected model does not accept images.
     supports_image_input = True
     if any(
         isinstance(msg, UserMessage)
@@ -254,7 +252,6 @@ def prepare_model_messages(  # noqa: C901
             )
 
         elif isinstance(msg, UserMessage) and prompt_metadata(msg).is_reminder:
-            # Mark application reminders within ordinary user content.
             wrapped_content = (
                 f"{SYSTEM_REMINDER_TAG_OPEN}\n{msg.text}\n{SYSTEM_REMINDER_TAG_CLOSE}"
             )

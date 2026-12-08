@@ -45,7 +45,6 @@ OUTPUT_DIR = Path(__file__).resolve().parent.parent / "onyx" / "llm" / "price_ta
 # Onyx provider key -> models.dev provider slugs, in preference order.
 # Later slugs fill gaps; earlier entries win on model-id collisions.
 PROVIDER_MAP: dict[str, list[str]] = {
-    # Well-known providers (onyx/llm/constants.py LlmProviderNames)
     "openai": ["openai"],
     "anthropic": ["anthropic"],
     "google": ["google"],
@@ -59,7 +58,6 @@ PROVIDER_MAP: dict[str, list[str]] = {
     "lm_studio": ["lmstudio"],
     "mistral": ["mistral"],
     "nebius_tokenfactory": ["nebius"],
-    # Custom-provider keys (onyx/llm/constants.py PROVIDER_DISPLAY_NAMES)
     "azure_ai": ["azure", "azure-cognitive-services"],
     "cohere_chat": ["cohere"],
     "deepinfra": ["deepinfra"],
@@ -110,13 +108,9 @@ _SCALAR_FIELDS = (
 )
 _DICT_FIELDS = ("cost", "limit", "modalities")
 
-# Bedrock cross-region inference-profile prefixes (us., eu., global., apac., ...).
 _REGION_PREFIX_RE = re.compile(r"^(us|eu|global|apac|ap|ca|au|jp|sa|af|me)\.")
-# Vertex-style revision suffix: claude-sonnet-4@20250514
 _AT_SUFFIX_RE = re.compile(r"@[^@]+$")
-# Bedrock version suffix: ...-v1:0
 _VERSION_SUFFIX_RE = re.compile(r"-v\d+:\d+$")
-# Dated model variant: ...-20250929
 _DATE_SUFFIX_RE = re.compile(r"-\d{8}$")
 
 
@@ -323,8 +317,6 @@ def build_price_table(api: dict[str, Any]) -> dict[str, Any]:
 # flagship before models.dev does.
 # ---------------------------------------------------------------------------
 
-# litellm_provider tag -> Onyx provider keys it should enrich. Vertex uses a
-# zoo of suffixed tags handled by prefix match.
 _LITELLM_PROVIDER_MAP: dict[str, tuple[str, ...]] = {
     "openai": ("openai",),
     "azure": ("azure", "azure_ai"),
@@ -358,7 +350,6 @@ _LITELLM_PROVIDER_MAP: dict[str, tuple[str, ...]] = {
     "minimax": ("minimax",),
 }
 
-# Per-token litellm cost fields -> our per-Mtok cost keys.
 _LITELLM_TOKEN_COST_FIELDS = {
     "input_cost_per_token": "input",
     "output_cost_per_token": "output",
@@ -367,7 +358,6 @@ _LITELLM_TOKEN_COST_FIELDS = {
     "cache_creation_input_token_cost_above_1hr": "cache_write_above_1hr",
 }
 
-# Per-unit litellm cost fields -> our cost keys, USD per unit (image, second).
 _LITELLM_UNIT_COST_FIELDS = {
     "output_cost_per_image": "image",
     "input_cost_per_image": "image_input",
@@ -487,7 +477,6 @@ def merge_litellm(providers: dict[str, Any], litellm_map: dict[str, Any]) -> Non
         if not onyx_keys:
             continue
 
-        # litellm keys are bare model ids or "<litellm_provider>/<id>".
         model_id = model_key
         provider_tag = entry.get("litellm_provider") or ""
         if model_key.startswith(f"{provider_tag}/"):
@@ -579,7 +568,6 @@ def _openrouter_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
                     cost[dst_key] = amount * 1_000_000
         except (TypeError, ValueError):
             continue
-    # pricing.image is USD per image, not per token.
     try:
         if pricing.get("image") is not None:
             amount = float(pricing["image"])
@@ -633,8 +621,6 @@ def merge_openrouter(
         existing = models.get(model_id)
         if existing is None:
             existing = models.get(section["aliases"].get(model_id, ""))
-        # Router status is independent of pricing — a free router still has
-        # no declared endpoint.
         if existing is not None:
             if _is_unbounded_router(raw):
                 existing["unbounded"] = True

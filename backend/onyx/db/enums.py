@@ -49,8 +49,6 @@ class IndexingStatus(str, PyEnum):
     IN_PROGRESS = "in_progress"
     SUCCESS = "success"
     CANCELED = "canceled"
-    # Worker stopped mid-run by infrastructure (deploy / autoscaling), not a real
-    # error or a user. Terminal but resumable, and not counted as a failure.
     INTERRUPTED = "interrupted"
     FAILED = "failed"
     COMPLETED_WITH_ERRORS = "completed_with_errors"
@@ -132,7 +130,6 @@ class CCPairRunStatusGroup(str, PyEnum):
     """How the run history buckets the attempt statuses of every kind."""
 
     RUNNING = "running"
-    # Queued, not started yet.
     SCHEDULED = "scheduled"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -151,7 +148,6 @@ class CCPairRunErrors(str, PyEnum):
 class IndexAttemptErrorResolvedReason(str, PyEnum):
     """How an index attempt error closed."""
 
-    # A targeted re-index indexed the document.
     RETRY = "retry"
     # A later run indexed the document or closed the pair's entity errors
     # clean, or a later run other than a Retry failed the document again.
@@ -282,7 +278,6 @@ class MCPServerStatus(str, PyEnum):
     DISCONNECTED = "DISCONNECTED"  # Server disconnected, but not deleted
 
 
-# Consistent with Celery task statuses
 class TaskStatus(str, PyEnum):
     PENDING = "PENDING"
     STARTED = "STARTED"
@@ -344,7 +339,6 @@ class ConnectorCredentialPairStatus(str, PyEnum):
 
     @classmethod
     def indexable_statuses(self) -> list["ConnectorCredentialPairStatus"]:
-        # Superset of active statuses for indexing model swaps
         return self.active_statuses() + [
             ConnectorCredentialPairStatus.PAUSED,
         ]
@@ -365,7 +359,6 @@ class AccessType(str, PyEnum):
     PUBLIC = "public"
     PRIVATE = "private"
     SYNC = "sync"
-    # Perm sync, narrowed to members of the connector's data-access groups.
     SYNC_RESTRICTED = "sync_restricted"
     # Only the credential owner reads the documents; takes no groups. Distinct
     # from PRIVATE with no groups.
@@ -399,7 +392,6 @@ class VectorQuantization(str, PyEnum):
     """
 
     NONE = "none"
-    # 4x less vector memory.
     SCALAR_7_BIT = "scalar_7_bit"
     # 32x less vector memory. Needs OpenSearch 3.6 or later.
     SCALAR_1_BIT = "scalar_1_bit"
@@ -501,7 +493,6 @@ class SwitchoverType(str, PyEnum):
     INSTANT = "instant"
 
 
-# Onyx Build Mode Enums
 class BuildSessionStatus(str, PyEnum):
     """Lifecycle of a build session.
 
@@ -568,7 +559,6 @@ class QuestionOutcome(str, PyEnum):
 
 
 class QuestionAnsweredVia(str, PyEnum):
-    # The question's card, or a message that the user typed in the chat.
     CARD = "CARD"
     MESSAGE = "MESSAGE"
 
@@ -619,10 +609,8 @@ class ScheduledTaskErrorClass(str, PyEnum):
     """
 
     STUCK = "stuck"
-    # The turn reached the chat deadline (CHAT_EXECUTION_TIMEOUT_S).
     TIMEOUT = "timeout"
     AGENT_EXCEPTION = "agent_exception"
-    # CANCELLED runs: an approval that nobody answered, or a user Stop.
     SUPERSEDED_BY_NEXT_FIRE = "superseded_by_next_fire"
     APPROVAL_TIMEOUT = "approval_timeout"
     # The owner hard-deleted the run's chat; the run keeps no chat id.
@@ -734,7 +722,6 @@ class ArtifactType(str, PyEnum):
     AUDIO = "audio"
     VIDEO = "video"
     ARCHIVE = "archive"
-    # Generic file type used when no specific type applies.
     FILE = "file"
 
 
@@ -751,39 +738,30 @@ class ReceiptStatus(str, PyEnum):
 class HierarchyNodeType(str, PyEnum):
     """Types of hierarchy nodes across different sources"""
 
-    # Generic
     FOLDER = "folder"
 
-    # Root-level type
     SOURCE = "source"  # Root node for a source (e.g., "Google Drive")
 
     # Placeholder created when a child is indexed before its parent exists in the DB.
     # Promoted to the real type when the parent page is later processed.
     STUB = "stub"
 
-    # Google Drive
     SHARED_DRIVE = "shared_drive"
     MY_DRIVE = "my_drive"
 
-    # Confluence
     SPACE = "space"
     PAGE = "page"  # Confluence pages can be both hierarchy nodes AND documents
 
-    # Jira
     PROJECT = "project"
 
-    # Notion
     DATABASE = "database"
     WORKSPACE = "workspace"
 
-    # Sharepoint
     SITE = "site"
     DRIVE = "drive"  # Document library within a site
 
-    # Slack
     CHANNEL = "channel"
 
-    # Outlook
     MAILBOX = "mailbox"
 
 
@@ -854,7 +832,6 @@ class Permission(str, PyEnum):
     Tokens.
     """
 
-    # Basic (auto-granted to every new group)
     BASIC_ACCESS = "basic"
 
     # Read tokens — implied only, never granted directly
@@ -864,7 +841,6 @@ class Permission(str, PyEnum):
     READ_USERS = "read:users"
     READ_USER_GROUPS = "read:user_groups"
 
-    # API-surface scopes — coarse, implied by basic/admin, used to scope PATs.
     READ_SEARCH = "read:search"
     READ_CHAT = "read:chat"
     WRITE_CHAT = "write:chat"
@@ -872,14 +848,12 @@ class Permission(str, PyEnum):
     GENERATE_IMAGE = "generate:image"
     USE_LLM_GATEWAY = "use:llm_gateway"
 
-    # Add / Manage pairs
     ADD_AGENTS = "add:agents"
     MANAGE_AGENTS = "manage:agents"
     MANAGE_DOCUMENT_SETS = "manage:document_sets"
     MANAGE_CONNECTORS = "manage:connectors"
     MANAGE_LLMS = "manage:llms"
 
-    # Toggle tokens
     READ_AGENT_ANALYTICS = "read:agent_analytics"
     MANAGE_ACTIONS = "manage:actions"
     MANAGE_PLUGINS = "manage:plugins"
@@ -893,7 +867,6 @@ class Permission(str, PyEnum):
     # identity may use. PAT-only; never granted to a group/user.
     CRAFT_SANDBOX = "craft_sandbox"
 
-    # Override — any permission check passes
     FULL_ADMIN_PANEL_ACCESS = "admin"
 
     # Permissions that are implied by other grants and must never be stored
@@ -1015,7 +988,6 @@ class IncognitoRecordMode(str, PyEnum):
     # Content persists as an ordinary chat, hidden only from the owner's own
     # surfaces (history, search, project lists).
     FULL_HISTORY = "full_history"
-    # No conversation content is written to Postgres. Usage is still metered.
     USAGE_ONLY = "usage_only"
 
     @classmethod
@@ -1071,15 +1043,10 @@ class CapabilityCheckTrigger(str, PyEnum):
 
     MANUAL = "manual"
     CREDENTIAL_CREATED = "credential_created"
-    # Recorded from the blocking validation at cc-pair creation/swap time.
     CC_PAIR_VALIDATION = "cc_pair_validation"
-    # Recorded from the blocking validation at indexing-run start.
     INDEXING_ATTEMPT = "indexing_attempt"
-    # Recorded from the blocking validation at doc-permission-sync run start.
     PERM_SYNC_ATTEMPT = "perm_sync_attempt"
-    # Recorded from the validation that applies an edit to an existing cc-pair.
     CONNECTOR_CONFIG_UPDATE = "connector_config_update"
-    # The beat re-ran a pair's checks on its connector's check frequency.
     SCHEDULED = "scheduled"
 
 
@@ -1108,9 +1075,7 @@ class CapabilityReportRunStatus(str, PyEnum):
 class MarketplaceKind(str, PyEnum):
     """Where a plugin comes from. A marketplace grants no access."""
 
-    # One "My uploads" for each user.
     USER_UPLOADS = "user_uploads"
-    # One for each tenant. A plugin here is published to the organization.
     ORGANIZATION_LIBRARY = "organization_library"
     GITHUB = "github"
 
@@ -1136,7 +1101,6 @@ class PluginInstallationPolicy(str, PyEnum):
 
 class IntegrationKind(str, PyEnum):
     MCP = "mcp"
-    # An HTTP API: an OpenAPI custom tool or an external app.
     API = "api"
 
 
@@ -1147,19 +1111,15 @@ class ApiAppType(str, PyEnum):
 
 class IntegrationAuthMode(str, PyEnum):
     NONE = "none"
-    # One connection for the organization.
     SHARED = "shared"
-    # One connection for each user.
     INDIVIDUAL = "individual"
 
 
 class IntegrationAuthMethod(str, PyEnum):
     OAUTH2 = "oauth2"
     API_KEY = "api_key"
-    # Onyx sends the user's own Onyx login token.
     ONYX_LOGIN = "onyx_login"
     MANAGED = "managed"
-    # Onyx gets its own token with the OAuth client credentials grant.
     CLIENT_CREDENTIALS = "client_credentials"
 
 
@@ -1167,22 +1127,16 @@ class IntegrationActionSource(str, PyEnum):
     """Where an integration_action row comes from. A sync from that source
     rewrites it."""
 
-    # The tool list of an MCP server.
     MCP = "mcp"
     # An operation of an OpenAPI spec.
     OPENAPI = "openapi"
-    # A query or mutation root field of a GraphQL schema.
     GRAPHQL = "graphql"
-    # The action catalog of a built-in external app, in code.
     EXTERNAL_APP = "external_app"
 
 
 class IntegrationOAuthProviderMode(str, PyEnum):
-    # Provider code owns the endpoints (a built-in external app).
     PRESET = "preset"
-    # The admin entered the endpoints.
     MANUAL = "manual"
-    # MCP auto-discovery, with dynamic client registration or CIMD.
     DISCOVERY = "discovery"
 
 
@@ -1195,15 +1149,10 @@ class IntegrationLegacyFormat(str, PyEnum):
     """The old secret format that the integration tables migration copied
     as it was (``legacy_format``)."""
 
-    # mcp_connection_config.config
     MCP_CONFIG = "mcp_config"
-    # external_app.organization_credentials
     EXTERNAL_APP_ORG = "external_app_org"
-    # external_app_user_credential.user_credentials
     EXTERNAL_APP_USER = "external_app_user"
-    # oauth_user_token.token_data
     OAUTH_USER_TOKEN = "oauth_user_token"
-    # tool.custom_headers, plain JSON
     TOOL_HEADERS = "tool_headers"
 
 
@@ -1241,15 +1190,11 @@ class UsageType(str, PyEnum):
     CHUNKS_INDEXED = "chunks_indexed"
     API_CALLS = "api_calls"
     NON_STREAMING_API_CALLS = "non_streaming_api_calls"
-    # Images the chat image tool generated for one user.
     IMAGE_GENERATIONS = "image_generations"
-    # Wall-clock seconds the tenant's chat sandboxes (VMs or containers) ran.
     SANDBOX_SECONDS = "sandbox_seconds"
     MESSAGES = "messages"
     DEEP_RESEARCH_RUNS = "deep_research_runs"
     CONNECTORS = "connectors"
-    # Bytes of the files users and admins uploaded: chat and project files,
-    # and File connector uploads.
     STORAGE_BYTES = "storage_bytes"
     MCP_SERVERS = "mcp_servers"
     # Custom APIs: OpenAPI (and REST without a spec) and GraphQL integrations.
@@ -1261,8 +1206,6 @@ class UsageType(str, PyEnum):
 class WindowAnchor(str, PyEnum):
     """What a limit's periods follow."""
 
-    # The same periods for every tenant. With the default
-    # USAGE_LIMIT_WINDOW_SECONDS, the calendar week from Monday 00:00 UTC.
     CALENDAR = "calendar"
     # Periods start at the tenant's trial start. With a 7-day length: days 1-7,
     # then days 8-14, and so on. With no length: one period for the whole trial.

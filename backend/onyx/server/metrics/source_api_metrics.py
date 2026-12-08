@@ -24,7 +24,6 @@ class RequestOutcome(str, Enum):
     OK = "ok"
     # 429, or a 403 that the source uses for a rate limit.
     RATE_LIMITED = "rate_limited"
-    # Any other 4xx, and a refused token.
     DENIED = "denied"
     SERVER_ERROR = "server_error"
     # No answer: a lost connection or a timeout.
@@ -32,9 +31,7 @@ class RequestOutcome(str, Enum):
 
 
 class LimiterScope(str, Enum):
-    # The budget of the whole credential, for Google the GCP project.
     PROJECT = "project"
-    # The budget of each user that the connector acts as.
     USER = "user"
 
 
@@ -128,7 +125,6 @@ LIMITER_REDIS_WAITERS = Gauge(
 
 # A user budget counts toward the user gauges for this long after its last use.
 USER_BUDGET_RECENT_SECONDS = 120.0
-# The user gauges are computed again at most once in this interval.
 _USER_GAUGE_INTERVAL_SECONDS = 1.0
 # The user gauges drop expired budgets at this interval, also when no new
 # budget is observed.

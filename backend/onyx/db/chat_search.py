@@ -65,7 +65,6 @@ def search_chat_sessions(
     """
     offset_val = (page - 1) * page_size
 
-    # If no query, just return the most recent sessions
     if not query or not query.strip():
         stmt = (
             select(ChatSession)

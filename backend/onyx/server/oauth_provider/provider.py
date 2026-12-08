@@ -219,7 +219,6 @@ def _revoke_token(token: str, *, client_id: str, resource: str) -> None:
             return
         user_id = str(grant.user_id)
         grant_id = str(grant.id)
-    # The client revoked its own token, or its owner left the workspace.
     emit_audit_event(
         AuditAction.OAUTH_GRANT_REVOKE,
         AuditOutcome.SUCCESS,

@@ -95,7 +95,6 @@ class PresetToolSettings(BaseModel):
     url_regexes: tuple[str, ...]
     credentials: CallCredentials
     acting_user_id: UUID | None
-    # The action keys of the app that the turn offers.
     offered_keys: frozenset[str]
 
 
@@ -189,7 +188,6 @@ class PresetActionTool(Tool):
         self,
         arguments: dict[str, JsonValue],  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
-        # The card names the integration on its own.
         return ToolApprovalDetails(display_name=self._display_name)
 
     def tool_definition(self) -> ToolDefinition:
@@ -299,7 +297,6 @@ class PresetActionTool(Tool):
             response = send_tool_request(
                 method,
                 url,
-                # The credential wins over a header of the same name.
                 headers=merge_mcp_headers(
                     _allowed_model_headers(arguments.get("headers")),
                     credentials.headers,
@@ -359,8 +356,6 @@ class PresetActionTool(Tool):
                         status_code=response.status_code,
                         message=f"{self._name} failed because of an authentication error",
                     )
-                    # A 403 is a missing permission, and an app with no
-                    # sign-in has nothing for the user to connect.
                     if response.status_code == 401
                     and credentials.auth_method is not None
                     else None

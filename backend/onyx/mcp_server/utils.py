@@ -52,7 +52,6 @@ def document_uri(document_id: str) -> str:
     return DOCUMENT_URI_PREFIX + quote(document_id, safe="")
 
 
-# Shared HTTP client reused across requests
 _http_client: httpx.AsyncClient | None = None
 
 
@@ -113,14 +112,12 @@ async def get_indexed_sources(
             raise ValueError("Unexpected response shape for indexed sources")
         return [str(source) for source in sources]
     except (httpx.HTTPStatusError, httpx.RequestError, ValueError):
-        # Re-raise known exception types (httpx errors and validation errors)
         logger.error(
             "Onyx MCP Server: Failed to fetch indexed sources",
             exc_info=True,
         )
         raise
     except Exception as exc:
-        # Wrap unexpected exceptions
         logger.error(
             "Onyx MCP Server: Unexpected error fetching indexed sources",
             exc_info=True,

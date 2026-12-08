@@ -66,11 +66,6 @@ def _set_statement_timeout(session: Session, timeout_ms: int | None) -> None:
         session.execute(select(func.set_config(setting, str(timeout_ms), True)))
 
 
-# ------------------------------------------------------------------
-# Lock
-# ------------------------------------------------------------------
-
-
 class PostgresCacheLock(CacheLock):
     """Advisory-lock-based distributed lock.
 
@@ -159,11 +154,6 @@ class PostgresCacheLock(CacheLock):
             self._acquired = True
             return True
         return False
-
-
-# ------------------------------------------------------------------
-# Backend
-# ------------------------------------------------------------------
 
 
 class PostgresCacheBackend(CacheBackend):
@@ -466,7 +456,6 @@ class PostgresCacheBackend(CacheBackend):
             session.execute(
                 select(func.pg_advisory_xact_lock(self._lock_id_for(prefix)))
             )
-            # One transaction: a reader sees the old members or the new ones.
             session.execute(clear)
             for batch in batched(rows, _EXISTS_BATCH_SIZE, strict=False):
                 # A concurrent set_add can insert the same member first.
@@ -619,11 +608,6 @@ class PostgresCacheBackend(CacheBackend):
             f"{self._tenant_id}:{name}".encode(), usedforsecurity=False
         ).digest()
         return struct.unpack("q", h[:8])[0]
-
-
-# ------------------------------------------------------------------
-# Periodic cleanup
-# ------------------------------------------------------------------
 
 
 def cleanup_expired_cache_entries() -> None:

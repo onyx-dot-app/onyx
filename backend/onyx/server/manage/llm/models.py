@@ -117,7 +117,6 @@ class CustomProviderOption(BaseModel):
 
 
 class TestLLMRequest(BaseModel):
-    # provider level
     id: int | None = None
     provider: str
     model: str
@@ -127,13 +126,10 @@ class TestLLMRequest(BaseModel):
     api_version: str | None = None
     custom_config: dict[str, str] | None = None
     voice_config: dict[str, Any] | None = None
-    # The section the provider serves. Unset, a saved provider's own is used.
     purpose: LLMProviderPurpose | None = None
 
-    # model level
     deployment_name: str | None = None
 
-    # if try and use the existing API/custom config key
     api_key_changed: bool
     custom_config_changed: bool
     api_secret_changed: bool = False
@@ -183,7 +179,7 @@ class LLMProviderDescriptor(BaseModel):
     id: int
     name: str | None
     provider: str
-    provider_display_name: str  # Human-friendly name like "Claude (Anthropic)"
+    provider_display_name: str
     model_configurations: list["ModelConfigurationView"]
     # First stored row the listing left out, None when every row is included.
     # Required (no default) so pre-paging cache entries fail validation and
@@ -226,7 +222,6 @@ class LLMProvider(BaseModel):
     api_base: str | None = None
     api_version: str | None = None
     custom_config: dict[str, str] | None = None
-    # Voice settings (language, stt_languages, speech_region, default_voice).
     voice_config: dict[str, Any] | None = None
     is_public: bool = True
     is_auto_mode: bool = False
@@ -255,7 +250,6 @@ class DecisionProviderUpsertRequest(DecisionProviderConnection):
     # Admin names of selected models, by model name. None clears a name. A
     # selected model left out keeps its stored name.
     custom_display_names: dict[str, str | None] = {}
-    # Defaults this save moves or clears, as in LLMProviderUpsertRequest.
     default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
 
 
@@ -281,8 +275,6 @@ class LLMProviderUpsertRequest(LLMProvider):
     # the changes apply in the same transaction, and a role listed here never
     # blocks the save.
     default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
-    # Image models this save connects, disconnects or renames, in the same
-    # transaction. Image models not listed stay as they are.
     image_models: list["ImageModelRequest"] = []
     # A model of this provider to make the chat default, if it can serve chat:
     # a first provider's model, whose capabilities the client cannot know.
@@ -424,8 +416,8 @@ class ModelConfigurationUpsertRequest(BaseModel):
     max_input_tokens: int | None = None
     supports_image_input: bool | None = None
     supports_reasoning: bool | None = None
-    display_name: str | None = None  # For dynamic providers, from source API
-    custom_display_name: str | None = None  # Admin-specified override
+    display_name: str | None = None
+    custom_display_name: str | None = None
     is_router: bool = False
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
@@ -434,7 +426,6 @@ class ModelConfigurationUpsertRequest(BaseModel):
     @field_validator("reasoning_effort_max", "reasoning_effort_default", mode="before")
     @classmethod
     def _validate_reasoning_effort(cls, value: Any) -> Any:
-        # AUTO has no rank and an unset column already means it. Enums too.
         if value is None:
             return value
         try:
@@ -489,7 +480,6 @@ class ModelConfigurationView(BaseModel):
     is_visible: bool
     supports_decisions: bool = False
     supports_chat: bool = True
-    # Linked for image generation (the image_generation flow).
     supports_image_generation: bool = False
     supports_stt: bool = False
     supports_tts: bool = False
@@ -504,14 +494,10 @@ class ModelConfigurationView(BaseModel):
     # supports_reasoning: an empty list on a reasoning model means the model
     # takes no effort parameter. The model picker offers exactly these.
     supported_reasoning_efforts: list[ReasoningEffort] = Field(default_factory=list)
-    # supported_reasoning_efforts is what the model can do, these are what the
-    # admin permits of it. Null means unset.
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
     temperature_default: float | None = None
-    # Virtual entry delegating model selection to a routing layer.
     is_router: bool = False
-    # True when this is the provider's recommended default model.
     is_recommended_default: bool = False
     display_name: str | None = None
     custom_display_name: str | None = None
@@ -546,7 +532,6 @@ class ModelConfigurationView(BaseModel):
         if (LLMModelFlowType.STT in flows or LLMModelFlowType.TTS in flows) and not (
             set(flows) - {LLMModelFlowType.STT, LLMModelFlowType.TTS}
         ):
-            # A voice model: no chat metadata, its name from the voice catalog.
             return cls(
                 id=model_configuration_model.id,
                 name=model_configuration_model.name,
@@ -564,8 +549,6 @@ class ModelConfigurationView(BaseModel):
                 custom_display_name=model_configuration_model.custom_display_name,
             )
 
-        # For dynamic providers (OpenRouter, Bedrock, Ollama) and custom-config
-        # providers, use the display_name stored in DB. Skip LiteLLM parsing.
         if (
             provider_name in DYNAMIC_LLM_PROVIDERS or use_stored_display_name
         ) and model_configuration_model.display_name:
@@ -628,23 +611,19 @@ class ModelConfigurationView(BaseModel):
                 is_router=model_configuration_model.is_router,
                 display_name=model_configuration_model.display_name,
                 custom_display_name=model_configuration_model.custom_display_name,
-                provider_display_name=None,  # Not needed for dynamic providers
+                provider_display_name=None,
                 vendor=vendor,
                 version=None,
                 region=None,
             )
 
-        # For static providers (OpenAI, Anthropic, etc.), use LiteLLM enrichments
         from onyx.llm.model_name_parser import parse_litellm_model_name
 
-        # Parse the model name to get display information
-        # Include provider prefix if not already present (enrichments use full keys like "vertex_ai/...")
         model_name = model_configuration_model.name
         if provider_name and not model_name.startswith(f"{provider_name}/"):
             model_name = f"{provider_name}/{model_name}"
         parsed = parse_litellm_model_name(model_name)
 
-        # Include region in display name for Bedrock cross-region models
         display_name = (
             f"{parsed.display_name} ({parsed.region})"
             if parsed.region
@@ -701,7 +680,6 @@ class ModelConfigurationView(BaseModel):
             reasoning_effort_default=model_configuration_model.reasoning_effort_default,
             temperature_default=model_configuration_model.temperature_default,
             is_router=model_configuration_model.is_router,
-            # Populate display fields from parsed model name
             display_name=display_name,
             custom_display_name=model_configuration_model.custom_display_name,
             provider_display_name=parsed.provider_display_name,
@@ -736,9 +714,9 @@ class BedrockModelsRequest(BaseModel):
 
 
 class BedrockFinalModelResponse(BaseModel):
-    name: str  # Model ID (e.g., "anthropic.claude-3-5-sonnet-20241022-v2:0")
-    display_name: str  # Human-readable name from AWS (e.g., "Claude 3.5 Sonnet v2")
-    max_input_tokens: int  # From LiteLLM, our mapping, or default 32000
+    name: str
+    display_name: str
+    max_input_tokens: int
     supports_image_input: bool
 
 
@@ -750,8 +728,8 @@ class OllamaModelsRequest(BaseModel):
 
 class OllamaFinalModelResponse(BaseModel):
     name: str
-    display_name: str  # Generated from model name (e.g., "llama3:7b" → "Llama 3 7B")
-    max_input_tokens: int | None  # From Ollama API or None if unavailable
+    display_name: str
+    max_input_tokens: int | None
     supports_image_input: bool
 
 
@@ -760,7 +738,6 @@ class OllamaModelDetails(BaseModel):
 
     model_info: dict[str, Any]
     capabilities: list[str] = []
-    # Newline-delimited "<key>  <value>" pairs from the Modelfile.
     parameters: str | None = None
 
     def supports_completion(self) -> bool:
@@ -792,7 +769,6 @@ class OllamaModelDetails(BaseModel):
         return value if value > 0 else None
 
 
-# OpenRouter dynamic models fetch
 class TypeSafeModelsRequest(BaseModel):
     api_key: str | None = None
     provider_id: int | None = None
@@ -808,15 +784,13 @@ class OpenRouterModelsRequest(BaseModel):
 class OpenRouterModelDetails(BaseModel):
     """Response model for OpenRouter /api/v1/models endpoint"""
 
-    # This is used to ignore any extra fields that are returned from the API
     model_config = {"extra": "ignore"}
 
     id: str
-    # OpenRouter API returns "name" but we use "display_name" for consistency
     display_name: str = Field(alias="name")
     # context_length may be missing or 0 for some models
     context_length: int | None = None
-    architecture: dict[str, Any] = {}  # Contains 'input_modalities' key
+    architecture: dict[str, Any] = {}
     # Router entries bill at the routed upstream's rate, reported as "-1".
     pricing: dict[str, Any] | None = None
 
@@ -853,18 +827,15 @@ class OpenRouterModelDetails(BaseModel):
 
 
 class OpenRouterFinalModelResponse(BaseModel):
-    name: str  # Model ID (e.g., "openai/gpt-6-astra")
-    display_name: str  # Human-readable name from OpenRouter API
-    max_input_tokens: (
-        int | None
-    )  # From OpenRouter API context_length (may be missing for some models)
+    name: str
+    display_name: str
+    max_input_tokens: int | None
     supports_image_input: bool
     supports_decisions: bool = False
     supports_chat: bool = True
     is_router: bool = False
 
 
-# LM Studio dynamic models fetch
 class LMStudioModelsRequest(BaseModel):
     api_base: str
     api_key: str | None = None
@@ -874,9 +845,9 @@ class LMStudioModelsRequest(BaseModel):
 
 
 class LMStudioFinalModelResponse(BaseModel):
-    name: str  # Model ID from LM Studio (e.g., "lmstudio-community/Meta-Llama-3-8B")
-    display_name: str  # Human-readable name
-    max_input_tokens: int | None  # From LM Studio API or None if unavailable
+    name: str
+    display_name: str
+    max_input_tokens: int | None
     supports_image_input: bool
     supports_reasoning: bool
 
@@ -1047,11 +1018,9 @@ class LitellmModelDetails(BaseModel):
         if not self.model_info:
             return None
 
-        # Prefer max_input_tokens, fall back to max_tokens.
         for key in ("max_input_tokens", "max_tokens"):
             value = self.model_info.get(key)
 
-            # bool is a subclass of int — exclude explicitly.
             if isinstance(value, bool):
                 continue
 
@@ -1074,15 +1043,14 @@ class LitellmModelDetails(BaseModel):
 
 
 class LitellmFinalModelResponse(BaseModel):
-    provider_name: str  # Provider name (e.g. "openai")
-    model_name: str  # Public Model Name
-    litellm_params_model: str  # LiteLLM Model Name
+    provider_name: str
+    model_name: str
+    litellm_params_model: str
     max_input_tokens: int | None = None
     supports_image_input: bool = False
     supports_reasoning: bool = False
 
 
-# Bifrost dynamic models fetch
 class BifrostModelsRequest(BaseModel):
     api_base: str
     api_key: str | None = None
@@ -1091,14 +1059,13 @@ class BifrostModelsRequest(BaseModel):
 
 
 class BifrostFinalModelResponse(BaseModel):
-    name: str  # Model ID in provider/model format (e.g. "anthropic/claude-sonnet-4-6")
-    display_name: str  # Human-readable name from Bifrost API
+    name: str
+    display_name: str
     max_input_tokens: int | None
     supports_image_input: bool
     supports_reasoning: bool
 
 
-# Nebius Token Factory dynamic models fetch
 class NebiusTokenfactoryModelsRequest(BaseModel):
     api_base: str
     api_key: str | None = None
@@ -1107,7 +1074,7 @@ class NebiusTokenfactoryModelsRequest(BaseModel):
 
 
 class NebiusTokenfactoryFinalModelResponse(BaseModel):
-    name: str  # Model ID (e.g. "meta-llama/Llama-3.3-70B-Instruct")
+    name: str
     display_name: str
     max_input_tokens: int | None
     supports_image_input: bool
@@ -1128,14 +1095,13 @@ class OpenAICompatibleModelsRequest(BaseModel):
 
 
 class OpenAICompatibleFinalModelResponse(BaseModel):
-    name: str  # Model ID (e.g. "meta-llama/Llama-3-8B-Instruct")
-    display_name: str  # Human-readable name from API
+    name: str
+    display_name: str
     max_input_tokens: int | None
     supports_image_input: bool
     supports_reasoning: bool
 
 
-# Vercel AI Gateway dynamic models fetch
 class VercelAIGatewayModelsRequest(BaseModel):
     # The catalog is public, so api_base alone is enough to list models.
     api_base: str | None = None
@@ -1145,7 +1111,7 @@ class VercelAIGatewayModelsRequest(BaseModel):
 
 
 class VercelAIGatewayFinalModelResponse(BaseModel):
-    name: str  # Namespaced model id (e.g. "anthropic/claude-sonnet-4.5")
+    name: str
     display_name: str
     max_input_tokens: int | None
     supports_image_input: bool
@@ -1154,7 +1120,6 @@ class VercelAIGatewayFinalModelResponse(BaseModel):
     supports_decisions: bool = False
 
 
-# Portkey dynamic models fetch
 class PortkeyModelsRequest(BaseModel):
     api_base: str
     api_key: str | None = None
@@ -1163,8 +1128,8 @@ class PortkeyModelsRequest(BaseModel):
 
 
 class PortkeyFinalModelResponse(BaseModel):
-    name: str  # Model ID (e.g. "gpt-6-sol", "claude-sonnet-5")
-    display_name: str  # Human-readable name from API
+    name: str
+    display_name: str
     max_input_tokens: int | None
     supports_image_input: bool
     supports_reasoning: bool

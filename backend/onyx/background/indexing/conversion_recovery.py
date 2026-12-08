@@ -49,18 +49,13 @@ _STAGE_QUEUES = {
 
 
 class ConversionChainState(str, Enum):
-    # The attempt does not use the conversion stage, or no stub batch waits.
     IDLE = "idle"
-    # A task dispatched a short time ago, or the last task that dispatched
-    # is still in the queue.
     HEALTHY = "healthy"
-    # Conversion tasks of the attempt exist. Each one dispatches when it ends.
     BUSY = "busy"
     # No stub batch waits, and docprocessing tasks of the attempt can exist.
     # A killed docprocessing worker also leaves this state, so it is no proof
     # of live work.
     PROCESSING = "processing"
-    # The chain was broken, and this check sent batches.
     RECOVERED = "recovered"
     # Stub batches wait, no task exists, and nothing could be sent.
     STUCK = "stuck"
@@ -177,7 +172,6 @@ def restart_conversion_chain(
         cc_pair_id, index_attempt_id, is_backfill=is_backfill
     )
     stored_sent = sorted(n for n in stub_storage.stored_batch_nums() if n < sent)
-    # A claimed batch converts in a run that the checks above did not see.
     redis_client = get_redis_client(tenant_id=tenant_id)
     lost = [
         batch_num

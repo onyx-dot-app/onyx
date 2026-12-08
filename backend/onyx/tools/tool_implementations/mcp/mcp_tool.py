@@ -260,8 +260,6 @@ class MCPTool(Tool):
                     self._name,
                     denylisted,
                 )
-            # The OAuth provider sends the stored token, which can be newer
-            # than the construction credential.
             if (
                 self._oauth_server is not None
                 or self._awaits_reconnect
@@ -309,7 +307,6 @@ class MCPTool(Tool):
             )
 
             if tool_result.isError:
-                # A server-reported tool failure does not reject its credentials.
                 message = _tool_result_value(process_mcp_result(tool_result))
                 logger.info("MCP tool '%s' reported an error", self._name)
                 return self._error_result(message)

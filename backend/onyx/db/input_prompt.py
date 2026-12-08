@@ -32,7 +32,6 @@ def insert_input_prompt(
         user_id=user_id,
     )
 
-    # Use the appropriate constraint based on whether this is a user-owned or public prompt
     if user_id is not None:
         stmt = stmt.on_conflict_do_nothing(constraint="uq_inputprompt_prompt_user_id")
     else:
@@ -189,7 +188,6 @@ def fetch_input_prompts_by_user(
     query = select(InputPrompt)
 
     if user_id is not None:
-        # If we have a user, left join to InputPrompt__User to check "disabled"
         IPU = aliased(InputPrompt__User)
         query = query.join(
             IPU,
@@ -197,11 +195,9 @@ def fetch_input_prompts_by_user(
             isouter=True,
         )
 
-        # Exclude disabled prompts
         query = query.where(or_(IPU.disabled.is_(None), IPU.disabled.is_(False)))
 
         if include_public:
-            # Return both user-owned and public prompts
             query = query.where(
                 or_(
                     InputPrompt.user_id == user_id,
@@ -213,11 +209,9 @@ def fetch_input_prompts_by_user(
             query = query.where(InputPrompt.user_id == user_id)
 
     else:
-        # user_id is None - anonymous usage
         if include_public:
             query = query.where(InputPrompt.is_public)
         else:
-            # No user and not requesting public prompts - return nothing
             return []
 
     if active is not None:
@@ -242,13 +236,11 @@ def disable_input_prompt_for_user(
     )
 
     if ipu is None:
-        # Create a new association row
         ipu = InputPrompt__User(
             input_prompt_id=input_prompt_id, user_id=user_id, disabled=True
         )
         db_session.add(ipu)
     else:
-        # Just update the existing record
         ipu.disabled = True
 
     db_session.commit()

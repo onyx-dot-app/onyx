@@ -197,7 +197,6 @@ Fix these problems and try again:
 
 FAILURE_CONTEXT_CHARS = 60_000
 FAILURE_JOB_TAIL_LINES = 50
-# `gh run view --log-failed` prefixes each line with "<job>\t<step>\t<timestamp> ".
 _LOG_LINE_RE = re.compile(r"^(?P<job>[^\t]*)\t[^\t]*\t\S+Z ?(?P<text>.*)$")
 _PYTEST_FAILURES_RE = re.compile(r"^=+ FAILURES =+$")
 _PYTEST_SECTION_END_RE = re.compile(r"^(-+ Captured |=+ )")
@@ -238,7 +237,6 @@ def extract_failure_context(log: str, limit: int = FAILURE_CONTEXT_CHARS) -> str
         blocks.append("\n".join(block))
     if not blocks:
         return log[-limit:]
-    # A retried job repeats the same failure.
     unique_blocks = list(dict.fromkeys(blocks))
     other_jobs = [
         "\n".join([f"[{job}] (no pytest failure; last lines)", *tail])
@@ -248,8 +246,6 @@ def extract_failure_context(log: str, limit: int = FAILURE_CONTEXT_CHARS) -> str
     return "\n".join([*header, *unique_blocks, *other_jobs])[:limit]
 
 
-# Names are provider model ids — anything with braces, spaces, or commas is a
-# formatting glitch, not a pick.
 VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9./_-]*$")
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
 

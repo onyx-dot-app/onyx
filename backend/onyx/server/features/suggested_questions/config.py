@@ -1,20 +1,15 @@
 import os
 
-# The shared shelf: questions about company-wide documents, one per company.
 SQ_SHARED_SHELF = 20
-# The private shelf: questions about one person's own documents.
 SQ_PRIVATE_SHELF = 8
 # A top-up runs only while the person has this many usable private questions
 # or fewer. The ones over the 4 shown cover a refill that fails.
 SQ_PRIVATE_REFILL_AT = 6
-# A person is short of shared questions with this many unused ones or fewer.
 SQ_SHARED_REFRESH_AT = 4
-# Questions shown to a person at a time.
 SQ_SHOWN = 4
 # After a chat open asks for a run, the page shows "preparing" this long.
 SQ_PREPARING_S = 120
 
-# A person counts as active if they opened the chat within this many days.
 SQ_ACTIVE_DAYS = 7
 
 # Clicked question ids kept per person. Pool ids rotate, so older ones only
@@ -26,10 +21,8 @@ SQ_QUESTION_ID_MAX_BYTES = 64
 # Pool runs count against the daily limit inside this window.
 SQ_RUN_WINDOW_HOURS = 24
 
-# Lock around the read-modify-write of one person's record.
 SQ_USER_RECORD_LOCK_TIMEOUT_S = 5.0
 
-# Newest documents everyone can see, per run.
 SQ_SHARED_DOCS = 30
 # Newest documents only that person (or a few people) can see, per person.
 SQ_PRIVATE_DOCS_PER_USER = 12
@@ -54,9 +47,7 @@ SQ_WRITING_OPENAI_MODEL = os.environ.get("SQ_WRITING_OPENAI_MODEL") or "gpt-6-lu
 SQ_WRITING_ANTHROPIC_MODEL = (
     os.environ.get("SQ_WRITING_ANTHROPIC_MODEL") or "claude-haiku-5-5"
 )
-# The thinking tokens count toward this too.
 SQ_WRITING_MAX_TOKENS = 4000
-# Seconds for one writing call.
 SQ_LLM_TIMEOUT_S = 30.0
 # Passages a run sends to the writing calls, and characters per passage
 # (about 200 tokens). The calls pick the passages worth a question, so they
@@ -79,17 +70,13 @@ SQ_SEARCH_LIMIT = 10
 # it small.
 SQ_SEARCH_WORKERS = 4
 
-# No pool run with fewer documents than this that have no question yet.
 SQ_MIN_CANDIDATE_DOCS = 5
-# Minimum minutes between pool runs.
 SQ_POOL_RUN_GAP_MIN = 10
 # A safety limit on pool runs per SQ_RUN_WINDOW_HOURS.
 SQ_MAX_POOL_RUNS_PER_DAY = 5
 # A question is not shown, and does not count as usable, after this age.
 SQ_QUESTION_MAX_AGE_DAYS = 7
 
-# Top-ups for one person: at most this many per SQ_RUN_WINDOW_HOURS, and this
-# many minutes apart.
 SQ_TOPUPS_PER_USER_PER_DAY = 5
 SQ_TOPUP_GAP_MIN = 10
 

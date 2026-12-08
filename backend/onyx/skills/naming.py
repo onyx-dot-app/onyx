@@ -44,15 +44,11 @@ from onyx.skills.models import (
 if TYPE_CHECKING:
     from onyx.db.plugin_access import UserPluginState
 
-# Reserved for the built-in skills: no plugin or marketplace has this name.
 ONYX_NAMESPACE: Final = "onyx"
 RESERVED_NAME_DETAIL: Final = (
     f"The name '{ONYX_NAMESPACE}' is reserved for the Onyx built-in skills."
 )
-# The source prefix of the skills in the user's own "My uploads".
 UPLOADS_SOURCE: Final = "uploads"
-# A marketplace or sharer whose name gives no prefix, or a reserved one, gets
-# this suffix (or this whole prefix).
 _MARKETPLACE_SUFFIX: Final = "marketplace"
 _USER_SUFFIX: Final = "user"
 _RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
@@ -159,7 +155,6 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
     )
     addresses: dict[PluginSkillKey, SkillAddress] = {}
     skipped: dict[PluginSkillKey, SkillNameInUse] = {}
-    # The skill, plugin name and source label that hold each name.
     holders: dict[str, tuple[PluginSkillKey, str, str]] = {}
     for state in runnable:
         is_standalone = standalone[state.plugin_id]

@@ -43,7 +43,6 @@ def _get_fence_key(chat_session_id: UUID) -> str:
 
 
 def _responses_key(chat_session_id: UUID) -> str:
-    # Beside the fence, whose integer format every server version reads.
     return f"{PREFIX}_responses_{chat_session_id}"
 
 
@@ -159,7 +158,6 @@ class ChatTurnAdmission:
             self.cache.set(
                 _get_fence_key(session_id), stream_id, ex=self._lease_seconds
             )
-            # A Stop that arrived during preparation applies to this stream.
             if self.cache.exists(_preparation_stop_key(session_id)):
                 request_stop(session_id, self.cache, stream_id=stream_id)
                 self.cache.delete(_preparation_stop_key(session_id))
@@ -295,7 +293,6 @@ def get_processing_stream(
         return None
     if stream_id <= 0:
         return None
-    # A server that does not save the responses publishes none.
     responses = cache.get(_responses_key(chat_session_id))
     try:
         value = json.loads(responses) if responses is not None else {}
@@ -323,5 +320,4 @@ def is_chat_session_processing(chat_session_id: UUID, cache: CacheBackend) -> bo
     Returns:
         True if the chat session is processing a message, False otherwise
     """
-    # Stream metadata can outlive a lease when a process exits during publication.
     return cache.exists(ChatTurnAdmission._owner_key(chat_session_id))

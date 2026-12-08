@@ -408,8 +408,6 @@ def version_is_valid(version_id: ColumnElement[UUID]) -> ColumnElement[bool | No
     )
 
 
-# --- Install settings and choices of many users -----------------------------
-
 POLICY_OF_RANK: dict[int, PluginInstallationPolicy] = {
     rank: policy for policy, rank in _POLICY_RANK.items()
 }
@@ -430,15 +428,12 @@ class UserPluginState(BaseModel):
 
     user_id: UUID
     plugin_id: UUID
-    # The install setting for the user, with the author and share floor.
     installation_policy: PluginInstallationPolicy
     published: bool
     is_author: bool
-    # The version the user runs, its bundle and its lazy validity.
     version_id: UUID
     bundle_file_id: str | None
     version_is_valid: bool | None
-    # The user's choice under the setting.
     enabled: bool
     # Enabled and the version is not invalid. Only these plugins count for the
     # skill limits.
@@ -447,21 +442,15 @@ class UserPluginState(BaseModel):
     plugin_name: str
     marketplace_kind: MarketplaceKind
     marketplace_name: str
-    # The email of the user who owns the marketplace, such as the owner of a
-    # "My uploads". None for a company marketplace.
     marketplace_owner_email: str | None
-    # The frontmatter names and paths of the version's skills, by path.
     skill_names: tuple[str, ...]
     skill_paths: tuple[str, ...]
     # Recorded size of the version the user runs; a NULL size or file count
     # is 0. None when both are NULL: a backfilled version before the repair
     # task measures it, or a version with no bundle.
     usage: SkillUsage | None
-    # The user turned the plugin on (a saved choice, not the default).
     turned_on: bool
     enabled_at: datetime | None
-    # The latest share or group row the user gets the plugin through, else
-    # when the plugin was created.
     shared_at: datetime
 
     @property
@@ -474,7 +463,6 @@ class UserPluginState(BaseModel):
             group = KeepGroup.REQUIRED
         elif self.turned_on:
             group = KeepGroup.TURNED_ON
-            # A backfilled choice has no enabled_at.
             order_time = self.enabled_at or self.shared_at
         return (group, -order_time.timestamp(), self.plugin_id)
 
@@ -823,9 +811,6 @@ def active_skill_user() -> ColumnElement[bool]:
     )
 
 
-# --- Access of plugins for responses ----------------------------------------
-
-
 class PluginUserShare(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True)
 
@@ -869,14 +854,11 @@ class PluginAccess(BaseModel):
     installation_policy: PluginInstallationPolicy | None
     current_version_id: UUID
     current_version_number: int
-    # None while the plugin is not published.
     published_version_number: int | None
-    # The version waiting for review, if any.
     pending_version_number: int | None
     version_user_runs: UUID
     name: str
     description: str
-    # Lazy validity of the version the user runs.
     is_valid: bool | None
     is_skill: bool
     user_shares: tuple[PluginUserShare, ...]
@@ -886,11 +868,8 @@ class PluginAccess(BaseModel):
     marketplace_kind: MarketplaceKind
     marketplace_name: str
     marketplace_repository: str | None
-    # Set for a personal GitHub marketplace.
     marketplace_owner_user_id: UUID | None
-    # The default of the plugin's marketplace.
     marketplace_default_policy: PluginInstallationPolicy
-    # ``plugin_required_for_anyone``.
     required_for_anyone: bool
 
     @property

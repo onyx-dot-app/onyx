@@ -115,7 +115,6 @@ REFRESH_SKEW = timedelta(seconds=120)
 _TOKEN_REQUEST_TIMEOUT_S = 30.0
 _REFRESH_LOCK_WAIT_S = _TOKEN_REQUEST_TIMEOUT_S + 5.0
 _REFRESH_LOCK_LEASE_S = 60.0
-# Onyx login tokens: refresh inside this window, as the web refresher does.
 _LOGIN_REFRESH_WINDOW_S = 300
 
 # "{{" and "}}" are literal braces; "{name}" is a placeholder.
@@ -321,8 +320,6 @@ def _with_legacy_defaults(
         return resolved
     secret = resolved.secret
     if resolved.connection_id is None:
-        # No sign-in or the Onyx login: the old MCP server filled its
-        # template with the values the user saved.
         saved_record = read_connection(user_row) if user_row else None
         if (
             saved_record is not None
@@ -782,7 +779,6 @@ def _grant_from_token_response(
     oauth_error, _ = oauth_error_from_response(
         response.content, response.headers.get("content-type")
     )
-    # With client credentials, the client settings are the whole sign-in.
     if client_credentials and (
         (
             isinstance(oauth_error, str)
@@ -792,8 +788,6 @@ def _grant_from_token_response(
     ):
         detail = f" ({oauth_error})" if oauth_error else ""
         raise _RefreshPermanentError(CLIENT_CREDENTIALS_REJECTED_REASON + detail)
-    # Other OAuth errors, such as invalid_client, come from the client
-    # settings, not from a revoked grant. An admin can fix them.
     if oauth_error == "invalid_grant" or (
         response.status_code in _PERMANENT_REFRESH_STATUSES and oauth_error is None
     ):
@@ -804,7 +798,6 @@ def _grant_from_token_response(
     if response.status_code != 200:
         raise _RefreshTemporaryError(f"token endpoint status {response.status_code}")
     if mcp:
-        # An MCP server can answer with a form-encoded body.
         try:
             token = oauth_token_from_response(response.content)
         except ValidationError as error:

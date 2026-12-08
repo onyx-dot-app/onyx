@@ -151,7 +151,6 @@ def restore_chat_agent(
     if isinstance(state, ChatFeatureState):
         chat = ChatFeature(
             is_subagent=not is_root,
-            # A resumed root streams to the chat, as any turn the server starts.
             shows_command_approvals=is_root,
             messages=context.messages,
             tools=tools,
@@ -254,7 +253,6 @@ def persist_checkpoint_files(
         name = uuid4().hex if unique else hashlib.sha256(file.content).hexdigest()
         file_id = f"{AGENT_CHECKPOINT_FILE_PREFIX}{session_id}/{name}"
         store = get_default_file_store()
-        # Concurrent saves use identical bytes for this session-scoped content ID.
         if unique or not store.has_file(
             file_id, FileOrigin.OTHER, "application/octet-stream"
         ):
@@ -290,8 +288,6 @@ def persist_checkpoint_files(
             if progress.feature_state is not None:
                 state = _FEATURE_STATE.validate_python(progress.feature_state)
                 if isinstance(state, ChatFeatureState):
-                    # Chat files, and each parked program's files for later
-                    # calls and its dump, which each park makes anew.
                     for file in [
                         *state.chat_files,
                         *(

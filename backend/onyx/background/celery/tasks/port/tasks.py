@@ -270,9 +270,6 @@ def _resolve_port_settings(
             target_id,
         )
         return None
-    # Source to copy from: the recorded backfill source when the target was
-    # promoted mid-port (INSTANT) — "current" is now the target itself — else
-    # the live PRESENT for a normal reindex.
     if future_search_settings.port_backfill_source_id is not None:
         present_search_settings = get_search_settings_by_id(
             db_session, future_search_settings.port_backfill_source_id
@@ -587,7 +584,6 @@ def warm_index_before_swap_task(*, search_settings_id: int) -> None:
             embedding_dim = search_settings.final_embedding_dim
             vector_quantization = search_settings.vector_quantization
     except Exception:
-        # Every failure releases the swap, as warm_index_before_swap does.
         task_logger.exception(
             "Pre-swap warm-up could not load search settings %s; releasing the swap.",
             search_settings_id,

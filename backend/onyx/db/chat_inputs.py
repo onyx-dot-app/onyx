@@ -467,7 +467,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
     # in a chat without inbox rows.
     if has_inputs or chat_has_checkpoint(session, chat_session_id):
         inbox.resumable_runs = resumable_parked_runs(session, chat_session_id)
-    # A selected response that is active and not parked has, or had, an owner.
     if selected is not None and (
         selected.response_status == RunStatus.RUNNING
         or (
@@ -492,7 +491,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         # Agent messages never start a root run.
         if row.recipient_session_id != chat_session_id
     ]
-    # The root receives results through its own turns.
     result_agents = {
         str(result.recipient_id)
         for result in inbox.results
@@ -525,7 +523,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         parent_run_id, parent_message_id, parent_tool_call_id = _invocation_ids(
             row.invoking_tool_call
         )
-        # The message becomes the recipient's next question.
         inbox.child_work.append(
             AgentInboxWork(
                 agent_id=agent_id,
@@ -551,7 +548,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
             queue_paused=agent_queue_paused(latest.response_status),
         ):
             continue
-        # An idle child answers its results under its latest invocation.
         parent_run_id, parent_message_id, parent_tool_call_id = _invocation_ids(
             response_invocation(latest)
         )

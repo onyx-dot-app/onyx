@@ -418,7 +418,6 @@ def sample_tools(
         tools.append(SearchTool(2, Mock(), Mock(), llm, Mock(), None, None))
     indexed_only = configured == "Open URL · indexed only"
     if WebSearchTool in selected and not indexed_only:
-        # Supply the fixture provider at the storage and client boundaries.
         owner = "onyx.tools.tool_implementations.web_search.web_search_tool"
         with (
             patch(f"{owner}.get_session_with_current_tenant"),
@@ -906,7 +905,6 @@ def preview(
                 skill_messages=[],
             )
         )
-    # Stage cuts display increasingly complete inputs to the same assembler.
     fixed_files = (
         files if stage >= 3 else files.model_copy(update={"file_metadata_for_tool": []})
     )

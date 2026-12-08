@@ -29,11 +29,9 @@ class CostOverrideUpdateRequest(CostOverrideRatesRequest):
 
 class CostOverride(BaseModel):
     model_configuration_id: int
-    # The model's API name, and the name the admin UI shows.
     model_name: str
     model_display_name: str
     llm_provider_id: int
-    # The provider's own name (null when unnamed) and its type ("openai").
     llm_provider_name: str | None
     provider: str
     input_cost_per_mtok: float

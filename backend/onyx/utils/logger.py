@@ -74,7 +74,6 @@ THIRD_PARTY_CAPPED_LOGGER_NAMES: tuple[str, ...] = (
     "unstructured",
 )
 
-# Loggers LiteLLM attaches its own stream handler to at import time.
 LITELLM_NATIVE_LOGGER_NAMES: tuple[str, ...] = (
     "LiteLLM",
     "LiteLLM Proxy",
@@ -162,7 +161,6 @@ class OnyxRequestIDFilter(logging.Filter):
 
 
 UVICORN_ACCESS_LOGGER_NAME = "uvicorn.access"
-# uvicorn logs WebSocket handshake lines here, not on the access logger.
 UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"
 
 
@@ -197,8 +195,6 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
         if JSON_LOGGING:
             return self._inject_context_fields(msg, kwargs)
 
-        # If this is an indexing job, add the attempt ID to the log message
-        # This helps filter the logs for this specific indexing
         while True:
             pruning_ctx_dict = pruning_ctx.get()
             if len(pruning_ctx_dict) > 0:
@@ -224,22 +220,16 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
 
             break
 
-        # Add tenant information if it differs from default
-        # This will always be the case for authenticated API requests
         if MULTI_TENANT:
             tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
             if tenant_id != POSTGRES_DEFAULT_SCHEMA and tenant_id is not None:
-                # Get a short string representation of the tenant id for cleaner
-                # logs.
                 short_tenant = get_tenant_id_short_string(tenant_id)
                 msg = f"[t:{short_tenant}] {msg}"
 
-        # request id within a fastapi route
         fastapi_request_id = ONYX_REQUEST_ID_CONTEXTVAR.get()
         if fastapi_request_id:
             msg = f"[{fastapi_request_id}] {msg}"
 
-        # For Slack Bot, logs the channel relevant to the request
         channel_id = self.extra.get(SLACK_CHANNEL_ID) if self.extra else None
         if channel_id:
             msg = f"[Channel ID: {channel_id}] {msg}"
@@ -254,7 +244,6 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
         (via ``extra``) so the JSON formatter promotes them to top-level keys."""
         fields: dict[str, Any] = {}
 
-        # Mutually exclusive context groups, mirroring the text-prefix branches.
         pruning_ctx_dict = pruning_ctx.get()
         doc_permission_sync_ctx_dict = doc_permission_sync_ctx.get()
         if pruning_ctx_dict:
@@ -554,7 +543,6 @@ def print_loggers() -> None:
 
     for logger in loggers:
         if isinstance(logger, logging.PlaceHolder):
-            # Skip placeholders that aren't actual loggers
             continue
 
         print(f"Logger: '{logger.name}' (Level: {logging.getLevelName(logger.level)})")

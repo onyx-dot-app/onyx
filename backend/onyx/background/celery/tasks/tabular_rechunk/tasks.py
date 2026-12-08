@@ -78,7 +78,6 @@ def _blocked_reason(db_session: Session) -> str | None:
 
     search_settings = get_active_search_settings(db_session)
     if search_settings.secondary is not None:
-        # The pipeline writes to the secondary whenever a FUTURE exists.
         return "a reindex is in flight"
     # Only while an INSTANT swap is backfilling, since the port copies chunks
     # boundary for boundary. The source-id check is load-bearing: "pending

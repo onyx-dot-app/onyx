@@ -79,7 +79,6 @@ class RunFailureKind(str, Enum):
     EXECUTION = "execution"
     DEADLINE = "deadline"
     STOPPED_BY_USER = "stopped_by_user"
-    # The system ended a run whose approval requests nobody answered in time.
     APPROVAL_EXPIRED = "approval_expired"
 
 
@@ -182,7 +181,6 @@ class AgentInfo(BaseModel):
     description: str
     restoration_config: SerializeAsAny[BaseModel] | None
     latest_run_id: str | None = None
-    # When the latest run started.
     latest_run_started_at: datetime | None = None
     status: RunStatus | None = None
     # Why the latest run failed or was stopped, when it records a reason.
@@ -295,9 +293,7 @@ class ToolResultContext(BaseModel):
     copies, because results can be large: read them, and return a new result
     to replace `result`."""
 
-    # The step's assistant message.
     message_id: str
-    # The calls that share the result: one, or a merged batch.
     calls: tuple[ToolCall, ...]
     result: ToolResult
     # The other results of this step that the run recorded. Empty for an
@@ -400,7 +396,6 @@ class RunProgress(BaseModel):
     # Can be raised or lowered so that one extra step is the run's last step;
     # see "Preparing and completing steps" in the agents README.
     step_limit: int = Field(gt=0)
-    # Absolute UTC deadline includes time spent suspended or between execution owners.
     deadline_at: datetime | None = None
     action: RunAction = RunAction.PREPARE
     options: GenerationOptions | None = None

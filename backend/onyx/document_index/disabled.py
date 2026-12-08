@@ -39,7 +39,6 @@ class DisabledDocumentIndex(DocumentIndex):
         self,
         embedding_dim: int,  # noqa: ARG002
     ) -> None:
-        # No-op: there are no indices to create when the vector DB is disabled.
         return None
 
     def index(

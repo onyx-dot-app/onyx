@@ -73,8 +73,6 @@ SYNC_LOCK_TIMEOUT_SECONDS: Final = 5 * 60
 SYNC_MAX_SECONDS: Final = 30 * 60
 # The time a fetch batch build leaves for the apply before SYNC_MAX_SECONDS.
 SYNC_APPLY_RESERVE_SECONDS: Final = 2 * 60
-# All count from the start of the run. The read leaves the rest of
-# SYNC_MAX_SECONDS for the fetch batch in flight and the apply.
 SYNC_BUDGET: Final = ReadBudget(
     max_bytes=SKILL_WRITE_MAX_BYTES,
     seconds=SYNC_MAX_SECONDS - 10 * 60,
@@ -258,7 +256,6 @@ def sync_marketplace(
                 # newer sync may own the marketplace.
                 heartbeat()
                 db_session.commit()
-                # Committed rows reference the staged bundles from here on.
                 applied = True
         except OnyxError as exc:
             if exc.error_code != OnyxErrorCode.CONFLICT:

@@ -48,7 +48,6 @@ from onyx.server.features.integrations.models import (
 
 router = APIRouter(prefix="/integrations")
 action_policies_router = APIRouter(prefix="/action-policies")
-# The released mobile app reads the integrations of an agent here.
 mobile_plugins_router = APIRouter(prefix="/plugins")
 
 _member = require_permission(Permission.BASIC_ACCESS)

@@ -42,7 +42,6 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 
-# --- Pool lifecycle counters (event-driven) ---
 
 _checkout_total = Counter(
     "onyx_db_pool_checkout_total",
@@ -78,13 +77,9 @@ _checkout_timeout_total = Counter(
 _TIMEOUT_ENGINE_LABEL = "unknown"
 _checkout_timeout_total.labels(engine=_TIMEOUT_ENGINE_LABEL)
 
-# --- Per-endpoint attribution (event-driven) ---
 
-# (handler, engine, tenant_id)
 _HeldKey = tuple[str, str, str]
 
-# Under multiprocess mode each worker process writes the connections it holds
-# to a file in this subdirectory of PROMETHEUS_MULTIPROC_DIR.
 HELD_SNAPSHOT_SUBDIR = "db_connections_held"
 _HELD_SNAPSHOT_INTERVAL_SECONDS = 5.0
 # A worker whose file is older than this has ended; its connections no longer
@@ -169,7 +164,6 @@ class HeldConnectionsCollector(Collector):
         return [held]
 
     def describe(self) -> list[GaugeMetricFamily]:
-        # Unchecked collector: the series depend on runtime state.
         return []
 
 
@@ -215,8 +209,6 @@ class PoolStateCollector(Collector):
         self._lock = threading.Lock()
 
     def add_pool(self, label: str, pool: QueuePool) -> None:
-        # Shard engines register from request threads while scrapes iterate.
-        # Upsert by label: a rebuilt engine replaces its disposed pool.
         with self._lock:
             self._pools = [(lb, pl) for lb, pl in self._pools if lb != label]
             self._pools.append((label, pool))
@@ -382,7 +374,6 @@ def setup_postgres_connection_pool_metrics(
     """
 
     def register_async_shard(shard: str, engine: AsyncEngine) -> None:
-        # The default async engine registers above under its historical label.
         if not is_default_shard(shard):
             _register_engine_pool(f"async_{shard}", engine)
 

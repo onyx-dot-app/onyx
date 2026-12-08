@@ -465,7 +465,6 @@ def replace_integration_actions__no_commit(
             # actions. Other sources keep policies without actions on purpose,
             # such as the other-request action of a REST app.
             removed = and_(
-                # The "" row is the default for new actions.
                 IntegrationActionPolicy.action != "",
                 IntegrationActionPolicy.action.not_in(kept_keys),
             )

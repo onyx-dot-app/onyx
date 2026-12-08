@@ -47,8 +47,6 @@ class SkillMetadata(BaseModel):
     description: str
     license: str | None = None
     compatibility: str | None = None
-    # Onyx does not read these two. Claude Code accepts a list for
-    # allowed-tools and nested values in metadata.
     metadata: dict[str, Any] | None = None
     allowed_tools: str | list[str] | None = Field(default=None, alias="allowed-tools")
 
@@ -89,7 +87,6 @@ class SkillDocument(BaseModel):
 
     metadata: SkillMetadata
     instructions_markdown: str
-    # The parsed YAML mapping that metadata was validated from.
     frontmatter: dict[str, Any]
 
 
@@ -267,20 +264,14 @@ class ChatSkill(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The skill's name and its sandbox folder (``onyx.skills.naming``).
     name: str
     folder: str
-    # The display label of the skill's source (a marketplace name or a
-    # sharer's email) when ``name`` starts with a prefix made from it.
     source: str | None = None
     description: str
-    # `metadata.short-description` in the frontmatter, which the catalog
-    # prefers. None when it is missing or blank.
     short_description: str | None = None
     version_id: UUID
     path: str = ""
     built_in_skill_id: str | None = None
-    # The plugin of a custom skill. None for a built-in.
     plugin_id: UUID | None = None
 
     @field_validator("description")
@@ -312,12 +303,9 @@ class SkillAddress(BaseModel):
 
     name: str
     folder: str
-    # The display label of the skill's source (a marketplace name or a
-    # sharer's email) when ``name`` starts with a prefix made from it.
     source: str | None = None
 
 
-# (plugin id, skill path in the plugin version).
 PluginSkillKey = tuple[UUID, str]
 
 
@@ -366,7 +354,6 @@ class SkillOmission(BaseModel):
 
     plugin_id: UUID
     name: str
-    # Size and file count of the version the user runs.
     bytes: int
     files: int
     # The limit it would break.

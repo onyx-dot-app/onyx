@@ -55,8 +55,6 @@ from onyx.db.scheduled_task import (
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 
-# --- Tunables -----------------------------------------------------------------
-
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
 # keep the dispatcher tick infrequent and the batch size healthy. The
 # query is `FOR UPDATE SKIP LOCKED` so over-sizing the batch is safe —
@@ -70,8 +68,6 @@ STUCK_QUEUED_OLDER_THAN = timedelta(seconds=SCHEDULED_RUN_QUEUE_RESIDENCY_SECOND
 # A started run makes its chat response within seconds; counted from the start.
 NO_RESPONSE_OLDER_THAN = timedelta(minutes=15)
 APPROVAL_WAIT_LIMIT = timedelta(hours=24)
-# The chat of a run that nobody approved in time says that its approval wait
-# expired, not that the user stopped it.
 _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.APPROVAL_TIMEOUT: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
@@ -165,9 +161,6 @@ def _cancel_parked_runs(
             sync_chat_run__no_commit(db_session, run)
 
 
-# --- Dispatch ----------------------------------------------------------------
-
-
 def _record_failed_fire(
     db_session: Session, task: ScheduledTask, now: datetime
 ) -> None:
@@ -249,10 +242,7 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
         for task in claimed_tasks:
             queued_run_id: UUID | None = None
             try:
-                # A savepoint per task: a failure leaves no run behind to
-                # be committed and sent with the rest of the batch.
                 with db_session.begin_nested():
-                    # A fire replaces a run that still waits for approval.
                     parked = list_chat_runs_in_flight(
                         db_session=db_session,
                         task_id=task.id,
@@ -327,9 +317,6 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
     return dispatched_count + skipped_count
 
 
-# --- Run executor wrapper ----------------------------------------------------
-
-
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.SCHEDULED_TASKS_RUN,
     ignore_result=True,
@@ -362,9 +349,6 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
             "Unhandled exception escaped run_scheduled_task_logic for run %s",
             run_id,
         )
-
-
-# --- Stuck-run sweeper -------------------------------------------------------
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]

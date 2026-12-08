@@ -82,7 +82,6 @@ class LeaseHeartbeat:
     def start(self) -> None:
         self._started = time.monotonic()
         self._last_renewed = time.monotonic()
-        # contextvars (e.g. the tenant id) are not inherited by new threads
         context = contextvars.copy_context()
         self._thread = threading.Thread(
             target=context.run, args=(self._loop,), daemon=True

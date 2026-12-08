@@ -101,7 +101,6 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
 logger = setup_logger()
-# The context of logs about the parked programs' dumps that checkpoints owned.
 CHECKPOINT_DUMP_CLEANUP = "parked program dumps"
 
 
@@ -221,7 +220,6 @@ def save_chat_turn(
     if pre_answer_processing_time is not None:
         assistant_message.processing_duration_seconds = pre_answer_processing_time
 
-    # Stored token counts use a stable tokenizer across model changes.
     default_tokenizer = get_tokenizer(None, None)
     if sanitized_message_text:
         assistant_message.token_count = len(
@@ -248,8 +246,6 @@ def save_chat_turn(
                 if key in search_doc_key_to_id:
                     search_doc_ids_for_tool.append(search_doc_key_to_id[key])
                 else:
-                    # Displayed doc not in all_search_docs - create it
-                    # This can happen if displayed_docs contains docs not in search_docs
                     db_search_doc = create_db_search_doc(
                         server_search_doc=search_doc_py,
                         db_session=db_session,
@@ -264,7 +260,6 @@ def save_chat_turn(
     citation_number_to_search_doc_id: dict[int, int] = {}
 
     for citation_num, search_doc_py in citation_to_doc.items():
-        # Skip citations that weren't actually emitted (if emitted_citations is provided)
         if emitted_citations is not None and citation_num not in emitted_citations:
             continue
 
@@ -301,10 +296,8 @@ def save_chat_turn(
             db_search_doc_id = db_search_doc.id
             search_doc_key_to_id[search_doc_key] = db_search_doc_id
 
-        # Build mapping from citation number to search doc ID
         citation_number_to_search_doc_id[citation_num] = db_search_doc_id
 
-    # History restoration resolves citations through the response's sources.
     final_search_doc_ids = list(set(search_doc_key_to_id.values()))
     if final_search_doc_ids:
         add_search_docs_to_chat_message(
@@ -472,7 +465,6 @@ def _child_responses(
                     ChatMessage.invoking_tool_call
                 ),
                 selectinload(ChatMessage.response_items),
-                # The replay reads these tool calls' search docs.
                 selectinload(ChatMessage.tool_calls).selectinload(ToolCall.search_docs),
             )
             # Stable display order; predecessor links determine child history.
@@ -836,7 +828,6 @@ def reserve_child_response__no_commit(
         if child_session.spawned_by_message_id is not None
         else None
     )
-    # Any agent in the visible tree can start a run of an existing child.
     if creation_response is None or not response_on_branch(
         session, creation_response, branch_ids
     ):
@@ -866,7 +857,6 @@ def reserve_child_response__no_commit(
     )
     session.add(question)
     session.flush()
-    # The caller commits the running response together with its execution lease.
     response = ChatMessage(
         chat_session_id=child_session.id,
         parent_message_id=question.id,
@@ -874,14 +864,12 @@ def reserve_child_response__no_commit(
         token_count=0,
         message_type=MessageType.ASSISTANT,
         response_status=RunStatus.RUNNING,
-        # A child runs on its spawner's model
         model_display_name=parent.model_display_name,
     )
     session.add(response)
     session.flush()
     question.latest_child_message_id = response.id
     if delivers_result:
-        # Results go to the spawner, whichever agent started this run.
         session.add(
             ChatInput(
                 recipient_session_id=creation_response.chat_session_id,
@@ -1017,7 +1005,6 @@ def _invoking_message_id(invocation: ToolCall) -> str:
 
 
 def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
-    # A picked skill's message is saved with the input that picked it.
     skills = {message.id: message for message in messages if is_input_context(message)}
     inputs: list[AcceptedChatInput] = []
     for message in messages:
@@ -1254,7 +1241,6 @@ def read_response_status__no_commit(
             str(ancestor.id)
             for ancestor in agent_ancestor_chain(response.session_id, ancestors)[1:]
         ]
-    # A continued run can belong to a later turn than its invocation.
     root_message_id = (
         ownership_root_id(session, response_id)
         if any(
@@ -1429,8 +1415,6 @@ def read_response_replay_data(
         reference.record_id: reference for reference in execution.tool_records
     }
     accepted: set[tuple[str, str]] = set()
-    # The runs whose records the replay shows: background agents' runs, which
-    # agent tools start, show elsewhere.
     run_ids: list[str] = []
     pending = [(execution.response, True)]
     while pending:
@@ -1489,7 +1473,6 @@ def read_response_replay_data(
             tool_id=tool.tool_id,
             search_docs=search_docs,
         )
-    # A running response's requests reach the client through its stream.
     approvals: dict[tuple[str, str], list[SavedToolApproval]] = {}
     status = execution.response.status
     shows_requests = (

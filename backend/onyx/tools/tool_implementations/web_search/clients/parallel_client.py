@@ -76,7 +76,6 @@ class ParallelSearchClient(WebSearchProvider):
             advanced_settings["location"] = self._location
 
         mode = self._mode
-        # Turbo mode does not support domain/path prefixes in source_policy.
         if mode == "turbo" and any("/" in d for d in include_domains + exclude_domains):
             mode = "fast"
 

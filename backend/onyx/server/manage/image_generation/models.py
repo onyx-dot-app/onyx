@@ -22,10 +22,8 @@ class TestImageGenerationRequest(BaseModel):
     provider: str | None = None  # e.g., "openai", "azure"
     api_key: str | None = None
 
-    # Additional fields for custom config
     custom_config: dict[str, str] | None = None
 
-    # Additional fields for Azure
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
@@ -71,7 +69,6 @@ class ImageGenerationConfigRename(BaseModel):
 class ImageGenerationProviderModel(BaseModel):
     name: str
     display_name: str | None
-    # Catalog or model name says this is an image generation model.
     is_recommended: bool
     image_provider_id: str | None  # Set when this model is already connected
 
@@ -100,7 +97,6 @@ class ImageGenerationConfigUpdate(BaseModel):
     deployment_name: str | None = None
     custom_config: dict[str, str] | None = None
 
-    # If False, preserve existing API key from DB
     api_key_changed: bool = False
 
 

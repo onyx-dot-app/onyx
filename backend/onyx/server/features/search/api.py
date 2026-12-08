@@ -447,7 +447,6 @@ def _run_search(
         query_text=request.query,
     )
 
-    # Map LLM-facing JSON entries to SearchResults (one per merged section).
     llm_facing_text = tool_response.text
     entries = json.loads(llm_facing_text)["results"] if llm_facing_text else []
     indexed_ids = (

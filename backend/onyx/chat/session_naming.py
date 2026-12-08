@@ -53,7 +53,6 @@ logger = setup_logger()
 _MAX_TOKENS_FOR_NAMING = 3000
 # Generating a name takes seconds; the lock outlives it if its holder dies.
 _NAMING_LOCK_SECONDS = 60
-# How long a naming request waits for a name the chat turn is generating.
 _NAMING_WAIT_SECONDS = 30
 
 
@@ -167,7 +166,6 @@ def name_new_chat_session(
     naming request.
     """
     with _naming_lock(chat_session_id, wait_seconds=0) as may_proceed:
-        # A naming request already holds it and names the chat.
         if not may_proceed:
             return None
         with get_session_with_current_tenant() as db_session:
@@ -264,7 +262,6 @@ def name_chat_session(
             )
             if saved:
                 return name
-            # Renamed while this name was generated: the rename stands.
             return (
                 get_chat_session_by_id(
                     chat_session_id=chat_session_id,

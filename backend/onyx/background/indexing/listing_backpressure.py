@@ -40,14 +40,12 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The listing checks the backlog at most this often, between checkpoints.
 LISTING_BACKPRESSURE_CHECK_INTERVAL_SECONDS = 60.0
 # The drain rate is the conversions over about this much recent time.
 LISTING_BACKPRESSURE_RATE_WINDOW_SECONDS = 10 * 60.0
 # The listing pauses when the backlog needs longer than this to drain.
 LISTING_BACKPRESSURE_TARGET_SECONDS = 30 * 60.0
 LISTING_BACKPRESSURE_MAX_PAUSE_SECONDS = 20 * 60.0
-# How often a pause checks for a stop or a cancel.
 LISTING_BACKPRESSURE_POLL_SECONDS = 10.0
 # No pause while conversion is slower than this. At 100 documents per minute,
 # a /content fallback for every SharePoint file adds 100 RU per minute, 8 % of
@@ -79,7 +77,6 @@ class ListingBackpressure:
         # batches taken over from an earlier attempt, and the document count
         # does not, so only the change from this check gives a batch size.
         self._first_stored: tuple[int, int] | None = None
-        # (monotonic time, stub batches converted) at each recent check.
         self._samples: deque[tuple[float, int]] = deque()
 
     def maybe_pause(self, raise_if_stopped: Callable[[], None]) -> float:

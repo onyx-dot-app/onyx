@@ -56,7 +56,6 @@ async def embed_with_vertex(
     from google.genai import types as genai_types
 
     resolved_model = model or DEFAULT_VERTEX_MODEL
-    # ADC discovery can contact the GKE metadata server.
     resolved = await asyncio.to_thread(VERTEX_CREDENTIALS.resolve, auth)
     client = genai.Client(
         vertexai=True,

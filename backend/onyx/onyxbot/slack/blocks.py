@@ -137,7 +137,6 @@ def _build_ephemeral_publication_block(
     channel_conf: ChannelConfig,
     feedback_reminder_id: str | None = None,
 ) -> Block:
-    # check whether the message is in a thread
     if (
         message_info is not None
         and message_info.msg_to_respond is not None
@@ -340,34 +339,7 @@ def _build_citations_blocks(
 def _build_main_response_blocks(
     answer: ChatBasicResponse | ChatFullResponse,
 ) -> list[Block]:
-    # TODO: add back in later when auto-filtering is implemented
-    # if (
-    #     retrieval_info.applied_time_cutoff
-    #     or retrieval_info.recency_bias_multiplier > 1
-    #     or retrieval_info.applied_source_filters
-    # ):
-    #     filter_text = "Filters: "
-    #     if retrieval_info.applied_source_filters:
-    #         sources_str = ", ".join(
-    #             [s.value for s in retrieval_info.applied_source_filters]
-    #         )
-    #         filter_text += f"`Sources in [{sources_str}]`"
-    #         if (
-    #             retrieval_info.applied_time_cutoff
-    #             or retrieval_info.recency_bias_multiplier > 1
-    #         ):
-    #             filter_text += " and "
-    #     if retrieval_info.applied_time_cutoff is not None:
-    #         time_str = retrieval_info.applied_time_cutoff.strftime("%b %d, %Y")
-    #         filter_text += f"`Docs Updated >= {time_str}` "
-    #     if retrieval_info.recency_bias_multiplier > 1:
-    #         if retrieval_info.applied_time_cutoff is not None:
-    #             filter_text += "+ "
-    #         filter_text += "`Prioritize Recently Updated Docs`"
 
-    #     filter_block = SectionBlock(text=f"_{filter_text}_")
-
-    # replaces markdown links with slack format links
     formatted_answer = format_slack_message(answer.answer)
     answer_processed = decode_escapes(remove_slack_text_interactions(formatted_answer))
     answer_blocks = [SectionBlock(text=text) for text in _split_text(answer_processed)]

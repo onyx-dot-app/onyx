@@ -91,7 +91,6 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
         .correlate(ConnectorCredentialPair)
         .exists()
     )
-    # A PERSONAL pair on an ownerless credential is read by its creator.
     ownerless_credential = (
         select(1)
         .select_from(Credential)
@@ -195,9 +194,7 @@ def has_guarded_cc_pairs(db_session: Session) -> bool:
 
 
 class CCPairAccessSets(BaseModel):
-    # Documents of these pairs are visible with no document ACL match.
     open_cc_pair_ids: set[int]
-    # Documents of these pairs are visible if public or matching the user's ACL.
     acl_cc_pair_ids: set[int]
     # Guarded pairs that grant the user nothing: SYNC_RESTRICTED pairs (DELETING
     # ones included) and pairs awaiting their first permission sync.
@@ -983,7 +980,6 @@ def _update_connector_credential_pair(
     if net_docs is not None:
         cc_pair.total_docs_indexed += net_docs
     if status is not None:
-        # Leaving INVALID means the connector was fixed: retire its alerts.
         if (
             cc_pair.status == ConnectorCredentialPairStatus.INVALID
             and status != ConnectorCredentialPairStatus.INVALID
@@ -1247,7 +1243,6 @@ def add_credential_to_connector(
         )
         logger.error(error_msg)
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, error_msg)
-    # The creating user becomes the pair's creator.
     ensure_personal_has_reader(access_type, credential.user_id, user.id)
 
     existing_association = (
@@ -1268,7 +1263,6 @@ def add_credential_to_connector(
     if connector_cap is not None and counts_as_connector(
         connector.source, processing_mode
     ):
-        # The lock ends with the transaction, at the commit below.
         reserve_connector_slot__no_commit(db_session, connector_cap)
 
     # The ingestion API never gets an index attempt, so nothing would ever
@@ -1396,7 +1390,6 @@ def fetch_indexable_standard_connector_credential_pair_ids(
 ) -> list[int]:
     stmt = select(ConnectorCredentialPair.id)
 
-    # For regular indexing checks
     if active_cc_pairs_only:
         stmt = stmt.where(
             ConnectorCredentialPair.status.in_(
@@ -1404,7 +1397,6 @@ def fetch_indexable_standard_connector_credential_pair_ids(
             )
         )
     else:
-        # For embedding swap checks, include PAUSED and exclude DELETING or INVALID
         stmt = stmt.where(
             ConnectorCredentialPair.status.in_(
                 ConnectorCredentialPairStatus.indexable_statuses()

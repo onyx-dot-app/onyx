@@ -66,23 +66,18 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 
-# The directory of the chat's files in its session directory: copies of file
-# store files (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_DIR = "attachments"
 # Uploads for the chat browser's file chooser, in the session directory.
 BROWSER_UPLOADS_DIR = "browser-uploads"
-# The chat's project files and its agent's files, in CHAT_FILES_DIR.
 PROJECT_FILES_DIR = f"{CHAT_FILES_DIR}/project"
 AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
 # Published files that the model copied from the user's chats
 # (library_prepare_materialize), in CHAT_FILES_DIR. The chat file copies never
 # clean it up.
 ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
-# The original files of the chat's search results, in CHAT_FILES_DIR.
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
-# The longest file name, in characters.
 _MAX_NAME_CHARS = 200
 # Characters that chat file names never keep: the ones that a shell reads,
 # also inside double quotes (the tools tell the model to use the paths in
@@ -104,14 +99,9 @@ TOOL_RESULTS_ROOT = f"{ONYX_VM_FILES_ROOT}/tool-results"
 # page, and the root of each render's own scratch directory.
 RENDER_PREVIEW_SIZE_PX = 640
 RENDER_PREVIEW_ROOT = f"{ONYX_VM_FILES_ROOT}/renders"
-# The Office types that LibreOffice converts to a PDF, which the render
-# returns. The web's list is OFFICE_MIME_TYPES in
-# web/src/lib/filePreview/format.ts.
 RENDER_PREVIEW_PDF_MIME_TYPES = frozenset(
     {PRESENTATION_MIME_TYPE, WORD_PROCESSING_MIME_TYPE}
 )
-# The suffixes it draws: a PDF directly, the Office types above through
-# LibreOffice.
 RENDER_PREVIEW_SUFFIXES = frozenset(
     {
         ".pdf",

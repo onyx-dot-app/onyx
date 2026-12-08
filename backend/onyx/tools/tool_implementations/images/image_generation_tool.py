@@ -61,7 +61,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Check cancellation while provider requests are in progress.
 CANCELLATION_POLL_INTERVAL = 5.0
 
 
@@ -337,7 +336,6 @@ class ImageGenerationTool(Tool):
                         )
 
         invocation.cancellation.check()
-        # Save files and create GeneratedImage objects
         file_ids = save_files(
             base64_files=[img.image_data for img in image_generation_responses],
             chat_session_id=self._chat_session_id,

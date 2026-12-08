@@ -182,7 +182,6 @@ def accept_picked_skills(
         db_session,
         with_sandbox=with_sandbox,
     )
-    # Stored counts use one tokenizer, as question counts do.
     tokenizer = get_tokenizer(None, None)
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
@@ -198,7 +197,6 @@ def accept_picked_skills(
                 continue
             version_id = skill.version_id
             if len(encoded := text.encode()) > MAX_SKILL_PROMPT_BYTES:
-                # A cut inside a character leaves that character out.
                 kept = encoded[:MAX_SKILL_PROMPT_BYTES].decode(errors="ignore")
                 text = kept + MENTIONED_SKILL_TRUNCATED_NOTE.format(
                     name=mention.name, start_char=len(kept)

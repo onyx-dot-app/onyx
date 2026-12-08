@@ -75,7 +75,6 @@ from onyx.skills.models import (
     PluginVersionContent,
 )
 
-# Same fixed id as the migration that made the plugin tables.
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 
 _PLUGIN_NAME_INDEX = "uq_plugin_marketplace_name"
@@ -106,7 +105,6 @@ def get_or_create_user_uploads__no_commit(user_id: UUID, db_session: Session) ->
     db_session.execute(
         insert(Marketplace)
         .values(
-            # Same id as SQL md5('user_uploads:' || user_id)::uuid.
             id=UUID(
                 hashlib.md5(
                     f"user_uploads:{user_id}".encode(), usedforsecurity=False
@@ -510,7 +508,6 @@ class StoredVersionContent(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
     bundle_file_id: str | None
-    # Name and description in the frontmatter of the skill at the bundle root.
     name: str | None
     description: str | None
     file_manifest: list[PluginFileEntry] | None
@@ -701,9 +698,6 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
     return db_session.scalar(
         select(Plugin.current_version_id).where(Plugin.id == plugin_id)
     )
-
-
-# --- Skill plugins and their access ----------------------------------------
 
 
 def create_plugin__no_commit(
@@ -1001,9 +995,6 @@ def set_plugin_preferences__no_commit(
     )
 
 
-# --- Access changes ----------------------------------------------------------
-
-
 class PluginAccessMode(str, Enum):
     """REPLACE: the supplied grants are the new set. ADD_ONLY: the supplied
     grants are added to the current ones or change their level; no grant is
@@ -1076,7 +1067,6 @@ class AccessRows(BaseModel):
 
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
-    # For an integration: its company setting is above NOT_AVAILABLE.
     published: bool
     user_grants: dict[UUID, SkillSharePermission]
     group_rows: dict[int, PluginGroupRow]

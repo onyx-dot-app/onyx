@@ -154,8 +154,6 @@ class FirecrackerHarnessSandbox(
         self._archive_store = archive_store
         self.idle_stop = BackgroundIdleStop(self._stop_if_idle)
 
-    # Hooks
-
     def _instance(self, sandbox: HarnessSandboxKey) -> PlacedInstance:
         return self._placed_instance(self._place(sandbox))
 
@@ -216,10 +214,7 @@ class FirecrackerHarnessSandbox(
         placement replaced after a crash."""
         shared_cache = get_shared_cache_backend()
         tenant_cache = get_cache_backend(tenant_id=sandbox.tenant_id)
-        # A stop that saves this sandbox now gives way to this call.
         note_wanted(tenant_cache, sandbox.sandbox_id)
-        # The sandbox's attempt record (last_attempt) fences VMs: a placed VM
-        # serves any attempt, and a new VM starts past the last one.
         request = VmRequest(
             tenant_id=sandbox.tenant_id,
             sandbox_id=sandbox.sandbox_id,
@@ -300,7 +295,6 @@ class FirecrackerHarnessSandbox(
                 SandboxVmUnusableError,
             ) as e:
                 if isinstance(e, SandboxVmUnusableError):
-                    # That VM is stopped: wake the next attempt.
                     request = request.model_copy(update={"attempt": e.attempt})
                 elif (
                     isinstance(e, OnyxError)
@@ -363,8 +357,6 @@ class FirecrackerHarnessSandbox(
         if key is None:
             return None
         return PlacedVm(node=node, vm=vm, created=False, sandboxd_key=key)
-
-    # Activity
 
     def touch(self, ref: HarnessSandboxRef) -> None:
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
@@ -476,8 +468,6 @@ class FirecrackerHarnessSandbox(
                 generation=placement.generation,
             )
         super()._clear_profile(tenant_cache, ref)
-
-    # Idle stop
 
     def eviction_policy(self) -> tuple[SandboxCheckpointer, SandboxActivityProbe]:
         """The node-report idle evictor's save and busy checks."""

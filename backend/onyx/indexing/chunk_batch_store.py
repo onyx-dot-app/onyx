@@ -102,7 +102,6 @@ class ChunkBatchStore:
     def _load(self, batch_file: Path) -> list[IndexChunk]:
         """Deserialize a batch of embedded chunks from a file."""
         with open(batch_file, "rb") as f:
-            # Reads back files this process itself wrote in save().
             return _ChunkUnpickler(f, self._documents).load()
 
     def _batch_files(self) -> list[Path]:

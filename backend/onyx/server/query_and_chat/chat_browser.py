@@ -90,14 +90,11 @@ router = APIRouter(prefix="/chat")
 CLOSE_FORBIDDEN: Final = 4403
 CLOSE_NOT_FOUND: Final = 4404
 CLOSE_UNAVAILABLE: Final = 4503
-# Standard "service restart": the viewer reconnects.
 CLOSE_RECONNECT: Final = 1012
-# The viewer lease is renewed this often while the live view is open.
 _VIEW_RENEW_SECONDS = BROWSER_VIEW_LEASE_SECONDS / 3
 # Largest viewer message, in UTF-8 bytes.
 _MAX_VIEWER_MESSAGE_BYTES = 1 << 20
 _UNAVAILABLE = "The browser is not available."
-# A websocket close reason is at most 123 bytes.
 _MAX_CLOSE_REASON_BYTES = 123
 BROWSER_UPLOAD_MAX_FILES = 20
 BROWSER_UPLOAD_MAX_BYTES = 100 << 20
@@ -184,7 +181,6 @@ async def _close(websocket: WebSocket, code: int, reason: str) -> None:
                 ),
             )
         except RuntimeError:
-            # The client left meanwhile.
             pass
 
 
@@ -272,7 +268,6 @@ async def _pump(
             {*pumps, lease}, return_when=asyncio.FIRST_COMPLETED
         )
     finally:
-        # Also on a cancel of this task: no pump outlives it.
         for task in pumps:
             task.cancel()
         await asyncio.gather(*pumps, return_exceptions=True)

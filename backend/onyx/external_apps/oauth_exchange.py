@@ -89,7 +89,6 @@ def exchange_preset_code(
             OnyxErrorCode.BAD_GATEWAY,
             f"{app_name} returned an invalid access token during OAuth.",
         )
-    # An absolute `expires_at` lets the refresh path decide staleness later.
     return PresetGrant(
         credentials=stamp_expires_at(credentials, datetime.now(timezone.utc)),
         granted_scopes=provider.extract_granted_scopes(response_data),

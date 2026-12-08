@@ -69,7 +69,6 @@ def _construct_int(loader: yaml.SafeLoader, node: Node) -> int | OversizedYamlIn
     try:
         return loader.construct_yaml_int(node)
     except ValueError:
-        # Python refuses to convert integers longer than 4300 digits.
         return OversizedYamlInt(str(node.value))
 
 
@@ -88,7 +87,6 @@ def _represent_int(dumper: yaml.SafeDumper, data: int) -> Node:
     try:
         text = str(data)
     except ValueError:
-        # Python refuses to write integers longer than 4300 decimal digits.
         text = hex(data)
     return dumper.represent_scalar("tag:yaml.org,2002:int", text)
 

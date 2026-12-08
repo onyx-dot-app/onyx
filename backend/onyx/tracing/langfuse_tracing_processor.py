@@ -53,8 +53,6 @@ class LangfuseTracingProcessor(TracingProcessor):
         self._first_input: dict[str, Any] = {}
         self._last_output: dict[str, Any] = {}
         self._trace_metadata: dict[str, dict[str, Any]] = {}
-        # Correlating attributes (user, session, trace name) re-applied to every
-        # observation. See _propagated().
         self._trace_attributes: dict[str, dict[str, Any]] = {}
         # Langfuse IDs for thread-safe parent linking via trace_context
         self._langfuse_trace_ids: dict[
@@ -63,7 +61,6 @@ class LangfuseTracingProcessor(TracingProcessor):
         self._langfuse_span_ids: dict[
             str, str
         ] = {}  # framework_span_id -> langfuse_span.id
-        # Membership decides every later callback, immune to mid-trace changes.
         self._suppressed_traces: set[str] = set()
 
     def _get_client(self) -> Langfuse:
@@ -376,7 +373,6 @@ class LangfuseTracingProcessor(TracingProcessor):
                 # Agent spans don't have direct input/output
                 pass
 
-            # Handle errors
             if span.error:
                 langfuse_span.update(
                     level="ERROR",

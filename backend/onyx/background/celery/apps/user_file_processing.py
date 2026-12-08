@@ -71,7 +71,6 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     app_base.wait_for_db(sender, **kwargs)
     app_base.wait_for_document_index_or_shutdown()
 
-    # Less startup checks in multi-tenant case
     if MULTI_TENANT:
         return
 
@@ -109,7 +108,6 @@ celery_app.autodiscover_tasks(
         [
             "onyx.background.celery.tasks.user_file_processing",
             "onyx.background.celery.tasks.chat_artifact_indexing",
-            # registers run_user_file_port_attempt on this worker
             "onyx.background.celery.tasks.port",
         ]
     )

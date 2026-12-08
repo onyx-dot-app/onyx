@@ -1,5 +1,3 @@
-# Prompts for chat history compression via summarization.
-
 # ruff: noqa: E501, W605 start
 # Cutoff marker helps the LLM focus on summarizing only messages before this point.
 # This improves "needle in haystack" accuracy by explicitly marking where to stop with an exact pattern which is also placed in locations easily attended to by the LLM (last user message and system prompt).
@@ -49,8 +47,6 @@ Carry forward the content of any earlier conversation summary.
 Report results as the conversation states them, and keep unfinished work marked as unfinished.
 Reply with only the summary, in plain text, in at most {summary_tokens} tokens."""
 
-# System prompt for summarizing history in batches of transcript text. Format
-# with summary_tokens.
 AGENT_COMPACTION_BATCH_PROMPT = (
     AGENT_COMPACTION_PROMPT
     + """

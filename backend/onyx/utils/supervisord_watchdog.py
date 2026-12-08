@@ -34,7 +34,6 @@ def main(key: str, program: str, conf: str) -> None:
 
             now = time.monotonic()
 
-            # check for the key ... handle any exception gracefully
             try:
                 heartbeat = cache.exists(key)
             except Exception:
@@ -43,14 +42,12 @@ def main(key: str, program: str, conf: str) -> None:
                 )
                 continue
 
-            # happy path ... just continue
             if heartbeat:
                 logger.debug("Key lookup succeeded: key=%s", key)
                 last_heartbeat = time.monotonic()
                 num_lookup_failures = 0
                 continue
 
-            # if we haven't exceeded the max lookup failures, continue
             num_lookup_failures += 1
             if num_lookup_failures <= MAX_LOOKUP_FAILURES:
                 logger.warning(
@@ -74,7 +71,6 @@ def main(key: str, program: str, conf: str) -> None:
                 )
                 continue
 
-            # all conditions have been exceeded ... restart the process
             logger.warning(
                 "Key lookup failure thresholds exceeded - restarting %s: key=%s lookup_failures=%s max_lookup_failures=%s elapsed=%s elapsed_threshold=%s",
                 program,

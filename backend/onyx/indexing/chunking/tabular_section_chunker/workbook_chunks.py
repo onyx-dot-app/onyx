@@ -65,7 +65,6 @@ _MAX_BREAKDOWN_CATEGORY_COLUMNS = 3
 _MAX_BREAKDOWN_NUMERIC_COLUMNS = 4
 _MAX_BREAKDOWN_LINES = 6
 _MAX_MONTHLY_NUMERIC_COLUMNS = 2
-# Frequent values shown in a profile line, and sample rows in a profile.
 _PROFILE_TEXT_VALUES = 12
 _PROFILE_SAMPLE_ROWS = 2
 _PROFILE_MAX_CHUNKS = 2
@@ -74,16 +73,6 @@ _OVERVIEW_ABOUT_TOKENS = 150
 # The overview is the one place every sheet is named, so it gets more than one
 # chunk and a many-sheet workbook does not lose its tail.
 _OVERVIEW_MAX_CHUNKS = 3
-
-
-# ---------------------------------------------------------------------------
-# Cell and column-name helpers
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Streaming profile of one sheet
-# ---------------------------------------------------------------------------
 
 
 def _pick_breakdowns(columns: list[ColumnStats]) -> Breakdowns:
@@ -309,11 +298,6 @@ def profile_sheet(
     for cells in chain(data_head, row_iter):
         profiler.consume(cells)
     return profiler.finish()
-
-
-# ---------------------------------------------------------------------------
-# Blocks and packing
-# ---------------------------------------------------------------------------
 
 
 class Packer:
@@ -734,7 +718,6 @@ def _value_blocks(
         for col in columns
     ]
     heading = f"{_sheet_title(file_name, profile)}: more values"
-    # Each column line also costs a newline.
     share = max(
         1,
         (max_tokens - count_tokens(heading, tokenizer) - len(columns)) // len(columns),

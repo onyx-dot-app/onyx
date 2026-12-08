@@ -37,7 +37,6 @@ class IngestedBundle(NamedTuple):
     bundle_file_id: str
     bundle_sha256: str
     description: str
-    # What a plugin version made from this bundle stores.
     content: PluginVersionContent
 
 

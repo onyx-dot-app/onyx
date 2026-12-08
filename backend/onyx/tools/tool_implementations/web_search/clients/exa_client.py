@@ -142,13 +142,11 @@ class ExaClient(WebSearchProvider, WebContentProvider):
         full_domains = site_operators.include_domains
 
         if full_domains:
-            # Try with include_domains using base domains (e.g., ["reddit.com"])
             base_domains = [d.split("/")[0].removeprefix("www.") for d in full_domains]
             results = self._search_exa(cleaned_query, include_domains=base_domains)
             if results:
                 return results
 
-        # Fallback: add full domains as keywords
         query_with_domains = f"{cleaned_query} {' '.join(full_domains)}".strip()
         return self._search_exa(query_with_domains)
 

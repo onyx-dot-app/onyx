@@ -66,7 +66,6 @@ def get_federated_retrieval_functions(
     federated_retrieval_infos: list[FederatedRetrievalInfo] = []
     federated_oauth_tokens = list_federated_connector_oauth_tokens(db_session, user_id)
     for oauth_token in federated_oauth_tokens:
-        # Slack is handled separately inside SearchTool
         if (
             oauth_token.federated_connector.source
             == FederatedConnectorSource.FEDERATED_SLACK
@@ -86,8 +85,6 @@ def get_federated_retrieval_functions(
             oauth_token.federated_connector_id
         ]
 
-        # if document set names are specified by the user, skip federated connectors that are
-        # not associated with any of the document sets
         if document_set_names and not document_set_associations:
             continue
 
@@ -107,13 +104,11 @@ def get_federated_retrieval_functions(
             ent: dict[str, Any],
             token: str,
         ) -> Callable[[ChunkIndexRequest], list[InferenceChunk]]:
-            return (
-                lambda query: conn.search(
-                    query,
-                    ent,
-                    access_token=token,
-                    limit=None,  # Let connector use its own max_messages_per_query config
-                )
+            return lambda query: conn.search(
+                query,
+                ent,
+                access_token=token,
+                limit=None,
             )
 
         federated_retrieval_infos.append(

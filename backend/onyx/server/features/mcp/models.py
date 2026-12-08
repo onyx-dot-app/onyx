@@ -40,7 +40,6 @@ def _check_header_names(headers: dict[str, str]) -> dict[str, str]:
     return headers
 
 
-# A header template that an admin saves.
 HeaderTemplate = Annotated[dict[str, str], AfterValidator(_check_header_names)]
 
 
@@ -58,7 +57,6 @@ def merge_mcp_headers(*sources: dict[str, str]) -> dict[str, str]:
     return merged
 
 
-# This should be updated along with MCPConnectionData
 class MCPOAuthKeys(str, Enum):
     """MCP OAuth keys types"""
 
@@ -100,9 +98,6 @@ class MCPConnectionData(TypedDict):
     tokens: NotRequired[dict[str, Any]]  # OAuthToken
     metadata: NotRequired[dict[str, Any]]  # OAuthClientMetadata
     token_expires_at: NotRequired[float]  # absolute unix expiry for `tokens`
-
-    # the actual models are defined in mcp.shared.auth
-    # from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
 
 
 class MCPOAuthDiscoveryRequest(BaseModel):
@@ -189,7 +184,6 @@ class MCPOAuthClientMetadataDocument(BaseModel):
 
 class MCPAuthTemplate(BaseModel):
     headers: HeaderTemplate = Field(default_factory=dict)
-    # Derived from the placeholders of ``headers``.
     required_fields: list[str] = Field(default_factory=list)
 
 

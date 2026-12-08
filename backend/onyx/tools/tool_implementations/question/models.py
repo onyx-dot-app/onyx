@@ -43,8 +43,6 @@ class ToolQuestion(BaseModel):
     question: str = Field(min_length=1)
     options: list[ToolQuestionOption] = Field(min_length=2, max_length=4)
     multi_select: bool = False
-    # Set on the one question of a connect request (tool_questions.py): its
-    # card connects this integration, and the options are the two outcomes.
     connect: ConnectTarget | None = None
 
 

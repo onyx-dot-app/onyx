@@ -38,10 +38,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# ------------------------------------------------------------------
-# Query-history report helpers (pre-existing, used by all modes)
-# ------------------------------------------------------------------
-
 
 def construct_query_history_report_name(
     task_id: str,
@@ -104,11 +100,6 @@ def _claim_next_sync_file(
     file_id = lock_next_sync_user_file_id(db_session, exclude_ids)
     db_session.commit()
     return file_id
-
-
-# ------------------------------------------------------------------
-# Drain loops — process *all* pending work of each type
-# ------------------------------------------------------------------
 
 
 def drain_processing_loop(tenant_id: str) -> None:

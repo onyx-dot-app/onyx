@@ -29,7 +29,6 @@ class ModelMetadata(TypedDict):
     supports_image_input: bool
 
 
-# Non-LLM model patterns to filter out (image gen, embeddings, etc.)
 NON_LLM_PATTERNS = frozenset({"embed", "stable-", "titan-image", "titan-embed"})
 
 
@@ -63,7 +62,6 @@ def generate_bedrock_display_name(model_id: str) -> str:
         "us.anthropic.claude-3-5-sonnet-..." → "Claude 3.5 Sonnet (us)"
         "meta.llama3-70b-instruct-v1:0" → "Llama 3 70B Instruct"
     """
-    # Check for region prefix (us., eu., global., etc.)
     region = None
     if "." in model_id:
         parts = model_id.split(".", 1)
@@ -71,32 +69,25 @@ def generate_bedrock_display_name(model_id: str) -> str:
             region = parts[0]
             model_id = parts[1]
 
-    # Remove provider prefix (anthropic., meta., amazon., etc.)
     if "." in model_id:
         model_id = model_id.split(".", 1)[1]
 
-    # Remove version suffix (:0, :1, etc.) and date stamps
     model_id = re.sub(r":\d+$", "", model_id)
     model_id = re.sub(r"-\d{8}-v\d+", "", model_id)  # -20241022-v2
     model_id = re.sub(r"-v\d+:\d+$", "", model_id)  # -v1:0
     model_id = re.sub(r"-v\d+$", "", model_id)  # -v1
 
-    # Convert to display name
     display_name = model_id.replace("-", " ").replace("_", " ")
 
-    # Apply proper casing for known models
     display_lower = display_name.lower()
     for key, proper_name in BEDROCK_MODEL_NAME_MAPPINGS.items():
         if key in display_lower:
-            # Find and replace with proper casing
             pattern = re.compile(re.escape(key), re.IGNORECASE)
             display_name = pattern.sub(proper_name, display_name)
             break
 
-    # Clean up version numbers (e.g., "3 5" -> "3.5")
     display_name = re.sub(r"(\d) (\d)", r"\1.\2", display_name)
 
-    # Title case and clean up
     words = display_name.split()
     result_words = []
     for word in words:
@@ -111,7 +102,6 @@ def generate_bedrock_display_name(model_id: str) -> str:
 
     display_name = " ".join(result_words)
 
-    # Add region suffix if present
     if region:
         display_name = f"{display_name} ({region})"
 
@@ -131,40 +121,32 @@ def generate_ollama_display_name(model_name: str) -> str:
         "deepseek-v3.1:671b-cloud" → "DeepSeek V3.1 671B Cloud"
         "qwen3-vl:235b-instruct-cloud" → "Qwen 3-vl 235B Instruct Cloud"
     """
-    # Split into base name and tag
     if ":" in model_name:
         base, tag = model_name.rsplit(":", 1)
     else:
         base, tag = model_name, ""
 
-    # Try to match known model families and apply proper casing
     display_name = base
     base_lower = base.lower()
     for key, proper_name in OLLAMA_MODEL_NAME_MAPPINGS.items():
         if base_lower.startswith(key):
             # Replace the matched part with proper casing, keep the rest
             suffix = base[len(key) :]
-            # Handle version numbers like "3", "3.3", "2.5"
             if suffix and suffix[0].isdigit():
                 suffix = " " + suffix
-            # Handle dashes like "-r1", "-coder"
             elif suffix.startswith("-"):
                 suffix = " " + suffix[1:].title()
             display_name = proper_name + suffix
             break
     else:
-        # Default: Title case with dashes converted to spaces
         display_name = base.replace("-", " ").title()
 
-    # Process tag (skip "latest")
     if tag and tag.lower() != "latest":
-        # Check for size prefix like "7b", "70b", optionally followed by modifiers
         size_match = re.match(r"^(\d+(?:\.\d+)?[bBmM])(-.+)?$", tag)
         if size_match:
             size = size_match.group(1).upper()
             remainder = size_match.group(2)
             if remainder:
-                # Format modifiers like "-cloud", "-instruct-cloud"
                 modifiers = " ".join(
                     p.title() for p in remainder.strip("-").split("-") if p
                 )
@@ -172,7 +154,6 @@ def generate_ollama_display_name(model_name: str) -> str:
             else:
                 display_name = f"{display_name} {size}"
         else:
-            # Non-size tags like "e4b", "q4_0", "fp16", "cloud"
             display_name = f"{display_name} {tag.upper()}"
 
     return display_name
@@ -198,7 +179,6 @@ def strip_openrouter_vendor_prefix(display_name: str, model_id: str) -> str:
     # Check if display name starts with "Vendor: " pattern
     if ": " in display_name:
         prefix, rest = display_name.split(": ", 1)
-        # Normalize both for comparison (remove spaces, dashes, underscores)
         prefix_normalized = prefix.lower().replace(" ", "").replace("-", "")
         vendor_normalized = vendor_from_id.replace("-", "").replace("_", "")
 
@@ -213,7 +193,6 @@ def strip_openrouter_vendor_prefix(display_name: str, model_id: str) -> str:
     return display_name
 
 
-# Reasoning model patterns for OpenRouter
 REASONING_MODEL_PATTERNS = frozenset(
     {
         "o1",
@@ -347,7 +326,6 @@ def filter_model_configurations(
         if is_image_only(model_configuration):
             if not include_image_generation:
                 continue
-        # Skip dated duplicates when non-dated version exists
         elif should_filter_as_dated_duplicate(
             model_configuration.name, all_model_names
         ):
@@ -408,7 +386,6 @@ def extract_vendor_from_model_name(model_name: str, provider: str) -> str | None
         # Format: "model-name:tag" e.g., "llama3:70b", "qwen2.5:7b"
         # Extract base name (before colon)
         base_name = model_name.split(":")[0].lower()
-        # Match against known model prefixes
         for prefix, vendor in OLLAMA_MODEL_TO_VENDOR.items():
             if base_name.startswith(prefix):
                 return vendor
@@ -416,15 +393,11 @@ def extract_vendor_from_model_name(model_name: str, provider: str) -> str | None
         return base_name.split("-")[0].title()
 
     elif provider == LlmProviderNames.LM_STUDIO:
-        # LM Studio model IDs can be paths like "publisher/model-name"
-        # or simple names. Use MODEL_PREFIX_TO_VENDOR for matching.
-
         model_lower = model_name.lower()
         # Check for slash-separated vendor prefix first
         if "/" in model_lower:
             vendor_key = model_lower.split("/")[0]
             return PROVIDER_DISPLAY_NAMES.get(vendor_key, vendor_key.title())
-        # Fallback to model prefix matching
         for prefix, vendor in MODEL_PREFIX_TO_VENDOR.items():
             if model_lower.startswith(prefix):
                 return PROVIDER_DISPLAY_NAMES.get(vendor, vendor.title())

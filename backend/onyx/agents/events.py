@@ -102,8 +102,6 @@ class InputRequiredEvent(_MessageEvent):
     type: Literal[AgentEventType.INPUT_REQUIRED] = AgentEventType.INPUT_REQUIRED
     tool_call: ToolCall
     request: PendingToolInput
-    # The call that `tool_call` makes for the model, such as a program's, when
-    # that call awaits the input.
     nested_call: ToolCall | None = None
 
 
