@@ -110,6 +110,10 @@ def upgrade() -> None:
     op.create_index(
         "ix_memory_line_source_user_path", "memory_line_source", ["user_id", "path"]
     )
+    # The tool reads memory too now, so it is no longer "Add Memory".
+    op.execute(
+        "UPDATE tool SET display_name = 'Memory' WHERE in_code_tool_id = 'MemoryTool'"
+    )
     with_bounded_lock_wait(
         bind, _add_search_past_chats, "Adding user_preferences.search_past_chats"
     )
@@ -124,6 +128,10 @@ def _memory_files_to_rows() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    op.execute(
+        "UPDATE tool SET display_name = 'Add Memory' "
+        "WHERE in_code_tool_id = 'MemoryTool'"
+    )
     with_bounded_lock_wait(
         bind,
         lambda: op.drop_column("user_preferences", "search_past_chats"),
