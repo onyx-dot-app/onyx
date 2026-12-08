@@ -10,10 +10,23 @@ Moves the deployment's model choices ("which model answers chats") out of the
 the job rows (CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG), which
 existed only to carry a default, are deleted. The contextual RAG model stays
 on `search_settings`, which was already its source.
+
+Both `is_default` columns and their indexes stay for one release: the previous
+release reads them, and its pods still serve migrated schemas during the
+deploy. The current code does not map them, so `image_generation_config` gets
+a `false` server default for its inserts (`llm_model_flow` already has one).
+The next release drops both columns with IF EXISTS. Some schemas already lost
+them to the earlier version of this revision.
+
+The job flow rows are still deleted: the current code cannot load their flow
+types. The previous release then falls back to the chat model for chat naming
+and search selection, and reads contextual RAG from `search_settings`.
 """
 
 from alembic import op
 import sqlalchemy as sa
+
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
 # revision identifiers, used by Alembic.
@@ -90,26 +103,35 @@ def upgrade() -> None:
         ).bindparams(sa.bindparam("flows", value=JOB_FLOWS, expanding=True))
     )
 
-    op.drop_index("ix_one_default_per_llm_model_flow", table_name="llm_model_flow")
-    op.drop_column("llm_model_flow", "is_default")
-    op.drop_index(
-        "ix_image_generation_config_is_default", table_name="image_generation_config"
+    with_bounded_lock_wait(
+        op.get_bind(),
+        _default_image_generation_is_default,
+        "Setting the image_generation_config.is_default server default",
     )
-    op.drop_column("image_generation_config", "is_default")
+
+
+def _default_image_generation_is_default() -> None:
+    op.alter_column(
+        "image_generation_config", "is_default", server_default=sa.text("false")
+    )
+
+
+def _restore_is_default_columns() -> None:
+    # The earlier version of this revision dropped the columns.
+    op.execute(
+        "ALTER TABLE llm_model_flow "
+        "ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT false"
+    )
+    op.execute(
+        "ALTER TABLE image_generation_config "
+        "ADD COLUMN IF NOT EXISTS is_default BOOLEAN NOT NULL DEFAULT false"
+    )
+    op.alter_column("image_generation_config", "is_default", server_default=None)
 
 
 def downgrade() -> None:
-    op.add_column(
-        "llm_model_flow",
-        sa.Column(
-            "is_default", sa.Boolean(), nullable=False, server_default=sa.text("false")
-        ),
-    )
-    op.add_column(
-        "image_generation_config",
-        sa.Column(
-            "is_default", sa.Boolean(), nullable=False, server_default=sa.text("false")
-        ),
+    with_bounded_lock_wait(
+        op.get_bind(), _restore_is_default_columns, "Restoring the is_default columns"
     )
 
     # The job flows existed only to carry a default; restore the held ones.
@@ -134,7 +156,15 @@ def downgrade() -> None:
         "ON CONFLICT DO NOTHING"
     )
 
+    # A role in model_role is current; the kept flag of its flow can be stale.
     for role, flow in ROLE_FROM_FLOW.items():
+        op.execute(
+            sa.text(
+                "UPDATE llm_model_flow SET is_default = false "
+                "WHERE is_default AND llm_model_flow_type = :flow "
+                "AND EXISTS (SELECT 1 FROM model_role WHERE role = :role)"
+            ).bindparams(role=role, flow=flow)
+        )
         op.execute(
             sa.text(
                 "UPDATE llm_model_flow SET is_default = true FROM model_role "
@@ -144,6 +174,11 @@ def downgrade() -> None:
                 "AND llm_model_flow.llm_model_flow_type = :flow"
             ).bindparams(role=role, flow=flow)
         )
+    op.execute(
+        "UPDATE image_generation_config SET is_default = false "
+        "WHERE is_default "
+        "AND EXISTS (SELECT 1 FROM model_role WHERE role = 'IMAGE_GENERATION')"
+    )
     op.execute(
         "UPDATE image_generation_config SET is_default = true "
         "WHERE image_provider_id = ("
@@ -159,11 +194,13 @@ def downgrade() -> None:
         ["llm_model_flow_type"],
         unique=True,
         postgresql_where=sa.text("is_default IS TRUE"),
+        if_not_exists=True,
     )
     op.create_index(
         "ix_image_generation_config_is_default",
         "image_generation_config",
         ["is_default"],
         unique=False,
+        if_not_exists=True,
     )
     op.drop_table("model_role")

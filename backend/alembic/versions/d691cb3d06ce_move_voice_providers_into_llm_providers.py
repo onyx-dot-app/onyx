@@ -14,7 +14,8 @@ A Zoom row that a Zoom Decisions provider links moves onto that provider, so
 one zoom_ai provider holds the key, secret, Scribe model and decision models.
 Other rows each get a new provider: openai, azure_speech, elevenlabs or
 zoom_ai. The voice_provider table and llm_provider.zoom_voice_provider_id
-stay, unused, until a later revision drops them.
+stay until the next release drops them. The link also stays set: the previous
+release reads the Zoom Decisions credentials through it.
 """
 
 import json
@@ -163,8 +164,7 @@ def _move_voice_providers(bind: Connection) -> None:
                 sa.text(
                     "UPDATE llm_provider SET api_key = vp.api_key, "
                     "api_secret = vp.api_secret, api_base = vp.api_base, "
-                    "voice_config = CAST(:voice_config AS JSONB), "
-                    "zoom_voice_provider_id = NULL "
+                    "voice_config = CAST(:voice_config AS JSONB) "
                     "FROM voice_provider AS vp "
                     "WHERE vp.id = :voice_id AND llm_provider.id = :provider_id"
                 ),

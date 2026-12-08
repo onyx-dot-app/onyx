@@ -1,12 +1,14 @@
 """Migration 609429379ca0: the `is_default` flags on `llm_model_flow` and
 `image_generation_config` become rows of `model_role`, and the job flow rows
-(CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG) are deleted."""
+(CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG) are deleted. The flags
+stay for the previous release, which reads them during the deploy."""
 
 from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import (
     POSTGRES_DB,
@@ -16,6 +18,7 @@ from onyx.configs.app_configs import (
     POSTGRES_USER,
 )
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
+from onyx.db.image_generation import create_image_generation_config__no_commit
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "5b34675f100f"
@@ -158,6 +161,23 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
                 {"ids": [chat, decision, image]},
             ).all()
         }
+        kept_defaults = set(
+            conn.execute(
+                text(
+                    "SELECT model_configuration_id, llm_model_flow_type "
+                    "FROM llm_model_flow "
+                    "WHERE is_default AND model_configuration_id = ANY(:ids)"
+                ),
+                {"ids": [chat, decision, image]},
+            )
+            .tuples()
+            .all()
+        )
+        image_default = conn.execute(
+            text(
+                "SELECT image_provider_id FROM image_generation_config WHERE is_default"
+            )
+        ).scalar_one()
 
     assert roles == {
         "CHAT": chat,
@@ -172,3 +192,22 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
         (decision, "DECISION"),
         (image, "IMAGE_GENERATION"),
     }
+    assert kept_defaults == {(chat, "CHAT"), (chat, "VISION"), (decision, "DECISION")}
+    assert image_default == f"image-{suffix}"
+
+    # The current code writes neither kept flag; the server defaults fill them.
+    with Session(engine) as session:
+        create_image_generation_config__no_commit(session, f"probe-{suffix}", decision)
+        session.commit()
+    with engine.connect() as conn:
+        probe_flags = conn.execute(
+            text(
+                "SELECT c.is_default, f.is_default FROM image_generation_config c "
+                "JOIN llm_model_flow f "
+                "ON f.model_configuration_id = c.model_configuration_id "
+                "AND f.llm_model_flow_type = 'IMAGE_GENERATION' "
+                "WHERE c.image_provider_id = :id"
+            ),
+            {"id": f"probe-{suffix}"},
+        ).one()
+    assert tuple(probe_flags) == (False, False)
