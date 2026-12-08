@@ -200,6 +200,15 @@ pre[class*="language-"] {
 .markdown-table-breakout td:last-child {
   padding-inline-end: 0.75rem;
 }
+/* A table with a copy button keeps the last header clear of it: the button
+   (1.75rem, 0.25rem from the corner) shows on hover over that header, and
+   would cover its end, most of all a right-aligned number column's label. */
+.markdown-table-card:has(.markdown-table-copy)
+  .markdown-table-breakout
+  thead
+  th:last-child {
+  padding-inline-end: 2.5rem;
+}
 
 /* The table sizes to its content and fills at least the column. Long text
    wraps at 16rem, so several columns show at once and a wider table
