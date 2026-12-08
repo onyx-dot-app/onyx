@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MessageType
-from onyx.db.enums import IncognitoRecordMode
+from onyx.db.enums import IncognitoRecordMode, ScheduledTaskTriggerSource
 from onyx.db.memory import (
     MAX_MEMORY_FILE_CHARS,
     MAX_MEMORY_FILES,
@@ -16,7 +16,7 @@ from onyx.db.memory import (
     list_memory_files,
     write_memory_file,
 )
-from onyx.db.models import ChatSession, User
+from onyx.db.models import ChatSession, ScheduledTask, ScheduledTaskRun, User
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.tools.models import MemoryCommand, MemoryRequest, MemoryResult
 from onyx.tools.tool_implementations.memory.memory_tool import (
@@ -505,3 +505,35 @@ def test_rename_to_the_index_keeps_its_size_limit(
         _run(user.id, "rename", "big.md", new_path=MEMORY_INDEX_PATH)
     db_session.expire_all()
     assert [f.path for f in list_memory_files(user.id, db_session)] == ["big.md"]
+
+
+def test_past_chat_search_finds_scheduled_task_runs(
+    user: User, db_session: Session
+) -> None:
+    """A scheduled task's runs are the user's chats, so search finds them."""
+    run_chat = create_chat(
+        db_session,
+        user.id,
+        "Summarize the oboe reed suppliers.",
+        (MessageType.ASSISTANT, "The best oboe reed supplier this week is Reedy Co."),
+        title="Weekly reeds",
+    )
+    task = ScheduledTask(
+        user_id=user.id,
+        name="Weekly reeds",
+        prompt="Summarize the oboe reed suppliers.",
+        rrule="FREQ=WEEKLY",
+        editor_mode="simple",
+    )
+    db_session.add(task)
+    db_session.flush()
+    db_session.add(
+        ScheduledTaskRun(
+            task_id=task.id,
+            chat_session_id=run_chat,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+    )
+    db_session.commit()
+
+    assert "Reedy Co" in search_chats("oboe reed supplier", user.id, None, 8)

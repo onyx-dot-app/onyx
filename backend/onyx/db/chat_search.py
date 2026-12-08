@@ -25,15 +25,19 @@ from onyx.db.models import ChatMessage, ChatSession
 
 
 def _searchable_sessions(
-    user_id: UUID | None, include_deleted: bool
+    user_id: UUID | None,
+    include_deleted: bool,
+    include_scheduled_runs: bool = False,
 ) -> list[ColumnElement[bool]]:
-    """The user's own chats: no bot, scheduled, sub-agent or incognito chats."""
+    """The user's own chats: no bot, sub-agent or incognito chats, and no
+    scheduled task runs unless `include_scheduled_runs`."""
     conditions: list[ColumnElement[bool]] = [
         ChatSession.onyxbot_flow.is_(False),
-        not_a_scheduled_run_chat(),
         ChatSession.spawned_by_message_id.is_(None),
         ChatSession.incognito_record_mode.is_(None),
     ]
+    if not include_scheduled_runs:
+        conditions.append(not_a_scheduled_run_chat())
     if user_id is not None:
         conditions.append(ChatSession.user_id == user_id)
     if not include_deleted:
@@ -145,7 +149,9 @@ class OwnChatMessage(BaseModel):
 
 
 def _own_chat_messages(
-    user_id: UUID, text: ColumnElement[str] | InstrumentedAttribute[str]
+    user_id: UUID,
+    text: ColumnElement[str] | InstrumentedAttribute[str],
+    include_scheduled_runs: bool = False,
 ) -> Select[tuple[UUID, str | None, datetime, MessageType, str]]:
     return (
         select(
@@ -156,7 +162,13 @@ def _own_chat_messages(
             text.label("text"),
         )
         .join(ChatSession, ChatMessage.chat_session_id == ChatSession.id)
-        .where(*_searchable_sessions(user_id, include_deleted=False))
+        .where(
+            *_searchable_sessions(
+                user_id,
+                include_deleted=False,
+                include_scheduled_runs=include_scheduled_runs,
+            )
+        )
         .where(visible_chat_messages_filter())
         .where(ChatMessage.message_type.in_([MessageType.USER, MessageType.ASSISTANT]))
     )
@@ -196,7 +208,9 @@ def search_past_messages(
         ),
     )
     stmt = (
-        _own_chat_messages(user_id, excerpt)
+        # A scheduled task's runs are the user's chats too. Dreams leave them
+        # out: a run's user message is the task's prompt, not the user.
+        _own_chat_messages(user_id, excerpt, include_scheduled_runs=True)
         .where(message_tsv.op("@@")(ts_query))
         .order_by(
             desc(func.ts_rank(message_tsv, ts_query, 1)), desc(ChatMessage.time_sent)
