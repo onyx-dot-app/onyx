@@ -177,6 +177,7 @@ from onyx.tools.constants import (
     SEARCH_TOOL_ID,
 )
 from onyx.tools.models import CapabilityEntry, SearchToolUsage
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.skills.skill_tools import SKILL_READ_SHAPES
 from onyx.tracing.framework.scope import Scope
 from onyx.utils.fleet_query_telemetry import QueryObservation, telemetry_chat
@@ -608,7 +609,7 @@ def prepare_chat_turn(
             # Only the chat's owner gets it: the session directory and the
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
-            sandbox_tools = (
+            owned_turn = (
                 not user.is_anonymous
                 and chat_session.user_id == user.id
                 and new_msg_req.origin
@@ -616,23 +617,25 @@ def prepare_chat_turn(
                 and chat_session.incognito_record_mode is None
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
-                # Last: with `auto` it reads the node registry (cached). A
-                # resumed run skips the node check, so its saved sandbox calls
-                # keep their tools.
-                and (
-                    sandbox_tools_configured()
-                    if parked_response_id is not None
-                    else sandbox_tools_available()
-                )
+            )
+            # Last: with `auto` it reads the node registry (cached). A resumed
+            # run skips the node check, so its saved sandbox calls keep their
+            # tools.
+            sandbox_tools = owned_turn and (
+                sandbox_tools_configured()
+                if parked_response_id is not None
+                else sandbox_tools_available()
             )
             # Container sandboxes have no browser yet. With both backends a
             # sandbox that runs in a container answers its browser calls with
             # an error.
-            browser_tools = (
+            browser_target: BrowserTarget | None = None
+            if (
                 sandbox_tools
                 and browser_tools_available(resumed=parked_response_id is not None)
                 and load_browser_enabled()
-            )
+            ):
+                browser_target = BrowserTarget.SANDBOX
             # The root agent can ask the user questions where approval
             # requests can wait: a signed-in user's saved, single-model turn
             # that is not deep research. Its run parks while it waits. An
@@ -869,7 +872,7 @@ def prepare_chat_turn(
                 token_counter=token_counter,
                 tool_family=tool_family,
                 sandbox_tools=sandbox_tools,
-                browser_tools=browser_tools,
+                browser_target=browser_target,
                 files=new_msg_req.file_descriptors,
                 user_memory_context=memory
                 if use_memories
@@ -1055,7 +1058,7 @@ def prepare_chat_turn(
             base_system_prompt=base_system_prompt,
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
-            browser_tools=browser_tools,
+            browser_target=browser_target,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,

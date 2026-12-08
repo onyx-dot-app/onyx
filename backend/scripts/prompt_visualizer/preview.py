@@ -112,7 +112,10 @@ from onyx.tools.tool_implementations.open_url.open_url_tool import (
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
-from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
+from onyx.tools.tool_implementations.sandbox.browser_tools import (
+    SandboxBrowser,
+    build_browser_tools,
+)
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
     LoadSkillTool,
@@ -465,9 +468,8 @@ def sample_tools(
         turn = Mock(
             spec=SandboxTurn, shell=toolset.shell, workdir=session_workspace(session_id)
         )
-        tools.extend(
-            tool(turn) for tool in with_browser_tools(toolset.tools, browser=True)
-        )
+        tools.extend(tool(turn) for tool in toolset.tools)
+        tools.extend(build_browser_tools(SandboxBrowser(turn)))
         if skills_available:
             tools.append(LoadSkillTool(turn))
     if skills_available:
