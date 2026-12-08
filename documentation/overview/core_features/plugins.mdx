@@ -259,6 +259,9 @@ The card asks about this call only: an earlier approval for the whole chat does 
 Onyx blocks the call with the hook's reason. The approval card and the call use the input after the hooks.
 The agent's own history keeps the input that the agent sent.
 
+A matcher works as in Claude Code. `*`, an empty matcher or no matcher matches every tool.
+A matcher of only letters, digits, `_`, `-`, spaces, `|` and `,` is a list of exact names, for example `Edit|Write`.
+Any other matcher is a regular expression that can match any part of the name, for example `mcp__linear__.*`.
 Hook matchers use the names of Claude Code's tools. Onyx tools answer to these names:
 
 | Matcher name | Onyx tools |
