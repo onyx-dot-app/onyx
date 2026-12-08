@@ -13,7 +13,13 @@ import {
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
 import { Content, SettingsLayouts, Section } from "@opal/layouts";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { InputTypeIn, Text } from "@opal/components";
 import { useGridNavigation, useHotkey } from "@opal/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
@@ -98,12 +104,11 @@ export default function ConnectorsPage() {
   const connectorCapReached = capReached(caps.connectors);
   const { appName } = settings;
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Focuses the search input when it mounts.
+  const attachSearchInput = useCallback((input: HTMLInputElement | null) => {
+    searchInputRef.current = input;
+    input?.focus();
   }, []);
 
   function filterSources(sources: SourceMetadata[]) {
@@ -213,7 +218,7 @@ export default function ConnectorsPage() {
         <InputTypeIn
           icon="search"
           placeholder={t("search.placeholder")}
-          ref={searchInputRef}
+          ref={attachSearchInput}
           value={rawSearchTerm} // keep the input bound to immediate state
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}

@@ -79,6 +79,7 @@ export function ChatSidePanel({
 
   // A layout effect, so it records the opener before a host's layout effect
   // moves focus into the panel, as a panel that covers the page does
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- records the DOM focus opener and moves DOM focus into or out of the panel as it opens and closes
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const wasOpen = wasOpenRef.current;

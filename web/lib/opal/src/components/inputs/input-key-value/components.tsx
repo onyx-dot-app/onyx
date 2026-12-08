@@ -68,13 +68,7 @@
  * ```
  */
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useState } from "react";
 import { cn } from "@opal/utils";
 import { InputPasswordTypeIn, InputTypeIn } from "@opal/components";
 import { Button, EmptyMessageCard } from "@opal/components";
@@ -265,9 +259,16 @@ export default function KeyValueInput({
   const emptyKeyMessage = strings.keyValueEmptyKey;
   const duplicateKeyMessage = strings.keyValueDuplicateKey;
 
+  // Fixed-line mode always shows at least one row; it reaches the caller
+  // with the first edit.
+  const rows: KeyValue[] =
+    mode === "fixed-line" && items.length === 0
+      ? [{ key: "", value: "" }]
+      : items;
+
   // Validation logic
-  const errors = useMemo((): KeyValueError[] => {
-    if (!items || items.length === 0) return [];
+  function validate(items: KeyValue[]): KeyValueError[] {
+    if (items.length === 0) return [];
 
     const errorsList: KeyValueError[] = items.map(() => ({}));
     const keyCount = new Map<string, number[]>();
@@ -302,15 +303,11 @@ export default function KeyValueInput({
     });
 
     return errorsList;
-  }, [items, emptyKeyMessage, duplicateKeyMessage]);
+  }
 
-  const hasAnyError = useMemo(() => {
-    return errors.some((error) => error.key || error.value);
-  }, [errors]);
-
-  // Generate error message for external form libraries (Formik, etc.)
-  const errorMessage = useMemo(() => {
-    if (!hasAnyError) return null;
+  // The error message for external form libraries (Formik, etc.)
+  function summarize(errors: KeyValueError[]): string | null {
+    if (!errors.some((error) => error.key || error.value)) return null;
 
     const errorCount = errors.filter((e) => e.key || e.value).length;
     const duplicateCount = errors.filter(
@@ -324,51 +321,34 @@ export default function KeyValueInput({
       return strings.keyValueEmptySummary(emptyCount);
     }
     return strings.keyValueValidationSummary(errorCount);
-  }, [hasAnyError, errors, duplicateKeyMessage, emptyKeyMessage, strings]);
+  }
 
-  // Notify parent of validation changes
-  const onValidationErrorRef = useRef(onValidationError);
+  const errors = validate(rows);
+  const errorMessage = summarize(errors);
 
-  useEffect(() => {
-    onValidationErrorRef.current = onValidationError;
-  }, [onValidationError]);
+  // Each edit tells the caller when the validation message changes.
+  function commit(next: KeyValue[]) {
+    onChange(next);
+    const nextMessage = summarize(validate(next));
+    if (nextMessage !== errorMessage) onValidationError?.(nextMessage);
+  }
 
-  // Notify parent of error state for form library integration
-  useEffect(() => {
-    onValidationErrorRef.current?.(errorMessage);
-  }, [errorMessage]);
+  const canRemoveItems = mode === "line" || rows.length > 1;
 
-  const canRemoveItems = mode === "line" || items.length > 1;
+  function handleAdd() {
+    commit([...rows, { key: "", value: "" }]);
+  }
 
-  const handleAdd = useCallback(() => {
-    onChange([...(items || []), { key: "", value: "" }]);
-  }, [onChange, items]);
+  function handleRemove(index: number) {
+    if (!canRemoveItems && rows.length === 1) return;
+    commit(rows.filter((_, i) => i !== index));
+  }
 
-  const handleRemove = useCallback(
-    (index: number) => {
-      if (!canRemoveItems && items.length === 1) return;
-
-      const next = (items || []).filter((_, i) => i !== index);
-      onChange(next);
-    },
-    [canRemoveItems, items, onChange]
-  );
-
-  const handleItemChange = useCallback(
-    (index: number, nextItem: KeyValue) => {
-      const next = [...(items || [])];
-      next[index] = nextItem;
-      onChange(next);
-    },
-    [items, onChange]
-  );
-
-  // Initialize with at least one item for fixed-line mode
-  useEffect(() => {
-    if (mode === "fixed-line" && (!items || items.length === 0)) {
-      onChange([{ key: "", value: "" }]);
-    }
-  }, [mode]); // Only run on mode change
+  function handleItemChange(index: number, nextItem: KeyValue) {
+    const next = [...rows];
+    next[index] = nextItem;
+    commit(next);
+  }
 
   const gridCols = GRID_COLS[layout];
 
@@ -383,7 +363,7 @@ export default function KeyValueInput({
         {/* The fields read `disabled` from here; the row's reason shows once,
           on the group, not on each field. */}
         <InputRowProvider disabled={disabled} hovered={false}>
-          {items && items.length > 0 ? (
+          {rows.length > 0 ? (
             <div className={cn("grid items-start gap-1", gridCols)}>
               {/*
             # NOTE (@raunakab)
@@ -400,12 +380,10 @@ export default function KeyValueInput({
               </Text>
               <div aria-hidden />
 
-              {items.map((item, index) => (
+              {rows.map((item, index) => (
                 <KeyValueInputItem
                   key={
-                    valueType === "password"
-                      ? `${items.length}-${index}`
-                      : index
+                    valueType === "password" ? `${rows.length}-${index}` : index
                   }
                   item={item}
                   onChange={(next) => handleItemChange(index, next)}

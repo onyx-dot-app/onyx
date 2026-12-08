@@ -278,6 +278,10 @@ covers new files that match it.
 | `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend |
 | `web/src/lib/answerText/`, `web/src/lib/codeHighlight/` | chat-frontend |
 | `web/src/lib/app/hooks.ts` | chat-frontend, whitelabelling-and-theme |
+| `web/src/lib/hooks.ts` | chat-frontend |
+| `web/src/hooks/useSmoothStreaming.ts`, `web/src/hooks/useTypewriter.ts`, `web/src/hooks/useBrowserInfo.ts` | chat-frontend |
+| `web/src/hooks/useEscapeInterrupt.ts` | chat-frontend |
+| `web/src/sections/oauth/DesktopOAuthHandoff.tsx` | desktop-widget-extensions |
 | `web/src/providers/IncognitoProvider.tsx` | chat-frontend, chat-persistence |
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
 | `web/src/lib/search/streamingUtils.ts`, `web/src/app/app/services/streamingModels.ts` | streaming-protocol |
@@ -363,6 +367,7 @@ covers new files that match it.
 | `web/src/app/admin/hooks/`, `web/src/ee/views/admin/HooksPage/`, `web/src/ee/hooks/` | hooks |
 | `web/src/app/ee/admin/standard-answer/`, `web/src/components/standardAnswers/` | standard-answers |
 | `web/src/app/ee/admin/performance/`, `web/src/app/ee/admin/export-logs/`, `web/src/app/admin/tracing/`, `web/src/app/admin/systeminfo/`, `web/src/views/admin/TracingPage/`, `web/src/views/admin/WorkspaceAnalyticsPage/`, `web/src/views/admin/CostOverridesPanel.tsx`, `web/src/views/admin/PerUserUsagePanel.tsx`, `web/src/views/admin/SystemUsagePanel.tsx` | observability |
+| `web/src/app/global-error.tsx` | observability |
 | `web/src/sections/usage/`, `web/src/lib/usage/`, `web/src/lib/tracing/` | observability |
 | `web/src/lib/analytics/` | observability, editions-and-gating |
 | `web/src/app/ee/admin/theme/`, `web/src/lib/app/components/Logo.tsx`, `web/src/lib/app/components/LanguageSelect.tsx`, `web/src/lib/analytics/shared.tsx` | whitelabelling-and-theme |
@@ -406,7 +411,7 @@ the admin routes and check that each has a row above, run
 | `.vscode/launch.json`, `.vscode/tasks.json`, `.zed/debug.json`, `.zed/tasks.json` | Editor run and debug configurations for local development. |
 | `web/src/lib/common/` | App components meant for any feature: the list states `NoResults` and `NoItems`, and `GridSearchInput`. The agents catalog is their only caller so far. Check the callers. |
 | `web/tools/oxlint/anti-slop/` | Oxlint rules for web code, including effect reasons. |
-| `web/.oxlintrc.json` | Lint config for `web/`, with the design-system, layout, navigation, React effect, and React Compiler baselines. A file in a baseline only warns for its listed rules. When you move a baselined file, change its path; never add a new file (`web/AGENTS.md`). |
+| `web/.oxlintrc.json` | Lint config for `web/`, with the design-system, layout, navigation, and React Compiler baselines. A file in a baseline only warns for its listed rules. When you move a baselined file, change its path; never add a new file (`web/AGENTS.md`). |
 | `AGENTS.md` | Repository-wide standards for agents. Read it before changing the repository. |
 | `web/AGENTS.md` | Frontend standards for every agent. Read it before you work in `web/`. |
 | `web/playwright.config.ts` | Shared Playwright projects, retry settings, and reporters for end-to-end tests. |
@@ -425,5 +430,6 @@ the admin routes and check that each has a row above, run
 | `web/src/lib/swr-keys.ts` | The SWR cache keys of the whole app. A key belongs to the component that fetches it; invalidate through the key, never a string literal. |
 | `web/src/lib/types.ts` | Shared frontend types for users, preferences, permissions, and connectors. Read the component that owns the changed type. |
 | `web/src/sections/admin/` | Admin UI that several admin pages share, such as `ProviderCard` (Tracing, Voice, Web Search) and the Lite-mode indexing notice. Read the calling page's component. |
-| `web/src/components/`, `web/src/refresh-components/`, `web/src/layouts/`, `web/lib/opal/`, `web/lib/shared/`, `web/src/hooks/useContainerCenter.ts`, `web/src/hooks/usePaginatedFetch.ts`, `web/src/hooks/useUnsavedChangesGuard.ts`, `web/src/hooks/useDraft.ts` | Shared UI. Read the calling component, and the Opal rules in `web/AGENTS.md`. |
+| `web/src/components/`, `web/src/refresh-components/`, `web/src/layouts/`, `web/lib/opal/`, `web/lib/shared/`, `web/src/hooks/useContainerCenter.ts`, `web/src/hooks/useScreenSize.ts`, `web/src/hooks/usePaginatedFetch.ts`, `web/src/hooks/useUnsavedChangesGuard.ts`, `web/src/hooks/useDraft.ts` | Shared UI. Read the calling component, and the Opal rules in `web/AGENTS.md`. |
+| `web/src/hooks/useIsDisplayed.ts`, `web/src/hooks/useVisibilityGatedInterval.ts`, `web/src/lib/dateUtils.ts`, `web/src/lib/typingUtils.ts` | Shared UI. Read the calling component, and the Opal rules in `web/AGENTS.md`. |
 | `web/src/app/layout.tsx`, `web/src/app/page.tsx`, `web/src/app/not-found.tsx`, `web/src/app/providers.tsx`, `web/src/providers/AppProvider.tsx`, `web/src/app/globals.css`, `web/src/app/css/`, `web/src/app/fonts/`, `web/tailwind-themes/`, `web/src/i18n/`, `web/public/` | The app shell, global styles, fonts, translations and static assets. |

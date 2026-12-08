@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useState, useMemo } from "react";
+import { useInterval } from "@opal/hooks";
 import { cn } from "@opal/utils";
 import { formatElapsedTime } from "@/lib/dateUtils";
 import { Button } from "@opal/components";
@@ -44,13 +45,19 @@ function Waveform({
   const [barHeights, setBarHeights] = useState<number[]>(() =>
     Array.from({ length: RECORDING_BAR_COUNT }, () => MIN_BAR_HEIGHT)
   );
-  const animationRef = useRef<number | null>(null);
-  const lastPushTimeRef = useRef(0);
-  const audioLevelRef = useRef(audioLevel);
+  const readLevel = useEffectEvent(() => (isMuted ? 0 : audioLevel));
 
-  useEffect(() => {
-    audioLevelRef.current = audioLevel;
-  }, [audioLevel]);
+  // Stopping resets the timer and the bars for the next recording.
+  const [wasActive, setWasActive] = useState(isActive);
+  if (wasActive !== isActive) {
+    setWasActive(isActive);
+    if (!isActive) {
+      setElapsedSeconds(0);
+      setBarHeights(
+        Array.from({ length: RECORDING_BAR_COUNT }, () => MIN_BAR_HEIGHT)
+      );
+    }
+  }
 
   // ─── Speaking variant bars ─────────────────────────────────────────────────
   const speakingBars = useMemo(() => {
@@ -63,38 +70,23 @@ function Waveform({
   }, []);
 
   // ─── Recording: Timer effect ───────────────────────────────────────────────
-  useEffect(() => {
-    if (variant !== "recording") return;
-
-    if (!isActive) {
-      setElapsedSeconds(0);
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [variant, isActive]);
+  useInterval(
+    () => setElapsedSeconds((prev) => prev + 1),
+    variant === "recording" && isActive ? 1000 : null
+  );
 
   // ─── Recording: Audio level visualization effect ───────────────────────────
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- animation frame loop that scrolls the audio level bars
   useEffect(() => {
-    if (variant !== "recording") return;
+    if (variant !== "recording" || !isActive) return;
 
-    if (!isActive) {
-      setBarHeights(
-        Array.from({ length: RECORDING_BAR_COUNT }, () => MIN_BAR_HEIGHT)
-      );
-      lastPushTimeRef.current = 0;
-      return;
-    }
-
+    let animationFrame: number | null = null;
+    let lastPushTime = 0;
     const updateBars = (timestamp: number) => {
       // Push a new bar roughly every 50ms (~20fps scrolling)
-      if (timestamp - lastPushTimeRef.current >= 50) {
-        lastPushTimeRef.current = timestamp;
-        const level = isMuted ? 0 : audioLevelRef.current;
+      if (timestamp - lastPushTime >= 50) {
+        lastPushTime = timestamp;
+        const level = readLevel();
         const height =
           MIN_BAR_HEIGHT + level * (MAX_BAR_HEIGHT - MIN_BAR_HEIGHT);
 
@@ -105,18 +97,15 @@ function Waveform({
         });
       }
 
-      animationRef.current = requestAnimationFrame(updateBars);
+      animationFrame = requestAnimationFrame(updateBars);
     };
 
-    animationRef.current = requestAnimationFrame(updateBars);
+    animationFrame = requestAnimationFrame(updateBars);
 
     return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current);
-        animationRef.current = null;
-      }
+      if (animationFrame !== null) cancelAnimationFrame(animationFrame);
     };
-  }, [variant, isActive, isMuted]);
+  }, [variant, isActive]);
 
   const formattedTime = useMemo(
     () => formatElapsedTime(elapsedSeconds),

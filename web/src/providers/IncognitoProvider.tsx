@@ -75,6 +75,7 @@ export function IncognitoProvider({ children }: IncognitoProviderProps) {
   // remount the hook. Revalidating per navigation picks up admin changes to
   // the availability setting or group flags without a hard refresh.
   const pathname = usePathname();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates incognito availability from the server on each route change
   useEffect(() => {
     void revalidateAvailability();
   }, [pathname, revalidateAvailability]);
@@ -94,6 +95,7 @@ export function IncognitoProvider({ children }: IncognitoProviderProps) {
     setIncognitoEnabled(next);
   }, [incognitoLocked, setIncognitoEnabled, setIncognitoSessionId]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- subscribes to new-session navigations in the navigation module store
   useEffect(
     () =>
       subscribeNewSessionNavigation(() => {

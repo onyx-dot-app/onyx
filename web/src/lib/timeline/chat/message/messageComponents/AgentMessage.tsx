@@ -9,6 +9,7 @@ import React, {
   useRef,
   useMemo,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useState,
 } from "react";
@@ -436,25 +437,29 @@ const AgentMessage = React.memo(function AgentMessage({
 
   // Streaming TTS integration
   const { streamTTS, resetTTS, stopTTS, activeMessageNodeId } = useVoiceMode();
-  const activeTTSNodeIdRef = useRef(activeMessageNodeId);
-  useEffect(() => {
-    activeTTSNodeIdRef.current = activeMessageNodeId;
-  }, [activeMessageNodeId]);
+  const ttsNodeIdRef = useRef(nodeId);
   const ttsCompletedRef = useRef(false);
   const hasStreamedIncompleteRef = useRef(false);
   const hasObservedPacketGrowthRef = useRef(false);
   const lastSeenPacketCountRef = useRef(packetCount ?? rawPackets.length);
-  const streamTTSRef = useRef(streamTTS);
-
-  // Keep streamTTS ref in sync without triggering effect re-runs
-  useEffect(() => {
-    streamTTSRef.current = streamTTS;
-  }, [streamTTS]);
+  // An effect event, so a new streamTTS identity does not re-run the effect
+  const sendTTS = useEffectEvent(
+    (text: string, isComplete: boolean, messageNodeId: number) =>
+      streamTTS(text, isComplete, messageNodeId)
+  );
 
   // Stream TTS as text content arrives - only for messages still streaming
-  // Uses ref for streamTTS to avoid re-triggering when its identity changes
   // Note: packetCount is used instead of rawPackets because the array is mutated in place
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- streams the answer text into the voice mode TTS socket as packets arrive
   useLayoutEffect(() => {
+    // A new message (nodeId) starts its TTS tracking over.
+    if (ttsNodeIdRef.current !== nodeId) {
+      ttsNodeIdRef.current = nodeId;
+      ttsCompletedRef.current = false;
+      hasStreamedIncompleteRef.current = false;
+      hasObservedPacketGrowthRef.current = false;
+      lastSeenPacketCountRef.current = packetCount ?? rawPackets.length;
+    }
     const effectivePacketCount = packetCount ?? rawPackets.length;
     if (effectivePacketCount > lastSeenPacketCountRef.current) {
       hasObservedPacketGrowthRef.current = true;
@@ -491,12 +496,12 @@ const AgentMessage = React.memo(function AgentMessage({
         return;
       }
       hasStreamedIncompleteRef.current = true;
-      streamTTSRef.current(textContent, false, nodeId);
+      sendTTS(textContent, false, nodeId);
       return;
     }
 
     if (hasStreamedIncompleteRef.current) {
-      streamTTSRef.current(textContent, true, nodeId);
+      sendTTS(textContent, true, nodeId);
       ttsCompletedRef.current = true;
     }
   }, [
@@ -512,28 +517,23 @@ const AgentMessage = React.memo(function AgentMessage({
   ]); // packetCount triggers on new packets since rawPackets is mutated in place
 
   // Stop TTS immediately when user cancels generation.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- stops the voice mode audio when the stream reports a user cancel
   useEffect(() => {
     if (stopPacketSeen && stopReason === StopReason.USER_CANCELLED) {
       stopTTS({ manual: true });
     }
   }, [stopPacketSeen, stopReason, stopTTS]);
 
-  // Reset TTS completed flag when nodeId changes (new message)
-  useEffect(() => {
-    ttsCompletedRef.current = false;
-    hasStreamedIncompleteRef.current = false;
-    hasObservedPacketGrowthRef.current = false;
-    lastSeenPacketCountRef.current = packetCount ?? rawPackets.length;
-  }, [nodeId]);
-
   // Reset TTS when this message unmounts or its nodeId changes, if it is the
   // one speaking. A chat unmounts rows far from the viewport, and that must
   // not stop another message's audio.
+  const resetTTSIfSpeaking = useEffectEvent((leftNodeId: number) => {
+    if (activeMessageNodeId === leftNodeId) resetTTS();
+  });
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- resets the voice mode audio when the speaking message unmounts or changes nodeId
   useEffect(() => {
-    return () => {
-      if (activeTTSNodeIdRef.current === nodeId) resetTTS();
-    };
-  }, [nodeId, resetTTS]);
+    return () => resetTTSIfSpeaking(nodeId);
+  }, [nodeId]);
 
   // The last section's closing line when the user stopped it or it timed out.
   const statusLines = (isLastSection: boolean): ResponseItem[] => {

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { fireEvent, render, screen } from "@tests/setup/test-utils";
 import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { Button, Dropdown, InputTypeIn } from "@opal/components";
@@ -708,6 +708,103 @@ function ViewsHarness({
 function menuItem(name: string) {
   return screen.getByRole("menuitem", { name });
 }
+
+interface DisableHarnessProps {
+  controlled: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onSearchChange: (text: string) => void;
+}
+
+/** A list with a search field, and a switch outside it that disables it. */
+function DisableHarness({
+  controlled,
+  onOpenChange,
+  onSearchChange,
+}: DisableHarnessProps) {
+  const [open, setOpen] = useState(false);
+  const [disabled, setDisabled] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setDisabled((prev) => !prev)}>
+        Toggle disabled
+      </button>
+      <Dropdown
+        disabled={disabled}
+        open={controlled ? open : undefined}
+        onOpenChange={(next) => {
+          setOpen(next);
+          onOpenChange?.(next);
+        }}
+      >
+        <Dropdown.Trigger asChild>
+          <button type="button">Actions</button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Actions"
+          items={[
+            {
+              kind: "action",
+              id: "rename",
+              title: "Rename",
+              onSelect: () => {},
+            },
+          ]}
+          search={{ placeholder: "Search actions", onChange: onSearchChange }}
+        />
+      </Dropdown>
+    </>
+  );
+}
+
+describe("Dropdown disabled", () => {
+  test.each([true, false])(
+    "disabling an open list (controlled: %s) tells the parent and clears the search",
+    async (controlled) => {
+      const user = setupUser();
+      const onOpenChange = jest.fn();
+      const onSearchChange = jest.fn();
+      render(
+        <DisableHarness
+          controlled={controlled}
+          onOpenChange={onOpenChange}
+          onSearchChange={onSearchChange}
+        />
+      );
+      const trigger = screen.getByRole("button", { name: "Actions" });
+      await user.click(trigger);
+      await user.type(
+        screen.getByRole("searchbox", { name: "Search actions" }),
+        "re"
+      );
+      onSearchChange.mockClear();
+
+      // No mousedown: an outside press would close the list on its own.
+      fireEvent.click(screen.getByRole("button", { name: "Toggle disabled" }));
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      expect(onOpenChange).toHaveBeenLastCalledWith(false);
+      expect(onSearchChange).toHaveBeenCalledWith("");
+
+      // Enabled again, the list stays closed.
+      fireEvent.click(screen.getByRole("button", { name: "Toggle disabled" }));
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+    }
+  );
+
+  test("a call that closes the list clears the search once", async () => {
+    const user = setupUser();
+    const onSearchChange = jest.fn();
+    render(<DisableHarness controlled onSearchChange={onSearchChange} />);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search actions" }),
+      "re"
+    );
+    onSearchChange.mockClear();
+
+    await user.keyboard("{Escape}");
+    expect(onSearchChange.mock.calls).toEqual([[""]]);
+  });
+});
 
 describe("Dropdown views", () => {
   test("a row pushes a view over the rows and a row in it pops back", async () => {

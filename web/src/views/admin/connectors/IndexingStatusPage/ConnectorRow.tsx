@@ -1,7 +1,7 @@
 "use client";
 
 import { NavLink, useNavigation } from "@opal/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   Button,
@@ -119,12 +119,21 @@ export default function ConnectorRow({
   const toggleLabel = expanded ? t("actions.collapse") : t("actions.expand");
   const [stagesOpen, setStagesOpen] = useState(false);
   const [runsFocused, setRunsFocused] = useState(false);
-  const focused = stagesOpen || runsFocused;
   const ccPairId = row.cc_pair_id;
   const connectorHref = `/admin/connector/${ccPairId}` as const;
-  useEffect(() => {
-    onFocusChange(ccPairId, focused);
-  }, [ccPairId, focused, onFocusChange]);
+  function changeStagesOpen(open: boolean) {
+    setStagesOpen(open);
+    onFocusChange(ccPairId, open || runsFocused);
+  }
+  // Stable, so the runs list does not read a new callback as its own unmount. The stage popover is modal, so it is closed while a run is open.
+  const changeRunsFocused = useCallback(
+    (next: boolean) => {
+      setRunsFocused(next);
+      onFocusChange(ccPairId, next);
+    },
+    [ccPairId, onFocusChange]
+  );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- tells the parent the row lost focus when it unmounts
   useEffect(
     () => () => onFocusChange(ccPairId, false),
     [ccPairId, onFocusChange]
@@ -237,13 +246,15 @@ export default function ConnectorRow({
       className={focusDimClass(dimmed)}
     >
       {ConfirmModal}
-      <Popover open={stagesOpen} onOpenChange={setStagesOpen}>
+      <Popover open={stagesOpen} onOpenChange={changeStagesOpen}>
         <Popover.Anchor asChild>
           <Card
             border="solid"
             rounding={4}
             padding={0}
-            shadow={expanded || focused || lifted ? "sm" : "none"}
+            shadow={
+              expanded || stagesOpen || runsFocused || lifted ? "sm" : "none"
+            }
             data-testid={`indexing-connector-${row.cc_pair_id}`}
           >
             <Section alignItems="stretch" gap={0} height="fit">
@@ -398,7 +409,7 @@ export default function ConnectorRow({
                   embedded
                   actions={runActions}
                   footer={viewAllRuns}
-                  onFocusChange={setRunsFocused}
+                  onFocusChange={changeRunsFocused}
                 />
               )}
             </Section>

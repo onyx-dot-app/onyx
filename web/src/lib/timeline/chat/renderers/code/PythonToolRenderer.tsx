@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
 import { useTranslations } from "next-intl";
 import {
@@ -80,7 +79,6 @@ function constructCurrentPythonState(packets: PythonToolPacket[]) {
 
 export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   packets,
-  onComplete,
   renderType,
   children,
 }) => {
@@ -95,12 +93,6 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
     isComplete,
     hasError,
   } = constructCurrentPythonState(packets);
-
-  useEffect(() => {
-    if (isComplete) {
-      onComplete();
-    }
-  }, [isComplete, onComplete]);
 
   const status = t("python.running.status");
   // Error output or an error packet marks the step failed, so its title

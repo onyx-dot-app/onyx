@@ -1,11 +1,11 @@
 "use client";
 
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
-import { useCallback, useEffect, useState, useRef, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import useSWR from "swr";
 import type { Route } from "next";
 
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { useVisibilityGatedInterval } from "@/hooks/useVisibilityGatedInterval";
 
 // Any type that has an id property
 type PaginatedType = {
@@ -21,7 +21,7 @@ interface PaginatedApiResponse<T extends PaginatedType> {
 interface PaginationConfig {
   itemsPerPage: number;
   pagesPerBatch: number;
-  endpoint: string;
+  batchKey: (params: URLSearchParams) => string;
   query?: string;
   filter?: Record<string, string | boolean | number | string[] | Date>;
   refreshIntervalInMs?: number;
@@ -39,10 +39,25 @@ interface PaginatedHookReturnData<T extends PaginatedType> {
   refresh: () => Promise<void>;
 }
 
+async function fetchBatch<T extends PaginatedType>(
+  url: string
+): Promise<PaginatedApiResponse<T>> {
+  const responseData = await errorHandlingFetcher<PaginatedApiResponse<T>>(url);
+  if (
+    !Array.isArray(responseData.items) ||
+    typeof responseData.total_items !== "number"
+  ) {
+    throw new Error(
+      "Sorry, we encountered an issue with the data format. Please try again or contact support if the problem persists."
+    );
+  }
+  return responseData;
+}
+
 function usePaginatedFetch<T extends PaginatedType>({
   itemsPerPage,
   pagesPerBatch,
-  endpoint,
+  batchKey,
   query,
   filter,
   refreshIntervalInMs = 5000,
@@ -52,128 +67,102 @@ function usePaginatedFetch<T extends PaginatedType>({
   const currentPath = usePathname();
   const searchParams = useSearchParams();
 
-  // State to initialize and hold the current page number
-  const [currentPage, setCurrentPage] = useState(() =>
-    disableUrlSync ? 1 : parseInt(searchParams?.get("page") || "1", 10)
-  );
-  const [currentPageData, setCurrentPageData] = useState<T[] | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [totalItems, setTotalItems] = useState<number>(0);
-  const [cachedBatches, setCachedBatches] = useState<{ [key: number]: T[][] }>(
-    {}
-  );
+  const [currentPage, setCurrentPage] = useState(() => {
+    const page = disableUrlSync ? 1 : Number(searchParams?.get("page"));
+    return Number.isSafeInteger(page) && page > 0 ? page : 1;
+  });
 
-  // Tracks ongoing requests to avoid duplicate requests, uses ref to persist across renders
-  const requestKey = useMemo(
+  // The total the last loaded batch reported, kept while the next one loads.
+  const [totalItems, setTotalItems] = useState(0);
+
+  // A new path, query, filter or page size starts over at the first page.
+  const resetKey = JSON.stringify({ currentPath, query, filter, itemsPerPage });
+  const [pageResetKey, setPageResetKey] = useState(resetKey);
+  if (pageResetKey !== resetKey) {
+    setPageResetKey(resetKey);
+    setCurrentPage(1);
+    setTotalItems(0);
+  }
+
+  const batchNum = Math.floor((currentPage - 1) / pagesPerBatch);
+  const batchPageNum = (currentPage - 1) % pagesPerBatch;
+
+  const batchUrl = (num: number): string => {
+    const params = new URLSearchParams({
+      page_num: num.toString(),
+      page_size: (pagesPerBatch * itemsPerPage).toString(),
+    });
+    if (query) params.set("q", query);
+    if (filter) {
+      for (const [key, value] of Object.entries(filter)) {
+        if (Array.isArray(value)) {
+          value.forEach((str) => params.append(key, str));
+        } else {
+          params.set(key, value.toString());
+        }
+      }
+    }
+    return batchKey(params);
+  };
+
+  // SWR skips the refresh while the tab is hidden.
+  const {
+    data: batch,
+    error,
+    isLoading,
+    mutate,
+  } = useSWR<PaginatedApiResponse<T>>(batchUrl(batchNum), fetchBatch, {
+    refreshInterval: refreshIntervalInMs || 0,
+  });
+
+  if (
+    pageResetKey === resetKey &&
+    batch !== undefined &&
+    batch.total_items !== totalItems
+  ) {
+    setTotalItems(batch.total_items);
+  }
+
+  // Warms the cache with the first, previous and next batches.
+  const nextBatchNum = batchNum + 1;
+  const hasNextBatch =
+    nextBatchNum * pagesPerBatch * itemsPerPage <= totalItems;
+  useSWR<PaginatedApiResponse<T>>(
+    hasNextBatch ? batchUrl(nextBatchNum) : null,
+    fetchBatch
+  );
+  useSWR<PaginatedApiResponse<T>>(
+    batchUrl(Math.max(batchNum - 1, 0)),
+    fetchBatch
+  );
+  useSWR<PaginatedApiResponse<T>>(batchUrl(0), fetchBatch);
+
+  // Keep the last loaded page while SWR fetches the next batch.
+  const [loadedPage, setLoadedPage] = useState<{
+    batch: PaginatedApiResponse<T>;
+    start: number;
+    size: number;
+  } | null>(null);
+  const start = batchPageNum * itemsPerPage;
+  if (
+    batch !== undefined &&
+    (loadedPage?.batch !== batch ||
+      loadedPage.start !== start ||
+      loadedPage.size !== itemsPerPage)
+  ) {
+    setLoadedPage({ batch, start, size: itemsPerPage });
+  }
+  const currentPageData = useMemo(
     () =>
-      JSON.stringify({ endpoint, query, filter, itemsPerPage, pagesPerBatch }),
-    [endpoint, query, filter, itemsPerPage, pagesPerBatch]
+      loadedPage?.batch.items.slice(
+        loadedPage.start,
+        loadedPage.start + loadedPage.size
+      ) ?? null,
+    [loadedPage]
   );
-  const requestKeyRef = useRef(requestKey);
-  useEffect(() => {
-    requestKeyRef.current = requestKey;
-  }, [requestKey]);
-  const ongoingRequestsRef = useRef<Set<string>>(new Set());
 
-  const totalPages = useMemo(() => {
-    if (totalItems === 0) return 1;
-    return Math.ceil(totalItems / itemsPerPage);
-  }, [totalItems, itemsPerPage]);
-
-  // Calculates which batch we're in, and which page within that batch
-  const batchAndPageIndices = useMemo(() => {
-    const batchNum = Math.floor((currentPage - 1) / pagesPerBatch);
-    const batchPageNum = (currentPage - 1) % pagesPerBatch;
-    return { batchNum, batchPageNum };
-  }, [currentPage, pagesPerBatch]);
-
-  const currentBatchRef = useRef(batchAndPageIndices.batchNum);
-  useEffect(() => {
-    currentBatchRef.current = batchAndPageIndices.batchNum;
-  }, [batchAndPageIndices]);
-
-  // Fetches a batch of data and stores it in the cache
-  const fetchBatchData = useCallback(
-    async (batchNum: number) => {
-      const requestId = `${requestKey}:${batchNum}`;
-      // Prevents duplicate requests
-      if (ongoingRequestsRef.current.has(requestId)) {
-        return;
-      }
-      ongoingRequestsRef.current.add(requestId);
-
-      try {
-        // Build query params
-        const params = new URLSearchParams({
-          page_num: batchNum.toString(),
-          page_size: (pagesPerBatch * itemsPerPage).toString(),
-        });
-
-        if (query) params.set("q", query);
-
-        if (filter) {
-          for (const [key, value] of Object.entries(filter)) {
-            if (Array.isArray(value)) {
-              value.forEach((str) => params.append(key, str));
-            } else {
-              params.set(key, value.toString());
-            }
-          }
-        }
-
-        const url = `${endpoint}?${params.toString()}`;
-        const responseData =
-          await errorHandlingFetcher<PaginatedApiResponse<T>>(url);
-
-        if (requestKeyRef.current !== requestKey) {
-          return;
-        }
-
-        // Validate response data structure
-        if (
-          !Array.isArray(
-            responseData.items || typeof responseData.total_items !== "number"
-          )
-        ) {
-          throw new Error(
-            "Sorry, we encountered an issue with the data format. Please try again or contact support if the problem persists."
-          );
-        }
-
-        setTotalItems(responseData.total_items);
-
-        // Splits a batch into pages
-        const pagesInBatch = Array.from({ length: pagesPerBatch }, (_, i) => {
-          const startIndex = i * itemsPerPage;
-          return responseData.items.slice(
-            startIndex,
-            startIndex + itemsPerPage
-          );
-        });
-
-        setCachedBatches((prev) => ({
-          ...prev,
-          [batchNum]: pagesInBatch,
-        }));
-      } catch (error) {
-        console.error("Paginated fetch failed", { endpoint, batchNum, error });
-        if (
-          requestKeyRef.current !== requestKey ||
-          batchNum !== currentBatchRef.current
-        ) {
-          return;
-        }
-        setError(error instanceof Error ? error : new Error(String(error)));
-        // no batch will land in the cache now, and that is the only other place
-        // isLoading is cleared — without this a denied fetch spins forever
-        setIsLoading(false);
-      } finally {
-        ongoingRequestsRef.current.delete(requestId);
-      }
-    },
-    [endpoint, pagesPerBatch, itemsPerPage, query, filter, requestKey]
-  );
+  const totalPages =
+    totalItems === 0 ? 1 : Math.ceil(totalItems / itemsPerPage);
 
   // Updates the URL with the current page number
   const updatePageUrl = useCallback(
@@ -190,7 +179,6 @@ function usePaginatedFetch<T extends PaginatedType>({
     [disableUrlSync, currentPath, navigation, searchParams]
   );
 
-  // Updates the current page
   const goToPage = useCallback(
     (newPage: number) => {
       setCurrentPage(newPage);
@@ -199,72 +187,9 @@ function usePaginatedFetch<T extends PaginatedType>({
     [updatePageUrl]
   );
 
-  // Loads the current and adjacent batches
-  useEffect(() => {
-    const { batchNum } = batchAndPageIndices;
-    const nextBatchNum = batchNum + 1;
-    const prevBatchNum = Math.max(batchNum - 1, 0);
-
-    if (!cachedBatches[batchNum]) {
-      setIsLoading(true);
-      fetchBatchData(batchNum);
-    }
-
-    // Possible total number of items including the next batch
-    const totalItemsIncludingNextBatch =
-      nextBatchNum * pagesPerBatch * itemsPerPage;
-    // Preload next batch if we're not on the last batch
-    if (
-      totalItemsIncludingNextBatch <= totalItems &&
-      !cachedBatches[nextBatchNum]
-    ) {
-      fetchBatchData(nextBatchNum);
-    }
-
-    // Load previous batch if missing
-    if (!cachedBatches[prevBatchNum]) {
-      fetchBatchData(prevBatchNum);
-    }
-
-    // Ensure first batch is always loaded
-    if (!cachedBatches[0]) {
-      fetchBatchData(0);
-    }
-  }, [currentPage, cachedBatches, totalPages, pagesPerBatch, fetchBatchData]);
-
-  // Updates current page data from the cache
-  useEffect(() => {
-    const { batchNum, batchPageNum } = batchAndPageIndices;
-
-    const cachedBatch = cachedBatches[batchNum];
-    if (cachedBatch !== undefined) {
-      const cachedBatchPage = cachedBatch[batchPageNum];
-      if (cachedBatchPage !== undefined) {
-        setCurrentPageData(cachedBatchPage);
-        setIsLoading(false);
-      }
-    }
-  }, [currentPage, cachedBatches, pagesPerBatch]);
-
-  // Periodic refresh; visibility-gated so backgrounded admin tabs stop polling
-  useVisibilityGatedInterval(() => {
-    const { batchNum } = batchAndPageIndices;
-    fetchBatchData(batchNum);
-  }, refreshIntervalInMs || null);
-
-  // Manually refreshes the current batch
   const refresh = useCallback(async () => {
-    const { batchNum } = batchAndPageIndices;
-    await fetchBatchData(batchNum);
-  }, [currentPage, pagesPerBatch, fetchBatchData]);
-
-  // Cache invalidation
-  useEffect(() => {
-    setCachedBatches({});
-    setTotalItems(0);
-    setCurrentPage(1);
-    setError(null);
-  }, [currentPath, query, filter, itemsPerPage]);
+    await mutate();
+  }, [mutate]);
 
   return {
     currentPage,
@@ -274,7 +199,8 @@ function usePaginatedFetch<T extends PaginatedType>({
     goToPage,
     refresh,
     isLoading,
-    error,
+    error:
+      error instanceof Error ? error : error ? new Error(String(error)) : null,
   };
 }
 

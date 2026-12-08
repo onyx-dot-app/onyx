@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEventListener } from "@opal/hooks";
 
 type Handler = (event: React.KeyboardEvent) => void;
 
@@ -21,18 +21,11 @@ export function handleEnterPress(
 }
 
 export function useEscapePress(callback: () => void, enabled?: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        callback();
-      }
-    };
-
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [callback, enabled]);
+  useEventListener(
+    enabled && typeof document !== "undefined" ? document : null,
+    "keydown",
+    (event) => {
+      if (event.key === "Escape") callback();
+    }
+  );
 }

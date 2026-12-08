@@ -92,6 +92,7 @@ export function DiffBody(props: DiffBodyProps) {
   // A narrow panel shows the unified view and offers no toggle
   const frame = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- ResizeObserver on the frame DOM node, set up before paint so a narrow panel never flashes side by side
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;

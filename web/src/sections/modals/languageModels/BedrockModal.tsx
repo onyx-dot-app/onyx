@@ -103,6 +103,7 @@ function BedrockModalInternals({
     regionOptions.push({ value: savedRegion, title: savedRegion });
   }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the Formik credential fields that the selected auth method does not use, including the method the form opens with
   useEffect(() => {
     if (authMethod === AUTH_METHOD_IAM) {
       formikProps.setFieldValue(FIELD_AWS_ACCESS_KEY_ID, "");

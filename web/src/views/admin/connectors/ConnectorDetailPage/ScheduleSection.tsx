@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
 import { Card, Collapsible, InputNumber } from "@opal/components";
@@ -51,17 +51,25 @@ function FrequencyField({
   onClear,
 }: FrequencyFieldProps) {
   const [draft, setDraft] = useState<number | null>(value);
-  // Read on blur, which fires in the same event as the input's last change.
-  const draftRef = useRef<number | null>(value);
+  // A new stored value replaces the draft.
+  const [draftBase, setDraftBase] = useState<number | null>(value);
+  if (draftBase !== value) {
+    setDraftBase(value);
+    setDraft(value);
+  }
+  // Read on blur, which fires in the same event as the input's last change. A draft typed over an older stored value was replaced.
+  const draftRef = useRef<{ base: number | null; draft: number | null }>({
+    base: value,
+    draft: value,
+  });
   function change(next: number | null) {
-    draftRef.current = next;
+    draftRef.current = { base: value, draft: next };
     setDraft(next);
   }
-  useEffect(() => change(value), [value]);
 
   async function commit() {
-    const next = draftRef.current;
-    if (next === value) return;
+    const { base, draft: next } = draftRef.current;
+    if (base !== value || next === value) return;
     if (next === null) {
       // A field that cannot clear restores a blank field itself.
       if (onClear !== undefined && !(await onClear())) change(value);

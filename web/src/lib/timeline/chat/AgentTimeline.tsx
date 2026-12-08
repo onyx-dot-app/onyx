@@ -188,20 +188,20 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>(() =>
     isActive && steps.length > 0 ? Date.now() : undefined
   );
+  const [runEndedAt, setRunEndedAt] = useState<number | undefined>();
   const hasSteps = steps.length > 0;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- samples the clock when a run starts or ends so its card includes time before mounting
   useLayoutEffect(() => {
     if (runStartedAt === undefined && isActive && hasSteps) {
       setRunStartedAt(Date.now());
-    }
-  }, [runStartedAt, isActive, hasSteps]);
-  // When the run stopped working here, for a run card that first mounts
-  // after that and so never timed the run itself.
-  const [runEndedAt, setRunEndedAt] = useState<number | undefined>();
-  useLayoutEffect(() => {
-    if (runStartedAt !== undefined && !isActive && runEndedAt === undefined) {
+    } else if (
+      runStartedAt !== undefined &&
+      !isActive &&
+      runEndedAt === undefined
+    ) {
       setRunEndedAt(Date.now());
     }
-  }, [runStartedAt, isActive, runEndedAt]);
+  }, [runStartedAt, isActive, hasSteps, runEndedAt]);
   if (isActive && runEndedAt !== undefined) setRunEndedAt(undefined);
   const localDurationSeconds =
     runStartedAt !== undefined && runEndedAt !== undefined
@@ -256,11 +256,13 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     )?.focus();
   }, []);
   // A handover with an open step skips the animation; move focus here.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- moves DOM focus into the run card once it replaces the step cards, before paint
   useLayoutEffect(() => {
     if (layout === "collapsed" && cardRef.current) {
       moveFocusToCard(cardRef.current);
     }
   }, [layout, moveFocusToCard]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- runs the handover DOM animation from the step cards' height to the run card's, before paint
   useLayoutEffect(() => {
     if (layout !== "handover") return;
     const box = boxRef.current;

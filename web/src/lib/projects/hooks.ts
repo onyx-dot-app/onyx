@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 import useSWR from "swr";
-import { Project } from "@/lib/projects/types";
+import type { Project, ProjectFile } from "@/lib/projects/types";
+import { getProjectTokenCount } from "@/lib/projects/svc";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -67,4 +68,28 @@ export function useUploadProgress(tempId: string): number | undefined {
 /** Changes each time a held upload settles (`holdUploads`). */
 export function useHeldUploadsSettled(): number {
   return useUploadProgressStore((state) => state.heldSettled);
+}
+
+/**
+ * The tokens in a project's files, or 0 with no project or on an error. The
+ * file states join the key, so a finished upload fetches the count again.
+ */
+export function useProjectTokenCount(
+  projectId: number | null,
+  files: ProjectFile[] | undefined
+): number {
+  const filesSignature = (files ?? [])
+    .map((file) => `${file.id}:${file.status}`)
+    .join(",");
+  const key =
+    projectId === null
+      ? null
+      : SWR_KEYS.projectTokenCountForFiles(projectId, filesSignature);
+  const { data, error } = useSWR<number, Error>(
+    key,
+    ([, id]: [string, number, string]) => getProjectTokenCount(id),
+    { keepPreviousData: true }
+  );
+  // keepPreviousData would show the last good count over a failed fetch.
+  return key && !error ? (data ?? 0) : 0;
 }

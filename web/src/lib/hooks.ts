@@ -12,14 +12,7 @@ import { getConfiguredSources } from "@/lib/connectors/utils";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import useSWR, { mutate, useSWRConfig } from "swr";
 import { errorHandlingFetcher } from "./fetcher";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { InputDateRangePickerValue } from "@opal/components";
 import {
   getProviderOverrideForAgent,
@@ -84,11 +77,9 @@ export const useConnectorIndexingStatusWithPagination = (
     Record<ValidSources, boolean>
   >({} as Record<ValidSources, boolean>);
 
-  //ref to maintain the current source pages for the main request
+  // The pages the SWR fetcher sends, written with `sourcePages` by the
+  // handlers that change it
   const sourcePagesRef = useRef(sourcePages);
-  useLayoutEffect(() => {
-    sourcePagesRef.current = sourcePages;
-  }, [sourcePages]);
 
   // Main request that includes current pagination state
   const mainRequest: IndexingStatusRequest = useMemo(
@@ -119,17 +110,18 @@ export const useConnectorIndexingStatusWithPagination = (
   );
 
   // Update merged data when main data changes
-  useEffect(() => {
-    if (data) {
-      setMergedData(data);
-    }
-  }, [data]);
+  const [mergedFrom, setMergedFrom] = useState<typeof data>(undefined);
+  if (data !== mergedFrom) {
+    setMergedFrom(data);
+    if (data) setMergedData(data);
+  }
 
   // Function to handle page changes for a specific source
   const handlePageChange = useCallback(
     async (source: ValidSources, page: number) => {
-      // Update the source page state
-      setSourcePages((prev) => ({ ...prev, [source]: page }));
+      const nextPages = { ...sourcePagesRef.current, [source]: page };
+      sourcePagesRef.current = nextPages;
+      setSourcePages(nextPages);
 
       const sourceRequest: IndexingStatusRequest = {
         ...filters,
@@ -173,7 +165,9 @@ export const useConnectorIndexingStatusWithPagination = (
 
   // Reset pagination when filters change (but not search)
   const resetPagination = useCallback(() => {
-    setSourcePages({} as Record<ValidSources, number>);
+    const nextPages = {} as Record<ValidSources, number>;
+    sourcePagesRef.current = nextPages;
+    setSourcePages(nextPages);
   }, []);
 
   return {
@@ -465,7 +459,7 @@ export function useLlmManager(
 
   const [userHasManuallyOverriddenLLM, setUserHasManuallyOverriddenLLM] =
     useState(false);
-  const [chatSession, setChatSession] = useState<ChatSession | null>(null);
+  const chatSession = currentChatSession ?? null;
   // Manual override value — only used when userHasManuallyOverriddenLLM is true
   const [manualLlm, setManualLlm] = useState<LlmDescriptor>({
     name: "",
@@ -473,40 +467,33 @@ export function useLlmManager(
     modelName: "",
   });
 
-  // Track the previous assistant ID to detect when it changes
-  const prevAgentIdRef = useRef<number | undefined>(undefined);
-
   // Reset manual override when switching to a different assistant
-  useEffect(() => {
-    if (
-      activeAgent?.id !== undefined &&
-      prevAgentIdRef.current !== undefined &&
-      activeAgent.id !== prevAgentIdRef.current
-    ) {
-      // User switched to a different assistant - reset manual override
+  const activeAgentId = activeAgent?.id;
+  const [prevAgentId, setPrevAgentId] = useState<number | undefined>(undefined);
+  if (activeAgentId !== prevAgentId) {
+    setPrevAgentId(activeAgentId);
+    if (activeAgentId !== undefined && prevAgentId !== undefined) {
       setUserHasManuallyOverriddenLLM(false);
     }
-    prevAgentIdRef.current = activeAgent?.id;
-  }, [activeAgent?.id]);
+  }
 
   // Clear manual override when arriving at a *different* existing session
   // from any previously-seen defined session. Tracks only the last
   // *defined* session id so a round-trip through new-chat (A → undefined
   // → B) still resets, while A → undefined (new-chat) preserves it.
-  const prevDefinedSessionIdRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const nextId = currentChatSession?.id;
-    if (
-      nextId !== undefined &&
-      prevDefinedSessionIdRef.current !== undefined &&
-      nextId !== prevDefinedSessionIdRef.current
-    ) {
+  const [prevDefinedSessionId, setPrevDefinedSessionId] = useState<
+    string | undefined
+  >(undefined);
+  const definedSessionId = currentChatSession?.id;
+  if (
+    definedSessionId !== undefined &&
+    definedSessionId !== prevDefinedSessionId
+  ) {
+    setPrevDefinedSessionId(definedSessionId);
+    if (prevDefinedSessionId !== undefined) {
       setUserHasManuallyOverriddenLLM(false);
     }
-    if (nextId !== undefined) {
-      prevDefinedSessionIdRef.current = nextId;
-    }
-  }, [currentChatSession?.id]);
+  }
 
   function getValidLlmDescriptor(
     modelName: string | null | undefined
@@ -588,11 +575,6 @@ export function useLlmManager(
     ]
   );
 
-  // Keep chatSession state in sync (used by temperature effect)
-  useEffect(() => {
-    setChatSession(currentChatSession || null);
-  }, [currentChatSession]);
-
   const [imageFilesPresent, setImageFilesPresent] = useState(false);
 
   const updateImageFilesPresent = (present: boolean) => {
@@ -616,18 +598,8 @@ export function useLlmManager(
     }
   };
 
-  // The chosen temperature. Everything outside reads it through
-  // boundedTemperature, which applies the current model's maximum.
-  const [temperature, setTemperature] = useState<number>(() => {
-    if (currentChatSession?.current_temperature_override != null) {
-      return currentChatSession.current_temperature_override;
-    } else if (
-      activeAgent?.tools.some((tool) => tool.in_code_tool_id === SEARCH_TOOL_ID)
-    ) {
-      return 0;
-    }
-    return 0.5;
-  });
+  // The slider choice, which holds while temperatureExplicitlySet is true.
+  const [chosenTemperature, setChosenTemperature] = useState(0.5);
 
   const [reasoningEffort, setReasoningEffort] =
     useState<ReasoningEffortOverride | null>(
@@ -642,6 +614,9 @@ export function useLlmManager(
   // can never be marked clean by an older persist completing.
   const [selectionGen, setSelectionGen] = useState(0);
   const persistedGenRef = useRef(0);
+  // The generation current when the session last changed: a new session
+  // starts with its selections confirmed.
+  const [sessionBaseGen, setSessionBaseGen] = useState(0);
 
   // Serializes every override PUT so an older selection can never land on
   // the server after a newer one. persistOverrides joins the same chain.
@@ -657,29 +632,28 @@ export function useLlmManager(
 
   // Session persisted while unbound. Its placeholder snapshot has no
   // overrides, so adopting it would wipe the selections just written to it.
-  const handedOffSessionIdRef = useRef<string | null>(null);
+  const [handedOffSessionId, setHandedOffSessionId] = useState<string | null>(
+    null
+  );
 
   // Adopt the stored reasoning override (and reset the explicit-temperature
   // flag) only when session identity changes. Keying on identity, not the
   // object, keeps new-chat dep churn from wiping a pre-first-message choice.
-  const prevSessionIdRef = useRef<string | null>(
-    currentChatSession?.id ?? null
-  );
-  useEffect(() => {
-    const sessionId = currentChatSession?.id ?? null;
-    if (prevSessionIdRef.current === sessionId) return;
-    prevSessionIdRef.current = sessionId;
-    if (sessionId !== null && sessionId === handedOffSessionIdRef.current) {
+  const sessionId = currentChatSession?.id ?? null;
+  const [prevSessionId, setPrevSessionId] = useState(sessionId);
+  if (sessionId !== prevSessionId) {
+    setPrevSessionId(sessionId);
+    if (sessionId !== null && sessionId === handedOffSessionId) {
       // Consumed once: coming back to this session later reads its row.
-      handedOffSessionIdRef.current = null;
-      return;
+      setHandedOffSessionId(null);
+    } else {
+      setTemperatureExplicitlySet(false);
+      setSessionBaseGen(selectionGen);
+      setReasoningEffort(
+        currentChatSession?.current_reasoning_effort_override ?? null
+      );
     }
-    setTemperatureExplicitlySet(false);
-    persistedGenRef.current = selectionGen;
-    setReasoningEffort(
-      currentChatSession?.current_reasoning_effort_override ?? null
-    );
-  }, [currentChatSession]);
+  }
 
   const maxTemperature = useMemo(() => {
     // Check currentLlm first, fall back to chat session model if currentLlm isn't populated
@@ -696,39 +670,25 @@ export function useLlmManager(
     }
     return 2.0; // Default max when no model info available
   }, [currentLlm, currentChatSession]);
+  // A local slider choice outranks the session's saved override, which may
+  // not reflect the write yet; opening a chat never writes. A choice made
+  // before the session exists must survive until persistOverrides writes it
+  // to the session the send creates. The send calls persistOverrides before
+  // the new session binds, and the hand-off it marks stops the identity reset
+  // above from discarding the choice.
+  const temperature = temperatureExplicitlySet
+    ? chosenTemperature
+    : (currentChatSession?.current_temperature_override ??
+      (activeAgent?.tools.some(
+        (tool) => tool.in_code_tool_id === SEARCH_TOOL_ID
+      )
+        ? 0
+        : 0.5));
   const boundedTemperature = Math.min(temperature, maxTemperature);
-
-  // Mirrors the session's saved override into local state; opening a chat
-  // never writes. A choice made before the session exists must survive until
-  // persistOverrides writes it to the session the send creates. The send
-  // calls persistOverrides before the new session binds, and the hand-off it
-  // marks stops the identity reset above from discarding the choice.
-  useEffect(() => {
-    // A local slider choice outranks the snapshot, which may not reflect the
-    // write yet. The flag is a dep so a session switch, which resets it,
-    // re-runs this sync for the new session.
-    if (temperatureExplicitlySet) return;
-
-    if (currentChatSession?.current_temperature_override != null) {
-      setTemperature(currentChatSession.current_temperature_override);
-    } else if (
-      activeAgent?.tools.some((tool) => tool.in_code_tool_id === SEARCH_TOOL_ID)
-    ) {
-      setTemperature(0);
-    } else {
-      setTemperature(0.5);
-    }
-  }, [
-    activeAgent,
-    currentChatSession,
-    llmProviders,
-    user?.preferences?.default_model,
-    temperatureExplicitlySet,
-  ]);
 
   const updateTemperature = (temperature: number) => {
     const boundedChoice = Math.min(temperature, maxTemperature);
-    setTemperature(boundedChoice);
+    setChosenTemperature(boundedChoice);
     setTemperatureExplicitlySet(true);
     setSelectionGen((generation) => generation + 1);
     const sessionId = chatSession?.id;
@@ -757,9 +717,11 @@ export function useLlmManager(
     temperature: boundedTemperature,
     temperatureExplicitlySet,
     selectionGen,
+    sessionBaseGen,
     chatSessionId: chatSession?.id ?? null,
   };
   const latestSelectionRef = useRef(latestSelection);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest model selection in a ref that the identity-stable persistOverrides reads when the send handler calls it
   useLayoutEffect(() => {
     latestSelectionRef.current = latestSelection;
   });
@@ -770,7 +732,8 @@ export function useLlmManager(
       const selection = latestSelectionRef.current;
       if (
         selection.chatSessionId != null &&
-        persistedGenRef.current >= selection.selectionGen
+        Math.max(persistedGenRef.current, selection.sessionBaseGen) >=
+          selection.selectionGen
       ) {
         return;
       }
@@ -797,7 +760,7 @@ export function useLlmManager(
       }
       if (writes.length === 0) return;
       if (selection.chatSessionId == null) {
-        handedOffSessionIdRef.current = sessionId;
+        setHandedOffSessionId(sessionId);
       }
       const responses = await Promise.all(writes);
       const failed = responses.find((response) => !response.ok);

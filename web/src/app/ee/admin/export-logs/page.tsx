@@ -147,6 +147,7 @@ export default function ExportLogsPage() {
 
   // Re-attach to an in-flight export after a refresh or navigation; the id is
   // mirrored into the URL when an export starts. Malformed ids are scrubbed.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- reattaches to an in-flight export from the URL query param on mount
   useEffect(() => {
     const fromUrl = new URL(window.location.href).searchParams.get(
       EXPORT_ID_QUERY_PARAM
@@ -161,53 +162,9 @@ export default function ExportLogsPage() {
     }
   }, [navigation]);
 
-  const { data: status, error: statusError } = useSWR<LogExportStatus>(
-    exportId === null ? null : SWR_KEYS.logExportStatus(exportId),
-    errorHandlingFetcher,
-    {
-      refreshInterval: (latest) =>
-        latest?.state === "ready" ? 0 : POLL_INTERVAL_MS,
-    }
-  );
-
-  const isCollecting = exportId !== null && status?.state !== "ready";
-
   const consecutivePollFailuresRef = useRef(0);
 
-  // A definitive 4xx means the export is gone (already cleaned up) or no longer
-  // accessible; drop it immediately. Other errors are transient (interval
-  // polling keeps running and self-heals), but only up to a cap: a server that
-  // stays down must not leave the page collecting forever.
-  useEffect(() => {
-    if (statusError === undefined) {
-      consecutivePollFailuresRef.current = 0;
-      return;
-    }
-    console.error("Log export status poll failed:", statusError);
-    consecutivePollFailuresRef.current += 1;
-
-    const isTerminal4xx =
-      statusError instanceof FetchError &&
-      statusError.status >= 400 &&
-      statusError.status < 500;
-    if (isTerminal4xx) {
-      // An id restored from the URL can be stale (export already swept, or
-      // never real); it has no status yet, so scrub it without a toast.
-      if (status !== undefined) {
-        toast.error(t("toasts.lostAccess.message"));
-      }
-    } else if (
-      consecutivePollFailuresRef.current >= MAX_CONSECUTIVE_POLL_FAILURES
-    ) {
-      toast.error(t("toasts.unreachable.message"));
-    } else {
-      return;
-    }
-    consecutivePollFailuresRef.current = 0;
-    writeExportIdToUrl(navigation, null);
-    setExportId(null);
-  }, [status, statusError, t, navigation]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- clears the pending download timer and revokes its blob URL on unmount
   useEffect(() => {
     return () => {
       if (pendingRevokeRef.current !== null) {
@@ -241,9 +198,7 @@ export default function ExportLogsPage() {
           clearTimeout(pendingRevokeRef.current.timer);
           URL.revokeObjectURL(pendingRevokeRef.current.url);
         }
-        // Released on unmount and on replacement. The rule cannot trace the
-        // handle through the pendingRevokeRef object.
-        // oxlint-disable-next-line react-doctor/effect-needs-cleanup
+        // Released on unmount and on replacement.
         const timer = setTimeout(() => {
           URL.revokeObjectURL(url);
           pendingRevokeRef.current = null;
@@ -262,14 +217,43 @@ export default function ExportLogsPage() {
     [t]
   );
 
+  // A definitive 4xx means the export is gone (already cleaned up) or no longer
+  // accessible; drop it immediately. Other errors are transient (interval
+  // polling keeps running and self-heals), but only up to a cap: a server that
+  // stays down must not leave the page collecting forever.
+  function handleStatusError(statusError: Error): void {
+    console.error("Log export status poll failed:", statusError);
+    consecutivePollFailuresRef.current += 1;
+
+    const isTerminal4xx =
+      statusError instanceof FetchError &&
+      statusError.status >= 400 &&
+      statusError.status < 500;
+    if (isTerminal4xx) {
+      // An id restored from the URL can be stale (export already swept, or
+      // never real); it has no status yet, so scrub it without a toast.
+      if (status !== undefined) {
+        toast.error(t("toasts.lostAccess.message"));
+      }
+    } else if (
+      consecutivePollFailuresRef.current >= MAX_CONSECUTIVE_POLL_FAILURES
+    ) {
+      toast.error(t("toasts.unreachable.message"));
+    } else {
+      return;
+    }
+    consecutivePollFailuresRef.current = 0;
+    writeExportIdToUrl(navigation, null);
+    setExportId(null);
+  }
+
   // Download exactly once per export, as soon as it is ready. Arming happens
   // while the export is still collecting (or at start, in handleExport), so
   // attaching to an already-finished export never auto-fires.
-  useEffect(() => {
-    if (exportId === null || status === undefined) {
-      return;
-    }
-    if (status.state === "collecting") {
+  function handleStatus(latest: LogExportStatus): void {
+    consecutivePollFailuresRef.current = 0;
+    if (exportId === null) return;
+    if (latest.state === "collecting") {
       armedExportIdRef.current = exportId;
       return;
     }
@@ -280,7 +264,20 @@ export default function ExportLogsPage() {
       return;
     }
     void downloadBundle(exportId);
-  }, [exportId, status, downloadBundle]);
+  }
+
+  const { data: status } = useSWR<LogExportStatus>(
+    exportId === null ? null : SWR_KEYS.logExportStatus(exportId),
+    errorHandlingFetcher,
+    {
+      refreshInterval: (latest) =>
+        latest?.state === "ready" ? 0 : POLL_INTERVAL_MS,
+      onSuccess: handleStatus,
+      onError: handleStatusError,
+    }
+  );
+
+  const isCollecting = exportId !== null && status?.state !== "ready";
 
   async function handleExport(): Promise<void> {
     setIsStarting(true);

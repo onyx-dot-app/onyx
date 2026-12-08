@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useState,
   useRef,
@@ -146,6 +147,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     ? (incognitoCtx?.incognitoSessionId ?? null)
     : null;
   const incognitoUploadSessionRef = useRef(incognitoSessionId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest incognito session id in a ref that a finished upload, started by a handler, compares against
   useEffect(() => {
     incognitoUploadSessionRef.current = incognitoSessionId;
   }, [incognitoSessionId]);
@@ -160,7 +162,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const [currentMessageFiles, setCurrentMessageFiles] = useState<ProjectFile[]>(
     []
   );
-  const currentMessageFilesRef = useRef<ProjectFile[]>([]);
   const pollIntervalRef = useRef<number | null>(null);
   const isPollingRef = useRef<boolean>(false);
   // A poll asked for while one runs, such as for a file attached again.
@@ -173,10 +174,9 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const [trackedUploadIds, setTrackedUploadIds] = useState<Set<string>>(
     new Set()
   );
-  const trackedUploadIdsRef = useRef<Set<string>>(trackedUploadIds);
-  useEffect(() => {
-    trackedUploadIdsRef.current = trackedUploadIds;
-  }, [trackedUploadIds]);
+  // The latest values, for the status poller to read after its request.
+  const latestTrackedUploadIds = useEffectEvent(() => trackedUploadIds);
+  const latestMessageFiles = useEffectEvent(() => currentMessageFiles);
   const [allRecentFiles, setAllRecentFiles] = useState<ProjectFile[]>([]);
   const [allCurrentProjectFiles, setAllCurrentProjectFiles] = useState<
     ProjectFile[]
@@ -199,9 +199,6 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     onError: (err) =>
       console.error("[ProjectsContext] recent files fetch failed:", err),
   });
-  // Track whether allRecentFiles has been seeded from the initial server fetch.
-  // Subsequent updates come through the merge effect below, not a full reset.
-  const hasInitializedAllRecentFilesRef = useRef(false);
 
   // Use SWR's mutate to refresh projects - returns the new data
   const fetchProjects = useCallback(async (): Promise<Project[]> => {
@@ -624,19 +621,18 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     []
   );
 
-  useEffect(() => {
-    currentMessageFilesRef.current = currentMessageFiles;
-  }, [currentMessageFiles]);
-
   // Files attached from recents or a project can still be processing; poll
   // them too so their status does not stay pending. Each attach registers
   // once, so a file the server stops reporting is not re-polled forever.
-  const autoTrackedIdsRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
+  const [autoTracked, setAutoTracked] = useState<{
+    files: ProjectFile[];
+    ids: ReadonlySet<string>;
+  }>(() => ({ files: currentMessageFiles, ids: new Set() }));
+  if (autoTracked.files !== currentMessageFiles) {
     const attachedIds = new Set(currentMessageFiles.map((f) => f.id));
-    autoTrackedIdsRef.current.forEach((id) => {
-      if (!attachedIds.has(id)) autoTrackedIdsRef.current.delete(id);
-    });
+    const ids = new Set(
+      Array.from(autoTracked.ids).filter((id) => attachedIds.has(id))
+    );
     // A completed file has no status left to poll, and a sent message's file
     // may have no user file id to poll with.
     const toTrack = currentMessageFiles
@@ -644,46 +640,55 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         (f) =>
           f.status !== UserFileStatus.UPLOADING &&
           isFilePending(f.status) &&
-          !autoTrackedIdsRef.current.has(f.id)
+          !ids.has(f.id)
       )
       .map((f) => f.id);
-    if (toTrack.length === 0) return;
-    toTrack.forEach((id) => autoTrackedIdsRef.current.add(id));
-    setTrackedUploadIds((prev) => {
-      if (toTrack.every((id) => prev.has(id))) return prev;
-      const next = new Set(prev);
-      toTrack.forEach((id) => next.add(id));
-      return next;
-    });
-  }, [currentMessageFiles]);
+    toTrack.forEach((id) => ids.add(id));
+    setAutoTracked({ files: currentMessageFiles, ids });
+    if (toTrack.length > 0) {
+      setTrackedUploadIds((prev) => {
+        if (toTrack.every((id) => prev.has(id))) return prev;
+        const next = new Set(prev);
+        toTrack.forEach((id) => next.add(id));
+        return next;
+      });
+    }
+  }
 
   // Sync SWR-fetched recent files into local state. On first arrival, seed
   // allRecentFiles as well. Subsequent updates only touch recentFiles so the
-  // merge effect below can non-destructively apply them to allRecentFiles.
-  useEffect(() => {
-    if (!recentFilesData) return;
+  // merge below can non-destructively apply them to allRecentFiles.
+  const [syncedRecentFilesData, setSyncedRecentFilesData] = useState<
+    ProjectFile[] | undefined
+  >(undefined);
+  if (recentFilesData && recentFilesData !== syncedRecentFilesData) {
+    setSyncedRecentFilesData(recentFilesData);
     setRecentFiles(recentFilesData);
-    if (!hasInitializedAllRecentFilesRef.current) {
+    if (syncedRecentFilesData === undefined) {
       setAllRecentFiles(recentFilesData);
-      hasInitializedAllRecentFilesRef.current = true;
     }
-  }, [recentFilesData]);
+  }
 
-  useEffect(() => {
+  const [mergedRecentFiles, setMergedRecentFiles] = useState(recentFiles);
+  if (mergedRecentFiles !== recentFiles) {
+    setMergedRecentFiles(recentFiles);
     setAllRecentFiles((prev) =>
       prev.map((f) => {
         const newFile = recentFiles.find((f2) => f2.id === f.id);
         return newFile ? { ...f, ...newFile } : f;
       })
     );
-  }, [recentFiles]);
+  }
 
   // Clear project details when switching projects to show skeleton
-  useEffect(() => {
+  const [detailsProjectId, setDetailsProjectId] = useState(currentProjectId);
+  if (!Object.is(detailsProjectId, currentProjectId)) {
+    setDetailsProjectId(currentProjectId);
     setCurrentProjectDetails(null);
     setAllCurrentProjectFiles([]);
-  }, [currentProjectId]);
+  }
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- loads the selected project's details from the server
   useEffect(() => {
     if (currentProjectId) {
       refreshCurrentProjectDetails();
@@ -691,6 +696,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   }, [currentProjectId, refreshCurrentProjectDetails]);
 
   // Targeted polling for tracked uploaded files only
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- interval that polls the server for the status of tracked uploads
   useEffect(() => {
     const shouldPoll = trackedUploadIds.size > 0;
 
@@ -702,7 +708,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       isPollingRef.current = true;
       // The latest set, so a poll run again after the one in flight asks for
       // files tracked meanwhile.
-      const ids = Array.from(trackedUploadIdsRef.current);
+      const ids = Array.from(latestTrackedUploadIds());
       try {
         if (ids.length === 0) return;
         const statuses = await svcGetUserFileStatuses(ids);
@@ -713,7 +719,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         // Newly-failed detection uses the last committed snapshot.
         // setLastFailedFiles (it drives the failure toast downstream) must
         // stay outside the state updater.
-        const currentMessageFilesSnapshot = currentMessageFilesRef.current;
+        const currentMessageFilesSnapshot = latestMessageFiles();
         const newlyFailedLocal: ProjectFile[] = [];
         for (const f of currentMessageFilesSnapshot) {
           const latest = statusById.get(f.id);
@@ -831,7 +837,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         // Remove from the latest set, not this poll's snapshot, so ids
         // registered while the request was in flight stay tracked.
         const remaining = new Set(
-          Array.from(trackedUploadIdsRef.current).filter(
+          Array.from(latestTrackedUploadIds()).filter(
             (id) => !finishedIds.has(id)
           )
         );

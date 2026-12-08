@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import useSWR, { mutate, type SWRConfiguration } from "swr";
 import { toast } from "@opal/layouts";
@@ -388,6 +388,7 @@ export function useActivityItems(
     pollMs
   );
   const { mutate, items } = pages;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the activity feed in the module registry until unmount
   useEffect(() => {
     const feed: ActivityFeed = {
       ccPairId,
@@ -456,14 +457,21 @@ export function useHeldOpenRun(sections: ActivitySectionState[]) {
       ? undefined
       : sections.find((state) => state.section === held.section);
   const heldTotal = heldState?.total;
-  useEffect(() => {
-    if (latest === undefined || heldTotal === undefined) return;
-    setHeld((current) =>
-      current === null || activityKey(current.item) !== activityKey(latest)
-        ? current
-        : { ...current, item: latest, total: heldTotal }
-    );
-  }, [latest, heldTotal]);
+  const [syncedFrom, setSyncedFrom] = useState<{
+    latest?: ActivityItem;
+    heldTotal?: number;
+  }>({});
+  if (syncedFrom.latest !== latest || syncedFrom.heldTotal !== heldTotal) {
+    setSyncedFrom({ latest, heldTotal });
+    if (
+      latest !== undefined &&
+      heldTotal !== undefined &&
+      held !== null &&
+      activityKey(held.item) === activityKey(latest)
+    ) {
+      setHeld({ ...held, item: latest, total: heldTotal });
+    }
+  }
   // Gone from the loaded pages: newer runs that grew the section may have pushed it onto a page not loaded, so it keeps its last counts. Otherwise its last open error closed.
   const pushedPast =
     held !== null &&
@@ -534,6 +542,7 @@ export function useLoadMorePages<Item>(
     { refreshInterval: pollMs, keepPreviousData: true }
   );
   const firstKey = getKey(0);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- page count in the SWR cache: starts each new query at one page, where SWR alone restores the count it cached for that key
   useEffect(() => {
     void setSize(1);
   }, [firstKey, setSize]);
@@ -667,6 +676,7 @@ export function useConnectorChoices(q: string): ConnectorChoices {
       errorHandlingFetcher,
       { keepPreviousData: true }
     );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- page count in the SWR cache: starts each new query at one page, where SWR alone restores the count it cached for that key
   useEffect(() => {
     void setSize(1);
   }, [q, setSize]);
@@ -946,6 +956,11 @@ function panelOpenKey(scope: ActivityScope): string {
   return `onyx.activityPanel.open.${scope === "fleet" ? "fleet" : scope.ccPairId}`;
 }
 
+// Storage is only written by this hook, which also keeps the choice in state.
+function subscribeToNothing(): () => void {
+  return () => {};
+}
+
 function readPanelChoice(key: string): boolean | null {
   try {
     const stored = window.sessionStorage.getItem(key);
@@ -964,11 +979,18 @@ export interface ActivityPanelOpen {
 /** Whether the scope's activity panel shows: the admin's choice this session, else open once the default level holds an open item, running runs with errors included. */
 export function useActivityPanelOpen(scope: ActivityScope): ActivityPanelOpen {
   const key = panelOpenKey(scope);
-  // Read after mount: the server renders without storage, so a first render that read it would not hydrate.
-  const [choice, setChoice] = useState<boolean | null>(null);
-  useEffect(() => {
-    setChoice(readPanelChoice(key));
-  }, [key]);
+  // The server renders without storage, so the stored choice reads as null
+  // until hydration ends.
+  const stored = useSyncExternalStore(
+    subscribeToNothing,
+    () => readPanelChoice(key),
+    () => null
+  );
+  // A choice made here, which holds even when storage refuses the write.
+  const [picked, setPicked] = useState<{ key: string; open: boolean } | null>(
+    null
+  );
+  const choice = picked !== null && picked.key === key ? picked.open : stored;
   // Settled once from the first count, so a revalidation never opens or closes the panel under the admin.
   const [byDefault, setByDefault] = useState<boolean | null>(null);
   const count = useActivityRunsCount(
@@ -977,11 +999,9 @@ export function useActivityPanelOpen(scope: ActivityScope): ActivityPanelOpen {
     ALL_ACTIVITY,
     byDefault === null && choice === null
   );
-  useEffect(() => {
-    if (count !== null && byDefault === null) setByDefault(count > 0);
-  }, [count, byDefault]);
+  if (count !== null && byDefault === null) setByDefault(count > 0);
   function setOpen(open: boolean) {
-    setChoice(open);
+    setPicked({ key, open });
     try {
       window.sessionStorage.setItem(key, String(open));
     } catch {

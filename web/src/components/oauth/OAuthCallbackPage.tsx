@@ -2,6 +2,7 @@
 
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useInterval, useTimeout } from "@opal/hooks";
 import { withDesktopOAuthHandoff } from "@/sections/oauth/DesktopOAuthHandoff";
 import { leaveOAuthCallback, reportOAuthCallback } from "@/lib/oauth/launch";
 import { useTranslations } from "next-intl";
@@ -66,33 +67,21 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
   const errorDescription = searchParams.get("error_description");
 
   // Auto-redirect for success cases (with countdown)
-  useEffect(() => {
-    if (!isSuccess) return;
-
-    const delayMs = config.autoRedirectDelay ?? 2000;
-    setSecondsLeft(Math.ceil(delayMs / 1000));
-
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => (prev !== null && prev > 0 ? prev - 1 : prev));
-    }, 1000);
-
-    const timer = setTimeout(() => {
+  const redirectDelayMs = config.autoRedirectDelay ?? 2000;
+  useInterval(
+    () =>
+      setSecondsLeft((prev) => (prev !== null && prev > 0 ? prev - 1 : prev)),
+    isSuccess ? 1000 : null
+  );
+  useTimeout(
+    () => {
       const target = redirectPath || config.defaultRedirectPath || "/app";
       navigation.go(target as Route);
-    }, delayMs);
+    },
+    isSuccess ? redirectDelayMs : null
+  );
 
-    return () => {
-      clearInterval(interval);
-      clearTimeout(timer);
-    };
-  }, [
-    isSuccess,
-    redirectPath,
-    navigation,
-    config.autoRedirectDelay,
-    config.defaultRedirectPath,
-  ]);
-
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- exchanges the OAuth callback code with the server once and shows the result
   useEffect(() => {
     if (hasProcessedRef.current) return;
     hasProcessedRef.current = true;
@@ -193,6 +182,7 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
           : t("success.detailsTemplate", { serviceName });
 
         setStatusDetails(successDetails);
+        setSecondsLeft(Math.ceil(redirectDelayMs / 1000));
         setIsSuccess(true);
         setIsError(false);
         setIsLoading(false);

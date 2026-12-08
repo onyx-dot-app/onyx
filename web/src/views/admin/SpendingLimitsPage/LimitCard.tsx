@@ -194,18 +194,27 @@ export default function LimitCard({
 
   // A change to the stored limits replaces the draft; a refetch that only
   // moves usage keeps unsaved edits.
-  const signature = cardSignature(card);
-  useEffect(() => {
-    setDraft(newDraft());
-    setOpenModelRows(new Set());
-  }, [signature]);
-  useEffect(() => {
-    setDraft((prev) => withSavedFrom(prev, card));
-  }, [card]);
+  const [loadedCard, setLoadedCard] = useState(card);
+  if (loadedCard !== card) {
+    setLoadedCard(card);
+    if (cardSignature(loadedCard) !== cardSignature(card)) {
+      setDraft(withSavedFrom(newDraft(), card));
+      setOpenModelRows(new Set());
+    } else {
+      setDraft((prev) => withSavedFrom(prev, card));
+    }
+  }
 
+  // Each new reveal request from the page opens the card.
+  const [seenRevealKey, setSeenRevealKey] = useState(revealKey);
+  if (seenRevealKey !== revealKey) {
+    setSeenRevealKey(revealKey);
+    if (revealKey !== undefined) setExpanded(true);
+  }
+
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the card into view in the DOM when the page asks to reveal it
   useEffect(() => {
     if (revealKey === undefined) return;
-    setExpanded(true);
     rootRef.current?.scrollIntoView({
       behavior: prefersReducedMotion() ? "auto" : "smooth",
       block: "start",

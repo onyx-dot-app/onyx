@@ -1,7 +1,7 @@
 "use client";
 
 import { notFound } from "@opal/navigation";
-import { useState, useEffect } from "react";
+import { use } from "react";
 import { useTranslations } from "next-intl";
 import { SvgLoader } from "@opal/icons";
 import { useFederatedConnector } from "@/lib/connectors/hooks";
@@ -11,14 +11,10 @@ export default function EditFederatedConnectorPage(props: {
   params: Promise<{ id: string }>;
 }) {
   const t = useTranslations("admin.federated");
-  const [params, setParams] = useState<{ id: string } | null>(null);
-
-  useEffect(() => {
-    props.params.then(setParams);
-  }, [props.params]);
+  const params = use(props.params);
 
   const { sourceType, connectorData, credentialSchema, isLoading, error } =
-    useFederatedConnector(params?.id ?? "");
+    useFederatedConnector(params.id);
 
   if (isLoading) {
     return (
@@ -55,7 +51,7 @@ export default function EditFederatedConnectorPage(props: {
     );
   }
 
-  if (!sourceType || !params) {
+  if (!sourceType) {
     notFound();
   }
 

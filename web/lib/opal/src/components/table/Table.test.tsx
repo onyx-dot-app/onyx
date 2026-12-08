@@ -116,6 +116,28 @@ describe("Table selection", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("view-selected mode drops a row the caller's values deselect", () => {
+    function renderWith(values: ReadonlySet<string>) {
+      return (
+        <Table
+          items={ROWS}
+          columns={[{ kind: "qualifier" }, ...COLUMNS]}
+          getRowId={(row) => row.id}
+          selectionBehavior="multi-select"
+          values={values}
+          initialViewSelected
+        />
+      );
+    }
+    const { rerender } = render(renderWith(new Set(["a", "b"])));
+    expect(screen.getAllByText(/^Row /)).toHaveLength(2);
+
+    rerender(renderWith(new Set(["a"])));
+    expect(screen.getAllByText(/^Row /).map((el) => el.textContent)).toEqual([
+      "Row a",
+    ]);
+  });
+
   it("disables Select all when the search hides every row that can be selected", () => {
     render(
       <Table

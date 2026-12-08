@@ -6,7 +6,8 @@ import { useSettings } from "@/lib/settings/hooks";
 import { Button } from "@opal/components";
 import { FormField } from "@/refresh-components/form/FormField";
 import { InputCheckbox } from "@opal/components";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useIsClient } from "@opal/hooks";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { transformLinkUri } from "@/lib/utils";
@@ -33,15 +34,16 @@ const CustomLogoHeaderIcon = ({ className, size = 24 }: IconProps) => {
 
 export function AppPopup() {
   const t = useTranslations("chat.popup");
-  const [completedFlow, setCompletedFlow] = useState(true);
+  const isClient = useIsClient();
+  const [dismissed, setDismissed] = useState(false);
   const [showConsentError, setShowConsentError] = useState(false);
   const [consentChecked, setConsentChecked] = useState(false);
 
-  useEffect(() => {
-    setCompletedFlow(
-      localStorage.getItem(ALL_USERS_INITIAL_POPUP_FLOW_COMPLETED) === "true"
-    );
-  }, []);
+  // The server and hydration render treat the flow as completed.
+  const completedFlow =
+    !isClient ||
+    dismissed ||
+    localStorage.getItem(ALL_USERS_INITIAL_POPUP_FLOW_COMPLETED) === "true";
 
   const settings = useSettings();
   const isConsentScreen = settings.enterprise?.enable_consent_screen;
@@ -209,7 +211,7 @@ export function AppPopup() {
                 ALL_USERS_INITIAL_POPUP_FLOW_COMPLETED,
                 "true"
               );
-              setCompletedFlow(true);
+              setDismissed(true);
             }}
           >
             {t("startButton.label")}

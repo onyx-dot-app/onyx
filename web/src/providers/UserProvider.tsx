@@ -127,6 +127,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
   const meRetryCountRef = useRef(0);
   const meFirstErrorAtRef = useRef<number | null>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- retry and deadline timers for a failed /me request
   useEffect(() => {
     if (!userError) {
       meRetryCountRef.current = 0;
@@ -170,6 +171,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       ? "unavailable"
       : "resolved";
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- identifies or resets the PostHog user when the fetched user changes
   useEffect(() => {
     if (!posthog) return;
 
@@ -196,6 +198,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const { setTheme, theme } = useTheme();
   const hasSyncedThemeRef = useRef(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- applies the saved theme preference to next-themes once per session
   useEffect(() => {
     // Only sync once per session
     if (hasSyncedThemeRef.current) return;
@@ -229,6 +232,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const effectiveLanguage: Locale | undefined =
     user?.preferences?.language ?? workspaceLanguage;
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refetches the user and refreshes the route when the html lang differs from the user's language
   useEffect(() => {
     if (!isSupportedLocale(effectiveLanguage)) return;
     if (document.documentElement.lang === effectiveLanguage) return;

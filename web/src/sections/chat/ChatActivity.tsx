@@ -2,7 +2,7 @@
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, LineItemButton, Text } from "@opal/components";
@@ -252,14 +252,17 @@ export default function ChatActivity({
         agent.started_at !== null &&
         Date.parse(agent.started_at) > mountedAt - NEW_RUN_WINDOW_MS
     );
-  const previousLiveCount = useRef<number | null>(null);
-  useEffect(() => {
-    if (liveCount === null) return;
-    const previous = previousLiveCount.current;
-    if ((previous === null ? newAtLoad : previous === 0) && liveCount > 0)
+  const [previousLiveCount, setPreviousLiveCount] = useState<number | null>(
+    null
+  );
+  if (liveCount !== null && liveCount !== previousLiveCount) {
+    setPreviousLiveCount(liveCount);
+    if (
+      (previousLiveCount === null ? newAtLoad : previousLiveCount === 0) &&
+      liveCount > 0
+    )
       setOpen(true);
-    previousLiveCount.current = liveCount;
-  }, [liveCount, newAtLoad]);
+  }
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
   // Beside a closed output panel, the chat makes room for the card
   const docked = !useRightPanelShown();

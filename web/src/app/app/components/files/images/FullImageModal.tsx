@@ -1,7 +1,8 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { preload } from "react-dom";
 import { cn } from "@opal/utils";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useTranslations } from "next-intl";
@@ -32,12 +33,8 @@ export function FullImageModal({
     count > 0 ? (((initialIndex + offset) % count) + count) % count : 0;
   const current = images[index];
 
-  useEffect(() => {
-    for (const { url } of images) {
-      const img = new Image();
-      img.src = url;
-    }
-  }, [images]);
+  // Preload the full-size images so stepping through them shows no blank frame.
+  for (const { url } of images) preload(url, { as: "image" });
 
   if (!current) return null;
 

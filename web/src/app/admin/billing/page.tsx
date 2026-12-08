@@ -1,7 +1,8 @@
 "use client";
 
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useInterval } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
@@ -144,40 +145,28 @@ export default function BillingPage() {
   };
 
   // Set initial view based on subscription status (only once when data first loads)
-  useEffect(() => {
-    if (!isLoading && view === null) {
-      const shouldShowDetails =
-        hasSubscription || (isSelfHosted && licenseData?.has_license);
-      setView(shouldShowDetails ? "details" : "plans");
-    }
-  }, [
-    isLoading,
-    hasSubscription,
-    isSelfHosted,
-    licenseData?.has_license,
-    view,
-  ]);
+  if (!isLoading && view === null) {
+    const shouldShowDetails =
+      hasSubscription || (isSelfHosted && licenseData?.has_license);
+    setView(shouldShowDetails ? "details" : "plans");
+  }
 
-  // Read activating state from sessionStorage after mount (avoids SSR hydration mismatch)
+  // Read the activation deadline from sessionStorage once after hydration.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- checks the saved activation deadline against the browser clock after hydration
   useEffect(() => {
     const raw = sessionStorage.getItem(BILLING_ACTIVATING_KEY);
-    if (!raw) return;
-    if (Number(raw) > Date.now()) {
-      setIsActivating(true);
-    } else {
-      sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
-    }
+    if (raw && Number(raw) > Date.now()) setIsActivating(true);
+    else if (raw) sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
   }, []);
 
   // Show license activation card when there's a Stripe error
-  useEffect(() => {
-    if (hasStripeError && !showLicenseActivationInput) {
-      setLicenseCardAutoOpened(true);
-      setShowLicenseActivationInput(true);
-    }
-  }, [hasStripeError, showLicenseActivationInput]);
+  if (hasStripeError && !showLicenseActivationInput) {
+    setLicenseCardAutoOpened(true);
+    setShowLicenseActivationInput(true);
+  }
 
   // Handle return from checkout or customer portal
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- claims the license from the server and clears the URL params on return from checkout or the portal
   useEffect(() => {
     const sessionId = searchParams.get("session_id");
     const portalReturn = searchParams.get("portal_return");
@@ -277,22 +266,17 @@ export default function BillingPage() {
   }, [searchParams, navigation, refreshBilling, refreshLicense]);
 
   // Poll every 15s while activating, up to 2 minutes, to detect when the license arrives.
-  useEffect(() => {
-    if (!isActivating) return;
-
-    let requestInFlight = false;
-
-    const intervalId = setInterval(async () => {
-      if (requestInFlight) return;
+  const activationPollInFlight = useRef(false);
+  useInterval(
+    async () => {
+      if (activationPollInFlight.current) return;
       const raw = sessionStorage.getItem(BILLING_ACTIVATING_KEY);
       if (!raw || Number(raw) <= Date.now()) {
-        // Expired — stop immediately without waiting for React cleanup
-        clearInterval(intervalId);
         sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
         setIsActivating(false);
         return;
       }
-      requestInFlight = true;
+      activationPollInFlight.current = true;
       try {
         await claimLicense(undefined);
         sessionStorage.removeItem(BILLING_ACTIVATING_KEY);
@@ -309,12 +293,11 @@ export default function BillingPage() {
         // (network errors, 500s) are distinguishable from expected 404s.
         console.debug("License activation poll: will retry", err);
       } finally {
-        requestInFlight = false;
+        activationPollInFlight.current = false;
       }
-    }, 15_000);
-
-    return () => clearInterval(intervalId);
-  }, [isActivating]);
+    },
+    isActivating ? 15_000 : null
+  );
 
   const handleRefresh = async () => {
     await Promise.all([
@@ -329,6 +312,7 @@ export default function BillingPage() {
   const [graceSyncAttempted, setGraceSyncAttempted] = useState(false);
   const [isGraceSyncing, setIsGraceSyncing] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- claims the license from the server once when the loaded license enters its grace period
   useEffect(() => {
     if (
       !isSelfHosted ||
@@ -350,27 +334,18 @@ export default function BillingPage() {
   }, [isSelfHosted, graceSyncAttempted, licenseData?.expiry_warning_stage, t]);
 
   // Hide license activation card when Stripe connection is restored (only if auto-opened)
-  useEffect(() => {
-    if (
-      !hasStripeError &&
-      !isAirGapped &&
-      showLicenseActivationInput &&
-      licenseCardAutoOpened &&
-      !isLoading
-    ) {
-      if (billingData && hasActiveSubscription(billingData)) {
-        setLicenseCardAutoOpened(false);
-        setShowLicenseActivationInput(false);
-      }
-    }
-  }, [
-    hasStripeError,
-    isAirGapped,
-    showLicenseActivationInput,
-    licenseCardAutoOpened,
-    isLoading,
-    billingData,
-  ]);
+  if (
+    !hasStripeError &&
+    !isAirGapped &&
+    showLicenseActivationInput &&
+    licenseCardAutoOpened &&
+    !isLoading &&
+    billingData &&
+    hasActiveSubscription(billingData)
+  ) {
+    setLicenseCardAutoOpened(false);
+    setShowLicenseActivationInput(false);
+  }
 
   const handleLicenseActivated = () => {
     refreshLicense();

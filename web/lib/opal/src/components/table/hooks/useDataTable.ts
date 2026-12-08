@@ -1,7 +1,7 @@
 "use client";
 "use no memo";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useMemo } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -18,6 +18,7 @@ import {
   type ColumnResizeMode,
   type TableOptions,
   type VisibilityState,
+  type Updater,
 } from "@tanstack/react-table";
 
 // ---------------------------------------------------------------------------
@@ -116,7 +117,6 @@ interface UseDataTableOptions<TData extends RowData> {
     totalItems: number;
     onSortingChange: (sorting: SortingState) => void;
     onPaginationChange: (pageIndex: number, pageSize: number) => void;
-    onQueryChange: (query: string) => void;
   };
   /** Escape-hatch: extra options spread into `useReactTable`. Managed keys are excluded. */
   tableOptions?: Partial<Omit<TableOptions<TData>, ManagedKeys>>;
@@ -222,98 +222,98 @@ export default function useDataTable<TData extends RowData>(
         : ownRowSelection,
     [isControlled, values, ownRowSelection]
   );
-  const onSelectionChangeRef = useRef(onSelectionChange);
-  useEffect(() => {
-    onSelectionChangeRef.current = onSelectionChange;
-  }, [onSelectionChange]);
-  const setRowSelection = (
-    updater: RowSelectionState | ((old: RowSelectionState) => RowSelectionState)
-  ) => {
-    const next =
-      typeof updater === "function" ? updater(rowSelection) : updater;
-    if (isControlled) {
-      onSelectionChangeRef.current?.(new Set(Object.keys(next)));
-    } else {
-      setOwnRowSelection(next);
-    }
-  };
   const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({});
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
     initialColumnVisibility
   );
-  const [pagination, setPagination] = useState<PaginationState>({
+  const [pagination, setPaginationState] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: pageSizeOption,
   });
   /** Combined global filter: view-mode (selected IDs) + text search. */
-  const initialSelectedIds =
-    initialViewSelected && values !== undefined && values.size > 0
-      ? new Set(values)
-      : null;
-  const [globalFilter, setGlobalFilter] = useState<GlobalFilterValue>({
-    selectedIds: initialSelectedIds,
-    searchTerm: "",
-  });
+  const [globalFilter, setGlobalFilter] = useState<GlobalFilterValue>(() => ({
+    selectedIds:
+      initialViewSelected && values !== undefined && values.size > 0
+        ? new Set(values)
+        : null,
+    searchTerm: isServerSide ? "" : (query ?? ""),
+  }));
 
-  // ---- sync pageSize prop to internal state --------------------------------
-  useEffect(() => {
-    setPagination((prev) => ({
+  // Server-side, the table's own page changes go out to the server.
+  const setPagination = (updater: Updater<PaginationState>) => {
+    const next = typeof updater === "function" ? updater(pagination) : updater;
+    setPaginationState(next);
+    if (
+      serverSide &&
+      (next.pageIndex !== pagination.pageIndex ||
+        next.pageSize !== pagination.pageSize)
+    ) {
+      serverSide.onPaginationChange(next.pageIndex, next.pageSize);
+    }
+  };
+
+  const setRowSelection = (updater: Updater<RowSelectionState>) => {
+    const next =
+      typeof updater === "function" ? updater(rowSelection) : updater;
+    const nextIds = new Set(Object.keys(next));
+    if (!isControlled) setOwnRowSelection(next);
+    onSelectionChange?.(nextIds);
+    // In view-selected mode a deselected row leaves the visible set at once.
+    const viewIds = globalFilter.selectedIds;
+    if (!isServerSide && viewIds != null) {
+      const kept = new Set(Array.from(viewIds).filter((id) => nextIds.has(id)));
+      if (kept.size !== viewIds.size) {
+        setGlobalFilter((prev) => ({ ...prev, selectedIds: kept }));
+      }
+    }
+  };
+
+  // ---- reset the page when the page size prop changes ----------------------
+  const [prevPageSize, setPrevPageSize] = useState(pageSizeOption);
+  if (prevPageSize !== pageSizeOption) {
+    setPrevPageSize(pageSizeOption);
+    setPaginationState((prev) => ({
       ...prev,
       pageSize: pageSizeOption,
       pageIndex: 0,
     }));
-  }, [pageSizeOption]);
+  }
 
-  // ---- sync external query prop into combined filter state ------------
-  // (client-side only — server-side uses separate callbacks instead)
-  const preSearchPageRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (isServerSide) return;
+  // ---- follow the query prop -----------------------------------------------
+  // Client-side, entering a search saves the page and starts at the first
+  // one; clearing it restores the saved page. Server-side, a new query
+  // starts at the first page.
+  const [prevQuery, setPrevQuery] = useState(query);
+  const [preSearchPage, setPreSearchPage] = useState(0);
+  if (prevQuery !== query) {
+    setPrevQuery(query);
     const term = query ?? "";
-    const wasSearching = !!globalFilter.searchTerm;
-
-    if (!wasSearching && term) {
-      // Entering search — save current page, reset to 0
-      preSearchPageRef.current = pagination.pageIndex;
-      setPagination((p) => ({ ...p, pageIndex: 0 }));
-    } else if (wasSearching && !term) {
-      // Clearing search — restore saved page
-      setPagination((p) => ({ ...p, pageIndex: preSearchPageRef.current }));
+    if (isServerSide) {
+      setPaginationState((p) => ({ ...p, pageIndex: 0 }));
+    } else {
+      const wasSearching = !!globalFilter.searchTerm;
+      if (!wasSearching && term) {
+        setPreSearchPage(pagination.pageIndex);
+        setPaginationState((p) => ({ ...p, pageIndex: 0 }));
+      } else if (wasSearching && !term) {
+        setPaginationState((p) => ({ ...p, pageIndex: preSearchPage }));
+      }
+      setGlobalFilter((prev) => ({ ...prev, searchTerm: term }));
     }
+  }
 
-    setGlobalFilter((prev) => ({ ...prev, searchTerm: term }));
-    // omits `globalFilter` and `pagination.pageIndex`: we only read snapshot
-    // values to detect the search enter/clear transition, not to react to
-    // every filter or page change.
-  }, [query, isServerSide]);
-
-  // ---- server-side: 3 separate callbacks -----------------------------------
-  // Single ref for the whole serverSide config — prevents effects from
-  // re-firing when the consumer passes an inline object each render.
-  const serverSideRef = useRef(serverSide);
-  useEffect(() => {
-    serverSideRef.current = serverSide;
-  }, [serverSide]);
-
-  useEffect(() => {
-    if (!isServerSide) return;
-    serverSideRef.current!.onSortingChange(sorting);
-  }, [sorting, isServerSide]);
-
-  useEffect(() => {
-    if (!isServerSide) return;
-    serverSideRef.current!.onPaginationChange(
-      pagination.pageIndex,
-      pagination.pageSize
+  // The view shows only rows still selected, also when the caller's
+  // `values` drop one.
+  const tableGlobalFilter = useMemo<GlobalFilterValue>(() => {
+    const viewIds = globalFilter.selectedIds;
+    if (viewIds == null) return globalFilter;
+    const kept = new Set(
+      Array.from(viewIds).filter((id) => rowSelection[id] === true)
     );
-  }, [pagination.pageIndex, pagination.pageSize, isServerSide]);
-
-  useEffect(() => {
-    if (!isServerSide) return;
-    setPagination((p) => ({ ...p, pageIndex: 0 }));
-    serverSideRef.current!.onQueryChange(query ?? "");
-  }, [query, isServerSide]);
+    return kept.size === viewIds.size
+      ? globalFilter
+      : { ...globalFilter, selectedIds: kept };
+  }, [globalFilter, rowSelection]);
 
   // ---- TanStack table instance --------------------------------------------
   const serverPageCount = isServerSide
@@ -332,11 +332,14 @@ export default function useDataTable<TData extends RowData>(
       columnSizing,
       columnVisibility,
       pagination,
-      globalFilter: isServerSide ? undefined : globalFilter,
+      globalFilter: isServerSide ? undefined : tableGlobalFilter,
     },
-    onSortingChange: isServerSide
+    onSortingChange: serverSide
       ? (updater) => {
-          setSorting(updater);
+          const next =
+            typeof updater === "function" ? updater(sorting) : updater;
+          setSorting(next);
+          serverSide.onSortingChange(next);
           setPagination((p) => ({ ...p, pageIndex: 0 }));
         }
       : setSorting,
@@ -419,10 +422,9 @@ export default function useDataTable<TData extends RowData>(
 
   // Rows can shrink under the current page, for example when a caller
   // filters `data` by its own search: go back to the last page there is.
-  useEffect(() => {
-    if (!isServerSide && pagination.pageIndex >= totalPages)
-      setPagination((p) => ({ ...p, pageIndex: totalPages - 1 }));
-  }, [isServerSide, pagination.pageIndex, totalPages]);
+  if (!isServerSide && pagination.pageIndex >= totalPages) {
+    setPaginationState({ ...pagination, pageIndex: totalPages - 1 });
+  }
   const hasActiveFilter =
     !isServerSide &&
     (globalFilter.selectedIds != null || !!globalFilter.searchTerm);
@@ -432,43 +434,6 @@ export default function useDataTable<TData extends RowData>(
       ? table.getPrePaginationRowModel().rows.length
       : data.length;
   const isPaginated = isFinite(pagination.pageSize);
-
-  // ---- keep view-mode filter in sync with selection ----------------------
-  // When in view-selected mode, deselecting a row should remove it from
-  // the visible set so it disappears immediately.
-  useEffect(() => {
-    if (isServerSide) return;
-    if (globalFilter.selectedIds == null) return;
-
-    const currentIds = new Set(Object.keys(rowSelection));
-    // Remove any ID from the filter that is no longer selected
-    let changed = false;
-    const next = new Set<string>();
-    globalFilter.selectedIds.forEach((id) => {
-      if (currentIds.has(id)) {
-        next.add(id);
-      } else {
-        changed = true;
-      }
-    });
-    if (changed) {
-      setGlobalFilter((prev) => ({ ...prev, selectedIds: next }));
-    }
-    // selection changes while in view mode
-  }, [rowSelection, isServerSide]);
-
-  // ---- selection change callback (uncontrolled only) ------------------------
-  // A controlled selection reports each change from `setRowSelection`, so it
-  // never echoes the caller's own `values` back.
-  const isFirstRenderRef = useRef(true);
-  useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
-      return;
-    }
-    if (isControlled) return;
-    onSelectionChangeRef.current?.(new Set(selectedRowIds));
-  }, [selectedRowIds, isControlled]);
 
   // ---- actions ------------------------------------------------------------
   const setPage = (page: number) => {

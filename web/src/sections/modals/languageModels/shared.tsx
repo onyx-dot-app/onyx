@@ -25,6 +25,7 @@ import {
 import { cn, countryCodeToFlag } from "@opal/utils";
 import { markdown } from "@opal/utils";
 import { Hoverable } from "@opal/core";
+import { useTimeout } from "@opal/hooks";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useAgents } from "@/lib/agents/hooks";
@@ -573,6 +574,7 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
   const abortRef = useRef<AbortController | null>(null);
   const [isFetching, setIsFetching] = useState(false);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- aborts the in-flight model fetch on unmount
   useEffect(() => {
     return () => abortRef.current?.abort();
   }, []);
@@ -1037,8 +1039,7 @@ export function ModelSelectionField({
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
   // Models the admin types in stay where they appear; a refetch re-sorts.
   const [typedNames, setTypedNames] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    if (models.length === 0) return;
+  if (models.length > 0) {
     const known = new Set(layout?.order);
     if (
       layout === null ||
@@ -1047,7 +1048,7 @@ export function ModelSelectionField({
     ) {
       setLayout(sortedLayout(models));
     }
-  }, [models, layout, typedNames]);
+  }
 
   const addModel =
     onAddModel &&
@@ -1065,6 +1066,7 @@ export function ModelSelectionField({
       void formikProps.setValues(withFetchedModels(fetched, purpose));
     });
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the test model derived from the selected models into the Formik values that validation and the connection test read
   useEffect(() => {
     // A chat model tests the connection best; a provider with none tests
     // with its first selected model (decision or voice).
@@ -1514,6 +1516,7 @@ function ModalWrapperInner({
     errors,
     dirty,
     isSubmitting,
+    submitCount,
     status,
     setFieldValue,
     values,
@@ -1541,6 +1544,7 @@ function ModalWrapperInner({
   // When SWR resolves after mount, populate model_configurations if still
   // empty. test_model_name is then derived automatically by
   // ModelSelectionField's useEffect.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- copies the SWR model list into the Formik values when it loads after the form mounts
   useEffect(() => {
     if (
       modelConfigurations &&
@@ -1556,15 +1560,13 @@ function ModalWrapperInner({
 
   // A provider with thousands of models saves in seconds, not instantly, so
   // a long-running submit says so instead of looking stuck.
-  const [saveIsSlow, setSaveIsSlow] = useState(false);
-  useEffect(() => {
-    if (!isSubmitting) {
-      setSaveIsSlow(false);
-      return;
-    }
-    const handle = setTimeout(() => setSaveIsSlow(true), SLOW_SAVE_NOTICE_MS);
-    return () => clearTimeout(handle);
-  }, [isSubmitting]);
+  const [slowSubmitCount, setSlowSubmitCount] = useState<number | null>(null);
+  useTimeout(
+    () => setSlowSubmitCount(submitCount),
+    isSubmitting ? SLOW_SAVE_NOTICE_MS : null,
+    submitCount
+  );
+  const saveIsSlow = isSubmitting && slowSubmitCount === submitCount;
 
   const disabledTooltip = busy
     ? undefined

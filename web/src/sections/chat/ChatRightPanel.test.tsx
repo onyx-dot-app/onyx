@@ -204,6 +204,7 @@ function Chat({
 
 function IncognitoOn() {
   const { setIncognitoEnabled } = useIncognito();
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- turns incognito on in the provider after mount, as a user toggle would
   useEffect(() => setIncognitoEnabled(true), [setIncognitoEnabled]);
   return null;
 }

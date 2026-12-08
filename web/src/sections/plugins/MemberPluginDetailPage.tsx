@@ -269,6 +269,7 @@ export default function MemberPluginDetailPage({
       ? entry.skill.id
       : undefined;
   const listHref = pluginsHref(panel);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- redirects through the router to the skill page once the list shows this id is a skill, not a plugin
   useEffect(() => {
     if (skillOnlyId)
       navigation.go(

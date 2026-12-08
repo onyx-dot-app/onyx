@@ -35,6 +35,7 @@ import OlderMessagesLoader from "@/sections/chat/OlderMessagesLoader";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
 import ToolApprovalsRegion from "@/sections/chat/ToolApprovalsRegion";
 import ToolQuestionsRegion from "@/sections/chat/ToolQuestionsRegion";
+import { useEventListener } from "@opal/hooks";
 import { cn } from "@opal/utils";
 import { Section } from "@opal/layouts";
 import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
@@ -146,22 +147,22 @@ const ChatUI = React.memo(function ChatUI({
   // anchoring cannot be relied on: Safari has none, and Chrome skips it at
   // the very top, where a page most often arrives.
   const lastScrollTopRef = useRef(0);
-  useEffect(() => {
-    const root = scrollContainerRef?.current;
-    if (!root) return;
-    const onScroll = () => {
-      lastScrollTopRef.current = root.scrollTop;
-    };
-    onScroll();
-    root.addEventListener("scroll", onScroll, { passive: true });
-    return () => root.removeEventListener("scroll", onScroll);
-  }, [scrollContainerRef]);
+  useEventListener(
+    scrollContainerRef,
+    "scroll",
+    (event) => {
+      if (event.currentTarget instanceof HTMLElement)
+        lastScrollTopRef.current = event.currentTarget.scrollTop;
+    },
+    { passive: true }
+  );
 
   // Rows are found by their DOM id, which can be the id first shown
   // (messageRowId), not `message-${nodeId}`.
   const firstRowRef = useRef<{ rowId: string; top: number } | null>(null);
   const firstMessage = messages[0];
   const firstRowId = firstMessage ? messageRowId(firstMessage) : undefined;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the scroll position steady before paint when older messages load above
   useLayoutEffect(() => {
     const root = scrollContainerRef?.current;
     if (firstRowId === undefined) return;
@@ -169,6 +170,8 @@ const ChatUI = React.memo(function ChatUI({
     // Record the first row even before the scroll root attaches (they can
     // mount in the same commit); only the correction needs the root.
     const previous = firstRowRef.current;
+    // The scroll listener records only later scrolls
+    if (root && !previous) lastScrollTopRef.current = root.scrollTop;
     if (root && previous && previous.rowId !== firstRowId) {
       const previousRow = document.getElementById(previous.rowId);
       if (previousRow) {
@@ -195,6 +198,7 @@ const ChatUI = React.memo(function ChatUI({
   const onSubmitRef = useRef(onSubmit);
   const deepResearchEnabledRef = useRef(deepResearchEnabled);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest submit inputs in refs that the stable submit callbacks read
   useEffect(() => {
     onSubmitRef.current = onSubmit;
     deepResearchEnabledRef.current = deepResearchEnabled;

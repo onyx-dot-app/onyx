@@ -14,7 +14,7 @@ import AppInputBar, {
   type AppInputBarProps,
 } from "@/sections/input/AppInputBar";
 import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
-import { ChatFileType } from "@/app/app/types";
+import { ChatFileType, type InputPrompt } from "@/app/app/types";
 import { useLlmManager } from "@/lib/hooks";
 import { useToolConfiguration } from "@/lib/tools/hooks";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
@@ -184,9 +184,10 @@ jest.mock("@/lib/projects/hooks", () => ({
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
 }));
+let mockPromptShortcuts: InputPrompt[] = [];
 jest.mock("@/hooks/usePromptShortcuts", () => ({
   __esModule: true,
-  default: () => ({ activePromptShortcuts: [] }),
+  default: () => ({ activePromptShortcuts: mockPromptShortcuts }),
 }));
 jest.mock("@/refresh-components/popovers/FilePickerPopover", () => ({
   __esModule: true,
@@ -274,6 +275,7 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
+  mockPromptShortcuts = [];
 });
 
 test("incognito greys out Deep Research and explains why", async () => {
@@ -1619,4 +1621,31 @@ describe("`@` skill mentions", () => {
       mentions: [],
     });
   });
+});
+
+test("the `/` prompt menu moves from a clamped selection after its list shrinks", async () => {
+  function shortcut(id: number): InputPrompt {
+    return {
+      id,
+      prompt: `p${id}`,
+      content: `content ${id}`,
+      active: true,
+      is_public: false,
+    };
+  }
+  mockUser = { id: "test-user", preferences: { shortcut_enabled: true } };
+  mockPromptShortcuts = [shortcut(1), shortcut(2), shortcut(3)];
+  const { rerender } = render(<Composer />);
+  const user = setupUser();
+  const input = screen.getByRole("textbox");
+
+  await user.type(input, "/");
+  expect(await screen.findByText("Create New Prompt")).toBeVisible();
+  // Select "Create New Prompt", the item after the three prompts.
+  await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+
+  mockPromptShortcuts = [shortcut(1)];
+  rerender(<Composer />);
+  await user.keyboard("{ArrowUp}{Enter}");
+  expect(input).toHaveTextContent("content 1");
 });

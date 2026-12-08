@@ -46,26 +46,23 @@ export function SidebarStateProvider({
   children,
 }: SidebarStateProviderProps) {
   const [folded, setFoldedInternal] = useState(defaultFolded);
+  // Only setFolded changes the fold state, so this always holds its latest
+  // value, also between a call and the next render.
+  const foldedRef = useRef(defaultFolded);
 
   const onFoldedChangeRef = useRef(onFoldedChange);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- keeps the latest onFoldedChange in a ref so setFolded stays stable
   useEffect(() => {
     onFoldedChangeRef.current = onFoldedChange;
   }, [onFoldedChange]);
 
   const setFolded: Dispatch<SetStateAction<boolean>> = useCallback((value) => {
-    setFoldedInternal((prev) =>
-      typeof value === "function" ? value(prev) : value
-    );
+    const next = typeof value === "function" ? value(foldedRef.current) : value;
+    if (next === foldedRef.current) return;
+    foldedRef.current = next;
+    setFoldedInternal(next);
+    onFoldedChangeRef.current?.(next);
   }, []);
-
-  const isMounted = useRef(false);
-  useEffect(() => {
-    if (!isMounted.current) {
-      isMounted.current = true;
-      return;
-    }
-    onFoldedChangeRef.current?.(folded);
-  }, [folded]);
 
   return (
     <SidebarStateContext.Provider value={{ folded, setFolded }}>
@@ -156,6 +153,7 @@ export const RootLayoutRightPanelSlotContext =
 function RootLayoutRightPanel({ children }: RootLayoutPanelProps) {
   const setSlot = useContext(RootLayoutRightPanelSlotContext);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- registers the panel in the root layout's right-panel slot until unmount
   useLayoutEffect(() => {
     if (!setSlot) return;
     const content = <RootLayoutPanel>{children}</RootLayoutPanel>;

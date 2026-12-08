@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
 import { useNavigation } from "@opal/navigation";
@@ -62,12 +62,12 @@ function PersonalAccessTokensSection() {
   const {
     data: pats = [],
     mutate,
-    error,
     isLoading,
   } = useSWR<PAT[]>(SWR_KEYS.userPats, errorHandlingFetcher, {
     revalidateOnFocus: true,
     dedupingInterval: 2000,
     fallbackData: [],
+    onError: () => toast.error(t("apiKeys.toasts.loadFailed")),
   });
 
   // Hide the section when the user cannot create tokens and owns none.
@@ -78,7 +78,10 @@ function PersonalAccessTokensSection() {
   >(
     showTokensSection && canCreateTokens ? SWR_KEYS.userPatScopes : null,
     errorHandlingFetcher,
-    { fallbackData: [] }
+    {
+      fallbackData: [],
+      onError: () => toast.error(t("apiKeys.toasts.loadPermissionsFailed")),
+    }
   );
   const { tier: currentTier, appName } = useSettings();
   const scopeOptions = useMemo(
@@ -108,19 +111,6 @@ function PersonalAccessTokensSection() {
     setQuery,
     filtered: filteredPats,
   } = useFilter(pats, (pat) => `${pat.name} ${pat.token_display}`);
-
-  // Show error popup if SWR fetch fails
-  useEffect(() => {
-    if (error) {
-      toast.error(t("apiKeys.toasts.loadFailed"));
-    }
-  }, [error, t]);
-
-  useEffect(() => {
-    if (scopeOptionsError) {
-      toast.error(t("apiKeys.toasts.loadPermissionsFailed"));
-    }
-  }, [scopeOptionsError, t]);
 
   const deletePAT = useCallback(
     async (patId: number) => {

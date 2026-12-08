@@ -39,6 +39,7 @@ import { useInResponse } from "@/lib/timeline/components/Response";
 import { ResponseCursorAnchor } from "@/lib/timeline/components/ResponseCursor";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import { prefersReducedMotion } from "@opal/utils";
+import { useTimeout } from "@opal/hooks";
 import { useSmoothStreaming } from "@/hooks/useSmoothStreaming";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { chatFindTextKey } from "@/lib/chatFind/match";
@@ -120,9 +121,6 @@ export const MessageTextRenderer: MessageRenderer<
   // activating, fall back to normal streaming. Prevents permanent
   // content suppression when the voice WebSocket fails to connect.
   const [voiceSyncTimedOut, setVoiceSyncTimedOut] = useState(false);
-  const voiceSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
 
   const {
     revealedCharCount,
@@ -150,34 +148,14 @@ export const MessageTextRenderer: MessageRenderer<
     typeof messageNodeId === "number" &&
     activeMessageNodeId === messageNodeId;
 
-  // Start/clear the timeout when voice sync activates/deactivates.
-  useEffect(() => {
-    if (shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart) {
-      if (!voiceSyncTimeoutRef.current) {
-        voiceSyncTimeoutRef.current = setTimeout(() => {
-          setVoiceSyncTimedOut(true);
-        }, 5000);
-      }
-    } else {
-      // TTS started or sync deactivated — clear timeout
-      if (voiceSyncTimeoutRef.current) {
-        clearTimeout(voiceSyncTimeoutRef.current);
-        voiceSyncTimeoutRef.current = null;
-      }
-      if (voiceSyncTimedOut && !autoPlayback) setVoiceSyncTimedOut(false);
-    }
-    return () => {
-      if (voiceSyncTimeoutRef.current) {
-        clearTimeout(voiceSyncTimeoutRef.current);
-        voiceSyncTimeoutRef.current = null;
-      }
-    };
-  }, [
-    shouldUseAutoPlaybackSync,
-    isAwaitingAutoPlaybackStart,
-    isAudioSyncActive,
-    voiceSyncTimedOut,
-  ]);
+  // The timer restarts when audio sync starts or stops.
+  useTimeout(
+    () => setVoiceSyncTimedOut(true),
+    shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart ? 5000 : null,
+    String(isAudioSyncActive)
+  );
+  // Turning auto playback off clears an earlier timeout.
+  if (voiceSyncTimedOut && !autoPlayback) setVoiceSyncTimedOut(false);
 
   // Normal streaming hands full text to the typewriter. Voice-sync
   // paths pre-slice and bypass. If shouldUseAutoPlaybackSync is false
@@ -282,6 +260,7 @@ export const MessageTextRenderer: MessageRenderer<
 
   // Keep scroll-draining updates on the session that mounted this renderer.
   const [sessionIdAtMount] = useState(currentChatSessionId);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- notifies the timeline after the typewriter finishes displaying the stream
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);
@@ -290,6 +269,7 @@ export const MessageTextRenderer: MessageRenderer<
   // ChatScrollContainer can pause auto-scroll while the drain runs. Only
   // the actively-animating renderer writes — historical mounts never
   // enter the drain branch in useTypewriter.
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- publishes the typewriter drain state to the chat session store for the scroll container
   useEffect(() => {
     if (!wasEverAnimatingRef.current || !sessionIdAtMount) return;
     setIsStreamDraining(sessionIdAtMount, isDraining);
@@ -297,16 +277,8 @@ export const MessageTextRenderer: MessageRenderer<
 
   const processedContent = stripPartialCitations(displayedContent);
 
-  // Components for ReactMarkdown. Their identities change only with `docs`
-  // and `citations`, so memoized blocks re-render on a citation update. The
-  // other `state` fields flow through a ref, so a typewriter tick does not
-  // invalidate reconciliation of the markdown subtree.
-  const stateRef = useRef(state);
-  useLayoutEffect(() => {
-    stateRef.current = state;
-  });
-  // Finished answer blocks are memoized and re-render only when these
-  // components change, so new citation data must change their identity.
+  const setPresentingDocument = state?.setPresentingDocument;
+  const userFiles = state?.userFiles;
   const docs = state?.docs;
   const citations = state?.citations;
 
@@ -314,7 +286,6 @@ export const MessageTextRenderer: MessageRenderer<
     () => ({
       img: MarkdownImage,
       a: ({ href, children }) => {
-        const s = stateRef.current;
         const imageFileId = extractChatImageFileId(
           href,
           String(children ?? "")
@@ -330,9 +301,9 @@ export const MessageTextRenderer: MessageRenderer<
         return (
           <MarkdownLinkContent>
             <MemoizedAnchor
-              updatePresentingDocument={s?.setPresentingDocument || (() => {})}
+              updatePresentingDocument={setPresentingDocument || (() => {})}
               docs={docs || []}
-              userFiles={s?.userFiles || []}
+              userFiles={userFiles || []}
               citations={citations}
               href={href}
             >
@@ -372,7 +343,7 @@ export const MessageTextRenderer: MessageRenderer<
         </ScrollableTable>
       ),
     }),
-    [docs, citations]
+    [docs, citations, setPresentingDocument, userFiles]
   );
 
   const shouldShowThinkingPlaceholder =

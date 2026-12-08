@@ -61,6 +61,7 @@ export function AddMarketplaceForm({
   const [error, setError] = useState<string | null>(null);
   const copy = useMarketplaceCopy();
   const errorRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- Scroll the error into view when a marketplace request fails.
   useEffect(() => {
     errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);

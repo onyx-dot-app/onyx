@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   type ButtonProps,
@@ -8,6 +8,7 @@ import {
 import { copyText } from "@opal/utils";
 import { SvgAlertTriangle, SvgCheck, SvgCopy } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
+import { useTimeout } from "@opal/hooks/useTimer";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -55,15 +56,12 @@ export function CopyButton({
   ...buttonProps
 }: CopyButtonProps) {
   const [copyState, setCopyState] = useState<CopyState>("idle");
-  const copyTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Each copy restarts the 3s reset to idle.
+  const [copyCount, setCopyCount] = useState(0);
   const strings = useOpalStrings();
 
   async function handleCopy() {
     const text = getCopyText();
-
-    if (copyTimeoutRef.current) {
-      clearTimeout(copyTimeoutRef.current);
-    }
 
     try {
       if (navigator.clipboard && getHtmlContent) {
@@ -81,19 +79,14 @@ export function CopyButton({
       console.error("Failed to copy:", err);
       setCopyState("error");
     }
-
-    copyTimeoutRef.current = setTimeout(() => {
-      setCopyState("idle");
-    }, 3000);
+    setCopyCount((count) => count + 1);
   }
 
-  useEffect(() => {
-    return () => {
-      if (copyTimeoutRef.current) {
-        clearTimeout(copyTimeoutRef.current);
-      }
-    };
-  }, []);
+  useTimeout(
+    () => setCopyState("idle"),
+    copyState === "idle" ? null : 3000,
+    copyCount
+  );
 
   function getIcon() {
     switch (copyState) {

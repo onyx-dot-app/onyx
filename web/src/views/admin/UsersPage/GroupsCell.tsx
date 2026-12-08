@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  useState,
-  useRef,
-  useLayoutEffect,
-  useCallback,
-  useEffect,
-} from "react";
+import { useState, useRef, useLayoutEffect, useCallback } from "react";
+import { useResizeObserver } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { Hoverable } from "@opal/core";
 import { clickOnKeyDown } from "@opal/utils";
@@ -43,7 +38,15 @@ export default function GroupsCell({
   // below Business the editor is empty, so show pills but don't open it
   const canManageGroups = useCanManageGroups();
   const editable = Boolean(user.id) && canManageGroups;
-  const containerRef = useRef<HTMLDivElement>(null);
+  // The ref serves the measurement, which runs before the state commits; the
+  // state serves the observer, as the container element swaps when the list
+  // empties.
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const attachContainer = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    setContainer(node);
+  }, []);
 
   const computeVisibleCount = useCallback(() => {
     const container = containerRef.current;
@@ -80,11 +83,14 @@ export default function GroupsCell({
   }, [groups]);
 
   // Reset to measurement phase when groups change
-  useLayoutEffect(() => {
+  const [measuredGroups, setMeasuredGroups] = useState(groups);
+  if (measuredGroups !== groups) {
+    setMeasuredGroups(groups);
     setVisibleCount(null);
-  }, [groups]);
+  }
 
   // Measure after the "show all" render
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- measures the rendered tags in the DOM before paint to count how many fit
   useLayoutEffect(() => {
     if (visibleCount !== null) return;
     computeVisibleCount();
@@ -95,20 +101,12 @@ export default function GroupsCell({
   // visible tags) don't cause an infinite render loop.
   const lastWidthRef = useRef(0);
 
-  useEffect(() => {
-    const node = containerRef.current;
-    if (!node) return;
-
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width ?? 0;
-      if (Math.abs(width - lastWidthRef.current) < 1) return;
-      lastWidthRef.current = width;
-      setVisibleCount(null);
-    });
-    observer.observe(node);
-
-    return () => observer.disconnect();
-  }, [groups]);
+  useResizeObserver(container, (entry) => {
+    const width = entry.contentRect.width;
+    if (Math.abs(width - lastWidthRef.current) < 1) return;
+    lastWidthRef.current = width;
+    setVisibleCount(null);
+  });
 
   const isMeasuring = visibleCount === null;
   const effectiveVisible = visibleCount ?? groups.length;
@@ -164,7 +162,7 @@ export default function GroupsCell({
         >
           {groups.length === 0 ? (
             <div
-              ref={containerRef}
+              ref={attachContainer}
               className="flex items-center gap-1 overflow-hidden flex-nowrap min-w-0 -me-7"
             >
               <Text as="span" font="secondary-body" color="text-03">
@@ -182,7 +180,7 @@ export default function GroupsCell({
               delayDuration={200}
             >
               <div
-                ref={containerRef}
+                ref={attachContainer}
                 className="flex items-center gap-1 overflow-hidden flex-nowrap min-w-0 -me-7"
               >
                 {tagsContent}

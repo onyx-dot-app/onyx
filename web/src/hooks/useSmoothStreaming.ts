@@ -1,5 +1,5 @@
 import Cookies from "js-cookie";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { SMOOTH_STREAMING_COOKIE_NAME } from "@/lib/constants";
 
@@ -18,23 +18,22 @@ interface UseSmoothStreamingResult {
   setEnabled: (next: boolean) => void;
 }
 
-export function useSmoothStreaming(): UseSmoothStreamingResult {
-  const [enabled, setEnabledState] = useState<boolean>(() =>
-    typeof window === "undefined" ? DEFAULT_ENABLED : readCookie()
-  );
+function subscribe(onChange: () => void): () => void {
+  window.addEventListener(CHANGE_EVENT, onChange);
+  return () => window.removeEventListener(CHANGE_EVENT, onChange);
+}
 
-  useEffect(() => {
-    setEnabledState(readCookie());
-    const handler = () => setEnabledState(readCookie());
-    window.addEventListener(CHANGE_EVENT, handler);
-    return () => window.removeEventListener(CHANGE_EVENT, handler);
-  }, []);
+export function useSmoothStreaming(): UseSmoothStreamingResult {
+  const enabled = useSyncExternalStore(
+    subscribe,
+    readCookie,
+    () => DEFAULT_ENABLED
+  );
 
   const setEnabled = useCallback((next: boolean) => {
     Cookies.set(SMOOTH_STREAMING_COOKIE_NAME, String(next), {
       expires: COOKIE_EXPIRES_DAYS,
     });
-    setEnabledState(next);
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }, []);
 

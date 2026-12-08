@@ -13,45 +13,10 @@ import {
   handleOAuthPrepareFinalization,
 } from "@/lib/oauth_utils";
 import { SelectorFormField } from "@/components/Field";
-import { ErrorMessage, Field, Form, Formik, useFormikContext } from "formik";
+import { ErrorMessage, Field, Form, Formik } from "formik";
 import * as Yup from "yup";
 import { SvgKey } from "@opal/icons";
 import { useTranslations } from "next-intl";
-// Helper component to keep the effect logic clean:
-function UpdateCloudURLOnCloudIdChange({
-  accessibleResources,
-}: {
-  accessibleResources: ConfluenceAccessibleResource[];
-}) {
-  const { values, setValues, setFieldValue } = useFormikContext<{
-    cloud_id: string;
-    cloud_name: string;
-    cloud_url: string;
-  }>();
-
-  useEffect(() => {
-    // Whenever cloud_id changes, find the matching resource and update cloud_url
-    if (values.cloud_id) {
-      const selectedResource = accessibleResources.find(
-        (resource) => resource.id === values.cloud_id
-      );
-      if (selectedResource) {
-        // Update multiple fields together ... somehow setting them in sequence
-        // doesn't work with the validator
-        // it may also be possible to await each setFieldValue call.
-        // https://github.com/jaredpalmer/formik/issues/2266
-        setValues((prevValues) => ({
-          ...prevValues,
-          cloud_name: selectedResource.name,
-          cloud_url: selectedResource.url,
-        }));
-      }
-    }
-  }, [values.cloud_id, accessibleResources, setFieldValue]);
-
-  // This component doesn't render anything visible:
-  return null;
-}
 
 export default function OAuthFinalizePage() {
   const t = useTranslations("admin.connectorsList");
@@ -78,6 +43,7 @@ export default function OAuthFinalizePage() {
   const credential = credentialParam ? parseInt(credentialParam, 10) : NaN;
   const connector = pathname.split("/")[3];
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the OAuth finalize request for the credential and connector in the URL on load
   useEffect(() => {
     const onFirstLoad = async () => {
       // Examples
@@ -140,8 +106,6 @@ export default function OAuthFinalizePage() {
 
     onFirstLoad();
   }, [credential, connector, t]);
-
-  useEffect(() => {}, [redirectUrl]);
 
   return (
     <div className="mx-auto h-screen flex flex-col">
@@ -212,7 +176,7 @@ export default function OAuthFinalizePage() {
               }
             }}
           >
-            {({ isSubmitting, isValid, setFieldValue }) => (
+            {({ isSubmitting, isValid, setValues }) => (
               <Form>
                 {/* Debug info
                 <div className="mb-4 p-2 bg-gray-100 rounded-sm text-xs">
@@ -222,11 +186,6 @@ export default function OAuthFinalizePage() {
                     values: {JSON.stringify(values, null, 2)}
                   </pre>
                 </div> */}
-
-                {/* Our helper component that reacts to changes in cloud_id */}
-                <UpdateCloudURLOnCloudIdChange
-                  accessibleResources={accessibleResources}
-                />
 
                 <Field type="hidden" name="cloud_name" />
                 <ErrorMessage
@@ -254,7 +213,14 @@ export default function OAuthFinalizePage() {
                         (resource) => resource.id === selectedValue
                       );
                       if (selectedResource) {
-                        setFieldValue("cloud_id", selectedResource.id);
+                        // One setValues call: sequential setFieldValue calls
+                        // race the validator (formik#2266).
+                        setValues((prevValues) => ({
+                          ...prevValues,
+                          cloud_id: selectedResource.id,
+                          cloud_name: selectedResource.name,
+                          cloud_url: selectedResource.url,
+                        }));
                       }
                     }}
                   />

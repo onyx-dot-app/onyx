@@ -346,6 +346,7 @@ export function DefaultVoiceField({
 
   // A new provider starts on the first voice, as the provider would.
   const firstVoice = options[0]?.value;
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- writes the first voice from the SWR voice list into the Formik default_voice field of a new provider
   useEffect(() => {
     if (values.id == null && !values.default_voice && firstVoice) {
       void setFieldValue("default_voice", firstVoice);

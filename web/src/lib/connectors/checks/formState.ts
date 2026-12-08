@@ -1,4 +1,5 @@
 import type { ConnectionConfiguration } from "@/lib/connectors/types";
+import type { CredentialValues } from "@/lib/credentials/types";
 import type { ValidSources } from "@/lib/connectors/types/source";
 import { listConfigValue, withoutFormOnlyFields } from "@/lib/connectors/utils";
 
@@ -17,6 +18,61 @@ export function configFields(fields: ConfigField[]): ConfigValueField[] {
 
 function configFieldNames(fields: ConfigField[]): string[] {
   return configFields(fields).map((field) => field.name);
+}
+
+/**
+ * The form values with the config values that follow from the chosen
+ * credential (`configFromCredential`) laid over them. The checks and the
+ * create request read the form through this.
+ */
+export function withCredentialConfig<Values extends Record<string, unknown>>(
+  configuration: ConnectionConfiguration,
+  values: Values,
+  credential: CredentialValues | null
+): Values {
+  const derived = configuration.configFromCredential?.(credential);
+  return derived === undefined ? values : { ...values, ...derived };
+}
+
+/**
+ * The form writes a newly chosen credential brings: each field's `initial`
+ * value where the field is empty, or where the credential disables the field
+ * and holds another value; and the connector name from the credential
+ * (`initialConnectorName`) while the name is empty.
+ */
+export function credentialFieldValues(
+  configuration: ConnectionConfiguration,
+  values: Record<string, unknown>,
+  credential: CredentialValues | null
+): Record<string, unknown> {
+  const writes: Record<string, unknown> = {};
+  for (const field of configFields([
+    ...configuration.values,
+    ...configuration.advanced_values,
+  ])) {
+    if (field.type !== "text" && field.type !== "checkbox") continue;
+    const initial: string | boolean | undefined =
+      typeof field.initial === "function"
+        ? field.initial(credential)
+        : field.initial;
+    if (!initial) continue;
+    const disabled: boolean =
+      typeof field.disabled === "function"
+        ? field.disabled(credential)
+        : (field.disabled ?? false);
+    const current: unknown = values[field.name];
+    if (current === undefined || (disabled && current !== initial)) {
+      writes[field.name] = initial;
+    }
+  }
+  const nameKey: string | undefined = configuration.initialConnectorName;
+  const name: unknown = nameKey
+    ? credential?.credential_json?.[nameKey]
+    : undefined;
+  if (typeof name === "string" && name !== "" && !values.name) {
+    writes.name = name;
+  }
+  return writes;
 }
 
 /**

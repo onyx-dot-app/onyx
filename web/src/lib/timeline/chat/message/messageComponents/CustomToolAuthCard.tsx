@@ -34,6 +34,7 @@ function CustomToolAuthCard({
   const searchParams = useSearchParams();
   const { mutate } = useSWRConfig();
   const [connectedHere, setConnectedHere] = useState(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- revalidates the integrations SWR cache when the auth card mounts, past SWR's dedupe window
   useEffect(() => {
     void mutate(SWR_KEYS.integrations);
   }, [mutate]);

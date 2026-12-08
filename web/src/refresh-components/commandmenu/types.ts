@@ -124,7 +124,6 @@ export interface CommandMenuFooterActionProps {
 
 /**
  * Context value for CommandMenu keyboard navigation
- * Uses centralized control with callback registry - items are "dumb" renderers
  */
 export interface CommandMenuContextValue {
   // State
@@ -132,19 +131,10 @@ export interface CommandMenuContextValue {
   highlightedItemType: "filter" | "item" | "action" | null;
   isKeyboardNav: boolean;
 
-  // Registration (items call on mount with their callback)
-  registerItem: (
-    value: string,
-    onSelect: () => void,
-    type?: "filter" | "item" | "action",
-    defaultHighlight?: boolean
-  ) => void;
-  unregisterItem: (value: string) => void;
-
-  // Mouse interaction (items call on events - centralized in root)
-  onItemMouseEnter: (value: string) => void;
-  onItemMouseMove: (value: string) => void;
-  onItemClick: (value: string) => void;
+  setList: (list: HTMLDivElement | null) => void;
+  onItemMouseEnter: (row: HTMLElement) => void;
+  onItemMouseMove: (row: HTMLElement) => void;
+  closeMenu: () => void;
   onListMouseLeave: () => void;
 
   // Keyboard handler (Content attaches this to DialogPrimitive.Content)

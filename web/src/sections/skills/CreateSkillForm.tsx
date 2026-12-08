@@ -54,6 +54,7 @@ export function CreateSkillForm({
   const busy = preparing || inspecting;
   // An upload that ends after the user left must not bring them back.
   const left = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- Ignore upload completions after the user leaves this form.
   useEffect(() => {
     left.current = false;
     return () => {

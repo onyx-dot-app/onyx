@@ -81,6 +81,7 @@ function useTurnCursor(
   rootRef: React.RefObject<HTMLDivElement | null>,
   cursorRef: React.RefObject<HTMLSpanElement | null>
 ): void {
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- MutationObserver and animation frame loop that move the cursor DOM node to the last marker
   useEffect(() => {
     const root = rootRef.current;
     const cursor = cursorRef.current;

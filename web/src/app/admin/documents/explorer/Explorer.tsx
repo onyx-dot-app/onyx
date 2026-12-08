@@ -3,7 +3,8 @@
 import { useNavigation } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
 import { adminSearch } from "@/lib/searchFilters/svc";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { useTimeout } from "@opal/hooks";
 import { useTranslations } from "next-intl";
 import { OnyxDocument } from "@/lib/search/types";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
@@ -127,7 +128,6 @@ export function Explorer({
   const navigation = useNavigation();
 
   const [query, setQuery] = useState(initialSearchValue || "");
-  const [timeoutId, setTimeoutId] = useState<number | null>(null);
   const [results, setResults] = useState<OnyxDocument[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -151,7 +151,6 @@ export function Explorer({
           setResults((await results.json()).documents);
         }
       } finally {
-        setTimeoutId(null);
         setIsLoading(false);
       }
     },
@@ -163,23 +162,14 @@ export function Explorer({
     ]
   );
 
-  useEffect(() => {
-    if (timeoutId !== null) {
-      clearTimeout(timeoutId);
-    }
-    navigation.go(
-      `/admin/documents/explorer?query=${encodeURIComponent(query)}`,
-      { replace: true }
-    );
-
-    const newTimeoutId = window.setTimeout(() => onSearch(query), 300);
-    setTimeoutId(newTimeoutId);
-  }, [
+  // Search 300ms after the query or filters stop changing.
+  const searchKey = JSON.stringify([
     query,
     filterManager.selectedDocumentSets,
     filterManager.selectedSources,
     filterManager.timeRange,
   ]);
+  useTimeout(() => onSearch(query), 300, searchKey);
 
   return (
     <div className="flex flex-col gap-6">
@@ -188,7 +178,12 @@ export function Explorer({
           placeholder={t("explorer.search.placeholder")}
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
+            const nextQuery = event.target.value;
+            setQuery(nextQuery);
+            navigation.go(
+              `/admin/documents/explorer?query=${encodeURIComponent(nextQuery)}`,
+              { replace: true }
+            );
           }}
           onKeyDown={(event) => {
             if (

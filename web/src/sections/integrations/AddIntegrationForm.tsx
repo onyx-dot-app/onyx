@@ -198,7 +198,9 @@ export default function AddIntegrationForm({
         ? "detecting"
         : "connect"
   );
-  const [name, setName] = useState(prefill?.name ?? "");
+  const [name, setName] = useState(
+    start.kind === "preset" ? start.preset.name : (prefill?.name ?? "")
+  );
   const [url, setUrl] = useState(prefill?.serverUrl ?? "");
   const [file, setFile] = useState<SpecFile | null>(null);
   const [readingFile, setReadingFile] = useState(false);
@@ -206,8 +208,13 @@ export default function AddIntegrationForm({
   const [detectError, setDetectError] = useState<string | null>(null);
   // The operations of a spec that gave no actions, shown with the error.
   const [skippedAll, setSkippedAll] = useState<string[]>([]);
-  const [detection, setDetection] = useState<Detection | null>(null);
-  const [signIn, setSignIn] = useState<SignInDraft>(DEFAULT_SIGN_IN);
+  // A preset start opens on its setup step.
+  const [detection, setDetection] = useState<Detection | null>(
+    start.kind === "preset" ? { shape: "preset", preset: start.preset } : null
+  );
+  const [signIn, setSignIn] = useState<SignInDraft>(
+    start.kind === "preset" ? presetSignIn(start.preset) : DEFAULT_SIGN_IN
+  );
   const [transport, setTransport] = useState<McpTransport>(
     prefill?.transport ?? "STREAMABLE_HTTP"
   );
@@ -233,6 +240,7 @@ export default function AddIntegrationForm({
   // The prefill's server is checked once the caps are known: when the form
   // opens below the MCP cap, or later if the cap clears while it is open.
   const prefillChecked = useRef(false);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- starts the server detection request for the prefilled URL once the playground caps load below the MCP cap
   useEffect(() => {
     if (
       prefill &&
@@ -246,15 +254,14 @@ export default function AddIntegrationForm({
     }
     // Only the caps can change: the prefill is where this form starts.
   }, [capsLoading, flowAtCap]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- aborts the detection request in flight on unmount
   useEffect(() => {
-    if (start.kind === "preset") pickPreset(start.preset);
     return () => {
       run.current?.abort();
       // An aborted check did not happen: development's Strict Mode replays
       // the setup after this cleanup, and the replay must check again.
       prefillChecked.current = false;
     };
-    // Runs once: the preset is where this form starts.
   }, []);
 
   const shape: Exclude<IntegrationShape, "custom"> =
@@ -378,12 +385,6 @@ export default function AddIntegrationForm({
         ? null
         : { url: apiUrl, file }
     );
-  }
-
-  function pickPreset(preset: IntegrationPreset) {
-    setName(preset.name);
-    setOrgCredentials({});
-    enterSetup({ shape: "preset", preset }, presetSignIn(preset), null);
   }
 
   function next() {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -87,9 +87,27 @@ function issueId(issue: ClusterIssue): string {
   ].join(":");
 }
 
-function readDismissed(): Set<string> {
+const dismissedListeners = new Set<() => void>();
+
+function subscribeDismissed(onChange: () => void): () => void {
+  dismissedListeners.add(onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    dismissedListeners.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function readDismissedRaw(): string | null {
   try {
-    const raw = window.localStorage.getItem(DISMISSED_KEY);
+    return window.localStorage.getItem(DISMISSED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseDismissed(raw: string | null): Set<string> {
+  try {
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return new Set(
       Array.isArray(parsed)
@@ -107,6 +125,7 @@ function writeDismissed(ids: Set<string>) {
   } catch {
     // Storage can be unavailable; dismissal then lasts until reload.
   }
+  dismissedListeners.forEach((onChange) => onChange());
 }
 
 interface IssueCardProps {
@@ -203,11 +222,19 @@ function IssueList({ issues, nodeNames }: IssueListProps) {
     nodeLabel(name, nodeNames.indexOf(name) + 1, (number) =>
       tNodes("unnamed", { number })
     );
-  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    setDismissed(readDismissed());
-  }, []);
+  const dismissedRaw = useSyncExternalStore(
+    subscribeDismissed,
+    readDismissedRaw,
+    () => null
+  );
+  // Dismissals made while storage is unavailable last until reload.
+  const [sessionDismissed, setSessionDismissed] = useState<Set<string>>(
+    () => new Set()
+  );
+  const dismissed = useMemo(
+    () => new Set([...parseDismissed(dismissedRaw), ...sessionDismissed]),
+    [dismissedRaw, sessionDismissed]
+  );
 
   const critical = issues.filter((issue) => issue.severity === "critical");
   const warnings = issues.filter(
@@ -217,7 +244,7 @@ function IssueList({ issues, nodeNames }: IssueListProps) {
   function dismiss(issue: ClusterIssue) {
     const next = new Set(dismissed);
     next.add(issueId(issue));
-    setDismissed(next);
+    setSessionDismissed(next);
     writeDismissed(next);
   }
 
@@ -305,7 +332,7 @@ function IssueList({ issues, nodeNames }: IssueListProps) {
 
 /** Whether any issue shows: every critical one and the undismissed warnings. */
 export function hasVisibleIssues(issues: ClusterIssue[]): boolean {
-  const dismissed = readDismissed();
+  const dismissed = parseDismissed(readDismissedRaw());
   return issues.some(
     (issue) => issue.severity === "critical" || !dismissed.has(issueId(issue))
   );

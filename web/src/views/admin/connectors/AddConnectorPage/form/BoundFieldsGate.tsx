@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import type { ReactNode } from "react";
 import { useFormikContext } from "formik";
 import {
   isEmptyField,
@@ -8,6 +8,7 @@ import {
   type BoundFieldState,
 } from "@/lib/connectors/bindingGate";
 import {
+  useBindingGateMessage,
   useBoundFieldsGate,
   type UseBoundFieldsGateResult,
 } from "@/lib/connectors/hooks";
@@ -23,6 +24,11 @@ import type { ValidSources } from "@/lib/connectors/types/source";
 
 type ConnectorField = ConnectionConfiguration["values"][number];
 
+/** The gate, with the message that says why it is locked. */
+export interface BoundFieldsGateState extends UseBoundFieldsGateResult {
+  message: string | null;
+}
+
 export interface BoundFieldsGateProps<FormValues> {
   source: ValidSources;
   /** The saved credential or draft the binding is checked against. */
@@ -35,7 +41,8 @@ export interface BoundFieldsGateProps<FormValues> {
   visibleBoundFields: ConnectorField[];
   /** One more condition for the form values, applied after the binding passes. */
   extraFor?: (values: FormValues) => BindingGate | undefined;
-  onChange: (gate: UseBoundFieldsGateResult) => void;
+  /** The form below, which the gate locks. */
+  children: (gate: BoundFieldsGateState) => ReactNode;
 }
 
 function labelOf(
@@ -48,8 +55,8 @@ function labelOf(
 }
 
 /**
- * Runs `useBoundFieldsGate` inside the Formik context and reports the gate to
- * the create page, which locks the configuration with it. Renders nothing.
+ * Runs `useBoundFieldsGate` inside the Formik context and hands the gate to
+ * the create page's form, which locks the configuration with it.
  */
 export function BoundFieldsGate<FormValues extends Record<string, unknown>>({
   source,
@@ -59,7 +66,7 @@ export function BoundFieldsGate<FormValues extends Record<string, unknown>>({
   allBoundFields,
   visibleBoundFields,
   extraFor,
-  onChange,
+  children,
 }: BoundFieldsGateProps<FormValues>) {
   const { values, errors } = useFormikContext<FormValues>();
   const fieldErrors: Record<string, unknown> = errors;
@@ -87,16 +94,6 @@ export function BoundFieldsGate<FormValues extends Record<string, unknown>>({
     extra: extraFor?.(values),
   });
 
-  const reported = JSON.stringify({
-    status: gate.status,
-    reason: gate.reason,
-    fieldErrors: gate.fieldErrors,
-  });
-  // `reported` and `requestCheck` hold everything the page reads, so an equal
-  // gate is not reported again.
-  useEffect(() => {
-    onChange(gate);
-  }, [reported, onChange, gate.requestCheck]);
-
-  return null;
+  const message = useBindingGateMessage(gate.reason ?? null);
+  return <>{children({ ...gate, message })}</>;
 }

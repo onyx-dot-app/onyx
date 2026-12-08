@@ -2,7 +2,8 @@
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, InputTypeIn, SelectCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
@@ -76,7 +77,6 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
   const [page, setPage] = useState(0);
   // Takes the focus after Back or Next, so screen readers read the new page.
   const pageRef = useRef<HTMLDivElement>(null);
-  const pageTurned = useRef(false);
   const hintId = useId();
   const [submitting, setSubmitting] = useState(false);
   // The server's reason, such as a rejection by the admin's query hook.
@@ -120,15 +120,10 @@ function ToolQuestionCard({ question }: ToolQuestionCardProps) {
       : null;
 
   function turnTo(next: number) {
-    pageTurned.current = true;
-    setPage(next);
-  }
-
-  useEffect(() => {
-    if (!pageTurned.current) return;
-    pageTurned.current = false;
+    // The new page renders first, so focus lands on it.
+    flushSync(() => setPage(next));
     pageRef.current?.focus();
-  }, [page]);
+  }
 
   return (
     <div

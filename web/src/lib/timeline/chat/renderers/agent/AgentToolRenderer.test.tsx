@@ -72,13 +72,12 @@ function call(
 }
 
 function renderStep(packets: CustomToolPacket[]) {
-  const onComplete = jest.fn();
   render(
     <AgentToolRenderer
       packets={packets}
       nestedCalls={[]}
       state={{}}
-      onComplete={onComplete}
+      onComplete={() => {}}
       renderType={RenderType.FULL}
       animate={false}
       stopPacketSeen={false}
@@ -103,7 +102,6 @@ function renderStep(packets: CustomToolPacket[]) {
       )}
     </AgentToolRenderer>
   );
-  return onComplete;
 }
 
 const spawnArgs = { task_name: "limerick-6", message: prompt };
@@ -127,7 +125,7 @@ test("list_agents keeps the generic tool step", () => {
 });
 
 test("a running spawn is its subagent card alone, with its prompt", () => {
-  const onComplete = renderStep(call("spawn_agent", spawnArgs, "running"));
+  renderStep(call("spawn_agent", spawnArgs, "running"));
   // No step header: the card stands alone, as T3 Code's
   expect(screen.getByTestId("status")).toBeEmptyDOMElement();
   const body = screen.getByTestId("body");
@@ -137,19 +135,17 @@ test("a running spawn is its subagent card alone, with its prompt", () => {
   );
   expect(body).toHaveTextContent("Starting");
   expect(screen.queryByText("task_name:")).not.toBeInTheDocument();
-  expect(onComplete).not.toHaveBeenCalled();
 });
 
 test.each([
   ["spawn_agent", spawnArgs],
   ["agent", { description: "limerick-6", prompt }],
 ])("a finished %s call is the agent's card", (name, args) => {
-  const onComplete = renderStep(call(name, args, "done"));
+  renderStep(call(name, args, "done"));
   const body = screen.getByTestId("body");
   expect(body).toHaveTextContent("limerick-6");
   expect(body).toHaveTextContent("Then write a limerick.");
   expect(body).not.toHaveTextContent("Starting");
-  expect(onComplete).toHaveBeenCalled();
 });
 
 test.each([
@@ -158,12 +154,11 @@ test.each([
 ])(
   "a finished send_message call names the agent as its card does and shows the text sent",
   (args) => {
-    const onComplete = renderStep(call("send_message", args, "done"));
+    renderStep(call("send_message", args, "done"));
     expect(screen.getByTestId("done")).toHaveTextContent(
       /^Sent message to limerick-6$/
     );
     expect(screen.getByTestId("body").textContent).toBe("Hurry");
-    expect(onComplete).toHaveBeenCalled();
   }
 );
 

@@ -7,7 +7,7 @@ import { useBetaTag, usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { markdown } from "@opal/utils";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Formik, Form } from "formik";
 import { mutate } from "swr";
@@ -248,33 +248,42 @@ export default function ChatPreferencesPage() {
   const businessTier = useTierAtLeast(Tier.BUSINESS);
 
   // Local state for text fields (save-on-blur)
-  const [companyName, setCompanyName] = useState(s.company_name ?? "");
+  const incomingCompanyName = s.company_name ?? "";
+  const incomingCompanyDescription = s.company_description ?? "";
+  const [companyName, setCompanyName] = useState(incomingCompanyName);
   const [companyDescription, setCompanyDescription] = useState(
-    s.company_description ?? ""
+    incomingCompanyDescription
   );
-  const savedCompanyName = useRef(companyName);
-  const savedCompanyDescription = useRef(companyDescription);
+  const [savedCompanyName, setSavedCompanyName] = useState(companyName);
+  const [savedCompanyDescription, setSavedCompanyDescription] =
+    useState(companyDescription);
 
   // Re-sync local state when settings change externally (e.g. another admin),
   // but only when there's no in-progress edit (local matches last-saved value).
-  useEffect(() => {
-    const incoming = s.company_name ?? "";
-    if (companyName === savedCompanyName.current && incoming !== companyName) {
-      setCompanyName(incoming);
-      savedCompanyName.current = incoming;
-    }
-  }, [s.company_name]);
-
-  useEffect(() => {
-    const incoming = s.company_description ?? "";
+  const [seenCompanyName, setSeenCompanyName] = useState(incomingCompanyName);
+  if (seenCompanyName !== incomingCompanyName) {
+    setSeenCompanyName(incomingCompanyName);
     if (
-      companyDescription === savedCompanyDescription.current &&
-      incoming !== companyDescription
+      companyName === savedCompanyName &&
+      incomingCompanyName !== companyName
     ) {
-      setCompanyDescription(incoming);
-      savedCompanyDescription.current = incoming;
+      setCompanyName(incomingCompanyName);
+      setSavedCompanyName(incomingCompanyName);
     }
-  }, [s.company_description]);
+  }
+  const [seenCompanyDescription, setSeenCompanyDescription] = useState(
+    incomingCompanyDescription
+  );
+  if (seenCompanyDescription !== incomingCompanyDescription) {
+    setSeenCompanyDescription(incomingCompanyDescription);
+    if (
+      companyDescription === savedCompanyDescription &&
+      incomingCompanyDescription !== companyDescription
+    ) {
+      setCompanyDescription(incomingCompanyDescription);
+      setSavedCompanyDescription(incomingCompanyDescription);
+    }
+  }
 
   // Tools availability
   const { tools: availableTools } = useAvailableTools();
@@ -482,11 +491,11 @@ export default function ChatPreferencesPage() {
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 onBlur={() => {
-                  if (companyName !== savedCompanyName.current) {
+                  if (companyName !== savedCompanyName) {
                     void saveSettings({
                       company_name: companyName || null,
                     });
-                    savedCompanyName.current = companyName;
+                    setSavedCompanyName(companyName);
                   }
                 }}
               />
@@ -507,11 +516,11 @@ export default function ChatPreferencesPage() {
                 value={companyDescription}
                 onChange={(e) => setCompanyDescription(e.target.value)}
                 onBlur={() => {
-                  if (companyDescription !== savedCompanyDescription.current) {
+                  if (companyDescription !== savedCompanyDescription) {
                     void saveSettings({
                       company_description: companyDescription || null,
                     });
-                    savedCompanyDescription.current = companyDescription;
+                    setSavedCompanyDescription(companyDescription);
                   }
                 }}
               />

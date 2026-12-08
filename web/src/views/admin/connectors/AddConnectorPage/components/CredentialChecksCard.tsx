@@ -1,6 +1,6 @@
 "use client";
 
-import type { CredentialRef } from "@/lib/credentials/types";
+import type { CredentialRef, CredentialValues } from "@/lib/credentials/types";
 import { CHECKS_CARD_ID } from "@/lib/connectors/checks/constants";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TextColor, TextFont } from "@onyx-ai/shared/contracts";
@@ -536,10 +536,12 @@ export function CheckCardView({
   // The card can outgrow the viewport. Centered, its failed rows still show.
   // It centers once the opened card has rendered, not the folded one.
   const [centerRequest, setCenterRequest] = useState(0);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the pinned card back into the form, then opens it, when the parent asks to expand
   useEffect(() => {
     if (expandRequest === 0) return;
     void expand().then(() => setCenterRequest((request) => request + 1));
   }, [expandRequest, expand]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- scrolls the opened card to the center of the viewport once it renders
   useEffect(() => {
     if (centerRequest === 0 || !cardRef.current) return;
     void smoothScrollToCenter(cardRef.current);
@@ -774,6 +776,8 @@ export interface CredentialChecksCardProps {
   source: ConfigurableSources;
   /** The saved credential or draft the checks run with; `null` until one is usable. */
   credential: CredentialRef | null;
+  /** The same account's values, for the config that follows from it. */
+  credentialValues: CredentialValues | null;
   /** Locks the Start Checks prompt until the credential section is valid. */
   locked: boolean;
   /** Called when Start Checks starts the first run. */
@@ -786,6 +790,7 @@ export interface CredentialChecksCardProps {
 export default function CredentialChecksCard({
   source,
   credential,
+  credentialValues,
   locked,
   onStart,
   ccPairId = null,
@@ -795,7 +800,12 @@ export default function CredentialChecksCard({
   const promptT = useTranslations("admin.connectorChecks.prompt");
   const { appName } = useSettings();
   useResetChecksOnCredentialChange({ source, credential });
-  const checks = useConnectorChecks({ source, credential, ccPairId });
+  const checks = useConnectorChecks({
+    source,
+    credential,
+    credentialValues,
+    ccPairId,
+  });
   useConnectorChecksAutoRun(checks);
   const cancel = checks.cancel;
   const failureReason: string | undefined =

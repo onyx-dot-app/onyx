@@ -5,7 +5,7 @@ import { IconLoader } from "@opal/loaders";
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -139,14 +139,8 @@ export default function NotificationsPopover({
   } = useNotifications();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const loadMoreRef = useRef(loadMore);
+  const onLoadMore = useEffectEvent(loadMore);
   const lastLoadScrollTopRef = useRef<number | null>(null);
-
-  // Layout effect: an already-scheduled observer callback must not see the
-  // previous page's loadMore after commit.
-  useLayoutEffect(() => {
-    loadMoreRef.current = loadMore;
-  }, [loadMore]);
 
   // Track IDs dismissed during this session (before popover closes)
   const [sessionDismissedIds, setSessionDismissedIds] = useState<Set<number>>(
@@ -247,6 +241,7 @@ export default function NotificationsPopover({
     }
   }, [newNotifications, pinnedAnnouncement]);
 
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- IntersectionObserver that loads more notifications when the sentinel scrolls into view
   useEffect(() => {
     if (!hasMore || isLoadingMore) return;
 
@@ -272,7 +267,7 @@ export default function NotificationsPopover({
           lastLoadScrollTopRef.current = currentScrollTop;
           didRequestLoad = true;
           observer.disconnect();
-          loadMoreRef.current();
+          onLoadMore();
         }
       },
       {

@@ -54,6 +54,7 @@ jest.mock("@/lib/connectors/checks/formState", () => ({
     _configuration: unknown,
     values: unknown
   ) => values,
+  withCredentialConfig: (_configuration: unknown, values: unknown) => values,
 }));
 
 const startMock = startDraftCheckRun as jest.MockedFunction<

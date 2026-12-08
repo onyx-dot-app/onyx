@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   PacketType,
@@ -141,7 +141,6 @@ function ToolFields({ fields }: ToolFieldsProps) {
 
 export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   packets,
-  onComplete,
   renderType,
   children,
 }) => {
@@ -170,12 +169,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     [rawData, toolFailed, fromMcp]
   );
 
-  useEffect(() => {
-    if (isComplete) {
-      onComplete();
-    }
-  }, [isComplete, onComplete]);
-
   // A call of an integration shows the integration's logo. A custom
   // integration has none, so it keeps the tool icon.
   const { integration } = useToolIntegration(toolId, integrationId);
@@ -196,8 +189,8 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
           app: `**${escapeMarkdown(integrationName)}**`,
         });
   }, [toolName, integrationName, tApproval]);
-  // A stopped step keeps the running title. A done or failed one says how it
-  // ended, the tool's own errors included.
+  // A stopped step keeps the running title; a done or failed one says how it
+  // ended, the tool's own errors included. The tool's name is a code span.
   const status = markdown(
     t("customTool.runningStatus.text", { toolName: named })
   );

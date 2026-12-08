@@ -116,6 +116,7 @@ export default function CustomizeSkillPage({
     canEdit ? SWR_KEYS.pluginVersions(skillId) : null,
     errorHandlingFetcher
   );
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- redirects through the router to the plugin page once the skills list shows this id is a plugin
   useEffect(() => {
     if (isPlugin)
       navigation.go(pluginHref(skillId, undefined, from), { replace: true });

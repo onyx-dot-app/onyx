@@ -6,7 +6,7 @@ import React, {
   useContext,
   useEffect,
   useCallback,
-  useRef,
+  useEffectEvent,
 } from "react";
 import { useFocusOnMount } from "@opal/hooks";
 import { useTranslations } from "next-intl";
@@ -57,13 +57,27 @@ function useCommandMenuContext() {
  * Gets ordered items by querying DOM for data-command-item elements.
  * Safe to call in event handlers (after DOM is committed).
  */
-function getOrderedItems(): string[] {
-  const container = document.querySelector("[data-command-menu-list]");
-  if (!container) return [];
-  const elements = container.querySelectorAll("[data-command-item]");
-  return Array.from(elements)
-    .map((el) => el.getAttribute("data-command-item"))
-    .filter((v): v is string => v !== null);
+function getOrderedItems(container: HTMLElement | null) {
+  return Array.from(
+    container?.querySelectorAll<HTMLElement>("[data-command-item]") ?? []
+  );
+}
+
+function defaultRow(rows: HTMLElement[]) {
+  return (
+    rows.find((row) => row.dataset.defaultHighlight !== "false") ?? rows[0]
+  );
+}
+
+type Highlight = { value: string; type: "filter" | "item" | "action" };
+
+function getHighlight(row: HTMLElement | undefined): Highlight | null {
+  const value = row?.dataset.commandItem;
+  const type = row?.dataset.commandType;
+  return value !== undefined &&
+    (type === "item" || type === "filter" || type === "action")
+    ? { value, type }
+    : null;
 }
 
 /**
@@ -86,255 +100,179 @@ function getOrderedItems(): string[] {
  * ```
  */
 function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
-  const [highlightedValue, setHighlightedValue] = React.useState<string | null>(
-    null
-  );
+  const [highlight, setHighlight] = React.useState<Highlight | null>(null);
+  const highlightedValue = highlight?.value ?? null;
+  const highlightedItemType = highlight?.type ?? null;
   const [isKeyboardNav, setIsKeyboardNav] = React.useState(false);
-  const [itemsRevision, setItemsRevision] = React.useState(0);
-
-  // Centralized callback registry - items register their onSelect callback, type, and defaultHighlight
-  const itemCallbacks = useRef<
-    Map<
-      string,
-      {
-        callback: () => void;
-        type: "filter" | "item" | "action";
-        defaultHighlight: boolean;
-      }
-    >
-  >(new Map());
-
-  // Item types mirror the registry in state, so render can read them
-  const [itemTypes, setItemTypes] = React.useState<
-    ReadonlyMap<string, "filter" | "item" | "action">
-  >(new Map());
-
-  // Track previous itemsRevision to detect when items actually change
-  const prevItemsRevisionRef = useRef(itemsRevision);
-
-  // Reset state when menu closes
-  useEffect(() => {
+  const [list, setList] = React.useState<HTMLDivElement | null>(null);
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
-      setHighlightedValue(null);
+      setHighlight(null);
       setIsKeyboardNav(false);
-      itemCallbacks.current.clear();
-      setItemTypes(new Map());
     }
-  }, [open]);
+  }
 
-  // Ensure valid highlight when menu is open and items change
+  const refreshHighlight = useEffectEvent(() => {
+    const rows = getOrderedItems(list);
+    const current = rows.find(
+      (row) => row.dataset.commandItem === highlightedValue
+    );
+    const next = getHighlight(
+      current && current.dataset.defaultHighlight !== "false"
+        ? current
+        : defaultRow(rows)
+    );
+    if (next?.value !== highlight?.value || next?.type !== highlight?.type)
+      setHighlight(next);
+  });
+
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- observes selectable rows as search results mount, move, or change type
   useEffect(() => {
-    if (open) {
-      const frame = requestAnimationFrame(() => {
-        const items = getOrderedItems();
-        const currentEntry = highlightedValue
-          ? itemCallbacks.current.get(highlightedValue)
-          : null;
-
-        const itemsChanged = prevItemsRevisionRef.current !== itemsRevision;
-        prevItemsRevisionRef.current = itemsRevision;
-
-        // Re-evaluate if:
-        // 1. No highlight set
-        // 2. Current highlight is not in DOM
-        // 3. Items changed AND current highlight has defaultHighlight=false
-        const shouldReselect =
-          !highlightedValue ||
-          !items.includes(highlightedValue) ||
-          (itemsChanged && currentEntry?.defaultHighlight === false);
-
-        if (shouldReselect) {
-          // Find first item eligible for default highlight
-          const defaultItem = items.find((value) => {
-            const entry = itemCallbacks.current.get(value);
-            return entry?.defaultHighlight !== false;
-          });
-          // Use default item if found, otherwise fall back to first item
-          const targetItem = defaultItem || items[0];
-          setHighlightedValue(targetItem || null);
-        }
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [open, highlightedValue, itemsRevision]);
-
-  // Registration functions (items call on mount)
-  const registerItem = useCallback(
-    (
-      value: string,
-      onSelect: () => void,
-      type: "filter" | "item" | "action" = "item",
-      defaultHighlight: boolean = true
-    ) => {
+    if (!open || !list) return;
+    refreshHighlight();
+    const observer = new MutationObserver((records) => {
+      const touchesRow = (node: Node) =>
+        node instanceof Element &&
+        (node.matches("[data-command-item]") ||
+          !!node.querySelector("[data-command-item]"));
       if (
-        process.env.NODE_ENV === "development" &&
-        itemCallbacks.current.has(value)
-      ) {
-        console.warn(
-          `[CommandMenu] Duplicate value "${value}" registered. ` +
-            `Values must be unique across all Filter, Item, and Action components.`
-        );
-      }
-      itemCallbacks.current.set(value, {
-        callback: onSelect,
-        type,
-        defaultHighlight,
-      });
-      setItemTypes((prev) =>
-        prev.get(value) === type ? prev : new Map(prev).set(value, type)
-      );
-      setItemsRevision((r) => r + 1);
-    },
-    []
-  );
-
-  const unregisterItem = useCallback((value: string) => {
-    itemCallbacks.current.delete(value);
-    setItemTypes((prev) => {
-      if (!prev.has(value)) return prev;
-      const next = new Map(prev);
-      next.delete(value);
-      return next;
+        records.some(
+          (record) =>
+            record.type === "attributes" ||
+            [...record.addedNodes, ...record.removedNodes].some(touchesRow)
+        )
+      )
+        refreshHighlight();
     });
-    setItemsRevision((r) => r + 1);
-  }, []);
+    observer.observe(list, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: [
+        "data-command-item",
+        "data-command-type",
+        "data-default-highlight",
+      ],
+    });
+    return () => observer.disconnect();
+  }, [list, open]);
 
-  // Shared mouse handlers (items call on events)
-  function onItemMouseEnter(value: string) {
-    if (!isKeyboardNav) {
-      setHighlightedValue(value);
+  const onItemMouseEnter = (row: HTMLElement) => {
+    if (!isKeyboardNav) setHighlight(getHighlight(row));
+  };
+
+  const onItemMouseMove = (row: HTMLElement) => {
+    setIsKeyboardNav(false);
+    if (row.dataset.commandItem !== highlightedValue)
+      setHighlight(getHighlight(row));
+  };
+
+  const closeMenu = () => onOpenChange(false);
+
+  const onListMouseLeave = () => {
+    if (!isKeyboardNav)
+      setHighlight(getHighlight(defaultRow(getOrderedItems(list))));
+  };
+
+  function scrollItemIntoView(el: HTMLElement) {
+    const container = el.closest("[data-command-menu-list]");
+    if (container) {
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+
+      const scrollMargin = 60;
+      if (elRect.top < containerRect.top + scrollMargin) {
+        container.scrollTop -= containerRect.top + scrollMargin - elRect.top;
+      } else if (elRect.bottom > containerRect.bottom) {
+        container.scrollTop += elRect.bottom - containerRect.bottom;
+      }
     }
   }
-
-  function onItemMouseMove(value: string) {
-    if (isKeyboardNav) {
-      setIsKeyboardNav(false);
-    }
-    if (highlightedValue !== value) {
-      setHighlightedValue(value);
-    }
-  }
-
-  function onItemClick(value: string) {
-    const entry = itemCallbacks.current.get(value);
-    entry?.callback();
-    if (entry?.type !== "filter") {
-      onOpenChange(false);
-    }
-  }
-
-  function onListMouseLeave() {
-    if (!isKeyboardNav) {
-      setHighlightedValue(null);
-    }
-  }
-
-  // Compute the type of the currently highlighted item
-  const highlightedItemType = highlightedValue
-    ? (itemTypes.get(highlightedValue) ?? null)
-    : null;
 
   // Keyboard handler - centralized for all keys including Enter
-  function handleKeyDown(e: React.KeyboardEvent) {
-    switch (e.key) {
-      case "ArrowDown": {
-        e.preventDefault();
-        setIsKeyboardNav(true);
-        const items = getOrderedItems();
-        if (items.length === 0) return;
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      switch (e.key) {
+        case "ArrowDown": {
+          e.preventDefault();
+          setIsKeyboardNav(true);
+          const items = getOrderedItems(list);
+          if (items.length === 0) return;
 
-        const currentIndex = highlightedValue
-          ? items.indexOf(highlightedValue)
-          : -1;
-        const nextIndex =
-          currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-        const nextItem = items[nextIndex];
-        if (nextItem !== undefined) {
-          setHighlightedValue(nextItem);
-        }
-        break;
-      }
-      case "ArrowUp": {
-        e.preventDefault();
-        setIsKeyboardNav(true);
-        const items = getOrderedItems();
-        if (items.length === 0) return;
-
-        const currentIndex = highlightedValue
-          ? items.indexOf(highlightedValue)
-          : 0;
-        const prevIndex =
-          currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-        const prevItem = items[prevIndex];
-        if (prevItem !== undefined) {
-          setHighlightedValue(prevItem);
-        }
-        break;
-      }
-      case "Enter": {
-        // A focused filter header already handled its own Enter. The search
-        // input also prevents Enter, so match on the item, not the flag.
-        if (
-          e.defaultPrevented &&
-          e.target instanceof Element &&
-          e.target.closest("[data-command-item]")
-        ) {
+          const currentIndex = highlightedValue
+            ? items.findIndex(
+                (row) => row.dataset.commandItem === highlightedValue
+              )
+            : -1;
+          const nextIndex =
+            currentIndex < items.length - 1 ? currentIndex + 1 : 0;
+          const nextItem = items[nextIndex];
+          if (nextItem !== undefined) {
+            setHighlight(getHighlight(nextItem));
+            scrollItemIntoView(nextItem);
+          }
           break;
         }
-        e.preventDefault();
-        e.stopPropagation();
-        if (highlightedValue) {
-          const entry = itemCallbacks.current.get(highlightedValue);
-          entry?.callback();
-          if (entry?.type !== "filter") {
-            onOpenChange(false);
+        case "ArrowUp": {
+          e.preventDefault();
+          setIsKeyboardNav(true);
+          const items = getOrderedItems(list);
+          if (items.length === 0) return;
+
+          const currentIndex = highlightedValue
+            ? items.findIndex(
+                (row) => row.dataset.commandItem === highlightedValue
+              )
+            : 0;
+          const prevIndex =
+            currentIndex > 0 ? currentIndex - 1 : items.length - 1;
+          const prevItem = items[prevIndex];
+          if (prevItem !== undefined) {
+            setHighlight(getHighlight(prevItem));
+            scrollItemIntoView(prevItem);
           }
+          break;
         }
-        break;
-      }
-      case "Escape": {
-        e.preventDefault();
-        onOpenChange(false);
-        break;
-      }
-    }
-  }
-
-  // Scroll highlighted item into view on keyboard nav
-  // Uses manual scroll calculation instead of scrollIntoView to only scroll
-  // the list container, not the modal or other ancestors
-  useEffect(() => {
-    if (isKeyboardNav && highlightedValue) {
-      const container = document.querySelector("[data-command-menu-list]");
-      // Use safe attribute matching instead of direct selector interpolation
-      // to prevent CSS selector injection
-      const el = Array.from(
-        container?.querySelectorAll("[data-command-item]") ?? []
-      ).find((e) => e.getAttribute("data-command-item") === highlightedValue);
-
-      if (container && el instanceof HTMLElement) {
-        const containerRect = container.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-
-        const scrollMargin = 60;
-        if (elRect.top < containerRect.top + scrollMargin) {
-          container.scrollTop -= containerRect.top + scrollMargin - elRect.top;
-        } else if (elRect.bottom > containerRect.bottom) {
-          container.scrollTop += elRect.bottom - containerRect.bottom;
+        case "Enter": {
+          // A focused filter header already handled its own Enter. The search
+          // input also prevents Enter, so match on the item, not the flag.
+          if (
+            e.defaultPrevented &&
+            e.target instanceof Element &&
+            e.target.closest("[data-command-item]")
+          ) {
+            break;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          if (highlightedValue) {
+            const row = getOrderedItems(list).find(
+              (row) => row.dataset.commandItem === highlightedValue
+            );
+            row?.querySelector<HTMLElement>('[role="button"],button')?.click();
+          }
+          break;
+        }
+        case "Escape": {
+          e.preventDefault();
+          onOpenChange(false);
+          break;
         }
       }
-    }
-  }, [highlightedValue, isKeyboardNav]);
+    },
+    [highlightedValue, onOpenChange, list]
+  );
 
   const contextValue: CommandMenuContextValue = {
     highlightedValue,
     highlightedItemType,
     isKeyboardNav,
-    registerItem,
-    unregisterItem,
+    setList,
     onItemMouseEnter,
     onItemMouseMove,
-    onItemClick,
+    closeMenu,
     onListMouseLeave,
     handleKeyDown,
   };
@@ -429,15 +367,18 @@ function CommandMenuHeader({
 
   // Prevent default for arrow/enter keys so they don't move cursor or submit forms
   // The actual handling happens in Root's centralized handler via event bubbling
-  function handleInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
-      e.preventDefault();
-    }
-    // Handle backspace on empty input for navigation
-    if (e.key === "Backspace" && !value) {
-      onEmptyBackspace?.();
-    }
-  }
+  const handleInputKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") {
+        e.preventDefault();
+      }
+      // Handle backspace on empty input for navigation
+      if (e.key === "Backspace" && !value) {
+        onEmptyBackspace?.();
+      }
+    },
+    [value, onEmptyBackspace]
+  );
 
   return (
     <div className="shrink-0">
@@ -497,7 +438,7 @@ function CommandMenuHeader({
  */
 function CommandMenuList({ children, emptyMessage }: CommandMenuListProps) {
   const t = useTranslations("common.commandMenu");
-  const { isKeyboardNav, onListMouseLeave } = useCommandMenuContext();
+  const { isKeyboardNav, onListMouseLeave, setList } = useCommandMenuContext();
   const childCount = React.Children.toArray(children).length;
 
   if (childCount === 0 && emptyMessage) {
@@ -521,6 +462,7 @@ function CommandMenuList({ children, emptyMessage }: CommandMenuListProps) {
       aria-label={t("options.ariaLabel")}
       className="p-1 gap-1 max-h-[60vh] bg-background-tint-01"
       backgroundColor="var(--background-tint-01)"
+      containerRef={setList}
       data-command-menu-list
       data-keyboard-nav={isKeyboardNav ? "true" : undefined}
       variant="shadow"
@@ -540,7 +482,6 @@ function CommandMenuList({ children, emptyMessage }: CommandMenuListProps) {
  *
  * When `isApplied` is true, renders as a non-interactive group label.
  * Otherwise, renders as a selectable filter with a chevron indicator.
- * Dumb component - registers callback on mount, renders based on context state.
  */
 function CommandMenuFilter({
   value,
@@ -548,22 +489,8 @@ function CommandMenuFilter({
   isApplied,
   onSelect,
 }: CommandMenuFilterProps) {
-  const {
-    highlightedValue,
-    registerItem,
-    unregisterItem,
-    onItemMouseEnter,
-    onItemMouseMove,
-    onItemClick,
-  } = useCommandMenuContext();
-
-  // Register callback on mount - NO keyboard listener needed
-  useEffect(() => {
-    if (!isApplied && onSelect) {
-      registerItem(value, () => onSelect(), "filter");
-      return () => unregisterItem(value);
-    }
-  }, [value, isApplied, onSelect, registerItem, unregisterItem]);
+  const { highlightedValue, onItemMouseEnter, onItemMouseMove, closeMenu } =
+    useCommandMenuContext();
 
   // When filter is applied, show as group label (non-interactive)
   if (isApplied) {
@@ -575,18 +502,19 @@ function CommandMenuFilter({
   // Selectable filter - a foldable Divider header, delegates all events to context
   return (
     <div
+      data-command-type="filter"
       data-command-item={value}
       role="option"
       aria-selected={isHighlighted}
       tabIndex={-1}
-      onMouseEnter={() => onItemMouseEnter(value)}
-      onMouseMove={() => onItemMouseMove(value)}
+      onMouseEnter={(e) => onItemMouseEnter(e.currentTarget)}
+      onMouseMove={(e) => onItemMouseMove(e.currentTarget)}
     >
       <Divider
         title={children}
         foldable
         open={false}
-        onOpenChange={() => onItemClick(value)}
+        onOpenChange={onSelect ?? closeMenu}
         interaction={isHighlighted ? "hover" : undefined}
       />
     </div>
@@ -600,7 +528,6 @@ function CommandMenuFilter({
 /**
  * CommandMenu Item Component
  *
- * Dumb component - registers callback on mount, renders based on context state.
  * Use rightContent for timestamps, badges, etc.
  */
 function CommandMenuItem({
@@ -610,20 +537,8 @@ function CommandMenuItem({
   onSelect,
   children,
 }: CommandMenuItemProps) {
-  const {
-    highlightedValue,
-    registerItem,
-    unregisterItem,
-    onItemMouseEnter,
-    onItemMouseMove,
-    onItemClick,
-  } = useCommandMenuContext();
-
-  // Register callback on mount - NO keyboard listener needed
-  useEffect(() => {
-    registerItem(value, () => onSelect?.(value));
-    return () => unregisterItem(value);
-  }, [value, onSelect, registerItem, unregisterItem]);
+  const { highlightedValue, onItemMouseEnter, onItemMouseMove, closeMenu } =
+    useCommandMenuContext();
 
   const isHighlighted = value === highlightedValue;
 
@@ -634,16 +549,25 @@ function CommandMenuItem({
       : rightContent;
 
   return (
-    <div data-command-item={value} role="option" aria-selected={isHighlighted}>
+    <div
+      data-command-item={value}
+      data-command-type="item"
+      role="option"
+      tabIndex={-1}
+      aria-selected={isHighlighted}
+      onMouseEnter={(e) => onItemMouseEnter(e.currentTarget)}
+      onMouseMove={(e) => onItemMouseMove(e.currentTarget)}
+    >
       <LineItem
         muted
         icon={icon}
         rightChildren={resolvedRightContent}
         emphasized={isHighlighted}
         selected={isHighlighted}
-        onClick={() => onItemClick(value)}
-        onMouseEnter={() => onItemMouseEnter(value)}
-        onMouseMove={() => onItemMouseMove(value)}
+        onClick={() => {
+          onSelect?.(value);
+          closeMenu();
+        }}
       >
         {children}
       </LineItem>
@@ -658,7 +582,6 @@ function CommandMenuItem({
 /**
  * CommandMenu Action Component
  *
- * Dumb component - registers callback on mount, renders based on context state.
  * Uses LineItem with action variant for visual distinction.
  */
 function CommandMenuAction({
@@ -669,25 +592,22 @@ function CommandMenuAction({
   children,
   defaultHighlight = true,
 }: CommandMenuActionProps) {
-  const {
-    highlightedValue,
-    registerItem,
-    unregisterItem,
-    onItemMouseEnter,
-    onItemMouseMove,
-    onItemClick,
-  } = useCommandMenuContext();
-
-  // Register callback on mount - NO keyboard listener needed
-  useEffect(() => {
-    registerItem(value, () => onSelect?.(value), "action", defaultHighlight);
-    return () => unregisterItem(value);
-  }, [value, onSelect, defaultHighlight, registerItem, unregisterItem]);
+  const { highlightedValue, onItemMouseEnter, onItemMouseMove, closeMenu } =
+    useCommandMenuContext();
 
   const isHighlighted = value === highlightedValue;
 
   return (
-    <div data-command-item={value} role="option" aria-selected={isHighlighted}>
+    <div
+      data-command-item={value}
+      data-command-type="action"
+      data-default-highlight={defaultHighlight}
+      role="option"
+      tabIndex={-1}
+      aria-selected={isHighlighted}
+      onMouseEnter={(e) => onItemMouseEnter(e.currentTarget)}
+      onMouseMove={(e) => onItemMouseMove(e.currentTarget)}
+    >
       <LineItem
         action
         icon={icon}
@@ -700,9 +620,10 @@ function CommandMenuAction({
         }
         emphasized={isHighlighted}
         selected={isHighlighted}
-        onClick={() => onItemClick(value)}
-        onMouseEnter={() => onItemMouseEnter(value)}
-        onMouseMove={() => onItemMouseMove(value)}
+        onClick={() => {
+          onSelect?.(value);
+          closeMenu();
+        }}
       >
         {children}
       </LineItem>
