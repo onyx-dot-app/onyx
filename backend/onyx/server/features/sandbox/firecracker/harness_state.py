@@ -51,7 +51,6 @@ PURGED_SESSION_PREFIX = "sandbox_fc:purged_session:"
 PURGED_SANDBOX_PREFIX = "sandbox_fc:purged_sandbox:"
 SESSION_SAVE_LOCK_PREFIX = "sandbox_fc:session_save_lock:"
 BROWSER_INSTANCE_PREFIX = "sandbox_fc:browser_instance:"
-# Longer than any save in progress (one session takes 35 min at most).
 PURGE_MARK_SECONDS = 24 * 3600
 _RETENTION_MARK = "retention"
 WANTED_SECONDS = 600

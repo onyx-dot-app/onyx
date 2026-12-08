@@ -204,7 +204,6 @@ def read_text_file(
     metadata = {}
     file_content_raw = ""
     for ind, line in enumerate(file):
-        # decode
         try:
             line = line.decode(encoding) if isinstance(line, bytes) else line
         except UnicodeDecodeError:
@@ -273,7 +272,6 @@ def _read_pdf_pages(
     metadata: dict[str, Any] = {}
     extracted_images: list[tuple[bytes, str]] = []
     try:
-        # Read once: the text extractor and the metadata/image reader share these bytes.
         file_bytes = file.read()
         pdf_reader = PdfReader(io.BytesIO(file_bytes))
 
@@ -300,7 +298,6 @@ def _read_pdf_pages(
                 )
                 return [], metadata, []
 
-        # Basic PDF metadata
         if pdf_reader.metadata is not None:
             for key, value in pdf_reader.metadata.items():
                 clean_key = key.lstrip("/")
@@ -339,7 +336,6 @@ def _read_pdf_pages(
                 if image_callback is None:
                     extracted_images.extend(images)
                 else:
-                    # Stream each image out immediately
                     for img_bytes, image_name in images:
                         image_callback(img_bytes, image_name)
             except Exception:
@@ -671,7 +667,6 @@ def xlsx_sheet_extraction(
     sheets: list[tuple[str, str]] = []
     try:
         for sheet in workbook.worksheets:
-            # Declared dimensions can be different to what is actually there
             ro_sheet = cast(ReadOnlyWorksheet, sheet)
             ro_sheet.reset_dimensions()
             csv_text = _sheet_to_csv(ro_sheet.iter_rows(values_only=True))
@@ -838,7 +833,6 @@ def extract_file_text_locally(
         ".docx": lambda f: read_docx_file(f, file_name)[0],  # no images
         ".pptx": lambda f: pptx_to_text(f, file_name),
         ".xlsx": lambda f: xlsx_to_text(f, file_name),
-        # openpyxl reads macro-enabled workbooks like any other.
         ".xlsm": lambda f: xlsx_to_text(f, file_name),
         ".eml": eml_to_text,
         ".epub": epub_to_text,
@@ -852,7 +846,6 @@ def extract_file_text_locally(
         file.seek(0)
         return func(file)
 
-    # If unknown extension, maybe it's a text file
     file.seek(0)
     if is_text_file(file):
         return file_io_to_text(file)
@@ -1027,7 +1020,6 @@ def _extract_text_and_images(
     if content_type in OnyxMimeTypes.TEXT_MIME_TYPES:
         return extract_result_from_text_file(file)
 
-    # Default processing
     try:
         extension = get_file_ext(file_name)
         # One setting read per file. With extraction off, no image is decoded
@@ -1091,7 +1083,6 @@ def _extract_text_and_images(
                 metadata={},
             )
 
-        # If we reach here and it's a recognized text extension
         if extension in OnyxFileExtensions.PLAIN_TEXT_EXTENSIONS:
             return extract_result_from_text_file(file)
 

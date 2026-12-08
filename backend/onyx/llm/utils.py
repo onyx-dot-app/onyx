@@ -41,7 +41,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# An admin watches a spinner while this runs, and test_llm makes two attempts.
 LLM_PROBE_TIMEOUT_S = 10
 
 MAX_CONTEXT_TOKENS = 100
@@ -112,10 +111,6 @@ def check_number_of_tokens(
     return len(encode_fn(text))
 
 
-# Substrings that mark a `custom_config` key as containing credential material.
-# Source of truth shared by:
-#   - response masking in `onyx.server.manage.llm.api`
-#   - error-message scrubbing in `scrub_sensitive_values`
 SENSITIVE_CUSTOM_CONFIG_KEY_FRAGMENTS: frozenset[str] = frozenset(
     {
         "vertex_credentials",
@@ -200,7 +195,6 @@ def get_llm_contextual_cost(
     which do not get contextualized.
     """
 
-    # calculate input costs
     num_tokens = ONE_MILLION
     num_input_chunks = num_tokens // DOC_EMBEDDING_CONTEXT_SIZE
 
@@ -215,11 +209,6 @@ def get_llm_contextual_cost(
         return 0
 
     if USE_CHUNK_SUMMARY:
-        # Each per-chunk prompt includes:
-        # - The prompt tokens
-        # - the document tokens
-        # - the chunk tokens
-
         # for each chunk, we prompt the LLM with the contextual RAG prompt
         # and the full document content (or the doc summary, so this is an overestimate)
         num_input_tokens += num_input_chunks * (
@@ -230,7 +219,6 @@ def get_llm_contextual_cost(
         # so the full input size is covered
         num_input_tokens += num_tokens
 
-        # A single MAX_CONTEXT_TOKENS worth of output is generated per chunk
         num_output_tokens += num_input_chunks * MAX_CONTEXT_TOKENS
 
     # going over each doc once means all the tokens, plus the prompt tokens for

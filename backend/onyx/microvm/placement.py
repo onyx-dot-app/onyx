@@ -98,7 +98,6 @@ _PLACEMENT_LOCK_PREFIX = "sandbox_fc:place_lock:"
 PLACEMENT_LOCK_WAIT_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 15
 _LOCK_LEASE_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 30
 
-# Capacity reasons that are not agent ErrorReasons.
 REASON_NO_NODES = "NO_NODES"
 REASON_NODE_UNREACHABLE = "NODE_UNREACHABLE"
 # Create returned a VM that is not running (the agent keeps exited VMs).
@@ -116,7 +115,6 @@ _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
         HostAgentErrorReason.CAPACITY_VM_SLOTS,
         HostAgentErrorReason.VMM_FAILED,
         HostAgentErrorReason.NODE_DRAINING,
-        # The VM stopped or exited during Create.
         HostAgentErrorReason.VM_NOT_RUNNING,
     }
 )
@@ -588,7 +586,6 @@ def _try_node(
                 request.sandbox_id, node.node_id, e.reason.value
             ) from e
         if e.reason not in _NEXT_NODE_REASONS:
-            # Not a known refusal: the outcome is unknown.
             raise capacity_unavailable_error(
                 [*refusals, _refusal(node.node_id, e)]
             ) from e
@@ -818,7 +815,6 @@ def place_sandbox_vm(
         )
         if existing is not None:
             return existing
-        # Also for a VM that replaces a stopped one.
         check_new_sandbox_start(
             request.tenant_id, request.sandbox_id, HarnessBackend.FIRECRACKER
         )

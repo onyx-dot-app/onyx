@@ -379,9 +379,6 @@ def run_functions_tuples_in_parallel(
     executor = ThreadPoolExecutor(max_workers=workers)
 
     try:
-        # The primary reason for propagating contextvars is to allow acquiring a db session
-        # that respects tenant id. Context.run is expected to be low-overhead, but if we later
-        # find that it is increasing latency we can make using it optional.
         future_to_index = {
             executor.submit(contextvars.copy_context().run, func, *args): i
             for i, (func, args) in enumerate(functions_with_args)
@@ -391,7 +388,6 @@ def run_functions_tuples_in_parallel(
             # Wait for completion or timeout
             done, not_done = wait(future_to_index.keys(), timeout=timeout)
 
-            # Process completed futures
             for future in done:
                 index = future_to_index[future]
                 try:
@@ -402,7 +398,6 @@ def run_functions_tuples_in_parallel(
                     if not allow_failures:
                         raise
 
-            # Process timed-out futures
             for future in not_done:
                 index = future_to_index[future]
                 func, args = functions_with_args[index]
@@ -731,7 +726,6 @@ class _Timers:
             timer_id = next(self._ids)
             self._callbacks[timer_id] = lambda: context.run(callback)
             heapq.heappush(self._due, (time.monotonic() + delay, timer_id))
-            # A forked child has the parent's thread object, but not the thread.
             if self._thread is None or not self._thread.is_alive():
                 self._thread = start_thread_with_context(
                     self._run, name="call-later", daemon=True
@@ -854,8 +848,6 @@ def parallel_yield(gens: list[Iterator[R]], max_workers: int = 10) -> Iterator[R
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_index: dict[Future[tuple[int, R | None]], int] = (  # ty: ignore[invalid-assignment]
             {
-                # The caller's context rides along, as in the rest of this
-                # module: the tenant id and the log prefix live in contextvars.
                 executor.submit(
                     contextvars.copy_context().run, _next_or_none, ind, gen
                 ): ind
@@ -970,7 +962,6 @@ ADAPTIVE_MAX_WORKERS = 128
 # in this time does not cut again: it comes from requests that were in flight
 # before the cut.
 ADAPTIVE_COOLDOWN_SECONDS = 5.0
-# Growth is paced by time, not by finished tasks.
 ADAPTIVE_GROW_INTERVAL_SECONDS = 0.25
 # How long the pool waits for a task to end before it reads the limit again.
 ADAPTIVE_POLL_SECONDS = 0.25
@@ -1037,7 +1028,6 @@ class AdaptiveConcurrency:
     ) -> Literal["cut", "grow"] | None:
         """Applies one observation under the lock, and returns the change."""
         if hits and now < self._cooldown_until:
-            # The burst that caused the last cut. The cut already covers it.
             return None
         if hits:
             self._limit = max(1, self._limit // 2)
@@ -1141,7 +1131,6 @@ class AdaptiveTaskPool:
         ) as executor:
             while True:
                 while failure is None and not self._draining.is_set():
-                    # A task that already failed stops this start.
                     finished = {future for future in running if future.done()}
                     if finished:
                         running -= finished

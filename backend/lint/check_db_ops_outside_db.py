@@ -45,7 +45,6 @@ _BASELINE_HEADER = """\
 #   python3 backend/lint/check_db_ops_outside_db.py --write-baseline
 """
 
-# Application code. Migrations, tests and operational scripts are out of scope.
 _CHECKED_DIRS = ("backend/onyx/", "backend/ee/onyx/")
 _DB_DIRS = ("backend/onyx/db/", "backend/ee/onyx/db/")
 # The PostgreSQL implementation of CacheBackend. Its queries belong there.
@@ -77,7 +76,6 @@ _SESSION_TYPES = frozenset(
         "AsyncEngine",
     }
 )
-# `engine.connect()` and `session.begin_nested()` give another such object.
 _SESSION_DERIVING_METHODS = frozenset({"connect", "begin", "begin_nested"})
 # Submodules a file may import by name and then qualify a session type or a
 # statement builder with, as in `orm.Session` or `sql.select`.
@@ -87,7 +85,6 @@ _SQLALCHEMY_SUBMODULES = frozenset(
 _SESSION_FACTORY_MODULE = re.compile(r"^(ee\.)?onyx\.db\.engine(\.|$)")
 # Other imports from the engine package do not return a session.
 _SESSION_FACTORY_NAME = re.compile(r"session|engine", re.IGNORECASE)
-# The name the codebase gives a session, including where it has no annotation.
 _SESSION_NAME = "db_session"
 
 
@@ -111,7 +108,6 @@ class _Imports:
         self.builders: set[str] = set()
         self.session_types: set[str] = set()
         self.session_factories: set[str] = set()
-        # Modules whose functions return sessions, such as `sql_engine`.
         self.factory_modules: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -120,7 +116,6 @@ class _Imports:
                         # `import sqlalchemy.sql` binds the name `sqlalchemy`.
                         self.modules.add(alias.asname or alias.name.split(".")[0])
                         if alias.asname is None:
-                            # `sqlalchemy.orm.Session` ends in the submodule name.
                             self.modules.add(alias.name.split(".")[-1])
                     elif _SESSION_FACTORY_MODULE.match(alias.name):
                         self.factory_modules.add(
@@ -407,7 +402,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     given = {_relative(path) for path in args.paths}
-    # An edit to the baseline is checked against every file it records.
     baseline_given = BASELINE_PATH.relative_to(_REPO_ROOT).as_posix() in given
     full_scan = args.write_baseline or not given or baseline_given
     if full_scan:
@@ -431,7 +425,6 @@ def main(argv: list[str] | None = None) -> int:
 
     has_baseline = BASELINE_PATH.is_file()
     baseline = read_baseline(BASELINE_PATH) if has_baseline else {}
-    # The FOSS mirror has no backend/ee. Its baseline entries stay as they are.
     not_checked_out = {
         path: count for path, count in baseline.items() if not _in_checkout(path)
     }

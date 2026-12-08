@@ -81,7 +81,6 @@ def resolve_channel_references(
             if not channel_name:
                 continue
 
-        # Replace raw Slack markup with readable channel name
         if channel_name_from_markup:
             message = message.replace(
                 f"<#{channel_id}|{channel_name_from_markup}>",
@@ -161,9 +160,6 @@ def handle_regular_answer(
     message_ts_to_respond_to = message_info.msg_to_respond
     is_slash_command = message_info.is_slash_command
 
-    # Capture whether response mode for channel is ephemeral. Even if the channel is set
-    # to respond with an ephemeral message, we still send as non-ephemeral if
-    # the message is a dm with the Onyx bot.
     send_as_ephemeral = (
         slack_channel_config.channel_config.get("is_ephemeral", False)
         or message_info.is_slash_command
@@ -186,8 +182,6 @@ def handle_regular_answer(
         else receiver_ids
     )
 
-    # If no persona is specified, use the default search based persona
-    # This way slack flow always has a persona
     persona_id = slack_channel_config.persona_id
     if persona_id is None:
         logger.warning("No persona found for channel config, using default persona")
@@ -208,8 +202,6 @@ def handle_regular_answer(
         )
         user = resolved_user or get_anonymous_user()
 
-        # Load the persona through the user's read-access filter.
-        # ValueError means the user does not have access to this persona
         try:
             persona = get_persona_by_id(
                 persona_id=persona_id,
@@ -294,8 +286,6 @@ def handle_regular_answer(
     user_message = messages[-1]
     history_messages = messages[:-1]
 
-    # Resolve any <#CHANNEL_ID> references in the user message to readable
-    # channel names and extract channel tags for search filtering
     resolved_message, channel_tags = resolve_channel_references(
         message=user_message.message,
         client=client,
@@ -319,7 +309,6 @@ def handle_regular_answer(
     slack_context_str = build_slack_context_str(history_messages, channel_name)
 
     if not message_ts_to_respond_to and not is_slash_command:
-        # if the message is not "/onyx" command, then it should have a message ts to respond to
         raise RuntimeError(
             "No message timestamp to respond to in `handle_message`. This should never happen."
         )
@@ -354,8 +343,6 @@ def handle_regular_answer(
 
         return answer
 
-    # Same budgets as the chat route, charged to the principal that records
-    # this answer's usage.
     try:
         check_token_rate_limits(usage_user)
     except OnyxError as e:
@@ -455,8 +442,6 @@ def handle_regular_answer(
             "Unable to process message - did not successfully answer in %s attempts",
             num_retries,
         )
-        # Optionally, respond in thread with the error message, Used primarily
-        # for debugging purposes
         if should_respond_with_error_msgs:
             respond_in_thread_or_channel(
                 client=client,
@@ -478,7 +463,6 @@ def handle_regular_answer(
 
         return True
 
-    # Got an answer at this point, can remove reaction and give results
     if not is_slash_command:  # Slash commands don't have reactions
         update_emote_react(
             emoji=ONYX_BOT_REACT_EMOJI,
@@ -508,8 +492,6 @@ def handle_regular_answer(
         logger.error(
             "Unable to find citations to answer: '%s' - not answering!", answer.answer
         )
-        # Optionally, respond in thread with the error message
-        # Used primarily for debugging purposes
         if should_respond_with_error_msgs:
             respond_in_thread_or_channel(
                 client=client,

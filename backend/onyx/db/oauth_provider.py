@@ -485,7 +485,6 @@ def get_oauth_provider_token_owner(
 def delete_expired_oauth_provider_grants__no_commit(
     session: Session, *, now: datetime
 ) -> int:
-    # Token rows cascade with their grant.
     result = session.execute(
         delete(OAuthProviderGrant).where(OAuthProviderGrant.expires_at <= now)
     )

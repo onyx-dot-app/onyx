@@ -51,7 +51,6 @@ class MessageOrigin(str, Enum):
 class MessageResponseIDInfo(BaseModel):
     user_message_id: int | None
     reserved_assistant_message_id: int
-    # What the question tagged, as its turn accepted it.
     mentions: list[RecordedMention]
 
 
@@ -99,7 +98,6 @@ class TagResponse(BaseModel):
 
 
 class UpdateChatSessionThreadRequest(BaseModel):
-    # If not specified, use Onyx default persona
     chat_session_id: UUID
     new_alternate_model: str
 
@@ -115,7 +113,6 @@ class UpdateChatSessionReasoningRequest(BaseModel):
 
 
 class ChatSessionCreationRequest(BaseModel):
-    # If not specified, use Onyx default persona
     persona_id: int = 0
     description: str | None = None
     project_id: int | None = None
@@ -146,8 +143,6 @@ class SendMessageRequest(BaseModel):
     message: str
 
     llm_override: LLMOverride | None = None
-    # For multi-model mode: up to 3 LLM overrides to run in parallel.
-    # When provided with >1 entry, triggers multi-model streaming.
     llm_overrides: list[LLMOverride] | None = None
 
     # The tools, plugins and search filters for this turn; None uses each
@@ -169,11 +164,8 @@ class SendMessageRequest(BaseModel):
 
     deep_research: bool = False
 
-    # Headers to forward to MCP tool calls (e.g., user JWT token, user ID)
-    # Example: {"Authorization": "Bearer <user_jwt>", "X-User-ID": "user123"}
     mcp_headers: dict[str, str] | None = None
 
-    # Origin of the message for telemetry tracking
     origin: MessageOrigin = MessageOrigin.UNSET
 
     accepts_follow_ups: bool = Field(
@@ -205,17 +197,12 @@ class SendMessageRequest(BaseModel):
     chat_session_id: UUID | None = None
     chat_session_info: ChatSessionCreationRequest | None = None
 
-    # When True (default), returns StreamingResponse with SSE
-    # When False, returns ChatFullResponse with complete data
     stream: bool = True
 
     # The streamed wire format. 1 (default): chat's packets. 2: ACP updates
     # (see acp_stream.py). Single-model streams only; others stay on 1.
     protocol_version: Literal[1, 2] = 1
 
-    # When False, disables citation generation:
-    # - Citation markers like [1], [2] are removed from response text
-    # - No CitationInfo packets are emitted during streaming
     include_citations: bool = True
 
     # Additional context injected into the LLM call but NOT stored in the DB
@@ -297,8 +284,6 @@ class SendMessageRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_chat_session_id_or_info(self) -> "SendMessageRequest":
-        # If neither is provided, default to creating a new chat session using the
-        # default ChatSessionCreationRequest values.
         if self.chat_session_id is None and self.chat_session_info is None:
             return self.model_copy(
                 update={"chat_session_info": ChatSessionCreationRequest()}
@@ -430,7 +415,6 @@ class ChatQuestionAnswersRequest(BaseModel):
     def require_one_answer(self) -> "ChatQuestionAnswersRequest":
         if (self.answers is None) == (self.message is None):
             raise ValueError("Give either answers or a message")
-        # The message counts by the text that the answer saves.
         if self.message is not None and not sanitize_string(self.message).strip():
             raise ValueError("A message must contain text")
         return self
@@ -449,7 +433,6 @@ class StopSubagentsRequest(BaseModel):
 
 
 class StopSubagentsResponse(BaseModel):
-    # The running agent runs that were interrupted.
     stopped_count: int
 
 
@@ -493,11 +476,9 @@ class ChatMessageDetail(BaseModel):
     reasoning_tokens: str | None = None
     message_type: MessageType
     context_docs: list[SavedSearchDoc] | None = None
-    # Dict mapping citation number to document_id
     citations: dict[int, str] | None = None
     time_sent: datetime
     files: list[FileDescriptor]
-    # What a question tagged, as its turn resolved it.
     mentions: list[RecordedMention]
     error: str | None = None
     error_info: StreamingError | None = None
@@ -506,7 +487,6 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
-    # True for each answer of a multi-model turn, false for a regeneration.
     is_multi_model_response: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None
@@ -530,11 +510,9 @@ class SetPreferredResponseRequest(BaseModel):
 
 class ChatSessionProcessingStatus(BaseModel):
     is_processing: bool
-    # Background agents are active on the selected branch, or their queued work waits.
     has_active_subagents: bool = False
     # Queued input or unread root results can start a turn now; a paused queue cannot.
     has_startable_input: bool = False
-    # The newest response on the selected branch.
     latest_response_id: int | None = None
     current_stream: CurrentStreamInfo | None = None
     # Changes when an approval request of the chat opens, is decided or is
@@ -548,22 +526,16 @@ class ChatSubagent(BaseModel):
     """A background agent that the chat's selected branch started."""
 
     id: UUID
-    # The agent tree path, such as `/root/researcher`
     path: str
     # None before its first run starts
     status: RunStatus | None
     stopped_by_user: bool
-    # When its current or latest run started
     started_at: datetime | None = None
     # Its current or latest run; another run on another branch has another id
     latest_run_id: int | None = None
-    # The live stream of its running response (`.../agents/{id}/stream`)
     stream_id: int | None = None
-    # The tool that its running response last called
     activity_tool: str | None = None
-    # The model of its current or latest run
     model: str | None = None
-    # How long its latest run worked, once saved
     duration_seconds: float | None = None
 
 
@@ -593,7 +565,6 @@ class ChatSessionDetailResponse(BaseModel):
     packets: list[list[Packet]]
     # The buffer also retains interrupted work until its cache TTL expires.
     current_stream: CurrentStreamInfo | None = None
-    # Readiness is independent of whether a stream can be replayed.
     is_processing: bool = False
     # True for sessions pinned to an incognito record mode, so a reload can
     # restore the incognito UI state.
@@ -607,7 +578,6 @@ class ChatSessionDetailResponse(BaseModel):
     published_files: list[PublishedFileView] | None = None
     # The owner's saved tool options; NULL means the agent's tools.
     tool_options: ToolOptions | None = None
-    # The status route's `approvals_version` for the requests this load shows.
     approvals_version: str = ""
 
 

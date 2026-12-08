@@ -24,7 +24,6 @@ from onyx.llm.well_known_providers.constants import (
 
 class LlmApiSurface(str, Enum):
     OPENAI_CHAT_COMPLETIONS = "openai_chat_completions"
-    # Reached via LiteLLM's completions->responses bridge (a `responses/` prefix).
     OPENAI_RESPONSES = "openai_responses"
     # LiteLLM appends /v1/messages to the base, so the base must stay bare.
     ANTHROPIC_MESSAGES = "anthropic_messages"
@@ -41,10 +40,8 @@ _STATIC_SURFACES: dict[str, LlmApiSurface] = {
     LlmProviderNames.TRUEFOUNDRY: LlmApiSurface.OPENAI_CHAT_COMPLETIONS,
 }
 
-# Gateways that serve the OpenAI routes on the bare base URL, with no `/v1` prefix.
 UNVERSIONED_BASE_PROVIDERS: frozenset[str] = frozenset({LlmProviderNames.TRUEFOUNDRY})
 
-# Admin-selected surfaces: {provider: (config_key, {stored value: surface}, default)}
 _SELECTABLE_SURFACES: dict[str, tuple[str, dict[str, LlmApiSurface], str]] = {
     LlmProviderNames.PORTKEY: (
         PORTKEY_API_MODE_CONFIG_KEY,

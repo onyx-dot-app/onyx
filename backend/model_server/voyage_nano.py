@@ -17,7 +17,6 @@ import torch
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
-# The checkpoint file that holds the projection, and the tensor name in it.
 VOYAGE_NANO_PROJECTION_FILE = "model.safetensors"
 _PROJECTION_WEIGHT_KEY = "linear.weight"
 

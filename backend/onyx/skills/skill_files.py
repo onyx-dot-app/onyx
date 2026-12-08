@@ -221,7 +221,6 @@ def _assemble_skills(
         skill_files: FileSet = {}
         size = SkillUsage()
         if runtime_skill.built_in_skill_id is not None:
-            # Built-ins load through _chat_built_in_skill_files.
             continue
         if runtime_skill.usage is not None and left_out(
             runtime_skill, runtime_skill.usage

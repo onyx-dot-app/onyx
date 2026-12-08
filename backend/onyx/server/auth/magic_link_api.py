@@ -60,10 +60,8 @@ logger = setup_logger()
 
 router = APIRouter(prefix="/auth/magic-link")
 
-# The web page for a link that expired or was already used.
 MAGIC_LINK_INVALID_CODE = "MAGIC_LINK_INVALID"
 
-# The page the emailed link opens. It POSTs the token to /redeem.
 MAGIC_LINK_WEB_PATH = "/auth/magic-link"
 
 _PLAYGROUND_MODULE = "onyx.server.tenants.provisioning"
@@ -85,13 +83,11 @@ def _refuse_when_sso_only() -> None:
 
 class MagicLinkRequest(BaseModel):
     email: EmailStr
-    # Playground: the person chose "start a new team" on the join-or-new page.
     start_new_team: bool = False
     next_url: str | None = None
 
 
 class MagicLinkRequested(BaseModel):
-    # The address the link went to, as the "check your email" page shows it.
     email: str
 
 
@@ -166,7 +162,6 @@ async def request_magic_link(
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE, "Failed to send the sign-in email."
         ) from e
-    # The newest request wins: an older link opened here asks for the address.
     response.set_cookie(
         MAGIC_LINK_BROWSER_COOKIE,
         browser_secret,
@@ -192,8 +187,6 @@ async def redeem_magic_link(
 
     record = await peek_magic_link(payload.token)
     if record is None:
-        # Unknown, expired and already used look the same. The page offers a
-        # new link.
         raise OnyxError(OnyxErrorCode.INVALID_TOKEN, MAGIC_LINK_INVALID_CODE)
 
     # A link signs in only where it was asked for, or for the person who knows

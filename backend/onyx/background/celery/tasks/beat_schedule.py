@@ -44,7 +44,6 @@ TABULAR_RECHUNK_EXPIRES = 4 * 60  # 4 minutes (in seconds)
 CLOUD_BEAT_MULTIPLIER_DEFAULT = 8.0
 CLOUD_DOC_PERMISSION_SYNC_MULTIPLIER_DEFAULT = 1.0
 
-# tasks that run in either self-hosted on cloud
 beat_task_templates: list[dict] = [
     {
         "name": "check-for-memory-dreaming",
@@ -88,7 +87,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Run on gated tenants too, their registries hold blob handles.
             "skip_gated": False,
             "work_gated": True,
         },
@@ -344,7 +342,6 @@ if is_ee_available():
         ]
     )
 
-# Add the Auto LLM update task if the config URL is set (has a default)
 if AUTO_LLM_CONFIG_URL:
     beat_task_templates.append(
         {
@@ -358,13 +355,11 @@ if AUTO_LLM_CONFIG_URL:
         }
     )
 
-# Add scheduled eval task if datasets are configured
 if SCHEDULED_EVAL_DATASET_NAMES:
     beat_task_templates.append(
         {
             "name": "scheduled-eval-pipeline",
             "task": OnyxCeleryTask.SCHEDULED_EVAL_TASK,
-            # run every Sunday at midnight UTC
             "schedule": crontab(
                 hour=0,
                 minute=0,
@@ -421,7 +416,6 @@ if TABULAR_RECHUNK_ENABLED:
             },
         }
     )
-# Beat task names that require a vector DB. Filtered out when DISABLE_VECTOR_DB.
 _VECTOR_DB_BEAT_TASK_NAMES: set[str] = {
     "tabular-rechunk",
     "check-for-indexing",
@@ -448,14 +442,12 @@ if DISABLE_VECTOR_DB:
 def make_cloud_generator_task(task: dict[str, Any]) -> dict[str, Any]:
     cloud_task: dict[str, Any] = {}
 
-    # constant options for cloud beat task generators
     task_schedule: timedelta = task["schedule"]
     cloud_task["schedule"] = task_schedule
     cloud_task["options"] = {}
     cloud_task["options"]["priority"] = OnyxCeleryPriority.HIGHEST
     cloud_task["options"]["expires"] = BEAT_EXPIRES_DEFAULT
 
-    # settings dependent on the original task
     cloud_task["name"] = f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_{task['name']}"
     cloud_task["task"] = OnyxCeleryTask.CLOUD_BEAT_TASK_GENERATOR
     cloud_task["kwargs"] = {}
@@ -483,7 +475,6 @@ beat_cloud_tasks: list[dict] = [
             "expires": BEAT_EXPIRES_DEFAULT,
         },
     },
-    # cloud specific tasks
     {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor-alembic",
         "task": OnyxCeleryTask.CLOUD_MONITOR_ALEMBIC,
@@ -586,7 +577,6 @@ if not MULTI_TENANT:
 
 
 if CONTAINER_HARNESS_ENABLED:
-    # Cluster-wide: one runtime listing covers every tenant's containers.
     _harness_sweep_interval = timedelta(minutes=10)
     _harness_sweep_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_sweep-harness-containers"
@@ -607,7 +597,6 @@ if CONTAINER_HARNESS_ENABLED:
 
 
 if SANDBOX_FC_NODE_DEMAND_ENABLED:
-    # Cluster-wide: the node reports cover every tenant's VMs.
     _node_demand_interval = timedelta(seconds=30)
     _node_demand_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_scale-sandbox-fc-node-demand"
@@ -666,16 +655,13 @@ def generate_cloud_tasks(
 
     cloud_tasks: list[dict] = []
 
-    # generate our tenant aware cloud tasks from the templates
     for beat_template in beat_templates:
         cloud_task = make_cloud_generator_task(beat_template)
         cloud_tasks.append(cloud_task)
 
-    # factor in the cloud multiplier for the above
     for cloud_task in cloud_tasks:
         cloud_task["schedule"] = cloud_task["schedule"] * beat_multiplier
 
-    # add the fixed cloud/system beat tasks. No multiplier for these.
     cloud_tasks.extend(copy.deepcopy(beat_tasks))
     return cloud_tasks
 

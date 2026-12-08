@@ -138,7 +138,6 @@ _ANY_OF_FIELDS = frozenset(
     }
 )
 _MAX_ANY_OF_VALUES = 20
-# Longer document content phrases are rejected.
 _MAX_CONTENT_PHRASE_CHARS = 200
 
 _GENERAL_FIELDS = frozenset(
@@ -158,7 +157,6 @@ def _prop(
 def _any_of_prop(
     item_type: str, description: str, enum: list[str] | None = None
 ) -> dict[str, Any]:
-    # One value or a list: code mode type-checks calls against this schema.
     value = _prop(item_type, "One value.", enum)
     return {
         "anyOf": [value, {"type": "array", "items": value}],
@@ -381,8 +379,6 @@ def _parse_args(llm_kwargs: dict[str, Any]) -> PostgresQueryArgs:
     return PostgresQueryArgs(**parsed)
 
 
-# ============================== Cursors ==============================
-
 _INVALID_CURSOR_MESSAGE = (
     "'cursor' is not a valid next_cursor value. Start again without a cursor."
 )
@@ -454,9 +450,6 @@ def _decode_content_cursor(
     return ContentCursor(
         path=path, sort_value=cursor.sort_value, document_id=cursor.document_id
     )
-
-
-# ============================ Row formatting ============================
 
 
 def _date_or_unknown(value: datetime | None) -> str:
@@ -543,7 +536,6 @@ def _format_count(count: int, noun: str) -> str:
 
 def _format_group_counts(groups: list[GroupCount], noun: str, group_by: str) -> str:
     if not groups and group_by == DocumentGroupBy.OWNER.value:
-        # Owner groups leave out documents with no recorded owner.
         return (
             f"No matching {noun} have a recorded owner. Use count=true without "
             f"group_by for the total."
@@ -642,7 +634,6 @@ class PostgresTool(Tool):
         scope: DocumentScope,
     ) -> None:
         self._user = user
-        # The agent's search knowledge, applied to documents and folders.
         self._scope = scope
 
     @property

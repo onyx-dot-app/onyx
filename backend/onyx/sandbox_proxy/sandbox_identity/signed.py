@@ -216,7 +216,6 @@ def decode_node_token(
         raise SignedIdentityError(SignedIdentityRejection.UNKNOWN_SIGNING_KEY)
 
     try:
-        # The caller checks the time claims against its own clock.
         payload = jwt.decode(
             token,
             key=signing_key.public_key,

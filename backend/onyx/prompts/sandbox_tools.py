@@ -1,8 +1,3 @@
-# Descriptions of the sandbox tools that the model reads. A description names
-# other tools by fields that SandboxTool.describe fills: `{shell}` (the
-# shape's command tool), `{write_stdin}`, `{edit}`, `{create}`, `{list}`,
-# `{materialize}` and `{replace}`.
-
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
 from onyx.server.features.sandbox.harness_base import (
@@ -25,8 +20,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     READ_MAX_LINES,
 )
 
-# Where the chat's files are in the working directory
-# (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_LAYOUT = (
     f"{CHAT_FILES_DIR}/ has copies of the chat's files: the user's uploads, "
     f"the project's files in {PROJECT_FILES_DIR}/ and the agent's files in "
@@ -81,7 +74,6 @@ SEARCH_FILE_GUIDANCE = (
     "Excerpt: {content}"
 )
 
-# The end of an edit, write or apply_patch result that changed a chat file.
 ATTACHMENTS_NOT_SAVED_NOTE = (
     f"Onyx can put back the original files in {CHAT_FILES_DIR}/ at any turn. "
     f"Write the changed file to a path outside {CHAT_FILES_DIR}/ to keep it."
@@ -143,7 +135,6 @@ Example:
 *** End Patch
 """
 
-# The shape of Claude Code's Edit tool, which Claude models are trained on.
 EDIT_DESCRIPTION = """Performs exact string replacements in files.
 
 Usage:
@@ -155,7 +146,6 @@ Usage:
 - The user sees the change as a diff. A successful call means the change is applied; a failed one returns an error.
 """
 
-# The shape of Claude Code's Write tool.
 WRITE_DESCRIPTION = """Writes a file, overwriting the existing file if there is one at the path.
 
 Usage:

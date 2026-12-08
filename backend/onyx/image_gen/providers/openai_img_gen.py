@@ -55,7 +55,6 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # GPT image models support up to 16 input images for edits.
         return 16
 
     def _normalize_model_name(self, model: str) -> str:

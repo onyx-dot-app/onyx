@@ -381,10 +381,7 @@ class ToolCallException(Exception):
     """Exception raised for errors during tool calls."""
 
     def __init__(self, message: str, llm_facing_message: str):
-        # This is the full error message which is used for tracing
         super().__init__(message)
-        # LLM made tool calls are acceptable and not flow terminating, this is the message
-        # which will populate the tool response.
         self.llm_facing_message = llm_facing_message
 
 
@@ -428,7 +425,6 @@ class CustomToolCallSummary(BaseModel):
     # The server's structured content, which code mode programs receive in
     # place of `tool_result`. Live only: not saved or streamed.
     structured_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
-    # Set, with no `tool_result`, when the output went to the sandbox VM.
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
     @property
@@ -472,9 +468,6 @@ class ToolApprovalScope(BaseModel):
     # None for a built-in Onyx action, which no action policy covers; its
     # action key starts with BUILTIN_ACTION_PREFIX.
     integration_id: int | None
-    # The action key: the MCP tool name, the OpenAPI operationId, or
-    # `onyx:<operation>` for a built-in action. With the integration, it keys
-    # the action policy and session grants.
     action_id: str
 
     @model_validator(mode="after")
@@ -491,9 +484,7 @@ class ToolApprovalScope(BaseModel):
 class ToolApprovalDetails(BaseModel):
     """What the approval card of one call shows."""
 
-    # The card's headline.
     display_name: str
-    # None shows the call's arguments.
     payload: dict[str, JsonValue] | None = None
 
 
@@ -572,19 +563,11 @@ class ToolContext(BaseModel):
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.
     program_call: bool = False
-    # In a sandbox chat: copies the files of a search's shown results into
-    # the VM, and the result names them by their paths.
     sandbox_search_files: SearchFileOffer | None = None
-    # The name that the model calls a tool by, by its tool name: in code mode,
-    # its program function's (ChatFeature.called_name). Results that tell the
-    # model to call another tool name it so.
     called_name: Callable[[str], str] = Field(default=str, exclude=True)
     # A client shows the call's progress as it streams, so an app request of
     # a VM command can wait for an approval card (sandbox/command_approvals.py).
     shows_command_approvals: bool = False
-    # Asks the user to connect an integration and makes the call wait
-    # (chat/tool_questions.py:open_connect_request), given the call's ID and
-    # the integration's ID and name. None where no user can answer.
     ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = Field(
         default=None, exclude=True
     )
@@ -593,15 +576,11 @@ class ToolContext(BaseModel):
 class ToolCallInfo(BaseModel):
     message_id: str
     parent_message_id: str | None = None
-    # The parent_tool_call_id is the actual generated tool call id
-    # It is NOT the DB ID which often does not exist yet when the ToolCallInfo is created
-    # None if attached to the Chat Message directly
     parent_tool_call_id: str | None
     turn_index: int
     tab_index: int
     tool_name: str
     tool_call_id: str
-    # None for a tool that has no tool row, such as code mode.
     tool_id: int | None
     reasoning_tokens: str | None
     tool_call_arguments: dict[str, Any]
@@ -609,9 +588,7 @@ class ToolCallInfo(BaseModel):
     search_docs: list[SearchDoc] | None = None
     generated_images: list[GeneratedImage] | None = None
     generated_files: list[PythonExecutionFile] | None = None
-    # File-store ids of blobs custom tools saved during the call.
     generated_file_ids: list[str] | None = None
-    # Files that the call published from the sandbox.
     published_files: list[PublishedFile] | None = None
 
     @property
@@ -688,7 +665,6 @@ class LlmPythonExecutionResult(BaseModel):
     timed_out: bool
     generated_files: list[PythonExecutionFile]
     error: str | None = None
-    # Set when some session files are absent
     staging_notice: str | None = None
 
 
@@ -724,7 +700,6 @@ class CodeModeExposure(str, Enum):
     # Its own tool beside the code mode run tool, never a function inside programs. Tools
     # that wait for child runs must use this: a program cannot wait for them.
     DIRECT = "direct"
-    # A function whose stub the run tool description lists.
     IMMEDIATE = "immediate"
     # A function that programs can call but the description does not list; the
     # model finds it with the program search function.
@@ -738,7 +713,6 @@ class CodeModeFunctionName(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    # A group of tools, such as the MCP server of an MCP tool.
     namespace: str | None = None
     # What the namespace's tools are for, from the group's owner, such as an
     # MCP integration's description. The run tool description lists
@@ -755,7 +729,6 @@ class CodeModeResultKind(str, Enum):
 
     # The content is a JSON object; anything else is raised as an error.
     JSON_OBJECT = "json_object"
-    # The content is passed to the program as a string.
     TEXT = "text"
     # JSON when the content parses, else the string.
     AUTO = "auto"
@@ -778,12 +751,8 @@ class CodeModeResultSpec(BaseModel):
     # of the result details; otherwise the content is its JSON. The stub module
     # declares it, and the models of its fields, as TypedDicts of the same names.
     model: type[BaseModel] | None = None
-    # JSON Schema of the value, from the tool's server. The stub types the value
-    # from it, and declares a top-level object as a TypedDict.
     output_schema: dict[str, JsonValue] | None = None
-    # Docstring note on the returned value.
     returns: str | None = None
-    # Docstring note on how a program should call the tool, such as batching.
     usage: str | None = None
     # The tool numbers its results for citation and needs a citation block.
     cites: bool = False

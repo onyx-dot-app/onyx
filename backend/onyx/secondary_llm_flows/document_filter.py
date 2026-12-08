@@ -57,7 +57,6 @@ def select_chunks_for_relevance(
     center_chunk = section.center_chunk
     all_chunks = section.chunks
 
-    # Find the index of the center chunk in the chunks list
     try:
         center_index = next(
             i
@@ -65,7 +64,6 @@ def select_chunks_for_relevance(
             if chunk.chunk_id == center_chunk.chunk_id
         )
     except StopIteration:
-        # If center chunk not found in chunks list, just return center chunk
         return [center_chunk]
 
     if max_chunks == 1:
@@ -82,7 +80,6 @@ def select_chunks_for_relevance(
     chunks_before = min(chunks_needed // 2, chunks_before_available)
     chunks_after = min(chunks_needed // 2, chunks_after_available)
 
-    # Allocate remaining chunks to whichever direction has availability
     remaining = chunks_needed - chunks_before - chunks_after
     if remaining > 0:
         # Try to add more chunks before center if available
@@ -95,7 +92,6 @@ def select_chunks_for_relevance(
             additional_after = min(remaining, chunks_after_available - chunks_after)
             chunks_after += additional_after
 
-    # Select the chunks
     start_index = center_index - chunks_before
     end_index = center_index + chunks_after + 1  # +1 to include center and chunks after
 
@@ -124,7 +120,6 @@ def classify_section_relevance(
     Returns:
         ContextExpansionType indicating how the section should be expanded
     """
-    # Default to MAIN_SECTION_ONLY
     default_classification = ContextExpansionType.MAIN_SECTION_ONLY
 
     budget = SearchPromptBudget(llm) if enforce_llm_input_budget else None
@@ -186,11 +181,9 @@ def classify_section_relevance(
             )
             classification = default_classification
         else:
-            # Parse the response to extract the situation number (0-3)
             numbers = re.findall(r"\b[0-3]\b", llm_response)
             if numbers:
                 situation = int(numbers[-1])
-                # Map situation number to ContextExpansionType
                 situation_to_type = {
                     0: ContextExpansionType.NOT_RELEVANT,
                     1: ContextExpansionType.MAIN_SECTION_ONLY,
@@ -277,19 +270,15 @@ def select_sections_for_expansion(
     if not sections:
         return [], None
 
-    # Create a mapping of section ID to section
     section_map: dict[str, InferenceSection] = {}
     sections_dict: list[dict[str, str | int | list[str]]] = []
 
     for idx, section in enumerate(sections):
-        # Create a unique ID for each section
         section_id = f"{idx}"
         section_map[section_id] = section
 
-        # Format the section for the LLM
         chunk = section.center_chunk
 
-        # Combine primary and secondary owners for authors
         authors = None
         if chunk.primary_owners or chunk.secondary_owners:
             authors = []
@@ -298,12 +287,10 @@ def select_sections_for_expansion(
             if chunk.secondary_owners:
                 authors.extend(chunk.secondary_owners)
 
-        # Format updated_at as ISO string if available
         updated_at_str = None
         if chunk.updated_at:
             updated_at_str = chunk.updated_at.isoformat()
 
-        # Convert metadata to JSON string
         metadata_str = json.dumps(chunk.metadata)
 
         # Select only the most relevant chunks from the section to avoid flooding
@@ -335,7 +322,6 @@ def select_sections_for_expansion(
 
         sections_dict.append(section_dict)
 
-    # Build the prompt
     extra_instructions = TRY_TO_FILL_TO_MAX_INSTRUCTIONS if try_to_fill_to_max else ""
     budget = SearchPromptBudget(llm) if enforce_llm_input_budget else None
     options = (
@@ -426,7 +412,6 @@ def select_sections_for_expansion(
         document_ids_with_exclamation = []  # Collect document_ids for sections with "!"
 
         for section_id_str in section_ids:
-            # Convert to int
             try:
                 section_id_int = int(section_id_str)
             except ValueError:
@@ -435,7 +420,6 @@ def select_sections_for_expansion(
                 )
                 continue
 
-            # Check if in valid range
             if section_id_int < 0 or section_id_int >= num_sections:
                 logger.warning(
                     "Section ID %s is out of range [0, %s], skipping",
@@ -444,19 +428,16 @@ def select_sections_for_expansion(
                 )
                 continue
 
-            # Convert back to string for section_map lookup
             section_id = str(section_id_int)
             if section_id in section_map:
                 section = section_map[section_id]
                 selected_sections.append(section)
 
-                # If this section has an exclamation mark, collect its document_id
                 if section_id_str in sections_with_exclamation:
                     document_id = section.center_chunk.document_id
                     if document_id not in document_ids_with_exclamation:
                         document_ids_with_exclamation.append(document_id)
 
-            # Stop if we've reached max_sections valid selections
             if len(selected_sections) >= max_sections:
                 break
 
@@ -466,7 +447,6 @@ def select_sections_for_expansion(
             )
             return sections[:max_sections], None
 
-        # Collect all selected document IDs
         selected_document_ids = [
             section.center_chunk.document_id for section in selected_sections
         ]

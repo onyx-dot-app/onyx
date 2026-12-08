@@ -19,7 +19,6 @@ function taggedProxyUrl(
   if (!base) return undefined;
   try {
     const url = new URL(base);
-    // The proxy treats the username as the session tag and discards the password
     return `${url.protocol}//${encodeURIComponent(sessionId)}:x@${url.host}`;
   } catch {
     return undefined;
@@ -28,8 +27,6 @@ function taggedProxyUrl(
 
 export default (async ({ directory }) => {
   const sessionId = directory.match(SESSION_DIR_RE)?.[1];
-  // Not a session workspace (e.g. the server's launch-cwd Instance): leave
-  // the proxy env untouched and let the proxy fall back to its src-IP heuristic.
   if (!sessionId) return {};
 
   return {

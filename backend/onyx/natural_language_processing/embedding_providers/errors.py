@@ -10,7 +10,6 @@ def is_rate_limit_error(error: BaseException) -> bool:
     import openai
     from google.genai import errors as genai_errors
 
-    # litellm's RateLimitError subclasses openai's.
     if isinstance(
         error,
         (

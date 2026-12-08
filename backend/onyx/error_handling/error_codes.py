@@ -20,9 +20,6 @@ class OnyxErrorCode(Enum):
     return.
     """
 
-    # --------------------------------------------------------------------------
-    # Authentication (401)
-    # --------------------------------------------------------------------------
     UNAUTHENTICATED = ("UNAUTHENTICATED", 401)
     INVALID_TOKEN = ("INVALID_TOKEN", 401)
     TOKEN_EXPIRED = ("TOKEN_EXPIRED", 401)
@@ -33,9 +30,6 @@ class OnyxErrorCode(Enum):
     SESSION_TERMINATED = ("SESSION_TERMINATED", 403)
     SESSION_UNRECOGNIZED = ("SESSION_UNRECOGNIZED", 403)
 
-    # --------------------------------------------------------------------------
-    # Authorization (403)
-    # --------------------------------------------------------------------------
     UNAUTHORIZED = ("UNAUTHORIZED", 403)
     INSUFFICIENT_PERMISSIONS = ("INSUFFICIENT_PERMISSIONS", 403)
     ADMIN_ONLY = ("ADMIN_ONLY", 403)
@@ -52,18 +46,12 @@ class OnyxErrorCode(Enum):
     # the tenant changes that. See onyx/server/playground.py.
     PLAYGROUND_RESTRICTED = ("PLAYGROUND_RESTRICTED", 403)
 
-    # --------------------------------------------------------------------------
-    # Validation / Bad Request (400)
-    # --------------------------------------------------------------------------
     BAD_REQUEST = ("BAD_REQUEST", 400)
     VALIDATION_ERROR = ("VALIDATION_ERROR", 400)
     INVALID_INPUT = ("INVALID_INPUT", 400)
     MISSING_REQUIRED_FIELD = ("MISSING_REQUIRED_FIELD", 400)
     QUERY_REJECTED = ("QUERY_REJECTED", 400)
 
-    # --------------------------------------------------------------------------
-    # Not Found (404)
-    # --------------------------------------------------------------------------
     NOT_FOUND = ("NOT_FOUND", 404)
     CONNECTOR_NOT_FOUND = ("CONNECTOR_NOT_FOUND", 404)
     CREDENTIAL_NOT_FOUND = ("CREDENTIAL_NOT_FOUND", 404)
@@ -73,9 +61,6 @@ class OnyxErrorCode(Enum):
     USER_NOT_FOUND = ("USER_NOT_FOUND", 404)
     DOCUMENT_SET_NOT_FOUND = ("DOCUMENT_SET_NOT_FOUND", 404)
 
-    # --------------------------------------------------------------------------
-    # Conflict (409)
-    # --------------------------------------------------------------------------
     CONFLICT = ("CONFLICT", 409)
     DUPLICATE_RESOURCE = ("DUPLICATE_RESOURCE", 409)
     # A delete refused because something still points at the resource. Distinct
@@ -90,14 +75,10 @@ class OnyxErrorCode(Enum):
     # A connector edit plan whose pair changed after it was computed. The client
     # computes a new plan.
     EDIT_PLAN_STALE = ("EDIT_PLAN_STALE", 409)
-    # An edit that started from a plugin version older than the newest one.
-    # The client loads the newest version and makes the change again.
     PLUGIN_VERSION_STALE = ("PLUGIN_VERSION_STALE", 409)
     # A message sent to a chat that waits for the user's approval. The client
     # keeps the draft until the user decides the pending requests.
     APPROVAL_PENDING = ("APPROVAL_PENDING", 409)
-    # The file can have a PDF preview, but none is stored yet: the client
-    # asks for the conversion (POST /chat/file/{file_id}/preview).
     PREVIEW_NOT_READY = ("PREVIEW_NOT_READY", 409)
 
     # --------------------------------------------------------------------------
@@ -119,24 +100,15 @@ class OnyxErrorCode(Enum):
     FEATURE_NOT_AVAILABLE = ("FEATURE_NOT_AVAILABLE", 402)
     SUBSCRIPTION_INACTIVE = ("SUBSCRIPTION_INACTIVE", 402)
 
-    # --------------------------------------------------------------------------
-    # Payload (413)
-    # --------------------------------------------------------------------------
     PAYLOAD_TOO_LARGE = ("PAYLOAD_TOO_LARGE", 413)
     # A write that would put the caller past the per-user skill limit. The body's
     # `skill_limit` gives the caller's usage after the write and the limits.
     SKILL_LIMIT_EXCEEDED = ("SKILL_LIMIT_EXCEEDED", 413)
 
-    # --------------------------------------------------------------------------
-    # Connector / Credential Errors (400-range)
-    # --------------------------------------------------------------------------
     CONNECTOR_VALIDATION_FAILED = ("CONNECTOR_VALIDATION_FAILED", 400)
     CREDENTIAL_INVALID = ("CREDENTIAL_INVALID", 400)
     CREDENTIAL_EXPIRED = ("CREDENTIAL_EXPIRED", 401)
 
-    # --------------------------------------------------------------------------
-    # Server Errors (5xx)
-    # --------------------------------------------------------------------------
     INTERNAL_ERROR = ("INTERNAL_ERROR", 500)
     NOT_IMPLEMENTED = ("NOT_IMPLEMENTED", 501)
     SERVICE_UNAVAILABLE = ("SERVICE_UNAVAILABLE", 503)

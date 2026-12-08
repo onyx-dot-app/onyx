@@ -198,7 +198,6 @@ def update_group_llm_provider_relationships__no_commit(
         LLMProvider__UserGroup.llm_provider_id == llm_provider_id
     ).delete(synchronize_session="fetch")
 
-    # Add new relationships from given group_ids
     if group_ids:
         new_relationships = [
             LLMProvider__UserGroup(
@@ -994,8 +993,6 @@ def upsert_llm_provider(
     if "name" in llm_provider_upsert_request.model_fields_set:
         existing_llm_provider.name = llm_provider_upsert_request.name
     existing_llm_provider.provider = llm_provider_upsert_request.provider
-    # EncryptedString accepts str for writes, returns SensitiveValue for reads.
-    # The API layer resolves api_key and api_secret to the values to store.
     existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
         llm_provider_upsert_request.api_key
     )
@@ -1022,7 +1019,6 @@ def upsert_llm_provider(
         # If its not already in the db, we need to generate an ID by flushing
         db_session.flush()
 
-    # Build a lookup of existing model configurations by name (single iteration)
     existing_by_name = {
         mc.name: mc for mc in existing_llm_provider.model_configurations
     }
@@ -1140,7 +1136,6 @@ def upsert_llm_provider(
                 else existing.temperature_default
             )
             ensure_default_within_max(merged_reasoning_default, merged_reasoning_max)
-            # Router status is additive like the capability flags.
             existing.is_router = existing.is_router or model_config.is_router
             update_model_configuration__no_commit(
                 db_session=db_session,
@@ -1234,7 +1229,6 @@ def upsert_llm_provider(
     ):
         set_default_image_model__no_commit(db_session, connected_image_model_ids[0])
 
-    # Make sure the relationship table stays up to date
     update_group_llm_provider_relationships__no_commit(
         llm_provider_id=existing_llm_provider.id,
         group_ids=llm_provider_upsert_request.groups,
@@ -1326,7 +1320,6 @@ def sync_model_configurations(
             )
             continue
 
-        # Router status is additive like the capability flags.
         if model.is_router and not existing.is_router:
             existing.is_router = True
             upgraded_count += 1
@@ -1480,7 +1473,6 @@ def fetch_existing_llm_providers(
 class ModelConfigurationWindow(BaseModel):
     """One page of a provider's stored model rows and where the next starts."""
 
-    # ORM rows ride inside, as in db/projects.py
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     model_configurations: list[ModelConfiguration]
@@ -2161,7 +2153,6 @@ def sync_auto_mode_models(
             ~backs_image_generation,
             ~model_has_voice_flow(),
         )
-        # A model an agent or contextual RAG still uses is hidden, not removed.
         hidden = db_session.execute(
             update(ModelConfiguration)
             .where(
@@ -2203,7 +2194,6 @@ def create_new_flow_mapping__no_commit(
 
     flow = result.scalar()
     if not flow:
-        # Row already exists — fetch it
         flow = db_session.scalar(
             select(LLMModelFlow).where(
                 LLMModelFlow.model_configuration_id == model_configuration_id,

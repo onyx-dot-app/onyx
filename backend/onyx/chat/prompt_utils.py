@@ -175,7 +175,6 @@ def combine_chat_instructions(
     replace_base_system_prompt: bool,
 ) -> str | None:
     if replace_base_system_prompt:
-        # The agent instructions already appear in the system message.
         return project_instructions or None
     if project_instructions and agent_instructions:
         return (
@@ -397,10 +396,8 @@ def calculate_reserved_tokens(
         " ".join([custom_agent_prompt, fake_system_prompt, *guided_tool_descriptions])
     )
 
-    # Calculate total token count for files in the last message
     file_token_count = 0
     if files:
-        # Extract user_file_id from each file descriptor
         user_file_ids: list[UUID] = []
         for file in files:
             uid = file.get("user_file_id")
@@ -409,7 +406,6 @@ def calculate_reserved_tokens(
             try:
                 user_file_ids.append(UUID(uid))
             except (TypeError, ValueError, AttributeError):
-                # Skip invalid user_file_id values
                 continue
         if user_file_ids:
             file_token_count = calculate_user_files_token_count(
@@ -620,17 +616,14 @@ def build_system_prompt(
         ]
         if all_guidance_sandbox:
             sandbox = SANDBOX_TOOLS[all_guidance_family]
-            # Program function names, the longer ones.
             edit_names = [
                 f"`{TOOLS_NAMESPACE}.{tool.tool_name(sandbox.shell)}`"
                 for tool in sandbox.tools
                 if tool.rank is ToolRank.FILE_EDIT
             ]
             shell_name = f"`{TOOLS_NAMESPACE}.{sandbox.shell.name}`"
-            # A working directory as long as every chat's.
             workdir = session_workspace(UUID(int=0))
     elif tools:
-        # Inner tools are functions of a code mode program, not direct tools.
         tools = callable_tools(tools)
         if any(isinstance(tool, (SearchTool, WebSearchTool)) for tool in tools):
             leading.append(TOOL_DESCRIPTION_SEARCH_GUIDANCE)
@@ -659,7 +652,6 @@ def build_system_prompt(
             ),
             None,
         )
-        # The sandbox tools of an agent share one turn.
         if sandbox_tools:
             workdir = sandbox_tools[0].turn.workdir
     if edit_names:
@@ -704,7 +696,6 @@ def _deduplicated_contents(results: list[ToolResultMessage]) -> tuple[str, ...]:
         try:
             passages = SearchPassages.model_validate_json(message.content)
         except ValidationError:
-            # Search metadata can accompany unstructured or historical tool output.
             logger.debug(
                 "Search result has no structured passages: %s", message.tool_call_id
             )
@@ -906,7 +897,6 @@ def _create_file_tool_metadata_message(
             lines.extend(_entries(searchable))
 
     if remaining and offered & SHELL_TOOL_NAMES:
-        # A sandbox chat copies its uploads, project and agent files into the VM.
         lines.append(
             "These files are attached but too large to include in full. They "
             f"are in the sandbox under {CHAT_FILES_DIR}/ (the file name has a "

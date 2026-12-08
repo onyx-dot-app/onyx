@@ -251,12 +251,10 @@ def celery_inspect_get_workers(name_filter: str | None, app: Celery) -> list[str
     """
     worker_names: list[str] = []
 
-    # filter for and create an indexing specific inspect object
     inspect = app.control.inspect()
     workers: dict[str, Any] = inspect.ping()  # ty: ignore[invalid-assignment]
     if workers:
         for worker_name in list(workers.keys()):
-            # if the name filter not set, return all worker names
             if not name_filter:
                 worker_names.append(worker_name)
                 continue
@@ -281,7 +279,6 @@ def celery_inspect_get_reserved(worker_names: list[str], app: Celery) -> set[str
 
     inspect = app.control.inspect(destination=worker_names)
 
-    # get the list of reserved tasks
     reserved_tasks: dict[str, list] | None = inspect.reserved()
     if reserved_tasks:
         for task_list in reserved_tasks.values():
@@ -302,7 +299,6 @@ def celery_inspect_get_active(worker_names: list[str], app: Celery) -> set[str]:
 
     inspect = app.control.inspect(destination=worker_names)
 
-    # get the list of reserved tasks
     active_tasks: dict[str, list] | None = inspect.active()
     if active_tasks:
         for task_list in active_tasks.values():

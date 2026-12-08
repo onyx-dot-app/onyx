@@ -84,7 +84,6 @@ class OnyxRuntime:
     def get_emailable_logo(*, workspace_branding: bool = True) -> FileWithMimeType:
         onyx_file = OnyxRuntime.get_logo(workspace_branding=workspace_branding)
 
-        # check dimensions and resize downwards if necessary or if not PNG
         image = Image.open(io.BytesIO(onyx_file.data))
         if (
             image.size[0] > ONYX_EMAILABLE_LOGO_MAX_DIM

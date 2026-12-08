@@ -126,7 +126,6 @@ async def fetch_api_key_auth_result(
             await async_db_session.execute(
                 select(ApiKey)
                 .join(ApiKey.user)
-                # a lazy row.user under an AsyncSession raises MissingGreenlet
                 .options(contains_eager(ApiKey.user))
                 .where(ApiKey.hashed_api_key == hashed_api_key)
             )
@@ -159,7 +158,6 @@ def insert_api_key(
 ) -> ApiKeyDescriptor:
     std_password_helper = PasswordHelper()
 
-    # Get tenant_id from context var (will be default schema for single tenant)
     tenant_id = get_current_tenant_id()
 
     api_key = generate_api_key(tenant_id)
@@ -169,7 +167,6 @@ def insert_api_key(
     api_key_user_row = User(
         id=api_key_user_id,
         email=get_api_key_fake_email(display_name, str(api_key_user_id)),
-        # a random password for the "user"
         hashed_password=std_password_helper.hash(std_password_helper.generate()),
         is_active=True,
         is_superuser=False,
@@ -187,7 +184,6 @@ def insert_api_key(
     )
     db_session.add(api_key_row)
 
-    # Assign the service account to the specified groups
     set_user_groups__no_commit(db_session, api_key_user_id, api_key_args.group_ids)
 
     db_session.commit()
@@ -257,7 +253,6 @@ def regenerate_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor
     if api_key_user is None:
         raise RuntimeError("API Key does not have associated user.")
 
-    # Get tenant_id from context var (will be default schema for single tenant)
     tenant_id = get_current_tenant_id()
 
     new_api_key = generate_api_key(tenant_id)
@@ -312,7 +307,6 @@ def remove_all_api_keys__no_commit(db_session: Session) -> UserDeleteCleanup:
         db_session.scalars(
             select(ApiKey)
             .options(joinedload(ApiKey.user))
-            # The bot's key has no owner. An admin's key with the same name has one.
             .where(
                 or_(
                     ApiKey.name.is_distinct_from(DISCORD_SERVICE_API_KEY_NAME),

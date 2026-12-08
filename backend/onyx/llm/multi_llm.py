@@ -134,8 +134,6 @@ from onyx.utils.encryption import mask_env_value_for_logging
 from onyx.utils.logger import setup_logger
 from onyx.utils.redaction import scrub_sensitive_values
 
-# OpenAI reasoning effort mapping
-# Note: OpenAI API does not support "auto" - valid values are: none, minimal, low, medium, high, xhigh
 OPENAI_REASONING_EFFORT: dict[ReasoningEffort, str] = {
     ReasoningEffort.AUTO: "medium",  # Default to medium when auto is requested
     ReasoningEffort.OFF: "none",
@@ -407,7 +405,6 @@ def _provider_scope(
     except RateLimitError as error:
         raise LLMRateLimitError(str(error)) from error
     except APIError as error:
-        # LiteLLM provider exceptions share the OpenAI SDK base class.
         info = litellm_exception_to_safe_error(error, llm)
         raise ClassifiedLLMError(
             client_error_msg=info.message,
@@ -553,7 +550,6 @@ def _strip_tool_content_from_messages(
         tool_calls = msg.get("tool_calls")
 
         if role == "assistant" and tool_calls:
-            # Convert structured tool calls to text representation
             tool_call_lines = []
             calls = _PROVIDER_TOOL_CALLS.validate_python(tool_calls)
             for call in calls:
@@ -577,7 +573,6 @@ def _strip_tool_content_from_messages(
             result.append(new_msg)
 
         elif role == "tool":
-            # Convert tool response to user message with text content
             tool_call_id = msg.get("tool_call_id", "")
             content = _normalize_content(msg.get("content"))
             tool_result_text = f"[Tool Result] id={tool_call_id}\n{content}"
@@ -880,7 +875,6 @@ class LitellmLLM(LLM):
             model_provider, custom_config, deployment_name or model_name
         )
 
-        # Create a dictionary for model-specific arguments if it's None
         model_kwargs = dict(model_kwargs or {})
 
         custom_config_mapping = map_custom_config_to_model_kwargs(
@@ -944,7 +938,6 @@ class LitellmLLM(LLM):
             if self._api_base is not None:
                 self._api_base = self._api_base.rstrip("/")
 
-        # This is needed for Ollama to do proper function calling
         if model_provider == LlmProviderNames.OLLAMA_CHAT and api_base is not None:
             model_kwargs["api_base"] = api_base
         # Deployment config merges under anything already in model_kwargs, so a
@@ -1072,9 +1065,6 @@ class LitellmLLM(LLM):
         if env_injection_enabled is None:
             env_injection_enabled = _env_injection_enabled()
 
-        #########################
-        # Flags that modify the final arguments
-        #########################
         model_identity_names = resolve_model_identity_names(
             self.config.model_name, self.config.deployment_name
         )
@@ -1094,8 +1084,6 @@ class LitellmLLM(LLM):
                 for name in model_identity_names
             )
         )
-        # All OpenAI models will use responses API for consistency
-        # Responses API is needed to get reasoning packets from OpenAI models
         is_openai_model = any(
             is_true_openai_model(self.config.model_provider, name)
             for name in model_identity_names
@@ -1115,7 +1103,6 @@ class LitellmLLM(LLM):
         # Kwargs the provider requires, which the retry ladder must never strip.
         required_kwarg_keys: frozenset[str] = frozenset()
 
-        # Model name
         is_openai_compatible_proxy = self._api_surface in OPENAI_COMPATIBLE_SURFACES
         model_provider = (
             f"{self.config.model_provider}/responses"
@@ -1144,7 +1131,6 @@ class LitellmLLM(LLM):
 
         model_bare = self.config.deployment_name or self.config.model_name
         if self._api_surface is LlmApiSurface.OPENAI_RESPONSES:
-            # Drives LiteLLM's completions -> responses bridge.
             model = f"responses/{model_bare}"
         elif self._api_surface is not None:
             model = model_bare
@@ -1175,7 +1161,6 @@ class LitellmLLM(LLM):
         ):
             tools = None
 
-        # If no tools are provided, tool_choice should be None
         if not tools:
             tool_choice = None
 
@@ -1209,16 +1194,12 @@ class LitellmLLM(LLM):
         litellm_bridges_tool_turn = bool(
             tools
         ) and _litellm_bridges_tool_turn_to_responses(model, self._custom_llm_provider)
-        # Every route LiteLLM sends to the Responses API, which returns and
-        # replays reasoning items.
         uses_responses_api = (
             is_openai_model
             or self._api_surface is LlmApiSurface.OPENAI_RESPONSES
             or litellm_bridges_tool_turn
         )
 
-        # Tool turns over chat completions for GPT-5.4+ trade reasoning for a
-        # working call. Responses routes, registry bridge included, are exempt.
         if (
             tools
             and not is_openai_model
@@ -1272,11 +1253,8 @@ class LitellmLLM(LLM):
             )
         )
 
-        # Note, there is a reasoning_effort parameter in LiteLLM but it is completely jank and does not work for any
-        # of the major providers. Not setting it sets it to OFF.
         if (
             is_reasoning
-            # The default of this parameter not set is surprisingly not the equivalent of an Auto but is actually Off
             and (
                 reasoning_effort != ReasoningEffort.OFF or sends_explicit_reasoning_none
             )
@@ -1359,7 +1337,6 @@ class LitellmLLM(LLM):
                             )
 
             else:
-                # Hope for the best from LiteLLM
                 if reasoning_effort in [
                     ReasoningEffort.LOW,
                     ReasoningEffort.MEDIUM,
@@ -1417,7 +1394,6 @@ class LitellmLLM(LLM):
             optional_kwargs["thinking"] = {"type": off_type}
 
         if tools:
-            # OpenAI will error if parallel_tool_calls is True and tools are not specified
             optional_kwargs["parallel_tool_calls"] = parallel_tool_calls
 
         if structured_response_format:
@@ -1431,18 +1407,14 @@ class LitellmLLM(LLM):
             # Additionally, tool_choice is not supported by Ollama and causes warnings if included.
             # See also, https://github.com/ollama/ollama/issues/11171
             optional_kwargs["allowed_openai_params"] = ["tool_choice"]
-            # drop_params removes reasoning_effort for any model LiteLLM does
-            # not list as a reasoning model, e.g. Gemini behind a gateway.
             if is_openai_compatible_proxy and "reasoning_effort" in optional_kwargs:
                 optional_kwargs["allowed_openai_params"].append("reasoning_effort")
 
-        # Passthrough kwargs
         passthrough_kwargs = build_litellm_passthrough_kwargs(
             model_kwargs=dict(self._model_kwargs),
             user_identity=user_identity,
         )
 
-        # Match LiteLLM's api_base-over-base_url precedence, including custom config.
         base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
         # `include` is sent once: a configured list keeps its entries ahead of
         # the encrypted-reasoning entry, and joins the retry ladder with it.
@@ -1804,8 +1776,6 @@ class LitellmLLM(LLM):
     def redact_error(self, text: str) -> str:
         config = self.config
         credentials = collect_credential_values(config.api_key, config.custom_config)
-        # custom_config can map a key to model_kwargs["api_key"] under a name
-        # that is_sensitive_custom_config_key does not match.
         effective_key = self._model_kwargs.get("api_key")
         if isinstance(effective_key, str):
             credentials.append(effective_key)
@@ -1981,7 +1951,6 @@ class LitellmLLM(LLM):
             routed_model: str | None = self._routed_model(model_response.model)
             if routed_model:
                 record_llm_routed_model(routed_model)
-            # Track LLM cost for Onyx-managed API keys
             if model_response.usage:
                 self._track_llm_cost(model_response.usage, routed_model)
 
@@ -2067,7 +2036,6 @@ class LitellmLLM(LLM):
                 client = HTTPHandler(timeout=stall_timeout_s)
 
             try:
-                # stream=True fixes the third-party return union to an iterator.
                 response = cast(
                     "LiteLLMCustomStreamWrapper",
                     self._completion(
@@ -2126,7 +2094,6 @@ class LitellmLLM(LLM):
                     if chunk_routed and chunk_routed != routed_model:
                         routed_model = chunk_routed
                         record_llm_routed_model(routed_model)
-                    # Track LLM cost when usage info is available (typically in the last chunk)
                     if model_response.usage:
                         self._track_llm_cost(model_response.usage, routed_model)
 
@@ -2421,7 +2388,6 @@ def temporary_env_and_lock(
         )
         start_time = time.monotonic()
         logger.debug("Acquired env write lock in temporary_env_and_lock")
-        # Store original values (None if key didn't exist)
         original_values: dict[str, str | None] = {
             key: os.environ.get(key) for key in env_variables
         }

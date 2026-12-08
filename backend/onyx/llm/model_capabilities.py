@@ -82,7 +82,6 @@ def model_requires_auto_tool_choice(model_names: Sequence[str]) -> bool:
     )
 
 
-# Bedrock Converse has no "none" tool choice, and Ollama has no tool choice.
 PROVIDERS_WITHOUT_NONE_TOOL_CHOICE = frozenset(
     {
         LlmProviderNames.BEDROCK,
@@ -140,14 +139,10 @@ def find_model_obj(
     model_names = [
         model_name,
         _strip_extra_provider_from_model_name(model_name),
-        # Remove leading extra provider. Usually for cases where user has a
-        # customer model proxy which appends another prefix
-        # remove :XXXX from the end, if present. Needed for ollama.
         _strip_colon_from_model_name(model_name),
         _strip_colon_from_model_name(stripped_model_name),
     ]
 
-    # Filter out None values and deduplicate model names
     filtered_model_names = [name for name in model_names if name]
 
     # Remote first: the provider's catalog file on main is fresher than the
@@ -252,7 +247,6 @@ def get_llm_max_output_tokens(
     if max_output_tokens is not None:
         return max_output_tokens
 
-    # Fallback to a fraction of max_tokens if max_output_tokens is not specified
     max_tokens = model_obj.get("max_tokens")
     if max_tokens is not None:
         return int(max_tokens * 0.1)
@@ -301,14 +295,10 @@ def get_bedrock_token_limit(model_id: str) -> int:
     """
     model_id_lower = model_id.lower()
 
-    # 1. Try to parse context length from model ID suffix
-    # Format: "model-name:version:NNNk" where NNN is the context length in thousands
-    # Examples: ":200k", ":128k", ":1000k", ":8k", ":4k"
     context_match = re.search(r":(\d+)k\b", model_id_lower)
     if context_match:
         return int(context_match.group(1)) * 1000
 
-    # 2. Check the model catalog
     try:
         model_map = get_model_map()
         # Try with bedrock/ prefix first, then without
@@ -331,7 +321,6 @@ def get_bedrock_token_limit(model_id: str) -> int:
         if pattern in model_id_lower:
             return limit
 
-    # 4. Default fallback
     return GEN_AI_MODEL_FALLBACK_MAX_TOKENS
 
 
@@ -439,7 +428,6 @@ def model_is_reasoning_model(model_name: str, model_provider: str) -> bool:
                 model_provider,
             )
 
-        # Fallback for newer models missing from the local model map
         full_model_name = (
             f"{model_provider}/{model_name}"
             if model_provider not in model_name
@@ -491,8 +479,6 @@ def openai_model_supports_reasoning_none(model_name: str) -> bool:
         return False
 
 
-# Providers that reach OpenAI models over OpenAI's own API shapes: a registry
-# model takes the responses bridge there, anything else chat completions.
 OPENAI_API_PROVIDERS = frozenset(
     {LlmProviderNames.OPENAI, LlmProviderNames.LITELLM_PROXY, LlmProviderNames.AZURE}
 )
@@ -522,8 +508,6 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
         return model_map[model_name].get("litellm_provider") == LlmProviderNames.OPENAI
 
     try:
-        # Check if any model exists in the catalog under the openai provider.
-        # If it's registered as "openai/model-name", it's a real OpenAI model
         if f"{LlmProviderNames.OPENAI}/{model_name}" in model_map:
             return True
 
@@ -610,13 +594,6 @@ def openai_chat_tools_require_reasoning_none(model_name: str) -> bool:
     )
 
 
-# ---------------------------------------------------------------------------
-# Reasoning effort
-# ---------------------------------------------------------------------------
-
-# Named tiers spanning Claude's naming schemes, including the Claude 5 line whose
-# version digit can precede or follow the tier ("claude-sonnet-5" vs
-# "claude-5-sonnet").
 _ANTHROPIC_MODEL_TIERS = ("opus", "sonnet", "haiku", "fable", "mythos")
 _ANTHROPIC_VERSION_PATTERN = r"\d+(?:[.-]\d+)?"
 
@@ -630,15 +607,10 @@ _ANTHROPIC_ADAPTIVE_THINKING_MIN_VERSION = (4, 7)
 # the litellm registry doesn't recognize the string.
 _ANTHROPIC_THINKING_MIN_VERSION = (3, 7)
 
-# Tiers that always think. They answer thinking.type=disabled with a 400, so
-# "off" is not a level they can be asked for.
 _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
 
-# Opus from 5.5 rejects disabled and between_tools alike.
 _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
 
-# Sonnet from 5.5 also rejects thinking.type=disabled, but it has its own off
-# level: thinking.type=between_tools stops up-front thinking.
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
 
 
@@ -683,7 +655,6 @@ def parse_anthropic_model_version(model_name: str) -> tuple[int, int] | None:
 
     tier = _anthropic_tier(model_name)
     if tier is not None:
-        # The version can sit on either side of the tier depending on scheme.
         match = re.search(
             rf"{tier}[.-]?({_ANTHROPIC_VERSION_PATTERN})", name
         ) or re.search(rf"({_ANTHROPIC_VERSION_PATTERN})[.-]?{tier}", name)
@@ -795,14 +766,9 @@ def model_identity_names(model_name: str, deployment_name: str | None) -> list[s
 class ReasoningParamStyle(str, Enum):
     """The shape of the reasoning parameters a model accepts."""
 
-    # reasoning={"effort": ..., "summary": "auto"} — OpenAI's own wire format,
-    # and the one OpenAI-shaped gateways translate from.
     OPENAI = "openai"
-    # thinking={"type": "adaptive"} + output_config={"effort": ...}
     ANTHROPIC_ADAPTIVE = "anthropic_adaptive"
-    # thinking={"type": "enabled", "budget_tokens": ...}
     ANTHROPIC_BUDGET = "anthropic_budget"
-    # reasoning_effort=..., mapped per provider by LiteLLM.
     LITELLM_EFFORT = "litellm_effort"
 
 

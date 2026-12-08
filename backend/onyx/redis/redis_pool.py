@@ -255,7 +255,6 @@ class RedisPool:
                 operation_timeout=operation_timeout,
             )
 
-        # Handle IAM authentication
         if USE_REDIS_IAM_AUTH:
             # For IAM authentication, we don't use password
             # and ensure SSL is enabled with proper context
@@ -340,16 +339,6 @@ class RedisPool:
 
 
 redis_pool = RedisPool()
-
-
-# # Usage example
-# redis_pool = RedisPool()
-# redis_client = redis_pool.get_client()
-
-# # Example of setting and getting a value
-# redis_client.set('key', 'value')
-# value = redis_client.get('key')
-# print(value.decode())  # Output: 'value'
 
 
 def get_redis_client(
@@ -462,7 +451,6 @@ def _build_async_sentinel_connection() -> aioredis.Redis:
 
 
 def _build_async_redis_connection() -> aioredis.Redis:
-    # Sentinel (HA) takes precedence — it owns master discovery.
     if REDIS_SENTINEL_HOSTS:
         return _build_async_sentinel_connection()
 
@@ -490,12 +478,10 @@ def _build_async_redis_connection() -> aioredis.Redis:
         connection_kwargs["ssl_check_hostname"] = REDIS_SSL_CHECK_HOSTNAME
         if REDIS_SSL_CA_CERTS:
             connection_kwargs["ssl_ca_certs"] = REDIS_SSL_CA_CERTS
-        # Client certificate for mutual TLS, if configured.
         if REDIS_SSL_CERTFILE:
             connection_kwargs["ssl_certfile"] = REDIS_SSL_CERTFILE
             connection_kwargs["ssl_keyfile"] = REDIS_SSL_KEYFILE
 
-    # Create a new Redis connection (or connection pool) with SSL configuration
     return aioredis.Redis(**connection_kwargs)
 
 
@@ -507,7 +493,6 @@ async def get_async_redis_connection() -> aioredis.Redis:
     """
     loop = asyncio.get_running_loop()
 
-    # Fast path: a connection already exists for this loop.
     existing = _async_redis_connections.get(loop)
     if existing is not None:
         return existing
@@ -622,7 +607,6 @@ async def retrieve_auth_token_data_from_bearer(request: Request) -> dict | None:
     return await retrieve_auth_token_data(token)
 
 
-# WebSocket token prefix (separate from regular auth tokens)
 REDIS_WS_TOKEN_PREFIX = "ws_token:"
 # WebSocket tokens expire after 60 seconds
 WS_TOKEN_TTL_SECONDS = 60
@@ -634,7 +618,6 @@ REDIS_WS_TOKEN_RATE_LIMIT_PREFIX = "ws_token_rate:"
 # A session member outlives the policy cap by this grace so a slow teardown
 # cannot free capacity before the provider session is really gone.
 VOICE_SESSION_TTL_GRACE_SECONDS = 60
-# How long a caller waits for the admission lock.
 VOICE_SESSION_ADMISSION_WAIT_SECONDS = 5
 # Lease on the admission lock. The critical section is a few Redis commands,
 # so this only matters if Redis itself stalls; it must outlive that stall or

@@ -71,7 +71,6 @@ def get_docs_by_connector_credential_pair(
     ),
     db_session: Session = Depends(get_session),
 ) -> list[DocMinimalInfo]:
-    # GATE 2
     if not verify_user_has_access_to_cc_pair(
         cc_pair_id, db_session, user, CCPairAccessLevel.OPERATE
     ):
@@ -212,7 +211,6 @@ def upsert_ingestion_doc(
         search_settings=active_search_settings.primary
     )
 
-    # Build adapter for primary indexing
     adapter = DocumentIndexingBatchAdapter(
         connector_id=cc_pair.connector_id,
         credential_id=cc_pair.credential_id,
@@ -307,7 +305,6 @@ def delete_ingestion_doc(
         with document_write_lock(
             get_current_tenant_id(), [document_id], wait_s=_DELETE_WRITE_LOCK_WAIT_S
         ) as confirm_held:
-            # Verify the document exists and was created via the ingestion API
             document = get_document(document_id=document_id, db_session=db_session)
             if document is None:
                 raise OnyxError(OnyxErrorCode.DOCUMENT_NOT_FOUND, "Document not found")
@@ -353,7 +350,6 @@ def delete_ingestion_doc(
                     document_id,
                     chunk_count=document.chunk_count,
                 )
-                # The row lock makes a later writer's commit wait for this one.
                 get_documents_for_update([document_id], db_session)
                 confirm_held()
                 delete_documents_complete(db_session, [document_id])

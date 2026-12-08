@@ -133,7 +133,6 @@ class PromptSnapshot(BaseModel):
     system_prompt: str
     task_prompt: str
     datetime_aware: bool
-    # Not including persona info, not needed
 
     @classmethod
     def from_model(cls, persona: Persona) -> "PromptSnapshot":
@@ -151,7 +150,6 @@ class PromptSnapshot(BaseModel):
         )
 
 
-# More minimal request for generating a persona prompt
 class GenerateStarterMessageRequest(BaseModel):
     name: str
     description: str
@@ -169,10 +167,8 @@ class PersonaUpsertRequest(BaseModel):
     is_public: bool | None = None
     default_model_configuration_id: int | None = None
     starter_messages: list[StarterMessage] | None = None
-    # For Private Personas, who should be able to access these
     users: list[UUID] | None = None
     groups: list[int] | None = None
-    # Built-in tool ids. An old custom or MCP tool id adds its integration.
     tool_ids: list[int]
     # The integrations of the agent with their action settings. None keeps
     # the current links, except the links of integrations that have an
@@ -180,16 +176,13 @@ class PersonaUpsertRequest(BaseModel):
     # tool_ids does not select is removed.
     integrations: list[PersonaIntegrationLink] | None = None
     remove_image: bool | None = None
-    uploaded_image_id: str | None = None  # New field for uploaded image
-    icon_name: str | None = (
-        None  # New field that is custom chosen during agent creation/editing
-    )
+    uploaded_image_id: str | None = None
+    icon_name: str | None = None
     search_start_date: datetime | None = None
     label_ids: list[int] | None = None
     # None preserves the stored value; non-admins can never change it
     is_featured: bool | None = None
     display_priority: int | None = None
-    # Accept string UUIDs from frontend
     user_file_ids: list[str] | None = None
     # Hierarchy nodes (folders, spaces, channels) attached for scoped search.
     # None leaves the stored attachments alone; [] clears them. Without this a
@@ -199,7 +192,6 @@ class PersonaUpsertRequest(BaseModel):
     # Individual documents attached for scoped search; same None semantics
     document_ids: list[str] | None = None
 
-    # prompt fields
     system_prompt: str
     replace_base_system_prompt: bool = False
     task_prompt: str
@@ -220,21 +212,16 @@ class PersonaUpsertRequest(BaseModel):
 class MinimalPersonaSnapshot(BaseModel):
     """Minimal persona model optimized for ChatPage.tsx - only includes fields actually used"""
 
-    # Core fields used by ChatPage
     id: int
     name: str
     description: str
-    # Used for retrieval capability checking
     tools: list[ToolSnapshot]
     starter_messages: list[StarterMessage] | None
 
     # only show document sets in the UI that the assistant has access to
     document_sets: list[DocumentSetSummary]
-    # Counts for knowledge sources (used to determine if search tool should be enabled)
     hierarchy_node_count: int
     attached_document_count: int
-    # Unique sources from all knowledge (document sets + hierarchy nodes)
-    # Used to populate source filters in chat
     knowledge_sources: list[DocumentSource]
     default_model_configuration_id: int | None
 
@@ -247,13 +234,10 @@ class MinimalPersonaSnapshot(BaseModel):
     is_featured: bool
     builtin_persona: bool
 
-    # Used for filtering
     labels: list["PersonaLabelSnapshot"]
 
-    # Used to display ownership
     owner: MinimalUserSnapshot | None
     owner_group: PersonaOwnerGroupSnapshot | None
-    # Computed for the requesting user when the list endpoint provides it
     user_permission: PersonaAccessLevel | None = None
     # Per-action affordance map for the requesting user; empty on paths that don't
     # stamp it (fail-closed on the client). List endpoints stamp it so each card
@@ -269,10 +253,8 @@ class MinimalPersonaSnapshot(BaseModel):
         # explicitly opts in (owner / admin paths). See the DB-layer callers.
         include_owner_email: bool = False,
     ) -> "MinimalPersonaSnapshot":
-        # Collect unique sources from document sets, hierarchy nodes, and attached documents
         sources: set[DocumentSource] = set()
 
-        # Sources from document sets
         for doc_set in persona.document_sets:
             for cc_pair in doc_set.connector_credential_pairs:
                 sources.add(cc_pair.connector.source)
@@ -281,11 +263,9 @@ class MinimalPersonaSnapshot(BaseModel):
                 if non_fed is not None:
                     sources.add(non_fed)
 
-        # Sources from hierarchy nodes
         for node in persona.hierarchy_nodes:
             sources.add(node.source)
 
-        # Sources from attached documents (via their parent hierarchy node)
         for doc in persona.attached_documents:
             if doc.parent_hierarchy_node:
                 sources.add(doc.parent_hierarchy_node.source)
@@ -294,7 +274,6 @@ class MinimalPersonaSnapshot(BaseModel):
             sources.add(DocumentSource.USER_FILE)
 
         return MinimalPersonaSnapshot(
-            # Core fields actually used by ChatPage
             id=persona.id,
             name=persona.name,
             description=persona.description,
@@ -343,7 +322,6 @@ class PersonaSnapshot(BaseModel):
     is_listed: bool
     uploaded_image_id: str | None
     icon_name: str | None
-    # Return string UUIDs to frontend for consistency
     user_file_ids: list[str]
     display_priority: int | None
     is_featured: bool
@@ -361,15 +339,12 @@ class PersonaSnapshot(BaseModel):
     sharing_status: PersonaSharingStatus
     document_sets: list[DocumentSetSummary]
     default_model_configuration_id: int | None = None
-    # Hierarchy nodes attached for scoped search
     hierarchy_nodes: list[HierarchyNodeSnapshot] = Field(default_factory=list)
-    # Individual documents attached for scoped search
     attached_documents: list[AttachedDocumentSnapshot] = Field(default_factory=list)
     # Per-action affordance map for the requesting user, stamped by the endpoint. Empty
     # where unstamped, so the client fails closed. Inherited by FullPersonaSnapshot.
     permissions: dict[str, bool] = Field(default_factory=dict)
 
-    # Embedded prompt fields (no longer separate prompt_ids)
     system_prompt: str | None = None
     replace_base_system_prompt: bool = False
     task_prompt: str | None = None
@@ -436,7 +411,6 @@ class PersonaSnapshot(BaseModel):
 class FullPersonaSnapshot(PersonaSnapshot):
     search_start_date: datetime | None = None
     integrations: list[PersonaIntegrationSnapshot] = Field(default_factory=list)
-    # Per-requesting-user context, set by the single-persona endpoint
     user_permission: PersonaAccessLevel | None = None
     admin_count: int = 0
     ownership_vacant: bool = False

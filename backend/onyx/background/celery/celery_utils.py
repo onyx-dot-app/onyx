@@ -54,8 +54,6 @@ class SlimConnectorExtractionResult(BaseModel):
     raw_id_to_parent: dict[str, str | None]
     hierarchy_nodes: list[HierarchyNode]
     id_to_created_at: dict[str, datetime]
-    # The start the listing applied, None if it listed all documents. A listing
-    # from a start can omit hierarchy nodes that are still live.
     listed_from: SecondsSinceUnixEpoch | None = None
 
 
@@ -185,7 +183,6 @@ def extract_ids_from_runnable_connector(
     )
     runnable_connector.set_raw_file_callback(staging_callback)
 
-    # Sequence (covariant) lets all the specific list[...] iterator types unify here
     raw_batch_generator: (
         Iterator[Sequence[Document | SlimDocument | HierarchyNode | ConnectorFailure]]
         | None
@@ -197,7 +194,6 @@ def extract_ids_from_runnable_connector(
         raw_batch_generator = runnable_connector.retrieve_all_slim_docs_perm_sync(
             start=start
         )
-    # If the connector isn't slim, fall back to running it normally to get ids
     elif isinstance(runnable_connector, LoadConnector):
         raw_batch_generator = runnable_connector.load_from_state()
     elif isinstance(runnable_connector, PollConnector):
@@ -223,7 +219,6 @@ def extract_ids_from_runnable_connector(
         else lambda x: x
     )
 
-    # process raw batches to extract both IDs and hierarchy nodes
     enumeration_start = time.monotonic()
     try:
         for doc_list in raw_batch_generator:

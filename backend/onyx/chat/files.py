@@ -228,7 +228,6 @@ def extract_context_files(
             file_metadata_for_tool=overflow_tool_metadata,
         )
 
-    # Files fit — load them into context
     user_file_map = {uf.file_id: uf for uf in user_files}
     in_memory_files = load_in_memory_chat_files(
         user_files=user_files,

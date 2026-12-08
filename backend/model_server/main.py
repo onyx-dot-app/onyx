@@ -148,7 +148,6 @@ def get_model_app() -> FastAPI:
     application.add_middleware(tenant_header_middleware)
     application.add_middleware(request_id_middleware, prefix=request_id_prefix)
 
-    # Initialize and instrument the app
     Instrumentator().instrument(application).expose(application)
 
     return application

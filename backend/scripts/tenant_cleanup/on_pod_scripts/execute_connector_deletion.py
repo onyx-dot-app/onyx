@@ -66,7 +66,6 @@ def mark_connector_for_deletion(
         )
 
         def _mark_deletion(db_sess: Session) -> dict[str, Any]:
-            # Get the connector credential pair
             fetch_start: float = time.time()
             cc_pair = get_connector_credential_pair_from_id(
                 db_session=db_sess,
@@ -81,7 +80,6 @@ def mark_connector_for_deletion(
                     "timing": timing,
                 }
 
-            # Cancel any scheduled indexing attempts
             print(
                 f"Canceling indexing attempts for CC pair {cc_pair_id}",
                 file=sys.stderr,
@@ -94,7 +92,6 @@ def mark_connector_for_deletion(
             )
             timing["cancel_indexing_seconds"] = time.time() - cancel_start
 
-            # Mark as deleting
             print(
                 f"Updating CC pair {cc_pair_id} status to DELETING",
                 file=sys.stderr,
@@ -124,7 +121,6 @@ def mark_connector_for_deletion(
             with get_session_with_tenant(tenant_id=tenant_id) as db_sess:
                 result = _mark_deletion(db_sess)
 
-        # Trigger the deletion check task
         print(
             "Triggering connector deletion check task",
             file=sys.stderr,
@@ -174,7 +170,6 @@ def mark_all_connectors_for_deletion(tenant_id: str) -> dict[str, Any]:
         )
 
         with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-            # Get all connector credential pairs
             fetch_all_start: float = time.time()
             cc_pairs = get_connector_credential_pairs(db_session=db_session)
             fetch_all_time: float = time.time() - fetch_all_start
@@ -205,7 +200,6 @@ def mark_all_connectors_for_deletion(tenant_id: str) -> dict[str, Any]:
                     file=sys.stderr,
                 )
 
-                # Cancel any scheduled indexing attempts
                 cancel_start: float = time.time()
                 cancel_indexing_attempts_for_ccpair(
                     cc_pair_id=cc_pair.id,
@@ -214,7 +208,6 @@ def mark_all_connectors_for_deletion(tenant_id: str) -> dict[str, Any]:
                 )
                 cancel_time: float = time.time() - cancel_start
 
-                # Mark as deleting
                 update_start: float = time.time()
                 try:
                     update_connector_credential_pair_from_id(
@@ -242,12 +235,10 @@ def mark_all_connectors_for_deletion(tenant_id: str) -> dict[str, Any]:
                     }
                 )
 
-            # Commit all changes
             commit_start: float = time.time()
             db_session.commit()
             commit_time: float = time.time() - commit_start
 
-        # Trigger the deletion check task
         print(
             "Triggering connector deletion check task",
             file=sys.stderr,
@@ -313,7 +304,6 @@ def main() -> None:
     SqlEngine.init_engine(pool_size=5, max_overflow=2)
 
     result: dict[str, Any]
-    # Check if we should mark all connectors or just one
     if len(sys.argv) == 3:
         second_arg: str = sys.argv[2]
         if second_arg == "--all":

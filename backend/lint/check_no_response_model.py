@@ -41,7 +41,6 @@ _BASELINE_HEADER = """\
 #
 # One `<count> <path>` per line, sorted by path.
 """
-# Decorator methods of `APIRouter` and `FastAPI` that take `response_model`.
 _ROUTE_DECORATORS = {
     "get",
     "post",

@@ -157,7 +157,6 @@ def enqueue_user_file_project_sync_task(
     """Enqueue a project-sync task if no matching queued task already exists."""
     queued_key = _user_file_project_sync_queued_key(user_file_id)
 
-    # NX+EX gives us atomic dedupe and a self-healing TTL.
     queued_guard_set = redis_client.set(
         queued_key,
         1,
@@ -176,7 +175,6 @@ def enqueue_user_file_project_sync_task(
             expires=CELERY_USER_FILE_PROJECT_SYNC_TASK_EXPIRES,
         )
     except Exception:
-        # Roll back the queued guard if task publish fails.
         redis_client.delete(queued_key)
         raise
 
@@ -226,7 +224,6 @@ def check_user_file_processing(self: Task, *, tenant_id: str) -> None:
     enqueued = 0
     skipped_guard = 0
     try:
-        # --- Protection 1: queue depth backpressure ---
         r_celery = celery_get_broker_client(self.app)
         queue_len = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, r_celery
@@ -245,7 +242,6 @@ def check_user_file_processing(self: Task, *, tenant_id: str) -> None:
             )
 
         for user_file_id in user_file_ids:
-            # --- Protection 2: per-file queued guard ---
             queued_key = _user_file_queued_key(user_file_id)
             guard_set = redis_client.set(
                 queued_key,
@@ -303,8 +299,6 @@ def _process_user_file_without_vector_db(
 
     user_file_uuid = _as_uuid(user_file_id)
 
-    # Combine section text from all document sections. Tabular sections are
-    # file-backed and materialize their staged CSV on demand.
     text_parts: list[str] = []
     for doc in documents:
         for section in doc.sections:
@@ -313,7 +307,6 @@ def _process_user_file_without_vector_db(
                 text_parts.append(text)
     combined_text = " ".join(text_parts)
 
-    # Compute token count using the user's default LLM tokenizer
     try:
         llm = get_default_llm()
         encode = get_llm_tokenizer_encode_func(llm)
@@ -324,7 +317,6 @@ def _process_user_file_without_vector_db(
         )
         token_count = None
 
-    # Persist plaintext for fast FileReaderTool loads (no DB session needed)
     store_user_file_plaintext(
         user_file_id=user_file_uuid,
         plaintext_content=combined_text,
@@ -832,7 +824,6 @@ def check_for_user_file_delete(self: Task, *, tenant_id: str) -> None:
             )
 
         for user_file_id in user_file_ids:
-            # --- Protection 2: per-file queued guard ---
             queued_key = _user_file_delete_queued_key(user_file_id)
             guard_set = redis_client.set(
                 queued_key,
@@ -844,7 +835,6 @@ def check_for_user_file_delete(self: Task, *, tenant_id: str) -> None:
                 skipped_guard += 1
                 continue
 
-            # --- Protection 3: task expiry ---
             try:
                 send_user_file_delete_task(self.app, user_file_id, tenant_id)
             except Exception:
@@ -898,7 +888,6 @@ def delete_user_file_impl(
             file_id: str = ""
             preview_file_id: str | None = None
 
-            # Phase 1: short read session — extract everything needed for slow I/O
             with get_session_with_current_tenant() as db_session:
                 user_file = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
                 if not user_file:
@@ -1148,7 +1137,6 @@ def project_sync_user_file_impl(
                     synced_metadata = _user_file_index_metadata(user_file)
             # DB connection returned to pool here; index update calls run without it.
 
-            # Phase 2: index update calls (no DB session held)
             secondary_consistent = True
             if document_index is not None and synced_metadata is not None:
                 project_ids, persona_ids, access = synced_metadata

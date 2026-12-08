@@ -301,7 +301,6 @@ def skills_list_response_for_user(
                     skill.built_in_skill_id,
                 )
                 continue
-            # An app built-in the user does not get.
             if not states[skill.id].enabled:
                 continue
 

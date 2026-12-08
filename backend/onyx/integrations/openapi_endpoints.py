@@ -31,12 +31,10 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
 
 _PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
 _QUERY_NAME = re.compile(r"[^\s&?=#]+")
-# The characters of a query name that a line writes as %XX.
 _LINE_ESCAPED = re.compile(r"[\s&?=#%]")
 
 
 class EndpointLineError(BaseModel):
-    # The index of the line in the request.
     line: int
     message: str
 
@@ -347,7 +345,6 @@ def apply_endpoint_lines(
             _remove_operation(paths, path, method_key)
     servers = spec.get("servers")
     if isinstance(servers, list) and servers and isinstance(servers[0], dict):
-        # A tool calls one server: the base URL replaces the others.
         spec["servers"] = [{**servers[0], "url": base_url}]
     else:
         spec["servers"] = [{"url": base_url}]
@@ -388,7 +385,6 @@ def drop_uncallable_operations(
         else:
             _remove_operation(spec["paths"], path, method_name)
     for path, path_item in path_items(spec):
-        # Operations behind a path item $ref are not read.
         if isinstance(path_item, dict) and "$ref" in path_item:
             skipped.append(f"The path item of {path}: its $ref is not supported")
             del path_item["$ref"]

@@ -60,7 +60,6 @@ MAX_TOOL_DESCRIPTION_CHARS = 2_000
 MAX_ARGUMENT_DESCRIPTION_CHARS = 400
 # Schema keywords whose values are data, not schemas; the search skips them.
 _SCHEMA_DATA_KEYWORDS = frozenset({"enum", "const", "default", "examples", "example"})
-# Schema keywords whose values map arbitrary keys to schemas.
 _SCHEMA_MAP_KEYWORDS = frozenset(
     {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
 )
@@ -119,7 +118,6 @@ class ToolFunction(BaseModel):
     function_name: str
     tool: Tool
     result: CodeModeResultSpec
-    # Python keyword name -> tool argument name.
     argument_names: Mapping[str, str]
     # Python names of the arguments that the schema requires, and of those that
     # accept null.
@@ -128,9 +126,7 @@ class ToolFunction(BaseModel):
     description: str
     # The argument schema that the stub was rendered from, kept as is.
     parameters: SkipValidation[dict[str, JsonValue]]
-    # The function as a method of the `tools` class.
     stub: str
-    # Declarations of the types that the stub names.
     declarations: tuple[str, ...]
 
     @property
@@ -154,14 +150,9 @@ class ToolStubs(BaseModel):
 
     # Function name -> function, in tool order (onyx/tools/ordering.py).
     functions: Mapping[str, ToolFunction]
-    # The name that programs call each function's tool by, by its tool name.
     called_names: Mapping[str, str]
     shape: CodeModeShape
-    # The imports, store()/load(), yield_control() and the shape's search
-    # (with deferred functions) and describe functions of every stub module.
     header: str
-    # The stub module that the run tool's description lists: no deferred
-    # functions.
     listed_text: str
     # The search over the deferred functions; None when there are none.
     tool_index: ToolIndex | None
@@ -175,7 +166,6 @@ class ToolStubs(BaseModel):
         program does not name. Every function stays callable; one that the
         code reaches without its name runs without types.
         """
-        # Python reads identifiers in NFKC form.
         names = set(_NAME.findall(unicodedata.normalize("NFKC", code)))
         return _module(
             f"{self.header}\n\n\n{PRELUDE_STUBS}",
@@ -335,7 +325,6 @@ def _union(types: Sequence[str]) -> str:
                 unique.append(part)
     if ANY in unique:
         return ANY
-    # None last reads naturally: `str | None`.
     unique.sort(key=lambda part: part == "None")
     return " | ".join(unique)
 
@@ -574,7 +563,6 @@ def _parameters(
                 python_name=python_name,
                 annotation=rendered.annotation if typed else ANY,
                 required=original in required,
-                # Strict schemas list optional arguments as required and nullable.
                 nullable=rendered.nullable,
                 description=_clip(description, MAX_ARGUMENT_DESCRIPTION_CHARS),
             )
@@ -837,7 +825,6 @@ def _searchable(function: ToolFunction) -> SearchableFunction:
         for key, value in node.items():
             if key in _SCHEMA_DATA_KEYWORDS:
                 continue
-            # The values of a schema map are schemas, whatever their keys.
             children = (
                 value.values()
                 if key in _SCHEMA_MAP_KEYWORDS and isinstance(value, dict)
@@ -944,7 +931,6 @@ def tool_arguments(function: ToolFunction, kwargs: Mapping[str, object]) -> Json
     }
     for key in function.required_arguments & nullable:
         arguments.setdefault(function.argument_names.get(key, key), None)
-    # One copy for all arguments: they can share one large value.
     return json_value(
         arguments,
         f"The argument dict of {TOOLS_NAMESPACE}.{function.function_name}()",
@@ -978,7 +964,6 @@ def program_value(function: ToolFunction, result: ToolResult) -> object:
         except ValueError:
             value, parsed = text, False
     if result.is_error:
-        # A `{"error": text}` object raises its text.
         error = value.get("error") if isinstance(value, dict) else None
         raise RuntimeError(
             (error if isinstance(error, str) else result.content)

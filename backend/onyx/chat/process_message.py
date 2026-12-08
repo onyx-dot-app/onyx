@@ -188,8 +188,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 ERROR_TYPE_CANCELLED = "cancelled"
-# A send while the selected response waits for the user's approval decisions
-# or answers.
 USER_INPUT_PENDING = (
     "Answer the pending requests or questions before you send a message"
 )
@@ -290,7 +288,6 @@ def process_chat_query(
         hook_point=HookPoint.QUERY_PROCESSING,
         payload=QueryProcessingPayload(
             query=message_text,
-            # Anonymous and some SSO users have no email.
             user_email=None if user.is_anonymous else user.email,
             chat_session_id=str(chat_session.id),
         ).model_dump(),
@@ -374,7 +371,6 @@ def prepare_chat_turn(
     # conversation is all history.
     parent_is_history = agent_host or request_rebuild
     results_turn = queued_turn is not None and queued_turn.message is None
-    # Turns that the server starts use the chat's current tools and model.
     server_started = (
         queued_turn is not None or parent_is_history or resumed_response_id is not None
     )
@@ -413,15 +409,12 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else (None, None)
             )
-            # Other turns that the server starts use the chat's saved tool
-            # options.
             saved_options = parked_options or chat_session.tool_options
             if server_started and saved_options is not None:
                 new_msg_req = new_msg_req.model_copy(
                     update={"tool_options": saved_options}
                 )
             if parked_options is not None:
-                # Document-set access can end while a run is parked.
                 filters = parked_options.internal_search_filters
                 require_document_set_access(
                     db_session, filters.document_set if filters else None, user
@@ -460,8 +453,6 @@ def prepare_chat_turn(
                 chat_session.id,
                 new_msg_req.parent_message_id,
                 db_session,
-                # A parked response, or the branch of a parked agent run, can
-                # be off the selected branch.
                 any_branch=resumed_response_id is not None or agent_host,
             )
             if (
@@ -481,7 +472,6 @@ def prepare_chat_turn(
                 response_ids = [resumed_response_id]
                 stream_id = reserve_stream_id(db_session)
             accepted_text = None
-            # Name the chat from this question while its answer streams.
             auto_name = False
             if queued_turn is not None:
                 # Submitted input already passed the hook before entering the queue.
@@ -522,7 +512,6 @@ def prepare_chat_turn(
                 )
                 check_token_rate_limits(user)
             elif parent_is_history:
-                # Hosted agents spend the owner's budget for every model.
                 check_token_rate_limits(user)
                 response_ids = [parent_message.id]
             if (
@@ -667,8 +656,6 @@ def prepare_chat_turn(
                 and get_run_of_chat_session(db_session, chat_session.id, user.id)
                 is None
             )
-            # One read serves the catalog's context reservation and the skills
-            # that an accepted question picked.
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
             # A question records its picks when it is accepted, after the
             # checks that can reject it; regeneration reuses the record.
@@ -714,7 +701,6 @@ def prepare_chat_turn(
                         user_id=limited_user_id(user),
                     )
             token_counter = get_llm_token_counter(selected_models[0][0])
-            # Regeneration reuses the user message and its accepted query.
             if (
                 queued_turn is None
                 and not parent_is_history
@@ -751,7 +737,6 @@ def prepare_chat_turn(
                         else content_free_file_descriptors(new_msg_req.file_descriptors)
                     ),
                     mentions=picks.mentions,
-                    # Skill messages are conversation content.
                     skill_messages=picks.skill_messages if keeps_content else None,
                     db_session=db_session,
                     commit=False,
@@ -814,7 +799,6 @@ def prepare_chat_turn(
                 )
             persona = chat_session.persona
             response_parent_id = chat_history[-1].id
-            # Clients render no question for a follow-up response.
             user_message_id = (
                 None
                 if results_turn or parent_is_history or resumed_response_id is not None
@@ -952,8 +936,6 @@ def prepare_chat_turn(
             if accepted_text is not None and not record_mode_persists_content(
                 incognito_record_mode
             ):
-                # Filenames and skill messages belong to the live input, not the
-                # content-free database row.
                 captured_history[-1].skill_messages = picked_skill_messages(
                     f"chat:{response_parent_id}", picks.mentions, picks.skill_messages
                 )
@@ -993,7 +975,6 @@ def prepare_chat_turn(
             for tool in tool_configuration.tools
         ):
             history.all_injected_file_metadata = {}
-        # Persistent history and the accepted user row are already loaded and saved.
         history_store: RedisChatHistoryStore | None = None
         if not record_mode_persists_content(incognito_record_mode):
             refresh_admission()
@@ -1013,9 +994,6 @@ def prepare_chat_turn(
             llm_max_context_window=min(
                 llm.config.max_input_tokens for llm, _ in selected_models
             ),
-            # The reservation also holds the `<skill>` messages that the
-            # question's picks give the model, as history or temporary
-            # history holds them.
             reserved_token_count=reserved_tokens
             + sum(
                 prompt_metadata(message).token_count or 0
@@ -1025,7 +1003,6 @@ def prepare_chat_turn(
         )
         refresh_admission()
         search_params = determine_search_params(persona_id, project_id, extracted_files)
-        # Inline project context replaces retrieval for this request.
         preferred_tool = (
             new_msg_req.tool_options.preferred if new_msg_req.tool_options else None
         )
@@ -1259,7 +1236,6 @@ def dispatch_pending_chat_messages(
             )
         ):
             return
-        # The selected branch's host also resumes its parked agent runs.
         on_selected_branch = bool(
             inbox.child_work
             or not parked_agents
@@ -1283,7 +1259,6 @@ def dispatch_pending_chat_messages(
         def start_pending_work() -> None:
             # Released unless a preparation takes it over.
             unused = admission
-            # Queued work starts a new root trace while retaining tenant context.
             trace_token = Scope.set_current_trace(None)
             span_token = Scope.set_current_span(None)
             try:
@@ -1570,7 +1545,6 @@ def _stream_chat_turn(
                     for response in setup.responses:
                         fail_response_start__no_commit(db_session, response.message_id)
                     db_session.commit()
-            # The saved question and its error answer belong to the client's chat.
             yield from saved_turn_packets
             if response_future is not None and not response_future.done():
                 response_future.set_exception(streaming_error_as_onyx(streaming_error))

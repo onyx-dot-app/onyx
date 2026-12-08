@@ -8,9 +8,7 @@ from onyx.natural_language_processing.embedding_providers.gemini import (
 from shared_configs.configs import VERTEXAI_EMBEDDING_LOCAL_BATCH_SIZE
 
 _MAX_TEXTS_PER_REQUEST = 250
-# text-embedding-* and text-multilingual-embedding-* refuse larger requests.
 _TEXT_EMBEDDING_MAX_TOKENS_PER_REQUEST = 20_000
-# auto_truncate cuts each text to this length.
 _MAX_TOKENS_PER_TEXT = 2048
 # An overestimate for prose and tables. A token limit error splits the batch
 # when the text is denser, such as CJK.

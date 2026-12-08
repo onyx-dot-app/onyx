@@ -202,8 +202,6 @@ class NotionProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         oauth=OAuthFlowSpec(
             authorize_url="https://api.notion.com/v1/oauth/authorize",
             token_url="https://api.notion.com/v1/oauth/token",
-            # Notion doesn't use OAuth scopes — an integration's capabilities are
-            # configured on its settings page, not requested per-authorization.
             scope="",
             scope_param="scope",
             # `owner=user` is required by Notion's public OAuth flow so the

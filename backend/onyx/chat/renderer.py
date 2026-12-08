@@ -136,7 +136,6 @@ HIDDEN_TOOLS = frozenset(
     }
 )
 
-# The card's note between the head and the tail of a spilled result.
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
@@ -145,14 +144,11 @@ PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
 
 
 class FileToolArguments(NamedTuple):
-    # The argument that holds the tool's text.
     text: str
     # The argument that names the file; None when the text names the files.
     path: str | None
 
 
-# The file tools (FileToolName) and their arguments. Their calls render as a
-# patch card and end with apply_patch_end.
 FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
     ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
     EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
@@ -170,7 +166,6 @@ OWN_END_PACKETS: dict[str, OwnEndPacket] = {
     WRITE_STDIN_TOOL_NAME: packets.ExecEnd,
     **dict.fromkeys(FILE_TOOL_ARGUMENTS, packets.ApplyPatchEnd),
 }
-# The arguments that name the file, or the files, of each tool's publish.
 _PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
     LibraryCreateLibraryFileTool.NAME: ("file", "files"),
     LibraryReplaceLibraryFileTool.NAME: ("file", None),
@@ -197,9 +192,6 @@ def publish_card_files(
     wrote them, when the call shows the publish card; None for any other
     call. Raises ValidationError when the arguments do not fit the card."""
     keys = _PUBLISH_PATH_ARGUMENTS.get(name)
-    # A missing or null action is a publish, as parse_tool_arguments reads
-    # it. The artifact tool's publish with a path copies a stored file (an
-    # update), which shows the generic card.
     if keys is None or (
         name == ArtifactTool.NAME
         and (
@@ -246,7 +238,6 @@ def file_tool_progress(
     if path_key is None:
         lines = _string_argument(arguments, text_key).split("\n")
         headers = (line.strip() for line in (lines if complete else lines[:-1]))
-        # Two hunks of one file name it once.
         paths = list(
             dict.fromkeys(
                 header[len(marker) :].strip()
@@ -279,10 +270,7 @@ class _ArgumentStream:
     ) -> None:
         self.id = call_id
         self.name = name
-        # How the arguments show: as their text (code or a prompt), or as a
-        # file tool's progress.
         self.report = report
-        # The arguments text of the last report, and what it parsed to.
         self.reported = ""
         self.arguments: dict[str, JsonValue] = {}
         # The fragments that arrived after the last report.
@@ -427,7 +415,6 @@ class MessageRenderer:
         result = []
         if self._answer_placement is None:
             result.extend(self._close_reasoning())
-            # Research reports belong to the parent card, not a nested tool section.
             self._answer_placement = (
                 self.parent
                 if self.settings.mode == PresentationMode.REPORT
@@ -560,7 +547,6 @@ class MessageRenderer:
     def complete(self, message: AssistantMessage) -> list[packets.Packet]:
         if self._finished:
             return []
-        # Nonstreaming providers and interrupted streams can deliver a final suffix.
         text = "".join(
             block.text for block in message.content if isinstance(block, TextContent)
         )
@@ -754,14 +740,11 @@ class ToolRenderer:
         self._files: set[str] = set()
         self._started = False
         self._finished = False
-        # The end packet of a failed call, chosen with the start packet.
         self._own_end: OwnEndPacket | None = None
-        # The call shows on the generic tool card (CustomToolStart).
         self._generic_display = False
         # An approval request of the call ended without an approval, so its
         # error result is that decision, not a failure.
         self._not_approved = False
-        # The command approval cards of the call that wait for a resolution.
         self._open_command_approvals: dict[str, None] = {}
 
     def consume(
@@ -783,7 +766,6 @@ class ToolRenderer:
             return self._connect_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
-            # A program's call waits inside this call's card.
             call = event.nested_call or self.call
             obj = packets.ToolApprovalRequest(
                 approval_id=event.request.request_id,
@@ -907,7 +889,6 @@ class ToolRenderer:
                     urls=_STRINGS.validate_python(args.get("urls", []))
                 ),
             ]
-        # Saved chats still hold calls of the removed Python tool.
         elif name == PYTHON_TOOL_NAME:
             objects = [
                 packets.PythonToolStart(
@@ -1093,7 +1074,6 @@ class ToolRenderer:
         elif isinstance(details, (MemoryResult, LegacyMemoryResult)):
             objects.append(packets.MemoryToolDelta.from_details(details))
         elif isinstance(details, LlmPythonExecutionResult):
-            # Saved results of the removed Python tool.
             stderr = details.stderr
             if details.exit_code == -1 and details.error:
                 stderr = details.error
@@ -1279,8 +1259,6 @@ class ToolRenderer:
             and result.is_error
             and not isinstance(result.details, (SandboxExecResult, ApplyPatchResult))
         ):
-            # A failed sandbox call has no process result, file changes or
-            # published files.
             return [
                 packets.Packet(placement=self.placement, obj=end(error=result.text))
             ]
@@ -1479,8 +1457,6 @@ class CodeModeRenderer(ToolRenderer):
 
     def _complete_child(self, call: CodeModeCall) -> list[packets.Packet]:
         if call.state == "unfinished":
-            # Stopped with its cell: no end packet, as a stopped top-level
-            # call has none.
             return self._child(call).complete(None)
         return self._child(call).complete(call.as_result())
 

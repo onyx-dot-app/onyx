@@ -31,7 +31,6 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
 
 ONYX_CHAT_WIRE_VERSION = 2
 
-# A tool's start packet: its ACP kind and title.
 _TOOL_STARTS: dict[str, tuple[str, str]] = {
     "search_tool_start": ("search", "Searching"),
     "open_url_start": ("fetch", "Reading"),
@@ -59,7 +58,6 @@ _PRE_STARTS: dict[str, tuple[str, str]] = {
     "file_tool_progress": ("edit", "Editing files"),
 }
 _CODE_ARGUMENTS = ("execute", "Writing code")
-# The calls whose streamed arguments open them with their own start's title.
 _ARGUMENT_STARTS: dict[str, tuple[str, str]] = {
     ImageGenerationTool.NAME: _TOOL_STARTS["image_generation_start"],
 }
@@ -107,7 +105,6 @@ class ChatAcpTranslator:
     updates. Holds the open tool calls, keyed by their placement."""
 
     def __init__(self) -> None:
-        # Open tool calls: id -> whether an error arrived for it.
         self._open: dict[str, bool] = {}
 
     def translate(self, obj: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -137,11 +134,8 @@ class ChatAcpTranslator:
             return
 
         if packet_type == "stop":
-            # The stream's end, whatever its placement: close the calls still
-            # open, then report the stop.
             stop_reason = packet.get("stop_reason")
             cancelled = stop_reason == "user_cancelled"
-            # A user stop or a deadline interrupted the calls still open.
             yield from self._close_open(
                 failed=cancelled or stop_reason == "timed_out", cancelled=cancelled
             )
@@ -181,7 +175,6 @@ class ChatAcpTranslator:
                 "_meta": _onyx_meta(packet=packet, placement=placement),
             }
             if packet_type in _TOOL_STARTS:
-                # The start of a call that a pre-start packet opened.
                 update["kind"], update["title"] = _TOOL_STARTS[packet_type]
             if packet_type == "section_end":
                 failed = self._open.pop(call_id)
@@ -189,7 +182,6 @@ class ChatAcpTranslator:
             yield update
             return
 
-        # A packet outside any tool call (stop, a top-level error, citations).
         yield self._notice(obj, packet_type)
 
     def _close_open(

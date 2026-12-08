@@ -105,7 +105,6 @@ def _input_schema(
             return {"type": "string"}
         return {"type": "string", "enum": list(type_.values)}
     if isinstance(type_, GraphQLInputObjectType):
-        # Shared input types expand at each use, which can grow exponentially.
         if depth >= _MAX_INPUT_DEPTH or budget.remaining <= 0:
             return {"type": "object"}
         return _object_schema(type_.fields, depth + 1, budget)

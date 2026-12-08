@@ -224,7 +224,6 @@ class PlacedChatFiles(BaseModel):
     """The chat files in the chat's sandbox (files.place_chat_files)."""
 
     files: list[VmChatFile]
-    # By file store ID: the paths of the chat's uploads.
     upload_paths: dict[str, str]
 
 
@@ -297,7 +296,6 @@ class RunDocuments(BaseModel):
     model_config = ConfigDict(frozen=True)
     # By document ID, in the order first shown, each in its latest copy.
     shown: dict[str, SearchDoc] = Field(default_factory=dict)
-    # Citation numbers, each with the document of the step that added it.
     cited: dict[int, SearchDoc] = Field(default_factory=dict)
 
     def add_steps(
@@ -318,7 +316,6 @@ class RunDocuments(BaseModel):
                 for number, key in setting.citation_documents.items()
                 if key in documents
             )
-        # The values are already validated documents.
         return RunDocuments.model_construct(shown=shown, cited=cited)
 
     @property
@@ -351,7 +348,6 @@ class ResponseRecord(BaseModel):
     previous_run_id: str | None = None
     parent_run_id: str | None = None
     parent_tool_call_id: str | None = None
-    # The model message containing the call, within parent_run_id.
     parent_message_id: str | None = None
     input_messages: list[Message] = Field(default_factory=list)
     steps: list[StepRecord] = Field(default_factory=list)
@@ -409,10 +405,8 @@ class AgentResultState(BaseModel):
     """An unread child result on a branch; it is readable once its response finishes."""
 
     recipient_id: UUID
-    # The agent whose run delivers the result.
     agent_id: UUID
     response_id: int
-    # The root response that the run belongs to.
     root_response_id: int
     status: RunStatus
     failure: RunFailure | None = None
@@ -450,7 +444,6 @@ class AgentWait(BaseModel):
 
     response_id: int
     agent_ids: frozenset[UUID] | None
-    # A message to one of its agents still waits to start that agent's run.
     queued: bool
 
     def holds(self, agent_id: UUID, root_response_id: int) -> bool:
@@ -478,10 +471,7 @@ class ParkedRun(BaseModel):
     # The agent's conversation; the chat session itself for a root response.
     agent_id: str
     response_id: int
-    # The root response whose branch the run belongs to.
     root_response_id: int
-    # The model, temperature, and the request's tool options that the run's
-    # checkpoint saved, which it continues with.
     model_configuration_id: int | None = None
     temperature: float | None = None
     tool_options: ToolOptions | None = None
@@ -521,7 +511,6 @@ class ChatInbox(BaseModel):
     results: list[AgentResultState] = Field(default_factory=list)
     next_turn: QueuedChatTurn | None = None
     child_work: list[AgentInboxWork] = Field(default_factory=list)
-    # Unfinished latest runs of agents whose messages wait for them.
     waiting_response_ids: list[int] = Field(default_factory=list)
     # Parked runs whose waits have all ended, on any branch: root responses
     # continue in a turn before any queued turn, and the stores of their
@@ -604,7 +593,6 @@ def serialize_incognito_message(message: Message) -> dict[str, JsonValue]:
     if isinstance(message, ToolResultMessage) and isinstance(
         message.details, SAVED_TOOL_RESULT_TYPES
     ):
-        # Dumped as the saved type: staged files stay in execution state.
         data["details"] = _INCOGNITO_DETAILS.dump_python(message.details, mode="json")
     return data
 
@@ -674,7 +662,6 @@ class ChatHistoryMessage(BaseModel):
     token_count: int
     files: list[FileDescriptor]
     is_clarification: bool
-    # The `<skill>` messages of the skills a question picked.
     skill_messages: list[UserMessage]
     response_messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
@@ -722,7 +709,6 @@ class ToolCallResponse(BaseModel):
     # Files that the call published to the user; each downloads from
     # /chat/file/{file_id}.
     published_files: list[PublishedFile] | None = None
-    # Reasoning that led to the tool call
     pre_reasoning: str | None = None
 
 
@@ -744,17 +730,14 @@ class ChatFullResponse(BaseModel):
     experienced team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
     """
 
-    # Core response fields
     answer: str
     answer_citationless: str
     pre_answer_reasoning: str | None = None
     tool_calls: list[ToolCallResponse] = []
 
-    # Documents & citations
     top_documents: list[SearchDoc]
     citation_info: list[CitationInfo]
 
-    # Metadata
     message_id: int
     chat_session_id: UUID | None = None
     # Echoes the pinned mode for newly-created sessions, like the streaming
@@ -905,9 +888,7 @@ class ChatResponseOutcome(BaseModel):
 class AvailableFiles(BaseModel):
     """Separated file IDs for the FileReaderTool so it knows which loader to use."""
 
-    # IDs from the ``user_file`` table (project / persona-attached files).
     user_file_ids: list[UUID] = []
-    # IDs from the ``file_record`` table (chat-attached files).
     chat_file_ids: list[UUID] = []
 
 
@@ -977,7 +958,6 @@ class ChatFeatureState(BaseModel):
     custom_prompt: str | None
     request_context: str | None = None
     reminders_enabled: bool
-    # The user's IANA time zone of the turn's request.
     timezone: str = "UTC"
 
     elapsed_seconds: float
@@ -987,7 +967,6 @@ class ChatFeatureState(BaseModel):
     chat_files: list[SavedChatFile]
     has_called_search_tool: bool
     search_context: SearchContext
-    # Cells whose observations wait for the user's input.
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
 
 
@@ -1013,7 +992,6 @@ class ChatTurnSetup(BaseModel):
     persona: PersonaPromptConfig
     base_system_prompt: str
     tool_configuration: PersonaToolConfiguration
-    # The turn offers the sandbox tools (sandbox_tools.py:SANDBOX_TOOLS).
     sandbox_tools: bool
     # With the sandbox tools, also the browser tools (the browser_enabled
     # setting when the turn began).
@@ -1023,15 +1001,11 @@ class ChatTurnSetup(BaseModel):
     vm_chat_files: list[VmChatFile]
     # The turn's first sandbox call copies them (SandboxTurn).
     copy_vm_chat_files: bool
-    # The root agent gets the question tool (question_tool.py).
     question_tool: bool = False
-    # The root agent gets the scheduled task tools (scheduled_task_tools.py).
     schedule_tools: bool = False
     research_tool_id: int | None
     checkpoint: CompactionCheckpoint | None
-    # Child-result delivery has no new user message.
     user_message_id: int | None
-    # The mentions recorded on the question, for its ID packet.
     mentions: list[RecordedMention]
     user_identity: LLMUserIdentity
     responses: list[ReservedChatResponse]
@@ -1040,7 +1014,6 @@ class ChatTurnSetup(BaseModel):
     previous_run_id: str | None = None
     additional_context: str | None = None
     extracted_context_files: ExtractedContextFiles
-    # Fences processing status and identifies the buffered stream.
     stream_id: int
     reasoning_effort: ReasoningEffort
     search_params: SearchParams
@@ -1056,18 +1029,15 @@ class ChatTurnSetup(BaseModel):
     chat_files_for_tools: list[ChatFile]
     custom_agent_prompt: str | None
     user_memory_context: UserMemoryContext
-    # The user's memory settings as the turn started.
     use_memories: bool
     enable_memory_tool: bool
     search_past_chats: bool
     # The turn offers the skill tools when the user had custom skills as it
     # started; the tools and each agent's catalog read the current skills.
     has_chat_skills: bool
-    # For deep research: was the last assistant message a clarification request?
     skip_clarification: bool
     cache: CacheBackend
     admission: ChatTurnAdmission
-    # Execution params forwarded to per-model tool construction
     slack_context: SlackContext | None
     litellm_additional_headers: dict[str, str] | None = None
     custom_tool_additional_headers: dict[str, str] | None
@@ -1163,8 +1133,6 @@ class SavedToolApproval(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    # The response, by message ID, and the call of its step that the request
-    # belongs to.
     chat_message_id: int
     tool_call_id: str
     action_id: str
@@ -1214,10 +1182,7 @@ class ChatApprovals(BaseModel):
     # The requests of the responses and of the runs that they started, by
     # response (the request's chat message), in the order they were made.
     requests: dict[int, list[SavedToolApproval]] = Field(default_factory=dict)
-    # The agent names of the responses of background agents.
     agent_names: dict[int, str] = Field(default_factory=dict)
-    # The runs that each response's calls started, directly or through the
-    # runs they started, with the ID of the response's call.
     started_runs: dict[int, list[tuple[int, str]]] = Field(default_factory=dict)
     # The questions of the responses, by response, in the order they were
     # asked. Only root responses ask.
@@ -1233,11 +1198,7 @@ class ResponseReplayData(BaseModel):
     # The approval requests of an ended or suspended response, in the order
     # they were made, by response run ID and tool call ID.
     approvals: dict[tuple[str, str], list[SavedToolApproval]]
-    # The requests of the background agents that the response started, by its
-    # run ID and the call that started each agent.
     agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = Field(
         default_factory=dict
     )
-    # The questions of an ended or suspended response, by its run ID and the
-    # call that asked.
     questions: dict[tuple[str, str], SavedToolQuestion] = Field(default_factory=dict)

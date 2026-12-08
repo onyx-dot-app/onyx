@@ -135,7 +135,6 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
     if not config_url:
         return None
     try:
-        # Off the event loop: the guard resolves the host, which is blocking DNS.
         await run_in_threadpool(validate_idp_url, config_url, field="openid_config_url")
     except UnsafeSSOUrl as e:
         logger.warning("Refusing OIDC discovery for refresh: %s", e)
@@ -272,8 +271,6 @@ async def _refresh_context_for_provider(
     )
 
 
-# NOTE: Keeping this as a utility function for potential future debugging,
-# but not using it in production code
 async def _test_expire_oauth_token(
     user: User,
     oauth_account: OAuthAccount,
@@ -467,9 +464,6 @@ async def _refresh_if_still_stale(
     try:
         await db_session.refresh(oauth_account)
     except Exception:
-        # `db_session.refresh` can fail when oauth_account is detached from
-        # this session (e.g. pre-loaded by the caller). Fall through and
-        # attempt the refresh anyway.
         pass
 
     await _reload_oidc_expiry(db_session, user)
@@ -478,7 +472,6 @@ async def _refresh_if_still_stale(
         oauth_account.expires_at
         and oauth_account.expires_at - now_timestamp >= buffer_seconds
     ):
-        # Another caller already refreshed this account.
         return
 
     logger.info("OAuth token for %s is about to expire - refreshing", user.email)
@@ -510,7 +503,6 @@ async def check_and_refresh_oauth_tokens(
         if not oauth_account.refresh_token:
             continue
 
-        # If token is about to expire, refresh it
         if (
             oauth_account.expires_at
             and oauth_account.expires_at - now_timestamp < buffer_seconds
@@ -531,7 +523,6 @@ async def check_and_refresh_oauth_tokens(
                         buffer_seconds,
                     )
             except CacheLockAcquisitionError:
-                # Another process holds the lock and refreshes the token.
                 logger.warning(
                     "OAuth token refresh for %s is already running elsewhere",
                     user.email,

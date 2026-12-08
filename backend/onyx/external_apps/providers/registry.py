@@ -85,6 +85,5 @@ def withheld_on_cloud(app_type: ExternalAppType) -> list[EndpointSpec]:
     credentials."""
     if not uses_cloud_scope(app_type):
         return []
-    # uses_cloud_scope implies the provider is registered.
     catalog = PROVIDERS[app_type].spec.endpoint_catalog
     return [e for e in catalog if e.requires_self_hosted_scope]

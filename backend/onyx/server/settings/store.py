@@ -29,7 +29,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# TTL for settings keys - 30 days
 SETTINGS_TTL = 30 * 24 * 60 * 60
 
 _SETTINGS_WRITE_LOCK_TIMEOUT_S = 10.0

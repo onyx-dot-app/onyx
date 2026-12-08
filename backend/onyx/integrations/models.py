@@ -17,11 +17,8 @@ from onyx.skills.models import PluginNeed
 
 # The action key prefix of built-in Onyx actions, such as `onyx:artifacts.delete`.
 BUILTIN_ACTION_PREFIX = "onyx:"
-# A new scheduled task of an agent, and an agent's update that turns a paused
-# task on (scheduled_task_tools.py).
 SCHEDULED_TASK_CREATE_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.create"
 SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
-# The built-in actions that ask each time (policy.always_asks).
 ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
     {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION}
 )
@@ -77,8 +74,6 @@ class RequestMatch(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     actions: list[MatchedIntegrationAction]
-    # The length of the URL path prefix that matched. When two MCP servers
-    # share a host, the longest prefix wins.
     path_prefix_length: int = 0
 
 
@@ -95,12 +90,8 @@ class McpServerConfig(BaseModel):
 class ApiShape(str, Enum):
     # A REST app: the operations of its OpenAPI spec give the actions.
     OPENAPI = "openapi"
-    # A GraphQL app: the root fields of its schema give the actions.
     GRAPHQL = "graphql"
-    # An external app with a built-in provider: the catalog gives the actions.
     PRESET = "preset"
-    # An external app with no provider: one action for all of its URL
-    # patterns. The value "custom" is stored and sent to the web app.
     URL_PATTERN = "custom"
 
     @classmethod
@@ -123,11 +114,8 @@ class ApiConfig(BaseModel):
     shape: ApiShape
     base_url: str | None = None
     openapi_spec: dict[str, Any] | None = None
-    # The schema as SDL, for GRAPHQL.
     graphql_schema: str | None = None
-    # Set for PRESET and URL_PATTERN.
     app_type: ExternalAppType | None = None
-    # The regexes of the URLs that the credential of the app can go to.
     url_regexes: tuple[str, ...] = ()
 
 
@@ -137,7 +125,6 @@ IntegrationConfig = McpServerConfig | ApiConfig
 class Preset(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # The ``ExternalAppType`` value, e.g. "LINEAR".
     id: str
     app_type: ExternalAppType
     name: str
@@ -164,11 +151,9 @@ class EffectivePolicy(str, Enum):
 class ApprovalMode(str, Enum):
     """Who can answer an Ask in a run."""
 
-    # A person sees the approval card.
     INTERACTIVE = "interactive"
     # A Slack or Discord bot run: no person can answer, so Ask is Blocked.
     NO_APPROVER = "no_approver"
-    # An eval run: Ask runs with no question.
     RUN_WITHOUT_ASKING = "run_without_asking"
 
 
@@ -202,12 +187,9 @@ class CallCredentials(BaseModel):
 
     integration_id: int
     auth_method: IntegrationAuthMethod | None
-    # The connection row the credential comes from. None for no sign-in and
-    # for the Onyx login.
     connection_id: int | None
     # The user of that connection; None for the organization connection.
     connection_user_id: UUID | None
-    # The rendered header template, with the bearer token of a token method.
     headers: dict[str, str]
     # The fingerprint of the stored secret of that connection, so a late
     # rejection does not mark a key that replaced it.
@@ -224,9 +206,7 @@ class UsableIntegrationIds(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The integrations that are on for the user.
     on: frozenset[int]
-    # The integrations that the user has access to, on or off.
     accessible: frozenset[int]
 
 

@@ -250,7 +250,6 @@ def create_bot(
         user_token=slack_bot_creation_request.user_token,
     )
 
-    # Create a default Slack channel config
     default_channel_config = ChannelConfig(
         channel_name=None,
         respond_tag_only=True,

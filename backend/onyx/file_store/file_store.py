@@ -354,7 +354,6 @@ def ensure_bucket(s3_client: "S3Client", bucket_name: str) -> None:
         s3_client.create_bucket(
             Bucket=bucket_name,
             CreateBucketConfiguration={
-                # The stub wants the region Literal, and meta.region_name is a str.
                 "LocationConstraint": cast("BucketLocationConstraintType", region)
             },
         )
@@ -513,7 +512,6 @@ class FileStore(ABC):
         return False
 
 
-# HTTP statuses of an object store that throttled or failed for a moment.
 TRANSIENT_STORAGE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -523,7 +521,6 @@ class PresignableFileStore(FileStore):
     presigned URLs. The hooks take the bucket, so a store for another bucket can
     reuse the signer."""
 
-    # The largest object one presigned PUT can write.
     _presign_max_upload_bytes = FILE_STORE_PRESIGN_MAX_UPLOAD_BYTES
 
     @abstractmethod
@@ -987,8 +984,6 @@ class S3BackedFileStore(PresignableFileStore):
         else:
             file_content = content
 
-        # Upload to S3
-
         s3_client.put_object(
             Bucket=bucket_name,
             Key=s3_key,
@@ -1044,7 +1039,6 @@ class S3BackedFileStore(PresignableFileStore):
         if use_tempfile:
             # Stream directly to temp file to avoid holding entire file in memory
             temp_file = tempfile.NamedTemporaryFile(mode="w+b", delete=True)
-            # Stream in 8MB chunks to reduce memory footprint
             for chunk in response["Body"].iter_chunks(chunk_size=8 * 1024 * 1024):
                 temp_file.write(chunk)
             temp_file.seek(0)
@@ -1269,7 +1263,6 @@ class S3BackedFileStore(PresignableFileStore):
                 return None
             raise
         checksum = head.get("ChecksumSHA256")
-        # A multipart checksum ends in "-<parts>" and is not the content hash.
         sha256 = (
             base64.b64decode(checksum).hex()
             if checksum is not None and "-" not in checksum
@@ -1309,7 +1302,6 @@ def get_s3_file_store() -> S3BackedFileStore:
     Returns the S3 file store implementation.
     """
 
-    # Get bucket name - this is required
     bucket_name = S3_FILE_STORE_BUCKET_NAME
     if not bucket_name:
         raise RuntimeError(

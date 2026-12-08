@@ -58,7 +58,6 @@ def _add_live_user_count_where_clause(
         ~User.email.endswith(get_api_key_email_pattern())  # ty: ignore[invalid-argument-type]
     )
 
-    # Exclude system users (anonymous user, no-auth placeholder)
     select_stmt = select_stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
     )

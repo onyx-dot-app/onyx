@@ -89,7 +89,6 @@ class SessionRejection(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True)
 
     reason: SessionRejectionReason
-    # None when nothing was stored or the value was unparseable.
     token_value: SessionTokenValue | None
 
 
@@ -181,8 +180,6 @@ def classify_session_token_value(
         return SessionRejection(
             reason=SessionRejectionReason.MALFORMED, token_value=value
         )
-    # Pre-upgrade values (no issued_at / expires_at) fall through as valid:
-    # their physical TTL is their pre-upgrade logical expiry.
     if value.expires_at is not None and value.expires_at <= datetime.now(timezone.utc):
         return SessionRejection(
             reason=SessionRejectionReason.EXPIRED, token_value=value

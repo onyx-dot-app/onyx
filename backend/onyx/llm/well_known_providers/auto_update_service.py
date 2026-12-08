@@ -36,8 +36,6 @@ logger = setup_logger()
 
 _SEEN_CATALOG_KEY_PREFIX = "llm_auto_update_seen_models_"
 
-# Providers with no lab catalog whose models the playground price rule still
-# manages: their models come from the recommended list when the tenant is set up.
 PLAYGROUND_RULE_ONLY_PROVIDERS: frozenset[str] = frozenset(
     {LlmProviderNames.OPENROUTER}
 )
@@ -119,7 +117,6 @@ def sync_auto_update_providers() -> dict[str, int]:
 
     recommendations = get_recommendations()
     results: dict[str, int] = {}
-    # Per provider, the models the playground rule offers, when it applied.
     offered_by_provider: dict[int, set[str]] = {}
     for provider in providers:
         has_catalog = provider.provider in AUTO_UPDATE_PROVIDERS

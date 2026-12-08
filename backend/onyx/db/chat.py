@@ -495,7 +495,6 @@ def delete_messages_and_files_from_chat_session(
 
     file_store = get_default_file_store()
     for batch in messages_with_files.partitions():
-        # User files have their own lifecycle.
         file_ids = [
             file_info["id"]
             for _, files in batch
@@ -630,8 +629,6 @@ def duplicate_chat_session_for_user_from_slack(
         )
     except ValueError:
         chat_session = None
-    # Slack answers are owned by the mapped user (DMs, ephemeral replies) or by
-    # the anonymous user (public channel replies). Any other owner is private.
     if chat_session is None or chat_session.user_id not in (
         None,
         user.id,
@@ -643,7 +640,6 @@ def duplicate_chat_session_for_user_from_slack(
     if chat_session.incognito_record_mode is not None:
         raise ValueError("Incognito chat sessions cannot be duplicated")
 
-    # This enforces permissions and sets a default
     new_persona_id = get_best_persona_id_for_user(
         db_session=db_session,
         user=user,
@@ -660,7 +656,6 @@ def duplicate_chat_session_for_user_from_slack(
         prompt_override=chat_session.prompt_override,
         # Chat is in UI now so this is false
         onyxbot_flow=False,
-        # Maybe we want this in the future to track if it was created from Slack
         slack_thread_id=None,
     )
 
@@ -872,7 +867,6 @@ def get_chat_sessions_older_than(
         stmt
     ).fetchall()
 
-    # convert old_sessions to a conventional list of tuples
     returned_sessions: list[tuple[UUID | None, UUID]] = [
         (user_id, session_id) for user_id, session_id in old_sessions
     ]
@@ -1065,7 +1059,6 @@ def get_chat_messages_by_session(
     prefetch_tool_call_search_docs: bool = False,
     # Load only these messages (one page of the session); None loads all.
     message_ids: Collection[int] | None = None,
-    # Also a subagent's session, which the caller authorized through its root
     agent_session: bool = False,
 ) -> list[ChatMessage]:
     if not skip_permission_check:
@@ -1093,11 +1086,7 @@ def get_chat_messages_by_session(
             selectinload(ChatMessage.search_docs),
         )
 
-    # This should handle both the top level tool calls and deep research
-    # If there are future nested agents, this can be extended.
     if prefetch_top_two_level_tool_calls:
-        # Load tool_calls and their direct children (one level deep), and on
-        # request their search docs
         tool_call_loads = [selectinload(ToolCall.tool_call_children)]
         if prefetch_tool_call_search_docs:
             tool_call_loads.append(selectinload(ToolCall.search_docs))
@@ -1193,8 +1182,6 @@ _ARTIFACT_CHAT_NOT_DELETED = ChatArtifact.chat_session_id.in_(
 # lock can have started before the one it waited for, so it never moves the
 # time back.
 _ARTIFACT_CHANGED_AT = func.greatest(ChatArtifact.updated_at, func.clock_timestamp())
-# A change to an artifact's newest version or name: the indexing beat writes
-# its document again.
 _INDEX_PENDING = {"index_status": ChatArtifactIndexStatus.PENDING, "index_attempts": 0}
 
 
@@ -1258,7 +1245,6 @@ def save_chat_artifact(
     artifact's name, which a rename sets. The artifact becomes PENDING for
     the search index; the caller sends its indexing task after this returns
     (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks)."""
-    # The index module imports this one.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     file_store = get_default_file_store()
@@ -2158,7 +2144,6 @@ def start_chat_artifact_indexing(
         select(
             ChatArtifact.created_at,
             ChatSession.deleted,
-            # fastapi-users declares email as a plain str.
             User.__table__.c.email,
             newest,
         )
@@ -2349,7 +2334,6 @@ def reserve_chat_response_ids(
         .where(ChatSession.id == chat_session_id)
         .with_for_update(key_share=True)
     )
-    # A new turn resumes a queue that Stop paused.
     db_session.execute(
         update(ChatSession)
         .where(
@@ -2377,7 +2361,6 @@ def reserve_chat_response_ids(
     # Flush to assign IDs without committing yet
     db_session.flush()
 
-    # Point parent's latest_child to the last reserved message
     parent = (
         db_session.query(ChatMessage)
         .filter(ChatMessage.id == parent_message_id)
@@ -2386,7 +2369,6 @@ def reserve_chat_response_ids(
     if parent:
         parent.latest_child_message_id = reserved[-1].id
 
-    # Sends that arrived while this turn prepared go to its selected response.
     db_session.execute(
         update(ChatInput)
         .where(
@@ -2549,7 +2531,6 @@ def create_new_chat_message(
     reasoning_tokens: str | None = None,
 ) -> ChatMessage:
     if reserved_message_id is not None:
-        # Edit existing message
         existing_message = db_session.query(ChatMessage).get(reserved_message_id)
         if existing_message is None:
             raise ValueError(f"No message found with id {reserved_message_id}")
@@ -2566,7 +2547,6 @@ def create_new_chat_message(
         existing_message.reasoning_tokens = reasoning_tokens
         new_chat_message = existing_message
     else:
-        # Create new message
         new_chat_message = ChatMessage(
             chat_session_id=chat_session_id,
             parent_message_id=parent_message.id,
@@ -2582,7 +2562,6 @@ def create_new_chat_message(
         )
         db_session.add(new_chat_message)
 
-    # Flush the session to get an ID for the new chat message
     db_session.flush()
 
     parent_message.latest_child_message_id = new_chat_message.id
@@ -2794,17 +2773,14 @@ def translate_db_message_to_chat_message_detail(
     chat_message: ChatMessage,
     remove_doc_content: bool = False,
 ) -> ChatMessageDetail:
-    # Get current feedback if any
     current_feedback = None
     if chat_message.chat_message_feedbacks:
         latest_feedback = chat_message.chat_message_feedbacks[-1]
         if latest_feedback.is_positive is not None:
             current_feedback = "like" if latest_feedback.is_positive else "dislike"
 
-    # Convert citations from {citation_num: db_doc_id} to {citation_num: document_id}
     converted_citations = None
     if chat_message.citations and chat_message.search_docs:
-        # Build lookup map: db_doc_id -> document_id
         db_doc_id_to_document_id = {
             doc.id: doc.document_id for doc in chat_message.search_docs
         }
@@ -2831,7 +2807,6 @@ def translate_db_message_to_chat_message_detail(
         if chat_message.request_params is not None
         else None
     )
-    # A stop is not an error: the answer already ends with its reason
     stopped = (
         chat_message.response_status == RunStatus.CANCELLED
         and chat_message.response_failure is not None
@@ -2898,7 +2873,6 @@ def update_chat_session_updated_at_timestamp(
         .where(ChatSession.id == chat_session_id)
         .values(time_updated=func.now())
     )
-    # No commit - the caller is responsible for committing the transaction
 
 
 def create_search_doc_from_inference_section(
@@ -2959,9 +2933,7 @@ def create_search_doc_from_saved_search_doc(
         source_type=saved_search_doc.source_type,
         boost=saved_search_doc.boost,
         hidden=saved_search_doc.hidden,
-        # Map metadata -> doc_metadata (DB column name)
         doc_metadata=saved_search_doc.metadata,
-        # SavedSearchDoc.score exists and defaults to 0.0
         score=saved_search_doc.score or 0.0,
         match_highlights=saved_search_doc.match_highlights,
         updated_at=saved_search_doc.updated_at,
@@ -3027,18 +2999,11 @@ def update_db_session_with_messages(
     return chat_message
 
 
-# =============================================================================
-# CHAT HISTORY
-# Reads the linear message chain of a chat session.
-# =============================================================================
-
-
 def create_chat_history_chain(
     chat_session_id: UUID,
     db_session: Session,
     prefetch_top_two_level_tool_calls: bool = True,
     prefetch_message_details: bool = False,
-    # Optional id at which we finish processing
     stop_at_message_id: int | None = None,
 ) -> list[ChatMessage]:
     """Build the linear chain of messages without including the root message"""
@@ -3177,8 +3142,6 @@ def load_message_branch(
                 selectinload(ChatMessage.tool_calls),
             )
         ).all()
-    # History gives the model the skill messages of picked skills, which
-    # other reads of a chat leave unloaded.
     picking_ids = [message.id for message in history if message.mentions]
     if picking_ids:
         db_session.scalars(

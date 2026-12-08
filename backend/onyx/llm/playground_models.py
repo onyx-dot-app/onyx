@@ -67,6 +67,4 @@ def playground_default_model(
         return recommended_default.name
     if not within_budget:
         return None
-    # The most expensive model under the budget, as the closest to the
-    # recommended default.
     return max(within_budget)[1]

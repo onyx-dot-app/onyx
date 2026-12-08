@@ -44,7 +44,6 @@ from onyx.utils.postgres_sanitization import sanitize_string
 
 CANCELLED_QUESTION_MESSAGE = "The user stopped the response before answering."
 CONNECT_QUESTION_ID = "connect"
-# The card sends one of these labels: the user connected, or chose not to.
 CONNECTED_LABEL = "Connect"
 NOT_CONNECTED_LABEL = "Not now"
 
@@ -170,7 +169,6 @@ def card_answers(
         # A saved question can repeat a label; each label counts once.
         labels = list(dict.fromkeys(option.label for option in question.options))
         chosen = set(answer.option_labels)
-        # A note counts by the text that the answer saves.
         if (
             not (chosen or sanitize_string(answer.user_note or "").strip())
             or len(chosen) != len(answer.option_labels)
@@ -212,7 +210,6 @@ def question_answer(
     if question.outcome == QuestionOutcome.CANCELLED:
         content = CANCELLED_QUESTION_MESSAGE
     elif question.answered_via == QuestionAnsweredVia.MESSAGE:
-        # The model reads what the user typed, as the user typed it.
         content = question.message or ""
     elif (target := connect_target(question.questions)) is not None:
         content = _connect_result(target, question.answers or [])

@@ -259,7 +259,6 @@ def validate_active_indexing_attempts(
 
     with get_session_with_current_tenant() as db_session:
         fail_stale_targeted_reindex_jobs(db_session)
-        # Find all active indexing attempts
         active_attempts = get_in_progress_index_attempts_with_task(db_session)
 
         for attempt in active_attempts:
@@ -268,13 +267,10 @@ def validate_active_indexing_attempts(
             # Initialize timeout for each attempt to prevent state pollution
             heartbeat_timeout_seconds = HEARTBEAT_TIMEOUT_SECONDS
 
-            # Double-check the attempt still exists and has the same status
             fresh_attempt = get_index_attempt(db_session, attempt.id)
             if not fresh_attempt or fresh_attempt.status.is_terminal():
                 continue
 
-            # A conversion chain that broke is started again here. The
-            # restart counts as a heartbeat.
             chain_state = ConversionChainState.IDLE
             if fresh_attempt.uses_conversion_stage:
                 try:
@@ -294,7 +290,6 @@ def validate_active_indexing_attempts(
                     )
                 db_session.refresh(fresh_attempt)
 
-            # Check if this attempt has been updated with heartbeat tracking
             if fresh_attempt.last_heartbeat_time is None:
                 # First time seeing this attempt - initialize heartbeat tracking
                 fresh_attempt.last_heartbeat_value = fresh_attempt.heartbeat_counter
@@ -319,7 +314,6 @@ def validate_active_indexing_attempts(
             )
 
             if current_counter > last_known_counter:
-                # Heartbeat has advanced - worker is alive
                 fresh_attempt.last_heartbeat_value = current_counter
                 fresh_attempt.last_heartbeat_time = datetime.now(timezone.utc)
                 db_session.commit()
@@ -333,7 +327,6 @@ def validate_active_indexing_attempts(
                 seconds=heartbeat_timeout_seconds
             )
 
-            # Heartbeat hasn't advanced - check if it's been too long
             if last_check_time >= cutoff_time:
                 task_logger.debug(
                     f"Heartbeat hasn't advanced for attempt {fresh_attempt.id} but still within timeout window"
@@ -344,8 +337,6 @@ def validate_active_indexing_attempts(
                 ConversionChainState.HEALTHY,
                 ConversionChainState.BUSY,
             ):
-                # The task that sends the next stub batches still exists, or
-                # a conversion task of the attempt runs or waits in a queue.
                 continue
             if chain_state == ConversionChainState.STUCK:
                 # Stub batches wait and a restart sent nothing. Fail only
@@ -510,7 +501,6 @@ class ConnectorIndexingLogBuilder:
             f"search_settings={self.ctx.search_settings_id}"
         )
 
-        # Append extra keyword arguments in logfmt style
         if kwargs:
             extra_logfmt = " ".join(f"{key}={value}" for key, value in kwargs.items())
             msg_final = f"{msg_final} {extra_logfmt}"
@@ -532,7 +522,6 @@ def monitor_indexing_attempt_progress(
     - Handles concurrent completion gracefully
     """
     if not attempt.celery_task_id:
-        # Attempt hasn't been assigned a task yet
         return
 
     cc_pair = get_connector_credential_pair_from_id(
@@ -542,15 +531,12 @@ def monitor_indexing_attempt_progress(
         task_logger.warning(f"CC pair not found for attempt {attempt.id}")
         return
 
-    # Check if the CC Pair should be moved to INITIAL_INDEXING
     if (
         cc_pair.status == ConnectorCredentialPairStatus.SCHEDULED
         and not attempt.is_backfill
     ):
         cc_pair.status = ConnectorCredentialPairStatus.INITIAL_INDEXING
         db_session.commit()
-
-    # Get coordination status to track progress
 
     coordination_status = IndexingCoordination.get_coordination_status(
         db_session, attempt.id
@@ -586,7 +572,6 @@ def monitor_indexing_attempt_progress(
         is_backfill=attempt.is_backfill,
     )
 
-    # Check task completion using Celery
     try:
         check_indexing_completion(attempt.id, coordination_status, storage, tenant_id)
     except Exception as e:
@@ -596,7 +581,6 @@ def monitor_indexing_attempt_progress(
             str(e),
         )
 
-        # Mark the attempt as failed if monitoring fails
         try:
             with get_session_with_current_tenant() as db_session:
                 mark_attempt_failed(
@@ -609,7 +593,6 @@ def monitor_indexing_attempt_progress(
         except Exception:
             logger.exception("Failed to mark attempt as failed")
 
-        # Try to clean up storage
         try:
             logger.info("Cleaning up storage after monitoring failure: %s", storage)
             storage.cleanup_all_batches()
@@ -685,7 +668,6 @@ def check_indexing_completion(
         tenant_id,
     )
 
-    # Check if indexing is complete and all batches are processed
     batches_total = coordination_status.total_batches
     batches_processed = coordination_status.completed_batches
     indexing_completed = (
@@ -702,17 +684,11 @@ def check_indexing_completion(
         coordination_status.total_failures,
     )
 
-    # check again on the next check_for_indexing task
-    # TODO: on the cloud this is currently 25 minutes at most, which
-    # is honestly too slow. We should either increase the frequency of
-    # this task or change where we check for completion.
     if not indexing_completed:
         return
 
-    # If processing is complete, handle completion
     logger.info("Connector indexing finished for index attempt %s.", index_attempt_id)
 
-    # All processing is complete
     total_failures = coordination_status.total_failures
 
     with get_session_with_current_tenant() as db_session:
@@ -727,7 +703,6 @@ def check_indexing_completion(
                 total_failures,
             )
 
-        # Update CC pair status if successful
         cc_pair = get_connector_credential_pair_from_id(
             db_session,
             attempt.connector_credential_pair_id,
@@ -755,13 +730,7 @@ def check_indexing_completion(
             status=attempt.status.value,
         )
 
-        # A backfill leaves the pair's status, schedule, error state and success
-        # metrics alone: it ran outside the incremental cursor, often with a
-        # partial config.
         if attempt.status.is_successful() and not attempt.is_backfill:
-            # NOTE: we define the last successful index time as the time the last successful
-            # attempt finished. This is distinct from the poll_range_end of the last successful
-            # attempt, which is the time up to which documents have been fetched.
             cc_pair.last_successful_index_time = attempt.time_updated
             if cc_pair.status in [
                 ConnectorCredentialPairStatus.SCHEDULED,
@@ -790,7 +759,6 @@ def check_indexing_completion(
                 # A safety net for the per-batch request above.
                 request_refresh_for_new_documents(tenant_id)
 
-            # Clear repeated error state on success
             if cc_pair.in_repeated_error_state:
                 cc_pair.in_repeated_error_state = False
 
@@ -843,7 +811,6 @@ def check_indexing_completion(
                 )
                 db_session.commit()
 
-    # Clean up FileStore storage (still needed for document batches during transition)
     try:
         logger.info("Cleaning up storage after indexing completion: %s", storage)
         storage.cleanup_all_batches()
@@ -1074,7 +1041,6 @@ def _kickoff_indexing_tasks(
     for cc_pair_id in cc_pair_ids:
         lock_beat.reacquire()
 
-        # Lightweight check prior to fetching cc pair
         if active_indexing_attempt(
             cc_pair_id=cc_pair_id,
             search_settings_id=search_settings.id,
@@ -1228,7 +1194,6 @@ def fail_inconsistent_index_attempts(db_session: Session, lock_beat: RedisLock) 
     for attempt in get_active_index_attempts_without_task(db_session):
         lock_beat.reacquire()
 
-        # Double-check the attempt still has the inconsistent state
         fresh_attempt = get_index_attempt(db_session, attempt.id)
         if (
             not fresh_attempt
@@ -1337,12 +1302,7 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
     try:
         locked = True
 
-        # SPECIAL 0/3: sync lookup table for active fences
-        # we want to run this less frequently than the overall task
         if not redis_client.exists(OnyxRedisSignals.BLOCK_BUILD_FENCE_LOOKUP_TABLE):
-            # build a lookup table of existing fences
-            # this is just a migration concern and should be unnecessary once
-            # lookup tables are rolled out
             for key_bytes in redis_client_replica.scan_iter(
                 count=SCAN_ITER_COUNT_DEFAULT
             ):
@@ -1358,9 +1318,6 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 ex=OnyxRuntime.get_build_fence_lookup_table_interval(),
             )
 
-        # 1/3: KICKOFF
-
-        # check for search settings swap
         with get_session_with_current_tenant() as db_session:
             old_search_settings = check_and_perform_index_swap(db_session=db_session)
             current_search_settings = get_current_search_settings(db_session)
@@ -1383,7 +1340,6 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
         # indexable CC pairs include everything for future model and only active cc pairs for current model
         lock_beat.reacquire()
         with get_session_with_current_tenant() as db_session:
-            # Get CC pairs for primary search settings
             standard_cc_pair_ids = (
                 fetch_indexable_standard_connector_credential_pair_ids(
                     db_session, active_cc_pairs_only=True
@@ -1392,11 +1348,9 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
             primary_cc_pair_ids = standard_cc_pair_ids
 
-            # Get CC pairs for secondary search settings
             secondary_cc_pair_ids: list[int] = []
             secondary_search_settings = get_secondary_search_settings(db_session)
             if secondary_search_settings:
-                # For ACTIVE_ONLY, we skip paused connectors
                 include_paused = (
                     secondary_search_settings.switchover_type
                     != SwitchoverType.ACTIVE_ONLY
@@ -1409,7 +1363,6 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
 
                 secondary_cc_pair_ids = standard_cc_pair_ids
 
-        # Flag CC pairs in repeated error state for primary/current search settings
         with get_session_with_current_tenant() as db_session:
             for cc_pair_id in primary_cc_pair_ids:
                 lock_beat.reacquire()
@@ -1478,7 +1431,6 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 if cc_pair is not None:
                     _report_error_state(cc_pair, tenant_id)
 
-            # Paused pairs skip the loop above, but a resolve clears their flag too.
             paused_ids = set(
                 fetch_indexable_standard_connector_credential_pair_ids(
                     db_session, active_cc_pairs_only=False
@@ -1490,11 +1442,8 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 ):
                     _report_error_state(cc_pair, tenant_id)
 
-            # A resolve can land between the alert and the flag above, leaving it set.
             heal_resolved_repeated_error_states(db_session, tenant_id)
 
-        # NOTE: At this point, we haven't done heavy checks on whether or not the CC pairs should actually be indexed
-        # Heavy check, should_index(), is called in _kickoff_indexing_tasks
         with get_session_with_current_tenant() as db_session:
             # Primary first
             primary_result = _kickoff_indexing_tasks(
@@ -1550,7 +1499,6 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
             fail_inconsistent_index_attempts(db_session, lock_beat)
 
         lock_beat.reacquire()
-        # we want to run this less frequently than the overall task
         if not redis_client.exists(OnyxRedisSignals.BLOCK_VALIDATE_INDEXING_FENCES):
             # Check for orphaned index attempts that have Celery task IDs but no actual running tasks
             # This can happen if workers crash or tasks are terminated unexpectedly
@@ -1568,11 +1516,8 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
                 ex=_get_fence_validation_block_expiration(),
             )
 
-        # 3/3: FINALIZE - Monitor active indexing attempts using database
         lock_beat.reacquire()
         with get_session_with_current_tenant() as db_session:
-            # Monitor all active indexing attempts directly from the database
-            # This replaces the Redis fence-based monitoring
             active_attempts = get_active_index_attempts(db_session)
 
             for attempt in active_attempts:
@@ -1624,7 +1569,6 @@ def check_for_indexing(self: Task, *, tenant_id: str) -> int | None:
     return tasks_created
 
 
-# primary
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.CHECK_FOR_CHECKPOINT_CLEANUP,
     soft_time_limit=300,
@@ -1674,7 +1618,6 @@ def check_for_checkpoint_cleanup(self: Task, *, tenant_id: str) -> None:
                 )
 
 
-# light worker
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.CLEANUP_CHECKPOINT,
     bind=True,
@@ -1700,7 +1643,6 @@ def cleanup_checkpoint_task(
         )
 
 
-# primary
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.CHECK_FOR_INDEX_ATTEMPT_CLEANUP,
     soft_time_limit=300,
@@ -1764,7 +1706,6 @@ def check_for_index_attempt_cleanup(self: Task, *, tenant_id: str) -> None:
                 )
 
 
-# light worker
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.CLEANUP_INDEX_ATTEMPT,
     bind=True,
@@ -1868,7 +1809,6 @@ def docprocessing_task(
     ``is_backfill`` selects the backfill batch storage. It defaults to False
     for the same reason.
     """
-    # Start heartbeat for this indexing attempt
     heartbeat_thread, stop_event = start_heartbeat(index_attempt_id)
     try:
         # Cannot use the TaskSingleton approach here because the worker is multithreaded
@@ -2056,7 +1996,6 @@ def _docprocessing_task(
 
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
 
-    # dummy lock to satisfy linter
     per_batch_lock: RedisLock | None = None
 
     # Hoisted so the except block can safely reference it under
@@ -2175,7 +2114,6 @@ def _docprocessing_task(
             if callback.should_stop():
                 raise RuntimeError("Docprocessing cancelled by connector pausing")
 
-            # Set up indexing pipeline components
             embedding_model = DefaultIndexingEmbedder.from_db_search_settings(
                 search_settings=index_attempt.search_settings,
                 callback=callback,
@@ -2186,7 +2124,6 @@ def _docprocessing_task(
                 None,
             )
 
-            # Set up metadata for this batch
             index_attempt_metadata = IndexAttemptMetadata(
                 attempt_id=index_attempt_id,
                 connector_id=index_attempt.connector_credential_pair.connector.id,
@@ -2214,7 +2151,6 @@ def _docprocessing_task(
             f"batch_num={batch_num}"
         )
 
-        # The adapter manages its own short-lived sessions per phase.
         adapter = DocumentIndexingBatchAdapter(
             connector_id=index_attempt_metadata.connector_id,
             credential_id=index_attempt_metadata.credential_id,
@@ -2235,7 +2171,6 @@ def _docprocessing_task(
         )
         batch_total_start = time.monotonic()
 
-        # real work happens here!
         index_pipeline_result = run_indexing_pipeline(
             embedder=embedding_model,
             document_index=document_index,
@@ -2267,7 +2202,6 @@ def _docprocessing_task(
                 # Log but don't fail indexing if usage tracking fails
                 task_logger.warning(f"Failed to track chunk indexing usage: {e}")
 
-        # The attempt row lock serializes concurrent batches' counter increments.
         with get_session_with_current_tenant() as db_session:
             with time_stage(IndexAttemptStage.COORDINATION_UPDATE, index_attempt_id):
                 IndexingCoordination.update_batch_completion_and_docs(
@@ -2296,7 +2230,6 @@ def _docprocessing_task(
 
         # Post-coordination tail; whatever isn't timed falls into BATCH_UNACCOUNTED.
         _finalization_start = time.monotonic()
-        # Record failures in the database
         if index_pipeline_result.failures:
             with get_session_with_current_tenant() as db_session:
                 for failure in index_pipeline_result.failures:
@@ -2339,7 +2272,6 @@ def _docprocessing_task(
         with time_stage(IndexAttemptStage.GC_COLLECT, index_attempt_id):
             _collect_batch_garbage()
 
-        # FIX: Log final memory usage to track problematic tenants/CC pairs
         emit_process_memory(
             os.getpid(),
             "docprocessing",

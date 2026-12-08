@@ -63,8 +63,6 @@ def _modules_json_is_cached(model_name: str, revision: str | None) -> bool:
             model_name, "modules.json", cache_dir=_cache_dir(), revision=revision
         )
     except ValueError:
-        # Not a Hub repo id (e.g. a local directory). sentence-transformers
-        # reads a local directory directly, with no download.
         return False
     return cached is not None
 
@@ -97,8 +95,6 @@ def _load_local_first(
     except Exception as e:
         if cached:
             raise
-        # huggingface_hub reports an unreachable Hub with unclear errors (e.g.
-        # "the client has been closed"). Say what is missing and what to do.
         raise EmbeddingModelLoadError(
             f"{model_name} is not in the model server's Hugging Face cache and "
             f"could not be downloaded ({type(e).__name__}: {e}). If this "

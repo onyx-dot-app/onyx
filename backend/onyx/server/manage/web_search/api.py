@@ -60,9 +60,6 @@ logger = setup_logger()
 
 admin_router = APIRouter(prefix="/admin/web-search")
 
-# Providers whose API key is shared between the search and content sides: a key
-# entered on one side seeds the other (see the upsert endpoints below). Each
-# entry is (provider_type_on_this_side, display_name, provider_type_other_side).
 _SEARCH_TO_CONTENT_SYNC: list[
     tuple[WebSearchProviderType, str, WebContentProviderType]
 ] = [
@@ -201,7 +198,6 @@ def upsert_search_provider_endpoint(
         db_session=db_session,
     )
 
-    # Sync API key from search provider to content provider (Exa / Tavily / Firecrawl)
     if request.api_key_changed and request.api_key:
         for search_type, name, content_type in _SEARCH_TO_CONTENT_SYNC:
             if request.provider_type == search_type:
@@ -293,7 +289,6 @@ def test_search_provider(
 ) -> dict[str, str]:
     requires_key = provider_requires_api_key(request.provider_type)
 
-    # Determine which API key to use
     api_key = request.api_key
     if request.use_stored_key and requires_key:
         existing_provider = fetch_web_search_provider_by_type(
@@ -402,7 +397,6 @@ def upsert_content_provider_endpoint(
         db_session=db_session,
     )
 
-    # Sync API key from content provider to search provider (Exa / Tavily / Firecrawl)
     if request.api_key_changed and request.api_key:
         for content_type, name, search_type in _CONTENT_TO_SEARCH_SYNC:
             if request.provider_type == content_type:
@@ -504,7 +498,6 @@ def test_content_provider(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> dict[str, str]:
-    # Determine which API key to use
     api_key = request.api_key
     if request.use_stored_key:
         existing_provider = fetch_web_content_provider_by_type(
@@ -545,7 +538,6 @@ def test_content_provider(
             OnyxErrorCode.BAD_REQUEST, "Unable to build provider configuration."
         )
 
-    # Actually test the API key by making a real content fetch call
     try:
         test_url = "https://example.com"
         test_results = filter_web_contents_with_no_title_or_content(

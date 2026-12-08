@@ -41,7 +41,6 @@ def get_hashed_bearer_token_from_request(
     if not auth_header:
         return None
 
-    # Handle bearer format
     if auth_header.startswith(BEARER_PREFIX):
         token = auth_header[len(BEARER_PREFIX) :].strip()
     elif allow_non_bearer:
@@ -52,7 +51,6 @@ def get_hashed_bearer_token_from_request(
     if len(token) > MAX_BEARER_TOKEN_LENGTH:
         return None
 
-    # Check if token starts with any valid prefix
     if valid_prefixes:
         valid = any(token.startswith(prefix) for prefix in valid_prefixes)
         if not valid:
@@ -84,7 +82,6 @@ def _extract_tenant_from_bearer_token(
     if len(token) > MAX_BEARER_TOKEN_LENGTH:
         return None
 
-    # Check if token starts with any valid prefix
     matched_prefix = None
     for prefix in valid_prefixes:
         if token.startswith(prefix):
@@ -94,7 +91,6 @@ def _extract_tenant_from_bearer_token(
     if not matched_prefix:
         return None
 
-    # Parse tenant from token format: <prefix><tenant>.<random>
     parts = token[len(matched_prefix) :].split(".", 1)
     if len(parts) != 2:
         return None

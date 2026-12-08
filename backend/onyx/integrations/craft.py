@@ -84,7 +84,6 @@ def _integration_view(
     settings: ActionSettings | None,
     app: ExternalApp | None,
 ) -> TaskIntegrationView:
-    # A scheduled run ignores the owner's Always allow choices.
     inherited = _interactive_policies(
         db_session,
         integration,

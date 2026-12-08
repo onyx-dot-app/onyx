@@ -20,33 +20,24 @@ class IndexingWatchdogTerminalStatus(str, Enum):
 
     SUCCEEDED = "succeeded"
 
-    SPAWN_FAILED = "spawn_failed"  # connector spawn failed
-    SPAWN_NOT_ALIVE = (
-        "spawn_not_alive"  # spawn succeeded but process did not come alive
-    )
+    SPAWN_FAILED = "spawn_failed"
+    SPAWN_NOT_ALIVE = "spawn_not_alive"
 
     BLOCKED_BY_DELETION = "blocked_by_deletion"
     BLOCKED_BY_STOP_SIGNAL = "blocked_by_stop_signal"
-    FENCE_NOT_FOUND = "fence_not_found"  # fence does not exist
-    FENCE_READINESS_TIMEOUT = (
-        "fence_readiness_timeout"  # fence exists but wasn't ready within the timeout
-    )
-    FENCE_MISMATCH = "fence_mismatch"  # task and fence metadata mismatch
-    TASK_ALREADY_RUNNING = "task_already_running"  # task appears to be running already
-    INDEX_ATTEMPT_MISMATCH = (
-        "index_attempt_mismatch"  # expected index attempt metadata not found in db
-    )
+    FENCE_NOT_FOUND = "fence_not_found"
+    FENCE_READINESS_TIMEOUT = "fence_readiness_timeout"
+    FENCE_MISMATCH = "fence_mismatch"
+    TASK_ALREADY_RUNNING = "task_already_running"
+    INDEX_ATTEMPT_MISMATCH = "index_attempt_mismatch"
 
-    CONNECTOR_VALIDATION_ERROR = (
-        "connector_validation_error"  # the connector validation failed
-    )
-    CONNECTOR_EXCEPTIONED = "connector_exceptioned"  # the connector itself exceptioned
-    WATCHDOG_EXCEPTIONED = "watchdog_exceptioned"  # the watchdog exceptioned
+    CONNECTOR_VALIDATION_ERROR = "connector_validation_error"
+    CONNECTOR_EXCEPTIONED = "connector_exceptioned"
+    WATCHDOG_EXCEPTIONED = "watchdog_exceptioned"
 
     # the watchdog received a termination signal
     TERMINATED_BY_SIGNAL = "terminated_by_signal"
 
-    # the watchdog terminated the task due to no activity
     TERMINATED_BY_ACTIVITY_TIMEOUT = "terminated_by_activity_timeout"
 
     # the watchdog terminated the task because the spawned process exceeded the
@@ -59,8 +50,6 @@ class IndexingWatchdogTerminalStatus(str, Enum):
     # logically. The DB row already reflects the real outcome, so we don't touch it.
     TERMINATED_BY_ATTEMPT_FINALIZED = "terminated_by_attempt_finalized"
 
-    # worker got SIGTERM (deploy / scale-down). The watchdog stops its subprocess
-    # and marks the attempt INTERRUPTED for a fast checkpoint resume.
     TERMINATED_BY_WORKER_SHUTDOWN = "terminated_by_worker_shutdown"
 
     # NOTE: this may actually be the same as SIGKILL, but parsed differently by python

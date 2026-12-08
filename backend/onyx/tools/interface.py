@@ -47,8 +47,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# Starts the model-facing text of a failure the tool did not raise itself.
-# The rest is the raw exception, which can hold SQL or connection details.
 UNEXPECTED_FAILURE_PREFIX = "Tool failed with error: "
 
 CITATIONS_PER_TOOL_CALL = 100
@@ -250,11 +248,7 @@ class Tool(abc.ABC):
     interrupted_result: ToolResult | None = None
     merge_list_argument: str | None = None
     merge_list_limit: int | None = None
-    # SEQUENTIAL tools of one group take turns, as calls of one tool do.
     sequence_group: str | None = None
-    # Set on tools whose calls can wait for the user's approval: an integration
-    # action that its policy asks for, or a built-in tool's gated action. See
-    # onyx/chat/tool_approvals.py and approval_details.
     approval: ToolApprovalScope | None = None
     # Set on the tool of an integration action; a preference names it.
     integration_action: IntegrationActionRef | None = None

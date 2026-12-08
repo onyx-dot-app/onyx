@@ -109,7 +109,6 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
             db_session.commit()
             return None
         check_token_rate_limits(user)
-        # The chat and the RUNNING status commit together, under the run lock.
         chat_session = create_chat_session__no_commit(
             db_session,
             description=task.name,

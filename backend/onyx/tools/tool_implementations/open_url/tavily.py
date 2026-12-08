@@ -37,7 +37,6 @@ class TavilyExtractClient(WebContentProvider):
         if not urls:
             return []
 
-        # Tavily Extract accepts up to 20 URLs per request — batch if needed
         all_results: list[WebContent] = []
         for i in range(0, len(urls), TAVILY_EXTRACT_MAX_URLS):
             batch = list(urls[i : i + TAVILY_EXTRACT_MAX_URLS])
@@ -97,7 +96,6 @@ class TavilyExtractClient(WebContentProvider):
 
         results: list[WebContent] = []
 
-        # Process successful results
         for item in data.get("results") or []:
             if not isinstance(item, dict):
                 continue
@@ -112,7 +110,6 @@ class TavilyExtractClient(WebContentProvider):
                 )
             )
 
-        # Process failed results
         for item in data.get("failed_results") or []:
             if not isinstance(item, dict):
                 continue

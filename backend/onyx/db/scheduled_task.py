@@ -59,11 +59,6 @@ SUMMARY_MAX_CHARS = 120
 ERROR_DETAIL_MAX_CHARS = 1000
 
 
-# ---------------------------------------------------------------------------
-# Task CRUD
-# ---------------------------------------------------------------------------
-
-
 def create_scheduled_task(
     *,
     db_session: Session,
@@ -291,11 +286,6 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Dispatcher: claim, advance, insert run
-# ---------------------------------------------------------------------------
-
-
 def claim_due_scheduled_tasks(
     *,
     db_session: Session,
@@ -331,7 +321,6 @@ def claim_due_scheduled_tasks(
         return []
     stmt = (
         select(ScheduledTask)
-        # The dispatcher gates each task on its owner's Craft access.
         .options(selectinload(ScheduledTask.user))
         .where(
             ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
@@ -369,11 +358,6 @@ def advance_next_run_at(
         task.status = ScheduledTaskStatus.COMPLETED
     db_session.flush()
     return next_run_at
-
-
-# ---------------------------------------------------------------------------
-# Run CRUD
-# ---------------------------------------------------------------------------
 
 
 def has_in_flight_run_for_task(
@@ -551,7 +535,6 @@ def list_runs_for_task(
             this user. (We do this check rather than returning [] so the UI
             can distinguish "no runs yet" from "wrong user / deleted task".)
     """
-    # Ownership check up front — raises NOT_FOUND if invalid.
     get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user_id)
 
     conditions = [ScheduledTaskRun.task_id == task_id]
@@ -840,7 +823,6 @@ def sync_chat_run__no_commit(
     ):
         return None
     failure = response.response_failure
-    # A turn stopped at the chat deadline is a failed run, not a user Stop.
     timed_out = failure is not None and failure.kind is RunFailureKind.DEADLINE
     status = (
         ScheduledTaskRunStatus.FAILED

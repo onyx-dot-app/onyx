@@ -226,7 +226,6 @@ class SqlEngine:
     def init_engine(
         cls,
         pool_size: int,
-        # is really `pool_max_overflow`, but calling it `max_overflow` to stay consistent with SQLAlchemy
         max_overflow: int,
         app_name: str | None = None,  # noqa: ARG003
         db_api: str = SYNC_DB_API,
@@ -252,7 +251,6 @@ class SqlEngine:
                     use_iam_auth=use_iam,
                 )
 
-            # Start with base kwargs that are valid for all pool types
             final_engine_kwargs: dict[str, Any] = {}
 
             # Seed psycopg2 client-side TCP keepalives so the kernel keeps
@@ -287,11 +285,9 @@ class SqlEngine:
                 final_engine_kwargs["pool_pre_ping"] = POSTGRES_POOL_PRE_PING
                 final_engine_kwargs["pool_recycle"] = POSTGRES_POOL_RECYCLE
 
-                # any passed in kwargs override the defaults
                 final_engine_kwargs.update(extra_engine_kwargs)
 
             logger.info("Creating engine with kwargs: %s", final_engine_kwargs)
-            # echo=True here for inspecting all emitted db queries
             engine = create_engine(connection_string, **final_engine_kwargs)
 
             if use_iam:
@@ -306,7 +302,6 @@ class SqlEngine:
     def init_readonly_engine(
         cls,
         pool_size: int,
-        # is really `pool_max_overflow`, but calling it `max_overflow` to stay consistent with SQLAlchemy
         max_overflow: int,
         **extra_engine_kwargs: Any,
     ) -> None:
@@ -322,7 +317,6 @@ class SqlEngine:
                     "Custom database user credentials not configured in environment variables"
                 )
 
-            # Build connection string with custom user
             connection_string = build_connection_string(
                 user=DB_READONLY_USER,
                 password=DB_READONLY_PASSWORD,
@@ -330,11 +324,8 @@ class SqlEngine:
                 db_api=SYNC_DB_API,  # Explicitly use sync DB API
             )
 
-            # Start with base kwargs that are valid for all pool types
             final_engine_kwargs: dict[str, Any] = {}
 
-            # Readonly engine is always sync psycopg2 — seed keepalives the
-            # same way as the primary sync engine. See `init_engine`.
             merged_connect_args = _merge_psycopg2_connect_args(extra_engine_kwargs)
             if merged_connect_args is not None:
                 final_engine_kwargs["connect_args"] = merged_connect_args
@@ -356,11 +347,9 @@ class SqlEngine:
                 final_engine_kwargs["pool_pre_ping"] = POSTGRES_POOL_PRE_PING
                 final_engine_kwargs["pool_recycle"] = POSTGRES_POOL_RECYCLE
 
-                # any passed in kwargs override the defaults
                 final_engine_kwargs.update(extra_engine_kwargs)
 
             logger.info("Creating engine with kwargs: %s", final_engine_kwargs)
-            # echo=True here for inspecting all emitted db queries
             engine = create_engine(connection_string, **final_engine_kwargs)
 
             if USE_IAM_AUTH:
@@ -405,9 +394,6 @@ class SqlEngine:
 
     @classmethod
     def reset_engine(cls) -> None:
-        # Shard engines are torn down alongside the default one — a forked child
-        # inheriting a parent's shard connections is the same hazard as inheriting
-        # the parent's default connection.
         ShardRegistry.reset()
         with cls._lock:
             if cls._engine:
@@ -562,7 +548,6 @@ def _session_on_schema(
             _safe_close_session(session)
         return
 
-    # Create connection with schema translation to handle querying the right schema
     schema_translate_map = {None: schema_name}
     with engine.connect().execution_options(
         schema_translate_map=schema_translate_map

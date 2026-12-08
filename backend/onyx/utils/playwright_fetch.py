@@ -156,7 +156,6 @@ def _launch_context(
         }
     )
 
-    # Hide common automation tells used by bot-detection scripts.
     context.add_init_script("""
         Object.defineProperty(navigator, 'webdriver', {
             get: () => undefined
@@ -759,7 +758,6 @@ def _render_page(
             if status is not None and _looks_like_bot_challenge(status, cf_ray):
                 page.wait_for_timeout(bot_challenge_grace_ms)
 
-            # Best-effort wait for network to settle (SPA / CF challenge JS).
             try:
                 page.wait_for_load_state("networkidle", timeout=bot_challenge_grace_ms)
             except PlaywrightTimeoutError:

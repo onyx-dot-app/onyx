@@ -87,7 +87,6 @@ def sweep_harness_containers_task(
             kwargs={"tenant_id": key.tenant_id, "sandbox_id": str(key.sandbox_id)},
             queue=OnyxCeleryQueues.SANDBOX,
             priority=OnyxCeleryPriority.LOW,
-            # The next sweep sends it again.
             expires=HARNESS_IDLE_STOP_EXPIRES_SECONDS,
         )
 

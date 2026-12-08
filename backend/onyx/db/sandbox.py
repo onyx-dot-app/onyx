@@ -60,7 +60,6 @@ def get_or_create_sandbox(db_session: Session, user_id: UUID) -> Sandbox:
     sandbox = get_sandbox_by_user_id(db_session, user_id)
     if sandbox is not None:
         return sandbox
-    # The row lock of `fetch_user_by_id(for_update=True)`.
     db_session.execute(
         select(User.id)  # ty: ignore[no-matching-overload]
         .where(User.id == user_id)

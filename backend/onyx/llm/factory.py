@@ -69,7 +69,6 @@ def _build_provider_extra_headers(
             )
         }
 
-    # Passing these will put Onyx on the OpenRouter leaderboard
     elif provider == LlmProviderNames.OPENROUTER:
         return {
             "HTTP-Referer": "https://onyx.app",
@@ -582,7 +581,6 @@ def get_llm(
     if policy_headers:
         extra_headers.update(policy_headers)
 
-    # Same precedence rule for body params (e.g. store=False).
     merged_model_kwargs = dict(model_kwargs or {})
     if policy_model_kwargs:
         merged_model_kwargs.update(policy_model_kwargs)

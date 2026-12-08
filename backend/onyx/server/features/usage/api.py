@@ -86,7 +86,6 @@ from onyx.server.query_and_chat.token_limit import (
 from onyx.utils.datetime import get_window_start
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
 
-# Default trailing range when no start is given.
 _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS = 30
 
 
@@ -214,7 +213,6 @@ def _group_cost_budget_candidate(
     if not cost_rls:
         return None
 
-    # One batched query for every group's cost buckets, then window in Python.
     fetch_cutoff = period_fetch_cutoff(now, cost_rls)
     buckets = get_group_cost_cents_buckets_since(
         db_session, list(group_limits.keys()), fetch_cutoff

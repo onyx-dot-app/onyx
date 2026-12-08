@@ -175,7 +175,6 @@ def _read_node_info(
         try:
             clear_node_info(shared_cache, node_id, registration=registration)
         except CacheLockAcquisitionError:
-            # A registration holds the lock and replaces the record.
             pass
         return None
     try:
@@ -208,7 +207,6 @@ def reconcile_node_report(
     node = get_registered_node(shared_cache, report.node_id)
     if node is None:
         raise NodeNotRegisteredError(report.node_id)
-    # Placement counts a node whose reports stop as dead.
     record_node_report(shared_cache, node.node_id, now)
     # Deferred: the harness sandbox imports this package. Built before the
     # lease, so a failure here never holds it.

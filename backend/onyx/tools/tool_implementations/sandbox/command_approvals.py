@@ -112,7 +112,6 @@ class CommandApprovals(CommandHold):
         self._update = update
         self._lock = threading.Lock()
         self._command_id: UUID | None = None
-        # Cards on screen whose request still waits.
         self._shown: set[UUID] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -134,7 +133,6 @@ class CommandApprovals(CommandHold):
                 command_id, self._chat_session_id, self._cache()
             )
         except Exception:
-            # The proxy then refuses the command's Ask requests.
             logger.exception("command_foreground_mark_failed command=%s", command_id)
         self._thread = threading.Thread(
             target=self._watch,

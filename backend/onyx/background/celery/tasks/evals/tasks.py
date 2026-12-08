@@ -29,8 +29,6 @@ def eval_run_task(
     configuration_dict: dict[str, Any],
 ) -> None:
     """Background task to run an evaluation with the given configuration"""
-    # Imported here: the eval stack pulls in braintrust, every tool and the chat
-    # pipeline (~90 MB), which the primary worker should not hold at boot.
     from onyx.evals.eval import run_eval
     from onyx.evals.models import EvalConfigurationOptions
 
@@ -83,7 +81,6 @@ def scheduled_eval_task(self: Task, **kwargs: Any) -> None:  # noqa: ARG001
     dataset_names = SCHEDULED_EVAL_DATASET_NAMES
     permissions_email = SCHEDULED_EVAL_PERMISSIONS_EMAIL
 
-    # Create a timestamp for the scheduled run
     run_timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     logger.info(
@@ -104,7 +101,6 @@ def scheduled_eval_task(self: Task, **kwargs: Any) -> None:  # noqa: ARG001
         error_message: str | None = None
         success = False
 
-        # Create informative experiment name for scheduled runs
         experiment_name = f"{dataset_name} - {run_timestamp}"
 
         try:

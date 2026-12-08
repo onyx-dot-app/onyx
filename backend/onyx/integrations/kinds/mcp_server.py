@@ -165,7 +165,6 @@ def check_mcp_credential_fields(
             extra_values={"user_email": user_email} if user_email else None,
         )
     except MissingHeaderValueError:
-        # The save refuses the missing fields with its own message.
         return
     try:
         discover_mcp_tools(

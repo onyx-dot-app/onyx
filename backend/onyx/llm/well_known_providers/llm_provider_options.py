@@ -222,7 +222,6 @@ def model_configurations_for_provider(
     default_model = llm_recommendations.get_default_model(provider_name)
     default_model_name = default_model.name if default_model else None
 
-    # Preserve provider-defined ordering while de-duplicating.
     model_names: list[str] = []
     seen_model_names: set[str] = set()
     for model_name in (
@@ -348,8 +347,6 @@ def get_provider_display_name(provider_name: str) -> str:
     First checks Onyx-specific display names, then falls back to
     PROVIDER_DISPLAY_NAMES from constants.
     """
-    # Display names for Onyx-supported LLM providers (used in admin UI provider selection).
-    # These override PROVIDER_DISPLAY_NAMES for Onyx-specific branding.
     _ONYX_PROVIDER_DISPLAY_NAMES: dict[str, str] = {
         OPENAI_PROVIDER_NAME: "ChatGPT (OpenAI)",
         OLLAMA_PROVIDER_NAME: "Ollama",

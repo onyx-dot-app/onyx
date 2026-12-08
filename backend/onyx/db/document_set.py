@@ -42,7 +42,6 @@ logger = setup_logger()
 
 
 def _add_user_filters(stmt: Select, user: User, get_editable: bool = True) -> Select:
-    # MANAGE → always return all
     if has_global_permission(user, Permission.MANAGE_DOCUMENT_SETS):
         return stmt
     # Read mirror of GATE 2 for a scoped manager: PRIVATE doc sets whose every
@@ -72,7 +71,6 @@ def _add_user_filters(stmt: Select, user: User, get_editable: bool = True) -> Se
                 owns_groupless_set,
             )
         )
-    # READ → return all when reading, nothing when editing
     if has_global_permission(user, Permission.READ_DOCUMENT_SETS):
         return stmt
 
@@ -360,7 +358,6 @@ def insert_document_set(
     user_id: UUID | None,
     db_session: Session,
 ) -> tuple[DocumentSetDBModel, list[DocumentSet__ConnectorCredentialPair]]:
-    # Check if we have either CC pairs or federated connectors (or both)
     if (
         not document_set_creation_request.cc_pair_ids
         and not document_set_creation_request.federated_connectors
@@ -392,7 +389,6 @@ def insert_document_set(
         db_session.add(new_document_set_row)
         db_session.flush()  # ensure the new document set gets assigned an ID
 
-        # Create CC pair mappings
         ds_cc_pairs = [
             DocumentSet__ConnectorCredentialPair(
                 document_set_id=new_document_set_row.id,
@@ -403,7 +399,6 @@ def insert_document_set(
         ]
         db_session.add_all(ds_cc_pairs)
 
-        # Create federated connector mappings
         for fc_config in document_set_creation_request.federated_connectors:
             create_federated_connector_document_set_mapping__no_commit(
                 db_session=db_session,
@@ -416,7 +411,6 @@ def insert_document_set(
             "onyx.db.document_set", "make_doc_set_private"
         )
 
-        # Private Document Sets
         versioned_private_doc_set_fn(
             document_set_id=new_document_set_row.id,
             user_ids=document_set_creation_request.users,
@@ -442,7 +436,6 @@ def update_document_set(
     That will be processed via Celery in check_for_vespa_sync_task
     and trigger a long running background sync to the document index.
     """
-    # Check if we have either CC pairs or federated connectors (or both)
     if (
         not document_set_update_request.cc_pair_ids
         and not document_set_update_request.federated_connectors
@@ -461,7 +454,6 @@ def update_document_set(
         )
 
     try:
-        # update the description
         document_set_row = get_document_set_by_id_for_user(
             db_session=db_session,
             document_set_id=document_set_update_request.id,
@@ -487,7 +479,6 @@ def update_document_set(
             "onyx.db.document_set", "make_doc_set_private"
         )
 
-        # Private Document Sets
         versioned_private_doc_set_fn(
             document_set_id=document_set_row.id,
             user_ids=document_set_update_request.users,
@@ -500,7 +491,6 @@ def update_document_set(
         _mark_document_set_cc_pairs_as_outdated__no_commit(
             db_session=db_session, document_set_id=document_set_row.id
         )
-        # add in rows for the new CC pairs
         ds_cc_pairs = [
             DocumentSet__ConnectorCredentialPair(
                 document_set_id=document_set_update_request.id,
@@ -518,7 +508,6 @@ def update_document_set(
         )
         db_session.execute(delete_stmt)
 
-        # Create new federated connector mappings
         for fc_config in document_set_update_request.federated_connectors:
             create_federated_connector_document_set_mapping__no_commit(
                 db_session=db_session,
@@ -541,7 +530,6 @@ def mark_document_set_as_synced(document_set_id: int, db_session: Session) -> No
     if document_set is None:
         raise ValueError(f"No document set with ID: {document_set_id}")
 
-    # mark as up to date
     document_set.is_up_to_date = True
     # delete outdated relationship table rows
     _delete_document_set_cc_pairs__no_commit(
@@ -660,7 +648,6 @@ def fetch_document_sets(
         stmt = stmt.where(
             or_(
                 DocumentSet__ConnectorCredentialPair.is_current == True,  # noqa: E712
-                # `None` handles case where no CC Pairs exist for a Document Set
                 DocumentSet__ConnectorCredentialPair.is_current.is_(None),
             )
         )
@@ -859,9 +846,6 @@ def fetch_document_sets_for_documents(
                 func.array_remove(func.array_agg(DocumentSetDBModel.name), None), []
             ).label("document_set_names"),
         )
-        # Here we select document sets by relation:
-        # Document -> DocumentByConnectorCredentialPair -> ConnectorCredentialPair ->
-        # DocumentSet__ConnectorCredentialPair -> DocumentSet
         .outerjoin(
             DocumentByConnectorCredentialPair,
             Document.id == DocumentByConnectorCredentialPair.id,

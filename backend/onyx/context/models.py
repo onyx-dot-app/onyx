@@ -6,20 +6,12 @@ from onyx.db.enums import SupportedLanguage
 
 
 class UserInfo(BaseModel):
-    # The name to address the user by: preferred name, else full name.
     name: str | None = None
     full_name: str | None = None
     role: str | None = None
     email: str | None = None
-    # Directory profile from the IdP login snapshot (country, department, ...)
-    # as ordered {label: value} pairs. Fork feature: lets the model give
-    # location/role-aware answers (e.g. country-specific HR policies).
     organization_profile: dict[str, str] = Field(default_factory=dict)
-    # Same directory profile plus basic identity, keyed by snake_case
-    # `{{user.<key>}}` placeholder key (e.g. department/job_title/city/email),
-    # for author-controlled placeholder substitution in agent prompts.
     placeholder_values: dict[str, str] = Field(default_factory=dict)
-    # UI language. Drives the reply-language hint in the system prompt.
     language: SupportedLanguage | None = None
 
 

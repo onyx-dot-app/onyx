@@ -63,12 +63,10 @@ class CreateRequest(NamedTuple):
     name: str
     prompt: str
     schedule: CronSchedule | CalendarSchedule
-    # None: the chat's time zone.
     timezone: str | None
 
 
 class FindRequest(NamedTuple):
-    # None: every task of the user.
     task_id: UUID | None
 
 
@@ -265,10 +263,7 @@ class ScheduleShape(NamedTuple):
     delete: ScheduleOperation[TaskRequest] | None
     update: ScheduleOperation[UpdateRequest] | None
     run_now: ScheduleOperation[TaskRequest] | None
-    # A task's schedule in results: its cron when it has one (else its
-    # description), or its rule text.
     cron_schedules: bool
-    # The result keys of one task and of a list of tasks.
     task_key: str
     tasks_key: str
 
@@ -300,7 +295,6 @@ SCHEDULE_SHAPES: Mapping[ToolFamily, ScheduleShape] = {
         task_key="automation",
         tasks_key="automations",
     ),
-    # The shape Claude models are trained on.
     ToolFamily.CLAUDE: ScheduleShape(
         create=ScheduleOperation(
             CRON_CREATE_TOOL_NAME, CronCreateArguments, CRON_CREATE_DESCRIPTION
@@ -318,15 +312,12 @@ SCHEDULE_SHAPES: Mapping[ToolFamily, ScheduleShape] = {
         tasks_key="tasks",
     ),
 }
-# The names of each operation across the shapes, for the hint that a call of
-# another family's tool gets.
 SCHEDULE_CREATE_TOOL_NAMES = frozenset(
     shape.create.name for shape in SCHEDULE_SHAPES.values()
 )
 SCHEDULE_FIND_TOOL_NAMES = frozenset(
     shape.find.name for shape in SCHEDULE_SHAPES.values()
 )
-# Every name across the shapes and saved chats.
 SCHEDULE_TOOL_NAMES = frozenset(
     operation.name
     for shape in SCHEDULE_SHAPES.values()

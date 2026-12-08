@@ -125,7 +125,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A built-in skill row, or the plugin of a custom skill.
 type StoredSkill = Skill | Plugin
 
 
@@ -162,11 +161,8 @@ class RuntimeSkill(BaseModel):
 
     id: UUID
     built_in_skill_id: str | None = None
-    # The plugin name, or the built-in's name.
     name: str
-    # The skills that load, each into its folder.
     folders: tuple[RuntimeSkillFolder, ...]
-    # None for a built-in skill.
     version: RuntimeSkillVersion | None = None
     # Recorded size of the version; None for a built-in or a version with no
     # recorded size.
@@ -180,7 +176,6 @@ class SkillUserState(BaseModel):
 
     enabled: bool
     can_toggle: bool
-    # The install setting for this user is REQUIRED (company or group).
     required: bool = False
     # A skill of the plugin does not load: another skill keeps its name.
     name_in_use: SkillNameInUse | None = None
@@ -592,7 +587,6 @@ def create_custom_skill__no_commit(
         plugin = create_plugin__no_commit(
             plugin_id, ingested.canonical_name, ingested.content, user, db_session
         )
-        # Inside the check: publishing can turn the skill on for its author.
         if change is not None:
             share_skill__no_commit(plugin, change, user, db_session)
     return plugin
@@ -1008,7 +1002,6 @@ def delete_skill(skill: Plugin, db_session: Session) -> list[str]:
         )
         if file_id is not None
     }
-    # Cascades to its versions, skills, shares and choices.
     db_session.execute(delete(Plugin).where(Plugin.id == skill.id))
     db_session.execute(
         delete(Skill).where(Skill.id == skill.id, Skill.built_in_skill_id.is_(None))
@@ -1053,7 +1046,6 @@ class SkillSharingChange(BaseModel):
     installation_policy: PluginInstallationPolicy | None | UnsetType = UNSET
     user_shares: Mapping[UUID, SkillSharePermission] | None = None
     group_shares: Mapping[int, SkillSharePermission] | None = None
-    # Group install settings with no change to the share. None removes one.
     group_settings: Mapping[int, PluginInstallationPolicy | None] | None = None
 
 

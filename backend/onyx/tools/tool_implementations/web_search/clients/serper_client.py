@@ -155,13 +155,11 @@ class SerperClient(WebSearchProvider, WebContentProvider):
         # Response only guarantees text
         text = response_json["text"]
 
-        # metadata & jsonld is not guaranteed to be present
         metadata = response_json.get("metadata", {})
         jsonld = response_json.get("jsonld", {})
 
         title = extract_title_from_metadata(metadata)
 
-        # Serper does not provide a reliable mechanism to extract the url
         response_url = url
         published_date_str = extract_published_date_from_jsonld(jsonld)
         published_date = None

@@ -217,7 +217,6 @@ _SPEC_FETCH_TIMEOUT_SECONDS = 15
 
 _CLIENT_CREDENTIAL_KEYS = ("client_id", "client_secret")
 
-# The fields of an update that Onyx owns for an Onyx-managed preset.
 _ONYX_MANAGED_FIELDS = frozenset(
     {
         "auth_mode",
@@ -459,7 +458,6 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
             f"Server URL '{server_url}' is not valid: {e}",
         ) from e
     if parsed.query or parsed.fragment:
-        # Tools append the endpoint path to the whole server URL.
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"Server URL '{server_url}' cannot have a query or a fragment.",
@@ -1417,7 +1415,6 @@ def update_integration__no_commit(
         reload_actions=needs_sync,
         db_session=db_session,
     )
-    # New client settings can reach other tools.
     if needs_sync or new_token:
         if integration.kind is IntegrationKind.MCP:
             _reload_mcp_actions(integration, user, db_session)
@@ -1538,7 +1535,6 @@ def _access_views(
             ),
             user_choice=state.choice if state is not None else None,
             user_enabled=state.turned_on if state is not None else False,
-            # The owner of an integration for the organization stays hidden.
             owner_email=(
                 owner_emails.get(integration.id) if is_private(integration) else None
             ),

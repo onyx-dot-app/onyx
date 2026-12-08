@@ -222,9 +222,7 @@ class GoogleDriveProvider(GoogleOAuthProvider, OnyxManagedExtApp):
         scope=_CLOUD_SCOPE if MULTI_TENANT else _SELF_HOSTED_SCOPE,
         upstream_url_patterns=[
             "https://www\\.googleapis\\.com/drive/.*",
-            # Content uploads use the separate /upload host path.
             "https://www\\.googleapis\\.com/upload/drive/.*",
-            # The Docs, Sheets, and Slides APIs each live on their own host.
             "https://docs\\.googleapis\\.com/.*",
             "https://sheets\\.googleapis\\.com/.*",
             "https://slides\\.googleapis\\.com/.*",

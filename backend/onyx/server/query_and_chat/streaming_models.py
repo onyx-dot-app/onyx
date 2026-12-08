@@ -31,12 +31,9 @@ from onyx.tools.tool_implementations.sandbox.models import (
 class StreamingError(BaseModel):
     error: str
     stack_trace: str | None = None
-    error_code: str | None = (
-        None  # e.g., "RATE_LIMIT", "AUTH_ERROR", "TOOL_CALL_FAILED"
-    )
-    is_retryable: bool = True  # Hint to frontend if retry might help
-    details: dict | None = None  # Additional context (tool name, model name, etc.)
-    # True when classified from an LLM provider failure. Process-local: never serialized.
+    error_code: str | None = None
+    is_retryable: bool = True
+    details: dict | None = None
     _from_llm: bool = PrivateAttr(default=False)
 
 
@@ -120,10 +117,6 @@ class BaseObj(BaseModel):
     type: str = ""
 
 
-################################################
-# Control Packets
-################################################
-# This one isn't strictly necessary, remove in the future
 class SectionEnd(BaseObj):
     type: Literal["section_end"] = StreamingType.SECTION_END.value
 
@@ -131,7 +124,6 @@ class SectionEnd(BaseObj):
 # The stop reason of a response whose run waits for the user: approval
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
-# A system cancel ended the response while its approval requests waited.
 APPROVAL_EXPIRED = "approval_expired"
 
 
@@ -162,19 +154,13 @@ class UserMessagePacket(BaseObj):
     type: Literal["user_message"] = StreamingType.USER_MESSAGE.value
     id: str
     message: str
-    # What the message picked, as its acceptance resolved it.
     mentions: list[RecordedMention]
 
 
-################################################
-# Reasoning Packets
-################################################
-# Tells the frontend to display the reasoning block
 class ReasoningStart(BaseObj):
     type: Literal["reasoning_start"] = StreamingType.REASONING_START.value
 
 
-# The stream of tokens for the reasoning
 class ReasoningDelta(BaseObj):
     type: Literal["reasoning_delta"] = StreamingType.REASONING_DELTA.value
 
@@ -185,10 +171,6 @@ class ReasoningDone(BaseObj):
     type: Literal["reasoning_done"] = StreamingType.REASONING_DONE.value
 
 
-################################################
-# Final Agent Response Packets
-################################################
-# Start of the final answer
 class AgentResponseStart(BaseObj):
     type: Literal["message_start"] = StreamingType.MESSAGE_START.value
 
@@ -196,19 +178,15 @@ class AgentResponseStart(BaseObj):
     pre_answer_processing_seconds: float | None = None
 
 
-# The stream of tokens for the final response
-# There is no end packet for this as the stream is over and a final OverallStop packet is emitted
 class AgentResponseDelta(BaseObj):
     type: Literal["message_delta"] = StreamingType.MESSAGE_DELTA.value
 
     content: str
 
 
-# Citation info for the sidebar and inline citations
 class CitationInfo(BaseObj):
     type: Literal["citation_info"] = StreamingType.CITATION_INFO.value
 
-    # The numerical number of the citation as provided by the LLM
     citation_number: int
     # The document id of the SearchDoc (same as the field stored in the DB)
     # This is the actual document id from the connector, not the int id
@@ -223,18 +201,12 @@ class ToolCallDebug(BaseObj):
     tool_args: dict[str, Any]
 
 
-################################################
-# Tool Packets
-################################################
-# Search tool is called and the UI block needs to start
 class SearchToolStart(BaseObj):
     type: Literal["search_tool_start"] = StreamingType.SEARCH_TOOL_START.value
 
     is_internet_search: bool = False
 
 
-# Queries coming through as the LLM determines what to search
-# Mostly for query expansions and advanced search strategies
 class SearchToolQueriesDelta(BaseObj):
     type: Literal["search_tool_queries_delta"] = (
         StreamingType.SEARCH_TOOL_QUERIES_DELTA.value
@@ -255,7 +227,6 @@ class SearchToolFilterDelta(BaseObj):
     time_filter_end: datetime | None = None
 
 
-# Documents coming through as the system knows what to add to the context
 class SearchToolDocumentsDelta(BaseObj):
     type: Literal["search_tool_documents_delta"] = (
         StreamingType.SEARCH_TOOL_DOCUMENTS_DELTA.value
@@ -266,7 +237,6 @@ class SearchToolDocumentsDelta(BaseObj):
     documents: list[SearchDoc]
 
 
-# OpenURL tool packets - 3-stage sequence
 class OpenUrlStart(BaseObj):
     """Signal that OpenURL tool has started."""
 
@@ -287,7 +257,6 @@ class OpenUrlDocuments(BaseObj):
     type: Literal["open_url_documents"] = StreamingType.OPEN_URL_DOCUMENTS.value
 
     documents: list[SearchDoc]
-    # The requested URLs (as in `open_url_urls`) that these documents answer.
     urls: list[str] = Field(default_factory=list)
 
 
@@ -304,7 +273,6 @@ class ImageGenerationToolHeartbeat(BaseObj):
     )
 
 
-# The final generated images all at once at the end of image generation
 class ImageGenerationFinal(BaseObj):
     type: Literal["image_generation_final"] = StreamingType.IMAGE_GENERATION_FINAL.value
 
@@ -322,7 +290,6 @@ class PythonToolDelta(BaseObj):
     stdout: str = ""
     stderr: str = ""
     file_ids: list[str] = []
-    # None when the result holds no exit code.
     exit_code: int | None = None
 
 
@@ -332,7 +299,6 @@ class CustomToolStart(BaseObj):
 
     # The name the model calls; custom and MCP tools use a qualified name.
     tool_name: str
-    # The name users see.
     display_name: str
     tool_id: int | None = None
 
@@ -344,18 +310,14 @@ class CustomToolArgs(BaseObj):
     tool_args: dict[str, Any]
 
 
-# The allowed streamed packets for a custom tool
 class CustomToolDelta(BaseObj):
     type: Literal["custom_tool_delta"] = StreamingType.CUSTOM_TOOL_DELTA.value
 
     tool_name: str
     tool_id: int | None = None
-    # Set for a tool with no tool row: the integration of the action.
     integration_id: int | None = None
     response_type: str
-    # For non-file responses
     data: dict | list | str | int | float | bool | None = None
-    # For file-based responses like image/csv
     file_ids: list[str] | None = None
     error: CustomToolErrorInfo | None = None
 
@@ -382,9 +344,6 @@ class FileToolProgress(BaseObj):
     paths: list[str]
 
 
-################################################
-# File Reader Packets
-################################################
 class FileReaderStart(BaseObj):
     type: Literal["file_reader_start"] = StreamingType.FILE_READER_START.value
 
@@ -397,13 +356,10 @@ class FileReaderResult(BaseObj):
     start_char: int
     end_char: int
     total_chars: int
-    # Short previews of the retrieved text for the collapsed/expanded UI
     preview_start: str = ""
     preview_end: str = ""
 
 
-# Memory Tool Packets
-################################################
 class MemoryToolStart(BaseObj):
     type: Literal["memory_tool_start"] = StreamingType.MEMORY_TOOL_START.value
 
@@ -434,13 +390,9 @@ class MemoryToolNoAccess(BaseObj):
     type: Literal["memory_tool_no_access"] = StreamingType.MEMORY_TOOL_NO_ACCESS.value
 
 
-################################################
-# Postgres Tool Packets
-################################################
 class PostgresToolStart(BaseObj):
     type: Literal["postgres_tool_start"] = StreamingType.POSTGRES_TOOL_START.value
 
-    # The call's arguments, for the step's query summary.
     query: dict[str, JsonValue] = Field(default_factory=dict)
 
 
@@ -454,9 +406,6 @@ class PostgresToolDocuments(BaseObj):
     error: str | None = None
 
 
-################################################
-# Deep Research Packets
-################################################
 class DeepResearchPlanStart(BaseObj):
     type: Literal["deep_research_plan_start"] = (
         StreamingType.DEEP_RESEARCH_PLAN_START.value
@@ -496,25 +445,12 @@ class IntermediateReportCitedDocs(BaseObj):
     cited_docs: list[SearchDoc] | None = None
 
 
-################################################
-################################################
-
-
-################################################
-################################################
-
-
-################################################
-# Code Mode Packets
-################################################
-# Nested tool calls use their own packets at sub_turn_index = call index.
 class CodeModeStart(BaseObj):
     """Starts one observation of a cell: a run or a wait call."""
 
     type: Literal["code_mode_start"] = StreamingType.CODE_MODE_START.value
     # Empty for a wait call.
     code: str
-    # From the call arguments: None for a run call, whose cell gets its id when it runs.
     cell_id: int | None = None
     # 0 starts a cell (a run call); 1 continues one (a wait call). The final delta
     # carries the exact observation number.
@@ -525,7 +461,6 @@ class CodeModeDelta(BaseObj):
     type: Literal["code_mode_delta"] = StreamingType.CODE_MODE_DELTA.value
     # Appended to the stdout shown so far, or replaces it when `replace_stdout` is set.
     stdout: str = ""
-    # Set on a final delta whose saved stdout differs from the streamed stdout.
     replace_stdout: bool = False
     result: str | None = None
     error: str | None = None
@@ -538,14 +473,9 @@ class CodeModeDelta(BaseObj):
     # The cell and the observation number; set only on the final delta.
     cell_id: int | None = None
     observation: int | None = None
-    # Set on the final delta of a cell's closing record: the cell stopped, or was
-    # found ended, when its response ended.
     response_ended: bool = False
 
 
-################################################
-# Sandbox Tool Packets
-################################################
 class ExecCommandStart(BaseObj):
     type: Literal["exec_command_start"] = StreamingType.EXEC_COMMAND_START.value
     cmd: str
@@ -572,14 +502,10 @@ class ExecEnd(BaseObj):
     # plain note. None only with an error.
     output: str | None = None
     exit_code: int | None = None
-    # None while the command runs, or when it ended in a way the sandbox
-    # did not report.
     completion: ExecCompletionName | None = None
-    # Set while the command still runs.
     session_id: str | None = None
     wall_time_seconds: float | None = None
     truncated: bool = False
-    # Set when the call failed: there is no process result.
     error: str | None = None
 
 
@@ -597,8 +523,6 @@ class ApplyPatchEnd(BaseObj):
     error: str | None = None
 
 
-# The files that a publishing call asks for, as the model wrote them
-# (chat/renderer.py:publish_card_files).
 class PublishFilesStart(BaseObj):
     type: Literal["publish_files_start"] = StreamingType.PUBLISH_FILES_START.value
     # Empty when the arguments are not valid, for example cut off.
@@ -623,7 +547,6 @@ class ToolApprovalRequest(BaseObj):
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
-    # Whether the card offers "approve for this chat".
     can_approve_for_chat: bool = True
     # The background agent that asks; its request shows in the reply's call
     # that started the agent and waits whether or not the reply ended. None for
@@ -633,10 +556,7 @@ class ToolApprovalRequest(BaseObj):
     # waits on: the card offers "approve for this command" in place of "approve
     # for this chat", which it never offers.
     can_approve_for_command: bool = False
-    # The integration of a chat tool call's request, or the app of a
-    # command's request. None when the integration is gone.
     app_name: str | None = None
-    # When such a request expires.
     expires_at: datetime | None = None
 
 
@@ -684,21 +604,14 @@ class ToolQuestionResolved(BaseObj):
     message: str | None = None
 
 
-################################################
-# Packet Object
-################################################
-# Discriminated union of all possible packet object types
 PacketObj = Union[
     UserMessagePacket,
-    # Control Packets
     OverallStop,
     SectionEnd,
     PacketException,
     ChatHeartbeat,
-    # Agent Response Packets
     AgentResponseStart,
     AgentResponseDelta,
-    # Tool Packets
     SearchToolStart,
     SearchToolQueriesDelta,
     SearchToolFilterDelta,
@@ -726,25 +639,20 @@ PacketObj = Union[
     MemoryToolNoAccess,
     PostgresToolStart,
     PostgresToolDocuments,
-    # Reasoning Packets
     ReasoningStart,
     ReasoningDelta,
     ReasoningDone,
-    # Citation Packets
     CitationInfo,
     ToolCallDebug,
     ToolCallArgumentDelta,
-    # Deep Research Packets
     DeepResearchPlanStart,
     DeepResearchPlanDelta,
     ResearchAgentStart,
     IntermediateReportStart,
     IntermediateReportDelta,
     IntermediateReportCitedDocs,
-    # Code Mode Packets
     CodeModeStart,
     CodeModeDelta,
-    # Sandbox Tool Packets
     ExecCommandStart,
     WriteStdinStart,
     ExecOutputDelta,

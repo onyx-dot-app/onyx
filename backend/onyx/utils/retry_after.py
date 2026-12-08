@@ -34,7 +34,6 @@ def parse_retry_after_seconds(value: str | None) -> float | None:
     if seconds is not None:
         return max(seconds, 0.0) if math.isfinite(seconds) else None
 
-    # HTTP-date form.
     try:
         retry_at = parsedate_to_datetime(text)
     except (TypeError, ValueError):

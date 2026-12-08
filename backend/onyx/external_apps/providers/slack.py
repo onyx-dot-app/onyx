@@ -121,9 +121,6 @@ _ENDPOINTS: list[EndpointSpec] = [
             RestRoute(method="GET", path="/api/files.getUploadURLExternal"),
             RestRoute(method="POST", path="/api/files.getUploadURLExternal"),
             RestRoute(method="POST", path="/api/files.completeUploadExternal"),
-            # The raw bytes POST to a pre-signed /upload/v1/<token> URL on
-            # the cloud's files host — route it to FILES_WRITE, not the domain
-            # fallback.
             RestRoute(method="POST", path="/upload/v1/{token...}"),
         ),
     ),
@@ -169,8 +166,6 @@ class SlackProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         descriptor=AdminDescriptorSpec(
             upstream_url_patterns=[
                 slack_url_pattern("/api/.*"),
-                # files.getUploadURLExternal hands back a pre-signed upload URL
-                # on the cloud's files host that the raw bytes are POSTed to.
                 slack_files_url_pattern("/upload/v1/.*"),
             ],
             auth_template={"Authorization": "Bearer {access_token}"},

@@ -225,7 +225,6 @@ def _import_skill_bundles(
             created.append(skill)
         db_session.commit()
     except Exception:
-        # Nothing references the stored blobs once the import fails.
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
@@ -613,7 +612,6 @@ def _bound_upload_target(
     if plugin is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
     refuse_if_synced(plugin)
-    # Save as new and ownership transfer rename the plugin, not its plugin.json.
     version_id = plugin.current_version_id
     manifest = (
         get_versions_manifests([version_id], db_session).get(version_id)
@@ -1175,7 +1173,6 @@ def replace_current_user_skill_bundle(
         expected_name=_skill_name(skill, db_session),
         public_name=skill.name,
     ) as ingested:
-        # An upload always adds a version, also for the same zip.
         replace_skill_bundle(
             skill=skill,
             ingested=ingested,
@@ -1324,7 +1321,6 @@ def patch_current_user_skill(
         raise
 
     if file_store is not None and new_bundle_file_id is not None and not files_changed:
-        # Nothing references the bundle of an unchanged save.
         delete_bundle_blob(file_store, new_bundle_file_id)
 
     db_session.expire(skill)

@@ -246,7 +246,6 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         password_auth_enabled=security.password_auth_enabled,
         magic_link_enabled=MAGIC_LINK_ENABLED
         and EMAIL_CONFIGURED
-        # A display hint: the routes check again, strictly.
         and not is_sso_only(allow_fallback=True),
         sso_providers=await run_in_threadpool(_fetch_sso_provider_options),
         default_language=(
@@ -286,8 +285,6 @@ _VERSIONS_KEY = "versions"
 _VERSIONS_LOCK = threading.Lock()
 # Outlives the TTL so a DockerHub outage serves the last good answer.
 _LAST_GOOD_VERSIONS: AllVersions | None = None
-# A present entry means the last fetch failed: skip refetching and serve the
-# last good value or raise.
 _VERSIONS_FAILURE_COOLDOWN_SECONDS = 60
 _VERSIONS_FAILURE_CACHE: TTLCache[str, bool] = TTLCache(
     maxsize=1, ttl=_VERSIONS_FAILURE_COOLDOWN_SECONDS

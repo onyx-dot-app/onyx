@@ -208,7 +208,6 @@ def _get_answer_with_tools(
         with SessionLocal() as db_session:
             full_configuration = configuration.get_configuration(db_session)
 
-            # Build tool assertions from per-input config
             tool_assertions: ToolAssertion | None = None
             input_expected_tools = eval_input.get("expected_tools", [])
             if input_expected_tools:
@@ -217,14 +216,12 @@ def _get_answer_with_tools(
                     require_all=eval_input.get("require_all_tools", False),
                 )
 
-            # Handle per-input model configuration
             llm_override = full_configuration.llm
             input_model = eval_input.get("model")
             input_model_provider = eval_input.get("model_provider")
             input_temperature = eval_input.get("temperature")
 
             if input_model or input_model_provider or input_temperature is not None:
-                # Create a new LLMOverride with per-input values, falling back to config
                 llm_override = LLMOverride(
                     model_provider=input_model_provider or llm_override.model_provider,
                     model_version=input_model or llm_override.model_version,
@@ -257,7 +254,6 @@ def _get_answer_with_tools(
             )
 
             stream_start_time = time.time()
-            # Nobody answers approval requests in an eval run.
             full = run_chat_turn(
                 new_msg_req=request,
                 user=user,
@@ -266,7 +262,6 @@ def _get_answer_with_tools(
 
             result = _chat_full_response_to_eval_result(full, stream_start_time)
 
-            # Evaluate tool assertions
             assertion_passed, assertion_details = evaluate_tool_assertions(
                 result.tools_called, tool_assertions
             )
@@ -316,7 +311,6 @@ def _get_multi_turn_answer_with_tools(
     if not messages_data:
         raise ValueError("Multi-turn eval requires 'messages' array in input")
 
-    # Parse messages into EvalMessage objects
     messages: list[EvalMessage] = [
         EvalMessage(
             message=msg_data["message"],
@@ -344,7 +338,6 @@ def _get_multi_turn_answer_with_tools(
             # Cache user_id to avoid SQLAlchemy expiration issues
             user_id = user.id
 
-            # Create a single chat session for all turns
             chat_session = create_chat_session(
                 db_session=db_session,
                 description="Multi-turn eval session",
@@ -354,7 +347,6 @@ def _get_multi_turn_answer_with_tools(
             )
             chat_session_id = chat_session.id
 
-            # Process each turn sequentially
             for turn_idx, msg in enumerate(messages):
                 logger.info(
                     "Processing turn %s/%s: %s...",
@@ -363,7 +355,6 @@ def _get_multi_turn_answer_with_tools(
                     msg.message[:50],
                 )
 
-                # Build tool assertions for this turn
                 tool_assertions: ToolAssertion | None = None
                 if msg.expected_tools:
                     tool_assertions = ToolAssertion(
@@ -371,7 +362,6 @@ def _get_multi_turn_answer_with_tools(
                         require_all=msg.require_all_tools,
                     )
 
-                # Handle per-turn model configuration
                 llm_override = full_configuration.llm
                 if msg.model or msg.model_provider or msg.temperature is not None:
                     llm_override = LLMOverride(
@@ -385,8 +375,6 @@ def _get_multi_turn_answer_with_tools(
                         ),
                     )
 
-                # Create request for this turn using SendMessageRequest (same API as run_chat_turn)
-                # Use AUTO_PLACE_AFTER_LATEST_MESSAGE to chain messages
                 request = SendMessageRequest(
                     chat_session_id=chat_session_id,
                     parent_message_id=AUTO_PLACE_AFTER_LATEST_MESSAGE,
@@ -409,7 +397,6 @@ def _get_multi_turn_answer_with_tools(
 
                 result = _chat_full_response_to_eval_result(full, stream_start_time)
 
-                # Evaluate tool assertions for this turn
                 assertion_passed, assertion_details = evaluate_tool_assertions(
                     result.tools_called, tool_assertions
                 )
@@ -435,7 +422,6 @@ def _get_multi_turn_answer_with_tools(
                     )
                 )
 
-    # Calculate aggregate metrics
     pass_count = sum(1 for r in turn_results if r.assertion_passed is True)
     fail_count = sum(1 for r in turn_results if r.assertion_passed is False)
     # Consider "all passed" only if there are no failures

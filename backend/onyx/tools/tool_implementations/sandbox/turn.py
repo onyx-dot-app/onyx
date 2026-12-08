@@ -72,13 +72,9 @@ class SandboxTurn:
         self._chat_session_id = chat_session_id
         self.vm_chat_files = vm_chat_files
         self._copy_vm_chat_files = copy_vm_chat_files
-        # The shell shape of the model's tool family, which the turn's tools
-        # call and name.
         self.shell = shell
         self._lock = threading.Lock()
-        # A call ran.
         self._called = False
-        # The user's sandbox, resolved once, by a call or a copy.
         self._ref: HarnessSandboxRef | None = None
         # The turn's copy generation (the Generations rule in
         # file_copies.py). None: the turn takes no generation, or the cache
@@ -154,7 +150,6 @@ class SandboxTurn:
                 ref.session_id,
             )
         if first and self._copy_vm_chat_files:
-            # A copy that fails to start leaves the files to the next turn.
             try:
                 target = self.copy_target()
                 self.file_copies = TurnFileCopies(

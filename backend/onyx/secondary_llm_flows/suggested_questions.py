@@ -44,7 +44,6 @@ from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
-# A question that starts like this is answered by yes or no.
 _YES_NO_START = re.compile(
     r"^(am|is|are|was|were|do|does|did|has|have|had|can|could|will|would|"
     r"shall|should|may|might|must|"

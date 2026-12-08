@@ -84,10 +84,6 @@ MAX_CHARS_ACROSS_URLS = 10 * MAX_CHARS_PER_URL
 # whole pages, plus the excerpts of later pages. A fetched page is cut to it
 # too, since no call keeps more of one page.
 OPEN_URL_MAX_CHARS = 2_000_000
-# The same for a call from a code mode program: 200,000 characters of whole
-# pages, plus the excerpts of later pages. The program holds its results in
-# its 128 MB of memory: ten calls of CJK pages, about 3 bytes for each
-# character, still let the program pause to wait for a tool.
 OPEN_URL_PROGRAM_MAX_CHARS = 200_000
 
 # Minimum content length to include a document (avoid tiny snippets)
@@ -95,8 +91,6 @@ OPEN_URL_PROGRAM_MAX_CHARS = 200_000
 # it still gets included normally.
 MIN_CONTENT_CHARS = 200
 
-# LLM-facing reason used when the chat disabled web access (Web Search off) and
-# a URL couldn't be served from indexed documents.
 WEB_FETCH_DISABLED_REASON = (
     "not fetched: web access is disabled for this conversation and this URL's "
     "content is not in the connected knowledge sources"
@@ -159,7 +153,6 @@ def _url_lookup_variants(url: str) -> set[str]:
     This is used after normalize_url() to create variants for fuzzy matching
     in the database, since URLs may be stored with or without trailing slashes.
     """
-    # Use default normalizer to strip query/fragment, then create variants
     normalized = _default_url_normalizer(url)
     if not normalized:
         return set()
@@ -186,14 +179,12 @@ def _lookup_document_ids_by_link(
         # Generate URL variants (normalized, with/without trailing slash)
         variants = _url_lookup_variants(url)
         variants.add(url)
-        # Map each variant back to the original URL
         for variant in variants:
             variant_to_original.setdefault(variant, url)
 
     if not variant_to_original:
         return []
 
-    # Query database for documents matching any of the URL variants
     link_to_doc_id = fetch_document_ids_by_links(
         db_session, list(variant_to_original.keys())
     )
@@ -258,10 +249,8 @@ def _resolve_urls_to_document_ids(
         else:
             # No normalizer found - could be a non-URL document ID (e.g., FILE_CONNECTOR__...)
             if url and not url.startswith(("http://", "https://")):
-                # Likely a document ID, use it directly
                 normalized_map[url] = [url]
             else:
-                # Try generic normalization as fallback
                 fallback_variants = list(_url_lookup_variants(url))
                 if fallback_variants:
                     normalized_map[url] = fallback_variants
@@ -271,13 +260,11 @@ def _resolve_urls_to_document_ids(
     if not normalized_map:
         return matches, unresolved
 
-    # Query database with all normalized variants
     all_variants = {
         variant for variants in normalized_map.values() for variant in variants
     }
     existing_document_ids = filter_existing_document_ids(db_session, list(all_variants))
 
-    # Match URLs to documents
     for url, variants in normalized_map.items():
         matched_doc_id = next(
             (variant for variant in variants if variant in existing_document_ids),
@@ -324,7 +311,6 @@ def _sections_to_search_results(
         Tuple of (the results, citation_mapping dict).
         The citation_mapping maps citation_id -> document_id.
     """
-    # Build document_id to citation_id mapping, reusing existing citations
     document_id_to_citation_id: dict[str, int] = {}
     citation_mapping: dict[int, str] = {}
     next_citation_id = citation_start
@@ -333,21 +319,17 @@ def _sections_to_search_results(
     for section in sections:
         document_id = section.center_chunk.document_id
         if document_id in document_id_to_citation_id:
-            # Already assigned in this batch
             continue
 
         if document_id in existing_citation_mapping:
-            # Reuse existing citation number
             citation_id = existing_citation_mapping[document_id]
             document_id_to_citation_id[document_id] = citation_id
             citation_mapping[citation_id] = document_id
         else:
-            # Assign new citation number
             document_id_to_citation_id[document_id] = next_citation_id
             citation_mapping[next_citation_id] = document_id
             next_citation_id += 1
 
-    # Second pass: build results, respecting max_document_chars budget
     results: list[SearchResult] = []
     total_chars = 0
 
@@ -365,17 +347,13 @@ def _sections_to_search_results(
             else None,
         )
 
-        # Calculate remaining budget for content
         remaining_budget = (
             max_document_chars - total_chars - _estimate_result_chars(result)
         )
 
-        # Check if we have enough budget for meaningful content
         if remaining_budget < MIN_CONTENT_CHARS:
-            # Not enough room for meaningful content, stop adding documents
             break
 
-        # Truncate content if it exceeds remaining budget
         result.content = truncate_search_result_content(
             section.combined_content, remaining_budget
         )
@@ -405,10 +383,8 @@ class OpenURLShape(NamedTuple):
 
 OPEN_URL_SHAPES: Mapping[ToolFamily, OpenURLShape] = {
     ToolFamily.OPENAI: OpenURLShape(OPEN_URL_TOOL_NAME),
-    # The name Claude models are trained on.
     ToolFamily.CLAUDE: OpenURLShape(WEB_FETCH_TOOL_NAME),
 }
-# The tool's names across the shapes and saved chats.
 OPEN_URL_TOOL_NAMES = frozenset(shape.name for shape in OPEN_URL_SHAPES.values())
 
 
@@ -562,8 +538,6 @@ class OpenURLTool(Tool):
 
         url_to_doc_id: dict[str, str] = {}
         timeout_occurred = [False]
-        # Each requested URL by its normalized form, as crawled pages
-        # name it.
         requested_by_normalized: dict[str, list[str]] = {}
         for url in urls:
             requested_by_normalized.setdefault(
@@ -661,7 +635,6 @@ class OpenURLTool(Tool):
                 result = self._retrieve_indexed_documents_with_filters(
                     requests, filters
                 )
-                # The merge below prefers an indexed page with content.
                 opened_sections = [
                     section for section in result.sections if section.combined_content
                 ]
@@ -741,7 +714,6 @@ class OpenURLTool(Tool):
             ):
                 return ToolResult(content="The call timed out", is_error=True)
 
-            # Last-resort: link-based lookup when doc-ID resolve + crawl both fail.
             failed_web_fetches = self._fallback_link_lookup(
                 unresolved_urls=unresolved_urls,
                 failed_web_fetches=failed_web_fetches,
@@ -750,7 +722,6 @@ class OpenURLTool(Tool):
                 filters=filters,
             )
 
-        # Prefer indexed when available, else crawled
         opened = self._merge_indexed_and_crawled_results(
             indexed_result.sections,
             crawled_pages,
@@ -833,7 +804,6 @@ class OpenURLTool(Tool):
             seen = excerpt.content.removeprefix(TRUNCATED_CONTENT_PREFIX).removesuffix(
                 TRUNCATED_CONTENT_SUFFIX
             )
-            # The budget cut can split the excerpt's own closing marker.
             seen = next(
                 (
                     seen[:-length]
@@ -1001,25 +971,20 @@ class OpenURLTool(Tool):
         - Otherwise, use crawled result if available
         - If both fail, the URL will be in failed_web_fetches for error reporting
         """
-        # Map indexed sections by document_id
         indexed_by_doc_id: dict[str, InferenceSection] = {}
         for section in indexed_sections:
             indexed_by_doc_id[section.center_chunk.document_id] = section
 
-        # Map crawled pages by URL (from source_links)
         crawled_by_url: dict[str, OpenedPage] = {}
         for page in crawled_pages:
-            # Extract URL from source_links (crawled sections store URL here)
             if page.section.center_chunk.source_links:
                 url = next(iter(page.section.center_chunk.source_links.values()))
                 if url:
                     crawled_by_url[url] = page
 
-        # An indexed section's content is the document's whole text.
         merged_sections: list[OpenedPage] = []
         used_doc_ids: set[str] = set()
 
-        # Process URLs: prefer indexed, fallback to crawled
         for url in all_urls:
             doc_id = url_to_doc_id.get(url)
             indexed_section = indexed_by_doc_id.get(doc_id) if doc_id else None
@@ -1028,7 +993,6 @@ class OpenURLTool(Tool):
             crawled_page = crawled_by_url.get(normalize_web_content_url(url))
 
             if indexed_section and indexed_section.combined_content:
-                # Prefer indexed
                 merged_sections.append(
                     OpenedPage(indexed_section, indexed_section.combined_content)
                 )
@@ -1039,9 +1003,7 @@ class OpenURLTool(Tool):
                 # (e.g., auth issues, document not indexed, etc.)
                 merged_sections.append(crawled_page)
 
-        # Add any indexed sections that weren't matched to URLs
         for doc_id, section in indexed_by_doc_id.items():
-            # Skip if this doc_id was already used for a URL
             if doc_id not in used_doc_ids:
                 merged_sections.append(OpenedPage(section, section.combined_content))
 
@@ -1091,7 +1053,6 @@ class OpenURLTool(Tool):
                 _mark_failed(content.link, content.failure_reason)
                 continue
 
-            # Check if content is insufficient (e.g., "Loading..." or too short)
             text_stripped = content.full_content.strip()
             is_insufficient = (
                 not text_stripped

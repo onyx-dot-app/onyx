@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-// The cwd fallback lets a dev server the agent starts by hand still serve
-// under the path the preview proxy expects.
 function resolveWebappBasePath(): string | undefined {
   if (process.env.ONYX_WEBAPP_BASE_PATH) {
     return process.env.ONYX_WEBAPP_BASE_PATH;

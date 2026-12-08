@@ -230,7 +230,6 @@ def _decode_body(body: bytes, content_type: str) -> dict[str, Any] | None:
             raw = parse_qs(body.decode("utf-8"), keep_blank_values=True)
         except UnicodeDecodeError:
             return None
-        # Collapse parse_qs's list-per-key to match the JSON shape.
         return {
             key: (values[0] if len(values) == 1 else values)
             for key, values in raw.items()

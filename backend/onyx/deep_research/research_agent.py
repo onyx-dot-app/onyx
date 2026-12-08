@@ -284,7 +284,6 @@ class ResearchFeature(AgentFeature):
         output_metadata = ResearchMessageMetadata(
             phase=ResearchPhase.REPORT if is_final_step else ResearchPhase.RESEARCH,
             is_intermediate=True,
-            # The parent reads the report step's sources alone.
             sources=dict(self.citation_processor.citation_to_doc)
             if is_final_step
             else new_sources(self.citation_processor.citation_to_doc, state.messages),

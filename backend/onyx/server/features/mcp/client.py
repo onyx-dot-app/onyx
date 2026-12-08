@@ -112,7 +112,6 @@ def _create_mcp_client_function_runner(
     # with SSE (infinite stream). Avoid passing auth for SSE; rely on headers.
     auth_for_request = auth if transport == MCPTransport.STREAMABLE_HTTP else None
 
-    # doing this here for type-checking
     client_func = (
         streamablehttp_client
         if transport == MCPTransport.STREAMABLE_HTTP
@@ -283,7 +282,6 @@ def process_mcp_result(call_tool_result: CallToolResult) -> str:
                 TextResourceContents,
             ):
                 parts.append(content_block.resource.text or "")
-            # TODO: handle blob resource content
         if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
             parts.append(
                 f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
@@ -350,14 +348,12 @@ async def initialize_mcp_client(
 
 
 async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
-    # 1) initialize
     import time
 
     t1 = time.time()
     init_result = await session.initialize()  # sends JSON-RPC "initialize"
     logger.info("Initialized with server: %s", init_result.serverInfo)
     logger.info("Initialized with server time: %s", time.time() - t1)
-    # 2) tools/list
     t2 = time.time()
     tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
     logger.info("Listed tools with server time: %s", time.time() - t2)

@@ -63,9 +63,6 @@ _BARE_KEY_PROVIDER_PRIORITY = (
     "bedrock",
 )
 
-# Extra entries merged into the rendered map. These register capability flags
-# for models that live outside the catalog (locally hosted Ollama models have
-# no catalog entry but do support tool calls).
 _EXTRA_MODEL_ENTRIES: dict[str, dict[str, Any]] = {
     f"{provider}/{model}": {"supports_function_calling": True}
     for provider in ("ollama_chat", "ollama")
@@ -180,8 +177,6 @@ def model_supports_decisions(provider: str, model_name: str) -> bool:
     return bool(entry and entry.get("supports_decisions") is True)
 
 
-# Voice models by llm_provider.provider. The ids mirror each voice client's
-# get_available_stt_models / get_available_tts_models (onyx/voice/providers).
 VOICE_MODEL_CATALOG: dict[str, tuple[VoiceCatalogModel, ...]] = {
     "openai": (
         VoiceCatalogModel(name="whisper-1", display_name="Whisper v1", direction="stt"),
@@ -555,8 +550,6 @@ def find_remote_model_obj(
         try:
             return _compat_entry(provider, entry, candidate)
         except Exception as e:
-            # A malformed remote entry is a remote miss, not an error — the
-            # vendored floor still resolves the lookup.
             logger.warning(
                 "Malformed remote catalog entry %s/%s: %s", provider, candidate, e
             )

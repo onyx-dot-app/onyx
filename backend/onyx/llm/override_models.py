@@ -35,7 +35,6 @@ class LLMOverride(BaseModel):
     temperature: float | None = None
     display_name: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
 

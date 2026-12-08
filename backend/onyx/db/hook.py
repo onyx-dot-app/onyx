@@ -12,8 +12,6 @@ from onyx.db.models import Hook, HookExecutionLog
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# ── Hook CRUD ────────────────────────────────────────────────────────────
-
 
 def get_hook_by_id(
     *,
@@ -171,9 +169,6 @@ def delete_hook__no_commit(
     hook.deleted = True
     hook.is_active = False
     db_session.flush()
-
-
-# ── HookExecutionLog CRUD ────────────────────────────────────────────────
 
 
 def create_hook_execution_log__no_commit(

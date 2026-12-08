@@ -236,8 +236,6 @@ class ChatFeature(AgentFeature):
         code_tool = next(
             (t for t in self.application_tools if isinstance(t, CodeModeTool)), None
         )
-        # The name that the model calls a tool by: in code mode, its program
-        # function's.
         self.called_name: Callable[[str], str] = (
             str if code_tool is None else code_tool.called_name
         )
@@ -273,7 +271,6 @@ class ChatFeature(AgentFeature):
             ),
             None,
         )
-        # Each step's deduplicated search results, for later requests.
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -339,8 +336,6 @@ class ChatFeature(AgentFeature):
                     ]
                 ),
             ]
-        # A call can wait for the user to connect an integration where the
-        # agent can ask the user a question (ToolContext.ask_to_connect).
         self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
         if question_tool is not None and not is_subagent:
             asks = question_tool(QUESTION_SHAPES[tool_family])
@@ -382,7 +377,6 @@ class ChatFeature(AgentFeature):
                 )
                 if function is not None and use is not None
             }
-        # The code mode tools and program functions of every shape.
         self._code_mode_operation_messages = {
             name: OTHER_OPERATION_MESSAGE.format(name=name, use=use)
             for name, use in operation_uses.items()
@@ -390,8 +384,6 @@ class ChatFeature(AgentFeature):
         offered = {tool.name for tool in self.application_tools} | {
             tool.name for tool in (code_tool.inner_tools if code_tool else [])
         }
-        # The offered tool for each of its names in the other tool families'
-        # shapes.
         self._own_names: dict[str, str] = {}
         for names in (
             SHELL_TOOL_NAMES,
@@ -454,7 +446,6 @@ class ChatFeature(AgentFeature):
             ),
             prepare_step=self._prepare_step,
             after_step=self._after_step,
-            # In a chat with a sandbox, large results go to a file in the VM.
             prepare_tool_result=partial(
                 self._prepare_sandbox_result, self._sandbox_turn
             )

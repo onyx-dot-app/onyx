@@ -173,7 +173,6 @@ def _create_image_gen_llm_provider__no_commit(
     add_llm_provider__no_commit(db_session, new_provider)
     db_session.flush()  # Get the ID
 
-    # Create model configuration
     max_input_tokens = get_max_input_tokens(
         model_name=model_name,
         model_provider=provider_request.provider,
@@ -212,8 +211,6 @@ def test_image_generation(
     validate_provider_base_url(test_request.api_base, field="API base URL")
 
     try:
-        # Build image provider from credentials
-        # If incorrect credentials are provided, this will raise an exception
         image_provider = get_image_generation_provider(
             provider=provider,
             credentials=ImageGenerationProviderCredentials(
@@ -265,7 +262,6 @@ def create_config(
     Creates a new LLM provider + model config + image config with the given
     credentials.
     """
-    # Check if image_provider_id already exists
     existing_config = get_image_generation_config(
         db_session, config_create.image_provider_id
     )
@@ -276,7 +272,6 @@ def create_config(
         )
 
     try:
-        # Build and create LLM provider
         provider_request = _build_llm_provider_request(
             image_provider_id=config_create.image_provider_id,
             model_name=config_create.model_name,
@@ -294,7 +289,6 @@ def create_config(
             model_name=config_create.model_name,
         )
 
-        # Create the ImageGenerationConfig
         config = create_image_generation_config__no_commit(
             db_session=db_session,
             image_provider_id=config_create.image_provider_id,
@@ -516,7 +510,6 @@ def update_config(
     5. Delete old LLM provider (safe now - nothing references it)
     """
     try:
-        # 1. Get existing config
         existing_config = get_image_generation_config(db_session, image_provider_id)
         if not existing_config:
             raise OnyxError(
@@ -539,7 +532,6 @@ def update_config(
             old_provider.name = f"{old_provider.name}-old-{old_llm_provider_id}"
             db_session.flush()
 
-        # Use the provided api_key, or preserve the existing one if not changed
         actual_api_key = config_update.api_key
         if old_provider:
             # Check if we should preserve existing API key:
@@ -557,14 +549,12 @@ def update_config(
                     new_custom_config=config_update.custom_config,
                     api_key_changed=False,
                 )
-                # Preserve existing API key when user didn't change it
                 actual_api_key = (
                     old_provider.api_key.get_value(apply_mask=False)
                     if old_provider.api_key
                     else None
                 )
 
-        # 3. Build and create new LLM provider
         provider_request = _build_llm_provider_request(
             image_provider_id=image_provider_id,
             model_name=config_update.model_name,

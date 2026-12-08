@@ -179,12 +179,10 @@ def process_file(session: requests.Session, base_url: str, file_path: str) -> bo
     connector_name = file_name
     print(f"Processing: {file_name}")
 
-    # Step 1: Upload
     upload_resp = upload_file(session, base_url, file_path)
     if not upload_resp:
         return False
 
-    # Step 2: Create connector
     connector_id = create_connector(
         session,
         base_url,
@@ -196,18 +194,15 @@ def process_file(session: requests.Session, base_url: str, file_path: str) -> bo
     if connector_id is None:
         return False
 
-    # Step 3: Create credential
     credential_id = create_credential(session, base_url, name=connector_name)
     if credential_id is None:
         return False
 
-    # Step 4: Link connector to credential
     if not link_credential(
         session, base_url, connector_id, credential_id, connector_name
     ):
         return False
 
-    # Step 5: Trigger indexing
     if not run_connector(session, base_url, connector_id, credential_id):
         return False
 
