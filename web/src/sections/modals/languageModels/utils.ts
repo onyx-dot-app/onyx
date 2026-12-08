@@ -229,6 +229,12 @@ export interface BaseLLMFormValues {
    */
   image_model_changes?: Record<string, ImageModelChange>;
   /**
+   * Image generation models a model fetch found (Azure image deployments),
+   * listed as opt-in image rows. Form state; a connected one sends its
+   * base_model with `image_models`.
+   */
+  image_model_candidates?: ImageModelCandidate[];
+  /**
    * Defaults this save moves or clears, by the backend's role name, set by
    * the confirmation that a save unchecking a default's model asks for.
    * Sent with the provider.
@@ -241,6 +247,12 @@ export interface BaseLLMFormValues {
 export interface DefaultModelRequest {
   provider_id?: number;
   model_name: string;
+}
+
+/** An image model a fetch found, with the model behind the deployment. */
+export interface ImageModelCandidate {
+  name: string;
+  base_model: string | null;
 }
 
 /** A staged change to one image model of the provider. */
@@ -313,6 +325,14 @@ export function mergeFetchedModelConfigurations(
     // Unsaved edits live only in form state, so a refetch has to carry them.
     return clampModelSettings({
       ...model,
+      // A listing without a context window keeps the prior one, unless the
+      // model behind the name changed and the prior one was for another model.
+      // A null base_model means the name is the model.
+      max_input_tokens:
+        model.max_input_tokens ??
+        ((model.base_model ?? model.name) === (prior.base_model ?? prior.name)
+          ? prior.max_input_tokens
+          : null),
       is_enabled: prior.is_enabled,
       display_name: prior.display_name,
       reasoning_effort_max: prior.reasoning_effort_max,
@@ -342,18 +362,45 @@ export function withMissingModels<
   };
 }
 
-/** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}. */
+/** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}.
+ *  Fetched image generation models replace the form's image candidates. */
 export function withFetchedModels<
-  T extends { model_configurations: ModelConfiguration[] },
+  T extends {
+    model_configurations: ModelConfiguration[];
+    image_model_candidates?: ImageModelCandidate[];
+    image_model_changes?: Record<string, ImageModelChange>;
+  },
 >(fetched: ModelConfiguration[], purpose: ModelSection = "chat") {
-  return (prev: T): T => ({
-    ...prev,
-    model_configurations: mergeFetchedModelConfigurations(
-      fetched,
-      prev.model_configurations,
-      purpose
-    ),
-  });
+  const imageModels = fetched.filter((m) => m.supports_image_generation);
+  const fetchedImageNames = new Set(imageModels.map((m) => m.name));
+  return (prev: T): T => {
+    // A change staged for a candidate the fetch no longer lists would save
+    // that deployment without the model behind it.
+    const dropped = new Set(
+      (prev.image_model_candidates ?? [])
+        .map((candidate) => candidate.name)
+        .filter((name) => !fetchedImageNames.has(name))
+    );
+    return {
+      ...prev,
+      model_configurations: mergeFetchedModelConfigurations(
+        fetched.filter((m) => !m.supports_image_generation),
+        prev.model_configurations,
+        purpose
+      ),
+      image_model_candidates: imageModels.map((m) => ({
+        name: m.name,
+        base_model: m.base_model ?? null,
+      })),
+      ...(prev.image_model_changes && {
+        image_model_changes: Object.fromEntries(
+          Object.entries(prev.image_model_changes).filter(
+            ([name]) => !dropped.has(name)
+          )
+        ),
+      }),
+    };
+  };
 }
 
 export type TestApiKeyResult =

@@ -99,8 +99,11 @@ Status checked against LiteLLM v1.100.4 (2026-10-27):
      AmazonConverseConfig._transform_request_helper, and keeps thinking under
      additionalModelRequestFields rather than at the top level, so both transforms
      are wrapped
+   - AnthropicConfig.transform_request also drops output_config (the effort) for a
+     model name it does not know, such as an aliased Azure deployment. Onyx sends
+     it only for a model whose identity takes an effort, so the patch keeps it
    STATUS: STILL NEEDED - v1.100.4 gates on presence, not on the thinking type, in both
-           transforms.
+           transforms, and on the routed name for output_config.
 
 9. OpenRouter Routed Model Lost In Streams (_patch_openrouter_routed_model):
    - OpenRouter stream chunks carry the model a router (openrouter/auto) actually
@@ -826,11 +829,17 @@ def _patch_anthropic_keeps_requested_thinking() -> None:
             headers: dict,
         ) -> dict:
             thinking = _requested_thinking(optional_params)
+            # Upstream also drops output_config for a model name it does not
+            # know, such as an aliased deployment. Onyx sends it only for a
+            # model whose identity takes an effort.
+            output_config = optional_params.get("output_config")
             body = original_transform_request(
                 self, model, messages, optional_params, litellm_params, headers
             )
             if thinking is not None and "thinking" not in body:
                 body["thinking"] = thinking
+            if isinstance(output_config, dict) and "output_config" not in body:
+                body["output_config"] = output_config
             return body
 
         _patched_anthropic_transform_request.__name__ = (

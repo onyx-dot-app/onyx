@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version)."
+          "endpointField": {
+            "description": "Paste an endpoint or Target URI from your Azure OpenAI or Azure AI Foundry resource. Click Fetch models to list your deployments, or add a deployment by name. For a Claude deployment that you add by name, keep \"claude\" in the name. A Target URI that names a deployment sends every model to that deployment.",
+            "title": "Endpoint"
           },
           "toasts": {
-            "targetUriParseFailed": "Failed to parse target URI — using original values."
+            "endpointParseFailed": "Failed to parse the endpoint — using original values."
           },
           "validation": {
-            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses"
+            "endpointInvalid": "Endpoint must be a valid URL",
+            "endpointRequired": "Endpoint is required",
+            "speechEndpoint": "This is an Azure Speech endpoint. Add it under Voice with the Azure Speech provider."
+          },
+          "models": {
+            "singleDeployment": "This Target URI names one deployment, so every model uses it. To use more deployments, paste the resource endpoint.",
+            "emptyNeedsCredentials": "Enter the endpoint and API key to list your deployments, or add a deployment by name below."
           },
           "imageDeployment": {
             "title": "Image Deployment",
@@ -14359,7 +14366,7 @@
       "email": "email@yourcompany.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://your-resource.services.ai.azure.com",
         "imageGenerationsUrl": "https://your-resource.cognitiveservices.azure.com/openai/deployments/deployment-name/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://your_resource_name.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://your_resource_region.tts.speech.microsoft.com/"

@@ -15,12 +15,12 @@ from pydantic import (
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.llm.api_surfaces import resolve_api_surface
+from onyx.llm.api_surfaces import resolve_api_surface, resolve_serving_provider
 from onyx.llm.constants import DYNAMIC_LLM_PROVIDERS, LlmProviderNames
 from onyx.llm.model_capabilities import (
     anthropic_supports_thinking,
     catalog_model_supports_image_input,
-    get_max_input_tokens,
+    configured_model_max_input_tokens,
     model_is_reasoning_model,
     supported_reasoning_efforts,
 )
@@ -158,6 +158,8 @@ class TestLLMRequest(BaseModel):
     purpose: LLMProviderPurpose | None = None
 
     deployment_name: str | None = None
+    # The model behind the tested deployment, when it is an alias.
+    base_model: str | None = None
 
     api_key_changed: bool
     custom_config_changed: bool
@@ -445,6 +447,8 @@ class LLMProviderView(LLMProvider):
 
 class ModelConfigurationUpsertRequest(EnabledModelFields):
     name: str
+    # The model behind an aliased deployment; null means the name is the model.
+    base_model: str | None = None
     supports_decisions: bool | None = None
     supports_chat: bool | None = None
     # Speech to text / text to speech. None keeps the stored capability, or
@@ -529,6 +533,10 @@ class ModelConfigurationUpsertRequest(EnabledModelFields):
     def temperature_default_provided(self) -> bool:
         return "temperature_default" in self.model_fields_set
 
+    @property
+    def base_model_provided(self) -> bool:
+        return "base_model" in self.model_fields_set
+
 
 def suggested_display_name(provider_name: str, model_name: str) -> str | None:
     """The name a model shows while it has no admin name."""
@@ -543,6 +551,8 @@ def suggested_display_name(provider_name: str, model_name: str) -> str | None:
 class ModelConfigurationView(EnabledModelFields):
     id: int | None = None
     name: str
+    # The model behind an aliased deployment; null means the name is the model.
+    base_model: str | None = None
     supports_decisions: bool = False
     supports_chat: bool = True
     supports_image_generation: bool = False
@@ -585,15 +595,21 @@ class ModelConfigurationView(EnabledModelFields):
         custom_config: dict[str, str] | None = None,
         deployment_name: str | None = None,
     ) -> "ModelConfigurationView":
+        base_model = model_configuration_model.base_model
         model_identity_names = resolve_model_identity_names(
-            model_configuration_model.name, deployment_name
+            model_configuration_model.name, deployment_name, base_model
+        )
+        # Capabilities come from the catalog of the provider that serves the
+        # model, e.g. anthropic for a Claude deployment on an azure row.
+        serving_provider = resolve_serving_provider(
+            provider_name, model_configuration_model.name, deployment_name, base_model
         )
         # The admin's chosen wire protocol decides which reasoning parameters
         # reach the model, so it decides which effort levels are selectable.
         reasoning_efforts = supported_reasoning_efforts(
-            provider_name,
+            serving_provider,
             model_identity_names,
-            resolve_api_surface(provider_name, custom_config),
+            resolve_api_surface(serving_provider, custom_config),
         )
 
         flows = model_configuration_model.llm_model_flow_types
@@ -606,6 +622,7 @@ class ModelConfigurationView(EnabledModelFields):
                 starter_display_name=suggested_display_name(
                     provider_name, model_configuration_model.name
                 ),
+                base_model=base_model,
                 supports_chat=False,
                 supports_stt=LLMModelFlowType.STT in flows,
                 supports_tts=LLMModelFlowType.TTS in flows,
@@ -630,6 +647,7 @@ class ModelConfigurationView(EnabledModelFields):
                 starter_display_name=suggested_display_name(
                     provider_name, model_configuration_model.name
                 ),
+                base_model=base_model,
                 supports_decisions=LLMModelFlowType.DECISION
                 in model_configuration_model.llm_model_flow_types,
                 supports_chat=LLMModelFlowType.CHAT
@@ -649,7 +667,7 @@ class ModelConfigurationView(EnabledModelFields):
                     LLMModelFlowType.VISION
                     in model_configuration_model.llm_model_flow_types
                     or any(
-                        catalog_model_supports_image_input(name, provider_name)
+                        catalog_model_supports_image_input(name, serving_provider)
                         for name in model_identity_names
                     )
                 ),
@@ -664,7 +682,7 @@ class ModelConfigurationView(EnabledModelFields):
                         for name in model_identity_names
                     )
                     or any(
-                        model_is_reasoning_model(name, provider_name)
+                        model_is_reasoning_model(name, serving_provider)
                         for name in model_identity_names
                     )
                     or any(
@@ -702,6 +720,7 @@ class ModelConfigurationView(EnabledModelFields):
             starter_display_name=suggested_display_name(
                 provider_name, model_configuration_model.name
             ),
+            base_model=base_model,
             supports_decisions=LLMModelFlowType.DECISION
             in model_configuration_model.llm_model_flow_types,
             supports_chat=LLMModelFlowType.CHAT
@@ -715,9 +734,11 @@ class ModelConfigurationView(EnabledModelFields):
             is_enabled=model_configuration_model.is_enabled,
             max_input_tokens=(
                 model_configuration_model.max_input_tokens
-                or get_max_input_tokens(
-                    model_name=model_configuration_model.name,
-                    model_provider=provider_name,
+                or configured_model_max_input_tokens(
+                    provider_name,
+                    model_configuration_model.name,
+                    deployment_name,
+                    base_model,
                 )
             ),
             configured_max_input_tokens=model_configuration_model.max_input_tokens,
@@ -726,7 +747,7 @@ class ModelConfigurationView(EnabledModelFields):
                 if LLMModelFlowType.VISION
                 in model_configuration_model.llm_model_flow_types
                 else any(
-                    catalog_model_supports_image_input(name, provider_name)
+                    catalog_model_supports_image_input(name, serving_provider)
                     for name in model_identity_names
                 )
             ),
@@ -740,7 +761,7 @@ class ModelConfigurationView(EnabledModelFields):
                     anthropic_supports_thinking(name) for name in model_identity_names
                 )
                 or any(
-                    model_is_reasoning_model(name, provider_name)
+                    model_is_reasoning_model(name, serving_provider)
                     for name in model_identity_names
                 )
             ),
@@ -951,6 +972,10 @@ class ImageModelRequest(EnabledModelFields):
     # The name the model shows. An absent field keeps the stored name (or
     # gives a new row its starter name), and null shows the model's name.
     display_name: str | None = None
+    # The model behind an aliased deployment (an Azure image deployment's
+    # model), stored on the model row. Absent keeps the stored value; null
+    # clears it, as for a chat model.
+    base_model: str | None = None
 
 
 class DefaultModelChanges(BaseModel):
@@ -1031,6 +1056,7 @@ class SyncModelEntry(BaseModel):
     """Typed model for syncing fetched models to the DB."""
 
     name: str
+    base_model: str | None = None
     supports_decisions: bool = False
     supports_chat: bool = True
     display_name: str
@@ -1038,6 +1064,9 @@ class SyncModelEntry(BaseModel):
     supports_image_input: bool = False
     supports_reasoning: bool = False
     is_router: bool = False
+    # An image deployment refreshes the model behind an existing row only; it
+    # gets its row when the admin selects it.
+    supports_image_generation: bool = False
 
 
 class LitellmModelsRequest(BaseModel):
@@ -1170,6 +1199,10 @@ class OpenAICompatibleFinalModelResponse(BaseModel):
     max_input_tokens: int | None
     supports_image_input: bool
     supports_reasoning: bool
+    # The model behind an aliased deployment (Azure), when the source names it.
+    base_model: str | None = None
+    # An image generation model, listed for opt-in image generation, not chat.
+    supports_image_generation: bool = False
 
 
 class VercelAIGatewayModelsRequest(BaseModel):

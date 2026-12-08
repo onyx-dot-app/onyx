@@ -48,7 +48,10 @@ from onyx.db.models import ModelConfiguration, Persona, User
 from onyx.db.persona import user_can_access_persona
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.llm.api_surfaces import SURFACE_SELECTION_CONFIG_KEYS
+from onyx.llm.api_surfaces import (
+    SURFACE_SELECTION_CONFIG_KEYS,
+    resolve_serving_provider,
+)
 from onyx.llm.constants import (
     AUTO_UPDATE_PROVIDERS,
     PROVIDER_DISPLAY_NAMES,
@@ -78,6 +81,7 @@ from onyx.llm.model_catalog import (
     model_supports_decisions,
     model_supports_stt,
     model_supports_tts,
+    resolve_model_mode,
     voice_catalog_model,
 )
 from onyx.llm.utils import (
@@ -94,6 +98,7 @@ from onyx.llm.well_known_providers.constants import (
     AWS_EXTERNAL_ID_KWARG_ENV_VAR_FORMAT,
     AWS_ROLE_NAME_KWARG,
     AWS_ROLE_NAME_KWARG_ENV_VAR_FORMAT,
+    AZURE_AI_PROVIDER_NAME,
     LM_STUDIO_API_KEY_CONFIG_KEY,
     VERCEL_AI_GATEWAY_DEFAULT_API_BASE,
     VERTEX_AUTH_METHOD_KWARG,
@@ -533,7 +538,9 @@ def fetch_custom_provider_names(
 
     # models_by_provider is the litellm *call-path* provider registry — which
     # providers litellm can route a completion to — not the model price table.
-    well_known = {p.value for p in WELL_KNOWN_PROVIDER_NAMES}
+    # Azure AI Foundry resources are added through the Azure form, which routes
+    # each deployment (resolve_serving_provider).
+    excluded = {p.value for p in WELL_KNOWN_PROVIDER_NAMES} | {AZURE_AI_PROVIDER_NAME}
     return sorted(
         (
             CustomProviderOption(
@@ -541,7 +548,7 @@ def fetch_custom_provider_names(
                 label=PROVIDER_DISPLAY_NAMES.get(name, name.replace("_", " ").title()),
             )
             for name in set(litellm.models_by_provider) | {"typesafe"}
-            if name not in well_known
+            if name not in excluded
         ),
         key=lambda o: o.label.lower(),
     )
@@ -829,6 +836,7 @@ def test_llm_configuration(
         custom_config=test_custom_config,
         deployment_name=test_llm_request.deployment_name,
         max_input_tokens=max_input_tokens,
+        base_model=test_llm_request.base_model,
     )
 
     error_msg = test_llm(llm)
@@ -2161,22 +2169,36 @@ def get_provider_contextual_cost(
     for provider in providers:
         for model_configuration in provider.model_configurations:
             llm_provider = LLMProviderView.from_model(provider)
-            llm = get_llm(
-                provider=provider.provider,
-                model=model_configuration.name,
-                deployment_name=provider.deployment_name,
-                api_key=(
-                    provider.api_key.get_value(apply_mask=False)
-                    if provider.api_key
-                    else None
-                ),
-                api_base=provider.api_base,
-                api_version=provider.api_version,
-                custom_config=provider.custom_config,
-                max_input_tokens=get_max_input_tokens_from_llm_provider(
-                    llm_provider=llm_provider, model_name=model_configuration.name
-                ),
-            )
+            try:
+                llm = get_llm(
+                    provider=provider.provider,
+                    model=model_configuration.name,
+                    deployment_name=provider.deployment_name,
+                    api_key=(
+                        provider.api_key.get_value(apply_mask=False)
+                        if provider.api_key
+                        else None
+                    ),
+                    api_base=provider.api_base,
+                    api_version=provider.api_version,
+                    custom_config=provider.custom_config,
+                    max_input_tokens=get_max_input_tokens_from_llm_provider(
+                        llm_provider=llm_provider,
+                        model_name=model_configuration.name,
+                    ),
+                    base_model=model_configuration.base_model,
+                )
+            except OnyxError as e:
+                # A model the provider cannot serve as configured (e.g. an
+                # Azure Claude deployment with only an Azure AD token) leaves
+                # out only itself.
+                logger.warning(
+                    "Skipping %s on provider %s in the contextual cost: %s",
+                    model_configuration.name,
+                    provider.name or provider.provider,
+                    e,
+                )
+                continue
             cost = get_llm_contextual_cost(llm)
             costs.append(
                 LLMCost(
@@ -2969,15 +2991,19 @@ def _get_openai_compatible_models_response(
     url: str,
     source_name: str,
     api_key: str | None = None,
+    api_key_header: str | None = None,
 ) -> dict:
-    """Fetch model metadata from an OpenAI-compatible `/models` endpoint."""
+    """Fetch model metadata from an OpenAI-compatible `/models` endpoint.
+    The key goes in `api_key_header` when given, else as a Bearer token."""
     headers = {
         "Authorization": f"Bearer {api_key}",
         "HTTP-Referer": "https://onyx.app",
         "X-Title": "Onyx",
     }
-    if not api_key:
+    if not api_key or api_key_header:
         headers.pop("Authorization")
+    if api_key and api_key_header:
+        headers[api_key_header] = api_key
 
     try:
         with SSRFGuardClient(
@@ -3326,20 +3352,29 @@ def _catalog_backed_chat_models(
     for model in models:
         try:
             model_id = model.get("id", "")
-            if not model_id or is_non_chat_model(model_id):
+            # An entry can name the model behind its id (an Azure deployment).
+            base_model = model.get("model") or None
+            catalog_name = base_model or model_id
+            if not model_id or is_non_chat_model(catalog_name):
                 continue
+            serving_provider = resolve_serving_provider(
+                provider, model_id, None, base_model
+            )
             display_name = model.get("name") or model_id
             results.append(
                 OpenAICompatibleFinalModelResponse(
                     name=model_id,
+                    base_model=base_model,
                     display_name=display_name,
                     max_input_tokens=model.get("context_length"),
                     supports_image_input=catalog_model_supports_image_input(
-                        model_id, provider
+                        catalog_name, serving_provider
                     ),
                     # The substring heuristic covers models LiteLLM doesn't know.
-                    supports_reasoning=model_is_reasoning_model(model_id, provider)
-                    or is_reasoning_model(model_id, display_name),
+                    supports_reasoning=model_is_reasoning_model(
+                        catalog_name, serving_provider
+                    )
+                    or is_reasoning_model(catalog_name, display_name),
                 )
             )
         except Exception as e:
@@ -3367,6 +3402,7 @@ def _catalog_backed_chat_models(
             models=[
                 SyncModelEntry(
                     name=r.name,
+                    base_model=r.base_model,
                     display_name=r.display_name,
                     max_input_tokens=r.max_input_tokens,
                     supports_image_input=r.supports_image_input,
@@ -3503,6 +3539,108 @@ def get_vercel_ai_gateway_available_models(
         )
 
     return sorted_results
+
+
+# Azure serves its deployments listing only on this dated api-version; newer
+# versions and the v1 API answer 404.
+_AZURE_DEPLOYMENTS_API_VERSION = "2023-03-15-preview"
+
+
+@admin_router.post("/azure/available-models")
+def get_azure_available_models(
+    request: OpenAICompatibleModelsRequest,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> list[OpenAICompatibleFinalModelResponse]:
+    """List the ready deployments of an Azure OpenAI or Azure AI Foundry
+    resource, by deployment name, each with the model behind it: chat
+    deployments, then image generation deployments for opt-in image
+    generation. `api_base` is the resource origin."""
+    api_key = _resolve_api_key(
+        request.api_key, request.provider_id, request.api_base, db_session
+    )
+    api_base = request.api_base.strip().rstrip("/")
+    # The listing decides each deployment's routing, so only a fetch from the
+    # saved endpoint updates the saved rows. Save writes rows for a new one.
+    saved_provider = (
+        fetch_existing_llm_provider_by_id(request.provider_id, db_session)
+        if request.provider_id is not None
+        else None
+    )
+    sync_provider_id = (
+        saved_provider.id
+        if saved_provider is not None
+        and (saved_provider.api_base or "").strip().rstrip("/") == api_base
+        else None
+    )
+    response_json = _get_openai_compatible_models_response(
+        url=f"{api_base}/openai/deployments?api-version={_AZURE_DEPLOYMENTS_API_VERSION}",
+        source_name="Azure",
+        api_key=api_key,
+        api_key_header="api-key",
+    )
+    deployments = response_json.get("data", [])
+    ready = [
+        deployment
+        for deployment in (deployments if isinstance(deployments, list) else [])
+        if isinstance(deployment, dict)
+        and deployment.get("id")
+        and deployment.get("status") == "succeeded"
+    ]
+    image_models = [
+        OpenAICompatibleFinalModelResponse(
+            name=deployment["id"],
+            base_model=deployment.get("model") or None,
+            display_name=deployment["id"],
+            max_input_tokens=None,
+            supports_image_input=False,
+            supports_reasoning=False,
+            supports_image_generation=True,
+        )
+        for deployment in sorted(ready, key=lambda d: str(d["id"]).lower())
+        if resolve_model_mode(deployment.get("model") or deployment["id"])
+        == "image_generation"
+    ]
+    # A resource can hold only image deployments; the listing fails only when
+    # it offers neither kind.
+    chat_deployments = [
+        deployment
+        for deployment in ready
+        if not is_non_chat_model(deployment.get("model") or deployment["id"])
+    ]
+    if not chat_deployments and not image_models:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "No compatible deployments found on your Azure resource",
+        )
+    chat_models = (
+        _catalog_backed_chat_models(
+            {"data": chat_deployments},
+            provider=LlmProviderNames.AZURE,
+            source_label="Azure",
+            provider_id=sync_provider_id,
+            db_session=db_session,
+        )
+        if chat_deployments
+        else []
+    )
+    if sync_provider_id is not None and image_models:
+        _sync_fetched_models(
+            db_session=db_session,
+            provider_id=sync_provider_id,
+            models=[
+                SyncModelEntry(
+                    name=model.name,
+                    base_model=model.base_model,
+                    display_name=model.display_name,
+                    supports_chat=False,
+                    supports_image_generation=True,
+                )
+                for model in image_models
+            ],
+            source_label="Azure",
+        )
+    return chat_models + image_models
 
 
 @admin_router.post("/truefoundry/available-models")

@@ -49,7 +49,9 @@ ANTHROPIC_PROVIDER_NAME = "anthropic"
 
 AZURE_PROVIDER_NAME = "azure"
 
-# Azure AI Foundry, configured as a custom provider.
+# LiteLLM's Azure AI Foundry provider, for custom provider rows. An azure
+# row's Claude deployments go to Foundry's Anthropic API instead
+# (resolve_serving_provider).
 AZURE_AI_PROVIDER_NAME = "azure_ai"
 
 

@@ -15,6 +15,7 @@ import {
 import {
   BaseLLMFormValues,
   DefaultModelRequest,
+  ImageModelCandidate,
   ImageModelChange,
   LlmModalsTranslator,
   TestApiKeyResult,
@@ -25,19 +26,27 @@ import {
  *  same save stays disabled; a staged image rename does not re-enable it. */
 function imageModelsRequest(
   changes: Record<string, ImageModelChange> | undefined,
-  disabledInChat: ReadonlySet<string>
+  disabledInChat: ReadonlySet<string>,
+  candidates: ImageModelCandidate[] | undefined
 ): {
   name: string;
   is_enabled: boolean;
   display_name?: string | null;
+  base_model?: string | null;
 }[] {
-  return Object.entries(changes ?? {}).map(([name, change]) => ({
-    name,
-    is_enabled: change.isEnabled && !disabledInChat.has(name),
-    ...(change.displayName !== undefined && {
-      display_name: change.displayName,
-    }),
-  }));
+  return Object.entries(changes ?? {}).map(([name, change]) => {
+    // A fetched or typed image deployment names the model behind it, or null
+    // for none; a model the form did not find keeps its stored one.
+    const candidate = candidates?.find((c) => c.name === name);
+    return {
+      name,
+      is_enabled: change.isEnabled && !disabledInChat.has(name),
+      ...(change.displayName !== undefined && {
+        display_name: change.displayName,
+      }),
+      ...(candidate && { base_model: candidate.base_model }),
+    };
+  });
 }
 
 /** The models this save unchecks in the chat list. */
@@ -261,6 +270,7 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     name: rawName,
     image_model_changes: imageModelChanges,
     default_changes: defaultChanges,
+    image_model_candidates: imageModelCandidates,
     ...rest
   } = values;
   const testModelName =
@@ -384,6 +394,10 @@ export async function submitProvider<T extends BaseLLMFormValues>({
               provider: providerName,
               ...finalValues,
               model: effectiveTestModelName,
+              base_model:
+                values.model_configurations.find(
+                  (m) => m.name === effectiveTestModelName
+                )?.base_model ?? null,
               id: existingLlmProvider?.id,
             },
             t("toasts.testProviderFailed")
@@ -427,7 +441,8 @@ export async function submitProvider<T extends BaseLLMFormValues>({
                 disabledInChat(
                   initialValues.model_configurations,
                   values.model_configurations
-                )
+                ),
+                imageModelCandidates
               ),
             }),
           }
