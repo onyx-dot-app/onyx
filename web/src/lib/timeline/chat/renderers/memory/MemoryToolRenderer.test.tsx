@@ -188,6 +188,22 @@ test("a running read is titled without its file", () => {
   expect(screen.getByText("Checking memory")).toBeInTheDocument();
 });
 
+test("a read that ends without a result says memory was not checked", () => {
+  renderStep([
+    {
+      placement,
+      obj: {
+        type: PacketType.MEMORY_TOOL_START,
+        command: "view",
+        path: "gone.md",
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ]);
+  expect(screen.getByText("Could not check memory")).toBeInTheDocument();
+  expect(screen.queryByText("Checked memory")).not.toBeInTheDocument();
+});
+
 test("a failed write offers no memory window", () => {
   renderStep(call("ended"));
   expect(screen.getByText("Memory not saved")).toBeInTheDocument();

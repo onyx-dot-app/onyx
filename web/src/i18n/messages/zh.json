@@ -12310,6 +12310,9 @@
           "checked": {
             "status": "已检查记忆"
           },
+          "checkFailed": {
+            "status": "无法查看记忆"
+          },
           "updating": {
             "status": "正在更新记忆"
           },

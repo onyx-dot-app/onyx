@@ -12310,6 +12310,9 @@
           "checked": {
             "status": "Memoria comprobada"
           },
+          "checkFailed": {
+            "status": "No se pudo consultar la memoria"
+          },
           "updating": {
             "status": "Actualizando memoria"
           },

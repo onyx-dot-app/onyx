@@ -12310,6 +12310,9 @@
           "checked": {
             "status": "メモリを確認しました"
           },
+          "checkFailed": {
+            "status": "メモリを確認できませんでした"
+          },
           "updating": {
             "status": "メモリを更新中"
           },

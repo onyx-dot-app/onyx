@@ -12310,6 +12310,9 @@
           "checked": {
             "status": "메모리 확인함"
           },
+          "checkFailed": {
+            "status": "메모리를 확인하지 못했습니다"
+          },
           "updating": {
             "status": "메모리 업데이트 중"
           },

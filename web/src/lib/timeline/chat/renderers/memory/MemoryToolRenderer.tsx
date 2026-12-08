@@ -29,6 +29,11 @@ function useMemoryStatus(state: MemoryState) {
     };
   }
   if (state.command === "view") {
+    // A read that ended with no result read nothing.
+    if (state.isComplete && !state.change) {
+      const failed = t("checkFailed.status");
+      return { status: failed, doneStatus: failed };
+    }
     return { status: t("checking.status"), doneStatus: t("checked.status") };
   }
   // A write that ended, or that the stream left open, with no change saved

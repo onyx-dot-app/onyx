@@ -12310,6 +12310,9 @@
           "checked": {
             "status": "Erinnerungen geprüft"
           },
+          "checkFailed": {
+            "status": "Erinnerungen konnten nicht geprüft werden"
+          },
           "updating": {
             "status": "Erinnerung wird aktualisiert"
           },
