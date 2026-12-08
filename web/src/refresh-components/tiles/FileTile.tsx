@@ -81,7 +81,7 @@ export default function FileTile({
 
   const tileClassName = cn(
     // One size for every tile, so a row of tiles lines up.
-    "relative w-60 h-full",
+    "relative w-60 max-w-full h-full",
     "border rounded-12 p-1",
     "flex flex-row items-center",
     "transition-colors duration-150",

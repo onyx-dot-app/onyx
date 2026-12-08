@@ -40,14 +40,23 @@ export default function Memories({ memories }: MemoriesProps) {
           {t("empty.description", { appName })}
         </Text>
       ) : (
+        // Wraps on a phone: the tiles stack, and View All goes below them.
         <Section
           flexDirection="row"
           alignItems="center"
           justifyContent="between"
           gap={0.5}
           height="auto"
+          wrap
         >
-          <Section flexDirection="row" gap={0.5} width="fit" height="auto">
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            gap={0.5}
+            width="fit"
+            height="auto"
+            wrap
+          >
             {files.slice(0, 2).map((file) => (
               <FileTile
                 key={file.path}
