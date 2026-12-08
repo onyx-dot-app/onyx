@@ -112,6 +112,8 @@ EXPECTED_HIERARCHY_ACCESS = ExternalAccess(
         "https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests owners",
         "https://danswerai.sharepoint.com/sites/sharepoint-tests::sharepoint-tests visitors",
         "b1e591ce-fda6-4f5f-8ef3-eac8296a5b1d",
+        # The site's Microsoft 365 group owners, apart from its members.
+        "b1e591ce-fda6-4f5f-8ef3-eac8296a5b1d_o",
     },
     is_public=False,
 )
