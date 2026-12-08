@@ -29,7 +29,7 @@ from onyx.db.library import (
     count_library_items,
     create_library_folder__no_commit,
     get_library_file_row,
-    get_or_create_library_root,
+    get_library_root,
     get_owned_library_file,
     get_owned_library_folder,
     library_breadcrumb,
@@ -164,12 +164,11 @@ def _item_refs(request: LibraryItemsRequest) -> list[LibraryItemRef]:
 
 
 @router.get("/root")
-def get_library_root(
+def get_library_root_folder(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> LibraryRootResponse:
-    root = get_or_create_library_root(db_session, user.id)
-    db_session.commit()
+    root = get_library_root(db_session, user.id)
     folder_count, file_count = count_library_items(db_session, root.id)
     return LibraryRootResponse(
         folder=_folder_snapshot(root), folder_count=folder_count, file_count=file_count

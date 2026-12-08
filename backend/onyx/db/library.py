@@ -136,6 +136,27 @@ def get_or_create_library_root(db_session: Session, user_id: UUID) -> LibraryFol
     return db_session.get_one(LibraryFolder, root_id)
 
 
+def get_library_root(db_session: Session, user_id: UUID) -> LibraryFolder:
+    """The user's My Library root for a read: the row, or, before the first
+    write makes it, an unsaved root with the same id, so reads never write."""
+    root_id = library_root_id(user_id)
+    root = db_session.get(LibraryFolder, root_id)
+    if root is not None:
+        return root
+    now = datetime.now(timezone.utc)
+    return LibraryFolder(
+        id=root_id,
+        root_id=root_id,
+        parent_id=None,
+        ancestor_ids=[],
+        owner_user_id=user_id,
+        name=LIBRARY_ROOT_NAME,
+        searchable=True,
+        created_at=now,
+        updated_at=now,
+    )
+
+
 def _lock_root(db_session: Session, user_id: UUID) -> LibraryFolder:
     """Make the user's root when needed, then lock it FOR UPDATE: the first
     lock of every structural change."""
@@ -188,6 +209,8 @@ def get_library_version(
 def get_owned_library_folder(
     db_session: Session, user_id: UUID, folder_id: UUID
 ) -> LibraryFolder:
+    if folder_id == library_root_id(user_id):
+        return get_library_root(db_session, user_id)
     folder = db_session.get(LibraryFolder, folder_id)
     if folder is None or not owns_library_item(user_id, folder):
         raise LibraryNotFound("Folder not found")
