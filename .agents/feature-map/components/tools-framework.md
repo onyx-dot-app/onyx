@@ -213,7 +213,10 @@ arguments in `web/src/lib/timeline/chat/renderers/agent/agentTools.ts`;
 `web/src/lib/timeline/chat/renderers/agent/AgentToolRenderer.tsx` titles those calls with the agent's name and
 shows the text sent; `list_agents` keeps the generic tool step),
 `tools/tool_implementations/skills/skill_tools.py:SKILL_READ_SHAPES` (`skill(skill)` or
-`skills_read(name)`), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
+`skills_read(name)`),
+`tools/tool_implementations/skills/authoring_tools.py:SKILL_AUTHORING_SHAPES`
+(`skill_edit` and `skill_write`, or `skill_apply_patch`, beside the
+family-neutral `skill_files`; [[skills]]), and `tools/tool_implementations/open_url/open_url_tool.py:OPEN_URL_SHAPES`
 (`web_fetch` or `open_url`, same arguments), and
 `tools/tool_implementations/question/shapes.py:QUESTION_SHAPES`, and
 `tools/tool_implementations/scheduled_tasks/shapes.py:SCHEDULE_SHAPES`
