@@ -33,6 +33,7 @@ from onyx.onyxbot.slack.models import (
     DecidedApproval,
     SlackMessageInfo,
     ThreadTurnContext,
+    TurnOutcome,
 )
 from onyx.onyxbot.slack.thread_turn import (
     completed_parts,
@@ -57,6 +58,7 @@ TOOL_APPROVAL_ACTION_CHOICES: dict[str, ApprovalChoice] = {
     TOOL_APPROVE_FOR_CHAT_ACTION_ID: ApprovalChoice.APPROVE_SESSION,
     TOOL_DENY_ACTION_ID: ApprovalChoice.REJECT,
 }
+_DELIVERY_CLAIM_TTL_S = 24 * 60 * 60
 ONLY_ASKER_CAN_APPROVE = "Only the person who asked can approve this."
 ALREADY_DECIDED = "This request was already decided or no longer waits."
 
@@ -178,6 +180,13 @@ def handle_tool_approval_button(
             return
         parts = iter(completed)
 
+    # A repeated click, or a click on another card that "Approve for this
+    # chat" already decided, must not post the same answer again.
+    cache = get_cache_backend()
+    claim = f"onyxbot_approval_delivery:{decided.response_id}"
+    if not cache.set_if_absent(claim, b"1", ex=_DELIVERY_CLAIM_TTL_S):
+        return
+
     channel_name, _ = get_channel_name_from_id(client=web_client, channel_id=channel_id)
     with get_session_with_current_tenant() as db_session:
         channel_conf = get_slack_channel_config_for_bot_and_channel(
@@ -196,7 +205,7 @@ def handle_tool_approval_button(
         is_slash_command=False,
         is_bot_dm=payload["channel"]["name"] == "directmessage",
     )
-    run_thread_turn(
+    outcome = run_thread_turn(
         parts,
         partial(saved_answer, decided.user_id),
         AnswerDelivery(
@@ -212,3 +221,7 @@ def handle_tool_approval_button(
             drop_docs_only_answer=False,
         ),
     )
+    # The response waits for another decision, or its answer did not post:
+    # a later click delivers it.
+    if outcome in (TurnOutcome.AWAITING_APPROVAL, TurnOutcome.FAILED):
+        cache.delete(claim)

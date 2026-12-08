@@ -11,6 +11,8 @@ from onyx.onyxbot.slack.thread_turn import (
     bot_is_in_thread,
     bot_thread_session_ids,
     remember_bot_thread,
+    remember_seen_message,
+    seen_message_ts,
 )
 from tests.external_dependency_unit.conftest import create_test_user
 
@@ -109,3 +111,12 @@ def test_only_the_bot_that_answered_is_in_the_thread() -> None:
     assert not bot_is_in_thread(2, "C123", thread_ts)
     assert not bot_is_in_thread(1, "C999", thread_ts)
     assert bot_thread_session_ids(1, "C123", thread_ts) == [session_id]
+
+
+def test_a_session_remembers_the_last_message_it_took_in() -> None:
+    session_id = uuid4()
+    assert seen_message_ts(session_id) is None
+
+    remember_seen_message(session_id, "1700000000.000100")
+
+    assert seen_message_ts(session_id) == "1700000000.000100"

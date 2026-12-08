@@ -1,7 +1,10 @@
+import asyncio
+import contextvars
 import io
+import threading
 
 import requests
-from fastapi import UploadFile
+from fastapi import BackgroundTasks, UploadFile
 from slack_sdk import WebClient
 from slack_sdk.errors import SlackApiError
 from starlette.datastructures import Headers
@@ -83,6 +86,9 @@ def store_message_files(
     if not uploads:
         return [], rejected
 
+    # Without a vector DB (Onyx Lite) there is no Celery worker, so the upload
+    # queues in-process work, which runs on its own thread as for a web upload.
+    in_process_work = BackgroundTasks()
     with get_session_with_current_tenant() as db_session:
         result = upload_files_to_user_files_with_indexing(
             files=uploads,
@@ -90,6 +96,7 @@ def store_message_files(
             user=owner,
             temp_id_map=None,
             db_session=db_session,
+            background_tasks=in_process_work,
         )
         descriptors = [
             FileDescriptor(
@@ -100,6 +107,13 @@ def store_message_files(
             )
             for user_file in result.user_files
         ]
+    if in_process_work.tasks:
+        # A copy of this context keeps the tenant for the work's sessions.
+        threading.Thread(
+            target=contextvars.copy_context().run,
+            args=(asyncio.run, in_process_work()),
+            daemon=True,
+        ).start()
     rejected.extend(
         f"{rejected_file.filename} ({rejected_file.reason})"
         for rejected_file in result.rejected_files

@@ -15,7 +15,7 @@ from onyx.configs.onyxbot_configs import (
 from onyx.context.search.models import BaseFilters, Tag
 from onyx.db.chat import get_slack_thread_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.models import ChannelConfig, Persona, SlackChannelConfig, User
+from onyx.db.models import Persona, SlackChannelConfig, User
 from onyx.db.persona import get_persona_by_id
 from onyx.db.users import get_or_create_slack_service_account, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -35,7 +35,9 @@ from onyx.onyxbot.slack.thread_turn import (
     live_parts,
     one_turn_per_thread,
     remember_bot_thread,
+    remember_seen_message,
     run_thread_turn,
+    seen_message_ts,
     wait_until_session_idle,
 )
 from onyx.onyxbot.slack.utils import (
@@ -140,19 +142,17 @@ def build_turn_message(
 
 
 def _earlier_messages(
-    history: list[ThreadMessage], is_new_session: bool, channel_conf: ChannelConfig
+    history: list[ThreadMessage], is_new_session: bool, seen_ts: str | None
 ) -> list[ThreadMessage]:
-    """The thread messages that the session does not hold yet. Each message
-    that reaches the bot is a turn, but where follow-ups need a tag, the
-    untagged replies since the bot's last answer never reached it."""
+    """The thread messages that the session does not hold yet: all of them for
+    a new session, else the ones after the last message it took in. Replies
+    that the channel did not answer (a tag-only or private-answer channel)
+    reach the session this way."""
     if is_new_session:
         return history
-    if not channel_conf.get("require_tag_in_threads"):
+    if seen_ts is None:
         return []
-    for index in range(len(history) - 1, -1, -1):
-        if history[index].role == MessageType.ASSISTANT:
-            return history[index + 1 :]
-    return history
+    return [m for m in history if m.ts is not None and float(m.ts) > float(seen_ts)]
 
 
 def _resolve_chat_session(
@@ -400,6 +400,7 @@ def handle_regular_answer(
                     slack_thread_id,
                     chat_session_id,
                 )
+            seen_ts = None if is_new_session else seen_message_ts(chat_session_id)
             wait_until_session_idle(chat_session_id)
             file_descriptors, context.rejected_files = store_message_files(
                 message_info.files, client, search_user
@@ -412,7 +413,7 @@ def handle_regular_answer(
         new_message_request = SendMessageRequest(
             message=build_turn_message(
                 user_message,
-                _earlier_messages(history_messages, is_new_session, channel_conf),
+                _earlier_messages(history_messages, is_new_session, seen_ts),
                 channel_name,
                 name_sender=not message_info.is_bot_dm,
             ),
@@ -432,6 +433,8 @@ def handle_regular_answer(
             chat_session_id=chat_session_id,
             stream=False,
         )
+        if slack_thread_id is not None and message_ts_to_respond_to:
+            remember_seen_message(chat_session_id, message_ts_to_respond_to)
         response_future = Future[ChatResponseOutcome]()
         outcome = run_thread_turn(
             live_parts(

@@ -296,6 +296,11 @@ def test_dm_answer_waits_for_approval_and_continues_after_the_owner_approves(
     assert continued.chat_postMessage.call_args.kwargs["thread_ts"] == dm.thread_ts
     assert "done" in _posted_text(continued)
 
+    # A repeated click replays the saved decision but posts no second answer.
+    repeated = _slack_client()
+    _click(dm, repeated, _OWNER_SLACK_ID, dm.owner.email, approval_id)
+    assert "done" not in _posted_text(repeated)
+
     # A fast answer can end before the click reads its stream: the saved
     # response then stands in, and its answer is posted.
     late = _slack_client()

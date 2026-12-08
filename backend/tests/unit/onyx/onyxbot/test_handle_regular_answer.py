@@ -67,6 +67,8 @@ def _mock_session_resolution() -> Generator[MagicMock, None, None]:
         ) as mock_resolve,
         patch(f"{_HANDLE_REGULAR_ANSWER}.wait_until_session_idle"),
         patch(f"{_HANDLE_REGULAR_ANSWER}.remember_bot_thread"),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.remember_seen_message"),
+        patch(f"{_HANDLE_REGULAR_ANSWER}.seen_message_ts", return_value=None),
     ):
         yield mock_resolve
 
@@ -847,14 +849,15 @@ def test_messages_in_one_thread_take_turns_in_order() -> None:
     ]
 
 
-def test_tag_only_threads_carry_the_replies_since_the_last_answer() -> None:
-    question = ThreadMessage(message="what failed?", sender="Ann")
-    answer = ThreadMessage(message="the deploy", role=MessageType.ASSISTANT)
-    side_note = ThreadMessage(message="it was the 2pm one", sender="Bob")
+def test_a_continued_session_gets_only_the_messages_it_has_not_seen() -> None:
+    question = ThreadMessage(message="what failed?", sender="Ann", ts="1.000100")
+    answer = ThreadMessage(
+        message="the deploy", role=MessageType.ASSISTANT, ts="2.000100"
+    )
+    side_note = ThreadMessage(message="it was the 2pm one", sender="Bob", ts="3.5")
     history = [question, answer, side_note]
 
-    assert _earlier_messages(history, True, {"channel_name": "ops"}) == history
-    assert _earlier_messages(history, False, {"channel_name": "ops"}) == []
-    assert _earlier_messages(
-        history, False, {"channel_name": "ops", "require_tag_in_threads": True}
-    ) == [side_note]
+    assert _earlier_messages(history, True, None) == history
+    assert _earlier_messages(history, False, None) == []
+    assert _earlier_messages(history, False, "1.000100") == [answer, side_note]
+    assert _earlier_messages(history, False, "3.5") == []

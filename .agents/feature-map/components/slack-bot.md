@@ -147,9 +147,12 @@ never continues a session that ran with a user's access. A slash command gets
 a new session with no thread. Each thread message that reaches the bot is one
 turn whose saved user message is the message, prefixed with the sender's name
 outside DMs (`build_turn_message`); the session history is the thread, and the
-prompt cache holds across turns. Only the first turn of a session also carries
-the earlier thread messages. Messages that never reach the bot (for example
-under `require_tag_in_threads`) are not in the history. A thread runs one turn
+prompt cache holds across turns. The first turn of a session also carries the
+earlier thread messages. Each turn records the ts of the newest Slack message
+that the session took in (`remember_seen_message`, a cache key), and the next
+turn carries the thread messages after it (`_earlier_messages`), such as
+replies that a tag-only or private-answer channel did not answer. When the key
+has expired, a continued session gets no earlier messages. A thread runs one turn
 at a time: `onyxbot/slack/thread_turn.py:one_turn_per_thread` makes a later
 message wait in this process, and `wait_until_session_idle` waits for a turn
 that the web or an approval started. The message

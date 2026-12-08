@@ -44,6 +44,8 @@ class ThreadMessage(BaseModel):
     message: str
     sender: str | None = None
     role: MessageType = MessageType.USER
+    # The Slack message ts, when the message was read from a thread.
+    ts: str | None = None
 
 
 class SlackFile(BaseModel):

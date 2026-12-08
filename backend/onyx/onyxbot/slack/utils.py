@@ -616,7 +616,12 @@ def read_slack_thread(
 
         message = remove_onyx_bot_tag(tenant_id, slack_bot_id, message, client=client)
         thread_messages.append(
-            ThreadMessage(message=message, sender=user_sem_id, role=message_type)
+            ThreadMessage(
+                message=message,
+                sender=user_sem_id,
+                role=message_type,
+                ts=reply.get("ts"),
+            )
         )
 
     return thread_messages

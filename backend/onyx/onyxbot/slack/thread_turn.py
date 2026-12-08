@@ -117,6 +117,22 @@ def remember_bot_thread(
     cache.expire(key, _BOT_THREAD_TTL_S)
 
 
+def _session_seen_key(chat_session_id: UUID) -> str:
+    return f"onyxbot_session_seen_ts:{chat_session_id}"
+
+
+def remember_seen_message(chat_session_id: UUID, message_ts: str) -> None:
+    """Record the newest Slack message that the session took in."""
+    get_cache_backend().set(
+        _session_seen_key(chat_session_id), message_ts, ex=_BOT_THREAD_TTL_S
+    )
+
+
+def seen_message_ts(chat_session_id: UUID) -> str | None:
+    seen = get_cache_backend().get(_session_seen_key(chat_session_id))
+    return seen.decode() if seen is not None else None
+
+
 def bot_is_in_thread(slack_bot_id: int, channel: str, thread_ts: str) -> bool:
     return get_cache_backend().exists(_bot_thread_key(slack_bot_id, channel, thread_ts))
 

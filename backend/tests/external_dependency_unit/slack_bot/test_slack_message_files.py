@@ -1,4 +1,5 @@
 import io
+import threading
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -10,7 +11,7 @@ from onyx.chat.models import AnswerStreamPart
 from onyx.configs.constants import FileOrigin
 from onyx.db.models import UserFile
 from onyx.file_store.file_store import get_default_file_store
-from onyx.onyxbot.slack.files import upload_generated_files
+from onyx.onyxbot.slack.files import store_message_files, upload_generated_files
 from onyx.onyxbot.slack.handlers.handle_regular_answer import handle_regular_answer
 from onyx.onyxbot.slack.models import SlackFile, SlackMessageInfo, ThreadMessage
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -122,3 +123,39 @@ def test_generated_file_goes_to_the_thread() -> None:
     assert upload["file_uploads"] == [
         {"file": b"\x89PNG fake image", "filename": "chart.png"}
     ]
+
+
+def test_without_a_vector_db_message_files_process_in_process(
+    make_test_user: MakeTestUser,
+) -> None:
+    owner = make_test_user("slack_files_lite")
+    drained = threading.Event()
+    client = MagicMock(spec=WebClient)
+    client.token = "xoxb-test"
+    with (
+        patch("onyx.onyxbot.slack.files.requests.get", side_effect=_download),
+        patch("onyx.server.features.projects.upload.DISABLE_VECTOR_DB", True),
+        patch(
+            "onyx.server.features.projects.upload.drain_processing_loop",
+            side_effect=lambda _tenant_id: drained.set(),
+        ),
+        patch("onyx.server.features.projects.upload.client_app") as celery,
+    ):
+        descriptors, rejected = store_message_files(
+            [
+                SlackFile(
+                    id="F1",
+                    name="notes.txt",
+                    mimetype="text/plain",
+                    size=26,
+                    url_private_download=_FILE_URL,
+                )
+            ],
+            client,
+            owner,
+        )
+        assert drained.wait(timeout=10)
+
+    assert len(descriptors) == 1
+    assert rejected == []
+    celery.send_task.assert_not_called()
