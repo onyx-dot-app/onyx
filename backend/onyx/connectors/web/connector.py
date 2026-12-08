@@ -545,22 +545,32 @@ class WebConnector(LoadConnector, SlimConnector):
                 return result
 
         page = session_ctx.playwright_context.new_page()
+        unresolved_urls: list[str] = []
         install_ssrf_guard(
             page,
             allow_private_network=not connector_ssrf_enforced(level),
             allow_loopback=level == SSRFProtectionLevel.DISABLED,
             authorization_header=session_ctx.authorization_header,
             authorization_url=self.authorization_url,
+            on_unresolved_host=unresolved_urls.append,
         )
         try:
             # Use "commit" instead of "domcontentloaded" to avoid hanging on bot-detection pages
             # that may never fire domcontentloaded. "commit" waits only for navigation to be
             # committed (response received), then we add a short wait for initial rendering.
-            page_response = page.goto(
-                initial_url,
-                timeout=30000,  # 30 seconds
-                wait_until="commit",  # Wait for navigation to commit
-            )
+            try:
+                page_response = page.goto(
+                    initial_url,
+                    timeout=30000,  # 30 seconds
+                    wait_until="commit",  # Wait for navigation to commit
+                )
+            except PlaywrightError as e:
+                # The guard fails a lookup error as it fails a blocked page.
+                if unresolved_urls:
+                    raise HostnameResolutionError(
+                        f"Could not resolve {unresolved_urls[-1]}"
+                    ) from e
+                raise
 
             # Bot-detection JS challenges (CloudFlare, Imperva, etc.) need a moment
             # to start network activity after commit before networkidle is meaningful.

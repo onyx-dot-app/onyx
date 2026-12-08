@@ -43,7 +43,11 @@ from onyx.configs.app_configs import (
     WEB_CONNECTOR_OAUTH_TOKEN_URL,
 )
 from onyx.utils.logger import setup_logger
-from onyx.utils.url import SSRFException, validate_outbound_http_url
+from onyx.utils.url import (
+    HostnameResolutionError,
+    SSRFException,
+    validate_outbound_http_url,
+)
 
 logger = setup_logger()
 
@@ -272,7 +276,11 @@ def looks_like_cloudflare_challenge(html: str) -> bool:
 
 
 def _ssrf_allows(
-    url: str, *, allow_private_network: bool, allow_loopback: bool = False
+    url: str,
+    *,
+    allow_private_network: bool,
+    allow_loopback: bool = False,
+    on_unresolved_host: Callable[[str], None] | None = None,
 ) -> bool:
     """Does `url` pass the outbound destination policy for a rendered fetch?"""
     try:
@@ -283,6 +291,11 @@ def _ssrf_allows(
             block_link_local_only=True,
         )
         return True
+    except HostnameResolutionError:
+        # Refused as a blocked address is, but a later lookup can succeed.
+        if on_unresolved_host:
+            on_unresolved_host(url)
+        return False
     except (SSRFException, ValueError):
         return False
 
@@ -298,6 +311,7 @@ def _ssrf_allows_within(
     *,
     allow_private_network: bool,
     allow_loopback: bool = False,
+    on_unresolved_host: Callable[[str], None] | None = None,
 ) -> bool:
     """`_ssrf_allows` that fails closed when its DNS lookup takes too long.
 
@@ -311,6 +325,7 @@ def _ssrf_allows_within(
         url,
         allow_private_network=allow_private_network,
         allow_loopback=allow_loopback,
+        on_unresolved_host=on_unresolved_host,
     )
     try:
         return future.result(timeout=seconds)
@@ -393,6 +408,7 @@ def install_ssrf_guard(
     max_paused_requests: int | None = None,
     on_request_limit: Callable[[], None] | None = None,
     lookup_seconds: Callable[[], float] | None = None,
+    on_unresolved_host: Callable[[str], None] | None = None,
 ) -> None:
     if allow_private_network:
         page.context.grant_permissions(["local-network-access"])
@@ -445,6 +461,7 @@ def install_ssrf_guard(
                 url,
                 allow_private_network=allow_private_network,
                 allow_loopback=allow_loopback,
+                on_unresolved_host=on_unresolved_host,
             )
         else:
             allowed = _ssrf_allows_within(
@@ -452,6 +469,7 @@ def install_ssrf_guard(
                 lookup_seconds(),
                 allow_private_network=allow_private_network,
                 allow_loopback=allow_loopback,
+                on_unresolved_host=on_unresolved_host,
             )
         if not allowed:
             session.send(

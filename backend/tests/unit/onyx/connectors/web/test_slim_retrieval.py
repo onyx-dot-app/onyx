@@ -374,3 +374,51 @@ def test_slim_lists_a_redirect_target_that_recovers_on_retry() -> None:
         BASE_URL + "/current",
         BASE_URL + "/page3",
     }
+
+
+def test_slim_raises_when_the_guard_cannot_resolve_a_page() -> None:
+    """The browser reports it as it reports a blocked page."""
+    pages: list[MagicMock] = []
+
+    def _guard(page: MagicMock, **kwargs: Any) -> None:
+        page.on_unresolved_host = kwargs["on_unresolved_host"]
+
+    def _new_page() -> MagicMock:
+        page = MagicMock()
+
+        def _goto(url: str, **_kwargs: Any) -> MagicMock:
+            page.url = url
+            if url == BASE_URL + "/page2":
+                page.on_unresolved_host(url)
+                raise PlaywrightError("net::ERR_BLOCKED_BY_CLIENT")
+            response = MagicMock()
+            response.status = 200
+            response.header_value.return_value = None
+            return response
+
+        page.goto.side_effect = _goto
+        page.evaluate.side_effect = lambda *_args: RECURSIVE_ROOT_HTML
+        pages.append(page)
+        return page
+
+    context = MagicMock()
+    context.new_page.side_effect = _new_page
+    with (
+        patch("onyx.connectors.web.connector.time"),
+        patch("onyx.connectors.web.connector.check_internet_connection"),
+        patch("onyx.connectors.web.connector.install_ssrf_guard", _guard),
+        patch("onyx.connectors.web.connector.ssrf_safe_get") as mock_fetch,
+        patch(
+            "onyx.connectors.web.connector.start_playwright",
+            return_value=(_make_playwright_mock(), context),
+        ),
+    ):
+        mock_fetch.return_value.__enter__.return_value.headers = {
+            "content-type": "text/html"
+        }
+        connector = WebConnector(
+            base_url=BASE_URL + "/",
+            web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value,
+        )
+        with pytest.raises(RuntimeError, match="crawl is incomplete"):
+            list(connector.retrieve_all_slim_docs())
