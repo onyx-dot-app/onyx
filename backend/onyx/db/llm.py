@@ -746,7 +746,15 @@ def _provider_model_capabilities(
                 # An omitted flag keeps the stored flow, except one the
                 # provider type cannot serve (e.g. after a type change).
                 merged.discard(capability_flow)
-        if mc_request.supports_decisions and _confirmed_decision_model(
+        if (
+            mc_request.supports_decisions
+            and not mc_request.is_visible
+            and LLMModelFlowType.DECISION in stored_flows
+        ):
+            # A deselected saved model keeps its verified capability, so a
+            # model the catalog has since retired does not block the save.
+            merged.add(LLMModelFlowType.DECISION)
+        elif mc_request.supports_decisions and _confirmed_decision_model(
             request.provider, mc_request.name, decision_models
         ):
             merged.add(LLMModelFlowType.DECISION)

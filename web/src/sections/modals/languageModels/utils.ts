@@ -283,7 +283,7 @@ export function clampModelSettings<
  * - Models of other sections are dropped (`modelsForPurpose`).
  * - If the form has no models yet (first fetch / onboarding), the fetched
  *   list is used with only settings clamped, so each provider's own default
- *   `is_visible` applies.
+ *   `is_visible` applies, except that decision-only models start unselected.
  * - Otherwise, models that already exist in the form keep their prior unsaved
  *   edits (visibility, rename, admin settings), and newly-discovered models are
  *   added unselected so the user can opt-in explicitly.
@@ -296,7 +296,13 @@ export function mergeFetchedModelConfigurations(
   // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
   if (existing.length === 0)
-    return sectionModels.map((model) => clampModelSettings(model));
+    return sectionModels.map((model) =>
+      clampModelSettings(
+        model.supports_decisions === true && model.supports_chat === false
+          ? { ...model, is_visible: false }
+          : model
+      )
+    );
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
