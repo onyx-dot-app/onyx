@@ -63,7 +63,7 @@ export default function MemoriesModal({
   // Once per open: refreshUser is a new function on every provider render.
   useEffect(() => {
     refreshUser().then(
-      () => setRefresh("done"),
+      (ok) => setRefresh(ok ? "done" : "failed"),
       () => setRefresh("failed")
     );
   }, []);

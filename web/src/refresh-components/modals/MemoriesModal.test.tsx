@@ -35,7 +35,7 @@ async function renderModal(enableMemoryTool: boolean) {
     user: {
       personalization: { memories: [], enable_memory_tool: enableMemoryTool },
     },
-    refreshUser: jest.fn().mockResolvedValue(undefined),
+    refreshUser: jest.fn().mockResolvedValue(true),
   });
   await renderSettled(<MemoriesModal />);
 }
@@ -67,7 +67,7 @@ test("Sending a request opens a chat that sends it as a memory update", async ()
         enable_memory_tool: true,
       },
     },
-    refreshUser: jest.fn().mockResolvedValue(undefined),
+    refreshUser: jest.fn().mockResolvedValue(true),
   });
   await renderSettled(<MemoriesModal initialPath="travel.md" />);
   const user = setupUser();
@@ -98,7 +98,7 @@ test("A file opened by name that is gone shows as missing once the files load", 
         enable_memory_tool: true,
       },
     },
-    refreshUser: jest.fn().mockResolvedValue(undefined),
+    refreshUser: jest.fn().mockResolvedValue(true),
   });
   render(<MemoriesModal initialPath="topics/home.md" />);
   // The cached files can predate it, so the window waits for the refresh.
@@ -108,6 +108,32 @@ test("A file opened by name that is gone shows as missing once the files load", 
   expect(
     await screen.findByText("topics/home.md no longer exists")
   ).toBeInTheDocument();
+});
+
+test("A file asked for while the refresh fails is not called missing", async () => {
+  mockUseUser.mockReturnValue({
+    user: {
+      personalization: {
+        memories: [
+          {
+            path: "MEMORY.md",
+            content: "- a",
+            updated_at: "2026-12-01",
+            sources: [],
+          },
+        ],
+        enable_memory_tool: true,
+      },
+    },
+    refreshUser: jest.fn().mockResolvedValue(false),
+  });
+  render(<MemoriesModal initialPath="topics/home.md" />);
+  expect(
+    await screen.findByText("Could not load your memory")
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText("topics/home.md no longer exists")
+  ).not.toBeInTheDocument();
 });
 
 test("The edit input is hidden while an admin has memory off", async () => {
@@ -132,7 +158,7 @@ test("A link to a deleted file shows it as missing, not another file", async () 
         enable_memory_tool: true,
       },
     },
-    refreshUser: jest.fn().mockResolvedValue(undefined),
+    refreshUser: jest.fn().mockResolvedValue(true),
   });
   await renderSettled(<MemoriesModal />);
   const user = setupUser();
@@ -143,7 +169,7 @@ test("A link to a deleted file shows it as missing, not another file", async () 
 test("Opened from a chat, the window has no edit input", async () => {
   mockUseUser.mockReturnValue({
     user: { personalization: { memories: [], enable_memory_tool: true } },
-    refreshUser: jest.fn().mockResolvedValue(undefined),
+    refreshUser: jest.fn().mockResolvedValue(true),
   });
   await renderSettled(<MemoriesModal showEditInput={false} />);
   expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
