@@ -5,7 +5,7 @@ AUTO_MODEL). The decided_via column is a VARCHAR with no CHECK, and
 AUTO_MODEL fits its length, so the new value needs no change there.
 
 Revision ID: d1254084c556
-Revises: b7d4e9a1c2f3
+Revises: d26d57de2b06
 Create Date: 2026-12-07 17:41:36.500462
 
 """
@@ -19,7 +19,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "d1254084c556"
-down_revision = "b7d4e9a1c2f3"
+down_revision = "d26d57de2b06"
 branch_labels = None
 depends_on = None
 
