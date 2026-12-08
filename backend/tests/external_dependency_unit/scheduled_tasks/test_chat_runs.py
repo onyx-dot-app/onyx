@@ -76,6 +76,7 @@ from onyx.integrations.policy import (
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_logic
+from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
 from onyx.tools.models import IntegrationLinkConfiguration
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -772,6 +773,30 @@ def test_deleting_a_running_run_chat_cancels_the_run(
     assert run.error_class == ScheduledTaskErrorClass.CHAT_DELETED
     assert run.chat_session_id is None
     assert len(sent) == 1
+
+
+def test_a_run_sends_its_turn_in_the_task_time_zone(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    task.timezone = "America/Los_Angeles"
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    sent: list[SendMessageRequest] = []
+
+    def capture_turn(new_msg_req: SendMessageRequest, **_kwargs: object) -> None:
+        sent.append(new_msg_req)
+
+    with patch("onyx.scheduled_tasks.executor.run_chat_turn", capture_turn):
+        run_scheduled_task_logic(run.id)
+
+    assert [request.timezone for request in sent] == ["America/Los_Angeles"]
 
 
 def test_a_run_of_a_deactivated_owner_fails_before_its_chat(

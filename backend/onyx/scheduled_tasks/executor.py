@@ -45,12 +45,16 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         started = _start_run(run_id)
         if started is None:
             return
-        user, chat_session_id, prompt = started
+        user, chat_session_id, prompt, task_timezone = started
         token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             run_chat_turn(
+                # The task's time zone sets the date in the model's
+                # instructions, so a run sees the date its owner sees.
                 new_msg_req=SendMessageRequest(
-                    message=prompt, chat_session_id=chat_session_id
+                    message=prompt,
+                    chat_session_id=chat_session_id,
+                    timezone=task_timezone,
                 ),
                 user=user,
                 approval_mode=ApprovalMode.INTERACTIVE,
@@ -67,7 +71,7 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         _fail(run_id, error)
 
 
-def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
+def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
         # Celery can deliver a message twice; the lock makes one delivery win.
@@ -120,7 +124,7 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
             started_at=datetime.now(tz=timezone.utc),
         )
         db_session.commit()
-        return user, chat_session.id, task.prompt
+        return user, chat_session.id, task.prompt, task.timezone
 
 
 _ERROR_CLASS_BY_CODE = {
