@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -8,6 +9,8 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.playground_onboarding import api
 from onyx.server.features.playground_onboarding.models import (
+    ChecklistStatus,
+    ChecklistSteps,
     CompanyInfo,
     OnboardingUpdate,
     PlaygroundOnboarding,
@@ -75,3 +78,44 @@ def test_only_the_creator_answers(monkeypatch: pytest.MonkeyPatch) -> None:
         api.patch_onboarding(OnboardingUpdate(), other_admin)
 
     assert error.value.error_code == OnyxErrorCode.UNAUTHORIZED
+
+
+def test_only_the_creator_gets_the_checklist(monkeypatch: pytest.MonkeyPatch) -> None:
+    other_admin = User(id=uuid4(), email="lee@acme.com", is_active=True)
+    monkeypatch.setattr(api, "load_onboarding", lambda: _record())
+    monkeypatch.setattr(
+        api, "checklist_status", lambda *_args: pytest.fail("read the steps")
+    )
+
+    with pytest.raises(OnyxError) as error:
+        api.get_checklist(other_admin, MagicMock())
+
+    assert error.value.error_code == OnyxErrorCode.UNAUTHORIZED
+
+
+def test_the_checklist_reads_the_creators_steps(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_session = MagicMock()
+    status = ChecklistStatus(
+        steps=ChecklistSteps(
+            source=True,
+            question=False,
+            file=False,
+            agent=False,
+            scheduled_task=False,
+            invite=False,
+        ),
+        sandbox_available=True,
+    )
+    asked: list[tuple[object, object]] = []
+
+    def steps(session: object, owner: object) -> ChecklistStatus:
+        asked.append((session, owner))
+        return status
+
+    monkeypatch.setattr(api, "load_onboarding", lambda: _record())
+    monkeypatch.setattr(api, "checklist_status", steps)
+
+    assert api.get_checklist(CREATOR, db_session) == status
+    assert asked == [(db_session, CREATOR.id)]

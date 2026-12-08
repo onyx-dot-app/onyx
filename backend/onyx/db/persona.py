@@ -1021,6 +1021,18 @@ def _build_persona_filters(
     return stmt
 
 
+def has_custom_personas(db_session: Session) -> bool:
+    """An agent someone in the workspace made: not built in, not a Slack bot's,
+    not deleted."""
+    stmt = _build_persona_filters(
+        select(Persona),
+        include_default=False,
+        include_slack_bot_personas=False,
+        include_deleted=False,
+    )
+    return bool(db_session.scalar(select(stmt.exists())))
+
+
 def _user_may_view_persona_owner_email(user: User, persona: Persona) -> bool:
     """Owner email is PII — only the persona's owner or an admin may see it."""
     return (

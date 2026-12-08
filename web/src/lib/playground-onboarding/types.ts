@@ -68,3 +68,20 @@ export type OnboardingUpdate = Partial<
     | "source_skipped"
   >
 >;
+
+/** Whether each getting-started step is done now. */
+export interface ChecklistSteps {
+  source: boolean;
+  question: boolean;
+  file: boolean;
+  agent: boolean;
+  scheduled_task: boolean;
+  invite: boolean;
+}
+
+/** The getting-started checklist of the workspace creator. */
+export interface ChecklistStatus {
+  steps: ChecklistSteps;
+  /** The file step exists only while chat sandboxes are on. */
+  sandbox_available: boolean;
+}

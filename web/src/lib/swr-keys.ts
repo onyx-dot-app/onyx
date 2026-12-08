@@ -95,6 +95,7 @@ export const SWR_KEYS = {
     `/api/chat/suggested-questions?agent_id=${agentId}&seed=${seed}`,
 
   playgroundOnboarding: "/api/playground/onboarding",
+  playgroundChecklist: "/api/playground/onboarding/checklist",
 
   settings: "/api/settings",
   enterpriseSettings: "/api/enterprise-settings",

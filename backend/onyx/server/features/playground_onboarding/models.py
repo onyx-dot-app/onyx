@@ -72,3 +72,20 @@ class OnboardingUpdate(BaseModel):
     company_confirmed: bool | None = None
     step: OnboardingStep | None = None
     source_skipped: bool | None = None
+
+
+class ChecklistSteps(BaseModel):
+    """Whether each getting-started step is done now."""
+
+    source: bool
+    question: bool
+    file: bool
+    agent: bool
+    scheduled_task: bool
+    invite: bool
+
+
+class ChecklistStatus(BaseModel):
+    steps: ChecklistSteps
+    # The file step exists only while chat sandboxes are on.
+    sandbox_available: bool
