@@ -254,7 +254,7 @@ class ChatFeature(AgentFeature):
         # and a restored agent starts again from its saved prompt.
         self.memory_seen = MemorySeen(
             by_path=(
-                {MEMORY_INDEX_PATH: user_memory_context.memory_index_hash}
+                {MEMORY_INDEX_PATH: {user_memory_context.memory_index_hash}}
                 if user_memory_context is not None and inject_memories_in_prompt
                 else {}
             )

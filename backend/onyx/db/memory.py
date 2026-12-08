@@ -195,9 +195,10 @@ class MemoryEdit:
         self.hashes = {row.path: memory_hash(row.memory_text) for row in rows}
         # Each changed file's new hash (None: deleted), once written.
         self.new_hashes: dict[str, str | None] = {}
-        # (path, replaced text, new text) of each replacement, so a rewritten
-        # line keeps the sources of the lines it replaced.
-        self.replacements: list[tuple[str, str, str]] = []
+        # (path, lines it touched before, lines it touched after) of each
+        # replacement, so a rewritten line keeps the sources of the lines it
+        # replaced.
+        self.replacements: list[tuple[str, list[str], list[str]]] = []
         # (old path, new path) of each renamed file, in order.
         self._renames: list[tuple[str, str]] = []
         self._before = dict(self.files)
@@ -272,26 +273,17 @@ class MemoryEdit:
             key = (row.path, row.line)
             known.setdefault(key, set()).add(row.chat_session_id)
             first_added[key] = min(first_added.get(key, row.created_at), row.created_at)
-        # A replacement can cover whole lines or part of one line. Each line
-        # it replaced passes its sources and date to the one new line most
-        # like it, so a line added next to a rewrite gets none of them.
+        # Each line a replacement removed passes its sources and date to the
+        # one line it added that is most like it, so a line added next to a
+        # rewrite gets none of them.
         inherited: dict[tuple[str, str], set[UUID | None]] = {}
         inherited_added: dict[tuple[str, str], datetime.datetime] = {}
-        for path, old, new in self.replacements:
+        for path, olds, news in self.replacements:
             removed = _lines(self._before.get(path)) - _lines(self.files.get(path))
             added = _lines(self.files.get(path)) - _lines(self._before.get(path))
-            # An empty replacement leaves only what is left of a line it cut
-            # part of.
-            remainders = {
-                line.replace(old.strip("\n"), "", 1) for line in removed if not new
-            }
-            targets = [
-                line
-                for line in added
-                if (new and (new in line or line in new)) or line in remainders
-            ]
-            for line in removed:
-                if not targets or not (old in line or line in old):
+            targets = [line for line in news if line in added]
+            for line in olds:
+                if not targets or line not in removed:
                     continue
                 target = (
                     path,

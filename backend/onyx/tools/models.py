@@ -531,14 +531,14 @@ class ChatFile(BaseModel):
 
 
 class MemorySeen(BaseModel):
-    """A hash of each memory file as a model last saw it, by path; None means
-    it saw that the file does not exist. A model, not a dict, so a
-    ToolContext holds the agent's instance and not a copy."""
+    """The hashes of each memory file's texts that a model has seen, by path;
+    None means it saw that the file does not exist. A model, not a dict, so
+    a ToolContext holds the agent's instance and not a copy."""
 
-    by_path: dict[str, str | None] = Field(default_factory=dict)
+    by_path: dict[str, set[str | None]] = Field(default_factory=dict)
     # Hashes a refusal showed the model. They count as seen from its next
     # step: calls it issued in the same step were written before it saw them.
-    pending: dict[str, str | None] = Field(default_factory=dict)
+    pending: dict[str, set[str | None]] = Field(default_factory=dict)
     # The model step `pending` belongs to: the length of the model's view.
     pending_step: int = 0
     # Whether the hashes of earlier memory results in the model's view were

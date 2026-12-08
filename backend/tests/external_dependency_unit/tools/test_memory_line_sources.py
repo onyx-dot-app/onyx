@@ -6,10 +6,13 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from onyx.db.chat import delete_chat_session
-from onyx.db.memory import list_memory_line_sources, write_memory_file
+from onyx.db.memory import list_memory_line_sources, memory_hash, write_memory_file
 from onyx.db.models import MemoryLineSource, User
 from onyx.tools.models import MemoryRequest
-from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    SeenHashes,
+    run_memory_command,
+)
 from tests.external_dependency_unit.tools.conftest import create_chat
 
 
@@ -76,6 +79,30 @@ def test_a_line_added_with_a_rewrite_links_only_to_its_own_chat(
     assert _chats(user, db_session, "- Plays the cello") == ["Cello"]
 
 
+def test_a_change_across_two_lines_keeps_both_lines_sources(
+    user: User, db_session: Session
+) -> None:
+    first = create_chat(db_session, user.id, "Berlin, and tea.", title="Intro")
+    _run(
+        user,
+        first,
+        command="append",
+        path="MEMORY.md",
+        content="- Lives in Berlin\n- Likes tea",
+    )
+    second = create_chat(db_session, user.id, "Munich, and I love tea.", title="Move")
+    _run(
+        user,
+        second,
+        command="str_replace",
+        path="MEMORY.md",
+        old_str="Berlin\n- Likes",
+        new_str="Munich\n- Loves",
+    )
+    assert _chats(user, db_session, "- Lives in Munich") == ["Intro", "Move"]
+    assert _chats(user, db_session, "- Loves tea") == ["Intro", "Move"]
+
+
 def test_a_removed_line_and_a_deleted_chat_lose_their_links(
     user: User, db_session: Session
 ) -> None:
@@ -119,7 +146,7 @@ def test_a_renamed_file_keeps_its_lines_sources(
     taught = create_chat(db_session, user.id, "I visited Rome.", title="Rome")
     _run(user, taught, command="create", path="travel.md", content="- Visited Rome")
     renamed = create_chat(db_session, user.id, "Tidy up.", title="Tidy")
-    seen: dict[str, str | None] = {}
+    seen: SeenHashes = {}
     run_memory_command(
         MemoryRequest(command="view", path="travel.md"), user.id, renamed, seen
     )
@@ -135,6 +162,6 @@ def test_a_renamed_file_keeps_its_lines_sources(
     [entry] = sources["trips/italy.md"]
     assert entry.line == "- Visited Rome"
     assert [chat.title for chat in entry.chats] == ["Rome"]
-    # The chat saw the rename: the new path is current, the old one gone.
-    assert seen["travel.md"] is None
-    assert seen["trips/italy.md"] is not None
+    # The chat saw the rename: the old path gone, the new one with its text.
+    assert None in seen["travel.md"]
+    assert seen["trips/italy.md"] == {memory_hash("- Visited Rome")}

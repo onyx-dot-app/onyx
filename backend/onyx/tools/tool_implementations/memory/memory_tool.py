@@ -208,6 +208,14 @@ def _inserted(path: str, current: str | None, args: MemoryRequest) -> str:
     return "\n".join([*lines[:line], addition, *lines[line:]])
 
 
+def _touched_lines(text: str, start: int, length: int) -> list[str]:
+    """The whole lines of `text` that the span from `start` covers or
+    touches."""
+    first = text.rfind("\n", 0, start) + 1
+    end = text.find("\n", start + length)
+    return text[first : len(text) if end == -1 else end].split("\n")
+
+
 def apply_memory_command(
     args: MemoryRequest, edit: MemoryEdit
 ) -> tuple[str, MemoryResult]:
@@ -258,8 +266,15 @@ def apply_memory_command(
                 old_str = f"{old_str}\n"
             elif current.endswith(f"\n{old_str}"):
                 old_str = f"\n{old_str}"
-        new = current.replace(old_str, new_str)
-        edit.replacements.append((path, old_str, new_str))
+        start = current.index(old_str)
+        new = current[:start] + new_str + current[start + len(old_str) :]
+        edit.replacements.append(
+            (
+                path,
+                _touched_lines(current, start, len(old_str)),
+                _touched_lines(new, start, len(new_str)),
+            )
+        )
     else:
         raise MemoryToolError(f"`{args.command}` does not change memory.")
 
@@ -273,9 +288,11 @@ def apply_memory_command(
     return f"Saved {path}.", MemoryResult(command=args.command, path=path)
 
 
-# A hash of each file as a chat's model last saw it, by path; None means it
-# saw that the file does not exist.
-SeenHashes = dict[str, str | None]
+# The hashes of each file's texts that a chat's model has seen, by path; None
+# means it saw that the file does not exist. A write passes when the file's
+# current text is one the model has seen: the prompt can show an older
+# MEMORY.md than a result later in the chat, and the model saw both.
+SeenHashes = dict[str, set[str | None]]
 
 
 class StaleMemoryError(MemoryToolError):
@@ -315,7 +332,7 @@ def _check_latest(
             f"The user turned off reading memories, so you cannot see {path} "
             "and can only append new entries to it. Nothing was saved."
         )
-    if approved or (path in seen and seen[path] == current):
+    if approved or current in seen.get(path, set()):
         return
     raise StaleMemoryError(
         path,
@@ -353,7 +370,7 @@ def run_memory_command(
         text = _view_text(existing.memory_text, args)
         file_hash = memory_hash(existing.memory_text)
         if seen is not None:
-            seen[path] = file_hash
+            seen.setdefault(path, set()).add(file_hash)
         return text, MemoryResult(command="view", path=path, hash=file_hash)
 
     with edit_memory(user_id, chat_session_id) as edit:
@@ -363,22 +380,25 @@ def run_memory_command(
             except StaleMemoryError as stale:
                 # The refusal shows the latest text. Without `pending` it counts
                 # as seen at once; with it, from the model's next step.
-                (seen if pending is None else pending)[stale.path] = stale.latest
+                (seen if pending is None else pending).setdefault(
+                    stale.path, set()
+                ).add(stale.latest)
                 raise
         text, details = apply_memory_command(args, edit)
         check_cancelled()
     if seen is not None:
-        seen.update(edit.new_hashes)
+        for changed, new_hash in edit.new_hashes.items():
+            seen.setdefault(changed, set()).add(new_hash)
     if details.path is not None:
         details = details.model_copy(update={"hash": edit.new_hashes.get(details.path)})
     return text, details
 
 
 def _read_history_hashes(messages: Sequence[Message], seen: SeenHashes) -> None:
-    """Add the files that earlier memory results in the model's view showed
-    or wrote, newest first, to `seen` where it has no entry. A result that
-    compaction dropped is not in the view, so its file counts as unread."""
-    for message in reversed(messages):
+    """Add the texts that earlier memory results in the model's view showed
+    or wrote to `seen`. A result that compaction dropped is not in the view,
+    so its text counts as unread."""
+    for message in messages:
         if (
             not isinstance(message, ToolResultMessage)
             or message.tool_name != MEMORY_TOOL_NAME
@@ -389,10 +409,8 @@ def _read_history_hashes(messages: Sequence[Message], seen: SeenHashes) -> None:
         details = message.details
         if details.path is None:
             continue
-        if details.command == "delete":
-            seen.setdefault(details.path, None)
-        elif details.hash is not None:
-            seen.setdefault(details.path, details.hash)
+        if details.command == "delete" or details.hash is not None:
+            seen.setdefault(details.path, set()).add(details.hash)
 
 
 class MemoryTool(Tool):
@@ -534,7 +552,8 @@ class MemoryTool(Tool):
             _read_history_hashes(invocation.messages, memory_seen.by_path)
         step = len(invocation.messages)
         if step != memory_seen.pending_step:
-            memory_seen.by_path.update(memory_seen.pending)
+            for pending_path, hashes in memory_seen.pending.items():
+                memory_seen.by_path.setdefault(pending_path, set()).update(hashes)
             memory_seen.pending.clear()
             memory_seen.pending_step = step
         try:

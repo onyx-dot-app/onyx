@@ -13,8 +13,8 @@ from onyx.agents.tools import ToolInvocation
 from onyx.db.memory import get_memory_file, memory_hash, write_memory_file
 from onyx.db.models import User
 from onyx.llm.model_capabilities import ToolFamily
-from onyx.llm.models import ToolResultMessage, UserMessage
-from onyx.tools.models import MemoryRequest, ToolContext
+from onyx.llm.models import ToolResult, ToolResultMessage, UserMessage
+from onyx.tools.models import MemoryRequest, MemorySeen, ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryTool,
     MemoryToolError,
@@ -30,7 +30,7 @@ def _seen(user: User, db_session: Session) -> SeenHashes:
     """What a chat's model sees at the start of a turn: MEMORY.md."""
     db_session.expire_all()
     memory = get_memory_file(user.id, "MEMORY.md", db_session)
-    return {"MEMORY.md": memory_hash(memory.memory_text) if memory else None}
+    return {"MEMORY.md": {memory_hash(memory.memory_text) if memory else None}}
 
 
 def _append(
@@ -354,3 +354,50 @@ def test_a_new_turn_can_write_a_file_its_chat_read_in_an_earlier_turn(
         history.append(read)
     failed, _ = turn(command="insert", insert_line="1", insert_text="- Likes Bach")
     assert failed is not read_last_turn
+
+
+def test_a_new_turn_can_write_after_a_save_newer_than_its_cached_prompt(
+    user: User, db_session: Session
+) -> None:
+    """A chat keeps the MEMORY.md its first turn loaded. After it saves, the
+    next turn's prompt shows the older text and the history the newer; the
+    model saw both, so its first write is not refused."""
+    write_memory_file(user.id, "MEMORY.md", "- Likes tea", None, db_session)
+    prompt_hash = memory_hash("- Likes tea")
+
+    def turn(history: list[ToolResultMessage | UserMessage], line: str) -> ToolResult:
+        tool = MemoryTool(
+            tool_id=0,
+            user_id=user.id,
+            chat_session_id=None,
+            removals="allow",
+            tool_family=ToolFamily.OPENAI,
+        )
+        context = ToolContext(
+            memory_seen=MemorySeen(by_path={"MEMORY.md": {prompt_hash}})
+        )
+        invocation = ToolInvocation(
+            call_id="call",
+            arguments={"command": "append", "path": "MEMORY.md", "content": line},
+            cancellation=MagicMock(),
+            update=MagicMock(),
+            messages=history,
+        )
+        return tool._run(invocation, context)
+
+    history: list[ToolResultMessage | UserMessage] = [UserMessage(content="Hi")]
+    first = turn(history, "- Has a cat")
+    assert not first.is_error
+    history.append(
+        ToolResultMessage(
+            content=first.content,
+            details=first.details,
+            tool_call_id="call",
+            tool_name="memory",
+        )
+    )
+    assert not turn(history, "- Has a dog").is_error
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Likes tea\n- Has a cat\n- Has a dog"
+    )
