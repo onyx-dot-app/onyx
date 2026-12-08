@@ -10,7 +10,7 @@ import {
   SettingsLayouts,
 } from "@opal/layouts";
 import { LineLoader } from "@opal/loaders";
-import { SvgFolderPlus, SvgPlus, SvgSearch, SvgSort } from "@opal/icons";
+import { SvgFolderPlus, SvgSearch, SvgSort } from "@opal/icons";
 import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation } from "@opal/navigation";
@@ -69,6 +69,10 @@ export default function LibraryPage({ view }: LibraryPageProps) {
     []
   );
 
+  // An empty drive has nothing to search or sort
+  const hasItems =
+    !!root.data && root.data.file_count + root.data.folder_count > 0;
+
   const toolbar =
     view.kind === "trash" ? null : (
       <Section
@@ -78,65 +82,58 @@ export default function LibraryPage({ view }: LibraryPageProps) {
         height="auto"
         gap={0.5}
       >
+        {hasItems && (
+          <>
+            <Button
+              icon={SvgSearch}
+              prominence="tertiary"
+              aria-label={t("toolbar.search.label")}
+              tooltip={t("toolbar.search.label")}
+              aria-pressed={searchOpen}
+              onClick={() => {
+                setSearchOpen((open) => !open);
+                setQuery("");
+              }}
+            />
+            <Dropdown align="end" width={40}>
+              <Dropdown.Trigger asChild>
+                <Button
+                  icon={SvgSort}
+                  prominence="tertiary"
+                  aria-label={t("toolbar.sort.label")}
+                  tooltip={t("toolbar.sort.label")}
+                />
+              </Dropdown.Trigger>
+              <Dropdown.Data
+                label={t("toolbar.sort.label")}
+                value={sort}
+                onSelect={(option) =>
+                  setSort(option.value === "name" ? "name" : "recent")
+                }
+                items={[
+                  {
+                    kind: "option",
+                    value: "recent",
+                    title: t("toolbar.sort.recent"),
+                  },
+                  {
+                    kind: "option",
+                    value: "name",
+                    title: t("toolbar.sort.name"),
+                  },
+                ]}
+              />
+            </Dropdown>
+          </>
+        )}
         <Button
-          icon={SvgSearch}
+          icon={SvgFolderPlus}
           prominence="tertiary"
-          aria-label={t("toolbar.search.label")}
-          tooltip={t("toolbar.search.label")}
-          aria-pressed={searchOpen}
-          onClick={() => {
-            setSearchOpen((open) => !open);
-            setQuery("");
-          }}
+          aria-label={t("toolbar.new.folder")}
+          tooltip={t("toolbar.new.folder")}
+          disabled={!folderId}
+          onClick={() => folderId && actions.newFolder(folderId)}
         />
-        <Dropdown align="end" width={40}>
-          <Dropdown.Trigger asChild>
-            <Button
-              icon={SvgSort}
-              prominence="tertiary"
-              aria-label={t("toolbar.sort.label")}
-              tooltip={t("toolbar.sort.label")}
-            />
-          </Dropdown.Trigger>
-          <Dropdown.Data
-            label={t("toolbar.sort.label")}
-            value={sort}
-            onSelect={(option) =>
-              setSort(option.value === "name" ? "name" : "recent")
-            }
-            items={[
-              {
-                kind: "option",
-                value: "recent",
-                title: t("toolbar.sort.recent"),
-              },
-              { kind: "option", value: "name", title: t("toolbar.sort.name") },
-            ]}
-          />
-        </Dropdown>
-        <Dropdown align="end" width={40}>
-          <Dropdown.Trigger asChild>
-            <Button
-              icon={SvgPlus}
-              prominence="tertiary"
-              aria-label={t("toolbar.new.label")}
-              tooltip={t("toolbar.new.label")}
-              disabled={!folderId}
-            />
-          </Dropdown.Trigger>
-          <Dropdown.Data
-            label={t("toolbar.new.label")}
-            items={[
-              {
-                kind: "action",
-                id: "folder",
-                title: t("toolbar.new.folder"),
-                icon: SvgFolderPlus,
-                onSelect: () => folderId && actions.newFolder(folderId),
-              },
-            ]}
-          />
-        </Dropdown>
       </Section>
     );
 
