@@ -329,11 +329,19 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the browser tools (rank BROWSER, after the family's
                                         sandbox tools) come from build_browser_tools with a
                                         BrowserBackend for ChatTurnSetup.browser_target:
-                                        CHROME for the extension's side panel (bind_chat
-                                        with its window), a chat that holds a grant
-                                        (relay.load_grant), or a user whose default
-                                        browser is CHROME with a connected Chrome (needs
-                                        no sandbox); the side panel never gets SANDBOX;
+                                        CHROME for the extension's side panel with its
+                                        own Chrome connected (bind_chat with its window;
+                                        else no browser), or a chat whose saved switch
+                                        (chat_session.use_chrome) is on, even with no
+                                        Chrome connected (the tools then say to connect
+                                        it); a chat with no saved switch takes the
+                                        request's browser, then a grant
+                                        (relay.load_grant), then the user's default
+                                        browser, and saves it (needs no sandbox); a
+                                        parked response resumes on the browser that its
+                                        checkpoint names (parked_response_browser), so
+                                        an approved call fails rather than move; the
+                                        side panel never gets SANDBOX;
                                         else SANDBOX with the sandbox tools when
                                         browser_tools_available
                                         (browser_enabled and chrome_browser_enabled, read

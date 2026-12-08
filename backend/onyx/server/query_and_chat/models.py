@@ -28,7 +28,10 @@ from onyx.server.features.action_policies.models import DecisionBody
 from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
-from onyx.tools.tool_implementations.sandbox.models import PublishedFileView
+from onyx.tools.tool_implementations.sandbox.models import (
+    BrowserTarget,
+    PublishedFileView,
+)
 from onyx.utils.datetime import is_known_timezone
 from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_string
@@ -186,6 +189,10 @@ class SendMessageRequest(BaseModel):
     # Set only by the extension's side panel (origin `chrome_extension`); the
     # turn binds the chat to that window of the user's Chrome.
     chrome_context: ChromeContext | None = None
+    # The chat's "Your Chrome" switch: `chrome` uses the user's Chrome,
+    # `sandbox` ends the chat's Chrome access. None keeps the chat's access,
+    # and the user's default browser decides for a new chat.
+    browser: BrowserTarget | None = None
 
     accepts_follow_ups: bool = Field(
         default=False,
@@ -704,3 +711,9 @@ class ChromeGrantView(BaseModel):
 class ChromeBrowserState(BaseModel):
     installations: list[Installation]
     grant: ChromeGrantView | None
+    # The chat's "Your Chrome" switch; None until the chat's first turn
+    use_chrome: bool | None = None
+
+
+class ChromeSwitchRequest(BaseModel):
+    use_chrome: bool

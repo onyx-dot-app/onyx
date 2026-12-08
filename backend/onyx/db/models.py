@@ -3662,6 +3662,11 @@ class ChatSession(Base):
 
     current_alternate_model: Mapped[str | None] = mapped_column(String, default=None)
 
+    # The chat's "Your Chrome" switch: True drives the owner's Chrome, False
+    # the sandbox's browser. None until the chat's first turn, which takes the
+    # owner's default browser.
+    use_chrome: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
     slack_thread_id: Mapped[str | None] = mapped_column(
         String, nullable=True, default=None
     )

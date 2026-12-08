@@ -12,10 +12,12 @@ from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     ChatSessionCreationRequest,
+    MessageOrigin,
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import (
@@ -118,6 +120,8 @@ class ChatSessionManager:
         accepts_follow_ups: bool = False,
         llm_override: LLMOverride | None = None,
         mentions: list[Mention] | None = None,
+        browser: BrowserTarget | None = None,
+        origin: MessageOrigin = MessageOrigin.UNSET,
     ) -> StreamedResponse:
         chat_message_req = SendMessageRequest(
             message=message,
@@ -133,6 +137,8 @@ class ChatSessionManager:
             accepts_follow_ups=accepts_follow_ups,
             llm_override=llm_override,
             mentions=mentions or [],
+            browser=browser,
+            origin=origin,
         )
 
         with client.stream(

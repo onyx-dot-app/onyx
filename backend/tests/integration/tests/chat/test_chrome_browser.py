@@ -9,20 +9,28 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
-from typing import Any, cast
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import JsonValue
 from starlette.testclient import TestClient, WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from onyx.browser_extension import relay
+from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.settings import SettingsManager
 from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    RequestConditions,
+)
 
 _TENANT = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 _RECEIVE_TIMEOUT_S = 30
@@ -61,6 +69,7 @@ def _connect(user: DATestUser, token: str) -> Iterator[WebSocketTestSession]:
                 _TENANT, UUID(user.id)
             ):
                 time.sleep(0.05)  # test-flakes: allow polls for the server's cleanup
+            assert not relay.connected_installations(_TENANT, UUID(user.id))
 
 
 @contextmanager
@@ -72,7 +81,7 @@ def _extension(user: DATestUser) -> Iterator[WebSocketTestSession]:
         yield socket
 
 
-def _send(socket: WebSocketTestSession, **message: Any) -> None:
+def _send(socket: WebSocketTestSession, **message: JsonValue) -> None:
     socket.send_text(json.dumps(message))
 
 
@@ -144,7 +153,10 @@ def _shared(user: DATestUser) -> Iterator[tuple[WebSocketTestSession, str]]:
         _next(socket, "bind")
         _report_tab(socket, chat_id)
         _next(socket, "grant_saved")
-        yield socket, chat_id
+        try:
+            yield socket, chat_id
+        finally:
+            relay.end_grant(_TENANT, UUID(user.id), UUID(chat_id), notify=False)
 
 
 def test_a_token_opens_one_socket(user_factory: Callable[[], DATestUser]) -> None:
@@ -158,6 +170,27 @@ def test_a_token_opens_one_socket(user_factory: Callable[[], DATestUser]) -> Non
     with pytest.raises(WebSocketDisconnect):
         with _connect(user, token) as socket:
             socket.receive_text()
+
+
+def test_installations_list_the_connected_chrome(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    """A new chat's switch reads this before the chat exists."""
+    user = user_factory()
+
+    def installations() -> list[dict]:
+        response = client.get(
+            f"{API_SERVER_URL}/chat/browser/chrome/installations",
+            headers=user.headers,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    assert installations() == []
+    with _extension(user):
+        listed = installations()
+        assert [i["label"] for i in listed] == ["Test Chrome"]
+        assert "connection_id" not in listed[0]
 
 
 def test_a_side_panel_bind_reaches_the_extension_and_stops(
@@ -193,6 +226,193 @@ def test_a_side_panel_bind_reaches_the_extension_and_stops(
         assert _state(user, chat_id)["grant"] is None
 
 
+def _set_switch(user: DATestUser, chat_id: str, on: bool) -> None:
+    client.put(
+        f"{API_SERVER_URL}/chat/sessions/{chat_id}/browser/chrome",
+        json={"use_chrome": on},
+        headers=user.headers,
+    ).raise_for_status()
+
+
+def test_a_stop_marks_the_end_for_a_turn_that_binds_later(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    """A turn that read the switch before a stop ends the grant that it binds
+    after the stop."""
+    user = user_factory()
+    chat_id = _chat(user)
+    read_at = time.time()
+    assert not relay.revoked_since(_TENANT, UUID(user.id), UUID(chat_id), read_at)
+    relay.end_grant(_TENANT, UUID(user.id), UUID(chat_id), notify=True)
+    assert relay.revoked_since(_TENANT, UUID(user.id), UUID(chat_id), read_at)
+    # A turn that read the switch after the stop keeps its grant
+    assert not relay.revoked_since(
+        _TENANT, UUID(user.id), UUID(chat_id), time.time() + 1
+    )
+
+
+def test_the_chats_switch_binds_chrome_and_ends_it(
+    user_factory: Callable[[], DATestUser], mock_llm: MockLLMScript
+) -> None:
+    """The chat keeps its "Your Chrome" switch: a turn binds Chrome while it
+    is on, and a stop in Chrome or the switch turns it off for every later
+    turn."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Hi."),
+        Reply(text="Hi again."),
+        Reply(text="Hi once more."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    user = user_factory()
+    chat_id = _chat(user)
+    with _extension(user) as socket:
+        # A new chat's first message sends the switch
+        ChatSessionManager.send_message(
+            UUID(chat_id), f"Say hi. {nonce}", user, browser=BrowserTarget.CHROME
+        )
+        bind = _next(socket, "bind")
+        assert bind["chat_session_id"] == chat_id
+        assert bind["side_panel"] is False
+        assert _state(user, chat_id)["use_chrome"] is True
+
+        # A stop in Chrome turns the switch off, so the next turn stays off
+        _send(socket, type="grant_ended", chat_session_id=chat_id)
+        _send(socket, type="ping")
+        _next(socket, "pong")
+        assert _state(user, chat_id)["use_chrome"] is False
+        ChatSessionManager.send_message(UUID(chat_id), "Say hi again.", user)
+        state = _state(user, chat_id)
+        assert state["grant"] is None and state["use_chrome"] is False
+
+        # On again: the next turn binds; off ends the access at once
+        _set_switch(user, chat_id, True)
+        ChatSessionManager.send_message(UUID(chat_id), "Say hi once more.", user)
+        _next(socket, "bind")
+        _set_switch(user, chat_id, False)
+        assert _next(socket, "end_grant")["chat_session_id"] == chat_id
+        state = _state(user, chat_id)
+        assert state["grant"] is None and state["use_chrome"] is False
+
+
+def test_a_turn_binds_again_without_extending_the_access(
+    user_factory: Callable[[], DATestUser], mock_llm: MockLLMScript
+) -> None:
+    """The extension can lose its grant while Onyx keeps it (Chrome restarted,
+    or the admin switch closed the socket). Each turn binds again, with the
+    grant's own end."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Hi."),
+        Reply(text="Hi again."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    user = user_factory()
+    chat_id = _chat(user)
+    with _extension(user) as socket:
+        ChatSessionManager.send_message(
+            UUID(chat_id), f"Say hi. {nonce}", user, browser=BrowserTarget.CHROME
+        )
+        first = _next(socket, "bind")
+        ChatSessionManager.send_message(UUID(chat_id), "Say hi again.", user)
+        again = _next(socket, "bind")
+        assert again["chat_session_id"] == chat_id
+        assert again["expires_at"] == first["expires_at"]
+
+
+def test_a_sandbox_choice_on_a_deep_research_turn_ends_chrome(
+    user_factory: Callable[[], DATestUser], mock_llm: MockLLMScript
+) -> None:
+    """A turn without browser tools still applies the switch: off ends the
+    chat's Chrome access."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Hi."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    user = user_factory()
+    chat_id = _chat(user)
+    with _extension(user) as socket:
+        ChatSessionManager.send_message(
+            UUID(chat_id), f"Say hi. {nonce}", user, browser=BrowserTarget.CHROME
+        )
+        _next(socket, "bind")
+        ChatSessionManager.send_message(
+            UUID(chat_id),
+            "Research hi.",
+            user,
+            deep_research=True,
+            browser=BrowserTarget.SANDBOX,
+        )
+        state = _state(user, chat_id)
+        assert state["grant"] is None and state["use_chrome"] is False
+        assert _next(socket, "end_grant")["chat_session_id"] == chat_id
+
+
+def test_a_new_chat_takes_the_default_browser_without_a_connected_chrome(
+    user_factory: Callable[[], DATestUser], mock_llm: MockLLMScript
+) -> None:
+    """With Your Chrome as the default and no Chrome connected, the chat's
+    first turn still turns the switch on, so the agent asks to connect."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Hi."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    user = user_factory()
+    client.patch(
+        f"{API_SERVER_URL}/user/default-browser",
+        json={"default_browser": "CHROME"},
+        headers=user.headers,
+    ).raise_for_status()
+    chat_id = _chat(user)
+    assert _state(user, chat_id)["use_chrome"] is None
+    ChatSessionManager.send_message(UUID(chat_id), f"Say hi. {nonce}", user)
+    assert _state(user, chat_id)["use_chrome"] is True
+
+
+def test_the_extensions_new_tab_page_sets_the_switch(
+    user_factory: Callable[[], DATestUser], mock_llm: MockLLMScript
+) -> None:
+    """A chat from the extension's new-tab page (no side panel) keeps its
+    "Your Chrome" choice and binds Chrome."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Hi."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    user = user_factory()
+    chat_id = _chat(user)
+    with _extension(user) as socket:
+        ChatSessionManager.send_message(
+            UUID(chat_id),
+            f"Say hi. {nonce}",
+            user,
+            browser=BrowserTarget.CHROME,
+            origin=MessageOrigin.CHROME_EXTENSION,
+        )
+        assert _next(socket, "bind")["chat_session_id"] == chat_id
+        assert _state(user, chat_id)["use_chrome"] is True
+
+
+def test_show_brings_the_chats_tab_to_the_front(
+    user_factory: Callable[[], DATestUser],
+) -> None:
+    user = user_factory()
+    show = f"{API_SERVER_URL}/chat/sessions/{{}}/browser/chrome/show"
+    # A chat with no tab in Chrome has nothing to show
+    response = client.post(show.format(_chat(user)), headers=user.headers)
+    assert response.status_code == 404
+    with _shared(user) as (socket, chat_id):
+        client.post(show.format(chat_id), headers=user.headers).raise_for_status()
+        assert _next(socket, "show_tab")["chat_session_id"] == chat_id
+
+
 def test_a_report_without_a_grant_ends_the_extensions_grant(
     user_factory: Callable[[], DATestUser],
 ) -> None:
@@ -216,9 +436,9 @@ def test_a_stop_in_the_extension_ends_the_grant(
 
 
 def test_another_user_cannot_read_the_chat(
-    admin_user: DATestUser, basic_user: DATestUser
+    user_factory: Callable[[], DATestUser], basic_user: DATestUser
 ) -> None:
-    chat_id = _chat(admin_user)
+    chat_id = _chat(user_factory())
     response = client.get(
         f"{API_SERVER_URL}/chat/sessions/{chat_id}/browser/chrome",
         headers=basic_user.headers,

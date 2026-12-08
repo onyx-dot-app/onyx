@@ -35,12 +35,16 @@ deployments only.
   returns.
 - **A chat can use the user's Chrome** once an admin turns on "Use the User's
   Chrome" (off by default). Onyx asks per site with the normal tool
-  approval card in the chat. The side panel chat always uses Chrome, in the
-  panel's window; the web chat uses the user's default browser. The chat's
-  activity card lists the agent's tab, with Stop. Onyx streams no picture of
-  the tab: the agent works in background tabs, which Chrome does not paint.
-  The user stops it from the activity card, the extension popup, Chrome's
-  debugging bar, or by closing
+  approval card in the chat. The side panel chat uses its own Chrome, in the
+  panel's window; when that Chrome is not connected, or for incognito,
+  multi-model and Deep Research turns, it gets no browser. The panel hides
+  "Read this tab" except for multi-model turns; it shows in place of the
+  Deep Research button, so a Deep Research turn does not get it. The web chat uses Chrome while its "Your Chrome"
+  switch in Actions is on; a new chat starts from the user's default
+  browser. The chat's activity card lists the agent's tab, with Show in
+  Chrome and Stop. Onyx streams no picture of the tab: the agent works in
+  background tabs, which Chrome does not paint. The user stops it from the
+  activity card, the extension popup, Chrome's debugging bar, or by closing
   the side panel.
 
 On failure: the widget shows the error text in the chat when the send fails,
@@ -381,6 +385,13 @@ panel picks up the new session when the user returns.
   does not restore the answer, because the widget saves only what it rendered.
 - **API-key widgets have no key rotation.** The key is whatever the site owner
   pasted. Passthrough leaves expiry to the host page.
+- **The Chrome driver does not see the user's input in a cross-site iframe.**
+  `extensions/chrome/src/browser/driver.js:attach` installs the input hook
+  through the tab's debugger session only, and an out-of-process frame runs in
+  its own target. The agent can still click by point into an approved frame of
+  that kind while the user types there. Keys into such a frame are refused,
+  because the focus check cannot open a world in it. A fix attaches to child
+  targets (`Target.setAutoAttach`).
 
 ---
 

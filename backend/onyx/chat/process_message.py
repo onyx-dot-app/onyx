@@ -4,11 +4,13 @@ An overview can be found in the README.md file in this directory.
 """
 
 import re
+import time
 from collections.abc import Callable
 from concurrent.futures import Future
 from functools import partial
 from uuid import UUID
 
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
 from onyx.agents.compaction import is_input_context
@@ -17,7 +19,9 @@ from onyx.auth.permissions import has_global_permission
 from onyx.browser_extension.relay import (
     bind_chat,
     connected_installations,
+    end_grant,
     load_grant,
+    revoked_since,
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
@@ -91,6 +95,7 @@ from onyx.db.chat import (
     load_message_branch,
     reserve_chat_response_ids,
     reserve_stream_id,
+    set_chat_session_use_chrome,
     set_response_model_names__no_commit,
 )
 from onyx.db.chat_checkpoint import parked_response_browser, parked_response_settings
@@ -385,6 +390,10 @@ def prepare_chat_turn(
         get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S)
     )
     response_ids: list[int] = []
+    # A switch choice that a regeneration saves at its reservation, and when
+    # the turn read the switch
+    changed_use_chrome: bool | None = None
+    chrome_read_at = 0.0
 
     def refresh_admission() -> None:
         if not request_rebuild:
@@ -634,9 +643,11 @@ def prepare_chat_turn(
             )
             # The browser tools drive the user's own Chrome (browser_extension/
             # relay.py) or the sandbox's browser. The side panel binds the chat
-            # to its window; a chat with a Chrome grant keeps it; else the
-            # user's default browser decides. Chrome needs no sandbox, and
-            # extension surfaces never get the sandbox's browser.
+            # to its window. Elsewhere the chat's "Your Chrome" switch
+            # (`ChatSession.use_chrome`) decides; the request's `browser` sets
+            # it, and a chat's first turn takes a grant it already has or the
+            # owner's default browser. Chrome needs no sandbox, and extension
+            # surfaces never get the sandbox's browser.
             tenant_id = get_current_tenant_id()
             chrome_ok = owned_turn and load_browser_enabled(chrome=True)
             installations = (
@@ -654,77 +665,135 @@ def prepare_chat_turn(
             )
             chat_title = chat_session.description or "Untitled chat"
             browser_target: BrowserTarget | None = None
-            # A parked response resumes on the browser that it used: an
-            # approved call fails when that browser is gone, and never moves
-            # to the other one.
+            # A parked response resumes on the browser that it used
             resumed_browser = (
                 parked_response_browser(db_session, parked_response_id)
                 if parked_response_id is not None
                 else None
             )
-            if resumed_browser is BrowserTarget.CHROME:
-                browser_target = BrowserTarget.CHROME
-            elif resumed_browser is BrowserTarget.SANDBOX:
-                if (
-                    sandbox_tools
-                    and browser_tools_available(resumed=True)
-                    and load_browser_enabled()
-                ):
-                    browser_target = BrowserTarget.SANDBOX
-            elif panel is not None and panel_presence is not None:
-                bind_chat(
-                    tenant_id,
-                    user.id,
-                    chat_session.id,
-                    panel_presence,
-                    chat_title=chat_title,
-                    window_id=panel.window_id,
-                    tab_id=panel.tab_id,
-                    side_panel=True,
-                )
-                browser_target = BrowserTarget.CHROME
-            elif chrome_ok and (
-                grant := load_grant(tenant_id, chat_session.id, user.id)
+            # Read again: the user can turn the switch off while the turn
+            # prepares.
+            # Before the read: a stop after it ends a grant that this turn binds
+            chrome_read_at = time.time()
+            if sa_inspect(chat_session).persistent:
+                db_session.refresh(chat_session, attribute_names=["use_chrome"])
+            use_chrome = chat_session.use_chrome
+            bound = False
+            # The chat keeps its switch even on a turn without browser tools
+            # (multi-model, Deep Research); the side panel always uses Chrome.
+            # A resumed response sets nothing: it continues on its browser.
+            if (
+                panel is None
+                and resumed_browser is None
+                and not user.is_anonymous
+                and chat_session.user_id == user.id
+                and chat_session.incognito_record_mode is None
+                and load_browser_enabled(chrome=True)
             ):
-                # The extension can lose its grant while Onyx keeps it (Chrome
-                # restarted, or the admin switch closed the socket): bind
-                # again, with the grant's own end, so the commands run.
-                grant_presence = next(
-                    (
-                        presence
-                        for presence in installations
-                        if presence.installation_id == grant.installation_id
-                    ),
-                    None,
-                )
-                if grant_presence is not None:
+                if new_msg_req.browser is not None:
+                    use_chrome = new_msg_req.browser is BrowserTarget.CHROME
+                elif use_chrome is None:
+                    use_chrome = (
+                        load_grant(tenant_id, chat_session.id, user.id) is not None
+                        or preferences.default_browser == DefaultBrowser.CHROME
+                    )
+                # Saved with the turn; an unchanged value writes nothing, so it
+                # cannot undo a later change
+                if use_chrome != chat_session.use_chrome:
+                    chat_session.use_chrome = use_chrome
+                    if not request_rebuild:
+                        changed_use_chrome = use_chrome
+            if panel is not None and panel_presence is not None:
+                if not request_rebuild:
                     bind_chat(
                         tenant_id,
                         user.id,
                         chat_session.id,
-                        grant_presence,
+                        panel_presence,
                         chat_title=chat_title,
-                        window_id=grant.window_id,
-                        tab_id=None,
-                        side_panel=grant.side_panel,
-                        keep_expiry=True,
+                        window_id=panel.window_id,
+                        tab_id=panel.tab_id,
+                        side_panel=True,
                     )
+                    # A stop since the turn started ends the bind it just made
+                    if revoked_since(
+                        tenant_id, user.id, chat_session.id, chrome_read_at
+                    ):
+                        end_grant(tenant_id, user.id, chat_session.id, notify=True)
                 browser_target = BrowserTarget.CHROME
-            elif (
-                chrome_ok
-                and preferences.default_browser == DefaultBrowser.CHROME
-                and installations
+            elif panel is not None:
+                # The panel's own Chrome is not connected: no other Chrome
+                # stands in for it.
+                pass
+            elif resumed_browser is BrowserTarget.CHROME or (
+                resumed_browser is None and chrome_ok and use_chrome
             ):
-                bind_chat(
-                    tenant_id,
-                    user.id,
-                    chat_session.id,
-                    installations[0],
-                    chat_title=chat_title,
-                )
+                # A resumed response keeps its browser: with the switch off
+                # its Chrome calls fail instead of moving to the sandbox.
+                grant = load_grant(tenant_id, chat_session.id, user.id)
+                if request_rebuild:
+                    # A rebuild for compaction only computes the turn: it
+                    # binds and ends no grant.
+                    pass
+                elif chrome_ok and use_chrome and grant is None and installations:
+                    bound = True
+                    bind_chat(
+                        tenant_id,
+                        user.id,
+                        chat_session.id,
+                        installations[0],
+                        chat_title=chat_title,
+                    )
+                elif chrome_ok and use_chrome and grant is not None:
+                    # The extension can lose its grant while Onyx keeps it
+                    # (Chrome restarted, or the admin switch closed the
+                    # socket): bind again, with the grant's own end.
+                    grant_presence = next(
+                        (
+                            presence
+                            for presence in installations
+                            if presence.installation_id == grant.installation_id
+                        ),
+                        None,
+                    )
+                    if grant_presence is not None:
+                        bound = True
+                        bind_chat(
+                            tenant_id,
+                            user.id,
+                            chat_session.id,
+                            grant_presence,
+                            chat_title=chat_title,
+                            window_id=grant.window_id,
+                            side_panel=grant.side_panel,
+                            keep_expiry=True,
+                        )
+                # Without a connected Chrome, each call tells the agent to ask
+                # the user to connect it.
                 browser_target = BrowserTarget.CHROME
-            elif (
-                sandbox_tools
+                # A stop while the turn prepared can come before this bind:
+                # the grant from the older value ends here. A resumed response
+                # keeps its Chrome target, so its calls fail without access.
+                if bound and revoked_since(
+                    tenant_id, user.id, chat_session.id, chrome_read_at
+                ):
+                    end_grant(tenant_id, user.id, chat_session.id, notify=True)
+                    use_chrome = False
+                    chat_session.use_chrome = False
+            # Off ends the chat's access, also on a turn without browser
+            # tools (multi-model, Deep Research).
+            if (
+                panel is None
+                and not request_rebuild
+                and resumed_browser is not BrowserTarget.CHROME
+                and use_chrome is False
+                and chat_session.user_id == user.id
+            ):
+                end_grant(tenant_id, user.id, chat_session.id, notify=True)
+            if (
+                browser_target is None
+                and resumed_browser is not BrowserTarget.CHROME
+                and sandbox_tools
                 and not from_extension
                 and browser_tools_available(resumed=parked_response_id is not None)
                 and load_browser_enabled()
@@ -1127,7 +1196,8 @@ def prepare_chat_turn(
         refresh_admission()
         # Reserve assistant message IDs so each model response has a saved identity.
         with get_session_with_current_tenant() as db_session:
-            if not response_ids:
+            regeneration = not response_ids
+            if regeneration:
                 response_ids = reserve_chat_response_ids(
                     db_session=db_session,
                     chat_session_id=chat_session_id,
@@ -1135,6 +1205,24 @@ def prepare_chat_turn(
                     model_display_names=[name for _, name in selected_models],
                     deep_research=new_msg_req.deep_research,
                 )
+            if changed_use_chrome is not None:
+                tenant_id = get_current_tenant_id()
+                if regeneration:
+                    # A regeneration saved nothing before
+                    set_chat_session_use_chrome(
+                        db_session, chat_session_id, user.id, changed_use_chrome
+                    )
+                # Checked after the turn's own save of "on": a stop since the
+                # turn read the switch wins, also one that came between the
+                # save and this check, and a later stop saves "off" last. Off
+                # needs no check: the turn's own grant end is no stop.
+                if changed_use_chrome and revoked_since(
+                    tenant_id, user.id, chat_session_id, chrome_read_at
+                ):
+                    set_chat_session_use_chrome(
+                        db_session, chat_session_id, user.id, False
+                    )
+                    end_grant(tenant_id, user.id, chat_session_id, notify=True)
         models = [
             ReservedChatResponse(llm=llm, display_name=name, message_id=message_id)
             for (llm, name), message_id in zip(

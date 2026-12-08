@@ -98,7 +98,7 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
     "external_app": ("id", []),
     "approval_request": ("id", []),
     "action_approval": ("approval_id", ["chat_session_id", "command_id"]),
-    "chat_session": ("id", []),
+    "chat_session": ("id", ["use_chrome"]),
     "oauth_account": ("id", []),
 }
 # Rows a later migration deletes on purpose; the comparison skips them.

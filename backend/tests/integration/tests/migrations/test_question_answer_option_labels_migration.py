@@ -23,7 +23,6 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.db.models import (
     ChatResponseCheckpoint,
-    ChatSession,
     QuestionRequest,
     ToolCall,
 )
@@ -90,18 +89,22 @@ def engine() -> Generator[Engine, None, None]:
 def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
     question_request_id = uuid4()
     with Session(engine) as session:
-        chat = ChatSession()
-        session.add(chat)
-        session.flush()
+        # Plain SQL: the models have columns that later revisions add.
+        chat_id = session.execute(
+            text(
+                "INSERT INTO chat_session (onyxbot_flow, deleted, shared_status) "
+                "VALUES (false, false, 'PRIVATE') RETURNING id"
+            )
+        ).scalar_one()
         message_id = session.execute(
             text(
                 "INSERT INTO chat_message (chat_session_id, message, token_count, "
                 "message_type) VALUES (:chat, '', 0, :type) RETURNING id"
             ),
-            {"chat": chat.id, "type": MessageType.ASSISTANT.name},
+            {"chat": chat_id, "type": MessageType.ASSISTANT.name},
         ).scalar_one()
         call = ToolCall(
-            chat_session_id=chat.id,
+            chat_session_id=chat_id,
             parent_chat_message_id=message_id,
             turn_number=0,
             tool_call_id="call_ask",
@@ -110,7 +113,7 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         )
         session.add(call)
         session.flush()
-        chat_id, call_id = chat.id, call.id
+        call_id = call.id
         session.commit()
     try:
         details = {

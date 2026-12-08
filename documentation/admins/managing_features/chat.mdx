@@ -24,9 +24,12 @@ The page is available in all editions.
 - **Use the User's Chrome**: Lets a chat use the user's own Chrome with the
   [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome).
   The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site.
-  The user watches the agent's tab in the chat panel. Page text goes to Onyx and to the model provider.
-  This switch is off by default. It shows only when **Browser** is on. It does not need chat sandboxes.
-  Users choose their default browser in their own settings. Chats in the extension side panel always use Chrome.
+  The chat's activity card shows the agent's tab, with a button that brings it to the front in Chrome. Page text,
+  page URLs and form values go to Onyx and to the model provider. This switch is off by default.
+  It shows only when **Browser** is on. It does not need chat sandboxes.
+  Users choose their default browser in their own settings, and turn Chrome on or off for each chat.
+  Chats in the extension side panel use Chrome, except incognito, multi-model and Deep Research chats,
+  which get no browser.
 - **Memory**: Lets the agent remember facts about each user across chats.
   Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory,
   and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting,

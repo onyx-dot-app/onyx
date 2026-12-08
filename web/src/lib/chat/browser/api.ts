@@ -53,3 +53,31 @@ export async function stopChromeShare(sessionId: string): Promise<void> {
   if (!response.ok)
     throw new Error(`Stopping the Chrome share failed: ${response.status}`);
 }
+
+/** Brings the chat's current tab to the front of the user's Chrome. */
+export async function showChromeTab(sessionId: string): Promise<void> {
+  const response = await fetch(browserRoute(sessionId, "chrome/show"), {
+    method: "POST",
+  });
+  if (!response.ok)
+    throw new Error(`Showing the Chrome tab failed: ${response.status}`);
+}
+
+/** Sets the chat's "Your Chrome" switch. Off also ends the chat's access. */
+// A Chrome switch save that takes longer fails.
+const CHROME_SWITCH_SAVE_TIMEOUT_MS = 15_000;
+
+export async function setChromeSwitch(
+  sessionId: string,
+  on: boolean
+): Promise<void> {
+  const response = await fetch(browserRoute(sessionId, "chrome"), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ use_chrome: on }),
+    // A save that hangs fails, so the chat's later saves still go out
+    signal: AbortSignal.timeout(CHROME_SWITCH_SAVE_TIMEOUT_MS),
+  });
+  if (!response.ok)
+    throw new Error(`Setting the Chrome switch failed: ${response.status}`);
+}

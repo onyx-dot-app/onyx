@@ -86,6 +86,8 @@ export interface UserContextType {
   updateUserLanguage: (language: Locale | null) => Promise<void>;
 }
 
+// A preference save that takes longer fails, and the next one starts.
+const PREFERENCE_SAVE_TIMEOUT_MS = 15_000;
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
@@ -234,6 +236,8 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       });
   }, [user?.id, effectiveLanguage, navigation, mutateUser]);
 
+  // Each endpoint's saves run one at a time, so the last change wins
+  const preferenceSaves = useRef(new Map<string, Promise<void>>());
   const updatePreferences = useCallback(
     async (
       patch: Partial<UserPreferences>,
@@ -241,6 +245,9 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       body: PreferenceRequestBody = patch
     ): Promise<boolean> => {
       if (!fetchedUser) return false;
+      // One queue per preference: a query string that carries the value
+      // must not split saves of one setting into separate queues
+      const queueKey = new URL(endpoint, window.location.origin).pathname;
       const withPatch = (current: User | null | undefined): User | null =>
         current
           ? { ...current, preferences: { ...current.preferences, ...patch } }
@@ -251,14 +258,30 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       try {
         await mutateUser(
           async () => {
-            const response = await fetch(endpoint, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            });
-            if (!response.ok) {
-              throw new Error(`PATCH ${endpoint} failed: ${response.status}`);
-            }
+            const save = (
+              preferenceSaves.current.get(queueKey) ?? Promise.resolve()
+            )
+              .then(() =>
+                fetch(endpoint, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(body),
+                  // A save that hangs fails, so the later ones still go out
+                  signal: AbortSignal.timeout(PREFERENCE_SAVE_TIMEOUT_MS),
+                })
+              )
+              .then((response) => {
+                if (!response.ok) {
+                  throw new Error(
+                    `PATCH ${endpoint} failed: ${response.status}`
+                  );
+                }
+              });
+            preferenceSaves.current.set(
+              queueKey,
+              save.catch(() => {})
+            );
+            await save;
             return undefined;
           },
           {

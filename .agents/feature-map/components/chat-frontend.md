@@ -350,18 +350,28 @@
   `ChatActivity` reads `/api/chat/sessions/{id}/browser/chrome`
   (`useChromeBrowserState`, polled while a reply runs or the chat has
   access) and lists the agent's tab (`ChromeActivityRow`): its title, its
-  site and "Chrome on your computer", and Stop. Access that starts while the
-  chat shows opens the card. Onyx asks per site with the normal tool approval
-  card in the timeline. A turn picks its browser when it starts
-  (`backend/onyx/chat/process_message.py`), so a live `browser_open` start
-  opens the sandbox's Browser tab only when the chat does not use Chrome
-  (`lib/chat/browser/agentBrowser.ts` reads the chat's Chrome state), and
-  while the chat has access the "+" menu offers no sandbox browser. A sandbox
-  browser that was open before the access began stays until the next send
-  starts a turn (`turnCount`, from the chat leaving `input`); then
-  `ChatRightPanel` closes it.
-  The user picks the default browser in Chat Preferences
-  (`default_browser`, shown while `chrome_browser_available`). The extension
+  site and "Chrome on your computer", a Show in Chrome button that posts
+  `/browser/chrome/show` (the extension brings the tab and its window to the
+  front), and Stop. Access that starts while the chat shows opens the card.
+  Onyx asks per site with the normal tool approval card in the timeline. A
+  turn picks its browser when it starts (`backend/onyx/chat/process_message.py`),
+  so a live `browser_open` start opens the sandbox's Browser tab only when the
+  chat does not use Chrome (`lib/chat/browser/agentBrowser.ts` reads the
+  chat's Chrome state), and while the chat uses Chrome the "+" menu offers no
+  sandbox browser. A sandbox browser that was open before the access began
+  stays until the next send starts a turn (`turnCount`, from the chat leaving
+  `input`); then `ChatRightPanel` closes it.
+  The Actions menu's "Your Chrome" switch (`ChromeSwitchLineItem`) is the
+  chat's `ChatSession.use_chrome`, set with `PUT /browser/chrome`; off also
+  ends access, and every stop (the activity card, the popup, the debugging bar)
+  turns it off. Every turn, queued ones too, reads it. A chat without one yet
+  takes a grant it has or the default browser from Chat Preferences
+  (`default_browser`) on its first turn. A new chat's flip waits in
+  `useNewChatChrome`; `onSubmit` PUTs it once it creates the chat, and sends
+  it as `browser` only if that PUT fails. Without a connected Chrome
+  (`GET /chat/browser/chrome/installations`, which works before the chat
+  exists), the row is disabled and shows a Chrome Web Store link instead of
+  the switch; a switch that is on stays, so it can turn off. The extension
   side panel sends `chrome_context` (its window and tab, from
   `BROWSER_CONTEXT` messages) with each message.
 - **A chat has a right panel, with a toggle at the far end of its header**
