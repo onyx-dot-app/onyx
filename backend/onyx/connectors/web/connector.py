@@ -55,7 +55,7 @@ from onyx.utils.playwright_fetch import (
     start_playwright,
 )
 from onyx.utils.sitemap import list_pages_for_site
-from onyx.utils.url import ssrf_safe_get
+from onyx.utils.url import HostnameResolutionError, ssrf_safe_get
 from onyx.utils.web_content import extract_pdf_text, is_pdf_resource
 
 logger = setup_logger()
@@ -139,9 +139,30 @@ def _is_download_error(e: Exception) -> bool:
     return isinstance(e, PlaywrightError) and "Download is starting" in str(e)
 
 
+def _is_temporary_status(status: int) -> bool:
+    return status in (408, 429) or status >= 500
+
+
+def _is_temporary_fetch_error(e: Exception) -> bool:
+    """True when the page can still exist, so a crawl must not report it as gone."""
+    if isinstance(e, PlaywrightError):
+        # A download link and a redirect loop fail the same way every time.
+        return not (_is_download_error(e) or "ERR_TOO_MANY_REDIRECTS" in str(e))
+    return isinstance(
+        e,
+        (
+            ConnectionError,
+            HostnameResolutionError,
+            requests.ConnectionError,
+            requests.Timeout,
+        ),
+    )
+
+
 class ScrapeResult:
     doc: Document | None = None
     retry: bool = False
+    temporary_failure: bool = False
 
 
 WEB_CONNECTOR_MAX_SCROLL_ATTEMPTS = 20
@@ -629,6 +650,7 @@ class WebConnector(LoadConnector, SlimConnector):
                 session_ctx.last_error = f"Skipped indexing {initial_url} due to HTTP {page_response.status} response"
                 logger.info(session_ctx.last_error)
                 result.retry = True
+                result.temporary_failure = _is_temporary_status(page_response.status)
                 return result
 
             if slim:
@@ -696,6 +718,9 @@ class WebConnector(LoadConnector, SlimConnector):
 
         When slim=True, yields SlimDocument objects (URL id only, no content).
         Playwright is used in all modes — slim skips content extraction only.
+
+        A slim crawl raises at the end if a page failed with a temporary error.
+        Pruning deletes every page that the crawl does not list.
         """
 
         if not self.to_visit_list:
@@ -710,6 +735,7 @@ class WebConnector(LoadConnector, SlimConnector):
         session_ctx.initialize()
 
         batch: list[Document | SlimDocument | HierarchyNode] = []
+        unread_urls: list[str] = []
 
         while session_ctx.to_visit:
             initial_url = session_ctx.to_visit.pop()
@@ -722,6 +748,8 @@ class WebConnector(LoadConnector, SlimConnector):
             except Exception as e:
                 session_ctx.last_error = f"Invalid URL {initial_url} due to {e}"
                 logger.warning(session_ctx.last_error)
+                if _is_temporary_fetch_error(e):
+                    unread_urls.append(initial_url)
                 continue
 
             index = len(session_ctx.visited_links)
@@ -731,6 +759,7 @@ class WebConnector(LoadConnector, SlimConnector):
 
             # Add retry mechanism with exponential backoff
             retry_count = 0
+            unread = False
 
             while retry_count < self.MAX_RETRIES:
                 if retry_count > 0:
@@ -747,6 +776,7 @@ class WebConnector(LoadConnector, SlimConnector):
 
                 try:
                     result = self._do_scrape(index, initial_url, session_ctx, slim=slim)
+                    unread = result.temporary_failure
                     if result.retry:
                         continue
 
@@ -766,6 +796,7 @@ class WebConnector(LoadConnector, SlimConnector):
                             SlimDocument(id=result.doc.id) if slim else result.doc
                         )
                 except Exception as e:
+                    unread = _is_temporary_fetch_error(e)
                     if _is_download_error(e):
                         # A download link, not a page: deterministic, so neither
                         # retry nor relaunch the browser (the context is fine)
@@ -783,6 +814,9 @@ class WebConnector(LoadConnector, SlimConnector):
 
                 break  # success / don't retry
 
+            if unread:
+                unread_urls.append(initial_url)
+
             if len(batch) >= self.batch_size:
                 session_ctx.initialize()
                 session_ctx.at_least_one_doc = True
@@ -793,6 +827,13 @@ class WebConnector(LoadConnector, SlimConnector):
             session_ctx.stop()
             session_ctx.at_least_one_doc = True
             yield batch  # ty: ignore[invalid-yield]
+
+        if slim and unread_urls:
+            session_ctx.stop()
+            raise RuntimeError(
+                f"The crawl is incomplete: {len(unread_urls)} page(s) failed with "
+                f"a temporary error, for example {unread_urls[0]}"
+            )
 
         if not session_ctx.at_least_one_doc:
             if session_ctx.last_error:

@@ -142,6 +142,11 @@ The limits that do apply are times and counts:
 A slow page that exceeds the load timeout on all 3 attempts is dropped from the crawl and recorded as an error,
 rather than indexed with partial content.
 
+A [prune](/admins/connectors/overview) removes the pages that the crawl no longer finds.
+If a page fails with a temporary error on all 3 attempts (a timeout, a connection error, or HTTP 408, 429 or 5xx),
+the prune fails and deletes nothing. A page that fails each time blocks every prune,
+so fix the page or remove the links to it. Pages that return HTTP 403, 404 or 410 are removed.
+
 ## Troubleshooting
 
 | Message or symptom                          | Cause and fix                                                                                                                                                                                                  |
