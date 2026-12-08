@@ -53,6 +53,7 @@ export interface PlaygroundOnboarding {
   step: OnboardingStep;
   source_skipped: boolean;
   completed_at: string | null;
+  agent_picker_dismissed: boolean;
 }
 
 /** A PATCH: the fields it sets. Fields left out keep their value. */
@@ -66,5 +67,6 @@ export type OnboardingUpdate = Partial<
     | "company_confirmed"
     | "step"
     | "source_skipped"
+    | "agent_picker_dismissed"
   >
 >;

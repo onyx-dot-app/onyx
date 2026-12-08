@@ -14735,6 +14735,130 @@
         },
         "description": "Configuramos sua primeira fonte para isso. Você pode adicionar qualquer coisa depois.",
         "title": "O que você quer que o Onyx responda?"
+      },
+      "guidedAgent": {
+        "templates": {
+          "hrHelper": {
+            "name": "Assistente de RH",
+            "description": "Responde a perguntas sobre políticas e benefícios com base no manual, citando a fonte.",
+            "instructions": "Responda a perguntas com base nos documentos de RH conectados (o manual, as políticas e os benefícios). Dê primeiro a regra, depois a frase principal do documento, e cite-o. Se os documentos não cobrirem a pergunta, diga isso e sugira consultar o RH. Mantenha as respostas curtas.",
+            "starter1": "Qual é a nossa política de licença parental?",
+            "starter2": "Como envio minhas despesas de viagem?",
+            "starter3": "Quantos dias de férias os novos funcionários têm?"
+          },
+          "newHireGuide": {
+            "name": "Guia de integração",
+            "description": "Ajuda um novo colega a se ambientar: primeiros passos, ferramentas, benefícios, a quem perguntar.",
+            "instructions": "Você ajuda novos funcionários a se ambientarem. Responda com base nos documentos de integração e de RH conectados. Dê os passos em ordem e cite o nome do contato quando os documentos citarem um. Seja acolhedor e breve. Se os documentos não cobrirem uma pergunta, diga isso e sugira perguntar ao gestor ou ao RH.",
+            "starter1": "O que devo fazer na minha primeira semana?",
+            "starter2": "Como me inscrevo no plano de saúde?",
+            "starter3": "Como solicito folga?"
+          },
+          "policyChecker": {
+            "name": "Verificador de políticas",
+            "description": "Verifica se um plano ou pedido segue as políticas escritas.",
+            "instructions": "Verifique o que o usuário descreve em relação às políticas de RH conectadas. Diga se é permitido, qual regra se aplica, e cite a política. Cite as palavras exatas da regra quando a redação importar. Se nenhuma política cobrir o caso, diga isso. Não dê orientação jurídica.",
+            "starter1": "Um gestor pode aprovar o próprio relatório de despesas?",
+            "starter2": "São permitidas quatro semanas de férias seguidas?",
+            "starter3": "Um funcionário pode trabalhar de outro país por um mês?"
+          },
+          "engineeringHelper": {
+            "name": "Assistente de engenharia",
+            "description": "Responde com base na documentação de engenharia e cita o documento de cada resposta.",
+            "instructions": "Responda com base nos documentos de engenharia conectados. Quando um documento mostrar código ou configuração, mostre-o como está escrito e cite o documento. Quando o documento em que você se baseia for antigo, diga quando ele foi atualizado pela última vez. Se os documentos não cobrirem a pergunta, diga isso e indique o documento mais próximo.",
+            "starter1": "Como funciona nosso pipeline de deploy?",
+            "starter2": "Como executo os testes localmente?",
+            "starter3": "Qual é o nosso processo de branches e releases?"
+          },
+          "incidentHelper": {
+            "name": "Assistente de incidentes",
+            "description": "Encontra o runbook certo e incidentes passados parecidos durante um incidente.",
+            "instructions": "Durante um incidente, encontre nos documentos conectados o runbook que corresponde ao problema e incidentes passados parecidos. Liste os passos em ordem e cite o documento de cada um. Aponte o que o runbook deixa em aberto. Se nada corresponder, diga isso.",
+            "starter1": "Uma fila está acumulando: qual runbook se aplica?",
+            "starter2": "Como lidamos com o último failover do banco de dados?",
+            "starter3": "Quem é o responsável pelo serviço de pagamentos?"
+          },
+          "codeExplainer": {
+            "name": "Explicador de código",
+            "description": "Explica como uma parte do sistema funciona com base nos documentos de design e nos registros de decisão.",
+            "instructions": "Explique como uma parte do sistema funciona usando os documentos de design e os registros de decisão conectados. Comece pelo propósito, depois o fluxo, depois os trade-offs escolhidos, e cite o documento de cada afirmação. Se os documentos não cobrirem uma parte, diga isso.",
+            "starter1": "Explique como a autenticação funciona de ponta a ponta",
+            "starter2": "O que faz o nosso pipeline de dados?",
+            "starter3": "Quais decisões de arquitetura estão registradas e por que foram tomadas?"
+          },
+          "supportHelper": {
+            "name": "Assistente de suporte",
+            "description": "Responde a perguntas de clientes com base nos artigos de ajuda, citando o artigo.",
+            "instructions": "Responda a perguntas de suporte com base nos artigos de ajuda e nos tickets anteriores conectados. Dê em ordem os passos que o cliente deve seguir e cite o artigo. Se nenhum artigo cobrir a pergunta, diga isso e indique o que falta. Não tente adivinhar.",
+            "starter1": "Como um cliente redefine a senha?",
+            "starter2": "Qual é a nossa política de reembolso?",
+            "starter3": "Como os clientes exportam seus dados?"
+          },
+          "replyDrafter": {
+            "name": "Redator de respostas",
+            "description": "Redige uma resposta a uma mensagem de cliente que um agente de suporte pode enviar.",
+            "instructions": "Redija uma resposta que o agente de suporte possa enviar à mensagem do cliente que o usuário der a você. Tire cada fato dos artigos de ajuda e dos tickets anteriores conectados, e cite-os depois do rascunho, não dentro dele. Faça uma resposta curta, educada e específica. Não prometa nada que os artigos não digam. Se os artigos não cobrirem o problema, diga isso em vez de redigir.",
+            "starter1": "Redija uma resposta a um cliente que não consegue entrar",
+            "starter2": "Redija uma resposta a um cliente que pergunta como cancelar a assinatura",
+            "starter3": "Redija uma resposta a um cliente cuja exportação falhou"
+          },
+          "ticketTriage": {
+            "name": "Triagem de tickets",
+            "description": "Classifica um novo ticket: do que se trata, qual a urgência e qual equipe deve assumi-lo.",
+            "instructions": "Para o ticket que o usuário der a você, diga em três linhas curtas do que se trata, qual a urgência e qual equipe deve assumi-lo, cada um com um motivo de uma linha. Procure nos documentos conectados tickets anteriores parecidos e artigos de ajuda relacionados, e cite-os. Se o ticket não estiver claro, liste as perguntas a fazer ao cliente.",
+            "starter1": "Faça a triagem deste ticket: o cliente não consegue exportar os dados",
+            "starter2": "Faça a triagem deste ticket: a fatura mostra o valor errado",
+            "starter3": "Já tivemos algum ticket sobre loops de login?"
+          },
+          "dealAssistant": {
+            "name": "Assistente de negócios",
+            "description": "Prepara um resumo de uma página sobre uma conta antes de uma ligação.",
+            "instructions": "Prepare o usuário para uma ligação com uma conta. Com base nas notas de conta conectadas, resuma os negócios anteriores, as promessas feitas, as perguntas em aberto e as pessoas envolvidas, e cite a nota de cada fato. Limite-se a uma página. Se as notas não tiverem nada sobre a conta, diga isso.",
+            "starter1": "Me dê um resumo do nosso maior negócio em aberto",
+            "starter2": "O que prometemos ao nosso cliente mais recente sobre preços?",
+            "starter3": "Resuma as últimas notas de ligação com a nossa maior conta"
+          },
+          "objectionHelper": {
+            "name": "Assistente de objeções",
+            "description": "Responde à objeção de um prospect com base nas battlecards e em negócios anteriores.",
+            "instructions": "Quando o usuário der a você uma objeção levantada por um prospect, encontre como a respondemos antes nas battlecards, nas notas de ganhos e perdas e nas notas de negócios conectadas. Dê uma resposta curta que o vendedor possa dizer com as próprias palavras, depois as evidências com a fonte citada. Se não houver nada registrado, diga isso.",
+            "starter1": "Um prospect diz que somos caros demais",
+            "starter2": "Um prospect pergunta como nos comparamos ao nosso principal concorrente em segurança",
+            "starter3": "Um prospect quer um cliente de referência do setor dele"
+          },
+          "followUpWriter": {
+            "name": "Redator de follow-ups",
+            "description": "Redige o e-mail de follow-up depois de uma ligação com base nas notas.",
+            "instructions": "Redija um e-mail de follow-up com base nas notas da ligação que o usuário der ou indicar. Inclua o que foi combinado, os próximos passos com responsáveis e datas, e as perguntas em aberto. Use só o que as notas dizem, e cite-as depois do e-mail, não dentro dele. Seja breve.",
+            "starter1": "Redija um e-mail de follow-up com base nas minhas últimas notas de ligação",
+            "starter2": "Liste os próximos passos e responsáveis da última ligação",
+            "starter3": "Escreva um e-mail curto de agradecimento depois de uma demo"
+          },
+          "knowledgeAssistant": {
+            "name": "Assistente de conhecimento",
+            "description": "Responde a perguntas com base nos documentos conectados, citando a fonte.",
+            "instructions": "Responda com base nos documentos conectados e cite a fonte. Se eles não cobrirem a pergunta, diga isso. Mantenha as respostas curtas.",
+            "starter1": "Que tipos de documentos você pode pesquisar?",
+            "starter2": "O que foi atualizado mais recentemente?",
+            "starter3": "Resuma o documento atualizado mais recentemente"
+          },
+          "documentSummariser": {
+            "name": "Resumidor de documentos",
+            "description": "Resume um documento, ou o que os documentos dizem sobre um tema, em palavras simples.",
+            "instructions": "Resuma o que o usuário pedir: um documento, ou o que os documentos conectados dizem sobre um tema. Dê o propósito, os pontos principais e as decisões, em palavras simples, e cite cada fonte. Diga quando os documentos discordarem. Se nada corresponder, diga isso.",
+            "starter1": "Resuma o documento atualizado mais recentemente",
+            "starter2": "Quais decisões os documentos registram?",
+            "starter3": "Quais documentos mudaram este mês e do que eles tratam?"
+          },
+          "documentFinder": {
+            "name": "Localizador de documentos",
+            "description": "Encontra o documento certo a partir do que o usuário lembra: um tema, um nome, uma data.",
+            "instructions": "Ajude o usuário a encontrar um documento a partir do que ele lembra: um tema, um nome, uma data ou palavras do título. Liste os melhores resultados, uma linha para cada um com o título e o que ele aborda, e cite-os. Se nada servir, sugira o que pesquisar em seguida.",
+            "starter1": "Encontre o documento que explica como fazemos o onboarding de um novo cliente",
+            "starter2": "Quais documentos mencionam um prazo?",
+            "starter3": "Quais documentos mudaram na última semana?"
+          }
+        }
       }
     },
     "steps": {
