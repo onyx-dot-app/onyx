@@ -584,10 +584,12 @@ def test_approving_a_tool_that_an_admin_disabled_meanwhile_reports_it_disabled(
         Reply(text="Done.", conditions=RequestConditions(has_results_for=[CALL_ID])),
     )
     decisions: list[dict[str, str]] = []
+    names: list[str] = []
 
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
     ) -> httpx.Response | None:
+        names.append(request.display_name)
         _set_policies(
             connected_mcp_server,
             admin_user,
@@ -609,7 +611,9 @@ def test_approving_a_tool_that_an_admin_disabled_meanwhile_reports_it_disabled(
     ] == ["disabled"]
     tool_result = mock_llm.requests_in("chat")[-1].tool_result(CALL_ID)
     assert tool_result is not None
-    assert tool_result.endswith('" is blocked, so this call did not run.')
+    assert [tool_result] == [
+        f'"{name}" is blocked, so this call did not run.' for name in names
+    ]
     assert hello.name not in tool_result
 
 
@@ -638,9 +642,12 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
         persona_id=persona.id, user_performing_action=admin_user
     )
 
+    names: list[str] = []
+
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
     ) -> httpx.Response | None:
+        names.append(request.display_name)
         link_persona(
             persona.id,
             connected_mcp_server.integration_id,
@@ -659,7 +666,9 @@ def test_a_tool_the_agent_blocks_while_its_call_waits_is_disabled(
     assert len(streams) == 2
     tool_result = mock_llm.requests_in("chat")[-1].tool_result(CALL_ID)
     assert tool_result is not None
-    assert tool_result.endswith('" is blocked, so this call did not run.')
+    assert [tool_result] == [
+        f'"{name}" is blocked, so this call did not run.' for name in names
+    ]
     assert hello.name not in tool_result
 
 
@@ -1793,8 +1802,9 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
     if outcome == "approved":
         assert "Hello, team!" in tool_result
     else:
-        assert tool_result.startswith('The user rejected "')
-        assert tool_result.endswith('", so it did not run.')
+        assert tool_result == (
+            f'The user rejected "{request.display_name}", so it did not run.'
+        )
         assert hello.name not in tool_result
     with get_session_with_current_tenant() as db_session:
         assert db_session.get(ChatResponseCheckpoint, agent_response_id) is None
