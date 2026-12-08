@@ -21,10 +21,17 @@ Backfill:
   delete leaves, and they have no files.
 - Each user with artifacts gets a My Library root, whose id is
   md5('library_root:' || user_id)::uuid, as db/library.py makes it.
-- An artifact is placed in its owner's root under its effective name only
-  when that name is unique in the root, ignoring case (the first by
-  created_at, id). The other rows stay unplaced, and the indexing beat
-  places them with a free " (n)" name (db/library.py:adopt_unplaced_files).
+- An artifact of a soft-deleted chat (chat_session.deleted), which old code
+  hid, goes into its owner's root already in the Trash, under its effective
+  name: trashed_at = now(), trash_root_id = itself, no VM path, REMOVED from
+  the search index. The user can restore it, and the trash purge deletes it
+  after 30 days. adopt_unplaced_files does the same for the unplaced rows
+  of deleted chats.
+- Every other artifact is placed in its owner's root under its effective
+  name only when that name is unique among them in the root, ignoring case
+  (the first by created_at, id). The other rows stay unplaced, and the
+  indexing beat places them with a free " (n)" name
+  (db/library.py:adopt_unplaced_files).
 - A version's chat and creator are its artifact's chat and user, which
   matches today's access.
 
@@ -83,12 +90,12 @@ FROM chat_artifact
 
 # The effective name is the one that every read used before: a rename's
 # name, else the newest available version's file name, else the newest
-# version's file id.
-_PLACE_UNIQUE_NAMES = f"""
-WITH effective AS (
+# version's file id. Only the artifacts that are not placed yet.
+_EFFECTIVE_NAMES = """
     SELECT
         artifact.id,
         artifact.user_id,
+        artifact.chat_session_id,
         coalesce(artifact.name, available.display_name, newest.file_id) AS name
     FROM chat_artifact artifact
     LEFT JOIN LATERAL (
@@ -108,7 +115,27 @@ WITH effective AS (
         ORDER BY version.version DESC
         LIMIT 1
     ) newest ON true
-), ranked AS (
+    WHERE artifact.folder_id IS NULL
+"""
+
+_TRASH_FILES_OF_DELETED_CHATS = f"""
+WITH effective AS ({_EFFECTIVE_NAMES})
+UPDATE chat_artifact artifact
+SET folder_id = {_ROOT_ID.format(user_id="effective.user_id")},
+    root_id = {_ROOT_ID.format(user_id="effective.user_id")},
+    name = effective.name,
+    trashed_at = now(),
+    trash_root_id = artifact.id,
+    path = NULL,
+    index_status = 'REMOVED',
+    index_attempts = 0
+FROM effective
+JOIN chat_session chat ON chat.id = effective.chat_session_id
+WHERE effective.id = artifact.id AND chat.deleted
+"""
+
+_PLACE_UNIQUE_NAMES = f"""
+WITH effective AS ({_EFFECTIVE_NAMES}), ranked AS (
     SELECT
         effective.id,
         effective.user_id,
@@ -416,12 +443,14 @@ def _add_artifact_columns() -> None:
         "chat_artifact_version",
         sa.Column("content_sha256", sa.String(length=64), nullable=True),
     )
+    for column in ("chat_session_id", "user_id", "path"):
+        op.alter_column("chat_artifact", column, nullable=True)
 
 
 def _backfill() -> None:
     op.execute(_DELETE_VERSIONLESS_ARTIFACTS)
-    # REMOVED meant "its chat is deleted"; such a file is now a live Library
-    # file, and the indexing beat writes its document again.
+    # REMOVED meant "its chat is deleted". Such a file goes to the Trash
+    # below, REMOVED again; any other file is indexed again.
     op.execute(
         "UPDATE chat_artifact SET index_status = 'PENDING', index_attempts = 0 "
         "WHERE index_status = 'REMOVED'"
@@ -429,13 +458,12 @@ def _backfill() -> None:
     op.execute(
         _INSERT_ROOTS
     )  # migration-determinism: allow (one root per existing owner, id from md5 of the user id)
+    op.execute(_TRASH_FILES_OF_DELETED_CHATS)
     op.execute(_PLACE_UNIQUE_NAMES)
     op.execute(_BACKFILL_VERSION_PROVENANCE)
 
 
 def _finish_artifact_constraints() -> None:
-    for column in ("chat_session_id", "user_id", "path"):
-        op.alter_column("chat_artifact", column, nullable=True)
     op.drop_constraint(
         "chat_artifact_chat_session_id_fkey", "chat_artifact", type_="foreignkey"
     )
