@@ -78,6 +78,16 @@ def _add_live_user_count_where_clause(
     )
 
 
+def get_live_user_emails(db_session: Session) -> set[str]:
+    """The emails of the users ``get_live_users_count`` counts."""
+    select_stmt = _add_live_user_count_where_clause(
+        # User.email is mistyped by ty, breaking the select() overload match.
+        select(User.email),  # ty: ignore[no-matching-overload]
+        False,
+    )
+    return set(db_session.scalars(select_stmt))
+
+
 def get_live_users_count(db_session: Session) -> int:
     """
     Returns the number of users in the system.

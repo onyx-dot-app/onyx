@@ -9049,7 +9049,8 @@
         "toasts": {
           "inviteFailed": "Falha ao convidar usuários",
           "invited": "{count, plural, one {# usuário convidado} other {# usuários convidados}}",
-          "noValidEmails": "Adicione pelo menos um endereço de e-mail válido"
+          "noValidEmails": "Adicione pelo menos um endereço de e-mail válido",
+          "talkToSales": "Falar com vendas"
         }
       },
       "modals": {

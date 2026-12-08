@@ -365,6 +365,8 @@ USAGE_LIMIT_MCP_SERVERS_PLAYGROUND = int(
 USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND = int(
     os.environ.get("USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND", "5")
 )
+# People a playground tenant may have: users and pending invites together.
+USAGE_LIMIT_USERS_PLAYGROUND = int(os.environ.get("USAGE_LIMIT_USERS_PLAYGROUND", "5"))
 # Outbound action calls (MCP, custom API and catalog app actions) a playground
 # tenant may make in one minute.
 PLAYGROUND_ACTION_CALLS_PER_MINUTE = max(

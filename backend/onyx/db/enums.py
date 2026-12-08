@@ -1253,6 +1253,8 @@ class UsageType(str, PyEnum):
     MCP_SERVERS = "mcp_servers"
     # Custom APIs: OpenAPI (and REST without a spec) and GraphQL integrations.
     CUSTOM_APIS = "custom_apis"
+    # People in the tenant: its users and its pending invites.
+    USERS = "users"
 
 
 class WindowAnchor(str, PyEnum):
