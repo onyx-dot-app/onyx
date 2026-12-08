@@ -247,6 +247,7 @@ export function findRenderer(
 export type RunStepKind =
   | "webSearch"
   | "search"
+  | "query"
   | "read"
   | "browser"
   | "command"
@@ -271,7 +272,9 @@ function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
     [BrowserToolRenderer, "browser"],
     [ExecToolRenderer, "command"],
     [PythonToolRenderer, "command"],
-    [PostgresToolRenderer, "command"],
+    // The knowledge-base query tool runs no command: its steps read
+    // "Queried knowledge base", and the summary says the same.
+    [PostgresToolRenderer, "query"],
     [ApplyPatchToolRenderer, "edit"],
     [PublishFilesToolRenderer, "publish"],
     [FileReaderToolRenderer, "file"],

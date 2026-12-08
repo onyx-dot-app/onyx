@@ -196,6 +196,54 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
   });
 
+  it("says a knowledge-base query queried the knowledge base", () => {
+    const placement = { turn_index: MAX_HOISTED_STEPS, tab_index: 0 };
+    const query: Packet[] = [
+      {
+        placement,
+        obj: {
+          type: PacketType.POSTGRES_TOOL_START,
+          query: { table: "document" },
+        },
+      },
+      {
+        placement,
+        obj: { type: PacketType.POSTGRES_TOOL_DOCUMENTS, documents: [] },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ];
+    const queryRun: TurnGroup[] = [
+      ...longRun.slice(0, -1),
+      {
+        turnIndex: MAX_HOISTED_STEPS,
+        steps: [
+          {
+            key: "query",
+            groupKey: "query",
+            turnIndex: MAX_HOISTED_STEPS,
+            tabIndex: 0,
+            packets: query,
+            nestedCalls: [],
+            streamPackets: query,
+            codeMode: null,
+          },
+        ],
+      },
+    ];
+
+    render(
+      <AgentTimeline
+        turnGroups={queryRun}
+        chatState={{ agent }}
+        stopPacketSeen
+      />
+    );
+
+    expect(
+      screen.getByText("Searched the web, queried the knowledge base")
+    ).toBeVisible();
+  });
+
   it("leaves a poll of a running command out of the summary", () => {
     const turnIndex = MAX_HOISTED_STEPS + 1;
     const poll: Packet[] = [
