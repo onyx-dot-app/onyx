@@ -472,8 +472,22 @@ class TestCapabilityChangesCannotEraseADefault:
         db_session: Session,
         provider_name: str,
     ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
+        """A model the catalog does not know keeps the capabilities it was
+        saved with, so removing one is a real change. (A catalog model always
+        has the catalog's.)"""
+        provider = _create_test_provider(
+            db_session,
+            provider_name,
+            [
+                ModelConfigurationUpsertRequest(
+                    name="custom-vision-model",
+                    is_visible=True,
+                    supports_image_input=True,
+                ),
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
+            ],
+        )
+        update_default_vision_provider(provider.id, "custom-vision-model", db_session)
 
         with pytest.raises(
             ValueError,
@@ -488,7 +502,7 @@ class TestCapabilityChangesCannotEraseADefault:
                     api_key_changed=True,
                     model_configurations=[
                         ModelConfigurationUpsertRequest(
-                            name="gpt-6-sol",
+                            name="custom-vision-model",
                             is_visible=True,
                             supports_image_input=False,
                         ),
