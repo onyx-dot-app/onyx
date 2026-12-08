@@ -24,7 +24,6 @@ from onyx.connectors.zendesk.models import ZendeskRole, ZendeskTicketPage, Zende
 from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 
 _ADMIN_REMEDIATION: str = "Use the API token of a Zendesk admin."
-# Enough tickets that one is likely live when the oldest were deleted.
 _TICKET_SAMPLE_SIZE: int = 10
 
 
@@ -62,7 +61,6 @@ class _ArticleAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_article_access",
             display_name="Article visibility is readable",
             requires_connector_instance=False,
-            # Waits for the content type.
             requires_connector_config=True,
             remediation=_ADMIN_REMEDIATION,
         )
@@ -92,7 +90,6 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_ticket_access",
             display_name="Ticket users and comments are readable",
             requires_connector_instance=False,
-            # Waits for the content type.
             requires_connector_config=True,
             remediation=_ADMIN_REMEDIATION,
         )
@@ -107,7 +104,6 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             page = gateway.get_ticket_page(
                 start_time=0, per_page=_TICKET_SAMPLE_SIZE, include_access=True
             )
-            # The export lists deleted tickets, whose comments are gone.
             live = next(
                 (ticket for ticket in page.data if ticket.get("status") != "deleted"),
                 None,
@@ -243,7 +239,6 @@ class _UserSegmentsCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_user_segments",
             display_name="Help Center user segments are readable",
             requires_connector_instance=False,
-            # Waits for the content type.
             requires_connector_config=True,
             remediation=_ADMIN_REMEDIATION,
         )

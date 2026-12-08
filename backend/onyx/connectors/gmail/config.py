@@ -13,8 +13,6 @@ _COLLABORATIVE_INBOX_GROUPS = "collaborative_inbox_groups"
 
 class GmailConnectorConfig(ConnectorConfig):
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE
-    # Whether the mail that Collaborative Inbox groups deliver is indexed once
-    # for the group, not once per member.
     index_collaborative_inboxes: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = (
         True
     )

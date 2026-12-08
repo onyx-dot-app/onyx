@@ -270,8 +270,6 @@ class QueryHistoryExport(BaseModel):
             status=task_queue_state.status,
             start=datetime.fromisoformat(start),
             end=datetime.fromisoformat(end),
-            # start_time moves when the job starts or fails. The request time
-            # is the register time.
             start_time=task_queue_state.register_time,
         )
 

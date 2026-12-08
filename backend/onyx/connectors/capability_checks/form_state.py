@@ -90,7 +90,6 @@ def validate_form_state(
         except ValidationError as e:
             errors[name] = _error_message(e)
             continue
-        # validate_assignment stores the validated value on the instance.
         values[name] = scratch.__dict__[name]
     return FormState(
         config_class=config_class,

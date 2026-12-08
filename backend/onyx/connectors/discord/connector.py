@@ -55,18 +55,13 @@ def _convert_message_to_document(
         metadata["Channel"] = channel_name
         semantic_substring += f" in Channel: #{channel_name}"
 
-    # Single messages dont have a title
     title = ""
 
-    # If there is a thread, add more detail to the metadata, title, and semantic identifier
     if isinstance(message.channel, Thread):
-        # Threads do have a title
         title = message.channel.name
 
-        # If its a thread, update the metadata, title, and semantic_substring
         metadata["Thread"] = title
 
-        # Add more detail to the semantic identifier if available
         semantic_substring += f" in Thread: {title}"
 
     snippet: str = (
@@ -82,7 +77,6 @@ def _convert_message_to_document(
         source=DocumentSource.DISCORD,
         semantic_identifier=semantic_identifier,
         doc_updated_at=message.edited_at,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=message.created_at,
         title=title,
         sections=(cast(list[TextSection | ImageSection], sections)),
@@ -117,7 +111,6 @@ async def _fetch_documents_from_channel(
     start_time: datetime | None,
     end_time: datetime | None,
 ) -> AsyncIterable[Document]:
-    # Discord's epoch starts at 2015-01-01
     discord_epoch = datetime(2015, 1, 1, tzinfo=timezone.utc)
     if start_time and start_time < discord_epoch:
         start_time = discord_epoch
@@ -132,7 +125,6 @@ async def _fetch_documents_from_channel(
         after=start_time,
         before=end_time,
     ):
-        # Skip messages that are not the default type
         if channel_message.type != MessageType.default:
             continue
 
@@ -151,7 +143,6 @@ async def _fetch_documents_from_channel(
             after=start_time,
             before=end_time,
         ):
-            # Skip messages that are not the default type
             if thread_message.type != MessageType.default:
                 continue
 
@@ -172,7 +163,6 @@ async def _fetch_documents_from_channel(
             after=start_time,
             before=end_time,
         ):
-            # Skip messages that are not the default type
             if thread_message.type != MessageType.default:
                 continue
 
@@ -194,7 +184,6 @@ def _manage_async_retrieval(
     start: datetime | None = None,
     end: datetime | None = None,
 ) -> Iterable[Document]:
-    # parse requested_start_date_string to datetime
     pull_date: datetime | None = (
         datetime.strptime(requested_start_date_string, "%Y-%m-%d").replace(
             tzinfo=timezone.utc
@@ -203,7 +192,6 @@ def _manage_async_retrieval(
         else None
     )
 
-    # Set start_time to the later of start and pull_date, or whichever is provided
     start_time = max(filter(None, [start, pull_date])) if start or pull_date else None
 
     end_time: datetime | None = end
@@ -268,7 +256,6 @@ class DiscordConnector(PollConnector, LoadConnector):
         self,
         server_ids: list[str] | None = None,
         channel_names: list[str] | None = None,
-        # YYYY-MM-DD
         start_date: str | None = None,
         batch_size: int = INDEX_BATCH_SIZE,
     ):
@@ -346,11 +333,8 @@ if __name__ == "__main__":
     import time
 
     end = time.time()
-    # 1 day
     start = end - 24 * 60 * 60 * 1
-    # "1,2,3"
     server_ids: str | None = os.environ.get("server_ids", None)
-    # "channel1,channel2"
     channel_names: str | None = os.environ.get("channel_names", None)
 
     connector = DiscordConnector(

@@ -157,7 +157,6 @@ async def _get_tenant_id_from_request(
     if mcp_tenant is not None:
         return mcp_tenant
 
-    # Check for API key or PAT in Authorization header
     tenant_id = extract_tenant_from_auth_header(request)
     if tenant_id is not None:
         return tenant_id
@@ -184,7 +183,6 @@ async def _get_tenant_id_from_request(
             if tenant_id and not is_valid_schema_name(tenant_id):
                 raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format")
 
-        # Check for anonymous user cookie
         anonymous_user_cookie = request.cookies.get(ANONYMOUS_USER_COOKIE_NAME)
         if anonymous_user_cookie:
             try:
@@ -204,7 +202,6 @@ async def _get_tenant_id_from_request(
 
             except Exception as e:
                 logger.error("Error decoding anonymous user cookie: %s", str(e))
-                # Continue and attempt to authenticate
 
         logger.debug(
             "Token data not found or expired in Redis, defaulting to POSTGRES_DEFAULT_SCHEMA"

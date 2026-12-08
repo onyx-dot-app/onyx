@@ -23,7 +23,6 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 SecondsSinceUnixEpoch = float
 
-# Output types that can include HierarchyNode alongside Documents/SlimDocuments
 GenerateDocumentsOutput = Iterator[list[Document | HierarchyNode]]
 GenerateSlimDocumentOutput = Iterator[list[SlimDocument | HierarchyNode]]
 
@@ -114,10 +113,8 @@ RunScopedCacheFactory: TypeAlias = Callable[[str], RunScopedCache]
 class BaseConnector(abc.ABC, Generic[CT]):
     REDIS_KEY_PREFIX = "da_connector_data:"
 
-    # Optional raw-file persistence hook to save original file
     raw_file_callback: RawFileCallback | None = None
 
-    # Optional shared budget for the source's API calls.
     source_api_limiter: SourceApiLimiter | None = None
 
     # Optional builder of the cache that the workers of a listing run share.
@@ -206,14 +203,12 @@ class BaseConnector(abc.ABC, Generic[CT]):
         return ConnectorCheckpoint(has_more=True)  # ty: ignore[invalid-return-type]
 
 
-# Large set update or reindex, generally pulling a complete state or from a savestate file
 class LoadConnector(BaseConnector):
     @abc.abstractmethod
     def load_from_state(self) -> GenerateDocumentsOutput:
         raise NotImplementedError
 
 
-# Small set updates by time
 class PollConnector(BaseConnector):
     @abc.abstractmethod
     def poll_source(
@@ -222,7 +217,6 @@ class PollConnector(BaseConnector):
         raise NotImplementedError
 
 
-# Slim connectors retrieve just the ids of documents
 class SlimConnector(BaseConnector):
     @abc.abstractmethod
     def retrieve_all_slim_docs(
@@ -234,8 +228,6 @@ class SlimConnector(BaseConnector):
         raise NotImplementedError
 
 
-# Slim connectors retrieve both the ids AND
-# permission syncing information for connected documents
 class SlimConnectorWithPermSync(BaseConnector):
     @abc.abstractmethod
     def retrieve_all_slim_docs_perm_sync(
@@ -252,7 +244,6 @@ class OAuthConnector(BaseConnector):
     supports_manual_credentials: ClassVar[bool] = False
 
     class AdditionalOauthKwargs(BaseModel):
-        # if overridden, all fields should be str type
         pass
 
     @classmethod
@@ -449,7 +440,6 @@ class CheckpointedSlimConnector(BaseConnector[CT]):
 
 
 class Resolver(BaseConnector):
-    # Set by the caller of `reindex`, see `set_reindex_progress_callback`.
     _reindex_progress_callback: Callable[[], None] | None = None
 
     def set_reindex_progress_callback(self, callback: Callable[[], None]) -> None:

@@ -44,7 +44,6 @@ T = TypeVar("T")
 
 logger = setup_logger()
 
-# List of directories/Files to exclude
 exclude_patterns = [
     "logs",
     ".github/",
@@ -96,7 +95,6 @@ def _convert_merge_request_to_document(mr: Any) -> Document:
         source=DocumentSource.GITLAB,
         semantic_identifier=mr.title,
         doc_updated_at=_gitlab_datetime_to_utc(mr.updated_at),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=_gitlab_datetime_to_utc(mr.created_at),
         primary_owners=[get_author(mr.author)],
         metadata={"state": mr.state, "type": "MergeRequest"},
@@ -111,7 +109,6 @@ def _convert_issue_to_document(issue: Any) -> Document:
         source=DocumentSource.GITLAB,
         semantic_identifier=issue.title,
         doc_updated_at=_gitlab_datetime_to_utc(issue.updated_at),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=_gitlab_datetime_to_utc(issue.created_at),
         primary_owners=[get_author(issue.author)],
         metadata={"state": issue.state, "type": issue.type or "Issue"},
@@ -122,10 +119,8 @@ def _convert_issue_to_document(issue: Any) -> Document:
 def _convert_code_to_document(
     project: Project, file: Any, url: str, projectName: str, projectOwner: str
 ) -> Document:
-    # Dynamically get the default branch from the project object
     default_branch = project.default_branch
 
-    # Fetch the file content using the correct branch
     file_content_obj = project.files.get(
         file_path=file["path"],
         ref=default_branch,  # Use the default branch
@@ -135,12 +130,10 @@ def _convert_code_to_document(
     except UnicodeDecodeError:
         file_content = file_content_obj.decode().decode("latin-1")
 
-    # Construct the file URL dynamically using the default branch
     file_url = (
         f"{url}/{projectOwner}/{projectName}/-/blob/{default_branch}/{file['path']}"
     )
 
-    # Create and return a Document object
     doc = Document(
         id=file["id"],
         sections=[TextSection(link=file_url, text=file_content)],
@@ -231,9 +224,7 @@ class GitlabConnector(LoadConnector, PollConnector):
             f"{self.project_owner}/{self.project_name}"
         )
 
-        # Fetch code files
         if self.include_code_files:
-            # Fetching using BFS as project.report_tree with recursion causing slow load
             queue = deque([""])  # Start with the root directory
             while queue:
                 current_path = queue.popleft()

@@ -38,7 +38,6 @@ ITEM_SEPARATOR = ","
 class ConfigFieldChange(BaseModel):
     field_name: str
     field_class: FieldClass
-    # NONE for fields that are not SCOPE.
     scope_direction: ScopeDirection = ScopeDirection.NONE
     # Set only for ScopeInclude and ScopeExclude fields.
     added_items: list[str] = []

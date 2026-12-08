@@ -29,7 +29,6 @@ def get_project_permissions(
         ExternalAccess object for the page. None if EE is not enabled or no restrictions found.
     """
 
-    # Check if EE is enabled
     if not global_version.is_ee_version():
         return None
 

@@ -83,7 +83,6 @@ class MicrosoftAuthContext(BaseModel):
 
     app: SkipValidation[msal.ConfidentialClientApplication]
     method: MicrosoftAuthMethod
-    # The certificate's end date, for a certificate account.
     certificate_not_after: datetime | None = None
 
 
@@ -97,16 +96,13 @@ class CertificateData(BaseModel):
 def load_certificate_from_pfx(pfx_data: bytes, password: str) -> CertificateData | None:
     """Load certificate from .pfx file for MSAL authentication"""
     try:
-        # Load the certificate and private key
         private_key, certificate, additional_certificates = (
             pkcs12.load_key_and_certificates(pfx_data, password.encode("utf-8"))
         )
 
-        # Validate that certificate and private key are not None
         if certificate is None or private_key is None:
             raise ValueError("Certificate or private key is None")
 
-        # Convert to PEM format that MSAL expects
         key_pem = private_key.private_bytes(
             encoding=serialization.Encoding.PEM,
             format=serialization.PrivateFormat.PKCS8,

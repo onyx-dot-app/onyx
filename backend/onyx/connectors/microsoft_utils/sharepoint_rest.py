@@ -73,7 +73,6 @@ _ROLE_ASSIGNMENT_EXPAND = ["Member", "RoleDefinitionBindings"]
 # grant fewer readers than the source does, so the read fails instead.
 MAX_READ_ROWS = 1_000_000
 GET_SHAREPOINT_LIST_ITEM_ID_LABEL = "get_sharepoint_list_item_id"
-# SharePoint's largest page of list items.
 LIBRARY_ITEMS_PAGE_SIZE = 5000
 _LIBRARY_INHERITANCE_SELECT = [
     "HasUniqueRoleAssignments",
@@ -92,7 +91,6 @@ _LIST_ITEM_INHERITANCE_SELECT = [
 # rebuild: the SDK answers a spent query with nothing, so a retry must send a
 # new one, and it walks every page again, so the collector starts over.
 
-# securityEnabled tells a security group from a distribution list.
 _NESTED_GROUP_SELECT: list[str] = ["id", "displayName", "securityEnabled"]
 # Graph's code for the group cast on a group kind that cannot nest groups.
 UNSUPPORTED_QUERY_CODE = "Request_UnsupportedQuery"
@@ -249,7 +247,6 @@ def read_site_group_users(
     users: list[SharepointPrincipal] = []
 
     def collect(page: UserCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         for user in page.current_page:
             logger.debug("User: %s", user.to_json())
             if principal := _principal(user):
@@ -287,7 +284,6 @@ def read_folder_unique_id(context: ClientContext, server_relative_path: str) -> 
         separator = "&" if "?" in request.url else "?"
         request.url = f"{request.url}{separator}{alias_param}"
 
-    # Returns the SDK's untyped query object, like the other sleep_and_retry callers.
     def build_query() -> Any:
         folder = Folder(
             context,
@@ -397,7 +393,6 @@ def read_library_inheritance(
         if not page_ids:
             break
         rows_read += len(page_ids)
-        # The library can grow during the read.
         if rows_read > LIBRARY_INHERITANCE_MAX_ITEMS:
             return None
         _check_read_size(items, f"Items of library `{list_id}`")
@@ -427,7 +422,6 @@ def read_sharing_link_scopes(
     scopes: list[str] = []
 
     def collect(page: PermissionCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         scopes.extend(
             permission.link.scope
             for permission in page.current_page
@@ -499,7 +493,6 @@ def _read_entra_group_relation(
     members: list[EntraMember] = []
 
     def collect(page: DirectoryObjectCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         for member in page.current_page:
             logger.debug("%s: %s", relation, member.to_json())
             members.append(_entra_member(member))
@@ -542,7 +535,6 @@ def read_nested_entra_groups(
     groups: list[EntraGroup] = []
 
     def collect(page: DirectoryObjectCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         for member in page.current_page:
             member_data = member.to_json()
             if not member_data.get("id") or not member_data.get("displayName"):

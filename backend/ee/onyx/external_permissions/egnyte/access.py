@@ -88,7 +88,6 @@ def folder_access(
             continue
         email = directory.emails_by_username.get(grant.subject)
         if email is None:
-            # Inactive and deleted users read nothing.
             logger.info("Skipping Egnyte grant to inactive user %s", grant.subject)
             continue
         emails.add(email)

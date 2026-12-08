@@ -37,9 +37,7 @@ class GongConnectorCheckpoint(ConnectorCheckpoint):
     # None means "not yet resolved" — first checkpoint call resolves them.
     # Inner None means "no workspace filter" (fetch all).
     workspace_ids: list[str | None] | None = None
-    # Index into workspace_ids for current workspace
     workspace_index: int = 0
-    # Gong API cursor for current workspace's transcript pagination
     cursor: str | None = None
     # Cached time range — computed once, reused across checkpoint calls
     time_range: tuple[str, str] | None = None
@@ -138,8 +136,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         id_id_map = {
             workspace["id"]: workspace["id"] for workspace in workspaces_details
         }
-        # In very rare case, if a workspace is given a name which is the id of another workspace,
-        # Then the user input is treated as the name
         return {**id_id_map, **name_id_map}
 
     def _fetch_transcript_page(
@@ -478,15 +474,11 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         # attempts — no in-call sleep needed.
         if checkpoint.pending_transcripts:
             yield from self._resolve_pending_transcripts(checkpoint)
-            # If pending still exists and we haven't exhausted attempts, defer
-            # the rest of this invocation — _resolve_pending_transcripts set
-            # has_more=True for us.
             if checkpoint.pending_transcripts:
                 return checkpoint
 
         workspace_ids = checkpoint.workspace_ids
 
-        # If we've exhausted all workspaces, we're done
         if checkpoint.workspace_index >= len(workspace_ids):
             checkpoint.has_more = False
             return checkpoint
@@ -505,7 +497,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
 
         workspace_id = workspace_ids[checkpoint.workspace_index]
 
-        # Step 3: Fetch one page of transcripts
         try:
             page = self._fetch_transcript_page(
                 start_datetime=start_time,
@@ -528,12 +519,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.has_more = True
             return checkpoint
 
-        # Step 4: Process transcripts into documents. Missing-details
-        # transcripts get stashed into checkpoint.pending_transcripts.
         if page.transcripts:
             yield from self._process_transcripts(page.transcripts, checkpoint)
 
-        # Step 5: Update cursor/workspace state
         if page.next_cursor:
             checkpoint.cursor = page.next_cursor
             checkpoint.has_more = True
@@ -542,8 +530,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.cursor = None
             checkpoint.has_more = checkpoint.workspace_index < len(workspace_ids)
 
-        # If pending transcripts were stashed this invocation, we still have
-        # work to do on a future invocation even if pagination is exhausted.
         if checkpoint.pending_transcripts:
             checkpoint.has_more = True
 

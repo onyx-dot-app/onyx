@@ -95,7 +95,6 @@ class OutlookAttachment(BaseModel):
     id: str
     name: str
     size: int = 0
-    # Inline attachments are embedded in the body, almost always signature images.
     is_inline: bool = False
     # Only file attachments are downloaded. Item attachments are nested
     # Outlook items and reference attachments are cloud links.
@@ -120,7 +119,6 @@ class OutlookDeltaPage(BaseModel):
     next_link: str | None = None
 
 
-# Graph's event.type for one meeting expanded from a recurring series.
 EVENT_OCCURRENCE = "occurrence"
 
 
@@ -138,9 +136,7 @@ class OutlookEvent(BaseModel):
     time_zone: str | None = None
     is_all_day: bool = False
     is_cancelled: bool = False
-    # normal, personal, private or confidential.
     sensitivity: str = "normal"
-    # singleInstance, occurrence, exception or seriesMaster.
     event_type: str = "singleInstance"
     series_master_id: str | None = None
     organizer: OutlookRecipient | None = None
@@ -166,7 +162,6 @@ class MailboxCursor(BaseModel):
     opened: bool = False
     # Set when nothing is left to read. The step drops the cursor.
     finished: bool = False
-    # Folders left to walk, popped from the end.
     folders: list[OutlookFolder] = []
     # Every folder id under an excluded root, so a conversation message filed
     # deep inside Deleted Items is dropped like one at its top.
@@ -201,9 +196,7 @@ class ThreadListing(BaseModel):
     received_at: datetime | None = None
     # The thread's first message, whose headers choose the builder.
     is_root: bool = False
-    # The sender, when the run walks its mailbox.
     sender: OutlookMailbox | None = None
-    # The walked mailboxes the message names: the sender and the recipients.
     named: list[OutlookMailbox] = []
 
 

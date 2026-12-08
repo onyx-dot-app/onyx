@@ -431,9 +431,6 @@ def rekey_user_mapping_email(
             .with_for_update()
             .one_or_none()
         )
-        # A row carries someone else's subject once a declined rekey parks it
-        # and an invite hands the address on. Renaming one promotes them into a
-        # workspace, and deleting one cascades their membership away.
         candidate_keys = {(row.email, row.tenant_id) for row in matched_mappings}
         if destination is not None:
             candidate_keys.add((destination.email, destination.tenant_id))
@@ -531,7 +528,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
 
     with get_catalog_session() as db_session:
         try:
-            # Start a transaction
             db_session.begin()
 
             # Batch query 1: Get all existing mappings for these emails to this tenant
@@ -547,7 +543,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             )
             emails_with_mapping = {m.email for m in existing_mappings}
 
-            # Batch query 2: Get all active mappings for these emails (any tenant)
             active_mappings = (
                 db_session.query(UserTenantMapping)
                 .filter(
@@ -570,8 +565,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             if new_active_seat_emails:
                 from ee.onyx.server.tenants.billing import enforce_cloud_seat_limit
 
-                # Lock + bill held across the inserts below. Rolled back
-                # on Stripe decline by the outer ``except Exception``.
                 enforce_cloud_seat_limit(
                     seats_needed=len(new_active_seat_emails),
                     tenant_id=tenant_id,
@@ -593,7 +586,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
                     )
                 )
 
-            # Commit the transaction
             db_session.commit()
             logger.info("Successfully added users %s to tenant %s", emails, tenant_id)
 
@@ -671,7 +663,6 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
         # before this tenant's row becomes active.
         db_session.flush()
         if destination is None:
-            # A fresh mapping starts unlinked: subjects attach on the next login.
             destination = UserTenantMapping(
                 email=email,
                 tenant_id=tenant_id,
@@ -691,7 +682,6 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
     if len(remaining_pending) != len(pending_users):
         write_pending_users(remaining_pending)
 
-    # Add to invited users
     invited_users = get_invited_users()
     if email not in invited_users:
         invited_users.append(email)
@@ -797,8 +787,6 @@ def accept_user_invite(
                         if (oauth_name, account_id) not in linked_identities
                     ]
                 )
-                # Every subject presented today that was not already linked now
-                # links to the destination row.
                 db_session.flush()
 
                 for candidate in mappings:
@@ -946,7 +934,6 @@ def get_tenant_count(tenant_id: str) -> int:
     if not emails:
         return 0
 
-    # Now count how many of those users are actually active in the tenant's User table
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         user_count = (
             db_session.query(User)
@@ -978,7 +965,6 @@ def get_tenant_invitation(email: str) -> TenantSnapshot | None:
         )
 
         if invitation:
-            # Get the user count for this tenant
             user_count = (
                 db_session.query(UserTenantMapping)
                 .filter(

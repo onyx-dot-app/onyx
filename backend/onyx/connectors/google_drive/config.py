@@ -35,7 +35,6 @@ _GENERAL_TOGGLE_FIELDS = (
     "include_my_drives",
     "include_files_shared_with_me",
 )
-# The connector ignores the general toggles when a specific request is set.
 _GENERAL_TOGGLE = FieldPolicy(
     FieldClass.SCOPE,
     scope=ScopeToggle(widens_when=True),
@@ -76,7 +75,6 @@ class GoogleDriveConnectorConfig(GoogleDriveCredentialBinding, ConnectorConfig):
     shared_drive_urls: Annotated[str | None, _SPECIFIC_REQUEST] = None
     my_drive_emails: Annotated[str | None, _SPECIFIC_REQUEST] = None
     shared_folder_urls: Annotated[str | None, _SPECIFIC_REQUEST] = None
-    # The users whose drives are walked.
     specific_user_emails: Annotated[
         str | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),

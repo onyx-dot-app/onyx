@@ -29,7 +29,6 @@ logger = setup_logger()
 _THROTTLE_KEY_LEAD_UP = "license_reclaim_throttle"
 _THROTTLE_KEY_URGENT = "license_reclaim_throttle_urgent"
 
-# Consecutive attempts that found nothing newer. Outlives the throttle it sizes.
 _IDLE_ROUNDS_KEY = "license_reclaim_idle_rounds"
 _IDLE_ROUNDS_TTL_SEC = 24 * 60 * 60
 
@@ -100,14 +99,12 @@ def reclaim_license_task(*, tenant_id: str) -> None:  # noqa: ARG001
             return
         payload = stored.payload
 
-        # Sales-issued licenses are replaced by hand, nothing to fetch.
         if payload.source == LicenseSource.MANUAL_UPLOAD:
             return
 
         if not is_license_due_for_reclaim(payload.expires_at):
             return
 
-        # Everything past here reaches the control plane.
         if not _reclaim_slot_is_free(payload.expires_at):
             return
 
@@ -123,7 +120,6 @@ def reclaim_license_task(*, tenant_id: str) -> None:  # noqa: ARG001
             _record_attempt(found_newer=False)
             return
         except LicenseNotStoredError:
-            # The row went away between the load above and here.
             return
         except (requests.RequestException, ValueError) as e:
             # A transient outage or a malformed response retries next run, and

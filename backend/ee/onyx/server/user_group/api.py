@@ -808,7 +808,6 @@ def set_group_manager(
             is_manager=request.is_manager,
         )
     except ValueError as e:
-        # Target isn't a member of the group (a manager is always a member).
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
     db_session.commit()
 

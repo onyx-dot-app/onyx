@@ -102,7 +102,6 @@ class GraphDirectory(PrincipalDirectory):
                 if member.odata_type in (None, EntraDirectoryObjectType.USER):
                     members.add(member.id)
         except AzureDataLakeNotFoundError:
-            # An ACL can still name a deleted group, which holds nobody.
             logger.info("Entra group %s no longer exists", group_id)
             members = set()
         except InsufficientPermissionsError as e:

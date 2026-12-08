@@ -44,11 +44,8 @@ from onyx.utils.retry_wrapper import retry_builder
 logger = setup_logger()
 
 MAX_PAGE_SIZE = 30  # Zendesk API maximum
-# Zendesk's maximum for comment listings.
 _COMMENT_PAGE_SIZE = 100
-# A listing held in memory (one ticket's comments, the content tags) fails past this.
 MAX_LISTED_ITEMS = 100_000
-# Zendesk's maximum for cursor-paged listings of users, memberships and the like.
 _LISTING_PAGE_SIZE = 100
 # Upper bound on how long we'll honor a server-provided Retry-After.
 _MAX_RETRY_AFTER_SLEEP_SECONDS = 60
@@ -395,7 +392,6 @@ class ZendeskSourceOperations(SourceOperations):
         except requests.exceptions.RequestException as e:
             raise ZendeskRequestError(None, str(e)) from e
         if response.status_code == 200:
-            # A sign-in page or a host mapping answers with something else.
             try:
                 payload = response.json()
             except ValueError:

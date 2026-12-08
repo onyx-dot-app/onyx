@@ -145,7 +145,6 @@ def _article_to_document(
     created_at = article.get("created_at")
     create_time = time_str_to_utc(created_at) if created_at else None
 
-    # Build metadata
     metadata: dict[str, str | list[str]] = {
         "labels": [str(label) for label in article.get("label_names", []) if label],
         "content_tags": [
@@ -290,10 +289,8 @@ def _sideload_maps(page: ZendeskTicketPage) -> _TicketSideloads:
 
 
 class ZendeskConnectorCheckpoint(ConnectorCheckpoint):
-    # We use cursor-based paginated retrieval for articles
     after_cursor_articles: str | None
 
-    # We use timestamp-based paginated retrieval for tickets
     next_start_time_tickets: int | None
 
     cached_author_map: dict[str, BasicExpertInfo] | None
@@ -316,7 +313,6 @@ class ZendeskConnector(
         self.content_type = content_type
         self.grant_end_users = grant_end_users
         self.subdomain = ""
-        # Fetch all tags ahead of time
         self.content_tags: dict[str, str] = {}
         self.calls_per_minute = calls_per_minute
         self._ops: ZendeskSourceOperations | None = None

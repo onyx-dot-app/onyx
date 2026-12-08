@@ -36,7 +36,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 CANVAS_LAYOUT_PROPERTY = "canvasLayout"
-# The fields of a file that the listing maps, with its download link.
 LISTING_SELECT_FIELDS = DRIVE_ITEM_SELECT_FIELDS
 # Graph's download links live about one hour. Conversion uses a stored link
 # only while it is younger than this, so a slow download still starts in time.
@@ -166,8 +165,6 @@ def site_page_stub(
     if not isinstance(page_id, str) or not page_id:
         return None
     created = parse_graph_datetime(site_page.get("createdDateTime"))
-    # The same value that the page's document stores as its update time, so
-    # that an unchanged page is not fetched again.
     updated = parse_graph_datetime(site_page.get("lastModifiedDateTime")) or created
     metadata = {
         key: value for key, value in site_page.items() if key != CANVAS_LAYOUT_PROPERTY

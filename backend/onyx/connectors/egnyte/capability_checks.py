@@ -35,7 +35,6 @@ T = TypeVar("T")
 SIGN_IN_CHECK_ID: str = "egnyte_token"
 _FOLDER_CHECK_ID: str = "egnyte_folder"
 _FILES_CHECK_ID: str = "egnyte_files"
-# Folders listed while looking for a file to download.
 _MAX_PROBE_FOLDERS: int = 5
 _PROBE_PAGE_SIZE: int = 20
 # Reading the start of a file proves read access without holding a large file.
@@ -164,7 +163,6 @@ class _FilesCheck(CapabilityCheck[EgnyteConnectorConfig]):
             sample: EgnyteFile | None = find_sample_file(gateway, folder_path)
             if sample is None:
                 return False
-            # Failed files are read again by id.
             gateway.get_file(group_id=sample.group_id)
             gateway.download_file(group_id=sample.group_id, max_bytes=_PROBE_BYTES)
             return True

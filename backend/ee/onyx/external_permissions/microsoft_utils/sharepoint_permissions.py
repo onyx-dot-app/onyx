@@ -227,9 +227,6 @@ def _get_groups_and_members_recursively(
                 if group_info:
                     group_queue.extend(group_info)
             except MicrosoftGraphError as e:
-                # If the group is not found, we skip it. There is a chance that group is still referenced
-                # in sharepoint but it is removed from Azure AD. There is no actual documentation on this, but based on
-                # our testing we have seen this happen.
                 if e.status == 404:
                     logger.warning("Group %s not found", group.login_name)
                     continue

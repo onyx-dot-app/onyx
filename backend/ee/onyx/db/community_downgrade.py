@@ -76,7 +76,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Link tables whose rows the group row's deletion does not cascade to.
 _UNCASCADED_GROUP_LINKS = (
     User__UserGroup,
     UserGroup__ConnectorCredentialPair,
@@ -121,7 +120,6 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
                 auto_sync_options=null(),
                 last_time_perm_sync=None,
                 last_time_external_group_sync=None,
-                # A public pair awaits no permission sync.
                 perm_sync_pending_since=None,
             )
         )
@@ -147,8 +145,6 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
             is_public=False,
         )
     )
-    # is_public stays: a node is readable through its now-public pair, and the
-    # next indexing run of a public pair sets it.
     db_session.execute(
         update(HierarchyNode)
         .where(
@@ -171,7 +167,6 @@ def _make_group_shared_resources_public__no_commit(
     shared_persona_ids: Select[tuple[int]] = select(
         Persona__UserGroup.persona_id
     ).where(Persona__UserGroup.user_group_id.in_(group_ids))
-    # A group's members read a persona shared with the group or owned by it.
     newly_public_persona: ColumnElement[bool] = and_(
         or_(
             Persona.id.in_(shared_persona_ids),
@@ -371,7 +366,6 @@ def _keep_members_in_default_groups__no_commit(
     of these groups joins Admin, so the workspace keeps its admins, and a member
     left in no default group joins Basic. API keys count like users."""
     user_id = User.__table__.c.id
-    # The account types that take their permissions from groups.
     in_group_system: ColumnElement[bool] = User.account_type.in_(
         (AccountType.STANDARD, AccountType.SERVICE_ACCOUNT)
     )

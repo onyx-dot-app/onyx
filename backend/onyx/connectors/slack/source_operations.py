@@ -65,7 +65,6 @@ from onyx.utils.retry_after import parse_retry_after_seconds
 
 logger = setup_logger()
 
-# Messages / items requested per page for paginated Slack calls.
 _SLACK_LIMIT = 900
 
 # Used to serialize access to the retry TTL.
@@ -177,7 +176,6 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
 
         try:
             if retry_after_header_name is None:
-                # This situation usually does not arise. Just in case.
                 raise ValueError(
                     "OnyxRedisSlackRetryHandler.prepare_for_next_attempt: retry-after header name is None"
                 )
@@ -188,7 +186,6 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
                     "OnyxRedisSlackRetryHandler.prepare_for_next_attempt: retry-after header value is None"
                 )
 
-            # Handle case where header value might be a list.
             retry_after_value = (
                 retry_after_header_value[0]
                 if isinstance(retry_after_header_value, list)
@@ -206,7 +203,6 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
         except ValueError:
             duration_s += random.random()
 
-        # Read and extend the ttl.
         ttl_ms = self._redis.pttl(self._delay_key)
         if ttl_ms < 0:  # negative values are error status codes ... see docs
             ttl_ms = 0
@@ -263,13 +259,11 @@ class OnyxSlackWebClient(WebClient):
         from Redis and parsing/writing of retry values to Redis are handled
         properly in one place.
         """
-        # Lock and extend the ttl.
         lock: RedisLock = self._redis.lock(
             self._delay_lock,
             timeout=ONYX_SLACK_LOCK_TTL,
         )
 
-        # Try to acquire the lock.
         start = time.monotonic()
         while True:
             acquired = lock.acquire(blocking_timeout=ONYX_SLACK_LOCK_BLOCKING_TIMEOUT)
@@ -309,7 +303,6 @@ class OnyxSlackWebClient(WebClient):
         urllib/urlopen ... so this is a good place to perform our delay.
         """
 
-        # Read and execute the delay.
         delay_ms = self._redis.pttl(self._delay_key)
         if delay_ms < 0:  # Negative values are error status codes ... see docs.
             delay_ms = 0
@@ -329,7 +322,6 @@ class OnyxSlackWebClient(WebClient):
         with self._lock:
             self.num_requests += 1
 
-        # The delay key should have naturally expired by this point.
         return result
 
 
@@ -367,9 +359,6 @@ def make_slack_web_client(
     delay_lock = make_delay_lock(prefix)
     delay_key = make_delay_key(prefix)
 
-    # NOTE: Slack has a built in RateLimitErrorRetryHandler, but it isn't
-    # designed for concurrent workers. We've extended it with
-    # OnyxRedisSlackRetryHandler.
     onyx_rate_limit_error_retry_handler = OnyxRedisSlackRetryHandler(
         max_retry_count=max_retry_count,
         delay_key=delay_key,
@@ -430,8 +419,6 @@ class SlackTeamsPage(SlackPage):
 
 
 class SlackHistoryPage(SlackPage):
-    # Tolerant default: the checkpoint indexing path treats missing messages as
-    # end-of-channel rather than an error.
     messages: list[dict[str, Any]] = []
 
 
@@ -440,7 +427,6 @@ class SlackUsersPage(SlackPage):
 
 
 class SlackChannelMembersPage(SlackPage):
-    # ``conversations.members`` returns member ids, not user objects.
     members: list[str] = []
 
 
@@ -456,7 +442,6 @@ class SlackAuthTestResponse(SlackResponseModel):
     ok: bool = False
     error: str | None = None
     url: str | None = None
-    # The workspace name and the bot user's name.
     team: str | None = None
     user: str | None = None
     enterprise_id: str | None = None

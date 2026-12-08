@@ -116,24 +116,20 @@ class DrupalWikiConnector(
                 f"Please delete and recreate this connector, or contact Onyx support "
                 f"for assistance with updating the configuration without deleting the connector."
             )
-        # Reject any other unexpected parameters
         if kwargs:
             raise ConnectorValidationError(
                 f"Unexpected parameters for Drupal Wiki connector: {', '.join(kwargs.keys())}"
             )
-        #########################################################
 
         self.base_url = base_url.rstrip("/")
         self.spaces = spaces or []
         self.pages = pages or []
 
-        # If no specific spaces or pages are provided, index all spaces
         self.include_all_spaces = not self.spaces and not self.pages
 
         self.batch_size = batch_size
         self.continue_on_failure = continue_on_failure
 
-        # Attachment processing configuration
         self.include_attachments = include_attachments
         self.allow_images = allow_images
 
@@ -463,16 +459,13 @@ class DrupalWikiConnector(
             space_response = DrupalWikiSpaceResponse.model_validate(resp_json)
 
             logger.info("Fetched %s spaces from %s", len(space_response.content), page)
-            # Collect ids into the set to deduplicate
             for space in space_response.content:
                 all_space_ids.add(space.id)
 
-            # Continue if we got a full page, indicating there might be more
             has_more = len(space_response.content) >= size
 
             page += 1
 
-        # Return a deterministic, sorted list of ids
         space_id_list = sorted(all_space_ids)
         logger.debug("Total spaces fetched: %s", len(space_id_list))
         return space_id_list
@@ -503,7 +496,6 @@ class DrupalWikiConnector(
                 "page": page,
             }
 
-            # Add modifiedAfter parameter if provided
             if modified_after is not None:
                 params["modifiedAfter"] = int(modified_after)
 
@@ -534,11 +526,8 @@ class DrupalWikiConnector(
                 page,
             )
 
-            # Pydantic should automatically parse content items as DrupalWikiPage objects
-            # If validation fails, it will raise an exception which we should catch
             all_pages.extend(page_response.content)
 
-            # Continue if we got a full page, indicating there might be more
             has_more = len(page_response.content) >= size
 
             page += 1
@@ -573,17 +562,14 @@ class DrupalWikiConnector(
             Document object or ConnectorFailure.
         """
         try:
-            # Extract text from HTML, handle None body
             text_content = parse_html_page_basic(page.body or "")
 
             # Ensure text_content is a string, not None
             if text_content is None:
                 text_content = ""
 
-            # Create document URL
             page_url = build_drupal_wiki_document_id(self.base_url, page.id)
 
-            # Create sections with just the page content
             sections: list[TextSection | ImageSection | TabularSection] = [
                 TextSection(text=text_content, link=page_url)
             ]
@@ -607,7 +593,6 @@ class DrupalWikiConnector(
                         )
                     else:
                         download_url = page_url
-                    # Process the attachment
                     attachment_sections, error = self._process_attachment(
                         attachment, page.id, download_url
                     )
@@ -627,14 +612,12 @@ class DrupalWikiConnector(
                             attachment.get("name", "Unknown"),
                         )
 
-            # Create metadata
             metadata: dict[str, str | list[str]] = {
                 "space_id": str(page.homeSpace),
                 "page_id": str(page.id),
                 "type": page.type,
             }
 
-            # Create document
             return Document(
                 id=page_url,
                 sections=sections,
@@ -676,7 +659,6 @@ class DrupalWikiConnector(
         if checkpoint.page_ids is None:
             checkpoint.page_ids = []
 
-        # Initialize page_ids from self.pages if not already set
         if not checkpoint.page_ids and self.pages:
             logger.info("Initializing page_ids from self.pages: %s", self.pages)
             checkpoint.page_ids = [int(page_id.strip()) for page_id in self.pages]
@@ -690,16 +672,13 @@ class DrupalWikiConnector(
             logger.debug("Processing page ID: %s", page_id)
 
             try:
-                # Get the page content directly
                 page = self._get_page_content(page_id)
 
-                # Skip pages outside the time range
                 if not self._is_page_in_time_range(page.lastModified, start, end):
                     logger.info("Skipping page %s - outside time range", page_id)
                     checkpoint.current_page_id_index += 1
                     continue
 
-                # Process the page
                 doc_or_failure = self._process_page(page)
                 yield doc_or_failure
 
@@ -718,7 +697,6 @@ class DrupalWikiConnector(
                     exception=e,
                 )
 
-            # Move to the next page ID
             checkpoint.current_page_id_index += 1
 
         # TODO: The main benefit of CheckpointedConnectors is that they can "save their work"
@@ -729,12 +707,9 @@ class DrupalWikiConnector(
         # at a later time (generally within a few seconds) call the load_from_checkpoint function
         # again with the checkpoint you last returned as long as has_more=True.
 
-        # Process spaces if include_all_spaces is True or spaces are provided
         if self.include_all_spaces or self.spaces:
-            # If include_all_spaces is True, always fetch all spaces
             if self.include_all_spaces:
                 logger.info("Fetching all spaces")
-                # Fetch all spaces
                 all_space_ids = self._get_space_ids()
                 # checkpoint.spaces expects a list of ints; assign returned list
                 checkpoint.spaces = all_space_ids
@@ -742,18 +717,14 @@ class DrupalWikiConnector(
             # Otherwise, use provided spaces if checkpoint is empty
             elif not checkpoint.spaces:
                 logger.info("Using provided spaces: %s", self.spaces)
-                # Use provided spaces
                 checkpoint.spaces = [int(space_id.strip()) for space_id in self.spaces]
 
-            # Process spaces from the checkpoint
             while checkpoint.current_space_index < len(checkpoint.spaces):
                 space_id = checkpoint.spaces[checkpoint.current_space_index]
                 logger.debug("Processing space ID: %s", space_id)
 
-                # Get pages for the current space, filtered by start time if provided
                 pages = self._get_pages_for_space(space_id, modified_after=start)
 
-                # Process pages from the checkpoint
                 while checkpoint.current_page_index < len(pages):
                     page = pages[checkpoint.current_page_index]
                     logger.debug("Processing page: %s (ID: %s)", page.title, page.id)
@@ -767,18 +738,14 @@ class DrupalWikiConnector(
                         checkpoint.current_page_index += 1
                         continue
 
-                    # Process the page
                     doc_or_failure = self._process_page(page)
                     yield doc_or_failure
 
-                    # Move to the next page
                     checkpoint.current_page_index += 1
 
-                # Move to the next space
                 checkpoint.current_space_index += 1
                 checkpoint.current_page_index = 0
 
-        # All spaces and pages processed
         logger.info("Finished processing all spaces and pages")
         checkpoint.has_more = False
         return checkpoint
@@ -814,10 +781,6 @@ class DrupalWikiConnector(
         """
         return DrupalWikiCheckpoint.model_validate_json(checkpoint_json)
 
-    # TODO: unify approach with load_from_checkpoint.
-    # Ideally slim retrieval shares a lot of the same code with non-slim
-    # and we pass in a param is_slim to the main helper function
-    # that does the retrieval.
     @override
     def retrieve_all_slim_docs(
         self,
@@ -843,22 +806,18 @@ class DrupalWikiConnector(
             self.spaces,
         )
 
-        # Process specific page IDs if provided
         if self.pages:
             logger.info("Processing specific pages: %s", self.pages)
             for page_id in self.pages:
                 try:
-                    # Get the page content directly
                     page_content = self._get_page_content(int(page_id.strip()))
 
-                    # Skip pages outside the time range
                     if not self._is_page_in_time_range(
                         page_content.lastModified, start, end
                     ):
                         logger.info("Skipping page %s - outside time range", page_id)
                         continue
 
-                    # Create slim document for the page
                     page_url = build_drupal_wiki_document_id(
                         self.base_url, page_content.id
                     )
@@ -869,7 +828,6 @@ class DrupalWikiConnector(
                     )
                     logger.debug("Added slim document for page %s", page_content.id)
 
-                    # Process attachments for this page
                     attachments = self._get_page_attachments(page_content.id)
                     for attachment in attachments:
                         if self._validate_attachment_filetype(attachment):
@@ -884,7 +842,6 @@ class DrupalWikiConnector(
                                 attachment["id"],
                             )
 
-                    # Yield batch if it reaches the batch size
                     if len(slim_docs) >= self.batch_size:
                         logger.debug(
                             "Yielding batch of %s slim documents", len(slim_docs)
@@ -911,39 +868,30 @@ class DrupalWikiConnector(
                     )
                     raise
 
-        # Process spaces if include_all_spaces is True or spaces are provided
         if self.include_all_spaces or self.spaces:
             logger.info("Processing spaces for slim documents")
-            # Get spaces to process
             spaces_to_process = []
             if self.include_all_spaces:
                 logger.info("Fetching all spaces for slim documents")
-                # Fetch all spaces
                 all_space_ids = self._get_space_ids()
                 spaces_to_process = all_space_ids
                 logger.info("Found %s spaces to process", len(spaces_to_process))
             else:
                 logger.info("Using provided spaces: %s", self.spaces)
-                # Use provided spaces
                 spaces_to_process = [int(space_id.strip()) for space_id in self.spaces]
 
-            # Process each space
             for space_id in spaces_to_process:
                 logger.info("Processing space ID: %s", space_id)
-                # Get pages for the current space, filtered by start time if provided
                 pages = self._get_pages_for_space(space_id, modified_after=start)
 
-                # Process each page
                 for page in pages:
                     logger.debug("Processing page: %s (ID: %s)", page.title, page.id)
-                    # Skip pages outside the time range
                     if end and page.lastModified >= end:
                         logger.info(
                             "Skipping page %s - outside time range (after end)", page.id
                         )
                         continue
 
-                    # Create slim document for the page
                     page_url = build_drupal_wiki_document_id(self.base_url, page.id)
                     slim_docs.append(
                         SlimDocument(
@@ -952,7 +900,6 @@ class DrupalWikiConnector(
                     )
                     logger.info("Added slim document for page %s", page.id)
 
-                    # Process attachments for this page
                     attachments = self._get_page_attachments(page.id)
                     for attachment in attachments:
                         if self._validate_attachment_filetype(attachment):
@@ -967,7 +914,6 @@ class DrupalWikiConnector(
                                 attachment["id"],
                             )
 
-                    # Yield batch if it reaches the batch size
                     if len(slim_docs) >= self.batch_size:
                         logger.info(
                             "Yielding batch of %s slim documents", len(slim_docs)
@@ -980,7 +926,6 @@ class DrupalWikiConnector(
                         if callback:
                             callback.progress("retrieve_all_slim_docs", 1)
 
-        # Yield remaining documents
         if slim_docs:
             logger.debug("Yielding final batch of %s slim documents", len(slim_docs))
             yield slim_docs
@@ -996,8 +941,6 @@ class DrupalWikiConnector(
             raise ConnectorMissingCredentialError("Drupal Wiki")
 
         try:
-            # Try to fetch spaces to validate the connection
-            # Call the new helper which returns the list of space ids
             self._get_space_ids()
         except requests.exceptions.RequestException as e:
             raise ConnectorValidationError(f"Failed to connect to Drupal Wiki: {e}")

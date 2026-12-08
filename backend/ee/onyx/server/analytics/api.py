@@ -137,7 +137,6 @@ def get_onyxbot_analytics(
     resolution_results = [
         OnyxbotAnalyticsResponse(
             total_queries=total_queries,
-            # If it hits negatives, something has gone wrong...
             auto_resolved=max(0, total_queries - total_negatives),
             date=date,
         )
@@ -253,7 +252,6 @@ def get_assistant_stats(
 
     _assert_may_view_agent_analytics(db_session, user, assistant_id)
 
-    # Pull daily usage from the DB calls
     messages_data = fetch_assistant_message_analytics(
         db_session, assistant_id, start, end
     )
@@ -261,12 +259,10 @@ def get_assistant_stats(
         db_session, assistant_id, start, end
     )
 
-    # Map each day => (messages, unique_users).
     daily_messages_map = {date: count for count, date in messages_data}
     daily_unique_users_map = {date: count for count, date in unique_users_data}
     all_dates = set(daily_messages_map.keys()) | set(daily_unique_users_map.keys())
 
-    # Merge both sets of metrics by date
     daily_results: list[AssistantDailyUsageResponse] = [
         AssistantDailyUsageResponse(
             date=date,
@@ -276,7 +272,6 @@ def get_assistant_stats(
         for date in sorted(all_dates)
     ]
 
-    # Now pull a single total distinct user count across the entire time range
     total_msgs = sum(d.total_messages for d in daily_results)
     total_users = fetch_assistant_unique_users_total(
         db_session, assistant_id, start, end

@@ -22,7 +22,6 @@ from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 T = TypeVar("T")
 
 PROBE_PAGE_SIZE: int = 1
-# Enough tickets that one is likely live when the oldest were deleted.
 _TICKET_SAMPLE_SIZE: int = 10
 
 

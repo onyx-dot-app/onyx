@@ -124,7 +124,6 @@ class EffectiveSpendingLimit(BaseModel):
     model_name: str | None
     period: TokenRateLimitPeriod
     unit: BudgetUnit
-    # Tokens or cents.
     budget: float
     scope: TokenRateLimitScope
     user_group_id: int | None
@@ -133,7 +132,6 @@ class EffectiveSpendingLimit(BaseModel):
 
 class EffectiveSpendingLimitsResponse(BaseModel):
     user_id: str
-    # The per-user allowance, resolved per (model, period, unit).
     allowances: list[EffectiveSpendingLimit]
     # Pool budgets that also apply. Group pools never block across groups:
     # the user passes while any of their groups' pools has room.

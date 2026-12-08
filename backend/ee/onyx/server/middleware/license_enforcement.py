@@ -137,7 +137,6 @@ def license_enforcement_middleware(
                     maybe_schedule_license_reclaim, metadata.expires_at, tenant_id
                 )
 
-                # User HAS a license (current or expired)
                 if (
                     metadata.status == ApplicationStatus.GATED_ACCESS
                     and _should_recheck_gated()
