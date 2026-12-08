@@ -2415,6 +2415,18 @@ def auto_approve_for_chat(
     # Read the saved picks under the row lock that the save takes, so a pick
     # saved at the same time is kept.
     db_session.refresh(chat_session, with_for_update=True)
+    # The lock or the agent can stop Auto after the card opened.
+    if not _auto_is_a_pick(
+        db_session,
+        user.id,
+        approval.chat_session_id,
+        integration_id,
+        approval.action_id,
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "The Auto Approve Model cannot decide this action",
+        )
     saved = chat_session.tool_options
     kept = [
         entry
@@ -2457,8 +2469,13 @@ def auto_approve_for_chat(
             call,
         )
     if verdict.verdict is AutoApprovalVerdict.SAFE:
-        # The chat's picks can change while the model decides.
+        # The chat's picks can change while the model decides. The row lock
+        # that a picks save takes holds until the decision commits, so a
+        # Blocked pick saved now waits and is then honored.
         db_session.expire_all()
+        locked = get_owned_chat_session(approval.chat_session_id, user.id, db_session)
+        if locked is not None:
+            db_session.refresh(locked, with_for_update=True)
         policy = current_auto_policy(
             db_session,
             scope=ToolApprovalScope(
@@ -2484,6 +2501,13 @@ def auto_approve_for_chat(
             )
     db_session.refresh(approval)
     decision = approval.decision
+    if decision == ApprovalDecision.EXPIRED:
+        # The run stopped waiting while the model decided.
+        db_session.commit()
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "This request was already decided or is no longer waiting",
+        )
     if decision is None:
         db_session.commit()
         return AutoForChatResponse(
@@ -2515,6 +2539,27 @@ def auto_approve_for_chat(
             approval.chat_message_id,
             body.mcp_headers,
         ),
+    )
+
+
+def _auto_is_a_pick(
+    db_session: Session,
+    user_id: UUID,
+    chat_session_id: UUID,
+    integration_id: int,
+    action: str,
+) -> bool:
+    """Auto is a value that the user can pick for the action in this chat."""
+    policies = chat_action_policies(
+        db_session, user_id, chat_session_id, has_auto_approval_model=True
+    )
+    if policies is None:
+        return False
+    return any(
+        view.key == action and EffectivePolicy.AUTO in view.choices
+        for entry in policies.integrations
+        if entry.integration_id == integration_id
+        for view in entry.actions
     )
 
 
