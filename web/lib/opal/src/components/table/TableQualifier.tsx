@@ -157,9 +157,16 @@ function TableQualifier({
     </div>
   );
 
+  if (!selectable) return qualifier;
+
   // Over an icon or image the disabled checkbox shows only on focus, so the
-  // whole qualifier carries the reason, on hover and on focus.
-  return <Tooltip tooltip={disabledReason}>{qualifier}</Tooltip>;
+  // whole qualifier carries the reason, on hover and on focus. The tooltip
+  // stays mounted while the reason comes and goes, so the checkbox keeps focus.
+  return (
+    <Tooltip tooltip={disabledReason ?? ""} suppressed={!disabled}>
+      {qualifier}
+    </Tooltip>
+  );
 }
 
 export default TableQualifier;
