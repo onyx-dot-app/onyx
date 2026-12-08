@@ -34,7 +34,7 @@ export function usePlaygroundOnboarding() {
   return { record: data, mutate };
 }
 
-/** How often the checklist asks again while a step is open. */
+/** How often the checklist asks again. */
 const CHECKLIST_POLL_MS = 30_000;
 
 export interface GettingStarted extends ChecklistProgress {
@@ -43,8 +43,8 @@ export interface GettingStarted extends ChecklistProgress {
 
 /** The getting-started checklist, for the workspace creator once onboarding is
  * done; null for everyone else and until the status loads. The status comes
- * from what exists, so it asks again on focus and every 30 s while a step is
- * open. */
+ * from what exists, so it asks again on focus and every 30 s: deleted
+ * evidence un-ticks a step, even after all were done. */
 export function useGettingStarted(): GettingStarted | null {
   const { user } = useUser();
   const { record } = usePlaygroundOnboarding();
@@ -54,10 +54,7 @@ export function useGettingStarted(): GettingStarted | null {
     isCreatorAfterOnboarding ? SWR_KEYS.playgroundChecklist : null,
     errorHandlingFetcher,
     {
-      refreshInterval: (latest) =>
-        latest && checklistProgress(latest).current === null
-          ? 0
-          : CHECKLIST_POLL_MS,
+      refreshInterval: CHECKLIST_POLL_MS,
       onErrorRetry: skipRetryOnAuthError,
     }
   );
