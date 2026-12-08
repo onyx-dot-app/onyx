@@ -4,10 +4,6 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Tooltip } from "@opal/components/tooltip/components";
 import type { RichStr } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Row context
-// ---------------------------------------------------------------------------
-
 interface InputRowState {
   /** The row is disabled, so the input inside it is too. */
   disabled: boolean;
@@ -51,10 +47,6 @@ function InputRowProvider({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Row hover
-// ---------------------------------------------------------------------------
-
 /** Radix's default hover delay, which the app's other tooltips use. */
 const ROW_HOVER_DELAY_MS = 700;
 
@@ -94,19 +86,11 @@ function useRowHover(): RowHover {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Input hooks
-// ---------------------------------------------------------------------------
-
 /** The input is disabled by its own prop or by its row. */
 function useInputDisabled(disabled: boolean | undefined): boolean {
   const row = useContext(InputRowContext);
   return Boolean(disabled) || row.disabled;
 }
-
-// ---------------------------------------------------------------------------
-// InputTooltip
-// ---------------------------------------------------------------------------
 
 interface InputTooltipProps {
   /** The input's own tooltip, shown in any state. */

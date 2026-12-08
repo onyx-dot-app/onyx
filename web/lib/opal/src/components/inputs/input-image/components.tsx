@@ -102,16 +102,13 @@ const inputImageClasses = {
 } as const;
 
 export interface InputImageProps {
-  // State control
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
 
-  // Image source
   src?: string;
   alt?: string;
 
-  // Callbacks
   onEdit?: () => void;
   onRemove?: () => void;
   /** Callback when image is dropped onto the component */
@@ -122,7 +119,6 @@ export interface InputImageProps {
   /** Whether to show the edit overlay on hover (default: true) */
   showEditOverlay?: boolean;
 
-  // Size control
   size?: number;
 
   className?: string;
@@ -173,7 +169,6 @@ export default function InputImage({
     }
   };
 
-  // Derive states once
   const imageState: ImageState = isDragActive
     ? "dragActive"
     : hasImage
@@ -181,7 +176,6 @@ export default function InputImage({
       : "empty";
   const abled: AbledState = disabled ? "disabled" : "enabled";
 
-  // Single lookup pattern for all classes
   const containerClass = inputImageClasses.container[imageState][abled];
   const placeholderClass = inputImageClasses.placeholder[imageState][abled];
 
@@ -195,10 +189,8 @@ export default function InputImage({
           style={{ width: size, height: size }}
           {...dropzoneProps}
         >
-          {/* Hidden input for file selection */}
           {onDrop && <input {...getInputProps()} />}
 
-          {/* Main container */}
           <button
             type="button"
             onClick={handleClick}
@@ -217,7 +209,6 @@ export default function InputImage({
                 : undefined
             }
           >
-            {/* Content */}
             {hasImage ? (
               <img
                 src={src}
@@ -234,14 +225,12 @@ export default function InputImage({
               />
             )}
 
-            {/* Drag overlay indicator */}
             {isDragActive && (
               <div className="absolute inset-0 bg-action-selection-05/10 flex items-center justify-center rounded-full pointer-events-none">
                 <SvgPlus className="w-8 h-8 stroke-action-selection-05" />
               </div>
             )}
 
-            {/* Edit overlay - shows on hover/focus when image is uploaded */}
             {showEditOverlay && isInteractive && hasImage && !isDragActive && (
               <div className="absolute bottom-0 start-0 end-0 pointer-events-none">
                 <Hoverable.Item group="inputImage" variant="appear-on-hover">
@@ -277,9 +266,6 @@ export default function InputImage({
           {isInteractive && hasImage && onRemove && (
             <div className="absolute top-1 start-1">
               <Hoverable.Item group="inputImage" variant="appear-on-hover">
-                {/* raw-ok: a 20px compact square none of the Button size
-                  presets offer — the old IconButton TODO, resolved by owning
-                  the element. */}
                 <button
                   type="button"
                   onClick={(event) => {

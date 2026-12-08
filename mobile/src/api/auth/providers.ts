@@ -32,12 +32,10 @@ export function visibleProviders(
 
   const providers: ProviderDescriptor[] = [];
   const password = PROVIDER_REGISTRY.password;
-  // Every deployment mode serves password login.
   if (password) {
     providers.push(password);
   }
   const google = PROVIDER_REGISTRY.google;
-  // The mobile Google OAuth router mounts whenever env credentials exist.
   if (google && config.oauth_enabled) {
     providers.push(google);
   }

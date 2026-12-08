@@ -77,8 +77,6 @@ interface ServerContext {
   queryClient: QueryClient;
 }
 
-// While the selected reply waits on its questions, a sent message answers every one of them. It
-// shows in the chat as the user's message, and the response continues.
 async function answerQuestionsWithMessage(
   sessionId: string,
   questionRequestIds: string[],
@@ -328,8 +326,6 @@ async function runChatStream(
   if (!stillOurs()) return;
   // Delivery ended before the run's stop, and the run can go on without it.
   const lost = accepted && !signal.aborted && !hadError && !sawStop;
-  // The cut stream of a stopped response does not deliver the resolutions of its requests and
-  // questions.
   const stoppedPackets = signal.aborted
     ? (store.getState().sessions.get(sessionId)?.messageTree.get(agentNodeId)
         ?.packets ?? [])
@@ -360,7 +356,6 @@ async function runChatStream(
       sessionId,
       stillOurs,
       () => store.getState().updateChatState(sessionId, "unconfirmed"),
-      // A Stop the server confirms during the wait ends following.
       (next) => !signal.aborted && (lost || next !== streamId),
     );
     // name a new session once it streamed output; skip stop/abort and thrown transport failures
@@ -460,12 +455,10 @@ export function useChatController(
     sessionId ? state.sessions.get(sessionId) : undefined,
   );
 
-  // No open chat on other screens ends the readers and watches of the last one.
   useEffect(() => {
     useChatSessionStore.getState().setCurrentSession(sessionId);
   }, [sessionId]);
 
-  // Hydrate a session opened but not yet in the store (sidebar / relaunch).
   const needsHydration = sessionId != null && sessionData === undefined;
   const hydration = useQuery({
     queryKey: QUERY_KEYS.chatSession(serverUrl, sessionId ?? "new"),

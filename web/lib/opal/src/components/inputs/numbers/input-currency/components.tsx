@@ -23,10 +23,6 @@ import {
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
 
-// ---------------------------------------------------------------------------
-// Types and segment helpers
-// ---------------------------------------------------------------------------
-
 interface AmountSegments {
   whole: string;
   fraction: string;
@@ -64,7 +60,6 @@ function toPlainDecimal(value: number): string {
   return `${digits.slice(0, point)}.${digits.slice(point)}`;
 }
 
-// Adds one to a digit string, carrying: "099" → "100", "99" → "100".
 function incrementDigits(digits: string): string {
   const chars = digits.split("");
   for (let i = chars.length - 1; i >= 0; i--) {
@@ -118,7 +113,6 @@ function parseSegments({ whole, fraction }: AmountSegments): number | null {
 // Width in ch for a segment showing `text` or, while empty, `placeholder`.
 function segmentWidth(text: string, placeholder: string): string {
   const chars = Math.max(text.length, placeholder.length, 1);
-  // Same +4px as .opal-input-segment: DM Mono digit ink is a hair wider than 1ch.
   return `calc(${chars}ch + 4px)`;
 }
 
@@ -131,10 +125,6 @@ function CurrencyMark({ children }: { children: string }) {
     </span>
   );
 }
-
-// ---------------------------------------------------------------------------
-// InputCurrency
-// ---------------------------------------------------------------------------
 
 interface InputCurrencyProps {
   /** The amount, or null when empty. */
@@ -255,16 +245,12 @@ function InputCurrency({
     if (parsed !== value) onChange(parsed);
   }
 
-  // Blur and Enter tidy the display ("3.5" → "3.50").
   function commit(next: AmountSegments) {
     setSegments(toSegments(parseSegments(next), maxFraction, minFraction));
   }
 
   const handleSegmentKeyDown = makeSegmentKeyDownHandler(segments, commit);
 
-  // Inside a form, Enter tidies the display and submits from any segment, like
-  // any text input (every draft is a valid amount). Outside a form, Enter steps
-  // through the segments like Tab.
   function handleKeyDown(
     part: keyof AmountSegments,
     prevRef: React.RefObject<HTMLInputElement | null> | null,
@@ -295,7 +281,6 @@ function InputCurrency({
       update({ ...segments, whole: raw.replace(/\D/g, "") });
       return;
     }
-    // No fraction segment: the decimal key is a no-op like any other.
     if (!showFraction) {
       update({ ...segments, whole: raw.replace(/\D/g, "") });
       return;
@@ -359,7 +344,6 @@ function InputCurrency({
       const [first = "", second] = pieces;
       if (second !== undefined) {
         update({
-          // A pasted separator implies the whole part, as typing one does.
           whole: trimLeadingZeros(first) || "0",
           fraction: showFraction ? second.slice(0, maxFraction) : "",
         });
@@ -390,12 +374,10 @@ function InputCurrency({
           className="opal-input-segmented"
           variant={variant}
           onFocus={() => setFocused(true)}
-          // Tidy when focus leaves the whole field, not on intra-field moves.
           onFieldBlur={() => {
             setFocused(false);
             commit(segments);
           }}
-          // A click on the chrome, not on a segment, focuses the whole segment.
           focusTarget={() => wholeRef.current}
         >
           <div
@@ -404,8 +386,6 @@ function InputCurrency({
             aria-label={strings.inputCurrencyAmount}
             data-placeholder-shown={showPlaceholder || undefined}
           >
-            {/* The segments stay mounted under the placeholder, so a click or
-              Tab still lands in the whole segment and reveals them. */}
             {showPlaceholder && (
               // Inert: a link in a RichStr placeholder must not take focus.
               <span
@@ -421,18 +401,13 @@ function InputCurrency({
                 </Text>
               </span>
             )}
-            {/* Screen readers hear the placeholder while the field is empty,
-              focused or not. */}
             {placeholder && (
               <span id={placeholderId} hidden>
                 <Text>{placeholder}</Text>
               </span>
             )}
             {!parts.symbolAfter && symbol}
-            {/* The number reads left to right on every page, like the digits it
-              holds; the symbol outside it keeps the page's side. */}
             <span className="opal-input-currency-amount" dir="ltr">
-              {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
               <input
                 {...SEGMENT_INPUT_PROPS}
                 inputMode={showFraction ? "decimal" : "numeric"}
@@ -471,7 +446,6 @@ function InputCurrency({
               {showFraction && (
                 <>
                   <CurrencyMark>{parts.decimal}</CurrencyMark>
-                  {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
                   <input
                     {...SEGMENT_INPUT_PROPS}
                     disabled={disabled}

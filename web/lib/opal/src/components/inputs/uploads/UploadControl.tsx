@@ -134,14 +134,10 @@ export default function UploadControl({
         {fileInput}
         <InputContainer
           variant={variant}
-          // Focus moving to the picker is not the user leaving the field.
           onFieldBlur={(e) => {
             if (!pickerOpenRef.current) onBlur?.(e);
           }}
         >
-          {/* The whole field picks files, as a button a label can point at;
-        the × beside it is its own button. Its name is the label, else its
-        text. Enter and Space open the picker, as on any button. */}
           {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- its text is the label inside InputTitleLine; an aria-label would override the <label> name */}
           <button
             id={id}

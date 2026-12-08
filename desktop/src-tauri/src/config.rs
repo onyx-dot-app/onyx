@@ -336,7 +336,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(mixed.rejected_tokens.len(), 1);
-        // The valid fingerprints of a list stay when one item is bad.
         let partly: Config = serde_json::from_str(
             r#"{"rejectedTokens": {"https://a.example.com": ["aa", 1, "bb"]}}"#,
         )

@@ -24,16 +24,12 @@ export interface SendMessageBody {
   file_descriptors: FileDescriptor[];
   deep_research: boolean;
   origin: string;
-  // The device's IANA time zone. Scheduled tasks that the chat creates run in it.
   timezone: string;
-  // Omitted/null = backend defaults: allow all tools and plugins, prefer none, no source filter.
   tool_options?: {
     allowed: ToolOptionsEntry[] | null;
     preferred: { type: "capability"; tool_id: number } | null;
     internal_search_filters: InternalSearchFilters | null;
   } | null;
-  // Omitted or null runs the agent's own default model. Note the singular name: `llm_overrides`
-  // is a separate field for multi-model comparison, which mobile does not use.
   llm_override?: LlmOverride | null;
 }
 
@@ -45,12 +41,10 @@ export interface ChatToolOptions {
   llmOverride: LlmOverride | null;
 }
 
-// status lets the resume caller stay silent on the expected "nothing to resume" (404).
 export class StreamHttpError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    // Backend `error_code`, e.g. APPROVAL_PENDING.
     readonly code: string | null = null,
   ) {
     super(message);
@@ -107,9 +101,7 @@ async function raiseForStatus(response: ExpoResponse): Promise<never> {
     };
     if (typeof parsed.detail === "string") detail = parsed.detail;
     if (typeof parsed.error_code === "string") code = parsed.error_code;
-  } catch {
-    // non-JSON body — keep the status message
-  }
+  } catch {}
   throw new StreamHttpError(detail, response.status, code);
 }
 
@@ -139,7 +131,6 @@ async function* readNdjson(
       if (keepHeartbeats || !isHeartbeat(event)) yield event;
     }
   } finally {
-    // Release the reader on early-return/abort, or the connection leaks.
     void reader.cancel().catch(() => {});
   }
 }
@@ -159,8 +150,6 @@ export async function* streamChatMessage(
   yield* readNdjson(response);
 }
 
-// Replays stream `streamId` from `cursor` (0 = whole buffer), then tails it live. 404 when that
-// stream has no buffer.
 export async function* resumeChatMessage(
   sessionId: string,
   streamId: number,

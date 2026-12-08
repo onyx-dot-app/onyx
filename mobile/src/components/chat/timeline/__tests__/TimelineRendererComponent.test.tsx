@@ -106,7 +106,6 @@ describe("TimelineRendererComponent", () => {
 
   it("defaults timelineLayout to 'timeline' and isLastStep to true when both are unset", () => {
     mockFindRenderer.mockReturnValue(MockRendererNoLayout);
-    // renderTimeline omits isLastStep → the `?? true` default runs.
     const [result] = renderTimeline({ defaultExpanded: true })();
     expect(result.timelineLayout).toBe("timeline");
     expect(result.isLastStep).toBe(true);

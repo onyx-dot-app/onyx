@@ -10,10 +10,6 @@ import { cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
 import type { Spacing } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ContentActionProps = ContentProps & {
   /** Content rendered on the right side, stretched to full height. */
   rightChildren?: React.ReactNode;
@@ -69,10 +65,6 @@ type ContentActionProps = ContentProps & {
   fillRight?: boolean;
 };
 
-// ---------------------------------------------------------------------------
-// ContentAction
-// ---------------------------------------------------------------------------
-
 /**
  * A row layout that pairs a {@link Content} block with optional right-side
  * action children (e.g. buttons, badges).
@@ -109,9 +101,6 @@ function ContentAction({
 }: ContentActionProps) {
   const paddingStyle = { padding: spacingToRem(padding) };
 
-  // Responsive: the title, the control and the description share a grid that
-  // puts the control on the right on desktop, and between the title and the
-  // description on narrow widths.
   if (responsive && rightChildren) {
     const { description, descriptionMaxLines, ...titleProps } = contentProps;
     const font = contentProps.font ?? "main-ui-action";
@@ -145,8 +134,6 @@ function ContentAction({
           {rightChildren}
         </div>
         {description && (
-          // With an icon, the description lines up under the title: one icon
-          // box (`1lh` of the title font) and the gap in.
           <div
             className={cn(
               "opal-content-action-responsive-description",
@@ -185,9 +172,5 @@ function ContentAction({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { ContentAction, type ContentActionProps };

@@ -55,7 +55,6 @@ function UserMessage({ node }: { node: Message }) {
   );
 }
 
-// Web ErrorBanner. No regenerate action yet.
 function ErrorMessage({ node }: { node: Message }) {
   return (
     <View className="py-6">
@@ -115,7 +114,6 @@ function AssistantMessage({
     () => typedAnswerShownBy(toolQuestions),
     [toolQuestions],
   );
-  // Each card follows the answer text of its own and earlier turns.
   const sectionEntries = useMemo(
     () =>
       orderCardsByTurn(pacedDisplayGroups, [
@@ -193,7 +191,6 @@ function AssistantMessage({
         codeModeWorking={codeModeWorking}
         awaitingUser={awaitingUser}
       />
-      {/* Images from every image generation step lead the answer. */}
       {generatedImages.length > 0 ? (
         <View className="flex-row flex-wrap gap-8 px-12">
           {generatedImages.map((image) => (
@@ -207,7 +204,6 @@ function AssistantMessage({
         </View>
       ) : null}
       {sectionEntries.length > 0 ? (
-        // px-12 aligns the answer under the avatar rail (web's px-3).
         <View className="gap-12 px-12">
           {sectionEntries.map((entry) => {
             if (entry.kind === "card") {

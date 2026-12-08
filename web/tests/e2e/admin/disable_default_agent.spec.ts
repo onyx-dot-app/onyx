@@ -12,12 +12,10 @@ const MAX_SETTING_SAVE_ATTEMPTS = 5;
  * Only expands if not already open (checks for the switch element visibility).
  */
 async function expandAdvancedOptions(page: Page): Promise<void> {
-  // Wait for the page title to be visible, signalling the form has loaded
   await expect(page.locator('[aria-label="admin-page-title"]')).toBeVisible({
     timeout: 10000,
   });
 
-  // Check if the switch is already visible (section already expanded)
   const switchEl = page.locator("#disable_default_assistant");
   const alreadyVisible = await switchEl.isVisible().catch(() => false);
   if (alreadyVisible) return;
@@ -27,7 +25,6 @@ async function expandAdvancedOptions(page: Page): Promise<void> {
   await header.scrollIntoViewIfNeeded();
   await header.click();
 
-  // Wait for the collapsible content to expand and switch to appear
   await expect(switchEl).toBeVisible({ timeout: 5000 });
 }
 
@@ -48,7 +45,6 @@ async function setDisableDefaultAssistantSetting(
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await page.waitForLoadState("networkidle");
 
-    // Expand "Advanced Options" collapsible (closed by default)
     await expandAdvancedOptions(page);
 
     const switchEl = page.locator("#disable_default_assistant");
@@ -61,7 +57,6 @@ async function setDisableDefaultAssistantSetting(
       return;
     }
 
-    // Toggle the switch and wait for the auto-save
     const saved = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/admin/settings" &&
@@ -94,13 +89,11 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
   let createdAssistantId: number | null = null;
 
   test.beforeEach(async ({ page }) => {
-    // Log in as admin
     await page.context().clearCookies();
     await loginAs(page, "admin");
   });
 
   test.afterEach(async ({ page }) => {
-    // Clean up any assistant created during the test
     if (createdAssistantId !== null) {
       const client = new OnyxApiClient(page.request);
       await client.deleteAgent(createdAssistantId);
@@ -135,12 +128,10 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
       instructions: "You are a helpful test assistant.",
     });
 
-    // Extract the assistant ID from the URL
     const currentUrl = page.url();
     const agentIdMatch = currentUrl.match(/agentId=(\d+)/);
     expect(agentIdMatch).toBeTruthy();
 
-    // Store for cleanup
     if (agentIdMatch) {
       createdAssistantId = Number(agentIdMatch[1]);
     }
@@ -150,14 +141,11 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
     // The helper leaves the browser on the admin page, which has no app sidebar.
     await page.goto("/app");
 
-    // Click the "New Session" button
     const newSessionButton = page.locator(
       '[data-testid="AppSidebar/new-session"]'
     );
     await newSessionButton.click();
 
-    // Verify the WelcomeMessage shown is NOT from the default agent
-    // Default agent shows onyx-logo, custom agents show agent-name-display
     await expect(page.locator('[data-testid="onyx-logo"]')).not.toBeVisible();
     await expect(
       page.locator('[data-testid="agent-name-display"]')
@@ -170,13 +158,9 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
     // First enable the setting
     await setDisableDefaultAssistantSetting(page, true);
 
-    // Navigate directly to /app
     await page.goto("/app");
 
-    // Verify that we didn't land on the default agent (ID 0)
-    // The assistant selection should be a pinned or available assistant (not ID 0)
     const currentUrl = page.url();
-    // If agentId is in URL, it should not be 0
     if (currentUrl.includes("agentId=")) {
       expect(currentUrl).not.toContain("agentId=0");
     }
@@ -188,11 +172,9 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
     // First enable the setting
     await setDisableDefaultAssistantSetting(page, true);
 
-    // Navigate to chat preferences configuration page
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await page.waitForLoadState("networkidle");
 
-    // Wait for the page to fully render (page title signals form is loaded)
     await expect(page.locator('[aria-label="admin-page-title"]')).toHaveText(
       /^Chat Preferences/,
       { timeout: 10000 }
@@ -207,7 +189,6 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
       timeout: 5000,
     });
 
-    // The "Actions & Tools" section text should still be present but visually disabled
     await expect(page.getByText("Actions & Tools")).toBeVisible();
   });
 
@@ -217,16 +198,13 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
     // Ensure setting is disabled
     await setDisableDefaultAssistantSetting(page, false);
 
-    // Navigate to chat preferences configuration page
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await page.waitForLoadState("networkidle");
 
-    // Verify configuration UI is shown (Actions & Tools section should be visible and enabled)
     await expect(page.getByText("Actions & Tools")).toBeVisible({
       timeout: 10000,
     });
 
-    // Verify the page title
     await expect(page.locator('[aria-label="admin-page-title"]')).toHaveText(
       /^Chat Preferences/
     );
@@ -241,9 +219,6 @@ test.describe("Disable Default Agent Setting @exclusive", () => {
     // Navigate directly to /app without parameters
     await page.goto("/app");
 
-    // The default agent (ID 0) should be available
-    // We can verify this by checking that the app loads successfully
-    // and doesn't force navigation to a specific assistant
     expect(page.url()).toContain("/app");
 
     // Verify the new session button navigates to /app without agentId

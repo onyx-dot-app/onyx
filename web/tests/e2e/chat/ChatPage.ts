@@ -36,7 +36,6 @@ export class ChatPage {
   readonly page: Page;
   readonly inputBar: InputBar;
 
-  // Layout containers
   readonly container: Locator;
   readonly scrollContainer: Locator;
   readonly composerRow: Locator;
@@ -64,7 +63,6 @@ export class ChatPage {
   /** A file tab's Download button, in the right panel's URL bar. */
   readonly rightPanelDownload: Locator;
 
-  // Model picker: the "Add Model" button, then one pill per selected model
   readonly modelSelector: Locator;
   /** A pill opens its switch list, where a row replaces that model. */
   readonly modelPills: Locator;
@@ -75,7 +73,6 @@ export class ChatPage {
   readonly selectedModelOptions: Locator;
   readonly unselectedModelOptions: Locator;
 
-  // Header share menu: share the chat or download its transcript
   readonly shareMenuButton: Locator;
   readonly shareMenu: Locator;
   readonly shareDialog: Locator;
@@ -427,7 +424,6 @@ export class ChatPage {
     const width = await this.rightPanelWidth();
     const viewport = this.page.viewportSize();
     if (!viewport) throw new Error("The page has no viewport");
-    // Drag once the panel's edge is in place
     await expect
       .poll(async () => (await handle.boundingBox())?.x ?? Infinity)
       .toBeLessThan(viewport.width - width + 2);
@@ -484,7 +480,6 @@ export class ChatPage {
       const panel = document.querySelector(
         'aside[aria-label="Files"]'
       )?.parentElement;
-      // The panel's reserve, the app chrome's right panel slot, its row
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
@@ -551,7 +546,6 @@ export class ChatPage {
 
   /** The tiles of the right panel's Files list, from the top. */
   publishedFilesPanelCards(): Locator {
-    // The Files tab's own panel: the "+" button ("Open a tab") sits outside it
     return this.publishedFilesPanel
       .getByRole("tabpanel", { name: "Files" })
       .getByRole("button", { name: /^Open / });
@@ -633,7 +627,6 @@ export class ChatPage {
    * skills, so that `@` opens the picker at once. */
   /** Stops one live agent, by its name, from the activity card. */
   async stopAgent(name: string): Promise<void> {
-    // The Stop takes the place of the run time while the row is hovered
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel
       .getByRole("button", { name: `Stop ${name}`, exact: true })
@@ -704,10 +697,6 @@ export class ChatPage {
     await this.scrollTo("bottom");
     await expectElementScreenshot(this.container, { name: `${name}-bottom` });
   }
-
-  // ---------------------------------------------------------------------------
-  // Message assertions
-  // ---------------------------------------------------------------------------
 
   async expectAnswerParagraph(text: string): Promise<void> {
     await expect(
@@ -856,8 +845,6 @@ export class ChatPage {
     }
     await composerWidth.toBeGreaterThan(1200);
     await composerWidth.toBeLessThanOrEqual(1248);
-    // The composer's center is the conversation's center, up to the
-    // scrollbar's width.
     await expect
       .poll(async () => {
         const composer = await this.inputBar.container.boundingBox();
@@ -1108,10 +1095,6 @@ export class ChatPage {
     await this.inputBar.expectEmpty();
     await this.inputBar.sendButton.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Model picker
-  // ---------------------------------------------------------------------------
 
   modelPill(modelName: string): Locator {
     return this.modelPills.filter({ hasText: modelName });

@@ -125,7 +125,6 @@ function TableQualifier({
         inner
       )}
 
-      {/* Selection overlay */}
       {selectable && (
         <div
           className={cn(

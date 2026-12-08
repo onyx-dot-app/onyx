@@ -9,10 +9,6 @@ import { isRichStr } from "@opal/components/text/InlineMarkdown";
 import { cn } from "@opal/utils";
 import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Which side of the trigger the tooltip appears on. `start` and `end` are
  * logical: in a right-to-left layout `start` is the right side.
@@ -81,10 +77,6 @@ interface TooltipProps {
   children: React.ReactElement;
 }
 
-// ---------------------------------------------------------------------------
-// Direction
-// ---------------------------------------------------------------------------
-
 /** Whether the page reads right to left. The root layout sets `dir`. */
 function isRtl(): boolean {
   return (
@@ -114,10 +106,6 @@ function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
   if (side === "top" || side === "bottom") return side;
   return (side === "start") !== isRtl() ? "left" : "right";
 }
-
-// ---------------------------------------------------------------------------
-// Tooltip
-// ---------------------------------------------------------------------------
 
 /**
  * A minimal tooltip wrapper that shows content on hover.
@@ -158,8 +146,6 @@ function Tooltip({
   sideOffset = 4,
   children,
 }: TooltipProps) {
-  // With `align="follow"`: the pointer's distance from the trigger's start
-  // along the side's axis, and the tooltip's size on that axis.
   const [pointerOffset, setPointerOffset] = useState<number | null>(null);
   const [contentSize, setContentSize] = useState<number>(0);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -169,7 +155,6 @@ function Tooltip({
 
   function trackPointer(event: React.PointerEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    // Measured from the trigger's start edge, which `align="start"` uses.
     setPointerOffset(
       alongY
         ? event.clientY - rect.top
@@ -201,11 +186,6 @@ function Tooltip({
       open={open}
       onOpenChange={onOpenChange}
       delayDuration={delayDuration}
-      /* Radix closes on a pointer that leaves the trigger from the content
-      itself, which tracks the pointer across the gap between the two. A
-      suppressed tooltip renders no content, so the trigger has to do the
-      closing. Without this the tooltip stays open in Radix's eyes, and it
-      appears the moment the suppression lifts. */
       disableHoverableContent={suppressed}
     >
       <TooltipPrimitive.Trigger

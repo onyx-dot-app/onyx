@@ -6,7 +6,6 @@ import { Text, type TextFont } from "@opal/components";
 import { TEXT_FONT_CLASSES } from "@opal/components/text/components";
 import type { RichStr } from "@opal/types";
 import { cn } from "@opal/utils";
-
 // The block shimmer in loaders/styles.css (LineLoader, CardLoader) uses the
 // same wave; keep the two in step.
 
@@ -62,7 +61,6 @@ function TextLoader({
 
     function measure() {
       if (!wave) return;
-      // An inline element's run length is the sum of its line fragments.
       const length = Array.from(wave.getClientRects()).reduce(
         (total, rect) => total + rect.width,
         0
@@ -78,7 +76,6 @@ function TextLoader({
     }
 
     measure();
-    // A new width can rewrap the text and change its run length.
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     return () => observer.disconnect();
@@ -90,8 +87,6 @@ function TextLoader({
       className="opal-text-loader"
       data-truncate={truncate || undefined}
     >
-      {/* A truncated wave is a block. Its line box takes the font's line
-          height, so the text is as tall and placed as plain `Text`. */}
       <span
         ref={waveRef}
         className={cn(

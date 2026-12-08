@@ -199,7 +199,6 @@ describe("useTimelineUIState — display + styling flags", () => {
       run({ finalAnswerComing: true, hasPackets: true, isExpanded: true })
         .showDoneStep,
     ).toBe(true);
-    // Collapsed → no done step even when finalAnswerComing.
     expect(
       run({ finalAnswerComing: true, hasPackets: true }).showDoneStep,
     ).toBe(false);

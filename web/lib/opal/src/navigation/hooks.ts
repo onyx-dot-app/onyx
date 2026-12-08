@@ -83,7 +83,6 @@ function restoreDepth() {
   ) {
     return;
   }
-  // Next's own fields stay as they are.
   const state: unknown = window.history.state;
   const current = typeof state === "object" ? state : null;
   window.history.replaceState(
@@ -315,7 +314,6 @@ export class Navigation {
   }
 }
 
-// One `useNavigation`'s query requests in `queryRequestsInFlight`.
 function createQueryRequestCounter() {
   let pending = 0;
   return {
@@ -346,7 +344,6 @@ export function useNavigation(): Navigation {
     if (isPending) return;
     queryRequests.settle();
   }, [isPending, queryRequests]);
-  // Unmounting mid-request stops counting it.
   useEffect(() => () => queryRequests.settle(), [queryRequests]);
   return navigation;
 }

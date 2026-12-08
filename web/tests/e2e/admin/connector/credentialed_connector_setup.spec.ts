@@ -18,7 +18,6 @@ import { ConnectorSetupPage } from "@tests/e2e/admin/connector/ConnectorSetupPag
 const SOURCE = "confluence";
 const WIKI_BASE = "https://example.atlassian.net/wiki";
 const OTHER_WIKI_BASE = "https://other-example.atlassian.net/wiki";
-// The non-required check the mock fails on request.
 const OPTIONAL_CHECK = "Page comments are readable";
 // The scope tab that needs no spaces, pages or query.
 const SCOPE_EVERYTHING = "Index Everything";
@@ -95,7 +94,6 @@ test.describe("Credentialed connector setup", () => {
   test("an OAuth credential fills in its authorized site and locks it", async ({
     page,
   }) => {
-    // An OAuth-style credential names the one site it was authorized for.
     const oauthCredentialName = `Confluence OAuth Credential E2E ${Date.now()}`;
     const apiClient = new OnyxApiClient(page.request);
     const oauthCredentialId = await apiClient.createCredential(
@@ -116,7 +114,6 @@ test.describe("Credentialed connector setup", () => {
       timeout: 10_000,
     });
 
-    // A site the account was not authorized for makes it unusable.
     const siteUrl = setupPage.textField("wiki_base");
     await siteUrl.fill(OTHER_WIKI_BASE);
     await siteUrl.blur();
@@ -124,7 +121,6 @@ test.describe("Credentialed connector setup", () => {
       "Unsupported site domain"
     );
 
-    // With the site cleared, picking the account fills in its site.
     await siteUrl.fill("");
     await siteUrl.blur();
     await setupPage.selectCredential(oauthCredentialId);
@@ -165,12 +161,10 @@ test.describe("Credentialed connector setup", () => {
       "1 non-required connector check failed."
     );
 
-    // View Failed Checks closes the advisory and opens the checks card.
     await setupPage.viewFailedChecksButton.click();
     await expect(setupPage.failedChecksAdvisory).toBeHidden();
     await expect(setupPage.checkRow(OPTIONAL_CHECK)).toBeInViewport();
 
-    // Create Anyway sends the create request.
     await setupPage.createConnectorButton.click();
     const createRequest = setupPage.waitForCreateRequest();
     await setupPage.createAnywayButton.click();

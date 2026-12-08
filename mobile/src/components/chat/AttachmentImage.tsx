@@ -9,8 +9,6 @@ interface AttachmentImageProps {
   contentFit?: ImageProps["contentFit"];
 }
 
-// Auth'd attachment thumbnail (GET /chat/file/{file_id}) — a rounded square via the shared
-// BearerImage primitive.
 export function AttachmentImage({
   fileId,
   size,

@@ -1,9 +1,7 @@
-// Always require withSentryConfig
 const { withSentryConfig } = require("@sentry/nextjs/config");
 const { PHASE_DEVELOPMENT_SERVER } = require("next/constants");
 const createNextIntlPlugin = require("next-intl/plugin");
 
-// Points next-intl at the request-scoped locale/message resolution.
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
@@ -37,7 +35,6 @@ const nextConfig = {
     root: __dirname,
   },
   images: {
-    // Used to fetch favicons
     remotePatterns: [
       {
         protocol: "https",
@@ -127,8 +124,6 @@ const nextConfig = {
         destination: "/app",
         permanent: true,
       },
-      // NRF routes: Redirect to /nrf which doesn't require auth
-      // (NRFPage handles unauthenticated users gracefully with a login modal)
       {
         source: "/app/nrf/side-panel",
         destination: "/nrf/side-panel",
@@ -144,7 +139,6 @@ const nextConfig = {
         destination: "/app/:path*",
         permanent: true,
       },
-      // Released CLI binaries open these settings paths.
       {
         source: "/app/settings/general",
         destination: "/app/settings/account",
@@ -164,7 +158,6 @@ const nextConfig = {
         destination: "/admin/agents",
         permanent: true,
       },
-      // Old plugin and action pages. Their ids are not integration ids.
       {
         source: "/admin/mcp-actions/:path*",
         destination: "/admin/integrations",
@@ -195,14 +188,11 @@ const nextConfig = {
         destination: "/admin/integrations",
         permanent: false,
       },
-      // Marketplaces moved into a section of the Plugins page.
       {
         source: "/app/customize/plugins/marketplaces",
         destination: "/app/customize/plugins#marketplaces",
         permanent: true,
       },
-      // The member plugin and skill pages moved to Customize. Next.js passes
-      // the query of the old URL on to the new one.
       {
         source: "/app/plugins",
         destination: "/app/customize/plugins",
@@ -342,7 +332,6 @@ const nextConfig = {
         destination: "/admin/ai-providers",
         permanent: true,
       },
-      // AI Models split into AI Providers and Default Models.
       {
         source: "/admin/ai-models",
         destination: "/admin/ai-providers",
@@ -390,8 +379,6 @@ const nextConfig = {
         destination: "/admin/web-search",
         permanent: true,
       },
-      // The connector catalog moved from /admin/add-connector to
-      // /admin/connectors, beside the per-source wizard at /admin/connectors/:source.
       {
         source: "/admin/add-connector",
         destination: "/admin/connectors",
@@ -445,12 +432,10 @@ const nextConfig = {
 // - Without SENTRY_AUTH_TOKEN and NEXT_PUBLIC_SENTRY_DSN: Sentry is completely disabled
 // - With both configured: Capture errors and limited performance data
 
-// Determine if Sentry should be enabled
 const sentryEnabled = Boolean(
   process.env.SENTRY_AUTH_TOKEN && process.env.NEXT_PUBLIC_SENTRY_DSN
 );
 
-// Sentry webpack plugin options
 const sentryWebpackPluginOptions = {
   org: process.env.SENTRY_ORG || "onyx-vl",
   project: process.env.SENTRY_PROJECT || "onyx-web",

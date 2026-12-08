@@ -107,7 +107,6 @@ function Offline() {
     : status
       ? reasonText(status.reason)
       : undefined;
-  // The server answered, but not as Onyx.
   const answered =
     online && (status?.reason.kind === "notOnyx" || status?.reason.kind === "apiNotRouted");
   const checking = status?.checking ?? false;

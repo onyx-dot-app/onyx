@@ -15,7 +15,6 @@ jest.mock("@/api/settings", () => ({ useWorkspaceSettings: jest.fn() }));
 jest.mock("@/hooks/useAgentPreferences", () => ({
   useAgentPreferences: jest.fn(),
 }));
-// ActionsMenu mounts the sheet shell even while closed.
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));

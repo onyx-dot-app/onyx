@@ -543,7 +543,6 @@ Key advantages include:
               "Onyx platform architecture document covering microservices, data flow, and deployment topology.",
             is_internet: false,
           },
-          // An uploaded file has no link: it opens its preview
           {
             document_id: "file-doc-1",
             semantic_identifier: "Team notes.md",
@@ -598,7 +597,6 @@ The platform architecture document provides additional context on how these impr
 
         await screenshotToolbarButtonHoverStates(page, "chat-internal-search");
 
-        // The Sources button opens the answer's sources in the right panel
         await chat.openSources();
         const sources = chat.sourcesPanel();
         await expect(sources).toContainText("Cited");

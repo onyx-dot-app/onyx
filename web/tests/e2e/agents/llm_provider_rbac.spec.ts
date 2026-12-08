@@ -18,11 +18,9 @@ test("Restricted LLM Provider should not appear for unauthorized users", async (
 }) => {
   await page.context().clearCookies();
 
-  // Step 1: Login as admin to create test fixtures
   await loginAs(page, "admin");
   await page.waitForLoadState("networkidle");
 
-  // Step 2: Create a user group that will have access to the restricted provider
   const restrictedGroupName = `Restricted Group ${Date.now()}`;
   let groupId: number | null = null;
   let providerId: number | null = null;
@@ -33,7 +31,6 @@ test("Restricted LLM Provider should not appear for unauthorized users", async (
     groupId = await client.createUserGroup(restrictedGroupName);
     console.log(`Created user group with ID: ${groupId}`);
 
-    // Step 3: Create a restricted LLM provider assigned to that group
     const restrictedProviderName = `Restricted Provider ${Date.now()}`;
     providerId = await client.createRestrictedProvider(
       restrictedProviderName,

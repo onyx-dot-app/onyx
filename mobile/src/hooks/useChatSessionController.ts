@@ -1,4 +1,3 @@
-// Reconnect to server output while the session is open. Server readiness gates the next send.
 import { useEffect } from "react";
 import {
   QueryClient,
@@ -35,8 +34,6 @@ import { useChatSessionStore } from "@/state/chatSessionStore";
 import { useSession } from "@/state/session";
 import { toast } from "@/hooks/useToast";
 
-// Controllers of running recoveries, whoever started them. The open chat's
-// useChatSessionController aborts and releases them when the user leaves.
 const recoveries = new WeakSet<AbortController>();
 
 // Follows a live run until the server is idle, then settles from the saved session. With no
@@ -65,10 +62,8 @@ export async function recoverChatSession(
   recoveries.add(controller);
   // Every failure after the claim releases the reader, so sends do not stay blocked.
   try {
-    // Stop targets the stream this recovery follows.
     if (initialStream !== null)
       store.getState().setStreamId(sessionId, initialStream.stream_id);
-    // The one response a stream writes. A multi-model turn settles from the saved session.
     const responseOf = (stream: ChatStream | null) =>
       stream?.response_ids.length === 1 ? stream.response_ids[0] : undefined;
     // The response whose local failure the settle keeps.
@@ -89,7 +84,6 @@ export async function recoverChatSession(
       // "lost": delivery ended before the run's stop, so a paced reattach follows. "noBuffer":
       // resume-stream answered 404, so only a new stream is followed.
       let end: "finished" | "lost" | "noBuffer" = "noBuffer";
-      // The stream ended while the response waits for approval decisions.
       let paused = false;
       const responseId = responseOf(stream);
       if (stream !== null && responseId !== undefined && stillCurrent()) {
@@ -230,7 +224,6 @@ export async function recoverChatSession(
               }
             }
           } catch (error) {
-            // 404 = this stream has no buffer (finished/evicted run): expected, stay quiet.
             if (!controller.signal.aborted) {
               if (error instanceof StreamHttpError && error.status === 404) {
                 missing = true;
@@ -295,7 +288,6 @@ export async function recoverChatSession(
         node?.messageId !== undefined
           ? getMessageByMessageId(messages, node.messageId)
           : undefined;
-      // A parked answer is saved too: its packets hold the requests that wait for a decision.
       const hasSavedAnswer =
         saved?.type === "assistant" &&
         (saved.responseStatus === undefined
@@ -404,7 +396,6 @@ export async function watchBackgroundAgents(
   // A changed version or the last reload whose load failed; later reads retry it.
   let reload = false;
   const store = useChatSessionStore;
-  // A reader owns a busy session and reloads it when its stream ends.
   const idle = () => {
     const state = store.getState();
     const data = state.sessions.get(sessionId);

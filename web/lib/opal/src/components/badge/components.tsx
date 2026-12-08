@@ -8,10 +8,6 @@ import type { TextColor } from "@opal/components/text/components";
 import { Content } from "@opal/layouts";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /** Height on the Tailwind scale: `4` is 1rem, `5` is 1.25rem, `6` is 1.5rem. */
 type BadgeSize = 4 | 5 | 6;
 
@@ -50,10 +46,6 @@ type BadgeProps = {
   tooltip?: string | RichStr;
 };
 
-// ---------------------------------------------------------------------------
-// Badge
-// ---------------------------------------------------------------------------
-
 /**
  * A small coloured label: an icon and a title in a tinted pill. The title
  * is always one line, capped at 10rem with an ellipsis. It does
@@ -75,8 +67,6 @@ function Badge({
       data-size={size}
     >
       <Content
-        // The title font sets the height: a 12px line in the small badge,
-        // 16px in the large one.
         {...(size === 4
           ? { font: "figure-small-value" as const }
           : { font: "secondary-body" as const })}

@@ -86,7 +86,6 @@ test.describe("Admin integrations", () => {
     const integrations = new AdminIntegrationsPage(page);
     const detail = new AdminIntegrationDetailPage(page);
 
-    // MCP server with one organization API key.
     await integrations.goto();
     await integrations.openAdd("MCP server");
     await integrations.fillMcpServer({

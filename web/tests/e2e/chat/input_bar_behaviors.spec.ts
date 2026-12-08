@@ -764,7 +764,6 @@ test.describe("Skill Mentions", () => {
       );
       await chatPage.inputBar.expectIdle();
 
-      // Typed mention text is not a pick.
       await chatPage.inputBar.typeText(`now @${first} for $5`);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
       await expect(chatPage.inputBar.tile).toHaveCount(0);
@@ -838,14 +837,12 @@ test.describe("Skill Mentions", () => {
       // A word typed against the tile, without the space the pick added.
       await chatPage.inputBar.press("Backspace");
       await chatPage.inputBar.typeText("now)");
-      // `(` typed against the tile's other side.
       await chatPage.inputBar.clickAtTextOffset("use".length);
       await chatPage.inputBar.press("ArrowRight");
       await chatPage.inputBar.typeText("(");
       await expect(chatPage.inputBar.textbox).toHaveText(`use (@${name}now)`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
 
-      // The draft brings the tile back in its place.
       await chatPage.reload();
       await expect(chatPage.inputBar.textbox).toHaveText(`use (@${name}now)`);
       await expect(chatPage.inputBar.tile).toHaveCount(1);
@@ -875,8 +872,6 @@ test.describe("Skill Mentions", () => {
       await chatPage.inputBar.press("Backspace");
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
 
-      // Typing completes the name with the caret inside the word, and a pick
-      // replaces the whole word.
       await chatPage.inputBar.clear();
       await chatPage.inputBar.typeText(`@${name.charAt(0)}${name.slice(2)}`);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
@@ -903,8 +898,6 @@ test.describe("Skill Mentions", () => {
 
       await chatPage.inputBar.clickAtTextOffset(typed.length - 1);
       await expect(chatPage.inputBar.skillPicker).toBeHidden();
-      // Unlike Esc, the click does not hide the word: deleting its last
-      // character is input that opens the picker again.
       await chatPage.inputBar.press("Delete");
       await expect(chatPage.inputBar.skillPicker).toBeVisible();
       await expect(chatPage.inputBar.textbox).toHaveText(typed.slice(0, -1));

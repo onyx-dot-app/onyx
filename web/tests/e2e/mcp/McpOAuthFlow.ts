@@ -155,10 +155,6 @@ export class McpOAuthFlow {
     return this.isOnHost(url, this.config.idpHost);
   }
 
-  // ---------------------------------------------------------------------------
-  // Low-level form helpers
-  // ---------------------------------------------------------------------------
-
   private async fillFirstVisible(
     selectors: string[],
     value: string
@@ -263,10 +259,6 @@ export class McpOAuthFlow {
     const changed = await urlChange;
     this.log(`${context}: url changed=${changed}`);
   }
-
-  // ---------------------------------------------------------------------------
-  // IdP login
-  // ---------------------------------------------------------------------------
 
   async performIdpLogin(): Promise<void> {
     const usernameSelectors = parseSelectorList(
@@ -381,10 +373,6 @@ export class McpOAuthFlow {
       .waitForLoadState("networkidle", { timeout: 10000 })
       .catch(() => {});
   }
-
-  // ---------------------------------------------------------------------------
-  // Full connect → callback → return-path flow
-  // ---------------------------------------------------------------------------
 
   async completeFlow(options: CompleteFlowOptions): Promise<void> {
     const returnSubstring = options.expectReturnPathContains;

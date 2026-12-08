@@ -51,7 +51,6 @@ async function purgeCache(): Promise<void> {
   await persister.removeClient();
 }
 
-// `/login` expects an OAuth2 password form (`username`/`password`), not JSON.
 function passwordForm(email: string, password: string): URLSearchParams {
   const form = new URLSearchParams();
   form.set("username", email);

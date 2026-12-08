@@ -7,7 +7,6 @@ module.exports = {
   },
   testMatch: ["<rootDir>/src/**/__tests__/**/*.test.ts?(x)"],
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
-  // Extend jest-expo's curated pattern to transpile nativewind/@rn-primitives (untranspiled JSX/ESM).
   transformIgnorePatterns: [
     expoPreset.transformIgnorePatterns[0].replace(
       "standard-navigation",

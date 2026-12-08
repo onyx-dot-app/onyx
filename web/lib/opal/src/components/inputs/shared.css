@@ -17,16 +17,11 @@
    ========================================================================== */
 
 .opal-input {
-  /* `--interactive-duration` (150ms) felt too laggy, so we're using 100ms instead. */
   @apply flex flex-row items-center justify-between gap-0.5 rounded-08 relative w-full transition-all duration-100 ease-(--interactive-easing);
-  /* 36px with the border, like a button. The 1px border takes 1px of the
-     6px padding, so the 24px title line sits 6px inside the outer edge. */
   height: var(--spacing-block-36);
   padding: calc(0.375rem - 1px);
 }
 
-/* InputContainer grows: rows or chips raise it from the 36px single line,
-   and its parts align to the top. */
 .opal-input[data-grows] {
   @apply items-start;
   height: auto;
@@ -46,8 +41,6 @@
   border-color: var(--border-05);
 }
 
-/* An open list keeps the focused look, even when focus moves into it
-   (its search field). */
 .opal-input[data-variant="primary"]:focus-within:not(:active),
 .opal-input[data-variant="primary"][data-open] {
   border-color: var(--border-05);
@@ -75,8 +68,6 @@
   cursor: not-allowed;
 }
 
-/* Disabled and invalid at once (a select whose options failed to load):
-   the disabled fill with the error border. */
 .opal-input[data-variant="disabled"]:has([aria-invalid="true"]) {
   border-color: var(--status-error-05);
 }
@@ -85,42 +76,25 @@
   @apply bg-transparent border rounded-08;
 }
 
-/* The input's title line: 2px padding and a 4px gap around the leading icon
-   (20px) and the text (20px), one 24px row. Trailing controls sit outside
-   it, 2px apart (the root's gap). The height is fixed so a 22px tag in it
-   does not grow the input. */
 .opal-input-row {
   @apply flex flex-1 min-w-0 h-6 items-center gap-1 p-0.5;
 }
 
-/* A title line that wraps (chip rows) grows from 24px, aligned to the top. */
 .opal-input-row[data-grows] {
   @apply h-auto items-start;
 }
 
-/* The text box is the 20px line; its 2px inline padding matches Text's. */
 .opal-input-row > .opal-input-field {
   @apply h-5 min-w-0 px-0.5 py-0;
 }
 
-/* The leading icon's wrapper only carries the colour hook: the 20px icon
-   container is the box. */
 .opal-input-leading-icon {
   display: contents;
 }
 
-/* The search icon reads a step lighter than a chosen option's icon. */
 .opal-input-leading-icon[data-muted] .opal-icon-container {
   @apply text-text-02;
 }
-
-/* ---------------------------------------------------------------------------
-   Segmented fields (Figma Input/Date, Input/Time)
-
-   Chromeless numeric segments inside the .opal-input chrome. The box around
-   them is the field, separators render as Text between segments, and the
-   trailing action slot holds 24px internal buttons.
-   --------------------------------------------------------------------------- */
 
 .opal-input-segmented {
   @apply gap-1;
@@ -135,8 +109,6 @@
   @apply relative flex min-h-6 flex-1 items-center p-0.5;
 }
 
-/* Placeholder over an empty, unfocused field. The segments under it stay
-   focusable but invisible. */
 .opal-input-segmented-placeholder {
   @apply pointer-events-none absolute inset-0 flex items-center ps-1;
 }
@@ -152,8 +124,6 @@
 
 .opal-input-segment {
   @apply border-0 bg-transparent p-0 text-center font-main-ui-mono text-text-04 outline-hidden;
-  /* ch is the "0" advance, but DM Mono digit ink is a hair wider, so an exact
-     Nch box clips the last digit. The +4px fits the ink for any digits. */
   width: calc(2ch + 4px);
 }
 

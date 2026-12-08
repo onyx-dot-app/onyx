@@ -4,7 +4,6 @@ import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { ChatSearchCommandMenu } from "@tests/e2e/pages/ChatSearchCommandMenu";
 import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 
-// Test data storage
 const TEST_PREFIX = "E2E-CMD";
 let chatSessionIds: string[] = [];
 
@@ -70,8 +69,6 @@ test.describe("Chat Search Command Menu", () => {
     await page.waitForLoadState("networkidle");
   });
 
-  // -- Opening --
-
   test("Opens with search input, New Session action, and correct positioning", async ({
     page,
   }) => {
@@ -89,8 +86,6 @@ test.describe("Chat Search Command Menu", () => {
   });
 
   // -- Preview limits --
-
-  // -- Filter expansion --
 
   test('"Recent Sessions" filter expands to show all 5 chats', async ({
     page,
@@ -141,8 +136,6 @@ test.describe("Chat Search Command Menu", () => {
     await expect(getCommandMenuContent(page)).not.toBeVisible();
   });
 
-  // -- Search --
-
   test("Search finds matching chat session", async ({ page }) => {
     const menu = new ChatSearchCommandMenu(page);
     await menu.open();
@@ -170,8 +163,6 @@ test.describe("Chat Search Command Menu", () => {
     await expectScreenshot(page, { name: "command-menu-no-results" });
   });
 
-  // -- Navigation --
-
   test('"New Session" navigates to /app', async ({ page }) => {
     // Start from /chat so navigation is observable
     await page.goto("/chat");
@@ -196,8 +187,6 @@ test.describe("Chat Search Command Menu", () => {
     await page.waitForURL(/chatId=/);
     expect(page.url()).toContain(`chatId=${chatSessionIds[0]}`);
   });
-
-  // -- Menu state --
 
   test("Menu closes after selecting an item", async ({ page }) => {
     const dialog = await openCommandMenu(page);

@@ -1,7 +1,3 @@
-// Live elapsed-seconds timer for the streaming header. Port of web's useStreamingDuration, with the
-// RAF loop swapped for a setInterval poll — deterministic under jest fake timers, and RN gains
-// nothing from RAF here.
-
 import { useEffect, useState } from "react";
 
 // Poll faster than 1s so the whole-second boundary stays crisp (web's RAF was ~16ms).

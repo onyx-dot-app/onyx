@@ -30,5 +30,4 @@ export interface StreamingCitation {
   document_id: string;
 }
 
-// citation_number -> document_id
 export type CitationMap = Record<number, string>;

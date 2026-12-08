@@ -78,7 +78,6 @@ describe("InputTypeInTag", () => {
       rows.style.getPropertyValue("--opal-input-type-in-tag-max-rows")
     ).toBe("4");
 
-    // jsdom has no layout: scrollHeight is what the field scrolls to.
     Object.defineProperty(rows, "scrollHeight", { value: 200 });
     rerender(
       <InputTypeInTag

@@ -47,7 +47,6 @@ export async function sendMessage(page: Page, message: string) {
   });
   await chat.expectLatestReplyComplete();
 
-  // Wait for up to 10 seconds for the URL to contain 'chatId='
   await page.waitForFunction(
     () => window.location.href.includes("chatId="),
     null,

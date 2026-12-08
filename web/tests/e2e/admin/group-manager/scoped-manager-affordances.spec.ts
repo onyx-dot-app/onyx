@@ -83,7 +83,6 @@ test.describe("scoped manager affordances", () => {
     await documentSets.expectDeleteOffered(world.managedDocSetName, false);
     await documentSets.expectDeleteOffered(world.grouplessDocSetName, true);
 
-    // navigating away last — it leaves the list page
     await documentSets.expectEditable(
       world.grouplessDocSetName,
       world.grouplessDocSetId

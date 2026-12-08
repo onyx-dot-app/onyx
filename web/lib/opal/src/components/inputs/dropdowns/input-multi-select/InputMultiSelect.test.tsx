@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputMultiSelect } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -162,7 +160,6 @@ describe("InputMultiSelect", () => {
       expect(screen.getByRole("button", { name: /Apple/ })).toHaveFocus();
       await user.keyboard("{ArrowRight}{ArrowRight}");
       expect(field).toHaveFocus();
-      // Chips are not Tab stops.
       await user.keyboard("{Tab}");
       expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
     });

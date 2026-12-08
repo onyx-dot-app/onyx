@@ -1,12 +1,5 @@
 @reference "#reference.css";
 
-/* The primary input chrome, minus .opal-input's row layout — an avatar is a
-   circle, not a field. Kept in step with the "primary" variant in
-   inputs/shared.css.
-
-   In the components layer so caller utilities keep overriding it, as they
-   did when this chrome lived in the app's layer(base) stylesheet — the
-   onboarding and agent-editor avatars swap the background. */
 @layer components {
   .opal-input-avatar {
     background-color: var(--background-neutral-00);

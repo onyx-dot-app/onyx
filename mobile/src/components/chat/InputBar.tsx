@@ -39,7 +39,6 @@ interface InputBarProps {
   onStop: () => void;
   chatState: ChatState;
   attachments: UseComposerDraft;
-  // A waiting question card takes the sent message as its answer.
   answersQuestions?: boolean;
   toolsReady: boolean;
   toolsFailed?: boolean;
@@ -84,15 +83,11 @@ export function InputBar({
       className="bg-background-neutral-00 px-12 pt-8"
       style={{ paddingBottom: insets.bottom }}
     >
-      {/* Web leaves this borderless, but in dark mode the card and the page behind it are both
-          near-black and the shadow disappears, so mobile adds a hairline border to keep the
-          card visible. */}
       <View
         className="rounded-16 border border-border-01 bg-background-neutral-00"
         style={SHADOW_BOX_01}
       >
         {hasFiles ? (
-          // Wider than web's 4px gap — mobile file chips are sized as larger touch targets.
           <View className="flex-row flex-wrap gap-8 px-12 pt-12">
             {attachments.files.map((file) => (
               <FileCard
@@ -121,8 +116,6 @@ export function InputBar({
           ]}
         />
 
-        {/* Only a failed attachment needs this hint — an in-progress one already shows a spinner
-            on its own chip. */}
         {hasFailed ? (
           <Text
             font="secondary-body"
@@ -149,8 +142,6 @@ export function InputBar({
         ) : null}
 
         <View className="min-h-40 flex-row items-center justify-between p-4">
-          {/* RN elements don't shrink by default, so a long preferred-tool pill would push the send
-              button past the card's right edge without this. */}
           <View className="min-w-0 shrink flex-row items-center gap-8">
             <Button
               prominence="tertiary"

@@ -68,7 +68,6 @@ export interface ComposerTools {
   toggleSource: (source: DocumentSource) => void;
   enableAllSources: () => void;
   disableAllSources: () => void;
-  // Report the agent a send used, once that send is known to have created the session.
   notePendingSend: (agentForSend: MinimalAgent | null) => void;
   // False while a saved switch-off needs the plugin list to build the allow-list. A send then
   // waits, because an allow-list without the plugins would turn every plugin off.
@@ -87,7 +86,6 @@ interface ComposerToolsInputs {
    * landing composer is detectable: a chat opened from a project has no project id on the wire.
    */
   isProjectWorkflow: boolean;
-  // Crossing this boundary releases a preferred tool.
   projectId: number | null;
 }
 
@@ -135,7 +133,6 @@ export function useComposerToolsState({
     setToolDisabled,
   } = useAgentPreferences();
 
-  // The plugins of each OpenAPI or MCP tool, and every plugin the user can see.
   const pluginIdsByTool = useMemo(
     () =>
       new Map(
@@ -261,7 +258,6 @@ export function useComposerToolsState({
 
   const { sources: connectorSources } = useConnectorSources();
 
-  // No declared `knowledge_sources` means "everything accessible", not "nothing".
   const agentSourceScope = useMemo(() => {
     if (!effectiveAgent || !sourcesManaged) return NO_SOURCES;
     if (effectiveAgent.id === DEFAULT_AGENT_ID) return connectorSources;
@@ -302,7 +298,6 @@ export function useComposerToolsState({
       if (!availableToolsLoaded && !tool?.in_code_tool_id) {
         return Promise.resolve();
       }
-      // The backend fails the turn when the preferred tool isn't among the constructed ones.
       if (disabled && preferredToolId === toolId) clearPreferredTool();
       return setToolDisabled(
         currentAgentId,
@@ -520,7 +515,6 @@ export function useComposerToolsState({
               knownPluginIds,
             )
           : null;
-        // A preferred id that's filtered out, or belongs to another agent, fails the turn mid-stream.
         const preferenceIsSendable =
           preferredToolId != null &&
           !unavailableToolIds.includes(preferredToolId) &&

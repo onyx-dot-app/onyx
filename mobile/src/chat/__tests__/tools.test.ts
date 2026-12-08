@@ -32,7 +32,6 @@ describe("computeAllowedEntries", () => {
   const tools = [
     tool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID }),
     tool({ id: 2, in_code_tool_id: WEB_SEARCH_TOOL_ID }),
-    // An OpenAPI tool: its plugin names it.
     tool({ id: 3 }),
   ];
   const capability = (id: number) => ({ type: "capability", tool_id: id });

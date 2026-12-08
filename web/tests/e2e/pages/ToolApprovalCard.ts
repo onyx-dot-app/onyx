@@ -49,7 +49,6 @@ export class ToolApprovalCard {
   }
 
   async expectArgument(value: string, timeout?: number): Promise<void> {
-    // A waiting request shows its details.
     await expect(this.card.getByText(value, { exact: true })).toBeVisible({
       timeout,
     });

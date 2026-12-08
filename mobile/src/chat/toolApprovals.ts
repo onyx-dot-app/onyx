@@ -12,7 +12,6 @@ import {
 } from "@/chat/streamingModels";
 import type { ToolCardSpec } from "@/chat/toolCards";
 
-// The send-message error code while a request waits for a decision.
 export const APPROVAL_PENDING_ERROR_CODE = "APPROVAL_PENDING";
 
 export type ApprovalDecision =
@@ -96,7 +95,6 @@ export function toolApprovalStatus(
   }
 }
 
-// The status the server's answer to a decision made here shows.
 export function decidedStatus(
   response: ApprovalDecisionResponse,
 ): ApprovalStatus {

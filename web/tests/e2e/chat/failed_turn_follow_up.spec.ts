@@ -34,7 +34,6 @@ test("a message after a failed answer continues the conversation", async ({
   await chatPage.inputBar.send();
   await chatPage.expectAnswerParagraph(RECOVERED_ANSWER);
   await chatPage.expectLatestReplyComplete();
-  // Rows: question, failed answer, follow-up, new answer.
   await chatPage.expectFailedAnswer(1, PARTIAL_ANSWER, false);
   await chatPage.expectRowText(2, FOLLOW_UP);
   await chatPage.expectRowText(3, RECOVERED_ANSWER);

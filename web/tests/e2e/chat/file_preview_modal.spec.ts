@@ -16,12 +16,10 @@ import * as path from "path";
  */
 function buildMockStream(messageContent: string): string {
   const packets = [
-    // 1. Message ID info — tells the frontend the message IDs
     JSON.stringify({
       user_message_id: 1,
       reserved_assistant_message_id: 2,
     }),
-    // 2. Streaming content packets wrapped in {placement, obj}
     JSON.stringify({
       placement: { turn_index: 0 },
       obj: {
@@ -51,7 +49,6 @@ function buildMockStream(messageContent: string): string {
         stop_reason: "finished",
       },
     }),
-    // 3. Final BackendMessage — the completed message record
     JSON.stringify({
       message_id: 2,
       message_type: "assistant",
@@ -84,7 +81,6 @@ async function sendMessageWithMockResponse(
     .locator('[data-testid="onyx-ai-message"]')
     .count();
 
-  // Intercept the send-chat-message endpoint and return our mock stream
   await page.route("**/api/chat/send-chat-message", async (route) => {
     await route.fulfill({
       status: 200,
@@ -97,7 +93,6 @@ async function sendMessageWithMockResponse(
   await page.locator("#onyx-chat-input-textbox").fill(userMessage);
   await page.locator("#onyx-chat-input-send-button").click();
 
-  // Wait for the AI message to appear
   await expect(page.locator('[data-testid="onyx-ai-message"]')).toHaveCount(
     existingMessageCount + 1,
     { timeout: 30000 }
@@ -130,7 +125,6 @@ test.describe("File previews from chat file links", () => {
   }) => {
     const mockContent = `Here is your file: [notes.txt](/api/chat/file/${MOCK_FILE_ID})`;
 
-    // Mock the file endpoint to return text content
     await page.route(`**/api/chat/file/${MOCK_FILE_ID}`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -153,7 +147,6 @@ test.describe("File previews from chat file links", () => {
     const mockContent = `Here is your script: [app.py](/api/chat/file/${MOCK_FILE_ID})`;
     const pythonCode = 'def hello():\n    print("Hello, world!")';
 
-    // Mock the file endpoint to return Python code
     await page.route(`**/api/chat/file/${MOCK_FILE_ID}`, async (route) => {
       await route.fulfill({
         status: 200,

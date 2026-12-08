@@ -60,10 +60,6 @@ interface TestDefaultVision {
   model_name: string;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
-
 async function getConfiguredProviders(
   page: Page
 ): Promise<{ provider_type: string }[]> {
@@ -115,10 +111,6 @@ function modelDisplayName(model: TestModelConfiguration): string {
   return model.custom_display_name || model.display_name || model.name;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers shared across both describe blocks
-// ---------------------------------------------------------------------------
-
 // Legacy self-hosted models are not rendered unless current, so the first
 // "Select Model" is always one of the selectable models.
 async function stageNonCurrentSelfHostedModel(page: Page): Promise<void> {
@@ -130,10 +122,6 @@ async function stageNonCurrentSelfHostedModel(page: Page): Promise<void> {
   await expect(selectButton).toBeVisible({ timeout: 10000 });
   await selectButton.click();
 }
-
-// ---------------------------------------------------------------------------
-// Page helpers
-// ---------------------------------------------------------------------------
 
 async function navigateToIndexSettings(page: Page): Promise<void> {
   await page.goto(INDEX_SETTINGS_URL);
@@ -174,10 +162,6 @@ async function openConnectModal(
   ).toBeVisible({ timeout: 10000 });
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
 test.describe("Index Settings Page @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -188,7 +172,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Cloud-based and Self-hosted tabs
     await expect(page.getByRole("tab", { name: /cloud.based/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: /self.hosted/i })).toBeVisible();
   });
@@ -220,7 +203,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await openConnectModal(page, "Cohere");
     const modal = page.getByRole("dialog", { name: /set up cohere/i });
 
-    // Fill in a placeholder API key
     await modal.getByLabel(/api key/i).fill("co-placeholder-key");
     const connectButton = modal.getByRole("button", { name: /connect/i });
     await expect(connectButton).toBeEnabled({ timeout: 5000 });
@@ -274,7 +256,6 @@ test.describe("Index Settings Page @exclusive", () => {
   });
 
   test("edit modal pre-fills existing provider fields", async ({ page }) => {
-    // Seed a connected provider via the API
     await page.route(TEST_EMBEDDING_API, async (route) => {
       await route.fulfill({ status: 200, body: JSON.stringify({}) });
     });
@@ -299,11 +280,8 @@ test.describe("Index Settings Page @exclusive", () => {
     try {
       await navigateToIndexSettings(page);
       await expandModelPicker(page);
-      // "View All Models" defaults to Self-hosted — switch to Cloud-based where
-      // the edit button appears for configured providers.
       await switchToCloudTab(page);
 
-      // Edit button should be visible for the connected provider
       const editButton = page.getByRole("button", {
         name: /edit credentials/i,
       });
@@ -336,7 +314,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Switch to Self-hosted tab where models are always available (no connect required)
     await page.getByRole("tab", { name: /self.hosted/i }).click();
 
     // Click "Select Model" on the first available self-hosted model
@@ -363,7 +340,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
 
     if (settings.model_name) {
-      // The current model name should appear somewhere on the page
       await expect(
         page.getByText(settings.model_name, { exact: false })
       ).toBeVisible({ timeout: 10000 });
@@ -795,7 +771,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
       image_extraction_and_analysis_enabled: true,
     });
 
-    // The form rebased onto the saved settings: clean banner, switch still on.
     await expect(indexSettings.applyWithoutReindexButton).not.toBeVisible();
     await expect(indexSettings.imageProcessingSwitch).toHaveAttribute(
       "aria-checked",
@@ -952,10 +927,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Switchover strategy tests
-// ---------------------------------------------------------------------------
-
 test.describe("Index Settings: switchover strategies @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -973,7 +944,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
     await expect(applyButton).toBeVisible({ timeout: 5000 });
     await expect(applyButton).toBeEnabled();
 
-    // Dropdown should show the REINDEX option as selected
     await expect(new IndexSettingsPage(page).strategySelect).toHaveValue(
       /re-index all connectors/i
     );
@@ -989,7 +959,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
 
     await page.getByRole("button", { name: "Revert" }).click();
 
-    // Banner actions should be gone once the form is clean
     await expect(
       page.getByRole("button", { name: "Apply & Re-index" })
     ).not.toBeVisible({ timeout: 5000 });
@@ -1028,7 +997,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
       await navigateToIndexSettings(page);
       await stageNonCurrentSelfHostedModel(page);
 
-      // Open the strategy dropdown and pick the target option
       await new IndexSettingsPage(page).strategySelect.click();
       await page.getByRole("option", { name: label }).click();
 

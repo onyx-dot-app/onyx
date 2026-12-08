@@ -68,7 +68,6 @@ export const Row = React.memo(function Row({
   const interaction = isHighlighted ? "hover" : "rest";
   const onClick = (event: React.MouseEvent) => {
     event.stopPropagation();
-    // A drag that selected text is not a pick.
     if (selectsText()) return;
     if (!row.disabled) onActivate(row);
   };
@@ -188,12 +187,9 @@ export const Row = React.memo(function Row({
   } as const;
 
   if (row.kind === "action" && row.href !== undefined) {
-    // A real link: the click navigates natively, and Enter clicks it, so
-    // middle-click, modifier-click and copy-link work.
     return <LineItemButton {...content} href={row.href} target={row.target} />;
   }
   if (row.kind === "option" && row.href !== undefined) {
-    // A link among the options, the same way.
     return <LineItemButton {...content} href={row.href} />;
   }
   return <LineItemButton presentational {...content} />;

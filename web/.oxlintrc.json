@@ -34,7 +34,6 @@
     "correctness": "error"
   },
   "rules": {
-    // Opt in to compiler rules individually after auditing their diagnostics.
     "react/error-boundaries": "off",
     "react/globals": "off",
     "react/immutability": "error",
@@ -195,8 +194,6 @@
       }
     },
     {
-      // Last override wins: keep dev-only files exempt from the i18n ratchet
-      // even when a migrated glob above matches them.
       "files": [
         "**/*.test.ts",
         "**/*.test.tsx",
@@ -227,7 +224,6 @@
       }
     },
     {
-      // Opal implements the primitives, so it renders the raw elements.
       "files": ["lib/opal/src/**"],
       "rules": {
         "react/forbid-elements": "off",
@@ -235,7 +231,6 @@
       }
     },
     {
-      // Legacy and being deleted.
       "files": ["src/components/**"],
       "rules": {
         "no-restricted-imports": "off",
@@ -249,8 +244,6 @@
       }
     },
     {
-      // Design-system baseline: files that broke these rules when they landed.
-      // Remove a file once it is clean. Never add one.
       "files": [
         "src/app/admin/bots/SlackBotTable.tsx",
         "src/app/admin/bots/SlackBotUpdateForm.tsx",
@@ -371,8 +364,6 @@
       }
     },
     {
-      // Layout baseline: files with hand-rolled flex or grid divs when
-      // opal/no-layout-div landed. Remove a file once it is clean. Never add one.
       "files": [
         "src/app/admin/agents/CollapsibleSection.tsx",
         "src/app/admin/billing/PlansView.tsx",
@@ -552,7 +543,6 @@
       }
     },
 
-    // Existing test violations. Remove a file once it is clean. Never add one.
     {
       "files": [
         "tests/e2e/admin/admin_pages.spec.ts",
@@ -678,7 +668,6 @@
         "anti-slop/require-test-skip-reason": "warn"
       }
     },
-    // React Compiler baseline. Remove a file once it is clean for that rule. Never add one.
     {
       "files": ["src/lib/timeline/chat/hooks/usePacketProcessor.ts"],
       "rules": {

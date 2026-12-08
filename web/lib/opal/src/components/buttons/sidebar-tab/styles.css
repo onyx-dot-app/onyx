@@ -1,32 +1,10 @@
 @reference "#reference.css";
 
-/* ===========================================================================
-   SidebarTab
-
-   The folded look is CSS, not React state. `SidebarRoot` publishes its
-   effective fold state as `data-folded` on `.opal-sidebar-root__inner`, and
-   the rules below read it from any depth. Tabs therefore render once and stay
-   rendered while the sidebar folds, and the label fades in step with the
-   column width transition (`--duration-sidebar-fold`) instead of popping.
-
-   An explicit `folded` prop sets `data-folded` on the tab itself and wins over
-   the enclosing sidebar. Tabs outside a sidebar have no `data-folded`
-   ancestor, so they stay expanded.
-
-   This assumes sidebar roots are never nested in the DOM: a descendant
-   selector matches every `[data-folded="true"]` ancestor, not the nearest one.
-   `SidebarRoot` renders one column per sidebar, side by side, so the app never
-   builds that shape.
-   =========================================================================== */
-
 .opal-sidebar-tab {
-  /* `isolate` keeps the overlay's and actions' z-indexes inside the tab, so
-     they never paint over modals or lightboxes. */
   @apply relative isolate;
 
   --sidebar-tab-label-opacity: 1;
   --sidebar-tab-label-visibility: visible;
-  /* Applied to visibility, so it flips only after the label has faded out. */
   --sidebar-tab-label-visibility-delay: 0s;
 }
 
@@ -38,9 +16,6 @@
   --sidebar-tab-label-visibility-delay: var(--duration-sidebar-fold);
 }
 
-/* A string label's row. It reproduces the `ContentAction` row
-   layout the tab used before: the label and icon start-aligned with a 2px
-   gap, and the truncation spacer 1rem after them. */
 .opal-sidebar-tab__row {
   @apply flex flex-row w-full items-stretch gap-4;
 }
@@ -69,11 +44,6 @@
   }
 }
 
-/* The fold wrapper holds the label and `rightChildren`, so both fade as one.
-
-   `visibility` (not `opacity` alone) keeps the folded label out of the
-   accessibility tree and out of the tab order, so a screen reader never
-   announces a label the sidebar is hiding. */
 .opal-sidebar-tab__fold {
   @apply flex flex-row flex-1 min-w-0 items-start;
 
@@ -84,13 +54,10 @@
     visibility 0s linear var(--sidebar-tab-label-visibility-delay);
 }
 
-/* Element labels (e.g. a rename input) keep their row's centring and gap. */
 .opal-sidebar-tab__fold[data-label="element"] {
   @apply items-center gap-2;
 }
 
-/* `rightChildren` — absolutely positioned above the `Link` overlay, inside
-   the fold wrapper: there is no room for it beside the folded icon. */
 .opal-sidebar-tab__actions {
   @apply absolute z-100 end-1.5 top-0 bottom-0 flex flex-col justify-center items-center pointer-events-none;
 }
@@ -99,7 +66,6 @@
   @apply pointer-events-auto;
 }
 
-/* A passive tag lets clicks fall through to the row's click target. */
 .opal-sidebar-tab__actions
   > .opal-badge:not([data-clickable]):not([data-type="editable"]) {
   @apply pointer-events-none;

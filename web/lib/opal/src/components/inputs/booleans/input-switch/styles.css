@@ -11,7 +11,6 @@
   background-color: var(--background-tint-03);
   border: 1px solid transparent;
 }
-/* Keyboard focus darkens the track like hover does. */
 .switch-normal:hover,
 .switch-normal:focus-visible {
   background-color: var(--background-tint-04);
@@ -36,8 +35,6 @@
   border: 1px solid transparent;
   cursor: not-allowed !important;
 }
-/* A switch disabled while its change saves keeps focus, so it needs a
-   focus look too. The disabled thumb still marks it as disabled. */
 .switch-disabled:focus-visible {
   background-color: var(--background-tint-04);
 }

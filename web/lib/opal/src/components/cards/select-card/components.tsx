@@ -8,10 +8,6 @@ import {
   type CardFoldHeight,
 } from "@opal/components/cards/fold/components";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Props shared by both plain and expandable SelectCard modes.
  */
@@ -120,10 +116,6 @@ type SelectCardExpandableProps = SelectCardBaseProps & {
 
 type SelectCardProps = SelectCardPlainProps | SelectCardExpandableProps;
 
-// ---------------------------------------------------------------------------
-// SelectCard
-// ---------------------------------------------------------------------------
-
 /**
  * A stateful interactive card — the card counterpart to `SelectButton`.
  *
@@ -192,10 +184,6 @@ function SelectCard(props: SelectCardProps) {
   return <SelectCardShell {...props} />;
 }
 
-// ---------------------------------------------------------------------------
-// Shell — one place that builds the interactive header, for both modes
-// ---------------------------------------------------------------------------
-
 type SelectCardShellProps = SelectCardBaseProps & {
   /** Present only in expandable mode. */
   expandable?: boolean;
@@ -241,7 +229,6 @@ function SelectCardShell({
         onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
           onKeyDown?.(event);
           if (event.defaultPrevented) return;
-          // Keys pressed on a nested control belong to that control.
           if (event.target !== event.currentTarget) return;
           if (event.key !== "Enter" && event.key !== " ") return;
           event.preventDefault();
@@ -290,9 +277,5 @@ function SelectCardShell({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { SelectCard, type SelectCardProps };

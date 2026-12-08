@@ -1457,10 +1457,6 @@ export class OnyxApiClient {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Agent / default-assistant provisioning
-  // ---------------------------------------------------------------------------
-
   /** Create an agent (persona) with the given tools attached. Returns its id. */
   async createAgentWithMcpTools(
     name: string,
@@ -1700,8 +1696,6 @@ export class OnyxApiClient {
     this.log(`Deleted image generation config: ${imageProviderId}`);
   }
 
-  // === Discord Bot Methods ===
-
   /**
    * Creates a Discord guild configuration.
    * Returns the guild config with registration key (shown once).
@@ -1870,8 +1864,6 @@ export class OnyxApiClient {
     );
   }
 
-  // === User Management Methods ===
-
   async deactivateUser(email: string): Promise<void> {
     const response = await this.request.patch(
       `${this.baseUrl}/manage/admin/deactivate-user`,
@@ -1926,8 +1918,6 @@ export class OnyxApiClient {
     this.log(`Set personal name: ${name}`);
   }
 
-  // === Chat Session Methods ===
-
   /**
    * Creates a chat session with a specific description.
    *
@@ -1967,8 +1957,6 @@ export class OnyxApiClient {
     );
     this.log(`Deleted chat session: ${chatId}`);
   }
-
-  // === Project Methods ===
 
   /**
    * Creates a project with a specific name.

@@ -12,10 +12,6 @@ import { cn, mergeRefs, prefersReducedMotion } from "@opal/utils";
 import type { ExtremaSizeVariants, WithoutStyles } from "@opal/types";
 import { heightVariants, widthVariants } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Where the content comes from or goes to. `below`: 8px down. `end` /
  * `start`: 8px toward the inline end / start, mirrored in right-to-left text.
@@ -101,10 +97,6 @@ function contentSize(content: HTMLElement, axis: PresenceSwapAxis): number {
   content.style.maxWidth = maxWidth;
   return Math.ceil(width);
 }
-
-// ---------------------------------------------------------------------------
-// Presence
-// ---------------------------------------------------------------------------
 
 /**
  * Animates content in when it appears and out when it goes. Drive it with
@@ -196,10 +188,6 @@ function PresenceRoot({
     }
   }
 
-  // A cancelled animation sends no end event: reduced motion turned on, or a
-  // hidden ancestor. When it is the current phase's own animation, the phase
-  // ends at once, with no collapse. A phase change also cancels the previous
-  // phase's animation, which does not end the new phase.
   function skipAnimation(animationName: string) {
     if (phase === "entering" && animationName === "opal-presence-in") {
       setPhase("shown");
@@ -286,10 +274,6 @@ function PresenceRoot({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Presence.Swap
-// ---------------------------------------------------------------------------
-
 /**
  * Replaces one piece of content with another, like a carousel step: the old
  * content leaves through a `Presence` exit, the box resizes to the new
@@ -320,7 +304,6 @@ function PresenceSwap({
   const [size, setSize] = useState<number | null>(null);
 
   const contentRef = useRef<HTMLDivElement>(null);
-  // The last children shown for `shownKey`: what leaves when the key changes.
   const [shownChildren, setShownChildren] = useState<React.ReactNode>(children);
 
   if (swapKey !== shownKey) {
@@ -332,7 +315,6 @@ function PresenceSwap({
       setOutgoing(shownChildren);
       setPhase("exiting");
     }
-    // Mid-exit or mid-resize, the swap goes on and lands on the newest key.
   }
 
   // Keep the leaving snapshot current whenever `children` is on screen (every
@@ -446,10 +428,6 @@ function PresenceSwap({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 const Presence = Object.assign(PresenceRoot, { Swap: PresenceSwap });
 

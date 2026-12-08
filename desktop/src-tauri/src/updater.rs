@@ -130,13 +130,11 @@ pub async fn check_and_download(app: &AppHandle) -> Result<Outcome, String> {
         // The builder's timeout covers the feed request only.
         update.timeout = Some(REQUEST_TIMEOUT);
         set_menu_label(&format!("Downloading Update ({})…", update.version));
-        // Verifies the signature against the configured public key.
         let bytes = update
             .download(|_, _| {}, || {})
             .await
             .map_err(|e| e.to_string())?;
         let version = update.version.clone();
-        // Policy can turn updates off during the download.
         if updates_disabled(app) {
             set_menu_label("Check for Updates…");
             return Ok(Outcome::Disabled);

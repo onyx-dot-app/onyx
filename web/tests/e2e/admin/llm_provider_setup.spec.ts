@@ -393,7 +393,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
     try {
       await apiClient.setProviderAsDefault(firstProviderId, firstModelName);
 
-      // The default model select lives on Default Models, not AI Providers.
       await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
       await page.waitForLoadState("networkidle");
 
@@ -430,7 +429,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
         .click();
       await defaultResponsePromise;
 
-      // Verify the default switched to the second provider
       await expect
         .poll(async () => {
           const defaultText = await getDefaultTextModel(page);

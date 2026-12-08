@@ -10,7 +10,6 @@ import {
   type MockProvider,
 } from "@tests/e2e/admin/voice/voiceMocks";
 
-// Zoom Scribe's voice provider. Zoom AI Decisions is a separate provider.
 const ZOOM_PROVIDER: MockProvider = {
   id: 7,
   name: "Zoom AI Services (Voice)",
@@ -48,7 +47,6 @@ test.describe("Zoom provider", () => {
     await voicePage.openAddModal("Zoom", "Zoom Scribe");
     await voicePage.expectZoomFields();
     await voicePage.expectLanguageValue("en-US");
-    // The voice provider holds no decision models.
     await expect(voicePage.modelCheckbox("Zoom Decisions")).toHaveCount(0);
 
     await voicePage.fillCredentials({

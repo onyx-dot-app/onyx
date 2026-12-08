@@ -7,7 +7,6 @@ import {
   type SetStateAction,
 } from "react";
 
-// `folded === true` means closed/off-screen (the overlay's source of truth).
 export interface SidebarStateContextType {
   folded: boolean;
   setFolded: Dispatch<SetStateAction<boolean>>;

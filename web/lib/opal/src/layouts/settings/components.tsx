@@ -24,14 +24,9 @@ import {
 } from "react";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
-// Imported from their own files: these indexes pull in @opal/layouts.
 import { PageLoader } from "@opal/loaders/page-loader/components";
 import { ErrorState } from "@opal/layouts/states/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-
-// ---------------------------------------------------------------------------
-// Root
-// ---------------------------------------------------------------------------
 
 const widthClasses: Record<
   Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">,
@@ -129,10 +124,6 @@ function SettingsRoot({
     </SettingsPageContext.Provider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
 
 export interface SettingsHeaderProps {
   icon?: IconFunctionComponent;
@@ -345,10 +336,6 @@ function SettingsHeader({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Body
-// ---------------------------------------------------------------------------
-
 type SettingsBodyProps = WithoutStyles<HtmlHTMLAttributes<HTMLDivElement>> & {
   /** Space between sections, as a spacing step (`N / 4` rem). @default 8 */
   gap?: Spacing;
@@ -393,10 +380,6 @@ function SettingsBody({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Loading
-// ---------------------------------------------------------------------------
-
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
   "icon" | "title" | "description"
@@ -420,10 +403,6 @@ function SettingsLoading({
     </SettingsRoot>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   SettingsRoot as Root,

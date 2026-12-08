@@ -27,10 +27,6 @@ import {
 } from "@opal/components/tabs/hooks";
 import { useOpalStrings } from "@opal/strings";
 
-/* =============================================================================
-   TABS ROOT
-   ============================================================================= */
-
 // Tabs are laid out horizontally only, so the Radix `orientation` is omitted.
 interface TabsRootProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "orientation">
@@ -86,10 +82,6 @@ function TabsRoot({
     </TabsContext.Provider>
   );
 }
-
-/* =============================================================================
-   TABS LIST
-   ============================================================================= */
 
 interface TabsListProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.List>
@@ -321,10 +313,6 @@ function TabsList({
   );
 }
 
-/* =============================================================================
-   TABS TRIGGER
-   ============================================================================= */
-
 interface TabsTriggerProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, "children">
 > {
@@ -485,9 +473,6 @@ function TabsTrigger({
   return trigger;
 }
 
-/* =============================================================================
-   TABS CONTENT
-   ============================================================================= */
 interface TabsContentProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.Content>
 > {
@@ -517,10 +502,6 @@ function TabsContent({
     </TabsPrimitive.Content>
   );
 }
-
-/* =============================================================================
-   EXPORTS
-   ============================================================================= */
 
 const Tabs = Object.assign(TabsRoot, {
   List: TabsList,

@@ -40,13 +40,11 @@ async function createFreshAdmin(
     setDisplayName: false,
   });
 
-  // Now promote the new user to admin via the existing admin
   await page.context().clearCookies();
   await loginAs(page, "admin");
   const adminClient = new OnyxApiClient(page.request);
   await adminClient.addUserToAdminGroup(email);
 
-  // Log back in as the new admin
   await page.context().clearCookies();
   await apiLogin(page, email, password);
 
@@ -69,12 +67,10 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await deleteAllProviders(adminClient);
 
-      // Create a fresh admin user (no chat history)
       await createFreshAdmin(page);
     });
 
     test.afterEach(async ({ page }) => {
-      // Restore providers
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
@@ -107,7 +103,6 @@ test.describe("Onboarding Flow @exclusive", () => {
 
       const chatInput = page.locator("#onyx-chat-input");
       await expect(chatInput).toBeVisible();
-      // The Disabled region that contains the input, however deep it sits.
       const disabledWrapper = page
         .locator("[data-opal-disabled]")
         .filter({ has: chatInput });
@@ -161,7 +156,6 @@ test.describe("Onboarding Flow @exclusive", () => {
         const loaderTop = await namePromptPage.gotoBeforeUserLoads();
         await expect(namePromptPage.onboardingHeader).toBeVisible();
         const freshTop = await namePromptPage.composer.settledInputTop();
-        // The input replaces its placeholder in place
         expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
 
         await namePromptPage.gotoChat(sessionId);
@@ -207,7 +201,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
 
-      // Create a fresh admin user
       await createFreshAdmin(page);
     });
 
@@ -231,7 +224,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // No disabled region contains the input.
       await expect(
         page.locator('[aria-disabled="true"]').filter({ has: chatInput })
       ).toHaveCount(0);
@@ -246,12 +238,10 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await deleteAllProviders(adminClient);
 
-      // Create a fresh non-admin user
       await createFreshUser(page);
     });
 
     test.afterEach(async ({ page }) => {
-      // Restore providers
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
@@ -259,7 +249,6 @@ test.describe("Onboarding Flow @exclusive", () => {
     });
 
     test("shows the member onboarding flow", async ({ page }) => {
-      // loginAsRandomUser already navigates to /app
       const onboarding = new OnboardingNamePromptPage(page);
       await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
@@ -269,7 +258,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
       await onboarding.enterFullName("Test User");
 
-      // The name step leads straight to the last step.
       await expect(
         onboarding.onboardingHeader.getByRole("button", {
           name: "Finish Setup",
@@ -286,7 +274,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // The Disabled region that contains the input, however deep it sits.
       const disabledWrapper = page
         .locator("[data-opal-disabled]")
         .filter({ has: chatInput });
@@ -305,12 +292,10 @@ test.describe("Onboarding Flow @exclusive", () => {
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
 
-      // Create a fresh non-admin user
       await createFreshUser(page);
     });
 
     test("shows the onboarding flow when name not set", async ({ page }) => {
-      // loginAsRandomUser already navigates to /app
       const onboarding = new OnboardingNamePromptPage(page);
       await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
@@ -321,7 +306,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // No disabled region contains the input.
       await expect(
         page.locator('[aria-disabled="true"]').filter({ has: chatInput })
       ).toHaveCount(0);

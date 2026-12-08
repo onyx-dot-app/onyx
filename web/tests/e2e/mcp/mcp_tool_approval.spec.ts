@@ -47,7 +47,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
   let qualifiedToolName: string;
   let qualifiedSlowToolName: string;
   let toolDisplayName: string;
-  // The card's headline: the action and its integration.
   let cardHeadline: string;
 
   test.beforeAll(async ({ browser }, workerInfo) => {
@@ -156,7 +155,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
       name: conversation,
       conditions: { prompt_contains: [nonce] },
       replies: [
-        // Code mode calls the tools from an execute_code program.
         slowSibling
           ? mockLlmToolCallReply(
               [
@@ -205,7 +203,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
       conditions: { prompt_contains: [`Start a mailer ${nonce}`] },
       replies: [
         {
-          // Agent tools stay direct tools in code mode.
           tool_calls: [
             {
               id: `spawn-${nonce}`,
@@ -307,7 +304,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();
-    // The call, or in code mode the program that made it, sees the rejection.
     const requests = await getMockLlmConversationRequests(conversation);
     expect(
       requests
@@ -335,7 +331,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(first.answer)).toBeVisible();
 
-    // The next call in this chat runs at once.
     const second = await askForToolCall(page, { sameChat: true });
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(second.answer, 1)).toBeVisible();
@@ -411,7 +406,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await card.expectPending(cardHeadline);
     await chat.expectLatestReplyComplete();
 
-    // The session load replays the agent's waiting request.
     await chat.reload();
     await card.expectPending(cardHeadline);
     await card.expectAgentRequest("mailer", toolDisplayName);
