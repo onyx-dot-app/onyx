@@ -443,6 +443,12 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       loading={pick.isPending}
       isError={isError}
       onValueChange={(next) => {
+        const isDecisionPick =
+          !!decisionSection && next.startsWith(DECISION_SELECT_PREFIX);
+        // A non-nullable field never emits null, and an empty emission (a
+        // re-pick of the pending model) must not blank what it shows.
+        if (!nullable && !isDecisionPick && fromSelectValue(next) === null)
+          return;
         setLatestPick(next);
         if (decisionSection && next.startsWith(DECISION_SELECT_PREFIX)) {
           const decisionId = fromSelectValue(
@@ -458,8 +464,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
         // While a pick saves, the value is about to change, so a null pick
-        // queues behind it. A non-nullable field never emits null.
-        if (id === null && !nullable) return;
+        // queues behind it.
         if (
           id === null &&
           value === null &&
