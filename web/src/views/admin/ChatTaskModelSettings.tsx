@@ -44,6 +44,7 @@ const TASK_COPY = {
 const TASK_CAPABILITIES: Record<TaskModel, readonly ModelCapability[]> = {
   chatNaming: ["chat"],
   searchSelection: ["chat", "decision"],
+  memoryDreaming: ["chat"],
 };
 
 const SAVE_TASK_MODEL = {
