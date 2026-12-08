@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { Button, Card, InputSwitch, Modal, Tabs, Text } from "@opal/components";
 import {
@@ -23,7 +23,6 @@ import {
 } from "@opal/icons";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { timeAgo } from "@opal/time";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useFormatBytes } from "@/hooks/useFormatBytes";
@@ -49,7 +48,10 @@ import {
 } from "@/lib/library/svc";
 import type { LibraryFileDetail, LibraryVersion } from "@/lib/library/types";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
-import { useLibraryCardMeta } from "@/sections/library/LibraryCards";
+import {
+  useLibraryCardMeta,
+  useLibraryTimeAgo,
+} from "@/sections/library/LibraryCards";
 import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
 import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
@@ -304,7 +306,7 @@ interface FileDetailsProps {
 function FileDetails({ detail, readOnly }: FileDetailsProps) {
   const { file } = detail;
   const t = useTranslations("library");
-  const locale = useLocale();
+  const ago = useLibraryTimeAgo();
   const format = useFormatter();
   const formatBytes = useFormatBytes();
   const navigation = useNavigation();
@@ -325,7 +327,7 @@ function FileDetails({ detail, readOnly }: FileDetailsProps) {
       <KeyValue label={t("file.details.location")} value={location} />
       <KeyValue
         label={t("file.details.modified")}
-        value={timeAgo(file.updated_at, locale) ?? when(file.updated_at)}
+        value={ago(file.updated_at)}
       />
       {created && (
         <KeyValue
@@ -420,7 +422,7 @@ interface FileVersionsProps {
 function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
   const { file, versions } = detail;
   const t = useTranslations("library");
-  const locale = useLocale();
+  const ago = useLibraryTimeAgo();
   const navigation = useNavigation();
   const [comparing, setComparing] = useState<LibraryVersion | null>(null);
   const comparable = isComparableFile(
@@ -474,10 +476,7 @@ function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
               >
                 <Content
                   title={t("file.versions.number", { number: version.version })}
-                  description={[
-                    version.version_reason,
-                    timeAgo(version.created_at, locale),
-                  ]
+                  description={[version.version_reason, ago(version.created_at)]
                     .filter(Boolean)
                     .join(" · ")}
                   descriptionMaxLines={2}
@@ -584,7 +583,7 @@ function CompareModal({ name, from, to, onClose }: CompareModalProps) {
     <Modal open onOpenChange={(open) => !open && onClose()}>
       <Modal.Content width="xl" height="lg">
         <Modal.Header icon={SvgColumn} title={title} onClose={onClose} />
-        <Modal.Body padding={2}>
+        <Modal.Body padding={2} alignItems="stretch">
           {error ? (
             <IllustrationContent
               illustration={SvgNoResult}

@@ -29,7 +29,8 @@ export function LibraryBreadcrumb({
   const label = (crumb: LibraryCrumb, index: number) =>
     index === 0 ? t("root") : crumb.name;
   return (
-    <nav aria-label={t("label")}>
+    // The first crumb's text lines up with the page's text, not its button
+    <nav aria-label={t("label")} className="-ms-2">
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -48,7 +49,6 @@ export function LibraryBreadcrumb({
           return (
             <Fragment key={crumb.id}>
               <Button
-                size="sm"
                 prominence="tertiary"
                 href={link?.href}
                 onClick={(event) =>

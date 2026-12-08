@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button, Dropdown, InputTypeIn, Tabs, Text } from "@opal/components";
 import {
   CardGrid,
@@ -14,7 +14,6 @@ import { SvgFolderPlus, SvgPlus, SvgSearch, SvgSort } from "@opal/icons";
 import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation } from "@opal/navigation";
-import { timeAgo } from "@opal/time";
 import {
   useLibraryFolder,
   useLibraryRoot,
@@ -36,6 +35,7 @@ import {
   LibraryFileCard,
   LibraryFolderCard,
   useLibraryCardMeta,
+  useLibraryTimeAgo,
 } from "@/sections/library/LibraryCards";
 import { LibraryBreadcrumb } from "@/sections/library/LibraryBreadcrumb";
 import { libraryFileKind } from "@/lib/library/fileKind";
@@ -342,7 +342,10 @@ function LibraryFolderView({
           }
         />
       )}
-      <LibraryStarters folder={atRoot ? null : data.folder} />
+      {/* A folder with files keeps its room for them */}
+      {(atRoot || empty) && (
+        <LibraryStarters folder={atRoot ? null : data.folder} />
+      )}
       {folders.length > 0 && (
         <Section gap={2} alignItems="stretch" height="auto">
           <SectionTitle>{t("sections.folders")}</SectionTitle>
@@ -399,12 +402,10 @@ interface LibraryTrashViewProps {
 function LibraryTrashView({ actions }: LibraryTrashViewProps) {
   const t = useTranslations("library");
   const navigation = useNavigation();
-  const locale = useLocale();
+  const ago = useLibraryTimeAgo();
   const { data, error, hasMore, loadingMore, loadMore } = useLibraryTrash();
   const trashedAgo = (time: string) =>
-    t("trash.trashedAgo", {
-      time: timeAgo(time, locale) ?? t("card.justNow"),
-    });
+    t("trash.trashedAgo", { time: ago(time) });
 
   if (error)
     return (

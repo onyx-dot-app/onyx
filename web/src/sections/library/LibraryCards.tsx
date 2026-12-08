@@ -17,15 +17,23 @@ import type { LibraryFileKind } from "@/lib/library/fileKind";
 import type { LibraryFile, LibraryFolder } from "@/lib/library/types";
 import { FileThumbnail } from "@/sections/file-preview/FileThumbnail";
 
+/** "3 hours ago", or "just now" in the first minute. */
+export function useLibraryTimeAgo() {
+  const t = useTranslations("library");
+  const locale = useLocale();
+  // The compact form has no unit under a minute
+  return (time: string) =>
+    timeAgo(time, locale, true) === null
+      ? t("card.justNow")
+      : (timeAgo(time, locale) ?? t("card.justNow"));
+}
+
 /** "Doc · 3 hours ago": what a card says under its name. */
 export function useLibraryCardMeta() {
   const t = useTranslations("library");
-  const locale = useLocale();
+  const ago = useLibraryTimeAgo();
   return (kind: LibraryFileKind | "folder", time: string) =>
-    t("card.meta", {
-      kind: t(`kinds.${kind}`),
-      time: timeAgo(time, locale) ?? t("card.justNow"),
-    });
+    t("card.meta", { kind: t(`kinds.${kind}`), time: ago(time) });
 }
 
 interface CardMenuProps {
@@ -146,7 +154,7 @@ export function LibraryFileCard({
         <div className="@container aspect-[16/10] overflow-hidden rounded-12 bg-background-tint-02 px-[9%] pt-[7%]">
           <Section
             gap={0}
-            className="overflow-hidden rounded-t-08 border border-b-0 border-border-01 bg-background-neutral-00"
+            className="overflow-hidden rounded-t-08 border border-b-0 border-border-01 bg-background-neutral-01"
           >
             <FileThumbnail
               file={{
@@ -190,8 +198,8 @@ export function LibraryFolderCard({
         <SelectCard
           role={onOpen ? "button" : "group"}
           aria-label={t("open", { name: folder.name })}
-          state="filled"
-          border="none"
+          state="empty"
+          border="solid"
           padding={3}
           rounding={3}
           onClick={onOpen}

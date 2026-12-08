@@ -18107,7 +18107,7 @@
     },
     "card": {
       "meta": "{kind} · {time}",
-      "justNow": "Gerade eben",
+      "justNow": "gerade eben",
       "open": "{name} öffnen",
       "menu": "Weitere Aktionen"
     },
