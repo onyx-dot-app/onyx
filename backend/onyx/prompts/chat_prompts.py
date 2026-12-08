@@ -144,7 +144,7 @@ IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POS
 
 
 CHAT_NAMING_REMINDER = """
-Provide a short name for the conversation above, in the language the user writes in. A product name, an acronym or a technical term does not change that language.
+Provide a short name for the conversation above, in the language of the user's messages. This reminder is not one of them. A product name, an acronym or a technical term does not change that language.
 
 IMPORTANT: DO NOT OUTPUT ANYTHING ASIDE FROM THE NAME. MAKE IT AS CONCISE AS POSSIBLE. NEVER USE MORE THAN 5 WORDS, LESS IS FINE.
 """.strip()
