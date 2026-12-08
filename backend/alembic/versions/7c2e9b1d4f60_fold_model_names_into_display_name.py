@@ -1,7 +1,7 @@
 """fold model names into display_name
 
 Revision ID: 7c2e9b1d4f60
-Revises: c4a1e7d92b3f
+Revises: b7d4e9a1c2f3
 Create Date: 2026-12-07 14:10:00.000000
 
 A model now has one stored name, `model_configuration.display_name`: the name
@@ -38,7 +38,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "7c2e9b1d4f60"
-down_revision = "c4a1e7d92b3f"
+down_revision = "b7d4e9a1c2f3"
 branch_labels = None
 depends_on = None
 
