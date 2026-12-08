@@ -17,7 +17,7 @@ from onyx.configs.app_configs import (
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
-PREVIOUS_REVISION = "a466739e2e2a"
+PREVIOUS_REVISION = "b7d4e9a1c2f3"
 
 
 @pytest.fixture
@@ -105,12 +105,11 @@ def test_memory_rows_merge_into_one_memory_file_per_user(
     )
 
 
-def test_downgrade_splits_memory_md_back_into_rows(
+def test_downgrade_keeps_memory_md_as_one_row(
     engine: Engine, user_ids: tuple[UUID, UUID]
 ) -> None:
     first, _ = user_ids
     _add_memory(engine, first, "Keeps bees", "2026-03-01T10:00:00+00:00")
-    # A memory that spans lines keeps all its text through the round trip.
     _add_memory(engine, first, "Works on billing\nand payments", "2026-01-15")
     upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
     with engine.begin() as conn:
@@ -131,4 +130,5 @@ def test_downgrade_splits_memory_md_back_into_rows(
             text("SELECT memory_text FROM memory WHERE user_id = :id ORDER BY id"),
             {"id": first},
         ).scalars()
-        assert list(memories) == ["Keeps bees", "Works on billing and payments"]
+        # The old schema has no other files; MEMORY.md stays as one memory.
+        assert list(memories) == ["- Keeps bees\n- Works on billing and payments"]

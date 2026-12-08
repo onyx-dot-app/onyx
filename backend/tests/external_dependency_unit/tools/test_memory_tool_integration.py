@@ -43,7 +43,9 @@ def _run(
     view_range: tuple[int, int] | None = None,
     line_numbers: bool = False,
 ) -> tuple[str, MemoryResult]:
-    return run_memory_command(
+    """The text and the details, without the file hash (which later turns
+    read; see test_memory_writers)."""
+    text, details = run_memory_command(
         MemoryRequest(
             command=command,
             path=path,
@@ -59,6 +61,7 @@ def _run(
         None,
         seen=None,
     )
+    return text, details.model_copy(update={"hash": None})
 
 
 def _memory_index(user: User, db_session: Session) -> str | None:

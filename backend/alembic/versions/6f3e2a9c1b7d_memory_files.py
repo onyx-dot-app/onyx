@@ -80,20 +80,9 @@ def _add_search_past_chats() -> None:
     )
 
 
-def _set_tool_name(name: str) -> None:
-    op.execute(
-        sa.text(
-            "UPDATE tool SET display_name = :name WHERE in_code_tool_id = 'MemoryTool'"
-        ).bindparams(name=name)
-    )
-
-
 def upgrade() -> None:
     bind = op.get_bind()
     with_bounded_lock_wait(bind, _memory_rows_to_files, "Turning memories into files")
-    with_bounded_lock_wait(
-        bind, lambda: _set_tool_name("Memory"), "Renaming the memory tool"
-    )
     op.create_table(
         "memory_line_source",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -128,18 +117,8 @@ def upgrade() -> None:
 
 def _memory_files_to_rows() -> None:
     op.drop_index(INDEX, table_name="memory")
-    # Each MEMORY.md bullet becomes one memory row again; the old schema has
-    # no place for other files, so they are dropped.
-    op.execute(r"""
-        INSERT INTO memory (user_id, path, memory_text)
-        SELECT
-            user_id,
-            '',
-            substring(line FROM 3)
-        FROM memory, regexp_split_to_table(memory_text, E'\n') AS line
-        WHERE path = 'MEMORY.md' AND line LIKE '- %'
-        """)
-    op.execute("DELETE FROM memory WHERE path <> ''")
+    # The old schema has no other files. Each user keeps one row: MEMORY.md.
+    op.execute("DELETE FROM memory WHERE path <> 'MEMORY.md'")
     op.drop_column("memory", "path")
 
 
@@ -152,9 +131,6 @@ def downgrade() -> None:
     )
     with_bounded_lock_wait(
         bind, lambda: op.drop_table("memory_line_source"), "Dropping memory_line_source"
-    )
-    with_bounded_lock_wait(
-        bind, lambda: _set_tool_name("Add Memory"), "Renaming the memory tool"
     )
     with_bounded_lock_wait(
         bind, _memory_files_to_rows, "Turning memory files into rows"
