@@ -40,13 +40,17 @@ export default function CustomizeIntegrationPage({
   const searchParams = useSearchParams();
   const { data, error, isLoading, isValidating } = useMemberIntegrations();
   const integration = data?.find((item) => item.id === integrationId);
-  // The Actions tab shows once the integration is known to have actions;
-  // the tab reads the same cached list.
+  // The Actions tab shows once the integration is known to have actions,
+  // or with its error and Retry when they failed to load; the tab reads the
+  // same cached list.
   const actions = useMemberActionPolicies(
     integration && integration.access.state !== "no_access"
       ? integration.id
       : null
   );
+  const showActions =
+    (actions.data?.actions.length ?? 0) > 0 ||
+    (actions.error !== undefined && !actions.data);
 
   const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
   const pageHref = integrationHref(integrationId);
@@ -78,7 +82,7 @@ export default function CustomizeIntegrationPage({
                 label: tabCopy("overview"),
                 content: <IntegrationOverview integration={integration} />,
               },
-              ...((actions.data?.actions.length ?? 0) > 0
+              ...(showActions
                 ? [
                     {
                       value: "actions" as const,

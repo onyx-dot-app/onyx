@@ -82,7 +82,8 @@ function detail(over: Partial<CustomSkill>): SkillEditableDetail {
 function open(
   skill: SkillEditableDetail,
   url = "/app/customize/skills/custom-1",
-  from?: "admin"
+  from?: "admin",
+  routes: Record<string, unknown> = {}
 ) {
   window.history.replaceState(null, "", url);
   const fetchMock = mockFetch({
@@ -131,6 +132,7 @@ function open(
       current_version_id: "version-3",
       current_version_number: 3,
     },
+    ...routes,
   });
   render(<CustomizeSkillPage skillId="custom-1" from={from} />);
   return fetchMock;
@@ -938,6 +940,70 @@ test("Restore on an older version restores it and shows the new current version"
   ).toEqual({ base_version_id: "version-2" });
   expect(success).toHaveBeenCalledWith("Restored version 1 as version 3.");
   expect(screen.queryByText("Viewing version 1")).not.toBeInTheDocument();
+});
+
+test("a restore whose new contents fail to load stays on the older version", async () => {
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+  });
+  let detailLoads = 0;
+  open(
+    skill,
+    "/app/customize/skills/custom-1?tab=contents&version=version-1",
+    undefined,
+    {
+      "/api/plugins/custom-1/edit": () =>
+        ++detailLoads === 1 ? skill : new Response("{}", { status: 500 }),
+    }
+  );
+  const failed = jest.spyOn(toast, "error");
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", { name: "Restore version 1" })
+  );
+
+  await waitFor(() =>
+    expect(failed).toHaveBeenCalledWith(copy.contents.loadFailed)
+  );
+  expect(window.location.search).toBe("?tab=contents&version=version-1");
+});
+
+test("versions that fail to load show an error and Retry on Contents", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": () =>
+        new Response("{}", { status: 500 }),
+    }
+  );
+
+  expect(
+    await screen.findByText(messages.skills.modals.versions.loadError.title)
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: copy.contents.retry })
+  ).toBeVisible();
+});
+
+test("a saved ?tab=versions link opens Contents", async () => {
+  open(
+    detail({
+      user_permission: "OWNER",
+      owner: { id: "user-me", email: "me@example.com" },
+    }),
+    "/app/customize/skills/custom-1?tab=versions"
+  );
+
+  expect(await screen.findByRole("tab", { name: /^Contents/ })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
 });
 
 test("Publish update shows beside the picker when the current version is unpublished", async () => {

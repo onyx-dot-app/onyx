@@ -19,8 +19,9 @@ interface SkillVersionActionsOptions {
   versions: readonly SkillVersion[];
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
-  /** Called after a restore or a publish changes the skill. */
-  onChanged: () => void;
+  /** Reloads the skill after a restore or a publish changes it; false when
+   * the changed skill did not load, and a restore then resolves to false. */
+  onChanged: () => Promise<boolean | void>;
   refreshVersions: () => Promise<SkillVersion[] | undefined>;
   /** Loads the newest version after the stale notice's Reload, and resolves
    * to whether it loaded; the notice stays until it does. By default
@@ -34,7 +35,8 @@ export interface SkillVersionActions {
   /** Shows the stale notice for another change that a newer version
    * refused, such as an edit's save. */
   markStale: () => void;
-  /** Resolves to whether the restore finished, changed or not. */
+  /** Resolves to whether the restore finished, changed or not, and the
+   * changed skill loaded. */
   restore: (version: SkillVersion) => Promise<boolean>;
   /** The author, date and plugin.json version of a version. */
   details: (version: SkillVersion) => string;
@@ -55,7 +57,7 @@ export default function useSkillVersionActions({
   onChanged,
   refreshVersions,
   reloadStale = async () => {
-    onChanged();
+    await onChanged();
     return true;
   },
 }: SkillVersionActionsOptions): SkillVersionActions {
@@ -77,7 +79,8 @@ export default function useSkillVersionActions({
         version.id,
         currentVersion.id
       );
-      if (restored.current_version_id === currentVersion.id) {
+      const changed = restored.current_version_id !== currentVersion.id;
+      if (!changed) {
         toast.info(
           t("restore.unchangedToast", { number: version.version_number })
         );
@@ -88,10 +91,12 @@ export default function useSkillVersionActions({
             newNumber: restored.current_version_number ?? 0,
           })
         );
-        onChanged();
       }
-      await refreshVersions();
-      return true;
+      const [loaded] = await Promise.all([
+        changed ? onChanged() : true,
+        refreshVersions(),
+      ]);
+      return loaded !== false;
     } catch (err) {
       if (isSkillVersionStale(err)) {
         setIsStale(true);
@@ -127,8 +132,7 @@ export default function useSkillVersionActions({
           })
         );
       }
-      onChanged();
-      await refreshVersions();
+      await Promise.all([onChanged(), refreshVersions()]);
     } catch (err) {
       if (isSkillVersionStale(err)) {
         setIsStale(true);

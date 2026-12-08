@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  deferred,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { FetchError } from "@/lib/fetcher";
 import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
@@ -7,8 +13,11 @@ import messages from "@/i18n/messages/en.json";
 
 const mockPatchUserSkill = jest.fn();
 const mockRemoveUserSkillFile = jest.fn();
+const mockRestorePluginVersion = jest.fn();
 jest.mock("@/lib/skills/api", () => ({
   ...jest.requireActual("@/lib/skills/api"),
+  restorePluginVersion: (...args: unknown[]) =>
+    mockRestorePluginVersion(...args),
   patchPlugin: (...args: unknown[]) => mockPatchUserSkill(...args),
   removePluginFile: (...args: unknown[]) => mockRemoveUserSkillFile(...args),
 }));
@@ -39,6 +48,7 @@ function Harness({ onSaved }: { onSaved: () => Promise<boolean> }) {
         onDirtyChange: () => {},
         confirmLeave: (leave) => leave(),
         onSaved,
+        versionsFailed: false,
         refreshVersions: async () => undefined,
         canPublish: false,
         shownVersionId: null,
@@ -136,6 +146,7 @@ function VersionsHarness() {
           confirmLeave: (leave) => leave(),
           onSaved: async () => true,
           versions,
+          versionsFailed: false,
           refreshVersions: async () => versions,
           canPublish: false,
           shownVersionId: shown,
@@ -175,4 +186,51 @@ test("a save refused for a newer version shows one stale notice, which also stop
       ),
     })
   ).toBeDisabled();
+});
+
+test("a restore that ends after the user left Contents does not navigate", async () => {
+  const user = setupUser();
+  const restore = deferred<{ current_version_id: string }>();
+  mockRestorePluginVersion.mockReturnValue(restore.promise);
+  const onVersionChange = jest.fn();
+  const refreshVersions = jest.fn(async () => versions);
+  const { unmount } = render(
+    <SkillContentsTab
+      name={detail.name}
+      description={detail.description}
+      versionNumber={1}
+      instructions={detail.instructions_markdown}
+      files={detail.files}
+      edit={{
+        detail,
+        locked: false,
+        editing: false,
+        onEditingChange: () => {},
+        onDirtyChange: () => {},
+        confirmLeave: (leave) => leave(),
+        onSaved: async () => true,
+        versions,
+        versionsFailed: false,
+        refreshVersions,
+        canPublish: false,
+        shownVersionId: "v0",
+        onVersionChange,
+      }}
+    />
+  );
+  await user.click(
+    screen.getByRole("button", {
+      name: messages.skills.modals.versions.restore.ariaLabel.replace(
+        "{number}",
+        "1"
+      ),
+    })
+  );
+  unmount();
+
+  restore.resolve({ current_version_id: "v2" });
+  await waitFor(() => expect(refreshVersions).toHaveBeenCalled());
+  // Every step after the restore is a resolved mock: let them all run.
+  for (let step = 0; step < 20; step += 1) await Promise.resolve();
+  expect(onVersionChange).not.toHaveBeenCalled();
 });

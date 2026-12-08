@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Card, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
@@ -24,6 +25,9 @@ export default function AlwaysAllowList({
   const t = useTranslations("plugins.member.alwaysAllow");
   const { data, error, isLoading, mutate } =
     useMemberActionPolicies(integrationId);
+  // The last save sent: the next one waits for it, so the server applies
+  // choices in the order the user made them.
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
 
   if (isLoading) return <IconLoader />;
   if (error || !data)
@@ -54,8 +58,12 @@ export default function AlwaysAllowList({
   // A choice shows at once and goes back if its save fails; the other rows
   // stay usable while it saves.
   async function save(choices: Record<string, PolicyValue>) {
+    const request = lastSave.current
+      .catch(() => undefined)
+      .then(() => saveMemberActionPolicies(integrationId, choices));
+    lastSave.current = request;
     try {
-      await mutate(saveMemberActionPolicies(integrationId, choices), {
+      await mutate(request, {
         optimisticData: (current = loaded) => ({
           ...current,
           actions: current.actions.map((action) =>

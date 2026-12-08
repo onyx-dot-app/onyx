@@ -59,7 +59,9 @@ const TABS = ["overview", "contents"] as const;
 
 type SkillPageTab = (typeof TABS)[number];
 
+/** `?tab=versions` opens Contents, which holds the versions. */
 function parseTab(value: string | null): SkillPageTab {
+  if (value === "versions") return "contents";
   return TABS.find((tab) => tab === value) ?? "overview";
 }
 
@@ -343,6 +345,8 @@ export default function CustomizeSkillPage({
                         confirmLeave: unsaved.requestLeave,
                         onSaved: refresh,
                         versions: versions.data,
+                        versionsFailed:
+                          versions.error !== undefined && !versions.data,
                         refreshVersions: () => versions.mutate(),
                         canPublish: canChangeOrganizationAccess(
                           detail.data,

@@ -217,8 +217,10 @@ Group or user restriction needs EE.
   (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
   the admin's; Allow is disabled where the user cannot save it; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
-  admin-blocked actions are only a count), on an Actions tab (`?tab=actions`)
-  that shows only when the integration has actions; the Overview tab has the
+  admin-blocked actions are only a count; a choice shows at once, saves in
+  the order made, and goes back if its save fails), on an Actions tab
+  (`?tab=actions`) that shows when the integration has actions or the actions
+  failed to load (with Retry); the Overview tab has the
   description beside the facts (type, sign-in, owner, URL). The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers

@@ -153,6 +153,32 @@ test("the Actions tab shows only for an integration with actions", async () => {
   );
 });
 
+test("the Actions tab shows its error and Retry when the actions fail to load", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=actions"
+  );
+  mockFetch({
+    "/api/integrations": [makeMemberIntegration()],
+    "/api/action-policies/integration/1": () =>
+      new Response("{}", { status: 500 }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
+  ).toBeVisible();
+  expect(
+    await screen.findByText(messages.plugins.member.alwaysAllow.loadFailed)
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: messages.plugins.member.alwaysAllow.retry.label,
+    })
+  ).toBeVisible();
+});
+
 test("the member installs an integration", async () => {
   const fetchMock = open(
     makeMemberIntegration({

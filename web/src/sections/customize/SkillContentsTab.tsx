@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Dropdown, Text } from "@opal/components";
+import { Button, Dropdown, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgChevronDown, SvgDownload, SvgEdit, SvgHistory } from "@opal/icons";
 import {
@@ -46,6 +46,8 @@ interface SkillContentsEdit {
   onSaved: () => Promise<boolean>;
   /** Every version, for the picker. */
   versions?: readonly SkillVersion[];
+  /** The versions failed to load: the tab offers Retry. */
+  versionsFailed: boolean;
   refreshVersions: () => Promise<SkillVersion[] | undefined>;
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
@@ -156,7 +158,12 @@ export default function SkillContentsTab({
     skill: edit?.detail,
     versions: edit?.versions ?? [],
     canPublish: edit?.canPublish ?? false,
-    onChanged: () => void edit?.onSaved(),
+    // A restore shows the current version only once its contents loaded.
+    onChanged: async () => {
+      const loaded = (await edit?.onSaved()) ?? false;
+      if (!loaded) toast.error(t("loadFailed"));
+      return loaded;
+    },
     refreshVersions: edit?.refreshVersions ?? (async () => undefined),
     // Staged files are dropped with the text: they were based on the version
     // that was refused. A failed load keeps them for another Reload.
@@ -435,7 +442,7 @@ export default function SkillContentsTab({
                 })}
                 onClick={() =>
                   void versionActions.restore(shownVersion).then((restored) => {
-                    if (restored) edit.onVersionChange(null);
+                    if (restored && mounted.current) edit.onVersionChange(null);
                   })
                 }
               >
@@ -451,6 +458,22 @@ export default function SkillContentsTab({
             </Button>
           </Section>
         </Section>
+      )}
+
+      {edit?.versionsFailed && !editing && (
+        <MessageCard
+          variant="error"
+          title={versionsCopy("loadError.title")}
+          rightChildren={
+            <Button
+              type="button"
+              prominence="secondary"
+              onClick={() => void edit.refreshVersions()}
+            >
+              {t("retry")}
+            </Button>
+          }
+        />
       )}
 
       {versionActions.staleNotice}

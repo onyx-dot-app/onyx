@@ -21,8 +21,8 @@ interface SkillVersionsTabProps {
   skill: CustomSkill;
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
-  /** Called after a restore or a publish changes the skill. */
-  onChanged: () => void;
+  /** Reloads the skill after a restore or a publish changes it. */
+  onChanged: () => Promise<void>;
 }
 
 /** A plugin's versions: Restore an older one, or publish the current one. */

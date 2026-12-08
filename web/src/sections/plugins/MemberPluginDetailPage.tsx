@@ -384,7 +384,7 @@ export default function MemberPluginDetailPage({
                       skill,
                       isGlobalHolder
                     )}
-                    onChanged={() => void refresh()}
+                    onChanged={refresh}
                   />
                 ),
               },
