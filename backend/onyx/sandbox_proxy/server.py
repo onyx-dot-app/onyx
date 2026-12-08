@@ -322,8 +322,6 @@ def main() -> int:
     destination_policy = _build_destination_policy()
     relay_tls = build_relay_tls_listener()
     set_is_ee_if_available()
-    # The Auto Approve Model's calls record their generation spans.
-    setup_tracing()
     validate_encryption_configuration()
 
     logger.info(
@@ -338,6 +336,9 @@ def main() -> int:
 
     SqlEngine.set_app_name(_DB_APP_NAME)
     SqlEngine.init_engine(pool_size=_DB_POOL_SIZE, max_overflow=_DB_MAX_OVERFLOW)
+    # After the engine: tracing reads its provider settings from the database.
+    # The Auto Approve Model's calls record their generation spans.
+    setup_tracing()
 
     # Bind healthz before the blocking CA bootstrap and informer sync below, so
     # the probe endpoint answers from t=0 — reporting 503 (not connection-refused)

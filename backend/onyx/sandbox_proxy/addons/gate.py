@@ -96,7 +96,10 @@ from onyx.tools.tool_name import connect_tool_name
 from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.tracing.framework.traces import TraceContentMode
 from onyx.utils.logger import setup_logger
-from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+from shared_configs.contextvars import (
+    CURRENT_TENANT_ID_CONTEXTVAR,
+    CURRENT_USER_ID_CONTEXTVAR,
+)
 
 logger = setup_logger()
 
@@ -971,6 +974,8 @@ class GateAddon:
             return None
         asked = [a for a in matched_actions.actions if a.policy is ActionPolicy.ASK]
         token = CURRENT_TENANT_ID_CONTEXTVAR.set(ctx.tenant_id)
+        # The model's usage counts for the user who runs the command.
+        user_token = CURRENT_USER_ID_CONTEXTVAR.set(str(ctx.user_id))
         try:
             with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
                 chat_session = get_chat_session_for_user(
@@ -1040,6 +1045,7 @@ class GateAddon:
             )
             return None
         finally:
+            CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
         logger.info(
             "approval_decided " + APPROVAL_DECIDED_FIELDS,
