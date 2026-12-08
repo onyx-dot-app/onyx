@@ -177,7 +177,6 @@ func addCheckFreqUnsupportedError(configured bool, remote *client.Connector, dia
 	}
 }
 
-// applyRemote copies the server's view of a connector into the model.
 func applyRemote(ctx context.Context, model *connectorResourceModel, remote *client.Connector, diags *diag.Diagnostics) bool {
 	config, ok := normalizedFromJSONObject(remote.ConnectorSpecificConfig, "connector_specific_config", diags)
 	if !ok {

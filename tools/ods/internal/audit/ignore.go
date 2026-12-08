@@ -16,7 +16,6 @@ import (
 // runtime so suppressions can be added/removed without a code change.
 const DefaultIgnoreURL = "s3://onyx-internal-tools/audit/ignores.json"
 
-// expiresLayout is the date format for IgnoreEntry.Expires (inclusive last day).
 const expiresLayout = "2006-01-02"
 
 // IgnoreEntry is a single suppressed advisory in the allowlist.
@@ -114,7 +113,6 @@ func matchIgnore(f Finding, ignores []IgnoreEntry, now time.Time) *IgnoreEntry {
 	return nil
 }
 
-// entryExpired reports whether the entry's inclusive expiry date has passed.
 func entryExpired(entry *IgnoreEntry, now time.Time) bool {
 	if entry.Expires == "" {
 		return false

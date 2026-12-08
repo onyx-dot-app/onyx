@@ -149,7 +149,6 @@ func BranchExists(branchName string) bool {
 
 // HasUncommittedChanges checks if there are uncommitted changes in the working directory
 func HasUncommittedChanges() bool {
-	// git diff --quiet returns exit code 1 if there are changes
 	staged := exec.Command("git", "diff", "--quiet", "--cached")
 	unstaged := exec.Command("git", "diff", "--quiet")
 	return staged.Run() != nil || unstaged.Run() != nil
@@ -343,10 +342,8 @@ func FetchCommits(commitSHAs []string) error {
 		log.Infof("Fetching %d commits from origin", len(commitSHAs))
 	}
 
-	// Try to fetch all specific commits at once - this works if the remote allows it
 	args := append([]string{"fetch", "--quiet", "origin"}, commitSHAs...)
 	if err := RunCommand(args...); err != nil {
-		// Fall back to fetching all refs if specific commit fetch fails
 		log.Debugf("Specific commit fetch failed, fetching all: %v", err)
 		if err := RunCommand("fetch", "--quiet", "origin"); err != nil {
 			return fmt.Errorf("failed to fetch from origin: %w", err)
@@ -357,7 +354,6 @@ func FetchCommits(commitSHAs []string) error {
 
 // HasMergeConflict checks if the repository is in a merge conflict state
 func HasMergeConflict() bool {
-	// Check if there are unmerged files (indicates merge conflict)
 	cmd := exec.Command("git", "diff", "--name-only", "--diff-filter=U")
 	output, err := cmd.Output()
 	if err != nil {
@@ -420,8 +416,6 @@ func IsCommitAppliedOnBranch(commitSHA, branchName string) bool {
 		return false
 	}
 
-	// List subject lines on the branch and compare exactly, avoiding false positives
-	// from --grep matching inside commit bodies.
 	cmd := exec.Command("git", "log", "--format=%s", branchName)
 	output, err := cmd.Output()
 	if err != nil {
@@ -471,7 +465,6 @@ func ResolveCommitToPR(commitSHA string) (string, error) {
 	return prNumber, nil
 }
 
-// cherryPickWorkflowFile is the workflow file name dispatched by --dispatch.
 const cherryPickWorkflowFile = "post-merge-beta-cherry-pick.yml"
 
 // DispatchCherryPickWorkflow triggers the post-merge beta cherry-pick workflow

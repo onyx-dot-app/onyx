@@ -9,8 +9,6 @@ import (
 	"text/template"
 )
 
-// craftFCFakeKubectl answers "get pods" with $ODS_TEST_PODS, copies the stdin
-// of "exec" to $ODS_TEST_STDIN, prints a report and exits $ODS_TEST_EXIT.
 const craftFCFakeKubectl = `for a in "$@"; do
   case "$a" in
     get) printf '%s' "$ODS_TEST_PODS"; exit 0 ;;

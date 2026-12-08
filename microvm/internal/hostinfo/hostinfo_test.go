@@ -113,7 +113,6 @@ func TestSliceFiles(t *testing.T) {
 	if n, err := s.SliceOOMKills(); err != nil || n != 2 {
 		t.Fatalf("oom kills %d %v", n, err)
 	}
-	// Another missing file fails closed.
 	partial := filepath.Join(dir, "partial.slice")
 	if err := os.MkdirAll(partial, 0o700); err != nil {
 		t.Fatal(err)

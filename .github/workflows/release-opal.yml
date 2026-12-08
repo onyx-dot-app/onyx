@@ -30,7 +30,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # setup-bun extracts the bun zip with `unzip`, which the slim image lacks.
       - name: Install unzip
         run: apt-get update && apt-get install -y --no-install-recommends unzip
 

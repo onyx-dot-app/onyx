@@ -28,8 +28,6 @@ func gitRepo(t *testing.T) string {
 	return root
 }
 
-// age sets the modification time of every file in the repository, including
-// .git, to when.
 func age(t *testing.T, root string, when time.Time) {
 	t.Helper()
 	err := filepath.Walk(root, func(path string, _ os.FileInfo, err error) error {

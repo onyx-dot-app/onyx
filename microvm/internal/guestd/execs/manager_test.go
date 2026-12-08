@@ -110,7 +110,6 @@ func TestOutputBudget(t *testing.T) {
 	}
 	t.Cleanup(m.Shutdown)
 	env := []string{"PATH=/usr/bin:/bin"}
-	// 64 KiB of stdout each.
 	burst := []string{"sh", "-c", "head -c 65536 /dev/zero"}
 	var ended []*Execution
 	for range 3 {
@@ -212,7 +211,6 @@ func TestTrackedCapEvictsLeastRecentlyUsedEnded(t *testing.T) {
 	a, b := start("true"), start("true")
 	<-a.Done()
 	<-b.Done()
-	// a is older, but a Get makes it the most recently used.
 	time.Sleep(time.Millisecond)
 	if _, err := m.Get(a.ID); err != nil {
 		t.Fatal(err)

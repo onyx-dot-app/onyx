@@ -728,7 +728,6 @@ run "a_long_namespace_still_produces_a_valid_credential_name" {
 run "rejects_a_pool_named_after_another_pools_rotation_name" {
   command = plan
 
-  # "mainb28b7a" is the rotation name generated for the "main" pool.
   variables {
     node_pools = {
       main       = { vm_size = "Standard_D8ds_v5" }

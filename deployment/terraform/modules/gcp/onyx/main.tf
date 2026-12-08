@@ -36,7 +36,6 @@ locals {
     "monitoring.googleapis.com",
     "logging.googleapis.com",
     "iam.googleapis.com",
-    # Project IAM grants for the node service account go through this API.
     "cloudresourcemanager.googleapis.com",
     ],
     var.enable_l7_ingress ? ["certificatemanager.googleapis.com"] : [],
@@ -84,7 +83,6 @@ locals {
   }
   sizing = local.size_defaults[var.size]
 
-  # An explicitly set variable always wins over its tier default.
   main_node_machine_type  = coalesce(var.main_node_machine_type, local.sizing.main_node_machine_type)
   main_node_min_count     = coalesce(var.main_node_min_count, local.sizing.main_node_min_count)
   main_node_max_count     = coalesce(var.main_node_max_count, local.sizing.main_node_max_count)

@@ -63,11 +63,9 @@ func TestApplyIgnores(t *testing.T) {
 func TestEntryExpiredInclusiveBoundary(t *testing.T) {
 	entry := &IgnoreEntry{ID: "x", Expires: "2026-06-26"}
 
-	// Same day, still valid (inclusive).
 	if entryExpired(entry, time.Date(2026, 6, 26, 23, 59, 0, 0, time.UTC)) {
 		t.Error("entry should be valid through the end of the expires day")
 	}
-	// Next day, expired.
 	if !entryExpired(entry, time.Date(2026, 6, 27, 0, 0, 1, 0, time.UTC)) {
 		t.Error("entry should be expired the day after expires")
 	}
@@ -75,7 +73,6 @@ func TestEntryExpiredInclusiveBoundary(t *testing.T) {
 	if entryExpired(&IgnoreEntry{ID: "x"}, time.Now()) {
 		t.Error("entry with no expiry should never expire")
 	}
-	// Malformed date -> treated as non-expiring (still suppresses).
 	if entryExpired(&IgnoreEntry{ID: "x", Expires: "not-a-date"}, time.Now()) {
 		t.Error("malformed expiry should be treated as non-expiring")
 	}

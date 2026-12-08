@@ -52,7 +52,6 @@ func TestCommandSessionDirAndUnscopedPaths(t *testing.T) {
 			t.Errorf("cwd %q: %q", cwd, r.stdout)
 		}
 	}
-	// No session: the default stays "/".
 	s, _ = c.Run(ctx, &pb.RunRequest{Command: &pb.Command{Argv: []string{"pwd"}}})
 	if r := collect(t, s); r.stdout != "/\n" {
 		t.Errorf("no session: %q", r.stdout)
@@ -62,7 +61,6 @@ func TestCommandSessionDirAndUnscopedPaths(t *testing.T) {
 			t.Errorf("bad session id, cwd %q: %v", cwd, err)
 		}
 	}
-	// A session with an absolute cwd still gets its directory.
 	if _, err := c.Start(ctx, &pb.StartRequest{Command: &pb.Command{Argv: []string{"pwd"}, Cwd: elsewhere, SessionId: "s-abs"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +98,6 @@ func TestCancelWithSignal(t *testing.T) {
 	c := h.initialized()
 	ctx := keyed(context.Background())
 
-	// The command handles SIGINT (Ctrl-C) and exits on its own.
 	st, err := c.Start(ctx, &pb.StartRequest{Command: sh(`trap 'echo got-int; exit 7' INT; echo ready; while :; do sleep 0.05; done`)})
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +131,6 @@ func TestCancelWithSignal(t *testing.T) {
 		t.Fatalf("ended: %v %v", cr, err)
 	}
 
-	// SIGKILL is the default kill: the cgroup (here the group) dies and Cancel waits.
 	st, _ = c.Start(ctx, &pb.StartRequest{Command: sh(`trap '' INT TERM; sleep 30`)})
 	cr, err = c.Cancel(ctx, &pb.CancelRequest{ExecutionId: st.GetStarted().GetExecutionId(), Signal: pb.CancelSignal_CANCEL_SIGNAL_SIGKILL})
 	if err != nil || cr.GetResult().GetCompletion() != pb.Completion_CANCELED || cr.GetSignaled() {
@@ -163,7 +159,6 @@ func TestExecutionCapReason(t *testing.T) {
 	if _, err := c.Cancel(ctx, &pb.CancelRequest{ExecutionId: ids[0]}); err != nil {
 		t.Fatal(err)
 	}
-	// The ended record makes room.
 	if _, err := c.Start(ctx, &pb.StartRequest{Command: sh("true")}); err != nil {
 		t.Fatalf("after cancel: %v", err)
 	}
@@ -231,7 +226,6 @@ func TestFileCallsWithoutSession(t *testing.T) {
 		t.Fatalf("delete: %v %v", dr, err)
 	}
 
-	// Denied: the state dir, a link into it, a relative path, the VM root.
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +250,6 @@ func TestFileCallsWithoutSession(t *testing.T) {
 	if _, err := ws.CloseAndRecv(); reason(err) != "INVALID_ARGUMENT" {
 		t.Errorf("write into the state dir: %v", err)
 	}
-	// make_parents through a link into the state dir makes nothing there.
 	if err := os.Symlink(state, filepath.Join(root, "statelink")); err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +291,6 @@ func TestFileCallsWithoutSession(t *testing.T) {
 		t.Errorf("state key removed: %v", err)
 	}
 
-	// A write through a link in the last part replaces the link's target.
 	report, current := filepath.Join(root, "report.txt"), filepath.Join(root, "current")
 	if err := os.WriteFile(report, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)

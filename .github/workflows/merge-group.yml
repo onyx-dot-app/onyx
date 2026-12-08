@@ -17,7 +17,6 @@ jobs:
   # verdict (see .github/actions/check-tested-base).
   required:
     runs-on: ubuntu-latest
-    # A lower stack PR waits up to about 27 minutes for its stack tip.
     timeout-minutes: 29
     permissions:
       contents: read
@@ -37,7 +36,6 @@ jobs:
           context: ci/tested-base/integration
   playwright-required:
     runs-on: ubuntu-latest
-    # A lower stack PR waits up to about 27 minutes for its stack tip.
     timeout-minutes: 29
     permissions:
       contents: read

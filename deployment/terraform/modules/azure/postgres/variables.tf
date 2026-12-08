@@ -30,9 +30,6 @@ variable "engine_version" {
   default     = "17"
 }
 
-# Azure sizes a flexible server by SKU name rather than by an instance class.
-# The prefix picks the tier: B is burstable, GP is general purpose, MO is
-# memory optimised.
 variable "sku_name" {
   type        = string
   description = "Flexible server SKU, for example \"GP_Standard_D2ds_v5\". B-prefixed SKUs are burstable and cannot run zone-redundant high availability."
@@ -314,8 +311,6 @@ variable "cpu_alarm_threshold" {
   }
 }
 
-# Azure reports memory and storage as percentages used, where the AWS module
-# alarms on bytes free. The thresholds are therefore inverted, not translated.
 variable "memory_alarm_threshold" {
   type        = number
   description = "memory_percent threshold. The AWS module alarms on free bytes; Azure publishes percent used."

@@ -10,7 +10,6 @@ FROM ${BASE_IMAGE_REGISTRY}/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc4
 
 FROM ${BASE_IMAGE_REGISTRY}/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS integration-tests
 
-# Ubuntu 26.04 moved ARM64 packages from ports to the main archive.
 RUN if [ "$(dpkg --print-architecture)" = arm64 ]; then \
     sed -i 's|ports.ubuntu.com/ubuntu-ports|archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources; \
   fi \
@@ -111,7 +110,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && apt-get install -y --no-install-recommends gh \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# fd-find installs as fdfind on Debian/Ubuntu — symlink to fd
 RUN ln -sf "$(which fdfind)" /usr/local/bin/fd
 
 # Install prek (https://github.com/j178/prek), the repo's hook runner for
@@ -134,7 +132,6 @@ RUN set -eux; \
   rm -rf /tmp/prek.tar.gz "/tmp/prek-${PREK_TRIPLE}"; \
   prek --version
 
-# Install bun (JavaScript package manager) from the bun_source stage defined at the top.
 COPY --from=bun_source /usr/local/bin/bun /usr/local/bin/bun
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx
 
@@ -179,7 +176,6 @@ RUN set -eux; \
 ENV PATH=/usr/local/go/bin:$PATH
 RUN go version
 
-# Create non-root dev user with passwordless sudo
 RUN useradd -m -s /bin/zsh dev && \
   echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && \
   chmod 0440 /etc/sudoers.d/dev
@@ -191,7 +187,6 @@ RUN mkdir -p /workspace && \
 
 WORKDIR /workspace
 
-# Install Claude Code
 ARG CLAUDE_CODE_VERSION=latest
 RUN BUN_INSTALL=/usr/local bun install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 

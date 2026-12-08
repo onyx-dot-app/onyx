@@ -79,7 +79,6 @@ from check_feature_map import (
 # Changes here never alter what a map document states.
 _IGNORED_PREFIXES = (".agents/", "backend/tests/", "web/tests/", "mobile/e2e/")
 _IGNORED_MARKERS = ("/tests/", "/__tests__/", ".test.", ".spec.")
-# Files with no behaviour of their own.
 _NO_BEHAVIOUR = re.compile(
     r"(^|/)(py\.typed|\.gitkeep|\.keep|(LICEN[CS]E|NOTICE|COPYING)[^/]*)$"
 )
@@ -122,8 +121,6 @@ class Reminder:
     """(place, section, matched by symbol) for each cited section or key."""
 
 
-# --- changed symbols -------------------------------------------------------
-
 _PY_DEF = re.compile(r"^(\s*)(?:async\s+def|def|class)\s+([A-Za-z_]\w*)")
 _PY_ASSIGN = re.compile(r"^(\s*)([A-Za-z_]\w*)\s*(?::[^=]*)?=(?!=)")
 _TS_DEF = re.compile(
@@ -131,12 +128,10 @@ _TS_DEF = re.compile(
     r"(?:async\s+)?(?:function\*?|class|interface|type|enum|const|let|var)\s+"
     r"([A-Za-z_$][\w$]*)"
 )
-# A method whose signature ends on this line with `{`, or continues on later lines.
 _TS_METHOD = re.compile(
     r"^(\s+)(?:(?:public|private|protected|static|readonly|async|override|get|set)"
     r"\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\((?:.*\)\s*(?::[^{]*)?\{|[^)]*)\s*$"
 )
-# The value of a local `const` or `let` that names a function.
 _TS_FUNCTION_VALUE = re.compile(
     r"=\s*(?:async\s+)?(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>|useCallback\s*\()"
 )
@@ -164,7 +159,6 @@ def _definition(line: str, language: str, parent: str | None) -> tuple[int, str]
     """(indent, name) when the line opens a definition."""
     if language == "python":
         match = _PY_DEF.match(line)
-        # A module constant or a class attribute, such as a model column.
         if match is None and parent in (None, "class"):
             match = _PY_ASSIGN.match(line)
     else:
@@ -271,7 +265,6 @@ def _names_by_indent(lines: list[str], wanted: set[int], language: str) -> set[s
             pass
         elif body and not body.startswith((comment, "*", "/*")):
             indent = len(line) - len(body)
-            # A closing bracket at the indent of its opener stays inside it.
             closing = body[0] in ")]}"
             while stack and (
                 stack[-1][0] > indent or (stack[-1][0] == indent and not closing)
@@ -429,9 +422,6 @@ def symbol_matches(symbol: str, names: Iterable[str]) -> bool:
     return any(name == symbol or name.endswith("." + symbol) for name in names)
 
 
-# --- ownership and citations -----------------------------------------------
-
-
 def _has_code(text: str) -> bool:
     return any(
         line.strip() and not line.lstrip().startswith("#") for line in text.splitlines()
@@ -552,7 +542,6 @@ def _add_place(reminder: Reminder, citation: Citation, by_symbol: bool) -> Remin
     if citation.place in known:
         if not by_symbol:
             return reminder
-        # A symbol match outranks an earlier file match of the same place.
         kept = tuple(p for p in reminder.places if p[0] != citation.place)
         return replace(reminder, places=kept + (place,))
     return replace(reminder, places=reminder.places + (place,))
@@ -623,15 +612,11 @@ def find(
     return result
 
 
-# --- output ----------------------------------------------------------------
-
-
 def branch_growth(repo_root: Path, base: str | None, scope: str) -> dict[str, int]:
     """Net lines each file under `scope` gained on the branch; a rename counts its edits only."""
     if base is None:
         return {}
     result = _run_git(repo_root, "diff", "-M", "--numstat", "-z", base, "--", scope)
-    # -z gives `added\tdeleted\tpath`, or `added\tdeleted\t` then old and new path.
     entries = iter(result.stdout.split("\0"))
     growth: dict[str, int] = {}
     for entry in entries:
@@ -801,8 +786,6 @@ def reminder_text(
         findings = _filter_session(findings, _already_reminded(session)[1])
     cited = [r for r in findings.reminders if r.places]
     if not cited and not findings.unmapped:
-        # Ownership or a Not-mapped reason is context for a brief, not a reason to
-        # stop the agent.
         return ""
     if session:
         _record_session(findings, session)

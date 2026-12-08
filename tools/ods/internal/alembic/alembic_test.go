@@ -65,7 +65,6 @@ func writeScript(t *testing.T, path, body string) {
 	}
 }
 
-// calls returns the recorded argv lines of the script at path.
 func calls(t *testing.T, path string) []string {
 	t.Helper()
 	data, err := os.ReadFile(path + ".calls")
@@ -78,8 +77,6 @@ func calls(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-// venvAlembic installs a fake alembic in the repository venv. The script
-// writes its working directory and POSTGRES_* values to path+".env".
 func (f fixture) venvAlembic(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(f.root, ".venv", "bin", "alembic")
@@ -87,7 +84,6 @@ func (f fixture) venvAlembic(t *testing.T, body string) string {
 	return path
 }
 
-// docker installs a fake docker that runs body.
 func (f fixture) docker(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(f.binDir, "docker")

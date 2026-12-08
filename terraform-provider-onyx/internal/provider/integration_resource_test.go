@@ -37,7 +37,6 @@ func testAccIntegrationMCPServer() (url, apiKey string) {
 	return url, os.Getenv("ONYX_TF_ACC_MCP_API_KEY")
 }
 
-// Onyx masks a header value with no placeholder on reads.
 const integrationLiteralHeader = "literal-team-header-value"
 
 func testAccIntegrationMCPConfig(name, description, policy string, enabled bool, version int) string {

@@ -46,10 +46,8 @@ const (
 	// ChunkBytes is the size of a data message the daemon sends.
 	ChunkBytes = 64 << 10
 	// maxPathBytes and maxNameBytes are the Linux limits.
-	maxPathBytes = 4096
-	maxNameBytes = 255
-	// Names that the daemon makes in a session directory or in a target
-	// directory. Capture skips them.
+	maxPathBytes  = 4096
+	maxNameBytes  = 255
 	stagingPrefix = ".craft-restore-"
 	oldPrefix     = ".craft-old-"
 	writePrefix   = ".craft-write-"
@@ -256,7 +254,6 @@ func (s *Store) own(root *os.Root, name string) error {
 	return s.ownFile(f, name)
 }
 
-// ownFile gives an open file to the configured owner.
 func (s *Store) ownFile(f *os.File, name string) error {
 	if s.cfg.Owner == nil {
 		return nil
@@ -345,7 +342,6 @@ func (s *Store) SessionDir(id string) (string, error) {
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
 }
 
-// vmPath checks and cleans the path of a call with no session ID.
 func vmPath(p string) (string, error) {
 	if strings.ContainsRune(p, 0) || !utf8.ValidString(p) || len(p) > maxPathBytes {
 		return "", fmt.Errorf("%w: bad path %q", ErrInvalid, p)
@@ -356,7 +352,6 @@ func vmPath(p string) (string, error) {
 	return path.Clean(p), nil
 }
 
-// checkVMPath refuses p if it is a denied path or below one.
 func (s *Store) checkVMPath(p string) error {
 	for _, d := range s.cfg.DeniedVMPaths {
 		if p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") {
@@ -366,8 +361,6 @@ func (s *Store) checkVMPath(p string) error {
 	return nil
 }
 
-// resolveVM resolves the symlinks of an absolute path and checks both the
-// path and its target against the denied paths.
 func (s *Store) resolveVM(abs string) (string, error) {
 	if err := s.checkVMPath(abs); err != nil {
 		return "", err
@@ -382,8 +375,6 @@ func (s *Store) resolveVM(abs string) (string, error) {
 	return real, nil
 }
 
-// openVMRead opens an absolute path for a read call: a directory as the
-// root itself, a file as a root on its parent.
 func (s *Store) openVMRead(p string) (readTarget, error) {
 	abs, err := vmPath(p)
 	if err != nil {
@@ -507,8 +498,6 @@ func (s *Store) mkdirVM(dir string) error {
 	return fsErr(os.MkdirAll(dir, 0o755))
 }
 
-// onyxRel returns the path of abs in OnyxRoot ("." for OnyxRoot itself),
-// and whether abs is in it.
 func (s *Store) onyxRel(abs string) (string, bool) {
 	if abs == s.cfg.OnyxRoot {
 		return ".", true
@@ -517,7 +506,6 @@ func (s *Store) onyxRel(abs string) (string, bool) {
 	return rel, ok
 }
 
-// openOnyx opens OnyxRoot. With create, a missing one is made.
 func (s *Store) openOnyx(create bool) (*os.Root, error) {
 	return s.openOwnedDir(path.Dir(s.cfg.OnyxRoot), path.Base(s.cfg.OnyxRoot), create)
 }
@@ -659,7 +647,6 @@ type readTarget struct {
 	deny    func(string) error
 }
 
-// denied reports whether rel, below the root, is a denied VM path.
 func (t readTarget) denied(rel string) bool {
 	return t.deny != nil && t.deny(path.Join(t.vmReal, rel)) != nil
 }
@@ -741,7 +728,6 @@ func (t readTarget) join(rel string) string {
 	}
 }
 
-// fsErr maps an os error to this package's errors.
 func fsErr(err error) error {
 	switch {
 	case err == nil:
@@ -757,7 +743,6 @@ func fsErr(err error) error {
 	}
 }
 
-// lock serializes capture and restore of one session.
 func (s *Store) lock(ctx context.Context, id string) (func(), error) {
 	s.mu.Lock()
 	ch := s.locks[id]

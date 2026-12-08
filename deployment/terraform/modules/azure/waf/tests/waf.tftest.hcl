@@ -215,7 +215,6 @@ run "rejects_a_bot_override_when_bot_protection_is_off" {
 run "rejects_a_group_from_the_wrong_rule_set" {
   command = plan
 
-  # UnknownBots belongs to the bot manager set, not to OWASP.
   variables {
     managed_rule_overrides = [
       { rule_group_name = "UnknownBots", rule_id = "300700", action = "Log", rule_set_type = "OWASP" },

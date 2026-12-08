@@ -302,7 +302,6 @@ func resolveLLMProviderSecrets(ctx context.Context, config tfsdk.Config, plan ll
 	}
 }
 
-// buildUpsertRequest converts a plan into the API's full-replace upsert body.
 func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmProviderResourceModel, id *int64, secrets llmProviderSecrets, apiKeyChanged bool, customConfigChanged bool, diags *diag.Diagnostics) client.LLMProviderUpsertRequest {
 	upsert := client.LLMProviderUpsertRequest{
 		ID:                  id,
@@ -370,8 +369,6 @@ func (r *llmProviderResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	// State is the plan (config is authoritative for secrets and per-model
-	// fields) plus the server-assigned id.
 	plan.ID = types.StringValue(strconv.FormatInt(view.ID, 10))
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }

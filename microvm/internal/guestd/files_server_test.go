@@ -46,7 +46,6 @@ func hexSum(b []byte) string {
 func TestFileCallsGRPC(t *testing.T) {
 	c, sessions := fileHarness(t)
 	ctx := keyed(context.Background())
-	// 3 MiB in 1 MiB messages.
 	data := bytes.Repeat([]byte("0123456789abcdef"), 3<<16)
 
 	ws, err := c.WriteFile(ctx)
@@ -94,7 +93,6 @@ func TestFileCallsGRPC(t *testing.T) {
 		t.Fatal("read data differs")
 	}
 
-	// Errors carry their reason.
 	_, err = c.ListFiles(ctx, &pb.ListFilesRequest{SessionId: fileSession, Path: "nope"})
 	if reason(err) != "FILE_NOT_FOUND" || status.Code(err) != codes.NotFound {
 		t.Fatalf("list missing: %v", err)
@@ -120,7 +118,6 @@ func TestFileCallsGRPC(t *testing.T) {
 	if err != nil || ur.GetInfo().GetPath() != "attachments/data.bin" {
 		t.Fatalf("upload = %v %v", ur, err)
 	}
-	// A second header in the data fails.
 	us, _ = c.UploadFile(ctx)
 	_ = us.Send(&pb.UploadFileRequest{Part: &pb.UploadFileRequest_Header{Header: &pb.UploadFileHeader{SessionId: fileSession, FileName: "x", Size: 3}}})
 	_ = us.Send(&pb.UploadFileRequest{Part: &pb.UploadFileRequest_Header{Header: &pb.UploadFileHeader{}}})
@@ -156,7 +153,6 @@ func TestFileCallsGRPC(t *testing.T) {
 		t.Fatalf("zip summary %v, %d bytes", summary, zipBytes)
 	}
 
-	// Capture, then restore into another session.
 	cs, err := c.CaptureSession(ctx, &pb.CaptureSessionRequest{SessionId: fileSession})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +194,6 @@ func TestFileCallsGRPC(t *testing.T) {
 		t.Fatal("restored data differs")
 	}
 
-	// A restore with a wrong hash fails and changes nothing.
 	rr, _ = c.RestoreSession(ctx)
 	_ = rr.Send(&pb.RestoreSessionRequest{Part: &pb.RestoreSessionRequest_Header{Header: &pb.RestoreSessionHeader{
 		SessionId: other, SizeBytes: int64(len(archive)), Sha256: hexSum([]byte("x")),

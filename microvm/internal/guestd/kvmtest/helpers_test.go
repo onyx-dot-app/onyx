@@ -64,7 +64,6 @@ func loadEnv(t *testing.T) env {
 	return env{
 		FCBin: get("KVM_FC_BIN", "/opt/craft-fc/firecracker"), ImgDir: get("KVM_IMG_DIR", "/opt/craft-fc-test/img"),
 		WorkDir: get("KVM_WORK_DIR", "/var/lib/guestd-kvm"), VMs: n, RestoreGap: gap,
-		// The Craft root drive (deployment/craft-fc/rootfs).
 		BootArgs:     get("KVM_BOOT_ARGS", "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init"),
 		TemplateArgs: get("KVM_TEMPLATE_ARGS", "craft.scratch=defer"),
 	}
@@ -166,7 +165,6 @@ func bootVM(t *testing.T, e env, name, extraArgs string) *vm {
 	return startFC(t, e, dir, "--config-file", "config.json")
 }
 
-// fcAPI calls the Firecracker API of a VM.
 func fcAPI(ctx context.Context, dir, method, path string, body any) error {
 	// Firecracker allows few API connections: no keep-alive.
 	hc := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -195,7 +193,6 @@ func fcAPI(ctx context.Context, dir, method, path string, body any) error {
 	return nil
 }
 
-// waitAPI waits for the Firecracker API socket.
 func waitAPI(ctx context.Context, dir string) error {
 	for {
 		if err := fcAPI(ctx, dir, http.MethodGet, "/", nil); err == nil {
@@ -209,7 +206,6 @@ func waitAPI(ctx context.Context, dir string) error {
 	}
 }
 
-// dialVsock opens a host-initiated vsock stream ("CONNECT <port>").
 func dialVsock(ctx context.Context, uds string, port uint32) (net.Conn, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", uds)
@@ -252,7 +248,6 @@ func newConn(v *vm) (*grpc.ClientConn, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
 }
 
-// client opens a gRPC connection to the guest daemon of v.
 func client(t *testing.T, v *vm) (pb.SandboxdClient, *grpc.ClientConn) {
 	t.Helper()
 	conn, err := newConn(v)
@@ -302,7 +297,6 @@ func initRequest(sandboxID string) *pb.InitRequest {
 	}
 }
 
-// keyInit sets the key, as the node agent does at Create, then runs Init.
 func keyInit(ctx context.Context, c pb.SandboxdClient, key string, r *pb.InitRequest) (*pb.InitResponse, error) {
 	if _, err := c.SetKey(ctx, &pb.SetKeyRequest{Key: key}); err != nil {
 		return nil, err

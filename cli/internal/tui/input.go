@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// slashCommand defines a slash command with its description.
 type slashCommand struct {
 	command     string
 	description string
@@ -29,12 +28,10 @@ var slashCommands = []slashCommand{
 	{"/quit", "Exit Onyx CLI"},
 }
 
-// Commands that take arguments (filled in with trailing space on Tab/Enter).
 var argCommands = map[string]bool{
 	"/attach": true,
 }
 
-// inputModel manages the text input and slash command menu.
 type inputModel struct {
 	textInput     textinput.Model
 	menuItems     []slashCommand
@@ -103,7 +100,6 @@ func (m inputModel) handleKey(msg tea.KeyPressMsg) (inputModel, tea.Cmd) {
 				m.menuVisible = false
 				return m, nil
 			}
-			// Execute immediately
 			m.textInput.SetValue("")
 			m.menuVisible = false
 			return m, func() tea.Msg { return submitMsg{text: cmd} }
@@ -194,12 +190,10 @@ func (m *inputModel) resetForChat() {
 	m.textInput.SetValue("")
 }
 
-// submitMsg is sent when user submits text.
 type submitMsg struct {
 	text string
 }
 
-// fileDropMsg is sent when a file path is detected.
 type fileDropMsg struct {
 	path string
 }
@@ -219,7 +213,6 @@ func detectFileDrop(text string) string {
 		!strings.HasPrefix(cleaned, "./") && !strings.HasPrefix(cleaned, "../") {
 		return ""
 	}
-	// Expand ~ to home dir
 	if strings.HasPrefix(cleaned, "~") {
 		home, err := os.UserHomeDir()
 		if err == nil {
@@ -240,7 +233,6 @@ func detectFileDrop(text string) string {
 	return abs
 }
 
-// viewMenu renders the slash command menu.
 func (m inputModel) viewMenu(width int) string {
 	if !m.menuVisible || len(m.menuItems) == 0 {
 		return ""
@@ -258,7 +250,6 @@ func (m inputModel) viewMenu(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-// viewInput renders the input line with prompt and optional file badges.
 func (m inputModel) viewInput() string {
 	var parts []string
 

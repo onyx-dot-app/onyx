@@ -144,7 +144,6 @@ func (s *Server) managed(name string) (*ManagedConfig, *ManagedMount, error) {
 	return nil, nil, apiError(pb.ErrorReason_INVALID_ARGUMENT, "unknown managed mount %q", name)
 }
 
-// slotStates probes every slot of mt and returns them with the active slot.
 func (mc *ManagedConfig) slotStates(mt *ManagedMount) (pb.ManagedSlot, []*pb.ManagedSlotState, map[pb.ManagedSlot]DevState, error) {
 	top, isMount, err := mc.Ops.MountedDev(mt.MountPoint)
 	if err != nil {
@@ -284,15 +283,12 @@ func (s *Server) MountManaged(ctx context.Context, r *pb.MountManagedRequest) (*
 	}
 	if isMount {
 		if err := mc.Ops.DetachTop(mt.MountPoint); err != nil {
-			// The new drive is beneath the old one. Leave both: the old
-			// drive stays visible, and the slot shows as in use.
 			return nil, apiError(pb.ErrorReason_MANAGED_MOUNT_FAILED, "detach the old mount on %s: %v", mt.MountPoint, err)
 		}
 	}
 	return s.mountedResponse(mc, mt, r.GetSlot(), dev, active, waitMS, t0)
 }
 
-// mountedResponse checks that slot is now the top mount and reports the swap.
 func (s *Server) mountedResponse(mc *ManagedConfig, mt *ManagedMount, slot pb.ManagedSlot, dev string, previous pb.ManagedSlot,
 	waitMS uint64, t0 time.Time) (*pb.MountManagedResponse, error) {
 	now, _, states, err := mc.slotStates(mt)

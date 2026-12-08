@@ -44,7 +44,6 @@ func TestAlertCommand_dryRunPrintsTheAlerts(t *testing.T) {
 	}
 }
 
-// brokenWriter fails every write, like a closed stdout pipe.
 type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("closed pipe") }

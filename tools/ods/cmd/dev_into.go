@@ -26,7 +26,6 @@ Examples:
 	return cmd
 }
 
-// runDevExec executes "devcontainer exec --workspace-folder <root> <command...>".
 func runDevExec(command []string) {
 	checkDevcontainerCLI()
 	ensureDockerSock()

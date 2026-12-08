@@ -12,7 +12,6 @@ import (
 // goroutine at the moment the loop polls, so it can change the screen first.
 type step func(s tcell.SimulationScreen) tcell.Event
 
-// script is an ordered list of events, built with the chainable helpers below.
 type script []step
 
 func (sc script) key(k tcell.Key) script {
@@ -41,7 +40,6 @@ func (sc script) event(ev tcell.Event) script {
 	return append(sc, func(tcell.SimulationScreen) tcell.Event { return ev })
 }
 
-// frame is what the screen showed while the loop waited for an event.
 type frame struct {
 	lines         []string
 	styles        [][]tcell.Style

@@ -20,8 +20,6 @@ func restoreLogger(t *testing.T) {
 	})
 }
 
-// captureLog sends the standard logger to a buffer for the rest of the test.
-// Logrus writes there, not to the command's stderr.
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer

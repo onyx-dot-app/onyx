@@ -34,7 +34,6 @@ runs:
         name: playwright-${{ inputs.image }}
         context: ./${{ inputs.image }}
         dockerfile: ./${{ inputs.image }}/Dockerfile
-        # Hash this build definition and the resolved values supplied by the caller.
         extra-paths: .github/actions/build-playwright-image/action.yml
         build-config: |
           target=${{ inputs.target }}

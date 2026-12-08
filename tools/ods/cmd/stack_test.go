@@ -16,13 +16,9 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 )
 
-// stackTestRepo builds a worktree with the directories the stack provider
-// touches and a fake docker, uv, bun, tail and alembic. It returns the root
-// and the call logs by tool name.
 func stackTestRepo(t *testing.T) (root string, calls map[string]string) {
 	t.Helper()
 	binDir := devtoolBinDir(t)
-	// The process manager identifies services with ps.
 	ps, err := exec.LookPath("/bin/ps")
 	if err != nil {
 		t.Fatal(err)
@@ -297,7 +293,6 @@ func TestRunStackLogs(t *testing.T) {
 	}
 }
 
-// runStackCommand runs "ods stack <args>" and returns its stdout.
 func runStackCommand(t *testing.T, args ...string) string {
 	t.Helper()
 	cmd := NewRootCommand()

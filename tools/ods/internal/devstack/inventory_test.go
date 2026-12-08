@@ -36,7 +36,6 @@ func (m *fakeMachine) input() inventoryInput {
 	}
 }
 
-// worktree adds an existing checkout with its Compose directory.
 func (m *fakeMachine) worktree(root, branch string) {
 	if m.existing == nil {
 		m.existing, m.worktrees = map[string]bool{}, map[string]string{}

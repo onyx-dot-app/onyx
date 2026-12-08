@@ -113,7 +113,6 @@ func sortedKeys(args map[string]any) []string {
 	return keys
 }
 
-// argumentText is a string argument as is and any other value as JSON.
 func argumentText(value any) string {
 	if text, ok := value.(string); ok {
 		return text

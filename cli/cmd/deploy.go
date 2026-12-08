@@ -5,8 +5,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// newDeployCmd groups the self-hosted deployment lifecycle: the Go
-// replacement for deployment/docker_compose/install.sh.
 func newDeployCmd(ios *iostreams.IOStreams) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy",

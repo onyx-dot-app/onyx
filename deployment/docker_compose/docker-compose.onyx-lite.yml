@@ -88,11 +88,9 @@ services:
   inference_model_server:
     profiles: ["inference"]
 
-  # OpenSearch is not needed in lite mode (no indexing).
   opensearch:
     profiles: ["opensearch"]
 
-  # The object store is not needed in lite mode (Postgres handles file storage).
   object-store:
     profiles: ["s3-filestore"]
 

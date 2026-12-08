@@ -62,8 +62,6 @@ variable "clustering_policy" {
   }
 }
 
-# Redis Enterprise names these differently from Redis itself: VolatileLRU rather
-# than volatile-lru.
 variable "eviction_policy" {
   type        = string
   description = "What the cache does at its memory limit. Onyx uses Redis as a Celery broker, where an eviction silently drops a queued task, so watch the eviction alert if you move off the default."
@@ -143,7 +141,6 @@ variable "tags" {
   default     = {}
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "action_group_ids" {
   type        = list(string)

@@ -120,7 +120,6 @@ func TestUninstallRefusesBroadRootWithMarkers(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	runner := &fakeRunner{handler: healthyDockerHandler}
-	// A real deployment, but installed straight into the home directory.
 	if err := os.MkdirAll(filepath.Join(home, "deployment"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +184,6 @@ func TestUninstallTypedDeleteConfirmation(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0")
 
-	// Wrong confirmation text: cancelled, nothing removed.
 	ios := &iostreams.IOStreams{
 		In:          strings.NewReader("delete\n"),
 		Out:         &bytes.Buffer{},
@@ -461,7 +459,6 @@ func TestStatusExplainsEveryContainerItCounted(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
 	}
-	// The healthy service is neither counted nor explained.
 	if strings.Contains(out, "api_server is") || strings.Contains(out, "logs api_server") {
 		t.Errorf("healthy service dragged into the failure report:\n%s", out)
 	}

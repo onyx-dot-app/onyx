@@ -200,7 +200,6 @@ func TestLoopStoreEnv(t *testing.T) {
 		t.Errorf("env not applied: %q %d", *mode, *gib)
 	}
 
-	// The command line wins over the environment.
 	fs, _, gib = newFS()
 	if err := fs.Parse([]string{"--loop-store-gib=30"}); err != nil {
 		t.Fatal(err)
