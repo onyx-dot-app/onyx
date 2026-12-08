@@ -14737,6 +14737,23 @@
         "title": "What do you want Onyx to answer?"
       },
       "guidedAgent": {
+        "picker": {
+          "title": "Pick an agent to start with",
+          "description": {
+            "hr": "Made for policies and HR, from your answers. Each one opens filled in; you add your handbook and create it.",
+            "engineering": "Made for engineering docs, from your answers. Each one opens filled in; you add your docs and create it.",
+            "support": "Made for customer support, from your answers. Each one opens filled in; you add your help articles and create it.",
+            "sales": "Made for sales, from your answers. Each one opens filled in; you add your account notes and create it.",
+            "other": "Made for your documents, from your answers. Each one opens filled in; you add your documents and create it.",
+            "noAnswer": "Made for your documents. Each one opens filled in; you add your documents and create it."
+          },
+          "scratch": {
+            "label": "Start from scratch"
+          },
+          "never": {
+            "label": "Don't show this again"
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "HR helper",

@@ -1,4 +1,4 @@
-import { draftKey } from "@/hooks/useDraft";
+import { clearDraft, draftKey, writeDraft } from "@/hooks/useDraft";
 
 /** Where the agent editor keeps the unsaved draft of a new agent. */
 export const NEW_AGENT_DRAFT_KEY = draftKey("agent-editor", "new");
@@ -14,4 +14,14 @@ export interface NewAgentDraft {
   icon_name: string;
   enable_knowledge: boolean;
   is_public: boolean;
+}
+
+/** Fills the editor's next new agent with `draft`. */
+export function seedNewAgentDraft(draft: NewAgentDraft): void {
+  writeDraft(NEW_AGENT_DRAFT_KEY, draft);
+}
+
+/** Drops an unsaved new agent, so the editor opens empty. */
+export function clearNewAgentDraft(): void {
+  clearDraft(NEW_AGENT_DRAFT_KEY);
 }

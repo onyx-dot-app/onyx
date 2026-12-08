@@ -14737,6 +14737,23 @@
         "title": "O que você quer que o Onyx responda?"
       },
       "guidedAgent": {
+        "picker": {
+          "title": "Escolha um agente para começar",
+          "description": {
+            "hr": "Feitos para políticas e RH, com base nas suas respostas. Cada um abre preenchido; você adiciona seu manual e o cria.",
+            "engineering": "Feitos para a documentação de engenharia, com base nas suas respostas. Cada um abre preenchido; você adiciona sua documentação e o cria.",
+            "support": "Feitos para o suporte ao cliente, com base nas suas respostas. Cada um abre preenchido; você adiciona seus artigos de ajuda e o cria.",
+            "sales": "Feitos para vendas, com base nas suas respostas. Cada um abre preenchido; você adiciona suas notas de contas e o cria.",
+            "other": "Feitos para os seus documentos, com base nas suas respostas. Cada um abre preenchido; você adiciona seus documentos e o cria.",
+            "noAnswer": "Feitos para os seus documentos. Cada um abre preenchido; você adiciona seus documentos e o cria."
+          },
+          "scratch": {
+            "label": "Começar do zero"
+          },
+          "never": {
+            "label": "Não mostrar novamente"
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "Assistente de RH",

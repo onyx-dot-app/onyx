@@ -93,3 +93,10 @@ export function guidedAgentDraft(template: GuidedAgentTemplate): NewAgentDraft {
     is_public: true,
   };
 }
+
+/** The agent editor, filled from `templateId` through the new-agent draft. */
+export function guidedAgentEditorHref(
+  templateId: GuidedAgentTemplateId
+): `/app/agents/create?guided=${string}` {
+  return `/app/agents/create?guided=${templateId}`;
+}

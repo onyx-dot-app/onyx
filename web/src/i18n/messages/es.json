@@ -14737,6 +14737,23 @@
         "title": "¿Qué quieres que responda Onyx?"
       },
       "guidedAgent": {
+        "picker": {
+          "title": "Elige un agente para empezar",
+          "description": {
+            "hr": "Pensados para políticas y RR. HH., según tus respuestas. Cada uno se abre ya completado; tú añades tu manual y lo creas.",
+            "engineering": "Pensados para la documentación de ingeniería, según tus respuestas. Cada uno se abre ya completado; tú añades tu documentación y lo creas.",
+            "support": "Pensados para atención al cliente, según tus respuestas. Cada uno se abre ya completado; tú añades tus artículos de ayuda y lo creas.",
+            "sales": "Pensados para ventas, según tus respuestas. Cada uno se abre ya completado; tú añades tus notas de cuentas y lo creas.",
+            "other": "Pensados para tus documentos, según tus respuestas. Cada uno se abre ya completado; tú añades tus documentos y lo creas.",
+            "noAnswer": "Pensados para tus documentos. Cada uno se abre ya completado; tú añades tus documentos y lo creas."
+          },
+          "scratch": {
+            "label": "Empezar desde cero"
+          },
+          "never": {
+            "label": "No volver a mostrar"
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "Asistente de RR. HH.",

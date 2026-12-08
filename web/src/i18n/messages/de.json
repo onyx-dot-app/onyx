@@ -14737,6 +14737,23 @@
         "title": "Worauf soll Onyx antworten?"
       },
       "guidedAgent": {
+        "picker": {
+          "title": "Wählen Sie einen Agenten für den Einstieg",
+          "description": {
+            "hr": "Passend zu Richtlinien und HR, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihr Handbuch hinzu und erstellen ihn.",
+            "engineering": "Passend zur Engineering-Dokumentation, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Dokumentation hinzu und erstellen ihn.",
+            "support": "Passend zum Kundensupport, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Hilfeartikel hinzu und erstellen ihn.",
+            "sales": "Passend zum Vertrieb, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Account-Notizen hinzu und erstellen ihn.",
+            "other": "Passend zu Ihren Dokumenten, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Dokumente hinzu und erstellen ihn.",
+            "noAnswer": "Passend zu Ihren Dokumenten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Dokumente hinzu und erstellen ihn."
+          },
+          "scratch": {
+            "label": "Ohne Vorlage beginnen"
+          },
+          "never": {
+            "label": "Nicht mehr anzeigen"
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "HR-Assistent",
