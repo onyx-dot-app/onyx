@@ -312,3 +312,40 @@ def test_tool_failure_marks_span_with_diagnostics(
     assert data["tool_call_id"] == "memory-call"
     assert data["error_type"] == type(error).__name__
     assert type(error).__name__ in data["stack_trace"]
+
+
+@pytest.mark.parametrize("is_error", [True, False])
+def test_returned_tool_error_marks_span(
+    is_error: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    span = MagicMock()
+    span_context = MagicMock()
+    span_context.__enter__.return_value = span
+    monkeypatch.setattr(
+        "onyx.tools.interface.function_span", MagicMock(return_value=span_context)
+    )
+    tool = _memory_tool()
+    monkeypatch.setattr(
+        tool,
+        "_run",
+        MagicMock(return_value=ToolResult(content="it broke", is_error=is_error)),
+    )
+
+    tool.bind(lambda: ToolContext()).execute(
+        ToolInvocation(
+            call_id="memory-call",
+            arguments={},
+            cancellation=CancellationSignal(),
+            update=lambda _progress: None,
+        )
+    )
+
+    if not is_error:
+        span.set_error.assert_not_called()
+        return
+    span.set_error.assert_called_once_with(
+        {
+            "message": "it broke",
+            "data": {"tool_name": tool.name, "tool_call_id": "memory-call"},
+        }
+    )
