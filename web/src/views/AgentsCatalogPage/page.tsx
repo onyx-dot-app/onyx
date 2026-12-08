@@ -17,6 +17,7 @@ import { SvgPlus } from "@opal/icons";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
 import { CustomizeGroup } from "@/sections/customize/CustomizeList";
+import GuidedAgentPicker from "@/sections/playground-onboarding/GuidedAgentPicker";
 
 // e2e locator, not user copy.
 const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
@@ -84,6 +85,7 @@ export default function AgentsCatalogPage() {
       aria-label={t("navigation.page.ariaLabel")}
     >
       <AgentViewer agentId={viewedAgentId} onClose={closeViewer} />
+      <GuidedAgentPicker />
       <SettingsLayouts.Header
         title={t("navigation.header.title")}
         stackActionsOnMobile

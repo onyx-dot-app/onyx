@@ -17,6 +17,7 @@ import {
 import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
+import { NEW_AGENT_DRAFT_KEY } from "@/lib/agents/newAgentDraft";
 import { Formik, Form, FieldArray } from "formik";
 import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
@@ -94,7 +95,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
-import { useDraft, draftKey } from "@/hooks/useDraft";
+import { useDraft } from "@/hooks/useDraft";
 import type { Agent } from "@/lib/agents/types";
 
 // Length of the translated starterExamples array, which is local to
@@ -439,7 +440,6 @@ export default function AgentEditorPage({
   // unscoped list is sure to carry.
   const { llmProviders: globalLlmProviders, defaultText } = useLanguageModels();
 
-  const agentDraftStorageKey = draftKey("agent-editor", "new");
   const clearAgentDraftRef = useRef<(() => void) | null>(null);
   // Tracks the latest user_file_ids so async upload callbacks reconcile against
   // current form state rather than a stale snapshot from when the upload began.
@@ -1133,7 +1133,7 @@ export default function AgentEditorPage({
                       {/* Drafts only for new agents; edits are assumed minor. */}
                       {!existingAgent && (
                         <AgentDraftManager
-                          storageKey={agentDraftStorageKey}
+                          storageKey={NEW_AGENT_DRAFT_KEY}
                           clearRef={clearAgentDraftRef}
                         />
                       )}

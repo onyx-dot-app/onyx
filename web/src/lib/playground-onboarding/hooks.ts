@@ -1,10 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
+import { useAgents } from "@/lib/agents/hooks";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
+import { hasPermission } from "@/lib/permissions/utils";
+import { updateOnboarding } from "@/lib/playground-onboarding/svc";
 import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 
 /** The workspace's onboarding. Only admins on the playground ask; null when the
@@ -24,4 +29,35 @@ export function usePlaygroundOnboarding() {
     }
   );
   return { record: data, mutate };
+}
+
+/** Whether the guided agent picker opens for this person: the playground
+ * creator, after onboarding, while the workspace has no agent of its own and
+ * they have not asked to stop seeing it. `close` hides it until the next
+ * visit, or for good with `dontShowAgain`. */
+export function useGuidedAgentPicker() {
+  const { user, permissions } = useUser();
+  const { record, mutate } = usePlaygroundOnboarding();
+  const { agents, isLoading: agentsLoading, error: agentsError } = useAgents();
+  const [closed, setClosed] = useState(false);
+
+  const open =
+    !closed &&
+    !!record &&
+    record.owner_user_id === user?.id &&
+    record.step === "done" &&
+    !record.agent_picker_dismissed &&
+    hasPermission(permissions, Permission.ADD_AGENTS) &&
+    !agentsLoading &&
+    !agentsError &&
+    !agents.some((agent) => !agent.builtin_persona);
+
+  async function close(dontShowAgain: boolean): Promise<void> {
+    setClosed(true);
+    if (!dontShowAgain) return;
+    const saved = await updateOnboarding({ agent_picker_dismissed: true });
+    await mutate(saved, { revalidate: false });
+  }
+
+  return { open, useCase: record?.use_case ?? null, close };
 }

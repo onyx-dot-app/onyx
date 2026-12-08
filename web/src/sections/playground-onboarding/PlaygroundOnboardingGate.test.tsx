@@ -46,6 +46,7 @@ function record(
     step: "role",
     source_skipped: false,
     completed_at: null,
+    agent_picker_dismissed: false,
     ...fields,
   };
 }

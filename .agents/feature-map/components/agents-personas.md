@@ -126,6 +126,13 @@ the agent's audience in its index ACL. Each write that changes the audience
 `UserFile.needs_persona_sync`, with one gap (see Known issues). A background task then rewrites the chunk
 metadata ([[file-store-and-user-files]]).
 
+**The new-agent draft.** The editor keeps an unsaved new agent in session
+storage under `web/src/lib/agents/newAgentDraft.ts:NEW_AGENT_DRAFT_KEY` and
+restores it over its empty form on the next visit. Another page can fill the
+editor by writing that draft first: the playground's guided agent templates do
+([[multi-tenancy]]). `NewAgentDraft` lists the fields they write; rename one
+in the editor's form values and the draft stops filling it, with no type error.
+
 **Pins.** `db/pinned_personas.py:set_pinned_personas` replaces the whole pin
 set and drops, without an error, the default assistant and ids the user cannot
 read. `seed_pinned_personas_from_featured` runs once, at account creation.

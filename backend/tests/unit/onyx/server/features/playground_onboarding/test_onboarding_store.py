@@ -14,6 +14,7 @@ from onyx.server.features.playground_onboarding.models import (
     OnboardingRole,
     OnboardingStep,
     OnboardingUpdate,
+    PlaygroundOnboarding,
     TeamSize,
 )
 from onyx.server.features.suggested_questions import store as suggested_store
@@ -135,3 +136,25 @@ def test_use_case_comes_from_onboarding() -> None:
     store.update_onboarding(OnboardingUpdate(use_case=UseCase.SUPPORT))
 
     assert suggested_store.use_case_for(person) == UseCase.SUPPORT
+
+
+@pytest.mark.usefixtures("kv")
+def test_agent_picker_dismissal_is_kept() -> None:
+    store.seed_onboarding(uuid4())
+
+    store.update_onboarding(OnboardingUpdate(agent_picker_dismissed=True))
+    record = store.update_onboarding(OnboardingUpdate(step=OnboardingStep.DONE))
+
+    assert record.agent_picker_dismissed
+
+
+def test_a_record_saved_before_the_picker_loads(kv: _FakeKvStore) -> None:
+    older = PlaygroundOnboarding(owner_user_id=uuid4())
+    kv.data[KV_PLAYGROUND_ONBOARDING_KEY] = older.model_dump(
+        mode="json", exclude={"agent_picker_dismissed"}
+    )
+
+    record = store.load_onboarding()
+
+    assert record is not None
+    assert not record.agent_picker_dismissed

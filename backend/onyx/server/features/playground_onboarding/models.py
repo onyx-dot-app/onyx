@@ -60,6 +60,8 @@ class PlaygroundOnboarding(BaseModel):
     source_skipped: bool = False
     # Set when the step first becomes DONE.
     completed_at: datetime | None = None
+    # The creator ticked "Don't show this again" on the guided agent picker.
+    agent_picker_dismissed: bool = False
 
 
 class OnboardingUpdate(BaseModel):
@@ -72,3 +74,4 @@ class OnboardingUpdate(BaseModel):
     company_confirmed: bool | None = None
     step: OnboardingStep | None = None
     source_skipped: bool | None = None
+    agent_picker_dismissed: bool | None = None

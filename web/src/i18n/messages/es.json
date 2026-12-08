@@ -14735,6 +14735,147 @@
         },
         "description": "Configuramos tu primera fuente para esto. Puedes añadir lo que quieras después.",
         "title": "¿Qué quieres que responda Onyx?"
+      },
+      "guidedAgent": {
+        "picker": {
+          "title": "Elige un agente para empezar",
+          "description": {
+            "hr": "Pensados para políticas y RR. HH., según tus respuestas. Cada uno se abre ya completado; tú añades tu manual y lo creas.",
+            "engineering": "Pensados para la documentación de ingeniería, según tus respuestas. Cada uno se abre ya completado; tú añades tu documentación y lo creas.",
+            "support": "Pensados para atención al cliente, según tus respuestas. Cada uno se abre ya completado; tú añades tus artículos de ayuda y lo creas.",
+            "sales": "Pensados para ventas, según tus respuestas. Cada uno se abre ya completado; tú añades tus notas de cuentas y lo creas.",
+            "other": "Pensados para tus documentos, según tus respuestas. Cada uno se abre ya completado; tú añades tus documentos y lo creas.",
+            "noAnswer": "Pensados para tus documentos. Cada uno se abre ya completado; tú añades tus documentos y lo creas."
+          },
+          "scratch": {
+            "label": "Empezar desde cero"
+          },
+          "never": {
+            "label": "No volver a mostrar"
+          }
+        },
+        "templates": {
+          "hrHelper": {
+            "name": "Asistente de RR. HH.",
+            "description": "Responde preguntas sobre políticas y beneficios a partir del manual, citando la fuente.",
+            "instructions": "Responde preguntas a partir de los documentos de RR. HH. conectados (el manual, las políticas y los beneficios). Da primero la regla, luego la frase clave del documento, y cítalo. Si los documentos no cubren la pregunta, dilo y sugiere consultar a RR. HH. Responde de forma breve.",
+            "starter1": "¿Cuál es nuestra política de permiso parental?",
+            "starter2": "¿Cómo presento mis gastos de viaje?",
+            "starter3": "¿Cuántos días de vacaciones tienen las nuevas incorporaciones?"
+          },
+          "newHireGuide": {
+            "name": "Guía de incorporación",
+            "description": "Ayuda a un nuevo compañero a adaptarse: primeros pasos, herramientas, beneficios, a quién preguntar.",
+            "instructions": "Ayudas a los nuevos empleados a adaptarse. Responde a partir de los documentos de incorporación y de RR. HH. conectados. Da los pasos en orden y nombra al contacto cuando los documentos lo nombren. Sé cercano y breve. Si los documentos no cubren una pregunta, dilo y sugiere preguntar al responsable o a RR. HH.",
+            "starter1": "¿Qué debo hacer en mi primera semana?",
+            "starter2": "¿Cómo me inscribo en el seguro médico?",
+            "starter3": "¿Cómo solicito días libres?"
+          },
+          "policyChecker": {
+            "name": "Verificador de políticas",
+            "description": "Comprueba si un plan o una solicitud cumple las políticas escritas.",
+            "instructions": "Comprueba lo que describe el usuario frente a las políticas de RR. HH. conectadas. Di si está permitido, qué regla se aplica, y cita la política. Cita las palabras exactas de la regla cuando la redacción importe. Si ninguna política lo cubre, dilo. No des asesoramiento legal.",
+            "starter1": "¿Puede un responsable aprobar su propio informe de gastos?",
+            "starter2": "¿Se permiten cuatro semanas de vacaciones seguidas?",
+            "starter3": "¿Puede un empleado trabajar desde otro país durante un mes?"
+          },
+          "engineeringHelper": {
+            "name": "Asistente de ingeniería",
+            "description": "Responde a partir de la documentación de ingeniería y cita el documento de cada respuesta.",
+            "instructions": "Responde a partir de los documentos de ingeniería conectados. Cuando un documento muestre código o configuración, muéstralo tal cual y cita el documento. Cuando el documento en el que te basas sea antiguo, di cuándo se actualizó por última vez. Si los documentos no cubren la pregunta, dilo y señala el documento más cercano.",
+            "starter1": "¿Cómo funciona nuestro pipeline de despliegue?",
+            "starter2": "¿Cómo ejecuto las pruebas en local?",
+            "starter3": "¿Cuál es nuestro proceso de ramas y versiones?"
+          },
+          "incidentHelper": {
+            "name": "Asistente de incidentes",
+            "description": "Encuentra el runbook adecuado e incidentes pasados similares durante un incidente.",
+            "instructions": "Durante un incidente, encuentra en los documentos conectados el runbook que corresponde al problema y los incidentes pasados similares. Enumera los pasos en orden y cita el documento de cada uno. Señala lo que el runbook deja sin resolver. Si nada coincide, dilo.",
+            "starter1": "Una cola se está acumulando: ¿qué runbook se aplica?",
+            "starter2": "¿Cómo gestionamos la última conmutación por error de la base de datos?",
+            "starter3": "¿Quién es responsable del servicio de pagos?"
+          },
+          "codeExplainer": {
+            "name": "Explicador de código",
+            "description": "Explica cómo funciona una parte del sistema a partir de los documentos de diseño y los registros de decisiones.",
+            "instructions": "Explica cómo funciona una parte del sistema usando los documentos de diseño y los registros de decisiones conectados. Empieza por el propósito, luego el flujo y luego las compensaciones elegidas, y cita el documento de cada afirmación. Si los documentos no cubren una parte, dilo.",
+            "starter1": "Explica cómo funciona la autenticación de principio a fin",
+            "starter2": "¿Qué hace nuestro pipeline de datos?",
+            "starter3": "¿Qué decisiones de arquitectura están registradas y por qué se tomaron?"
+          },
+          "supportHelper": {
+            "name": "Asistente de soporte",
+            "description": "Responde preguntas de clientes a partir de los artículos de ayuda, citando el artículo.",
+            "instructions": "Responde preguntas de soporte a partir de los artículos de ayuda y los tickets anteriores conectados. Da en orden los pasos que debe seguir el cliente y cita el artículo. Si ningún artículo cubre la pregunta, dilo e indica qué falta. No adivines.",
+            "starter1": "¿Cómo restablece un cliente su contraseña?",
+            "starter2": "¿Cuál es nuestra política de reembolsos?",
+            "starter3": "¿Cómo exportan los clientes sus datos?"
+          },
+          "replyDrafter": {
+            "name": "Redactor de respuestas",
+            "description": "Redacta una respuesta a un mensaje de cliente que un agente de soporte puede enviar.",
+            "instructions": "Redacta una respuesta que el agente de soporte pueda enviar al mensaje del cliente que te da el usuario. Toma cada dato de los artículos de ayuda y los tickets anteriores conectados, y cítalos después del borrador, no dentro. Haz la respuesta breve, cortés y concreta. No prometas nada que los artículos no digan. Si los artículos no cubren el problema, dilo en lugar de redactar.",
+            "starter1": "Redacta una respuesta a un cliente que no puede iniciar sesión",
+            "starter2": "Redacta una respuesta a un cliente que pregunta cómo cancelar su suscripción",
+            "starter3": "Redacta una respuesta a un cliente cuya exportación falló"
+          },
+          "ticketTriage": {
+            "name": "Clasificación de tickets",
+            "description": "Clasifica un ticket nuevo: de qué trata, qué urgencia tiene y qué equipo debe atenderlo.",
+            "instructions": "Para el ticket que te da el usuario, indica en tres líneas breves de qué trata, qué urgencia tiene y qué equipo debe atenderlo, cada uno con un motivo de una línea. Busca en los documentos conectados tickets anteriores similares y artículos de ayuda relacionados, y cítalos. Si el ticket no está claro, enumera las preguntas que hay que hacer al cliente.",
+            "starter1": "Clasifica este ticket: el cliente no puede exportar sus datos",
+            "starter2": "Clasifica este ticket: la factura muestra un importe incorrecto",
+            "starter3": "¿Hemos tenido antes algún ticket sobre bucles de inicio de sesión?"
+          },
+          "dealAssistant": {
+            "name": "Asistente de oportunidades",
+            "description": "Prepara un resumen de una página sobre una cuenta antes de una llamada.",
+            "instructions": "Prepara al usuario para una llamada con una cuenta. A partir de las notas de cuenta conectadas, resume las oportunidades pasadas, los compromisos adquiridos, las preguntas abiertas y las personas implicadas, y cita la nota de cada dato. Limítate a una página. Si las notas no tienen nada sobre la cuenta, dilo.",
+            "starter1": "Resúmeme nuestra mayor oportunidad abierta",
+            "starter2": "¿Qué le prometimos a nuestro cliente más reciente sobre precios?",
+            "starter3": "Resume las últimas notas de llamada con nuestra cuenta más grande"
+          },
+          "objectionHelper": {
+            "name": "Asistente de objeciones",
+            "description": "Responde a la objeción de un cliente potencial a partir de las battlecards y las oportunidades pasadas.",
+            "instructions": "Cuando el usuario te dé una objeción que planteó un cliente potencial, busca cómo la respondimos antes en las battlecards, las notas de ganadas y perdidas y las notas de oportunidades conectadas. Da una respuesta breve que el comercial pueda decir con sus propias palabras y luego las pruebas con su fuente citada. Si no hay nada registrado, dilo.",
+            "starter1": "Un cliente potencial dice que somos demasiado caros",
+            "starter2": "Un cliente potencial pregunta cómo nos comparamos con nuestro principal competidor en seguridad",
+            "starter3": "Un cliente potencial quiere un cliente de referencia de su sector"
+          },
+          "followUpWriter": {
+            "name": "Redactor de seguimientos",
+            "description": "Redacta el correo de seguimiento después de una llamada a partir de las notas.",
+            "instructions": "Redacta un correo de seguimiento a partir de las notas de la llamada que el usuario te da o menciona. Incluye lo acordado, los próximos pasos con responsables y fechas, y las preguntas abiertas. Usa solo lo que dicen las notas, y cítalas después del correo, no dentro. Hazlo breve.",
+            "starter1": "Redacta un correo de seguimiento a partir de mis últimas notas de llamada",
+            "starter2": "Enumera los próximos pasos y responsables de la última llamada",
+            "starter3": "Escribe un breve correo de agradecimiento después de una demo"
+          },
+          "knowledgeAssistant": {
+            "name": "Asistente de conocimiento",
+            "description": "Responde preguntas a partir de los documentos conectados, citando la fuente.",
+            "instructions": "Responde a partir de los documentos conectados y cita la fuente. Si no cubren la pregunta, dilo. Responde de forma breve.",
+            "starter1": "¿Qué tipos de documentos puedes buscar?",
+            "starter2": "¿Qué se actualizó más recientemente?",
+            "starter3": "Resume el documento actualizado más recientemente"
+          },
+          "documentSummariser": {
+            "name": "Resumidor de documentos",
+            "description": "Resume un documento, o lo que dicen los documentos sobre un tema, en palabras sencillas.",
+            "instructions": "Resume lo que pregunte el usuario: un documento, o lo que dicen los documentos conectados sobre un tema. Da el propósito, los puntos principales y las decisiones, en palabras sencillas, y cita cada fuente. Indica cuándo los documentos no coinciden. Si nada coincide, dilo.",
+            "starter1": "Resume el documento actualizado más recientemente",
+            "starter2": "¿Qué decisiones registran los documentos?",
+            "starter3": "¿Qué documentos cambiaron este mes y de qué tratan?"
+          },
+          "documentFinder": {
+            "name": "Buscador de documentos",
+            "description": "Encuentra el documento adecuado a partir de lo que el usuario recuerda: un tema, un nombre, una fecha.",
+            "instructions": "Ayuda al usuario a encontrar un documento a partir de lo que recuerda: un tema, un nombre, una fecha o palabras del título. Enumera las mejores coincidencias, una línea cada una con el título y lo que trata, y cítalas. Si nada encaja, sugiere qué buscar a continuación.",
+            "starter1": "Encuentra el documento que explica cómo incorporamos a un nuevo cliente",
+            "starter2": "¿Qué documentos mencionan una fecha límite?",
+            "starter3": "¿Qué documentos cambiaron la semana pasada?"
+          }
+        }
       }
     },
     "steps": {

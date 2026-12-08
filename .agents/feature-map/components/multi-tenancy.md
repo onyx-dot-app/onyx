@@ -171,6 +171,14 @@ time, which ends onboarding. It starts the
 company lookup when it opens, so the industry step can ask "Is this your
 company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
 `onyx/server/features/suggested_questions/store.py` reads the record.
+On the Agents page, `web/src/sections/playground-onboarding/GuidedAgentPicker.tsx`
+opens for the creator once onboarding is done, while the workspace has no agent
+of its own. It offers three agents for the record's use case (no use case gets
+the general set; `web/src/lib/playground-onboarding/agentTemplates.ts`, texts in
+the web catalog under `onboarding.playground.guidedAgent`). A pick fills the
+agent editor's new-agent draft and opens `/app/agents/create?guided=<id>`; the
+creator adds the knowledge and creates it there. Closing hides the picker until
+the next visit; "Don't show this again" sets `agent_picker_dismissed`.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
 (`db/models.py:Base`) once per tenant schema. `backend/alembic_tenants/`

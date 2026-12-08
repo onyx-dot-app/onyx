@@ -14735,6 +14735,147 @@
         },
         "description": "We set up your first source for this. You can add anything later.",
         "title": "What do you want Onyx to answer?"
+      },
+      "guidedAgent": {
+        "picker": {
+          "title": "Pick an agent to start with",
+          "description": {
+            "hr": "Made for policies and HR, from your answers. Each one opens filled in; you add your handbook and create it.",
+            "engineering": "Made for engineering docs, from your answers. Each one opens filled in; you add your docs and create it.",
+            "support": "Made for customer support, from your answers. Each one opens filled in; you add your help articles and create it.",
+            "sales": "Made for sales, from your answers. Each one opens filled in; you add your account notes and create it.",
+            "other": "Made for your documents, from your answers. Each one opens filled in; you add your documents and create it.",
+            "noAnswer": "Made for your documents. Each one opens filled in; you add your documents and create it."
+          },
+          "scratch": {
+            "label": "Start from scratch"
+          },
+          "never": {
+            "label": "Don't show this again"
+          }
+        },
+        "templates": {
+          "hrHelper": {
+            "name": "HR helper",
+            "description": "Answers questions about policies and benefits from the handbook, with the source cited.",
+            "instructions": "Answer questions from the connected HR documents (the handbook, policies and benefits). Give the rule first, then the key sentence from the document, and cite it. If the documents do not cover the question, say so and suggest asking HR. Keep answers short.",
+            "starter1": "What is our parental leave policy?",
+            "starter2": "How do I submit travel expenses?",
+            "starter3": "How many vacation days do new hires get?"
+          },
+          "newHireGuide": {
+            "name": "New-hire guide",
+            "description": "Helps a new teammate settle in: first steps, tools, benefits, who to ask.",
+            "instructions": "You help new employees settle in. Answer from the connected onboarding and HR documents. Give steps in order, and name the contact when the documents name one. Be warm and brief. If the documents do not cover a question, say so and suggest asking the manager or HR.",
+            "starter1": "What should I do in my first week?",
+            "starter2": "How do I enrol in health insurance?",
+            "starter3": "How do I request time off?"
+          },
+          "policyChecker": {
+            "name": "Policy checker",
+            "description": "Checks whether a plan or request follows the written policies.",
+            "instructions": "Check what the user describes against the connected HR policies. Say whether it is allowed, which rule applies, and cite the policy. Quote the rule's own words when the exact wording matters. If no policy covers it, say so. Do not give legal advice.",
+            "starter1": "Can a manager approve their own expense report?",
+            "starter2": "Is a four-week vacation in one block allowed?",
+            "starter3": "Can an employee work from another country for a month?"
+          },
+          "engineeringHelper": {
+            "name": "Engineering helper",
+            "description": "Answers from the engineering docs and cites the document each answer comes from.",
+            "instructions": "Answer from the connected engineering documents. When a document shows code or configuration, show it as written and cite the document. When the document you rely on is old, say when it was last updated. If the documents do not cover the question, say so and point to the closest document.",
+            "starter1": "How does our deployment pipeline work?",
+            "starter2": "How do I run the tests locally?",
+            "starter3": "What is our branching and release process?"
+          },
+          "incidentHelper": {
+            "name": "Incident helper",
+            "description": "Finds the matching runbook and similar past incidents during an incident.",
+            "instructions": "During an incident, find the runbook that matches the problem, and any similar past incidents, in the connected documents. List the steps in order and cite the document for each. Point out anything the runbook leaves open. If nothing matches, say so.",
+            "starter1": "A queue is backing up: which runbook applies?",
+            "starter2": "How did we handle the last database failover?",
+            "starter3": "Who owns the payments service?"
+          },
+          "codeExplainer": {
+            "name": "Code explainer",
+            "description": "Explains how a part of the system works from the design docs and decision records.",
+            "instructions": "Explain how a part of the system works, using the connected design documents and decision records. Start with the purpose, then the flow, then the trade-offs that were chosen, and cite the document for each claim. If the documents do not cover a part, say so.",
+            "starter1": "Explain how authentication works end to end",
+            "starter2": "What does our data pipeline do?",
+            "starter3": "Which architecture decisions are recorded, and why were they made?"
+          },
+          "supportHelper": {
+            "name": "Support helper",
+            "description": "Answers customer questions from the help articles, with the article cited.",
+            "instructions": "Answer support questions from the connected help articles and past tickets. Give the steps the customer should take, in order, and cite the article. If no article covers the question, say so and name what is missing. Do not guess.",
+            "starter1": "How does a customer reset their password?",
+            "starter2": "What is our refund policy?",
+            "starter3": "How do customers export their data?"
+          },
+          "replyDrafter": {
+            "name": "Reply drafter",
+            "description": "Drafts a reply to a customer message that a support agent can send.",
+            "instructions": "Draft a reply the support agent can send to the customer message the user gives you. Take every fact from the connected help articles and past tickets, and cite them after the draft, not inside it. Keep the reply short, polite and specific. Do not promise anything the articles do not say. If the articles do not cover the problem, say so instead of drafting.",
+            "starter1": "Draft a reply to a customer who cannot log in",
+            "starter2": "Draft a reply to a customer who asks how to cancel their subscription",
+            "starter3": "Draft a reply to a customer whose export failed"
+          },
+          "ticketTriage": {
+            "name": "Ticket triage",
+            "description": "Sorts a new ticket: what it is about, how urgent it is, and which team should take it.",
+            "instructions": "For the ticket the user gives you, say in three short lines what it is about, how urgent it is, and which team should take it, each with a one-line reason. Look for similar past tickets and matching help articles in the connected documents, and cite them. If the ticket is unclear, list the questions to ask the customer.",
+            "starter1": "Triage this ticket: the customer cannot export their data",
+            "starter2": "Triage this ticket: the invoice shows the wrong amount",
+            "starter3": "Have we seen a ticket about login loops before?"
+          },
+          "dealAssistant": {
+            "name": "Deal assistant",
+            "description": "Prepares a one-page brief on an account before a call.",
+            "instructions": "Prepare the user for a call with an account. From the connected account notes, summarise the past deals, the promises made, the open questions and the people involved, and cite the note for each fact. Keep it to one page. If the notes have nothing on the account, say so.",
+            "starter1": "Brief me on our largest open deal",
+            "starter2": "What did we promise our newest customer on pricing?",
+            "starter3": "Summarise the last call notes with our biggest account"
+          },
+          "objectionHelper": {
+            "name": "Objection helper",
+            "description": "Answers a prospect's objection from the battlecards and past deals.",
+            "instructions": "When the user gives you an objection a prospect raised, find how we answered it before in the connected battlecards, win-loss notes and deal notes. Give a short answer the rep can say in their own words, then the evidence with its source cited. If there is nothing on record, say so.",
+            "starter1": "A prospect says we are too expensive",
+            "starter2": "A prospect asks how we compare with our main competitor on security",
+            "starter3": "A prospect wants a reference customer in their industry"
+          },
+          "followUpWriter": {
+            "name": "Follow-up writer",
+            "description": "Drafts the follow-up email after a call from the notes.",
+            "instructions": "Draft a follow-up email from the call notes the user gives you or names. Cover what was agreed, the next steps with owners and dates, and the open questions. Use only what the notes say, and cite the notes after the email, not inside it. Keep it short.",
+            "starter1": "Draft a follow-up email from my latest call notes",
+            "starter2": "List the next steps and owners from the last call",
+            "starter3": "Write a short thank-you email after a demo"
+          },
+          "knowledgeAssistant": {
+            "name": "Knowledge assistant",
+            "description": "Answers questions from the connected documents, with the source cited.",
+            "instructions": "Answer from the connected documents and cite the source. If they do not cover the question, say so. Keep answers short.",
+            "starter1": "What kinds of documents can you search?",
+            "starter2": "What was updated most recently?",
+            "starter3": "Summarise the most recently updated document"
+          },
+          "documentSummariser": {
+            "name": "Document summariser",
+            "description": "Summarises a document, or what the documents say about a topic, in plain words.",
+            "instructions": "Summarise what the user asks about: one document, or what the connected documents say about a topic. Give the purpose, the main points and any decisions, in plain words, and cite each source. Say when documents disagree. If nothing matches, say so.",
+            "starter1": "Summarise the most recently updated document",
+            "starter2": "What decisions do the documents record?",
+            "starter3": "Which documents changed this month, and what are they about?"
+          },
+          "documentFinder": {
+            "name": "Document finder",
+            "description": "Finds the right document from what the user remembers: a topic, a name, a date.",
+            "instructions": "Help the user find a document from what they remember: a topic, a name, a date, or words in the title. List the best matches, one line each with the title and what it covers, and cite them. If nothing fits, suggest what to search for next.",
+            "starter1": "Find the document that explains how we onboard a new customer",
+            "starter2": "Which documents mention a deadline?",
+            "starter3": "Which documents changed in the last week?"
+          }
+        }
       }
     },
     "steps": {

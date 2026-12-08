@@ -14735,6 +14735,147 @@
         },
         "description": "Dafür richten wir Ihre erste Quelle ein. Sie können später alles hinzufügen.",
         "title": "Worauf soll Onyx antworten?"
+      },
+      "guidedAgent": {
+        "picker": {
+          "title": "Wählen Sie einen Agenten für den Einstieg",
+          "description": {
+            "hr": "Passend zu Richtlinien und HR, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihr Handbuch hinzu und erstellen ihn.",
+            "engineering": "Passend zur Engineering-Dokumentation, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Dokumentation hinzu und erstellen ihn.",
+            "support": "Passend zum Kundensupport, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Hilfeartikel hinzu und erstellen ihn.",
+            "sales": "Passend zum Vertrieb, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Account-Notizen hinzu und erstellen ihn.",
+            "other": "Passend zu Ihren Dokumenten, nach Ihren Antworten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Dokumente hinzu und erstellen ihn.",
+            "noAnswer": "Passend zu Ihren Dokumenten. Jeder öffnet sich ausgefüllt; Sie fügen Ihre Dokumente hinzu und erstellen ihn."
+          },
+          "scratch": {
+            "label": "Ohne Vorlage beginnen"
+          },
+          "never": {
+            "label": "Nicht mehr anzeigen"
+          }
+        },
+        "templates": {
+          "hrHelper": {
+            "name": "HR-Assistent",
+            "description": "Beantwortet Fragen zu Richtlinien und Leistungen aus dem Handbuch, mit Quellenangabe.",
+            "instructions": "Beantworte Fragen aus den verbundenen HR-Dokumenten (Handbuch, Richtlinien und Leistungen). Nenne zuerst die Regel, dann den entscheidenden Satz aus dem Dokument, und zitiere es. Wenn die Dokumente die Frage nicht abdecken, sage das und empfiehl, bei der Personalabteilung nachzufragen. Halte die Antworten kurz.",
+            "starter1": "Wie sieht unsere Regelung zur Elternzeit aus?",
+            "starter2": "Wie reiche ich Reisekosten ein?",
+            "starter3": "Wie viele Urlaubstage bekommen neue Mitarbeitende?"
+          },
+          "newHireGuide": {
+            "name": "Leitfaden für neue Mitarbeitende",
+            "description": "Hilft neuen Teammitgliedern beim Ankommen: erste Schritte, Tools, Leistungen, Ansprechpersonen.",
+            "instructions": "Du hilfst neuen Mitarbeitenden beim Ankommen. Antworte aus den verbundenen Onboarding- und HR-Dokumenten. Nenne Schritte in der richtigen Reihenfolge und nenne die Ansprechperson, wenn die Dokumente eine nennen. Sei herzlich und kurz. Wenn die Dokumente eine Frage nicht abdecken, sage das und empfiehl, die Führungskraft oder die Personalabteilung zu fragen.",
+            "starter1": "Was sollte ich in meiner ersten Woche tun?",
+            "starter2": "Wie melde ich mich bei der Krankenversicherung an?",
+            "starter3": "Wie beantrage ich Urlaub?"
+          },
+          "policyChecker": {
+            "name": "Richtlinienprüfer",
+            "description": "Prüft, ob ein Vorhaben oder Antrag den schriftlichen Richtlinien entspricht.",
+            "instructions": "Prüfe, was die Person beschreibt, anhand der verbundenen HR-Richtlinien. Sage, ob es erlaubt ist, welche Regel gilt, und zitiere die Richtlinie. Gib den Wortlaut der Regel wieder, wenn es auf die genaue Formulierung ankommt. Wenn keine Richtlinie es abdeckt, sage das. Gib keine Rechtsberatung.",
+            "starter1": "Darf eine Führungskraft ihre eigene Spesenabrechnung genehmigen?",
+            "starter2": "Sind vier Wochen Urlaub am Stück erlaubt?",
+            "starter3": "Darf jemand einen Monat lang aus einem anderen Land arbeiten?"
+          },
+          "engineeringHelper": {
+            "name": "Engineering-Assistent",
+            "description": "Antwortet aus der Engineering-Dokumentation und zitiert das Dokument jeder Antwort.",
+            "instructions": "Antworte aus den verbundenen Engineering-Dokumenten. Wenn ein Dokument Code oder Konfiguration zeigt, gib sie unverändert wieder und zitiere das Dokument. Wenn das Dokument, auf das du dich stützt, alt ist, sage, wann es zuletzt aktualisiert wurde. Wenn die Dokumente die Frage nicht abdecken, sage das und verweise auf das nächstliegende Dokument.",
+            "starter1": "Wie funktioniert unsere Deployment-Pipeline?",
+            "starter2": "Wie führe ich die Tests lokal aus?",
+            "starter3": "Wie sieht unser Branching- und Release-Prozess aus?"
+          },
+          "incidentHelper": {
+            "name": "Incident-Assistent",
+            "description": "Findet bei einem Vorfall das passende Runbook und ähnliche frühere Vorfälle.",
+            "instructions": "Finde bei einem Vorfall in den verbundenen Dokumenten das Runbook, das zum Problem passt, und ähnliche frühere Vorfälle. Liste die Schritte der Reihe nach auf und zitiere für jeden das Dokument. Weise auf alles hin, was das Runbook offenlässt. Wenn nichts passt, sage das.",
+            "starter1": "Eine Queue staut sich: Welches Runbook gilt?",
+            "starter2": "Wie sind wir beim letzten Datenbank-Failover vorgegangen?",
+            "starter3": "Wer ist für den Zahlungsdienst verantwortlich?"
+          },
+          "codeExplainer": {
+            "name": "Code-Erklärer",
+            "description": "Erklärt anhand von Design-Dokumenten und Entscheidungsprotokollen, wie ein Teil des Systems funktioniert.",
+            "instructions": "Erkläre, wie ein Teil des Systems funktioniert, anhand der verbundenen Design-Dokumente und Entscheidungsprotokolle. Beginne mit dem Zweck, dann mit dem Ablauf, dann mit den gewählten Abwägungen, und zitiere für jede Aussage das Dokument. Wenn die Dokumente einen Teil nicht abdecken, sage das.",
+            "starter1": "Erkläre, wie die Authentifizierung von Anfang bis Ende funktioniert",
+            "starter2": "Was macht unsere Datenpipeline?",
+            "starter3": "Welche Architekturentscheidungen sind festgehalten, und warum wurden sie getroffen?"
+          },
+          "supportHelper": {
+            "name": "Support-Assistent",
+            "description": "Beantwortet Kundenfragen aus den Hilfeartikeln, mit Angabe des Artikels.",
+            "instructions": "Beantworte Supportfragen aus den verbundenen Hilfeartikeln und früheren Tickets. Nenne der Reihe nach die Schritte, die der Kunde ausführen soll, und zitiere den Artikel. Wenn kein Artikel die Frage abdeckt, sage das und nenne, was fehlt. Rate nicht.",
+            "starter1": "Wie setzen Kunden ihr Passwort zurück?",
+            "starter2": "Wie sieht unsere Erstattungsrichtlinie aus?",
+            "starter3": "Wie exportieren Kunden ihre Daten?"
+          },
+          "replyDrafter": {
+            "name": "Antwortentwürfe",
+            "description": "Entwirft eine Antwort auf eine Kundennachricht, die das Supportteam senden kann.",
+            "instructions": "Entwirf eine Antwort, die das Supportteam auf die Kundennachricht senden kann, die dir die Person gibt. Nimm jede Tatsache aus den verbundenen Hilfeartikeln und früheren Tickets und zitiere sie nach dem Entwurf, nicht darin. Halte die Antwort kurz, höflich und konkret. Versprich nichts, was die Artikel nicht sagen. Wenn die Artikel das Problem nicht abdecken, sage das, statt einen Entwurf zu schreiben.",
+            "starter1": "Entwirf eine Antwort an einen Kunden, der sich nicht anmelden kann",
+            "starter2": "Entwirf eine Antwort an einen Kunden, der fragt, wie er sein Abo kündigt",
+            "starter3": "Entwirf eine Antwort an einen Kunden, dessen Export fehlgeschlagen ist"
+          },
+          "ticketTriage": {
+            "name": "Ticket-Triage",
+            "description": "Ordnet ein neues Ticket ein: worum es geht, wie dringend es ist und welches Team es übernehmen sollte.",
+            "instructions": "Sage zum Ticket, das dir die Person gibt, in drei kurzen Zeilen, worum es geht, wie dringend es ist und welches Team es übernehmen sollte, jeweils mit einer einzeiligen Begründung. Suche in den verbundenen Dokumenten nach ähnlichen früheren Tickets und passenden Hilfeartikeln und zitiere sie. Wenn das Ticket unklar ist, liste die Fragen auf, die dem Kunden gestellt werden sollten.",
+            "starter1": "Ordne dieses Ticket ein: Der Kunde kann seine Daten nicht exportieren",
+            "starter2": "Ordne dieses Ticket ein: Die Rechnung zeigt den falschen Betrag",
+            "starter3": "Hatten wir schon einmal ein Ticket zu Anmeldeschleifen?"
+          },
+          "dealAssistant": {
+            "name": "Deal-Assistent",
+            "description": "Erstellt vor einem Gespräch ein einseitiges Briefing zu einem Account.",
+            "instructions": "Bereite die Person auf ein Gespräch mit einem Account vor. Fasse aus den verbundenen Account-Notizen die bisherigen Deals, die gemachten Zusagen, die offenen Fragen und die beteiligten Personen zusammen und zitiere für jede Tatsache die Notiz. Beschränke dich auf eine Seite. Wenn die Notizen nichts zu dem Account enthalten, sage das.",
+            "starter1": "Gib mir ein Briefing zu unserem größten offenen Deal",
+            "starter2": "Was haben wir unserem neuesten Kunden beim Preis zugesagt?",
+            "starter3": "Fasse die letzten Gesprächsnotizen mit unserem größten Account zusammen"
+          },
+          "objectionHelper": {
+            "name": "Einwand-Assistent",
+            "description": "Beantwortet den Einwand eines Interessenten anhand von Battlecards und früheren Deals.",
+            "instructions": "Wenn die Person dir einen Einwand eines Interessenten nennt, finde in den verbundenen Battlecards, Win-Loss-Notizen und Deal-Notizen, wie wir ihn früher beantwortet haben. Gib eine kurze Antwort, die die Vertriebsperson in eigenen Worten sagen kann, dann die Belege mit zitierter Quelle. Wenn nichts festgehalten ist, sage das.",
+            "starter1": "Ein Interessent sagt, wir seien zu teuer",
+            "starter2": "Ein Interessent fragt, wie wir uns bei der Sicherheit von unserem Hauptwettbewerber unterscheiden",
+            "starter3": "Ein Interessent möchte einen Referenzkunden aus seiner Branche"
+          },
+          "followUpWriter": {
+            "name": "Follow-up-Verfasser",
+            "description": "Entwirft nach einem Gespräch die Follow-up-E-Mail aus den Notizen.",
+            "instructions": "Entwirf eine Follow-up-E-Mail aus den Gesprächsnotizen, die die Person dir gibt oder nennt. Behandle, was vereinbart wurde, die nächsten Schritte mit Verantwortlichen und Terminen und die offenen Fragen. Verwende nur, was in den Notizen steht, und zitiere die Notizen nach der E-Mail, nicht darin. Halte sie kurz.",
+            "starter1": "Entwirf eine Follow-up-E-Mail aus meinen letzten Gesprächsnotizen",
+            "starter2": "Liste die nächsten Schritte und Verantwortlichen aus dem letzten Gespräch auf",
+            "starter3": "Schreib nach einer Demo eine kurze Dankes-E-Mail"
+          },
+          "knowledgeAssistant": {
+            "name": "Wissensassistent",
+            "description": "Beantwortet Fragen aus den verbundenen Dokumenten, mit Quellenangabe.",
+            "instructions": "Antworte aus den verbundenen Dokumenten und zitiere die Quelle. Wenn sie die Frage nicht abdecken, sage das. Halte die Antworten kurz.",
+            "starter1": "Welche Arten von Dokumenten kannst du durchsuchen?",
+            "starter2": "Was wurde zuletzt aktualisiert?",
+            "starter3": "Fasse das zuletzt aktualisierte Dokument zusammen"
+          },
+          "documentSummariser": {
+            "name": "Dokument-Zusammenfasser",
+            "description": "Fasst ein Dokument, oder was die Dokumente zu einem Thema sagen, in einfachen Worten zusammen.",
+            "instructions": "Fasse zusammen, wonach die Person fragt: ein Dokument oder das, was die verbundenen Dokumente zu einem Thema sagen. Nenne den Zweck, die Hauptpunkte und etwaige Entscheidungen in einfachen Worten und zitiere jede Quelle. Sage, wenn sich Dokumente widersprechen. Wenn nichts passt, sage das.",
+            "starter1": "Fasse das zuletzt aktualisierte Dokument zusammen",
+            "starter2": "Welche Entscheidungen halten die Dokumente fest?",
+            "starter3": "Welche Dokumente haben sich diesen Monat geändert, und worum geht es darin?"
+          },
+          "documentFinder": {
+            "name": "Dokumentfinder",
+            "description": "Findet das richtige Dokument anhand dessen, woran sich die Person erinnert: ein Thema, ein Name, ein Datum.",
+            "instructions": "Hilf der Person, ein Dokument anhand dessen zu finden, woran sie sich erinnert: ein Thema, ein Name, ein Datum oder Wörter im Titel. Liste die besten Treffer auf, je eine Zeile mit dem Titel und dem Inhalt, und zitiere sie. Wenn nichts passt, schlage vor, wonach als Nächstes gesucht werden sollte.",
+            "starter1": "Finde das Dokument, das erklärt, wie wir neue Kunden onboarden",
+            "starter2": "Welche Dokumente erwähnen eine Frist?",
+            "starter3": "Welche Dokumente haben sich in der letzten Woche geändert?"
+          }
+        }
       }
     },
     "steps": {
