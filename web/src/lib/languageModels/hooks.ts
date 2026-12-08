@@ -464,6 +464,7 @@ export function useWellKnownLLMProvider(providerName: string) {
     {
       revalidateOnFocus: false,
       revalidateIfStale: false,
+      revalidateOnReconnect: false,
       dedupingInterval: 60000,
     }
   );

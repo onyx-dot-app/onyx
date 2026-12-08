@@ -322,6 +322,26 @@ export function mergeFetchedModelConfigurations(
   });
 }
 
+/**
+ * Functional `setValues` updater that appends the models of `models` the form
+ * does not list yet. Listed models keep the admin's edits; added ones keep
+ * the selection `useInitialValues` gave them.
+ */
+export function withMissingModels<
+  T extends { model_configurations: ModelConfiguration[] },
+>(models: ModelConfiguration[]) {
+  return (prev: T): T => {
+    const listed = new Set(prev.model_configurations.map((m) => m.name));
+    const missing = models.filter((m) => !listed.has(m.name));
+    return missing.length === 0
+      ? prev
+      : {
+          ...prev,
+          model_configurations: [...prev.model_configurations, ...missing],
+        };
+  };
+}
+
 /** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}. */
 export function withFetchedModels<
   T extends { model_configurations: ModelConfiguration[] },
