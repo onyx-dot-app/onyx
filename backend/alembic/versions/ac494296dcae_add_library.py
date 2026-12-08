@@ -10,7 +10,7 @@ of folders, and outlives its chat.
 - New tables: library_folder, library_grant, library_view, library_checkout
   and library_admin_action.
 - chat_artifact gets its placement (folder_id, root_id), searchable, trash,
-  quarantine and needs_acl_sync columns. chat_session_id, user_id and path
+  quarantine, needs_acl_sync and source (CHAT or UPLOAD) columns. chat_session_id, user_id and path
   become nullable, and the chat and user foreign keys change from CASCADE to
   SET NULL, so a file stays when its chat or creator is deleted.
 - chat_artifact_version gets the chat and user that wrote it, and
@@ -432,6 +432,15 @@ def _add_artifact_columns() -> None:
         ),
     )
     op.add_column(
+        "chat_artifact",
+        sa.Column(
+            "source",
+            sa.Enum("CHAT", "UPLOAD", name="libraryfilesource", native_enum=False),
+            nullable=False,
+            server_default="CHAT",
+        ),
+    )
+    op.add_column(
         "chat_artifact_version",
         sa.Column("chat_session_id", postgresql.UUID(as_uuid=True), nullable=True),
     )
@@ -661,6 +670,7 @@ def downgrade() -> None:
         for column in ("content_sha256", "created_by_user_id", "chat_session_id"):
             op.drop_column("chat_artifact_version", column)
         for column in (
+            "source",
             "needs_acl_sync",
             "quarantined_at",
             "trash_root_id",

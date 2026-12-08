@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "새 폴더"
-      }
+      },
+      "upload": "파일 업로드"
     },
     "starters": {
       "title": "새로 만들기",
@@ -18075,7 +18076,10 @@
         "label": "시트",
         "prompt": "다음과 같은 스프레드시트를 만들어 주세요: "
       },
-      "inFolder": "파일을 내 라이브러리 폴더 “{name}”(folder_id: {id})에 저장해 주세요. {prompt}"
+      "inFolder": "파일을 내 라이브러리 폴더 “{name}”(folder_id: {id})에 저장해 주세요. {prompt}",
+      "upload": {
+        "label": "업로드"
+      }
     },
     "empty": {
       "title": "Onyx가 채팅에서 만든 파일이 여기에 표시됩니다",
@@ -18120,7 +18124,6 @@
       "rename": "이름 바꾸기",
       "move": "이동",
       "download": "다운로드",
-      "versions": "버전 기록",
       "trash": "휴지통으로 이동",
       "restore": "복원",
       "deleteForever": "영구 삭제"
@@ -18174,20 +18177,17 @@
       "askOnyx": "Onyx에게 묻기",
       "askPrompt": "내 라이브러리 파일 “{name}”(library_file_id: {id})에 대해: ",
       "download": "다운로드",
-      "tabs": {
-        "details": "세부 정보",
-        "versions": "버전"
-      },
       "details": {
         "location": "위치",
         "modified": "수정됨",
         "created": "만든 날짜",
         "size": "크기",
-        "origin": "만든 채팅",
+        "origin": "출처",
         "unknownChat": "삭제된 채팅",
         "searchable": "검색 가능",
         "searchableDescription": "채팅과 검색에서 이 파일을 찾을 수 있습니다.",
-        "openChat": "채팅 열기"
+        "openChat": "채팅 열기",
+        "uploaded": "내가 업로드함"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "v{number}을(를) 최신 버전으로 복원했습니다",
         "showing": "v{number}을(를) 보고 있습니다.",
         "backToLatest": "최신 보기",
-        "noChanges": "변경 사항이 없습니다. 이 버전들의 텍스트가 같습니다."
+        "noChanges": "변경 사항이 없습니다. 이 버전들의 텍스트가 같습니다.",
+        "title": "버전 기록"
       },
       "trashed": "이 파일은 휴지통에 있습니다. 변경하려면 복원하세요."
     },
     "errors": {
       "load": "라이브러리를 불러오지 못했습니다"
     },
-    "loadMore": "더 보기"
+    "loadMore": "더 보기",
+    "upload": {
+      "progress": "{count, plural, other {파일 #개 업로드 중…}}",
+      "done": "{count, plural, other {파일 #개를 업로드했습니다}}",
+      "failed": "{name}을(를) 업로드하지 못했습니다. {detail}",
+      "drop": "여기에 파일을 놓아 업로드하세요"
+    }
   }
 }

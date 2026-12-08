@@ -9,10 +9,14 @@ import httpx
 from sqlalchemy import delete, select, update
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import save_chat_artifact
+from onyx.db.chat import get_user_published_files_by_id, save_chat_artifact
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus
-from onyx.db.library import adopt_unplaced_files, library_root_id
+from onyx.db.library import (
+    LibraryInvalidOperation,
+    adopt_unplaced_files,
+    library_root_id,
+)
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -25,6 +29,7 @@ from onyx.library.models import (
     ArtifactById,
     PublishedFile,
 )
+from onyx.tools.tool_implementations.sandbox.models import LibraryListFilters
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
@@ -92,6 +97,33 @@ def _send(
 
 def _items(kind: str, item_id: object) -> dict[str, Any]:
     return {"items": [{"kind": kind, "id": str(item_id)}]}
+
+
+def _upload(
+    user: DATestUser, name: str, content: bytes, folder_id: object = None
+) -> httpx.Response:
+    return client.post(
+        f"{API_SERVER_URL}/library/files",
+        files={"file": (name, content, "text/csv")},
+        data={} if folder_id is None else {"folder_id": str(folder_id)},
+        headers={
+            key: value
+            for key, value in user.headers.items()
+            if key.lower() != "content-type"
+        },
+    )
+
+
+def _agent_listing(user: DATestUser, artifact_id: object) -> Any:
+    with get_session_with_current_tenant() as db_session:
+        found = get_user_published_files_by_id(
+            db_session,
+            UUID(user.id),
+            [UUID(str(artifact_id))],
+            chat_session_id=None,
+            filters=LibraryListFilters(),
+        )
+    return found[UUID(str(artifact_id))][0]
 
 
 def _stored(file_id: str) -> bool:
@@ -174,6 +206,59 @@ def test_a_chat_delete_keeps_its_files() -> None:
     assert _get(owner, f"/chat/file/{published.file_id}").status_code == 200
     opened = _get(owner, f"/chat/artifacts/{published.artifact_id}").json()
     assert (opened["access"], opened["chat_id"]) == ("owner", None)
+    # Agents still list the file of a deleted chat.
+    assert _agent_listing(owner, published.artifact_id).chat_id is None
+
+
+def test_an_upload_is_a_new_file_that_never_changes() -> None:
+    owner, other = _user(), _user()
+    first = _upload(owner, "data.csv", b"a,b\n1,2\n")
+    assert first.status_code == 200, first.text
+    uploaded = first.json()
+    assert (uploaded["name"], uploaded["uploaded"], uploaded["chat_id"]) == (
+        "data.csv",
+        True,
+        None,
+    )
+    # The same name makes a second file, never a version.
+    second = _upload(owner, "data.csv", b"c,d\n").json()
+    assert (second["name"], second["version"]) == ("data (2).csv", 1)
+    assert _get(owner, f"/chat/file/{uploaded['file_id']}").content == b"a,b\n1,2\n"
+    assert _get(other, f"/chat/file/{uploaded['file_id']}").status_code != 200
+
+    # Nothing adds a version: not a person's restore, not an agent's save.
+    restore = _send(
+        owner,
+        "POST",
+        f"/library/files/{uploaded['id']}/versions/1/restore",
+        {"expected_version": 1},
+    )
+    assert restore.status_code == 400
+    try:
+        save_chat_artifact(
+            b"changed",
+            name="data.csv",
+            mime_type="text/csv",
+            title=None,
+            thumbnail=None,
+            preview_pdf=None,
+            target=ArtifactById(artifact_id=UUID(uploaded["id"])),
+        )
+    except LibraryInvalidOperation:
+        pass
+    else:
+        raise AssertionError("A save added a version to an upload")
+    assert (
+        _get(owner, f"/library/files/{uploaded['id']}").json()["file"]["version"] == 1
+    )
+    listed = _agent_listing(owner, uploaded["id"])
+    assert (listed.uploaded, listed.chat_id, listed.path) == (True, None, "data.csv")
+
+    # An upload goes only into the uploader's own folders.
+    folder = _new_folder(owner, "Uploads")
+    into = _upload(owner, "in.csv", b"x\n", folder).json()
+    assert into["folder_id"] == str(folder)
+    assert _upload(other, "in.csv", b"x\n", folder).status_code == 404
 
 
 def test_a_chat_reader_opens_only_the_versions_that_chat_wrote() -> None:

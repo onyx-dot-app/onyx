@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "مجلد جديد"
-      }
+      },
+      "upload": "رفع ملفات"
     },
     "starters": {
       "title": "أنشئ شيئًا جديدًا",
@@ -18075,7 +18076,10 @@
         "label": "جدول",
         "prompt": "أنشئ جدول بيانات "
       },
-      "inFolder": "احفظ الملف في مجلد مكتبتي ”{name}“ (folder_id: {id}). {prompt}"
+      "inFolder": "احفظ الملف في مجلد مكتبتي ”{name}“ (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "رفع"
+      }
     },
     "empty": {
       "title": "تظهر هنا الملفات التي ينشئها Onyx في محادثاتك",
@@ -18120,7 +18124,6 @@
       "rename": "إعادة التسمية",
       "move": "نقل",
       "download": "تنزيل",
-      "versions": "سجل الإصدارات",
       "trash": "نقل إلى سلة المهملات",
       "restore": "استعادة",
       "deleteForever": "حذف نهائي"
@@ -18174,20 +18177,17 @@
       "askOnyx": "اسأل Onyx",
       "askPrompt": "بخصوص ملف مكتبتي ”{name}“ (library_file_id: {id}): ",
       "download": "تنزيل",
-      "tabs": {
-        "details": "التفاصيل",
-        "versions": "الإصدارات"
-      },
       "details": {
         "location": "الموقع",
         "modified": "آخر تعديل",
         "created": "تاريخ الإنشاء",
         "size": "الحجم",
-        "origin": "أُنشئ في",
+        "origin": "المصدر",
         "unknownChat": "محادثة محذوفة",
         "searchable": "قابل للبحث",
         "searchableDescription": "يمكن للمحادثات والبحث العثور على هذا الملف.",
-        "openChat": "فتح المحادثة"
+        "openChat": "فتح المحادثة",
+        "uploaded": "رفعته أنت"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "تمت استعادة v{number} كأحدث إصدار",
         "showing": "أنت تعرض v{number}.",
         "backToLatest": "عرض الأحدث",
-        "noChanges": "لا توجد تغييرات. هذان الإصداران لهما النص نفسه."
+        "noChanges": "لا توجد تغييرات. هذان الإصداران لهما النص نفسه.",
+        "title": "سجل الإصدارات"
       },
       "trashed": "هذا الملف في سلة المهملات. استعده لتغييره."
     },
     "errors": {
       "load": "لم يتم تحميل مكتبتك"
     },
-    "loadMore": "تحميل المزيد"
+    "loadMore": "تحميل المزيد",
+    "upload": {
+      "progress": "{count, plural, zero {جارٍ رفع # ملف…} one {جارٍ رفع ملف واحد…} two {جارٍ رفع ملفين…} few {جارٍ رفع # ملفات…} many {جارٍ رفع # ملفًا…} other {جارٍ رفع # ملف…}}",
+      "done": "{count, plural, zero {تم رفع # ملف} one {تم رفع ملف واحد} two {تم رفع ملفين} few {تم رفع # ملفات} many {تم رفع # ملفًا} other {تم رفع # ملف}}",
+      "failed": "لم يُرفع {name}. {detail}",
+      "drop": "أفلت الملفات هنا لرفعها"
+    }
   }
 }

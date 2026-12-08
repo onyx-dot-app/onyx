@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "Nouveau dossier"
-      }
+      },
+      "upload": "Importer des fichiers"
     },
     "starters": {
       "title": "Créer quelque chose",
@@ -18075,7 +18076,10 @@
         "label": "Tableur",
         "prompt": "Crée une feuille de calcul qui "
       },
-      "inFolder": "Enregistre le fichier dans mon dossier de bibliothèque « {name} » (folder_id: {id}). {prompt}"
+      "inFolder": "Enregistre le fichier dans mon dossier de bibliothèque « {name} » (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "Importer"
+      }
     },
     "empty": {
       "title": "Les fichiers qu’Onyx crée dans vos discussions apparaissent ici",
@@ -18120,7 +18124,6 @@
       "rename": "Renommer",
       "move": "Déplacer",
       "download": "Télécharger",
-      "versions": "Historique des versions",
       "trash": "Mettre à la corbeille",
       "restore": "Restaurer",
       "deleteForever": "Supprimer définitivement"
@@ -18174,20 +18177,17 @@
       "askOnyx": "Demander à Onyx",
       "askPrompt": "À propos de mon fichier de bibliothèque « {name} » (library_file_id: {id}) : ",
       "download": "Télécharger",
-      "tabs": {
-        "details": "Détails",
-        "versions": "Versions"
-      },
       "details": {
         "location": "Emplacement",
         "modified": "Modifié",
         "created": "Créé",
         "size": "Taille",
-        "origin": "Créé dans",
+        "origin": "Source",
         "unknownChat": "Une discussion supprimée",
         "searchable": "Recherchable",
         "searchableDescription": "Les discussions et la recherche peuvent trouver ce fichier.",
-        "openChat": "Ouvrir la discussion"
+        "openChat": "Ouvrir la discussion",
+        "uploaded": "Importé par vous"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "v{number} restaurée comme version la plus récente",
         "showing": "Vous consultez v{number}.",
         "backToLatest": "Voir la dernière",
-        "noChanges": "Aucune modification. Ces versions ont le même texte."
+        "noChanges": "Aucune modification. Ces versions ont le même texte.",
+        "title": "Historique des versions"
       },
       "trashed": "Ce fichier est dans la corbeille. Restaurez-le pour le modifier."
     },
     "errors": {
       "load": "Votre bibliothèque ne s’est pas chargée"
     },
-    "loadMore": "Charger plus"
+    "loadMore": "Charger plus",
+    "upload": {
+      "progress": "{count, plural, one {Import de # fichier…} other {Import de # fichiers…}}",
+      "done": "{count, plural, one {# fichier importé} other {# fichiers importés}}",
+      "failed": "{name} n’a pas été importé. {detail}",
+      "drop": "Déposez des fichiers ici pour les importer"
+    }
   }
 }

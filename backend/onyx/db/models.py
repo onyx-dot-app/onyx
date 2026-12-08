@@ -120,6 +120,7 @@ from onyx.db.enums import (
     InterfaceFont,
     LibraryAdminActionType,
     LibraryAdminTargetKind,
+    LibraryFileSource,
     LibraryGrantPrincipal,
     LibraryRole,
     LinkValue,
@@ -5988,6 +5989,11 @@ class ChatArtifact(Base):
     )
     needs_acl_sync: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
+    )
+    source: Mapped[LibraryFileSource] = mapped_column(
+        Enum(LibraryFileSource, native_enum=False, name="libraryfilesource"),
+        nullable=False,
+        server_default=LibraryFileSource.CHAT.value,
     )
     # The first publish
     created_at: Mapped[datetime.datetime] = mapped_column(

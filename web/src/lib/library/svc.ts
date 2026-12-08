@@ -84,6 +84,24 @@ export function restoreVersion(
   );
 }
 
+/** Uploads `file` as a new file in `folderId`, by default My Library. A
+ * name the folder has already gets a free one, such as "name (2)". */
+export async function uploadFile(
+  file: File,
+  folderId: string | null
+): Promise<LibraryFile> {
+  const form = new FormData();
+  form.append("file", file);
+  if (folderId) form.append("folder_id", folderId);
+  const res = await fetch(`${BASE}/files`, { method: "POST", body: form });
+  if (!res.ok) {
+    throw new Error(
+      await parseErrorDetail(res, `Request failed (${res.status})`)
+    );
+  }
+  return res.json();
+}
+
 export function moveToTrash(items: LibraryItemRef[]): Promise<void> {
   return request(`${BASE}/trash`, "POST", { items });
 }

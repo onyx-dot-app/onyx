@@ -448,6 +448,15 @@ class LibraryAdminTargetKind(str, PyEnum):
     SETTINGS = "SETTINGS"
 
 
+class LibraryFileSource(str, PyEnum):
+    """Where a Library file came from. A CHAT file is one that an agent
+    published, and agents add its versions. An UPLOAD is a file that its
+    owner uploaded; nothing adds a version to it."""
+
+    CHAT = "CHAT"
+    UPLOAD = "UPLOAD"
+
+
 class ChatArtifactIndexStatus(str, PyEnum):
     """Where a published file's newest version stands in the search index.
     INDEXED means its document holds that version. REMOVED means it has no

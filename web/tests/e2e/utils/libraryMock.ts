@@ -46,6 +46,7 @@ export function mockLibraryFile(
     file_id: `${id}-v1`,
     thumbnail_file_id: null,
     chat_id: null,
+    uploaded: false,
     searchable: true,
     trashed_at: null,
     ...overrides,

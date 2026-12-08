@@ -1,11 +1,12 @@
 ---
 title: "Library"
-description: "Find, organize, and restore the files that Onyx makes in your chats"
+description: "Find, upload, organize, and restore the files that Onyx makes in your chats"
 icon: "folder-open"
 ---
 
-The Library keeps every file that Onyx gives you in a chat, such as a document, a slide deck or a spreadsheet.
-Each file keeps all its versions. A file stays in your Library when you delete the chat that made it,
+The Library keeps every file that Onyx gives you in a chat, such as a document, a slide deck or a spreadsheet,
+and the files that you upload. Each file that Onyx makes keeps all its versions.
+A file stays in your Library when you delete the chat that made it,
 and when your organization's chat retention period deletes that chat.
 
 Only you can open your Library. Other users, admins included,
@@ -28,6 +29,7 @@ A link to a file in a chat message also opens its Library page.
 | -------------- | ----------------------------------------------------------------------------- |
 | **Search**     | Finds files in all your folders by name.                                      |
 | **Sort**       | Sorts by **Recent** (the newest change first) or by **Name**.                 |
+| **Upload files** | Uploads files into the folder that you have open. See [Upload files](#upload-files). |
 | **New folder** | Makes a folder in the folder that you have open.                              |
 | **Load more**  | Shows the next page of items when a folder or a search has more items than the page shows. |
 
@@ -40,6 +42,18 @@ Finish the prompt, then send it.
 If you select a tile in a folder, the prompt tells Onyx to save the file in that folder. In other chats,
 Onyx saves new files at the top of **My Library**, unless you ask for a folder.
 
+## Upload files
+
+Select **Upload** under **Make something new**, or **Upload files** in the toolbar, then select one or more files.
+You can also drop files anywhere on the page. The files go into the folder that you have open.
+Upload size is limited by the file size limit that your admin sets for uploads.
+
+An upload is always a new file. If the folder has a file with the same name,
+Onyx adds a number to the name of the new file, for example `Report (2).docx`.
+
+Nobody changes an uploaded file. Onyx can read it in a chat, but saves its changes as a new file. You can rename, move,
+and delete an uploaded file.
+
 ## Organize files and folders
 
 Open the menu of a card to use these actions:
@@ -50,7 +64,6 @@ Open the menu of a card to use these actions:
 | **Rename**          | Files, folders   | Changes the name.                                               |
 | **Move**            | Files, folders   | Moves the item into a folder that you select. A folder moves with everything in it. |
 | **Download**        | Files            | Downloads the newest version.                                   |
-| **Version history** | Files            | Opens the **Versions** tab of the file page.                    |
 | **Move to trash**   | Files, folders   | Moves the item to the Trash. A folder goes with everything in it. |
 
 You can also ask Onyx in a chat to make folders, move files, rename files, or move files to the trash.
@@ -61,19 +74,20 @@ Onyx asks you to approve each move to the trash.
 The file page shows the newest version of the file. The header has **Download**, **Ask Onyx**, and the actions menu.
 **Ask Onyx** opens a new chat with a prompt about the file, so that Onyx can read or change it.
 
-The **Details** tab shows:
+The details at the side of the file show:
 
 - **Location**: the folder path of the file.
 - **Modified**, **Created**, and **Size**.
-- **Made in**: the chat that made the file, with **Open the chat**. After that chat is deleted,
-  it shows **A deleted chat**.
+- **Source**: **Uploaded by you** for an upload. For a file that Onyx made, **Open the chat** opens the chat
+  that made it. After that chat is deleted, it shows **A deleted chat**.
 - **Searchable**: when it is on, your chats and search can find the file. Turn it off to keep the file out of search.
   The file stays in your Library.
 
-## Versions
+## Version history
 
 Each time Onyx changes a file, it saves a new version. Onyx never changes an earlier version.
-Open the **Versions** tab of the file page to see all versions, newest first.
+When a file has more than one version,
+open the actions menu of the file page and select **Version history** to see all versions, newest first.
 
 - Select **Open** on a version to view it. A banner shows the version that you see. Select **View latest** to go back.
 - Select **Restore** on a version to save a copy of it as the newest version. The versions after it stay.

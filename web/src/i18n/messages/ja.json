@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "新しいフォルダ"
-      }
+      },
+      "upload": "ファイルをアップロード"
     },
     "starters": {
       "title": "新しく作成",
@@ -18075,7 +18076,10 @@
         "label": "シート",
         "prompt": "次のようなスプレッドシートを作ってください："
       },
-      "inFolder": "ファイルをライブラリのフォルダ「{name}」(folder_id: {id}) に保存してください。{prompt}"
+      "inFolder": "ファイルをライブラリのフォルダ「{name}」(folder_id: {id}) に保存してください。{prompt}",
+      "upload": {
+        "label": "アップロード"
+      }
     },
     "empty": {
       "title": "Onyx がチャットで作成したファイルがここに表示されます",
@@ -18120,7 +18124,6 @@
       "rename": "名前を変更",
       "move": "移動",
       "download": "ダウンロード",
-      "versions": "バージョン履歴",
       "trash": "ゴミ箱に移動",
       "restore": "復元",
       "deleteForever": "完全に削除"
@@ -18174,20 +18177,17 @@
       "askOnyx": "Onyx に聞く",
       "askPrompt": "ライブラリのファイル「{name}」(library_file_id: {id}) について：",
       "download": "ダウンロード",
-      "tabs": {
-        "details": "詳細",
-        "versions": "バージョン"
-      },
       "details": {
         "location": "場所",
         "modified": "更新日時",
         "created": "作成日時",
         "size": "サイズ",
-        "origin": "作成元",
+        "origin": "ソース",
         "unknownChat": "削除されたチャット",
         "searchable": "検索可能",
         "searchableDescription": "チャットと検索でこのファイルを見つけられます。",
-        "openChat": "チャットを開く"
+        "openChat": "チャットを開く",
+        "uploaded": "あなたがアップロード"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "v{number} を最新バージョンとして復元しました",
         "showing": "v{number} を表示しています。",
         "backToLatest": "最新を表示",
-        "noChanges": "変更はありません。これらのバージョンのテキストは同じです。"
+        "noChanges": "変更はありません。これらのバージョンのテキストは同じです。",
+        "title": "バージョン履歴"
       },
       "trashed": "このファイルはゴミ箱にあります。変更するには復元してください。"
     },
     "errors": {
       "load": "ライブラリを読み込めませんでした"
     },
-    "loadMore": "さらに読み込む"
+    "loadMore": "さらに読み込む",
+    "upload": {
+      "progress": "{count, plural, other {# 件のファイルをアップロード中…}}",
+      "done": "{count, plural, other {# 件のファイルをアップロードしました}}",
+      "failed": "{name} をアップロードできませんでした。{detail}",
+      "drop": "ここにファイルをドロップしてアップロード"
+    }
   }
 }

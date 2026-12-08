@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "New folder"
-      }
+      },
+      "upload": "Upload files"
     },
     "starters": {
       "title": "Make something new",
@@ -18075,7 +18076,10 @@
         "label": "Sheet",
         "prompt": "Build a spreadsheet that "
       },
-      "inFolder": "Save the file in my Library folder “{name}” (folder_id: {id}). {prompt}"
+      "inFolder": "Save the file in my Library folder “{name}” (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "Upload"
+      }
     },
     "empty": {
       "title": "Files Onyx makes in your chats appear here",
@@ -18120,7 +18124,6 @@
       "rename": "Rename",
       "move": "Move",
       "download": "Download",
-      "versions": "Version history",
       "trash": "Move to trash",
       "restore": "Restore",
       "deleteForever": "Delete forever"
@@ -18174,20 +18177,17 @@
       "askOnyx": "Ask Onyx",
       "askPrompt": "About my Library file “{name}” (library_file_id: {id}): ",
       "download": "Download",
-      "tabs": {
-        "details": "Details",
-        "versions": "Versions"
-      },
       "details": {
         "location": "Location",
         "modified": "Modified",
         "created": "Created",
         "size": "Size",
-        "origin": "Made in",
+        "origin": "Source",
         "unknownChat": "A deleted chat",
         "searchable": "Searchable",
         "searchableDescription": "Chats and search can find this file.",
-        "openChat": "Open the chat"
+        "openChat": "Open the chat",
+        "uploaded": "Uploaded by you"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "Restored v{number} as the newest version",
         "showing": "You are viewing v{number}.",
         "backToLatest": "View latest",
-        "noChanges": "No changes. These versions have the same text."
+        "noChanges": "No changes. These versions have the same text.",
+        "title": "Version history"
       },
       "trashed": "This file is in Trash. Restore it to change it."
     },
     "errors": {
       "load": "Your library did not load"
     },
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "upload": {
+      "progress": "{count, plural, one {Uploading # file…} other {Uploading # files…}}",
+      "done": "{count, plural, one {Uploaded # file} other {Uploaded # files}}",
+      "failed": "{name} did not upload. {detail}",
+      "drop": "Drop files to upload them here"
+    }
   }
 }

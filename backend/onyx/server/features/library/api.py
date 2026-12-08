@@ -5,20 +5,25 @@ not exist, is the same 404."""
 import base64
 import binascii
 import json
+import mimetypes
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy import Row
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
-from onyx.db.chat import append_copied_artifact_version, get_user_published_file
+from onyx.db.chat import (
+    append_copied_artifact_version,
+    get_user_published_file,
+    save_chat_artifact,
+)
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import LibraryItemKind, Permission
+from onyx.db.enums import LibraryFileSource, LibraryItemKind, Permission
 from onyx.db.library import (
     LibraryError,
     LibraryIndexChanges,
@@ -60,6 +65,7 @@ from onyx.indexing.chat_artifact_index import (
 )
 from onyx.library.models import (
     ArtifactNotFound,
+    ArtifactUpload,
     ArtifactVersionConflict,
 )
 from onyx.server.features.library.models import (
@@ -84,6 +90,7 @@ from onyx.server.features.library.models import (
     UpdateLibraryFileRequest,
     UpdateLibraryFolderRequest,
 )
+from onyx.server.settings.store import load_settings
 
 router = APIRouter(prefix="/library")
 
@@ -134,6 +141,7 @@ def _file_snapshot(row: Row) -> LibraryFileSnapshot:
         file_id=row.file_id,
         thumbnail_file_id=row.thumbnail_file_id,
         chat_id=row.chat_session_id,
+        uploaded=row.source == LibraryFileSource.UPLOAD,
         searchable=row.searchable,
         trashed_at=row.trashed_at,
     )
@@ -408,6 +416,49 @@ def create_library_folder(
         )
         db_session.commit()
     return _folder_snapshot(folder)
+
+
+@router.post("/files")
+def upload_library_file(
+    file: UploadFile = File(...),
+    folder_id: UUID | None = Form(None),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> LibraryFileSnapshot:
+    """Upload a file into `folder_id`, by default My Library, as a new file.
+    A name that the folder has already gets a free one ("name (2)")."""
+    name = (file.filename or "").strip().rsplit("/", 1)[-1]
+    if not name:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "The file has no name")
+    max_mb = load_settings().user_file_max_upload_size_mb
+    max_bytes = max_mb * 1024 * 1024 if max_mb else None
+    content = file.file.read(max_bytes + 1) if max_bytes else file.file.read()
+    if max_bytes is not None and len(content) > max_bytes:
+        raise OnyxError(
+            OnyxErrorCode.PAYLOAD_TOO_LARGE,
+            f"{name} is larger than the {max_mb} MB limit",
+        )
+    with _library_errors():
+        saved = save_chat_artifact(
+            content,
+            name=name,
+            mime_type=file.content_type
+            or mimetypes.guess_type(name)[0]
+            or "application/octet-stream",
+            title=None,
+            thumbnail=None,
+            preview_pdf=None,
+            target=ArtifactUpload(owner_id=user.id),
+            folder_id=folder_id,
+            writer_user_id=user.id,
+        )
+    if saved.artifact_id is None:
+        raise RuntimeError("Bug: an upload saved no file")
+    send_chat_artifact_index_tasks([saved.artifact_id])
+    row = get_library_file_row(db_session, saved.artifact_id)
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
+    return _file_snapshot(row)
 
 
 @router.patch("/folders/{folder_id}")

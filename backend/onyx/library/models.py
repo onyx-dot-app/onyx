@@ -54,8 +54,17 @@ class ArtifactById(BaseModel):
     artifact_id: UUID
 
 
-# The artifact that a publish adds a version to.
-ArtifactTarget = ArtifactAtPath | ArtifactById
+class ArtifactUpload(BaseModel):
+    """A new file that `owner_id` uploads: version 1 of a file with no chat,
+    whose source is UPLOAD."""
+
+    model_config = ConfigDict(frozen=True)
+
+    owner_id: UUID
+
+
+# The artifact that a save adds a version to.
+ArtifactTarget = ArtifactAtPath | ArtifactById | ArtifactUpload
 
 
 class KeptTitle(Enum):

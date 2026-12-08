@@ -7,7 +7,7 @@ import { isPlainClick, type LinkProps } from "@opal/navigation";
 import {
   SvgClock,
   SvgBubbleText,
-  SvgFiles,
+  SvgLibrary,
   SvgOnyxOctagon,
   SvgSettings,
   SvgSliders,
@@ -120,7 +120,7 @@ export default function AppRail() {
           data-testid="AppRail/library"
         >
           <SidebarTab
-            icon={SvgFiles}
+            icon={SvgLibrary}
             {...tab("library")}
             selected={activeWindow === "library"}
           >

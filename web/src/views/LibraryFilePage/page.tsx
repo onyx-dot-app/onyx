@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, Card, InputSwitch, Modal, Tabs, Text } from "@opal/components";
+import { Button, Card, InputSwitch, Modal, Text } from "@opal/components";
 import {
   Content,
   IllustrationContent,
@@ -18,6 +18,7 @@ import {
   SvgColumn,
   SvgDownload,
   SvgExternalLink,
+  SvgHistory,
   SvgRevert,
   SvgSparkle,
 } from "@opal/icons";
@@ -55,14 +56,12 @@ import { ArtifactUnavailable } from "@/sections/chat/ArtifactLinkPage";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
-const PANEL_TABS = ["details", "versions"] as const;
-type PanelTab = (typeof PANEL_TABS)[number];
-
 interface LibraryFilePageProps {
   fileId: string;
 }
 
-/** A Library file: its preview, with its details and versions beside it. */
+/** A Library file: its preview, with its details beside it. Its versions
+ * are out of the way, in the menu's Version history, as in Claude. */
 export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
   const t = useTranslations("library");
   const navigation = useNavigation();
@@ -73,9 +72,7 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
   const actions = useLibraryItemActions({
     onTrashed: () => navigation.go(LIBRARY_PATH),
   });
-  const [tab, setTab] = useState<PanelTab>(
-    searchParams?.get("tab") === "versions" ? "versions" : "details"
-  );
+  const [historyOpen, setHistoryOpen] = useState(false);
   const askedVersion = Number(searchParams?.get("version"));
 
   if (error && isNotFoundError(error)) return <ArtifactUnavailable />;
@@ -103,6 +100,25 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
       data-testid="LibraryFilePage"
     >
       {actions.dialogs}
+      {historyOpen && detail && shown && (
+        <Modal open onOpenChange={setHistoryOpen}>
+          <Modal.Content width="sm">
+            <Modal.Header
+              icon={SvgHistory}
+              title={t("file.versions.title")}
+              onClose={() => setHistoryOpen(false)}
+            />
+            <Modal.Body padding={1} alignItems="stretch">
+              <FileVersions
+                detail={detail}
+                shown={shown.version}
+                readOnly={trashed}
+                onOpened={() => setHistoryOpen(false)}
+              />
+            </Modal.Body>
+          </Modal.Content>
+        </Modal>
+      )}
       <SettingsLayouts.Header
         title={file?.name ?? ""}
         description={
@@ -152,13 +168,26 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
                     key="more"
                     header
                     label={t("card.menu")}
-                    items={actions
-                      .fileMenu(file)
-                      .filter(
-                        (item) =>
-                          item.kind === "action" &&
-                          ["rename", "move", "trash"].includes(item.id)
-                      )}
+                    items={[
+                      ...actions
+                        .fileMenu(file)
+                        .filter(
+                          (item) =>
+                            item.kind === "action" &&
+                            ["rename", "move", "trash"].includes(item.id)
+                        ),
+                      ...(detail && detail.versions.length > 1
+                        ? [
+                            {
+                              kind: "action" as const,
+                              id: "history",
+                              title: t("file.versions.title"),
+                              icon: SvgHistory,
+                              onSelect: () => setHistoryOpen(true),
+                            },
+                          ]
+                        : []),
+                    ]}
                   />
                 ),
               ]
@@ -219,33 +248,7 @@ export default function LibraryFilePage({ fileId }: LibraryFilePageProps) {
                 />
               </div>
               <div className="w-full shrink-0 lg:w-80">
-                <Tabs
-                  value={tab}
-                  variant="underline"
-                  onValueChange={(value) => {
-                    const next = PANEL_TABS.find((name) => name === value);
-                    if (next) setTab(next);
-                  }}
-                >
-                  <Tabs.List>
-                    <Tabs.Trigger value="details">
-                      {t("file.tabs.details")}
-                    </Tabs.Trigger>
-                    <Tabs.Trigger value="versions">
-                      {t("file.tabs.versions")}
-                    </Tabs.Trigger>
-                  </Tabs.List>
-                  <Tabs.Content value="details">
-                    <FileDetails detail={detail} readOnly={trashed} />
-                  </Tabs.Content>
-                  <Tabs.Content value="versions">
-                    <FileVersions
-                      detail={detail}
-                      shown={shown.version}
-                      readOnly={trashed}
-                    />
-                  </Tabs.Content>
-                </Tabs>
+                <FileDetails detail={detail} readOnly={trashed} />
               </div>
             </Section>
           </>
@@ -309,7 +312,11 @@ function FileDetails({ detail, readOnly }: FileDetailsProps) {
         <Text font="main-ui-body" color="text-03">
           {t("file.details.origin")}
         </Text>
-        {file.chat_id ? (
+        {file.uploaded ? (
+          <Text font="main-ui-body" color="text-04">
+            {t("file.details.uploaded")}
+          </Text>
+        ) : file.chat_id ? (
           <Button
             size="sm"
             prominence="tertiary"
@@ -375,9 +382,16 @@ interface FileVersionsProps {
   shown: number;
   // A trashed file: no version can be restored
   readOnly: boolean;
+  // After a version opens or is restored, so the dialog can close
+  onOpened: () => void;
 }
 
-function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
+function FileVersions({
+  detail,
+  shown,
+  readOnly,
+  onOpened,
+}: FileVersionsProps) {
   const { file, versions } = detail;
   const t = useTranslations("library");
   const ago = useLibraryTimeAgo();
@@ -394,6 +408,7 @@ function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
       await restoreVersion(file.id, version.version, file.version);
       toast.success(t("file.versions.restored", { number: version.version }));
       navigation.go(libraryFileHref(file.id), { replace: true });
+      onOpened();
     } catch (error) {
       toast.error(
         t("toasts.error", {
@@ -465,10 +480,13 @@ function FileVersions({ detail, shown, readOnly }: FileVersionsProps) {
                     tooltip={t("file.versions.open", {
                       number: version.version,
                     })}
-                    {...navigation.linkTo(
-                      libraryFileHref(file.id, version.version),
-                      { replace: true, scroll: false }
-                    )}
+                    onClick={() => {
+                      navigation.go(libraryFileHref(file.id, version.version), {
+                        replace: true,
+                        scroll: false,
+                      });
+                      onOpened();
+                    }}
                   />
                 )}
                 {!isLatest && !readOnly && (

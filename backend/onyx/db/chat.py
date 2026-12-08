@@ -68,11 +68,13 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ChatArtifactIndexStatus,
     IncognitoRecordMode,
+    LibraryFileSource,
     UserFileStatus,
     record_mode_persists_content,
 )
 from onyx.db.library import (
     INDEX_PENDING,
+    LibraryInvalidOperation,
     LibraryNameTaken,
     delete_chat_artifact,
     delete_versionless_artifacts,
@@ -118,6 +120,7 @@ from onyx.library.models import (
     ArtifactById,
     ArtifactNotFound,
     ArtifactTarget,
+    ArtifactUpload,
     ArtifactVersionConflict,
     KeptTitle,
     PublishedFile,
@@ -1132,7 +1135,10 @@ def save_chat_artifact(
 ) -> PublishedFile:
     """Save a file that the model published as the next version of the
     Library file `target`: the root chat's file at a VM path, or an existing
-    file, whose path stays, and which `rename` gives the name `name`.
+    file, whose path stays, and which `rename` gives the name `name`. An
+    ArtifactUpload is a new uploaded file, placed as a new file at a path is.
+    An uploaded file gets no other version: a save to it by its ID raises
+    LibraryInvalidOperation.
 
     A new file at a path goes into its chat owner's My Library, or into
     `folder_id` (a folder of that drive), under a free name
@@ -1290,7 +1296,31 @@ def save_chat_artifact(
                     },
                 ).returning(*returned)
             ).one()
+        elif isinstance(target, ArtifactUpload):
+            placement = lock_folder_for_new_file(
+                db_session, target.owner_id, folder_id, name
+            )
+            locked = db_session.execute(
+                postgresql.insert(ChatArtifact)
+                .values(
+                    user_id=target.owner_id,
+                    folder_id=placement.folder_id,
+                    root_id=placement.root_id,
+                    name=placement.name,
+                    source=LibraryFileSource.UPLOAD,
+                )
+                .returning(*returned)
+            ).one()
         elif isinstance(target, ArtifactById):
+            source = db_session.scalar(
+                select(ChatArtifact.source).where(ChatArtifact.id == target.artifact_id)
+            )
+            if source == LibraryFileSource.UPLOAD:
+                raise LibraryInvalidOperation(
+                    f"{name} is a file that the user uploaded, and uploaded "
+                    "files do not change. Save your copy as a new file with "
+                    "another name."
+                )
             new_name = (
                 require_free_file_name(db_session, target.artifact_id, name)
                 if rename
@@ -1728,6 +1758,7 @@ def _listed_artifact(row: Row) -> ListedArtifact:
         modified_at=row.updated_at,
         chat_id=row.chat_session_id,
         chat_title=row.description,
+        uploaded=row.source == LibraryFileSource.UPLOAD or None,
         path=published_display_path(row.path),
         url=artifact_url(row.id, row.version),
         folder_id=row.folder_id,
@@ -1772,6 +1803,7 @@ def _user_published_files(
             ChatArtifact.index_status,
             ChatArtifact.folder_id,
             library_folder_path(ChatArtifact.folder_id).label("folder_path"),
+            ChatArtifact.source,
             ChatSession.description,
             newest,
         )
@@ -1998,6 +2030,7 @@ def get_user_published_file(
             ChatArtifact.chat_session_id,
             ChatArtifact.folder_id,
             library_folder_path(ChatArtifact.folder_id).label("folder_path"),
+            ChatArtifact.source,
             ChatSession.description,
             newest,
             latest.c.version.label("latest_version"),

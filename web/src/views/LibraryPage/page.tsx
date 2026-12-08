@@ -10,7 +10,13 @@ import {
   SettingsLayouts,
 } from "@opal/layouts";
 import { LineLoader } from "@opal/loaders";
-import { SvgFolderPlus, SvgRevert, SvgSearch, SvgSort } from "@opal/icons";
+import {
+  SvgFolderPlus,
+  SvgRevert,
+  SvgSearch,
+  SvgSort,
+  SvgUploadCloud,
+} from "@opal/icons";
 import SvgEmpty from "@opal/illustrations/empty";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation } from "@opal/navigation";
@@ -42,6 +48,7 @@ import { libraryFileKind } from "@/lib/library/fileKind";
 import { useLibraryItemActions } from "@/sections/library/LibraryItemActions";
 import { LibraryNotice } from "@/sections/library/LibraryNotice";
 import { LibraryStarters } from "@/sections/library/LibraryStarters";
+import { useLibraryUpload } from "@/sections/library/LibraryUpload";
 
 export type LibraryView =
   | { kind: "folder"; folderId: string | null }
@@ -68,6 +75,7 @@ export default function LibraryPage({ view }: LibraryPageProps) {
   // SWR shares this with LibraryFolderView: a trashed folder is read-only.
   const shownFolder = useLibraryFolder(folderId, sort).data?.folder;
   const readOnly = view.kind === "trash" || !!shownFolder?.trashed_at;
+  const upload = useLibraryUpload(folderId, readOnly || !folderId);
   const focusOnMount = useCallback(
     (input: HTMLInputElement | null) => input?.focus(),
     []
@@ -130,6 +138,14 @@ export default function LibraryPage({ view }: LibraryPageProps) {
         </>
       )}
       <Button
+        icon={SvgUploadCloud}
+        prominence="tertiary"
+        aria-label={t("toolbar.upload")}
+        tooltip={t("toolbar.upload")}
+        disabled={!folderId}
+        onClick={upload.open}
+      />
+      <Button
         icon={SvgFolderPlus}
         prominence="tertiary"
         aria-label={t("toolbar.new.folder")}
@@ -148,56 +164,70 @@ export default function LibraryPage({ view }: LibraryPageProps) {
     >
       {actions.dialogs}
       <SettingsLayouts.Header title={t("page.title")} />
-      <SettingsLayouts.Body gap={6}>
-        <Section gap={3} alignItems="stretch" height="auto">
-          <Tabs
-            value={tab}
-            variant="underline"
-            onValueChange={(value) =>
-              navigation.go(
-                value === "trash" ? LIBRARY_TRASH_PATH : LIBRARY_PATH
-              )
-            }
-          >
-            <Tabs.List rightChildren={toolbar}>
-              <Tabs.Trigger value="files">{t("tabs.files")}</Tabs.Trigger>
-              <Tabs.Trigger value="trash">{t("tabs.trash")}</Tabs.Trigger>
-            </Tabs.List>
-          </Tabs>
-          {searchOpen && !readOnly && (
-            <InputTypeIn
-              icon="search"
-              clearButton
-              value={query}
-              placeholder={t("toolbar.search.placeholder")}
-              aria-label={t("toolbar.search.label")}
-              ref={focusOnMount}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  setSearchOpen(false);
-                  setQuery("");
-                }
-              }}
+      {/* Files dropped anywhere on the page upload to the folder shown */}
+      <div {...upload.rootProps} className="contents">
+        {upload.input}
+        <SettingsLayouts.Body gap={6}>
+          <Section gap={3} alignItems="stretch" height="auto">
+            <Tabs
+              value={tab}
+              variant="underline"
+              onValueChange={(value) =>
+                navigation.go(
+                  value === "trash" ? LIBRARY_TRASH_PATH : LIBRARY_PATH
+                )
+              }
+            >
+              <Tabs.List rightChildren={toolbar}>
+                <Tabs.Trigger value="files">{t("tabs.files")}</Tabs.Trigger>
+                <Tabs.Trigger value="trash">{t("tabs.trash")}</Tabs.Trigger>
+              </Tabs.List>
+            </Tabs>
+            {searchOpen && !readOnly && (
+              <InputTypeIn
+                icon="search"
+                clearButton
+                value={query}
+                placeholder={t("toolbar.search.placeholder")}
+                aria-label={t("toolbar.search.label")}
+                ref={focusOnMount}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setSearchOpen(false);
+                    setQuery("");
+                  }
+                }}
+              />
+            )}
+          </Section>
+          {view.kind === "trash" ? (
+            <LibraryTrashView actions={actions} />
+          ) : query.trim() && !readOnly ? (
+            <LibrarySearchResults
+              query={query.trim()}
+              sort={sort}
+              actions={actions}
+            />
+          ) : (
+            <LibraryFolderView
+              folderId={folderId}
+              sort={sort}
+              actions={actions}
+              onUpload={upload.open}
             />
           )}
-        </Section>
-        {view.kind === "trash" ? (
-          <LibraryTrashView actions={actions} />
-        ) : query.trim() && !readOnly ? (
-          <LibrarySearchResults
-            query={query.trim()}
-            sort={sort}
-            actions={actions}
-          />
-        ) : (
-          <LibraryFolderView
-            folderId={folderId}
-            sort={sort}
-            actions={actions}
-          />
-        )}
-      </SettingsLayouts.Body>
+        </SettingsLayouts.Body>
+      </div>
+      {upload.dragging && (
+        <div className="pointer-events-none fixed inset-2 z-50 rounded-16 border-2 border-dashed border-border-05 bg-background-tint-01 opacity-80">
+          <Section height="full">
+            <Text as="p" font="main-ui-action" color="text-04">
+              {t("upload.drop")}
+            </Text>
+          </Section>
+        </div>
+      )}
     </SettingsLayouts.Root>
   );
 }
@@ -293,12 +323,15 @@ interface LibraryFolderViewProps {
   folderId: string | null;
   sort: LibrarySort;
   actions: Actions;
+  // Opens the upload's file picker
+  onUpload: () => void;
 }
 
 function LibraryFolderView({
   folderId,
   sort,
   actions,
+  onUpload,
 }: LibraryFolderViewProps) {
   const t = useTranslations("library");
   const { data, error, hasMore, loadingMore, loadMore } = useLibraryFolder(
@@ -369,7 +402,10 @@ function LibraryFolderView({
       )}
       {/* A folder with files keeps its room for them */}
       {(atRoot || empty) && (
-        <LibraryStarters folder={atRoot ? null : data.folder} />
+        <LibraryStarters
+          folder={atRoot ? null : data.folder}
+          onUpload={onUpload}
+        />
       )}
       {folders.length > 0 && (
         <Section gap={2} alignItems="stretch" height="auto">

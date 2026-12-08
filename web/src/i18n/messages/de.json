@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "Neuer Ordner"
-      }
+      },
+      "upload": "Dateien hochladen"
     },
     "starters": {
       "title": "Etwas Neues erstellen",
@@ -18075,7 +18076,10 @@
         "label": "Tabelle",
         "prompt": "Erstelle eine Tabelle, die "
       },
-      "inFolder": "Speichere die Datei in meinem Bibliotheksordner „{name}“ (folder_id: {id}). {prompt}"
+      "inFolder": "Speichere die Datei in meinem Bibliotheksordner „{name}“ (folder_id: {id}). {prompt}",
+      "upload": {
+        "label": "Hochladen"
+      }
     },
     "empty": {
       "title": "Dateien, die Onyx in deinen Chats erstellt, erscheinen hier",
@@ -18120,7 +18124,6 @@
       "rename": "Umbenennen",
       "move": "Verschieben",
       "download": "Herunterladen",
-      "versions": "Versionsverlauf",
       "trash": "In den Papierkorb",
       "restore": "Wiederherstellen",
       "deleteForever": "Endgültig löschen"
@@ -18174,20 +18177,17 @@
       "askOnyx": "Onyx fragen",
       "askPrompt": "Zu meiner Bibliotheksdatei „{name}“ (library_file_id: {id}): ",
       "download": "Herunterladen",
-      "tabs": {
-        "details": "Details",
-        "versions": "Versionen"
-      },
       "details": {
         "location": "Speicherort",
         "modified": "Geändert",
         "created": "Erstellt",
         "size": "Größe",
-        "origin": "Erstellt in",
+        "origin": "Quelle",
         "unknownChat": "Ein gelöschter Chat",
         "searchable": "Durchsuchbar",
         "searchableDescription": "Chats und die Suche können diese Datei finden.",
-        "openChat": "Chat öffnen"
+        "openChat": "Chat öffnen",
+        "uploaded": "Von Ihnen hochgeladen"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "v{number} als neueste Version wiederhergestellt",
         "showing": "Du siehst v{number}.",
         "backToLatest": "Neueste anzeigen",
-        "noChanges": "Keine Änderungen. Diese Versionen haben denselben Text."
+        "noChanges": "Keine Änderungen. Diese Versionen haben denselben Text.",
+        "title": "Versionsverlauf"
       },
       "trashed": "Diese Datei liegt im Papierkorb. Stelle sie wieder her, um sie zu ändern."
     },
     "errors": {
       "load": "Deine Bibliothek wurde nicht geladen"
     },
-    "loadMore": "Mehr laden"
+    "loadMore": "Mehr laden",
+    "upload": {
+      "progress": "{count, plural, one {# Datei wird hochgeladen…} other {# Dateien werden hochgeladen…}}",
+      "done": "{count, plural, one {# Datei hochgeladen} other {# Dateien hochgeladen}}",
+      "failed": "{name} wurde nicht hochgeladen. {detail}",
+      "drop": "Dateien hier ablegen, um sie hochzuladen"
+    }
   }
 }

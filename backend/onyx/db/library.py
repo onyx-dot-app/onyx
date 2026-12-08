@@ -1680,6 +1680,7 @@ def library_file_rows(*where: ColumnElement[bool]) -> tuple[Select, LateralFromC
             ChatArtifact.chat_session_id,
             ChatArtifact.searchable,
             ChatArtifact.trashed_at,
+            ChatArtifact.source,
             newest.c.version,
             newest.c.file_id,
             newest.c.thumbnail_file_id,

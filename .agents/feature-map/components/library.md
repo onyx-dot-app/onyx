@@ -12,6 +12,11 @@
 - **Every published file** appears in its chat owner's My Library, by default
   at the root. Files keep their versions. A file stays when its chat is
   deleted, by any delete path, the retention task included.
+- **Uploads.** The owner uploads files (`POST /library/files`, the Upload
+  tile, the toolbar or a drop on the page). An upload is always a new file
+  (`source` UPLOAD, no chat, no path), named " (n)" on a clash. Nothing adds
+  a version to it: `save_chat_artifact` refuses an `ArtifactById` save, and
+  the publish tool tells the agent to save a new file.
 - **The owner** opens, renames, moves and restores versions of their files,
   makes folders, and turns Searchable off on a file or a folder. Searchable
   off takes the file, or every file below the folder, out of search.
@@ -27,8 +32,12 @@
 - **Any other user** gets the same 404 for an item as for a missing one.
 - **User delete** purges the user's drive with its stored files.
 - **The rail tab** shows when chats get sandbox tools
-  (`UserSettings.chat_sandbox_available`), as do the starter tiles;
-  `/app/library` opens without it.
+  (`UserSettings.chat_sandbox_available`), as do the chat starter tiles
+  (Doc, Slides, Sheet); Upload always shows, and `/app/library` opens
+  without it.
+- **Versions are for power users.** The file page has no versions panel: a
+  file with more than one version has Version history in its header menu, a
+  dialog with Open, Restore and Compare.
 
 ## Scope
 

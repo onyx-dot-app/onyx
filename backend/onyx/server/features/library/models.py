@@ -46,8 +46,11 @@ class LibraryFileSnapshot(BaseModel):
     version: int
     file_id: str
     thumbnail_file_id: str | None
-    # The chat that made the file; None once that chat is deleted.
+    # The chat that made the file; None for an upload, or once that chat is
+    # deleted.
     chat_id: UUID | None
+    # The user uploaded it; it gets no new version.
+    uploaded: bool
     searchable: bool
     trashed_at: datetime | None
 

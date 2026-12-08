@@ -34,8 +34,11 @@ export interface LibraryFile {
   file_id: string;
   // A JPEG of the first page of a PDF, deck or Word file
   thumbnail_file_id: string | null;
-  // The chat that made the file; null once that chat is deleted
+  // The chat that made the file; null for an upload or once that chat is
+  // deleted
   chat_id: string | null;
+  // The user uploaded it: it gets no new version
+  uploaded: boolean;
   searchable: boolean;
   trashed_at: string | null;
 }

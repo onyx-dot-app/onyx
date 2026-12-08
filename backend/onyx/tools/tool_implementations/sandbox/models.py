@@ -557,9 +557,13 @@ class ListedArtifact(BaseModel):
     # The artifact's first publish and latest change (publish or rename).
     created_at: datetime
     modified_at: datetime
-    chat_id: UUID
+    # None for an upload, or after its chat's hard delete.
+    chat_id: UUID | None
     chat_title: str | None
     path: str
+    # True for a file that the user uploaded. It gets no new version: save
+    # a changed copy as a new file.
+    uploaded: Annotated[bool | None, OMITTED_WHEN_NONE] = None
     url: str
     # The Library folder, and its path from My Library ("My Library/Reports");
     # None until the file is placed.

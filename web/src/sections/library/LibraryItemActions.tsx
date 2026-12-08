@@ -25,7 +25,6 @@ import {
   SvgExternalLink,
   SvgFolder,
   SvgFolderPlus,
-  SvgHistory,
   SvgRevert,
   SvgTrash,
 } from "@opal/icons";
@@ -176,14 +175,6 @@ export function useLibraryItemActions({
         icon: SvgDownload,
         onSelect: () =>
           downloadFile(file.name, { url: buildImgUrl(file.file_id) }),
-      },
-      {
-        kind: "action",
-        id: "versions",
-        title: t("actions.versions"),
-        icon: SvgHistory,
-        onSelect: () =>
-          navigation.go(`${libraryFileHref(file.id)}?tab=versions`),
       },
       {
         kind: "action",

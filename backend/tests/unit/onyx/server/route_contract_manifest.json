@@ -569,6 +569,7 @@
   "POST /integrations/oauth/callback": "basic",
   "POST /integrations/openapi": "create:integrations +scope",
   "POST /integrations/{integration_id}/oauth/start": "basic",
+  "POST /library/files": "basic",
   "POST /library/files/{file_id}/versions/{version}/restore": "basic",
   "POST /library/folders": "basic",
   "POST /library/trash": "basic",

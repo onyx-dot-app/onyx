@@ -18059,7 +18059,8 @@
       },
       "new": {
         "folder": "新建文件夹"
-      }
+      },
+      "upload": "上传文件"
     },
     "starters": {
       "title": "新建内容",
@@ -18075,7 +18076,10 @@
         "label": "表格",
         "prompt": "请做一个电子表格，用于："
       },
-      "inFolder": "请把文件保存到我的资料库文件夹“{name}”(folder_id: {id})。{prompt}"
+      "inFolder": "请把文件保存到我的资料库文件夹“{name}”(folder_id: {id})。{prompt}",
+      "upload": {
+        "label": "上传"
+      }
     },
     "empty": {
       "title": "Onyx 在对话中生成的文件会显示在这里",
@@ -18120,7 +18124,6 @@
       "rename": "重命名",
       "move": "移动",
       "download": "下载",
-      "versions": "版本历史",
       "trash": "移到回收站",
       "restore": "恢复",
       "deleteForever": "永久删除"
@@ -18174,20 +18177,17 @@
       "askOnyx": "询问 Onyx",
       "askPrompt": "关于我的资料库文件“{name}”(library_file_id: {id})：",
       "download": "下载",
-      "tabs": {
-        "details": "详情",
-        "versions": "版本"
-      },
       "details": {
         "location": "位置",
         "modified": "修改时间",
         "created": "创建时间",
         "size": "大小",
-        "origin": "创建于",
+        "origin": "来源",
         "unknownChat": "已删除的对话",
         "searchable": "可搜索",
         "searchableDescription": "对话和搜索可以找到此文件。",
-        "openChat": "打开对话"
+        "openChat": "打开对话",
+        "uploaded": "由你上传"
       },
       "versions": {
         "number": "v{number}",
@@ -18202,13 +18202,20 @@
         "restored": "已将 v{number} 恢复为最新版本",
         "showing": "你正在查看 v{number}。",
         "backToLatest": "查看最新",
-        "noChanges": "没有更改。这些版本的文本相同。"
+        "noChanges": "没有更改。这些版本的文本相同。",
+        "title": "版本历史"
       },
       "trashed": "此文件在回收站中。恢复后才能更改。"
     },
     "errors": {
       "load": "资料库未能加载"
     },
-    "loadMore": "加载更多"
+    "loadMore": "加载更多",
+    "upload": {
+      "progress": "{count, plural, other {正在上传 # 个文件…}}",
+      "done": "{count, plural, other {已上传 # 个文件}}",
+      "failed": "{name} 未能上传。{detail}",
+      "drop": "将文件拖放到此处上传"
+    }
   }
 }
