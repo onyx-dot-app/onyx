@@ -21,6 +21,10 @@
     {
       "name": "navigation",
       "specifier": "./tools/oxlint/navigation/index.ts"
+    },
+    {
+      "name": "style",
+      "specifier": "./tools/oxlint/style/index.ts"
     }
   ],
   "options": {
@@ -79,6 +83,11 @@
     "opal/no-replaced-refresh-import": "warn",
     "opal/no-layout-div": "error",
     "opal/no-section-utility-classes": "error",
+    "opal/no-theme-bypass-classes": "error",
+    "opal/no-template-class-name": "error",
+    "style/component-function-declaration": "error",
+    "style/no-hardcoded-locale": "error",
+    "style/no-parent-import": "error",
     "no-restricted-imports": [
       "error",
       {
@@ -231,7 +240,12 @@
       "rules": {
         "no-restricted-imports": "off",
         "react/forbid-elements": "off",
-        "opal/no-layout-div": "off"
+        "opal/no-layout-div": "off",
+        "opal/no-theme-bypass-classes": "off",
+        "opal/no-template-class-name": "off",
+        "style/component-function-declaration": "off",
+        "style/no-hardcoded-locale": "off",
+        "style/no-parent-import": "off"
       }
     },
     {
@@ -668,11 +682,162 @@
     },
     // React Compiler baseline. Remove a file once it is clean for that rule. Never add one.
     {
-      "files": [
-        "src/lib/timeline/chat/hooks/usePacketProcessor.ts"
-      ],
+      "files": ["src/lib/timeline/chat/hooks/usePacketProcessor.ts"],
       "rules": {
         "react/refs": "warn"
+      }
+    },
+    {
+      "files": [
+        "lib/opal/src/icons/**",
+        "lib/opal/src/logos/**",
+        "lib/opal/src/illustrations/**",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/__tests__/**",
+        "**/__mocks__/**",
+        "tests/**"
+      ],
+      "rules": {
+        "opal/no-theme-bypass-classes": "off",
+        "opal/no-template-class-name": "off",
+        "style/component-function-declaration": "off",
+        "style/no-hardcoded-locale": "off",
+        "style/no-parent-import": "off"
+      }
+    },
+    {
+      "files": [
+        "src/app/admin/bots/SlackTokensForm.tsx",
+        "src/app/admin/bots/[[]bot-id]/channels/SlackChannelConfigFormFields.tsx",
+        "src/app/admin/bots/page.tsx",
+        "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
+        "src/app/admin/documents/feedback/page.tsx",
+        "src/app/admin/documents/sets/page.tsx",
+        "src/app/admin/systeminfo/page.tsx",
+        "src/app/anonymous/[[]id]/AnonymousPage.tsx",
+        "src/app/app/components/AppPopup.tsx",
+        "src/app/app/components/files/images/FullImageModal.tsx",
+        "src/app/ee/admin/standard-answer/page.tsx",
+        "src/lib/timeline/chat/message/Resubmit.tsx",
+        "src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx",
+        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
+        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
+        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
+        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+      ],
+      "rules": {
+        "opal/no-theme-bypass-classes": "warn"
+      }
+    },
+    {
+      "files": [
+        "src/app/admin/agents/CollapsibleSection.tsx",
+        "src/app/admin/documents/sets/page.tsx",
+        "src/sections/modals/ProviderModal.tsx",
+        "src/sections/modals/languageModels/CustomModal.tsx",
+        "src/views/admin/UsersPage/GroupsCell.tsx"
+      ],
+      "rules": {
+        "opal/no-template-class-name": "warn"
+      }
+    },
+    {
+      "files": [
+        "lib/opal/src/components/buttons/avatar-button/components.tsx",
+        "lib/opal/src/components/dropdown/list.tsx",
+        "lib/opal/src/components/inputs/chrono/input-date-range-picker/components.tsx",
+        "lib/opal/src/form/FieldMessage.tsx",
+        "src/app/admin/agents/CollapsibleSection.tsx",
+        "src/app/admin/bots/SlackBotTable.tsx",
+        "src/app/admin/bots/SlackBotUpdateForm.tsx",
+        "src/app/admin/bots/SlackTokensForm.tsx",
+        "src/app/admin/bots/[[]bot-id]/channels/SlackChannelConfigCreationForm.tsx",
+        "src/app/admin/documents/ScoreEditor.tsx",
+        "src/app/admin/documents/explorer/Explorer.tsx",
+        "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
+        "src/app/admin/documents/sets/DocumentSetCreationForm.tsx",
+        "src/app/admin/documents/sets/page.tsx",
+        "src/app/admin/systeminfo/page.tsx",
+        "src/app/app/components/AppPopup.tsx",
+        "src/app/app/components/files/images/InMessageImage.tsx",
+        "src/app/auth/forgot-password/page.tsx",
+        "src/app/auth/join/page.tsx",
+        "src/app/auth/reset-password/page.tsx",
+        "src/app/auth/signup/page.tsx",
+        "src/app/components/nrf/SettingsPanel.tsx",
+        "src/app/ee/admin/standard-answer/StandardAnswerCreationForm.tsx",
+        "src/app/ee/admin/standard-answer/page.tsx",
+        "src/app/ee/admin/theme/AppearanceThemeSettings.tsx",
+        "src/lib/answerText/components.tsx",
+        "src/lib/onboarding/components/LLMStep.tsx",
+        "src/lib/onboarding/components/OnboardingFlow.tsx",
+        "src/lib/timeline/chat/message/MemoizedTextComponents.tsx",
+        "src/lib/timeline/chat/message/Resubmit.tsx",
+        "src/lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx",
+        "src/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer.tsx",
+        "src/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer.tsx",
+        "src/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer.tsx",
+        "src/lib/timeline/chat/renderers/code/PythonToolRenderer.tsx",
+        "src/lib/timeline/chat/renderers/deepresearch/DeepResearchPlanRenderer.tsx",
+        "src/lib/timeline/chat/renderers/deepresearch/ResearchAgentRenderer.tsx",
+        "src/lib/timeline/chat/renderers/fetch/FetchToolRenderer.tsx",
+        "src/lib/timeline/chat/renderers/filereader/FileReaderToolRenderer.tsx",
+        "src/lib/timeline/chat/renderers/memory/MemoryToolRenderer.tsx",
+        "src/lib/timeline/chat/renderers/postgres/PostgresToolRenderer.tsx",
+        "src/lib/timeline/chat/renderers/reasoning/ReasoningRenderer.tsx",
+        "src/lib/timeline/chat/renderers/search/InternalSearchToolRenderer.tsx",
+        "src/lib/timeline/chat/renderers/search/WebSearchToolRenderer.tsx",
+        "src/refresh-components/ConnectionProviderIcon.tsx",
+        "src/refresh-components/buttons/source-tag/SourceTag.tsx",
+        "src/refresh-components/buttons/source-tag/SourceTagDetailsCard.tsx",
+        "src/refresh-components/form/FormField.tsx",
+        "src/refresh-components/form/LabeledCheckboxField.tsx",
+        "src/sections/chat/ChatRightPanel.tsx",
+        "src/sections/chat/PublishedFileViews.tsx",
+        "src/sections/chat/SourcesPanel.tsx",
+        "src/sections/file-preview/FilePreview.tsx",
+        "src/sections/file-preview/PdfViewer.tsx",
+        "src/sections/knowledge/agent-knowledge/KnowledgeAddView.tsx",
+        "src/sections/knowledge/agent-knowledge/KnowledgeMainContent.tsx",
+        "src/sections/knowledge/agent-knowledge/KnowledgeTwoColumnView.tsx",
+        "src/sections/modals/ProviderModal.tsx",
+        "src/sections/sidebar/ChatButton.tsx",
+        "src/views/admin/IndexSettingsPage/ReindexProgressBanner.tsx",
+        "src/views/admin/connectors/AddConnectorPage/form/FieldRendering.tsx"
+      ],
+      "rules": {
+        "style/component-function-declaration": "warn"
+      }
+    },
+    {
+      "files": [
+        "lib/opal/src/components/inputs/dropdowns/multi/components.tsx",
+        "lib/opal/src/components/inputs/dropdowns/single/components.tsx",
+        "lib/opal/src/components/inputs/dropdowns/single/validation.ts",
+        "src/app/admin/bots/[[]bot-id]/channels/SlackChannelConfigCreationForm.tsx",
+        "src/app/admin/bots/[[]bot-id]/page.tsx",
+        "src/app/admin/bots/new/page.tsx",
+        "src/app/admin/documents/explorer/Explorer.tsx",
+        "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
+        "src/app/admin/documents/sets/[[]documentSetId]/page.tsx",
+        "src/app/admin/documents/sets/new/page.tsx",
+        "src/app/app/stores/useChatSessionStore.ts",
+        "src/app/auth/reset-password/page.tsx",
+        "src/app/auth/verify-email/Verify.tsx",
+        "src/app/auth/waiting-on-verification/RequestNewVerificationEmail.tsx",
+        "src/app/ee/admin/performance/query-history/[[]id]/page.tsx",
+        "src/app/nrf/(main)/page.tsx",
+        "src/instrumentation.ts",
+        "src/lib/search/utilsSS.ts",
+        "src/lib/timeline/chat/hooks/useTimelineUIState.ts",
+        "src/lib/timeline/chat/message/messageComponents/renderers/MessageTextRenderer.tsx",
+        "src/lib/timeline/chat/renderers/fetch/FetchToolRenderer.tsx"
+      ],
+      "rules": {
+        "style/no-parent-import": "warn"
       }
     }
   ],
@@ -685,7 +850,8 @@
     "lib/opal/dist",
     "tools/oxlint/anti-slop",
     "tools/oxlint/i18n",
-    "tools/oxlint/opal"
+    "tools/oxlint/opal",
+    "tools/oxlint/style"
   ],
   "env": {
     "builtin": true

@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable
 from typing import Annotated, NamedTuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -71,6 +71,7 @@ from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.serving import build_content_disposition
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.plugin_needs import (
     integrations_for_needs,
@@ -105,6 +106,7 @@ from onyx.server.features.skill.models import (
     SkillReviewRequestResponse,
     SkillShareRequest,
     SkillsList,
+    SkillVersionFileResponse,
     SkillVersionPreviewResponse,
     SkillVersionResponse,
     SkillVersionRestoreRequest,
@@ -124,18 +126,22 @@ from onyx.skills.bundle import (
     check_skill_md_size,
     compute_bundle_manifest,
     compute_bundle_sha256,
+    diff_file_manifests,
     inspect_custom_bundle,
     normalize_custom_bundle,
     open_bundle_zip,
     read_bundle_file,
     read_custom_bundle_instructions,
+    read_stored_bundle_text,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
     read_skill_bundle_blob,
+    read_version_bundle,
     read_version_contents,
+    read_version_manifest,
     read_versions_skill_md,
 )
 from onyx.skills.ingest import (
@@ -150,6 +156,7 @@ from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     ChatSkill,
+    FileChange,
     PluginBundle,
     PluginManifest,
     SkillBundleFile,
@@ -976,6 +983,76 @@ def preview_custom_skill_version(
         description=stored.description or "",
         instructions_markdown=contents.instructions_markdown,
         files=contents.files,
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/changes")
+def diff_custom_skill_version(
+    plugin_id: UUID,
+    version_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[FileChange]:
+    """The files a version adds, removes or modifies from the published one."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    get_plugin_version(skill.id, version_id, db_session)
+    if skill.published_version_id is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "The skill has no published version.")
+    return diff_file_manifests(
+        read_version_manifest(skill.published_version_id, db_session),
+        read_version_manifest(version_id, db_session),
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/file")
+def read_custom_skill_version_file(
+    plugin_id: UUID,
+    version_id: UUID,
+    path: str,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SkillVersionFileResponse:
+    """The text of one file of a version, and the published version's text
+    at the same path when it differs, for the client to diff."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    get_plugin_version(skill.id, version_id, db_session)
+
+    def text(version: UUID) -> str | None:
+        return read_stored_bundle_text(read_version_bundle(version, db_session), path)
+
+    new = text(version_id)
+    published_id = skill.published_version_id
+    old = None
+    if new is not None and published_id not in (None, version_id):
+        try:
+            old = text(published_id)
+        except OnyxError as exc:
+            if exc.error_code != OnyxErrorCode.NOT_FOUND:
+                raise
+    return SkillVersionFileResponse(
+        text=new, published_text=old if old != new else None
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/bundle")
+def download_custom_skill_version(
+    plugin_id: UUID,
+    version_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> Response:
+    """The stored ZIP of one version, for the owners and editors who see its
+    versions."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    version = get_plugin_version(skill.id, version_id, db_session)
+    return Response(
+        content=read_version_bundle(version_id, db_session),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": build_content_disposition(
+                "attachment", f"{skill.name}-v{version.version_number}.zip"
+            )
+        },
     )
 
 

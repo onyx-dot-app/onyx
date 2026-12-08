@@ -122,7 +122,8 @@ def _rebuild_document(
             file=raw,
             file_name=_tabular_file_name(db_doc.semantic_id, file_type),
             stage=stage,
-            link=db_doc.link or "",
+            # A document stored with no link came from a file with no address.
+            link=db_doc.link or None,
         )
 
     return Document(

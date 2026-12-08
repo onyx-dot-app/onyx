@@ -64,7 +64,8 @@ An empty result can be valid. Try a document that you know you can open in Onyx.
 
 A connected app gets the `read:search` and `read:chat` scopes. It can search documents that you can access,
 query their metadata and your chat history, search the web, and open web pages.
-It cannot create API keys or use other Onyx APIs. Your document permissions still apply.
+It cannot create API keys or use other Onyx APIs. Your document permissions still apply. All tools are read-only.
+They never change documents or settings.
 
 An app that you connected before Onyx added `read:chat` has only `read:search`, and it cannot query your chat history.
 To give it full access, disconnect the app and connect it again.
@@ -163,6 +164,9 @@ Keep our procedure and the public recommendations separate, with links for each.
 
 ## Tool reference
 
+If a tool call fails, the server returns an MCP error with a message, not a successful result.
+A search that finds nothing is a successful, empty result.
+
 ### search_indexed_documents
 
 Search the knowledge indexed in Onyx. By default the search includes query expansion, retrieval, document selection,
@@ -191,11 +195,12 @@ and context expansion.
 
 Document-set and agent names must exist in your workspace. Unknown source types, document sets,
 or agents return an error with suggested or available values. Correct the filter before retrying.
-Empty filter arrays do not restrict the search. Use a valid timestamp:
-an invalid `time_cutoff` can result in a search without a date restriction.
+Empty filter arrays do not restrict the search. An invalid `time_cutoff` returns an error. Onyx does not ignore it.
 
 The response is one JSON text block with a `results` array. It has no separate structured copy.
 Each result includes `title`, `url`, `source_type`, `content`, and `updated_at`.
+A result from an indexed document also includes `uri`, the [document resource](#resource-reference)
+that holds the whole document. A live Slack result has no `uri`.
 A result also includes `metadata` when its source supplies fields, such as a Jira reporter or assignee.
 Use these keys and values in `tags`. For a list value, such as `"labels": ["production", "urgent"]`,
 send one pair for each item. Results are ordered by relevance. `content` contains retrieved document text,
@@ -294,13 +299,19 @@ The response contains a `results` array with fetched page text and metadata.
 
 ## Resource reference
 
-Clients that support MCP resources can read these JSON resources to discover search filters:
+Clients that support MCP resources can read these JSON resources. The first three help you choose search filters:
 
 | Resource | Response | Use |
 | --- | --- | --- |
 | `resource://indexed_sources` | Array of source identifiers. It includes `ingestion_api` after documents are sent through the Ingestion API. An ingested document that sets its own `source` is indexed under that source, and this list can leave that source out. | Use identifiers in `source_types`. |
 | `resource://document_sets` | Array of accessible document sets with `name` and `description`. | Use names in `document_set_names`. |
 | `resource://agents` | Array of accessible agents with `id`, `name`, and `description`. | Use names in `agent`. |
+| `onyx://documents/{document_id}` | One document with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content`, and `truncated`. Text over 100,000 characters is cut, and `truncated` is `true`. | Read the whole document of a search result. Use the result's `uri`. |
+
+The document resource is a resource template. Clients do not list it with the other resources.
+It uses the same document permissions as search. A document that you cannot search returns a "resource not found" error,
+the same as an unknown document. Each read returns the current indexed text.
+The server does not send change notifications.
 
 Resource support varies by client. A resource lookup is not required before searching:
 named filters are resolved on the search call and return an error when they cannot be resolved.
@@ -314,7 +325,7 @@ named filters are resolved on the search call and return an error when they cann
 | A request returns `401` | Sign in again. The 30-day authorization expired, or someone disconnected the app. |
 | A request returns `403` | Check your permissions and workspace membership. Signing in again does not restore a removed permission. |
 | A request returns `402` | Ask your administrator to check billing or the license. |
-| A request returns `503` | A required service is unavailable. Retry, then ask your administrator to check service health. |
+| A request returns `503` | A required service is unavailable. With a personal access token or API key, this includes an Onyx API outage. Retry, then ask your administrator to check service health. |
 | ChatGPT sign-in returns `Client ID 'https://chatgpt.com/oauth/client.json' not found` | Create the plugin again with **Registration method** set to **Dynamic Client Registration (DCR)**. See [ChatGPT](/overview/onyx_anywhere/mcp_server/chatgpt#chatgpt-on-the-web). |
 | Sign-in returns `503` | Onyx could not get the client's metadata document. Retry. If it continues, ask your administrator to check that the client's metadata URL is public. |
 | An expected document is missing | Check that you can find it in Onyx and that your filters match its source, document set, and update time. |

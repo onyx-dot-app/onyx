@@ -17,7 +17,6 @@ import {
   type ChatRightPanelAction,
 } from "@/lib/chat/rightPanel";
 import { messageModelName } from "@/lib/timeline/chat/message/multiModel";
-import { useDistinctModelsUsed } from "@/lib/multiModel/hooks";
 import { convertMarkdownTablesToTsv } from "@/lib/timeline/chat/message/copyingUtils";
 import { getTextContent } from "@/app/app/services/packetUtils";
 import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
@@ -25,8 +24,7 @@ import MessageSwitcher from "@/lib/timeline/chat/message/MessageSwitcher";
 import { useIncognitoOptional } from "@/providers/IncognitoProvider";
 import { documentIcon } from "@/refresh-components/WebResultIcon";
 import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
-import { CopyButton, SelectButton } from "@opal/components";
-import ModelSelector from "@/sections/model-selector/ModelSelector";
+import { Button, CopyButton, SelectButton } from "@opal/components";
 import { SvgRefreshCw, SvgThumbsDown, SvgThumbsUp } from "@opal/icons";
 import { LlmManager } from "@/lib/hooks";
 import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
@@ -38,7 +36,6 @@ import FeedbackModal, {
 import TTSButton from "@/lib/timeline/chat/message/messageComponents/TTSButton";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { useVoiceStatus } from "@/hooks/useVoiceStatus";
-import { findModelConfigId } from "@/lib/languageModels/options";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { Section } from "@opal/layouts";
 
@@ -93,7 +90,8 @@ const SourcesButton = React.memo(function SourcesButton({
 
   return (
     <SelectButton
-      size="xs"
+      size="sm"
+      labelFont="main-ui-body"
       icon={documentIcon(lead)}
       aria-expanded={shown}
       aria-controls={
@@ -168,7 +166,6 @@ export default function MessageToolbar({
     const msg = messageTree?.get(nodeId);
     return msg ? (messageModelName(msg) ?? undefined) : undefined;
   }, [messageTree, nodeId]);
-  const distinctModelsUsed = useDistinctModelsUsed();
   // A follow-up to agent results has no prompt to regenerate from.
   const isFollowUp = parentMessage?.type === "agent_results";
   const readOnlyModelName = !llmManager
@@ -289,6 +286,7 @@ export default function MessageToolbar({
           {includeMessageSwitcher && (
             <div>
               <MessageSwitcher
+                size="sm"
                 currentPage={(currentMessageInd ?? 0) + 1}
                 totalPages={otherMessagesCanSwitchTo?.length || 0}
                 handlePrevious={() => {
@@ -318,7 +316,7 @@ export default function MessageToolbar({
                 .map((element) => element?.innerHTML || "")
                 .join("\n")
             }
-            size="xs"
+            size="sm"
             data-testid="AgentMessage/copy-button"
           />
           {!incognitoEnabled && (
@@ -333,7 +331,7 @@ export default function MessageToolbar({
                     ? t("toolbar.likeButton.removeTooltip")
                     : t("toolbar.likeButton.tooltip")
                 }
-                size="xs"
+                size="sm"
                 data-testid="AgentMessage/like-button"
               />
               <SelectButton
@@ -346,7 +344,7 @@ export default function MessageToolbar({
                     ? t("toolbar.dislikeButton.removeTooltip")
                     : t("toolbar.dislikeButton.tooltip")
                 }
-                size="xs"
+                size="sm"
                 data-testid="AgentMessage/dislike-button"
               />
             </>
@@ -371,13 +369,13 @@ export default function MessageToolbar({
             />
           )}
 
-          {/* The model control comes last, so its unfolding moves no other
-                button. It is a read-only label where regenerate is unavailable. */}
+          {/* A read-only model label where regenerate is unavailable. */}
           {readOnlyModelName && (
             <SelectButton
               chevron
               disabled
-              size="xs"
+              size="sm"
+              labelFont="main-ui-body"
               icon={getModelIcon(currentModelProvider ?? "", readOnlyModelName)}
             >
               {readOnlyModelName}
@@ -389,68 +387,15 @@ export default function MessageToolbar({
             parentMessage &&
             !isFollowUp &&
             llmManager && (
-              <div data-testid="AgentMessage/regenerate">
-                <ModelSelector
-                  providerOptions={llmManager.llmProviders}
-                  modelPaging={llmManager.modelPaging}
-                  value={
-                    // The response's model may live under a different
-                    // provider than the global selection, so resolve it
-                    // across all providers, by raw or display name.
-                    ownModelName
-                      ? (llmManager.llmProviders
-                          ?.flatMap((p) => p.model_configurations)
-                          .find(
-                            (m) =>
-                              m.name === ownModelName ||
-                              m.effectiveDisplayName === ownModelName
-                          )?.id ?? null)
-                      : findModelConfigId(
-                          llmManager.llmProviders,
-                          llmManager.currentLlm.provider,
-                          currentModelName ?? llmManager.currentLlm.modelName
-                        )
-                  }
-                  renderTrigger={() => {
-                    const rawName =
-                      ownModelName ??
-                      currentModelName ??
-                      llmManager!.currentLlm.modelName;
-                    const mc = llmManager!.llmProviders
-                      ?.flatMap((p) => p.model_configurations)
-                      .find(
-                        (m) =>
-                          m.name === rawName ||
-                          m.effectiveDisplayName === rawName
-                      );
-                    const displayName = mc?.effectiveDisplayName ?? rawName;
-                    return (
-                      <SelectButton
-                        chevron
-                        size="xs"
-                        icon={SvgRefreshCw}
-                        tooltip={t("toolbar.regenerateButton.tooltip")}
-                        foldable={distinctModelsUsed <= 1}
-                      >
-                        {displayName}
-                      </SelectButton>
-                    );
-                  }}
-                  onChange={(opt) => {
-                    const regenerator = onRegenerate({
-                      messageId,
-                      parentMessage,
-                    });
-                    regenerator({
-                      name: opt.name,
-                      provider: opt.provider,
-                      modelName: opt.modelName,
-                    });
-                  }}
-                  temperatureManager={llmManager}
-                  reasoningManager={llmManager}
-                />
-              </div>
+              <Button
+                prominence="tertiary"
+                icon={SvgRefreshCw}
+                size="sm"
+                tooltip={t("toolbar.regenerateButton.tooltip")}
+                aria-label={t("toolbar.regenerateButton.tooltip")}
+                onClick={() => onRegenerate({ messageId, parentMessage })()}
+                data-testid="AgentMessage/regenerate"
+              />
             )}
         </Section>
       </TooltipGroup>

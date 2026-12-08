@@ -270,6 +270,7 @@ describe("findChatMatches", () => {
       type: "assistant",
       parentNodeId: 1,
       modelDisplayName: "A",
+      isMultiModelResponse: true,
       packets: answerPackets("alpha foo"),
     });
     const second = message({
@@ -277,6 +278,7 @@ describe("findChatMatches", () => {
       type: "assistant",
       parentNodeId: 1,
       modelDisplayName: "B",
+      isMultiModelResponse: true,
       packets: answerPackets("beta foo"),
     });
     const tree = new Map([

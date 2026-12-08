@@ -38,6 +38,9 @@ import {
 } from "@/lib/admin-sidebar-utils";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
 import AppRail from "@/sections/sidebar/AppRail";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { useSkillReviewRequestCount } from "@/lib/skills/hooks";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
 
 export default function AdminSidebar() {
   const t = useTranslations("sidebar");
@@ -75,6 +78,8 @@ export default function AdminSidebar() {
       !settings?.hide_query_history_from_admin_panel,
   };
 
+  const reviewCopy = useTranslations("skills.reviewRequests");
+  const reviewRequestCount = useSkillReviewRequestCount();
   const allItems = buildItems(adminCapabilities, flags, settings);
 
   // Built with literal keys so the message ids stay statically checkable.
@@ -147,7 +152,23 @@ export default function AdminSidebar() {
                     // SAFETY: sidebar links are the paths in `ADMIN_ROUTES`.
                     {...navigation.linkTo(link as Route, { scroll: false })}
                     selected={pathname.startsWith(link)}
-                    rightChildren={itemTag(beta, restrictedFeatureKey)}
+                    rightChildrenAtRest={
+                      link === ADMIN_ROUTES.SKILLS.path &&
+                      reviewRequestCount > 0
+                    }
+                    rightChildren={
+                      link === ADMIN_ROUTES.SKILLS.path &&
+                      reviewRequestCount > 0 ? (
+                        <UnseenMarker
+                          label={reviewCopy("banner.title", {
+                            count: reviewRequestCount,
+                          })}
+                          className="mx-2 block"
+                        />
+                      ) : (
+                        itemTag(beta, restrictedFeatureKey)
+                      )
+                    }
                   >
                     {navLabels[nameId]}
                   </SidebarTab>

@@ -2369,6 +2369,7 @@ def reserve_chat_response_ids(
             message_type=MessageType.ASSISTANT,
             model_display_name=display_name,
             is_deep_research=deep_research,
+            is_multi_model_response=len(model_display_names) >= 2,
         )
         db_session.add(msg)
         reserved.append(msg)
@@ -2877,6 +2878,7 @@ def translate_db_message_to_chat_message_detail(
         processing_duration_seconds=chat_message.processing_duration_seconds,
         preferred_response_id=chat_message.preferred_response_id,
         model_display_name=chat_message.model_display_name,
+        is_multi_model_response=chat_message.is_multi_model_response,
     )
 
     return chat_msg_detail

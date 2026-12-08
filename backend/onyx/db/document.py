@@ -75,6 +75,7 @@ from onyx.server.documents.models import (
     ConnectorCredentialPairIdentifier,
     DocumentTypeCount,
 )
+from onyx.utils.batching import batch_generator
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -187,18 +188,12 @@ def count_documents_by_needs_sync_or_secondary_pending(session: Session) -> int:
     The document index sync producer gates on this so a deferred-only backlog still
     generates drain tasks — a deferred doc has its needs_sync already cleared, so
     count_documents_by_needs_sync alone would miss it.
+
+    Counts the two-leg union so each leg uses its partial index. A single
+    three-way OR matches neither index and scans the whole table.
     """
-    return session.execute(
-        select(func.count())
-        .select_from(DbDocument)
-        .where(
-            or_(
-                DbDocument.last_modified > DbDocument.last_synced,
-                DbDocument.last_synced.is_(None),
-                DbDocument.secondary_only_sync_pending.is_(True),
-            )
-        )
-    ).scalar_one()
+    docs = construct_document_id_select_by_needs_sync_or_secondary_pending().subquery()
+    return session.execute(select(func.count()).select_from(docs)).scalar_one()
 
 
 def construct_document_id_select_by_needs_sync_or_secondary_pending() -> CompoundSelect:
@@ -1531,6 +1526,9 @@ def update_docs_created_at__no_commit(
         document.doc_created_at = ids_to_new_created_at[document.id]
 
 
+_CREATED_AT_BACKFILL_BATCH_SIZE = 1000
+
+
 def backfill_docs_created_at__no_commit(
     ids_to_created_at: dict[str, datetime],
     db_session: Session,
@@ -1544,20 +1542,27 @@ def backfill_docs_created_at__no_commit(
     if not ids_to_created_at:
         return
 
-    documents_to_update = (
-        db_session.query(DbDocument)
-        .filter(DbDocument.id.in_(list(ids_to_created_at.keys())))
-        .all()
-    )
+    # Columns only, in batches: a prune passes every document of the connector,
+    # and full rows for 1M documents do not fit in a worker.
     now = datetime.now(timezone.utc)
-    for document in documents_to_update:
-        if document.chunk_count is None:
-            continue
-        new_created_at = ids_to_created_at[document.id]
-        if document.doc_created_at == new_created_at:
-            continue
-        document.doc_created_at = new_created_at
-        document.last_modified = now
+    for batch in batch_generator(ids_to_created_at, _CREATED_AT_BACKFILL_BATCH_SIZE):
+        rows = db_session.execute(
+            select(DbDocument.id, DbDocument.doc_created_at).where(
+                DbDocument.id.in_(batch),
+                DbDocument.chunk_count.is_not(None),
+            )
+        ).all()
+        changes = [
+            {
+                "id": doc_id,
+                "doc_created_at": ids_to_created_at[doc_id],
+                "last_modified": now,
+            }
+            for doc_id, current_created_at in rows
+            if current_created_at != ids_to_created_at[doc_id]
+        ]
+        if changes:
+            db_session.execute(update(DbDocument), changes)
 
 
 def update_docs_last_modified__no_commit(

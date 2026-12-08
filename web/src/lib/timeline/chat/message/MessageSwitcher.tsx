@@ -8,6 +8,8 @@ interface MessageSwitcherProps {
   handlePrevious: () => void;
   handleNext: () => void;
   disableForStreaming?: boolean;
+  /** Matches the row it sits in. `sm` also uses the larger body font. */
+  size: "xs" | "sm";
 }
 
 export default function MessageSwitcher({
@@ -16,6 +18,7 @@ export default function MessageSwitcher({
   handlePrevious,
   handleNext,
   disableForStreaming,
+  size,
 }: MessageSwitcherProps) {
   const t = useTranslations("chat.messages");
   const disabledTooltip = t("messageSwitcher.disabledWhileStreaming.tooltip");
@@ -27,6 +30,7 @@ export default function MessageSwitcher({
         : callback;
   const previous = handle(1, handlePrevious);
   const next = handle(totalPages, handleNext);
+  const font = size === "sm" ? "main-ui-body" : "secondary-body";
 
   return (
     <div
@@ -38,7 +42,7 @@ export default function MessageSwitcher({
         icon={SvgChevronLeft}
         onClick={previous}
         prominence="tertiary"
-        size="xs"
+        size={size}
         tooltip={
           disableForStreaming
             ? disabledTooltip
@@ -47,13 +51,13 @@ export default function MessageSwitcher({
       />
 
       <div className="flex flex-row items-center justify-center">
-        <Text as="p" font="secondary-body" color="text-03">
+        <Text as="p" font={font} color="text-03">
           {String(currentPage)}
         </Text>
-        <Text as="p" font="secondary-body" color="text-03">
+        <Text as="p" font={font} color="text-03">
           /
         </Text>
-        <Text as="p" font="secondary-body" color="text-03">
+        <Text as="p" font={font} color="text-03">
           {String(totalPages)}
         </Text>
       </div>
@@ -63,7 +67,7 @@ export default function MessageSwitcher({
         icon={SvgChevronRight}
         onClick={next}
         prominence="tertiary"
-        size="xs"
+        size={size}
         tooltip={
           disableForStreaming
             ? disabledTooltip

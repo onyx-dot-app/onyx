@@ -257,6 +257,17 @@ export class ChatPage {
     return this.page.getByRole("tabpanel", { name: "Sources" });
   }
 
+  /** An answer's regenerate button. It shows where the answer has a question to resend. */
+  regenerateButton(index = 0): Locator {
+    return this.aiMessage(index).getByTestId("AgentMessage/regenerate");
+  }
+
+  /** Regenerates an answer with the model selected in the input bar. */
+  async regenerateAnswer(index = 0): Promise<void> {
+    await this.aiMessage(index).hover();
+    await this.regenerateButton(index).click();
+  }
+
   /** Opens an answer's sources in the right panel from its toolbar. */
   async openSources(index = 0): Promise<void> {
     await this.aiMessage(index)

@@ -24,7 +24,7 @@ that applies to every new route, table, task or LLM call, read
 | Sandbox egress proxy | `backend/onyx/sandbox_proxy/` | Every outbound request from a sandbox. | [[craft-external-apps]] |
 | Nginx | `deployment/data/nginx/` | Routes `/api`, SAML and SCIM to the API server, `/mcp` to the MCP server, `/webhook` to the webhook server, the rest to the web server. In Compose, the `/webhook` upstream resolves at request time, so nginx starts when that server is off (`deployment/data/nginx/webhook.conf.inc`). `/mcp/oauth/callback` is an exact match that goes to the web server (`deployment/data/nginx/mcp.conf.inc.template`). | None ([PATHS.md](PATHS.md#not-mapped)). [[mcp-server]] owns the `/mcp` routing. |
 
-`backend/AGENTS.md` lists the Celery workers and their roles.
+[[background-jobs]] lists the Celery workers and their roles.
 `backend/onyx/configs/constants.py:CELERY_WORKER_QUEUES` decides which worker
 reads which queue. The Helm worker templates keep `-Q` lists equal to it, and
 an explicit `-Q` wins over the map. A deployment with `DISABLE_VECTOR_DB` runs

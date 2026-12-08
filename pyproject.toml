@@ -82,6 +82,7 @@ backend = [
     # NOTE: This is frozen to avoid https://foss.heptapod.net/openpyxl/openpyxl/-/issues/2147
     "openpyxl==3.0.10",
     "opensearch-py==3.2.0",
+    "ldap3==2.9.1",
     # libpass is the maintained drop-in fork of passlib (same `passlib.*`
     # import namespace). passlib 1.7.4 is unmaintained and imports the stdlib
     # `crypt` module, which was removed in Python 3.13.
@@ -137,6 +138,7 @@ backend = [
     "opentelemetry-proto>=1.42.1",
     "python3-saml==1.15.0",
     "xmlsec==1.3.17",
+    "smbprotocol==1.16.1",
 ]
 
 # Dev tools
@@ -198,6 +200,15 @@ prek = ["prek==0.5.10"]
 
 # Enterprise Edition features
 ee = ["posthog==7.91.4"]
+
+# Kerberos for the Windows file share connector. gssapi and krb5 have no Linux
+# wheels: they compile against the MIT Kerberos headers (libkrb5-dev). Kept OUT
+# of default-groups so a normal `uv sync` needs no system library. The backend
+# image installs it. Opt in with `uv sync --group kerberos`.
+kerberos = [
+    "gssapi==1.12.0",
+    "krb5==0.10.0",
+]
 
 # Locust load-test runtime (the tools/loadtest/ project). Kept OUT of default-groups
 # so a normal `uv sync` doesn't pull locust's heavy gevent/flask/socketio tree.
@@ -389,7 +400,7 @@ known-first-party = ["onyx", "ee", "tests", "shared_configs", "model_server"]
 # Tests use asserts, mock credentials, and lots of patterns the bandit rules
 # flag as suspicious. Disable the full S rule set in tests.
 "backend/tests/**" = ["S"]
-# S101 (`assert`) applies to application code only: backend/AGENTS.md "Key Rules".
+# S101 (`assert`) applies to application code only: backend/AGENTS.md, "Code".
 # `python -O` removes asserts, and a failed one gives the caller no useful error.
 # Write an explicit check that raises:
 #   - Type narrowing:   `if x is None: raise RuntimeError("why x is always set")`

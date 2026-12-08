@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type {
   BooleanOption,
   ConnectionConfiguration,
+  GmailConfig,
   ListOption,
   NumberOption,
 } from "@/lib/connectors/types";
@@ -14,10 +15,16 @@ import {
   splitAtCommas,
   splitAtCommasBeforeUrls,
 } from "@/lib/connectors/commaSeparatedEntries";
+import { isPermSynced } from "@/lib/connectors/accessType";
+import type { AccessType } from "@/lib/types";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
 import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+
+function formIsPermSynced(values: { access_type: AccessType }): boolean {
+  return isPermSynced(values.access_type);
+}
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
@@ -924,12 +931,30 @@ export const connectorConfigs: Record<
     description: "connectors.gmail.description",
     values: [
       {
+        type: "checkbox",
+        label: "connectors.gmail.fields.index_collaborative_inboxes.label",
+        name: "index_collaborative_inboxes",
+        description:
+          "connectors.gmail.fields.index_collaborative_inboxes.description",
+        optional: true,
+        default: true,
+        // An OAuth account cannot read group settings.
+        visibleCondition: (_values, currentCredential) =>
+          !currentCredential?.credential_json?.google_tokens,
+      },
+      {
         type: "list",
         label: "connectors.gmail.fields.collaborative_inbox_groups.label",
         name: "collaborative_inbox_groups",
         description:
           "connectors.gmail.fields.collaborative_inbox_groups.description",
         optional: true,
+        // A saved list stays in view with an OAuth account, which the
+        // connector rejects, so the admin can clear it.
+        visibleCondition: (values: GmailConfig, currentCredential) =>
+          values.index_collaborative_inboxes === true &&
+          (!currentCredential?.credential_json?.google_tokens ||
+            (values.collaborative_inbox_groups?.length ?? 0) > 0),
       },
     ],
     advanced_values: [],
@@ -1977,6 +2002,97 @@ export const connectorConfigs: Record<
     ],
     advanced_values: [],
     overrideDefaultFreq: 60 * 60 * 24,
+  },
+  smb: {
+    description: "connectors.smb.description",
+    values: [
+      {
+        type: "text",
+        label: "connectors.smb.fields.host.label",
+        name: "host",
+        description: "connectors.smb.fields.host.description",
+        optional: false,
+      },
+      {
+        type: "text",
+        label: "connectors.smb.fields.share.label",
+        name: "share",
+        description: "connectors.smb.fields.share.description",
+        optional: false,
+      },
+      {
+        type: "text",
+        label: "connectors.smb.fields.path_prefix.label",
+        name: "path_prefix",
+        description: "connectors.smb.fields.path_prefix.description",
+        optional: true,
+      },
+      // Permission sync reads the NTFS permissions only. When Onyx cannot read
+      // the share permissions, its checks fail until an admin confirms them.
+      {
+        type: "checkbox",
+        label: "connectors.smb.fields.share_permissions_confirmed.label",
+        name: "share_permissions_confirmed",
+        description:
+          "connectors.smb.fields.share_permissions_confirmed.description",
+        default: false,
+        asCheckbox: true,
+        visibleCondition: formIsPermSynced,
+      },
+    ],
+    advanced_values: [
+      {
+        type: "select",
+        label: "connectors.smb.fields.email_attribute.label",
+        name: "email_attribute",
+        description: "connectors.smb.fields.email_attribute.description",
+        optional: true,
+        default: "mail",
+        options: [
+          {
+            name: "connectors.smb.fields.email_attribute.options.mail",
+            value: "mail",
+          },
+          {
+            name: "connectors.smb.fields.email_attribute.options.userPrincipalName",
+            value: "userPrincipalName",
+          },
+        ],
+        visibleCondition: formIsPermSynced,
+      },
+      {
+        type: "list",
+        label: "connectors.smb.fields.excluded_paths.label",
+        name: "excluded_paths",
+        description: "connectors.smb.fields.excluded_paths.description",
+        optional: true,
+        default: [],
+      },
+      {
+        type: "checkbox",
+        label: "connectors.smb.fields.require_encryption.label",
+        name: "require_encryption",
+        description: "connectors.smb.fields.require_encryption.description",
+        optional: true,
+        default: true,
+      },
+      {
+        type: "checkbox",
+        label: "connectors.smb.fields.index_offline_files.label",
+        name: "index_offline_files",
+        description: "connectors.smb.fields.index_offline_files.description",
+        optional: true,
+        default: false,
+      },
+      {
+        type: "number",
+        label: "connectors.smb.fields.port.label",
+        name: "port",
+        description: "connectors.smb.fields.port.description",
+        optional: true,
+        default: 445,
+      },
+    ],
   },
   r2: {
     description: "connectors.r2.description",

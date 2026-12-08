@@ -36,6 +36,7 @@ function message(
     is_agentic: null,
     preferred_response_id: null,
     model_display_name: null,
+    is_multi_model_response: false,
     error: null,
   };
 }

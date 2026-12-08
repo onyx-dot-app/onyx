@@ -361,7 +361,7 @@ function CommandMenuRoot({ open, onOpenChange, children }: CommandMenuProps) {
 const CommandMenuContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   CommandMenuContentProps
->(({ children, onCloseAutoFocus }, ref) => {
+>(function CommandMenuContent({ children, onCloseAutoFocus }, ref) {
   const t = useTranslations("common.commandMenu");
   const { handleKeyDown } = useCommandMenuContext();
   const { centerX, hasContainerCenter } = useContainerCenter();

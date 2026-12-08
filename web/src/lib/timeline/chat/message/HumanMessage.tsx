@@ -254,6 +254,7 @@ const HumanMessage = React.memo(function HumanMessage({
           otherMessagesCanSwitchTo &&
           otherMessagesCanSwitchTo.length > 1 && (
             <MessageSwitcher
+              size="xs"
               disableForStreaming={disableSwitchingForStreaming}
               currentPage={currentMessageInd + 1}
               totalPages={otherMessagesCanSwitchTo.length}
@@ -298,7 +299,7 @@ const HumanMessage = React.memo(function HumanMessage({
         )}
         {timeSent && (
           <div className="px-1">
-            <MessageTime timeSent={timeSent} />
+            <MessageTime timeSent={timeSent} size="xs" />
           </div>
         )}
       </Section>

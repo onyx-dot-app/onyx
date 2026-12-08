@@ -186,6 +186,8 @@ export interface Message {
   // Multi-model answer generation
   preferredResponseId?: number | null;
   modelDisplayName?: string | null;
+  /** One answer of a multi-model turn. A regeneration is never one. */
+  isMultiModelResponse?: boolean;
 
   // new gen
   packets: Packet[];
@@ -300,6 +302,7 @@ export interface BackendMessage {
   // Multi-model answer generation
   preferred_response_id: number | null;
   model_display_name: string | null;
+  is_multi_model_response: boolean;
   // Non-null when the model errored during generation
   error: string | null;
   error_info?: StreamingError | null;

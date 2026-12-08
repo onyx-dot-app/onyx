@@ -487,8 +487,9 @@ describe("ShareSkillModal", () => {
     ).toBeInTheDocument();
   });
 
-  it("says when the groups did not load", async () => {
+  it("retries loading groups without losing a staged installation setting", async () => {
     const user = setupUser();
+    const onClose = jest.fn();
     mockGroupsError = new Error("failed");
     mockLoadSkill.mockResolvedValue(
       customFixture({
@@ -499,22 +500,38 @@ describe("ShareSkillModal", () => {
         ],
       })
     );
-    render(
+    const modal = () => (
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
         open
-        onClose={jest.fn()}
+        onClose={onClose}
         onSaved={jest.fn()}
       />
     );
-    // People and groups show at once, also for a published skill.
-    await screen.findByText("People with access");
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    const { rerender } = render(modal());
+    mockRefreshGroups.mockImplementation(() => {
+      mockGroupsError = undefined;
+      mockGroups = [{ id: 42, name: "Editors" }];
+      rerender(modal());
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       "Onyx could not load your groups"
     );
+    await pickCompanySetting(/^Required/);
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(mockRefreshGroups).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Update access for Editors" })
+    ).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
+        installation_policy: "REQUIRED",
+      })
+    );
   });
 
   it("lets a non-admin editor with organization-wide manage:plugins publish", async () => {
@@ -634,6 +651,12 @@ describe("ShareSkillModal", () => {
     expect(
       await screen.findByText(/stays private until an admin approves/)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after an admin approves it."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Published\./)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(mockToast.info).toHaveBeenCalledWith(
@@ -641,6 +664,35 @@ describe("ShareSkillModal", () => {
       )
     );
     expect(mockToast.success).not.toHaveBeenCalled();
+  });
+
+  it("shows a pending publish request when the dialog opens again", async () => {
+    mockIsAdmin = false;
+    mockPublishing = "REQUIRES_REVIEW";
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        pending_version_number: 1,
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText("Waiting for admin review")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "An admin is reviewing the request to publish v1 to the organization. Until then, it stays private."
+      )
+    ).toBeInTheDocument();
   });
 
   it("shows no review notice to a non-admin with organization-wide manage:plugins", async () => {

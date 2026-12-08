@@ -14,6 +14,9 @@ from sqlalchemy import text
 import logging
 import fastapi_users_db_sqlalchemy
 
+from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import table_exists
+
 logger = logging.getLogger("alembic.runtime.migration")
 
 # revision identifiers, used by Alembic.
@@ -27,7 +30,6 @@ def upgrade() -> None:
     """Remove legacy columns and tables."""
 
     bind = op.get_bind()
-    inspector = sa.inspect(bind)
 
     logger.info("Starting schema cleanup...")
 
@@ -35,9 +37,7 @@ def upgrade() -> None:
     logger.info("Verifying data migration completion...")
 
     # Check if any chat sessions still have folder_id references
-    chat_session_columns = [
-        col["name"] for col in inspector.get_columns("chat_session")
-    ]
+    chat_session_columns = column_names(bind, "chat_session")
     if "folder_id" in chat_session_columns:
         orphaned_count = bind.execute(
             text("""
@@ -69,7 +69,7 @@ def upgrade() -> None:
         logger.info("Dropped chat_session.folder_id")
 
     # === Step 3: Drop persona__user_folder table ===
-    if "persona__user_folder" in inspector.get_table_names():
+    if table_exists(bind, "persona__user_folder"):
         logger.info("Dropping persona__user_folder table...")
 
         # Check for any remaining data
@@ -86,7 +86,7 @@ def upgrade() -> None:
         logger.info("Dropped persona__user_folder table")
 
     # === Step 4: Drop chat_folder table ===
-    if "chat_folder" in inspector.get_table_names():
+    if table_exists(bind, "chat_folder"):
         logger.info("Dropping chat_folder table...")
 
         # Check for any remaining data
@@ -99,7 +99,7 @@ def upgrade() -> None:
         logger.info("Dropped chat_folder table")
 
     # === Step 5: Drop user_file legacy columns ===
-    user_file_columns = [col["name"] for col in inspector.get_columns("user_file")]
+    user_file_columns = column_names(bind, "user_file")
 
     # Drop folder_id
     if "folder_id" in user_file_columns:

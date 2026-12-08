@@ -431,13 +431,12 @@ for (const theme of THEMES) {
           });
         }
 
-        // LLMPopover trigger is only rendered when the regenerate action is
-        // available (requires onRegenerate + parentMessage + llmManager props).
-        const llmTrigger = aiMessage.getByTestId("llm-popover-trigger");
-        if (await llmTrigger.isVisible()) {
-          await llmTrigger.hover();
+        // Regenerate renders only where the answer has a question to resend.
+        const regenerateButton = chat.regenerateButton();
+        if (await regenerateButton.isVisible()) {
+          await regenerateButton.hover();
           await expectElementScreenshot(toolbar, {
-            name: `${namePrefix}-toolbar-llm-popover-hover-${theme}`,
+            name: `${namePrefix}-toolbar-regenerate-hover-${theme}`,
           });
         }
       }

@@ -13,6 +13,10 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql as psql
 import logging
 
+from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import column_types
+from onyx.db.engine.migration_catalog import table_exists
+
 logger = logging.getLogger("alembic.runtime.migration")
 # revision identifiers, used by Alembic.
 revision = "9b66d3156fc6"
@@ -28,18 +32,15 @@ def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
 
     bind = op.get_bind()
-    inspector = sa.inspect(bind)
 
     # === USER_FILE: Add new columns ===
     logger.info("Adding new columns to user_file table...")
 
-    user_file_columns = [col["name"] for col in inspector.get_columns("user_file")]
+    user_file_column_types = column_types(bind, "user_file")
+    user_file_columns = list(user_file_column_types)
 
     # Check if ID is already UUID (in case of re-run after partial migration)
-    id_is_uuid = any(
-        col["name"] == "id" and "uuid" in str(col["type"]).lower()
-        for col in inspector.get_columns("user_file")
-    )
+    id_is_uuid = "uuid" in user_file_column_types.get("id", "").lower()
 
     # Add transitional UUID column only if ID is not already UUID
     if "new_id" not in user_file_columns and not id_is_uuid:
@@ -123,27 +124,27 @@ def upgrade() -> None:
         logger.info("Added document_id_migrated column to user_file")
 
     # === USER_FOLDER -> USER_PROJECT rename ===
-    table_names = set(inspector.get_table_names())
+    user_folder_exists = table_exists(bind, "user_folder")
+    user_project_exists = table_exists(bind, "user_project")
 
-    if "user_folder" in table_names:
+    if user_folder_exists:
         logger.info("Updating user_folder table...")
         # Make description nullable first
         op.alter_column("user_folder", "description", nullable=True)
 
         # Rename table if user_project doesn't exist
-        if "user_project" not in table_names:
+        if not user_project_exists:
             op.execute("ALTER TABLE user_folder RENAME TO user_project")
             logger.info("Renamed user_folder to user_project")
-    elif "user_project" in table_names:
+    elif user_project_exists:
         # If already renamed, ensure column nullability
-        project_cols = [col["name"] for col in inspector.get_columns("user_project")]
+        project_cols = column_names(bind, "user_project")
         if "description" in project_cols:
             op.alter_column("user_project", "description", nullable=True)
 
     # Add instructions column to user_project
-    inspector = sa.inspect(bind)  # Refresh after rename
-    if "user_project" in inspector.get_table_names():
-        project_columns = [col["name"] for col in inspector.get_columns("user_project")]
+    if table_exists(bind, "user_project"):
+        project_columns = column_names(bind, "user_project")
         if "instructions" not in project_columns:
             op.add_column(
                 "user_project",
@@ -152,9 +153,7 @@ def upgrade() -> None:
             logger.info("Added instructions column to user_project")
 
     # === CHAT_SESSION: Add project_id ===
-    chat_session_columns = [
-        col["name"] for col in inspector.get_columns("chat_session")
-    ]
+    chat_session_columns = column_names(bind, "chat_session")
     if "project_id" not in chat_session_columns:
         op.add_column(
             "chat_session",
@@ -163,9 +162,7 @@ def upgrade() -> None:
         logger.info("Added project_id column to chat_session")
 
     # === PERSONA__USER_FILE: Add UUID column ===
-    persona_user_file_columns = [
-        col["name"] for col in inspector.get_columns("persona__user_file")
-    ]
+    persona_user_file_columns = column_names(bind, "persona__user_file")
     if "user_file_id_uuid" not in persona_user_file_columns:
         op.add_column(
             "persona__user_file",
@@ -174,7 +171,7 @@ def upgrade() -> None:
         logger.info("Added user_file_id_uuid column to persona__user_file")
 
     # === PROJECT__USER_FILE: Create new table ===
-    if "project__user_file" not in inspector.get_table_names():
+    if not table_exists(bind, "project__user_file"):
         op.create_table(
             "project__user_file",
             sa.Column("project_id", sa.Integer(), nullable=False),
@@ -184,6 +181,7 @@ def upgrade() -> None:
         logger.info("Created project__user_file table")
 
     # Only create the index if it doesn't exist
+    inspector = sa.inspect(bind)
     existing_indexes = [
         ix["name"] for ix in inspector.get_indexes("project__user_file")
     ]
