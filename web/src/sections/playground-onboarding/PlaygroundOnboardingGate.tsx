@@ -118,26 +118,23 @@ function Onboarding({ record, mutate }: OnboardingProps) {
   );
 
   /** Creates the file connector, then shows the sources again, which move on
-   * once they see it. */
+   * once they see it. A failure after the connector exists moves on too, so a
+   * retry cannot make a second one. */
   async function uploadFiles(files: File[]): Promise<void> {
     setUpload("sending");
     try {
       // submitFiles shows its own error toast and returns null on a failure.
-      const created = await submitFiles(
-        files,
-        t("source.upload.connectorName"),
-        "public"
-      );
-      if (created) {
-        void refreshPlaygroundCaps();
-        await refetchConnectors();
-        setUpload("closed");
-        return;
-      }
+      await submitFiles(files, t("source.upload.connectorName"), "public");
     } catch {
       toast.error(tConnectors("add.fileUploadFailed.toast"));
     }
-    setUpload("open");
+    const connectors = await refetchConnectors();
+    if (connectors?.length) {
+      void refreshPlaygroundCaps();
+      setUpload("closed");
+    } else {
+      setUpload("open");
+    }
   }
 
   /** Saves an answer and moves to the next step. */
