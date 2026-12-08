@@ -110,7 +110,7 @@ function SidebarHeader({ logo, children }: SidebarHeaderProps) {
   return (
     <View className="gap-4 pb-2">
       {logoEl != null && (
-        <View className="flex-row items-start justify-between px-8 pt-3">
+        <View className="flex-row items-start justify-between px-8 pt-12">
           {logoEl}
           <Button
             prominence="internal"
@@ -164,11 +164,11 @@ function SidebarSection({
       {title ? (
         <View
           className={cn(
-            "flex-row items-center justify-between pb-1 pl-2 pt-2",
+            "flex-row items-center justify-between pb-4 pl-2 pt-2",
             disabled && "opacity-50",
           )}
         >
-          <View className="p-0.5">
+          <View className="p-2">
             <Text font="secondary-body" className="text-text-02">
               {title}
             </Text>
@@ -178,7 +178,7 @@ function SidebarSection({
       ) : (
         <View className="h-2" />
       )}
-      <View className="gap-1">{children}</View>
+      <View className="gap-4">{children}</View>
     </View>
   );
 }

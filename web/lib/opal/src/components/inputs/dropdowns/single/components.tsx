@@ -45,7 +45,7 @@ import {
   toDropdownItems,
 } from "@opal/components/inputs/dropdowns/utils";
 import { useValidation } from "./validation";
-import type { SingleSelectFieldProps } from "../types";
+import type { SingleSelectFieldProps } from "@opal/components/inputs/dropdowns/types";
 import type { WithoutStyles } from "@opal/types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
 

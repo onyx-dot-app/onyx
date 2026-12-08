@@ -22,7 +22,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { Button, Divider, InputTypeIn, Text } from "@opal/components";
-import { escapeMarkdown, markdown } from "@opal/utils";
+import { cn, escapeMarkdown, markdown } from "@opal/utils";
 import { Spacer } from "@opal/components";
 import { DocumentSetSummary, Permission } from "@/lib/types";
 import { useState } from "react";
@@ -60,7 +60,7 @@ function documentSetSearchText(documentSet: DocumentSetSummary): string {
 }
 
 // Component to display federated connectors with consistent styling
-const FederatedConnectorTitle = ({
+function FederatedConnectorTitle({
   federatedConnector,
   showMetadata = true,
   isLink = true,
@@ -68,11 +68,11 @@ const FederatedConnectorTitle = ({
   federatedConnector: any;
   showMetadata?: boolean;
   isLink?: boolean;
-}) => {
+}) {
   const t = useTranslations("admin.documents");
   const sourceType = federatedConnector.source.replace(/^federated_/, "");
 
-  const mainSectionClassName = "text-blue-500 dark:text-blue-100 flex w-fit";
+  const mainSectionClassName = "text-action-text-link-05 flex w-fit";
   const mainDisplay = (
     <>
       <SourceIcon sourceType={sourceType as any} iconSize={16} />
@@ -98,7 +98,7 @@ const FederatedConnectorTitle = ({
         <div className={mainSectionClassName}>{mainDisplay}</div>
       )}
       {showMetadata && Object.keys(federatedConnector.entities).length > 0 && (
-        <div className="text-[10px] mt-0.5 text-gray-600 dark:text-gray-400">
+        <div className="text-[10px] mt-0.5 text-text-03">
           {Object.entries(federatedConnector.entities)
             .filter(
               ([_, value]) =>
@@ -115,15 +115,15 @@ const FederatedConnectorTitle = ({
       )}
     </div>
   );
-};
+}
 
-const EditRow = ({
+function EditRow({
   documentSet,
   isEditable,
 }: {
   documentSet: DocumentSetSummary;
   isEditable: boolean;
-}) => {
+}) {
   const t = useTranslations("admin.documents");
   const navigation = useNavigation();
 
@@ -146,10 +146,10 @@ const EditRow = ({
       >
         <button
           type="button"
-          className={`
-              text-text-darker font-medium my-auto p-1 hover:bg-accent-background flex items-center select-none
-              ${documentSet.is_up_to_date ? "cursor-pointer" : "cursor-default"}
-            `}
+          className={cn(
+            "text-text-darker font-medium my-auto p-1 hover:bg-accent-background flex items-center select-none",
+            documentSet.is_up_to_date ? "cursor-pointer" : "cursor-default"
+          )}
           style={{ wordBreak: "normal", overflowWrap: "break-word" }}
           // Not `disabled`: a disabled button fires no pointer events, which
           // would hide the tooltip that explains why it cannot be used.
@@ -165,7 +165,7 @@ const EditRow = ({
       </Tooltip>
     </div>
   );
-};
+}
 
 interface DocumentSetTableProps {
   documentSets: DocumentSetSummary[];
@@ -174,12 +174,12 @@ interface DocumentSetTableProps {
   refresh: () => void;
 }
 
-const DocumentSetTable = ({
+function DocumentSetTable({
   documentSets,
   page,
   onPageChange,
   refresh,
-}: DocumentSetTableProps) => {
+}: DocumentSetTableProps) {
   const t = useTranslations("admin.documents");
   // The federated connector page's writes need global MANAGE_CONNECTORS, which a
   // document-set manager may not hold.
@@ -235,7 +235,7 @@ const DocumentSetTable = ({
                               }
                               key={ccPairSummary.id}
                             >
-                              <div className="text-blue-500 dark:text-blue-100 flex w-fit">
+                              <div className="text-action-text-link-05 flex w-fit">
                                 <SourceIcon
                                   sourceType={ccPairSummary.source}
                                   iconSize={16}
@@ -363,7 +363,7 @@ const DocumentSetTable = ({
       </div>
     </div>
   );
-};
+}
 
 function Main() {
   const t = useTranslations("admin.documents");

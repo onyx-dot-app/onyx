@@ -38,14 +38,14 @@ const queryToSourceInfo = (query: string, index: number): SourceInfo => ({
  *              No RunStep wrapper. Used for parallel streaming preview.
  * - INLINE: Shows queries for collapsed streaming view.
  */
-export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
+export function WebSearchToolRenderer({
   packets,
   onComplete,
   animate,
   stopPacketSeen,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<SearchToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const searchState = constructCurrentSearchState(packets);
   const { queries } = searchState;
@@ -140,4 +140,4 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
       timelineLayout: "timeline",
     },
   ]);
-};
+}

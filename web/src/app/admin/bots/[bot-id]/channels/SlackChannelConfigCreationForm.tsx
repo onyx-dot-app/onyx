@@ -16,14 +16,14 @@ import {
   createSlackChannelConfig,
   isPersonaASlackBotPersona,
   updateSlackChannelConfig,
-} from "../lib";
+} from "@/app/admin/bots/[bot-id]/lib";
 import CardSection from "@/components/admin/CardSection";
 import { MinimalAgent } from "@/lib/agents/types";
 import { StandardAnswerCategoryResponse } from "@/components/standardAnswers/getStandardAnswerCategoriesIfEE";
 import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import { SlackChannelConfigFormFields } from "./SlackChannelConfigFormFields";
 
-export const SlackChannelConfigCreationForm = ({
+export function SlackChannelConfigCreationForm({
   slack_bot_id,
   documentSets,
   personas,
@@ -35,7 +35,7 @@ export const SlackChannelConfigCreationForm = ({
   personas: MinimalAgent[];
   standardAnswerCategoryResponse: StandardAnswerCategoryResponse;
   existingSlackChannelConfig?: SlackChannelConfig;
-}) => {
+}) {
   const t = useTranslations("admin.slackBots");
   const navigation = useNavigation();
   const isUpdate = Boolean(existingSlackChannelConfig);
@@ -248,4 +248,4 @@ export const SlackChannelConfigCreationForm = ({
       </Formik>
     </CardSection>
   );
-};
+}

@@ -26,7 +26,7 @@ import {
   MarkdownImage,
   MarkdownLinkContent,
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
-import { BlinkingBar } from "../../BlinkingBar";
+import { BlinkingBar } from "@/lib/timeline/chat/message/BlinkingBar";
 import { useVoiceMode } from "@/providers/VoiceModeProvider";
 import { MemoizedAnchor } from "@/lib/timeline/chat/message/MemoizedTextComponents";
 import {
@@ -89,10 +89,7 @@ function currentChatSessionId(): string | null {
   return useChatSessionStore.getState().currentSessionId;
 }
 
-export const MessageTextRenderer: MessageRenderer<
-  ChatPacket,
-  FullChatState
-> = ({
+export function MessageTextRenderer({
   packets,
   state,
   messageNodeId,
@@ -104,7 +101,7 @@ export const MessageTextRenderer: MessageRenderer<
   stopPacketSeen,
   stopReason,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<ChatPacket, FullChatState>>) {
   const t = useTranslations("chat.messages");
   const { enabled: smoothStreamingEnabled } = useSmoothStreaming();
   const setIsStreamDraining = useChatSessionStore(
@@ -437,4 +434,4 @@ export const MessageTextRenderer: MessageRenderer<
         ),
     },
   ]);
-};
+}

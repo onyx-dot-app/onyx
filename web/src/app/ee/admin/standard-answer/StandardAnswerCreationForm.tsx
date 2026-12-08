@@ -31,13 +31,13 @@ function mapMatchAnyToKeywordSelect(matchAny: boolean): "any" | "all" {
   return matchAny ? "any" : "all";
 }
 
-export const StandardAnswerCreationForm = ({
+export function StandardAnswerCreationForm({
   standardAnswerCategories,
   existingStandardAnswer,
 }: {
   standardAnswerCategories: StandardAnswerCategory[];
   existingStandardAnswer?: StandardAnswer;
-}) => {
+}) {
   const t = useTranslations("admin.standardAnswers");
   const isUpdate = existingStandardAnswer !== undefined;
   const navigation = useNavigation();
@@ -259,4 +259,4 @@ export const StandardAnswerCreationForm = ({
       </CardSection>
     </div>
   );
-};
+}

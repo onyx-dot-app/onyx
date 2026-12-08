@@ -13,7 +13,7 @@ import { DOCS_ADMINS_PATH } from "@/lib/constants";
 import { toast } from "@opal/layouts";
 import { parseErrorDetail } from "@/lib/fetcher";
 
-export const SlackTokensForm = ({
+export function SlackTokensForm({
   isUpdate,
   initialValues,
   existingSlackBotId,
@@ -25,7 +25,7 @@ export const SlackTokensForm = ({
   existingSlackBotId?: number;
   refreshSlackBot?: () => void;
   onValuesChange?: (values: any) => void;
-}) => {
+}) {
   const t = useTranslations("admin.slackBots");
   const navigation = useNavigation();
 
@@ -119,7 +119,7 @@ export const SlackTokensForm = ({
               {t.rich("tokensForm.docsPrompt.text", {
                 link: (chunks) => (
                   <a
-                    className="text-blue-500 hover:underline"
+                    className="text-action-text-link-05 hover:underline"
                     href={`${DOCS_ADMINS_PATH}/getting_started/slack_bot_setup`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -193,4 +193,4 @@ export const SlackTokensForm = ({
       )}
     </Formik>
   );
-};
+}

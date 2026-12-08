@@ -50,10 +50,7 @@ const CALLS_OF_A_NESTED_CALL: NestedCall[] = [];
  *              No RunStep wrapper. Used for parallel streaming preview.
  *              Nested tools are rendered with HIGHLIGHT mode recursively.
  */
-export const ResearchAgentRenderer: MessageRenderer<
-  ResearchAgentPacket,
-  FullChatState
-> = ({
+export function ResearchAgentRenderer({
   packets,
   nestedCalls,
   state,
@@ -64,7 +61,7 @@ export const ResearchAgentRenderer: MessageRenderer<
   isLastStep = true,
   isHover = false,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<ResearchAgentPacket, FullChatState>>) {
   const t = useTranslations("chat.messages.timeline");
 
   // Extract the research task from the start packet
@@ -335,4 +332,4 @@ export const ResearchAgentRenderer: MessageRenderer<
       timelineLayout: "content",
     },
   ]);
-};
+}

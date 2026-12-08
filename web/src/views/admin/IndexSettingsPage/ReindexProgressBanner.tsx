@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { cn, markdown } from "@opal/utils";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconProps } from "@opal/types";
 import {
   Button,
   MessageCard,
@@ -41,9 +41,11 @@ const ZERO: ReindexProgress = {
 };
 
 // Stable identity so the spinner doesn't remount (and restart at 0°) each poll.
-const SpinningLoader: IconFunctionComponent = (props) => (
-  <SvgLoader {...props} className={cn(props.className, "animate-spin")} />
-);
+function SpinningLoader(props: IconProps) {
+  return (
+    <SvgLoader {...props} className={cn(props.className, "animate-spin")} />
+  );
+}
 
 export default function ReindexProgressBanner({
   secondaryModelName,

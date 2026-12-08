@@ -59,7 +59,7 @@ export function AppSidebar() {
     <SidebarLayouts.Root foldable>
       <SidebarLayouts.Header
         logo={() => (
-          <Icon as={SvgOnyxLogo} size={24} className="px-1 text-text-05" />
+          <Icon as={SvgOnyxLogo} size={24} className="px-4 text-text-05" />
         )}
       />
 

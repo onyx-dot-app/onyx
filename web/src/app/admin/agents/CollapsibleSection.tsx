@@ -2,7 +2,7 @@
 import React, { ReactNode, useState } from "react";
 import { SvgSettings } from "@opal/icons";
 import { useTranslations } from "next-intl";
-import { clickOnKeyDown } from "@opal/utils";
+import { clickOnKeyDown, cn } from "@opal/utils";
 
 interface CollapsibleSectionProps {
   children: ReactNode;
@@ -10,11 +10,11 @@ interface CollapsibleSectionProps {
   className?: string;
 }
 
-const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
+function CollapsibleSection({
   children,
   prompt,
   className = "",
-}) => {
+}: CollapsibleSectionProps) {
   const t = useTranslations("admin.agents");
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
 
@@ -31,7 +31,7 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
 
   return (
     <div
-      className={`relative ${isCollapsed ? "h-6" : ""} ${className}`}
+      className={cn("relative", isCollapsed && "h-6", className)}
       style={{ transition: "height 0.3s ease-out" }}
     >
       <div
@@ -44,10 +44,10 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
             : t("collapsibleSection.collapse.ariaLabel")
         }
         onKeyDown={clickOnKeyDown(toggleCollapse)}
-        className={`
-          cursor-pointer
-          ${isCollapsed ? "h-6" : "ps-6 border-s-2  border-border"}
-        `}
+        className={cn(
+          "cursor-pointer",
+          isCollapsed ? "h-6" : "ps-6 border-s-2 border-border"
+        )}
         onClick={toggleCollapse}
       >
         {" "}
@@ -62,6 +62,6 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
       </div>
     </div>
   );
-};
+}
 
 export default CollapsibleSection;

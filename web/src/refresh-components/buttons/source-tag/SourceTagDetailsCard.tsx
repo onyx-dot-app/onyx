@@ -66,12 +66,12 @@ const MetadataChip = memo(function MetadataChip({
   );
 });
 
-const SourceTagDetailsCardInner = ({
+function SourceTagDetailsCardInner({
   sources,
   currentIndex,
   onPrev,
   onNext,
-}: SourceTagDetailsCardProps) => {
+}: SourceTagDetailsCardProps) {
   const locale = useLocale();
   const currentSource = sources[currentIndex];
   if (!currentSource) return null;
@@ -180,7 +180,7 @@ const SourceTagDetailsCardInner = ({
       </div>
     </div>
   );
-};
+}
 
 const SourceTagDetailsCard = memo(SourceTagDetailsCardInner);
 export default SourceTagDetailsCard;

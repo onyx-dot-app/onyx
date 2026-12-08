@@ -15,7 +15,7 @@ interface AgentCardProps {
 export function AgentCard({ agent, onPress }: AgentCardProps) {
   return (
     <Card onPress={() => onPress(agent)} className="flex-row items-start gap-8">
-      <View className="pt-0.5">
+      <View className="pt-2">
         <AgentAvatar agent={agent} size={24} />
       </View>
       <View className="flex-1">

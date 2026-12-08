@@ -33,10 +33,12 @@ function constructCurrentReasoningState(packets: ReasoningPacket[]) {
   return { hasStart, hasEnd, content: reasoningText(packets) };
 }
 
-export const ReasoningRenderer: MessageRenderer<
-  ReasoningPacket,
-  FullChatState
-> = ({ packets, onComplete, animate, children }) => {
+export function ReasoningRenderer({
+  packets,
+  onComplete,
+  animate,
+  children,
+}: React.ComponentProps<MessageRenderer<ReasoningPacket, FullChatState>>) {
   const t = useTranslations("chat.messages.timeline");
   const thinkingStatus = t("reasoning.thinking.status");
   const thoughtStatus = t("reasoning.thought.status");
@@ -128,6 +130,6 @@ export const ReasoningRenderer: MessageRenderer<
       expandedText: reasoningContent,
     },
   ]);
-};
+}
 
 export default ReasoningRenderer;

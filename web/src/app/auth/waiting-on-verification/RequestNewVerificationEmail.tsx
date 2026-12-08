@@ -1,7 +1,7 @@
 "use client";
 
 import { toast } from "@opal/layouts";
-import { requestEmailVerification } from "../lib";
+import { requestEmailVerification } from "@/app/auth/lib";
 import { Spinner } from "@/components/Spinner";
 import { ReactNode, useState } from "react";
 import { useTranslations } from "next-intl";

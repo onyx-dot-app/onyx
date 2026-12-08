@@ -49,17 +49,14 @@ const resultToSourceInfo = (doc: OnyxDocument): SourceInfo => ({
  *              No RunStep wrapper. Used for parallel streaming preview.
  * - INLINE: Phase-based (queries -> results) for collapsed streaming view.
  */
-export const InternalSearchToolRenderer: MessageRenderer<
-  SearchToolPacket,
-  {}
-> = ({
+export function InternalSearchToolRenderer({
   packets,
   onComplete,
   animate,
   stopPacketSeen,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<SearchToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const locale = useLocale();
   const searchState = constructCurrentSearchState(packets);
@@ -219,4 +216,4 @@ export const InternalSearchToolRenderer: MessageRenderer<
       ),
     },
   ]);
-};
+}

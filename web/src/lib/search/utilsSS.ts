@@ -1,5 +1,5 @@
-import { DocumentSetSummary } from "../types";
-import { fetchSS } from "../utilsSS";
+import { DocumentSetSummary } from "@/lib/types";
+import { fetchSS } from "@/lib/utilsSS";
 import type { Connector } from "@/lib/connectors/types";
 
 export async function fetchValidFilterInfo() {

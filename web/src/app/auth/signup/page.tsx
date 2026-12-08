@@ -15,9 +15,9 @@ import { cn } from "@opal/utils";
 import { getTranslations } from "next-intl/server";
 import { fetchAppName } from "@/lib/app/svcSS";
 
-const Page = async (props: {
+async function Page(props: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
-}) => {
+}) {
   const t = await getTranslations("auth");
   const searchParams = await props.searchParams;
   const nextUrl = Array.isArray(searchParams?.next)
@@ -150,6 +150,6 @@ const Page = async (props: {
       </>
     </AuthFlowContainer>
   );
-};
+}
 
 export default Page;

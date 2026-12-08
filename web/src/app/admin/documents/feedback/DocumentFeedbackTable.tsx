@@ -11,23 +11,23 @@ import {
 } from "@/components/ui/table";
 import { PageSelector } from "@/components/PageSelector";
 import { DocumentBoostStatus } from "@/lib/types";
-import { updateHiddenStatus } from "../lib";
+import { updateHiddenStatus } from "@/app/admin/documents/lib";
 import { numToDisplay } from "./constants";
 import { SvgEye, SvgEyeOff } from "@opal/icons";
 import { getErrorMsg } from "@/lib/fetchUtils";
 import { HoverPopup } from "@/components/HoverPopup";
 import { InputCheckbox } from "@opal/components";
-import { ScoreSection } from "../ScoreEditor";
+import { ScoreSection } from "@/app/admin/documents/ScoreEditor";
 import { truncateString } from "@/lib/utils";
 import { clickOnKeyDown } from "@opal/utils";
 
-const IsVisibleSection = ({
+function IsVisibleSection({
   document,
   onUpdate,
 }: {
   document: DocumentBoostStatus;
   onUpdate: (response: Response) => void;
-}) => {
+}) {
   const t = useTranslations("admin.documents");
 
   async function setHidden(hidden: boolean) {
@@ -87,15 +87,15 @@ const IsVisibleSection = ({
       direction="left"
     />
   );
-};
+}
 
-export const DocumentFeedbackTable = ({
+export function DocumentFeedbackTable({
   documents,
   refresh,
 }: {
   documents: DocumentBoostStatus[];
   refresh: () => void;
-}) => {
+}) {
   const t = useTranslations("admin.documents");
   const [page, setPage] = useState(1);
 
@@ -117,7 +117,7 @@ export const DocumentFeedbackTable = ({
                 <TableRow key={document.document_id}>
                   <TableCell className="whitespace-normal break-all">
                     <a
-                      className="text-blue-600 dark:text-blue-300"
+                      className="text-action-text-link-05"
                       href={document.link}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -172,4 +172,4 @@ export const DocumentFeedbackTable = ({
       </div>
     </div>
   );
-};
+}

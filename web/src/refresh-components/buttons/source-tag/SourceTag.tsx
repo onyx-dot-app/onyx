@@ -109,7 +109,7 @@ const getIconKey = (source: SourceInfo): string => {
  *
  * @param props.source - The source info containing icon, sourceType, and optional sourceUrl
  */
-const SourceIconRenderer = ({ source }: { source: SourceInfo }) => {
+function SourceIconRenderer({ source }: { source: SourceInfo }) {
   if (source.icon) {
     return <source.icon size={12} />;
   }
@@ -117,7 +117,7 @@ const SourceIconRenderer = ({ source }: { source: SourceInfo }) => {
     return <WebResultIcon url={source.sourceUrl} size={12} />;
   }
   return <SourceIcon sourceType={source.sourceType} iconSize={12} />;
-};
+}
 
 /**
  * Props for the IconStack sub-component.
@@ -140,34 +140,36 @@ interface IconStackProps {
  * @param props.isOpen - Whether the details card is currently open
  * @param props.showDetailsCard - Whether hover interactions are enabled
  */
-const IconStack = ({
+function IconStack({
   sources,
   isQuery,
   isOpen,
   showDetailsCard,
-}: IconStackProps) => (
-  <div className="flex items-center -space-x-1.5">
-    {sources.slice(0, 3).map((source, index) => (
-      <div
-        key={source.id ?? `source-${index}`}
-        className={cn(
-          "relative flex items-center justify-center p-0.5 rounded-04",
-          !isQuery && "bg-background-tint-00",
-          "border transition-colors duration-150",
-          isOpen
-            ? "border-background-tint-inverted-03"
-            : "border-background-tint-02",
-          !showDetailsCard &&
-            !isQuery &&
-            "group-hover:border-background-tint-inverted-03"
-        )}
-        style={{ zIndex: sources.length - index }}
-      >
-        <SourceIconRenderer source={source} />
-      </div>
-    ))}
-  </div>
-);
+}: IconStackProps) {
+  return (
+    <div className="flex items-center -space-x-1.5">
+      {sources.slice(0, 3).map((source, index) => (
+        <div
+          key={source.id ?? `source-${index}`}
+          className={cn(
+            "relative flex items-center justify-center p-0.5 rounded-04",
+            !isQuery && "bg-background-tint-00",
+            "border transition-colors duration-150",
+            isOpen
+              ? "border-background-tint-inverted-03"
+              : "border-background-tint-02",
+            !showDetailsCard &&
+              !isQuery &&
+              "group-hover:border-background-tint-inverted-03"
+          )}
+          style={{ zIndex: sources.length - index }}
+        >
+          <SourceIconRenderer source={source} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /**
  * Shared text styling, computed from `isOpen`. The color
@@ -209,14 +211,14 @@ interface QueryTextProps {
  * @param props.textRef - Ref for measuring text truncation in collapsed mode
  * @param props.textStyle - Shared text styling (font and color class)
  */
-const QueryText = ({
+function QueryText({
   expanded,
   displayName,
   tooltipText,
   isTruncated,
   textRef,
   textStyle,
-}: QueryTextProps) => {
+}: QueryTextProps) {
   const { font, colorClass } = textStyle;
 
   if (expanded) {
@@ -253,7 +255,7 @@ const QueryText = ({
       </span>
     </OpalTooltip>
   );
-};
+}
 
 /**
  * Props for the SourceTag component.
@@ -335,7 +337,7 @@ export interface SourceTagProps {
  * />
  * ```
  */
-const SourceTagInner = ({
+function SourceTagInner({
   variant = "tag",
   displayName,
   displayUrl,
@@ -346,7 +348,7 @@ const SourceTagInner = ({
   isQuery,
   isMore,
   tooltipText,
-}: SourceTagProps) => {
+}: SourceTagProps) {
   const inlineCitation = variant === "inlineCitation";
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -530,7 +532,7 @@ const SourceTagInner = ({
       </Tooltip>
     </TooltipProvider>
   );
-};
+}
 
 /**
  * Memoized SourceTag component for displaying source citations.

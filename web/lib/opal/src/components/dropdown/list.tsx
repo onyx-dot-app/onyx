@@ -114,7 +114,7 @@ const TABBABLE =
  * selection, and swaps the whole card when the view changes.
  */
 export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
-  (
+  function DropdownList(
     {
       listId,
       mode,
@@ -145,7 +145,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       searchField,
     },
     ref
-  ) => {
+  ) {
     const strings = useOpalStrings();
     // Inside a modal the list portals into the dialog. From the body, the
     // dialog's focus trap would pull focus back from a pressed row and select

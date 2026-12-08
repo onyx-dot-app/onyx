@@ -52,11 +52,11 @@ function sourceName(source: string): string {
  * internal search renders its steps (`RetrievalBody`): the query's parts,
  * then the documents read.
  */
-export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
+export function PostgresToolRenderer({
   packets,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<PostgresToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const locale = useLocale();
   const isComplete = isToolComplete(packets);
@@ -156,4 +156,4 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
         ),
     },
   ]);
-};
+}

@@ -22,19 +22,21 @@ interface SettingRowProps {
   children: React.ReactNode;
 }
 
-const SettingRow = ({ label, description, children }: SettingRowProps) => (
-  <div className="flex justify-between items-center py-3">
-    <div className="flex flex-col gap-0.5">
-      <Text color="text-04">{label}</Text>
-      {description && (
-        <Text font="secondary-body" color="text-03">
-          {description}
-        </Text>
-      )}
+function SettingRow({ label, description, children }: SettingRowProps) {
+  return (
+    <div className="flex justify-between items-center py-3">
+      <div className="flex flex-col gap-0.5">
+        <Text color="text-04">{label}</Text>
+        {description && (
+          <Text font="secondary-body" color="text-03">
+            {description}
+          </Text>
+        )}
+      </div>
+      {children}
     </div>
-    {children}
-  </div>
-);
+  );
+}
 
 interface BackgroundThumbnailProps {
   thumbnailUrl: string;
@@ -44,13 +46,13 @@ interface BackgroundThumbnailProps {
   onClick: () => void;
 }
 
-const BackgroundThumbnail = ({
+function BackgroundThumbnail({
   thumbnailUrl,
   label,
   isNone = false,
   isSelected,
   onClick,
-}: BackgroundThumbnailProps) => {
+}: BackgroundThumbnailProps) {
   const t = useTranslations("chat");
   return (
     /* raw-ok: full-bleed image tile with selection ring, the opal Button has no image-fill variant */
@@ -91,9 +93,9 @@ const BackgroundThumbnail = ({
       )}
     </button>
   );
-};
+}
 
-export const SettingsPanel = ({
+export function SettingsPanel({
   settingsOpen,
   toggleSettings,
   handleUseOnyxToggle,
@@ -101,7 +103,7 @@ export const SettingsPanel = ({
   settingsOpen: boolean;
   toggleSettings: () => void;
   handleUseOnyxToggle: (checked: boolean) => void;
-}) => {
+}) {
   const tBg = useTranslations("common.chatBackgrounds");
   const bgLabels: Record<string, string> = {
     none: tBg("none.label"),
@@ -227,4 +229,4 @@ export const SettingsPanel = ({
       </div>
     </>
   );
-};
+}

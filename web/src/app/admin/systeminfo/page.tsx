@@ -3,7 +3,7 @@ import { getBackendVersion } from "@/lib/app/svcSS";
 import { getWebVersion } from "@/lib/app/utils";
 import { SvgBook } from "@opal/icons";
 
-const Page = async () => {
+async function Page() {
   const t = await getTranslations("admin.systemInfo");
   let web_version: string | null = null;
   let backend_version: string | null = null;
@@ -26,19 +26,17 @@ const Page = async () => {
       <div>
         <div className="flex mb-2">
           <p className="my-auto me-1">{t("backendVersion.label")}</p>
-          <p className="text-base my-auto text-slate-400 italic">
+          <p className="text-base my-auto text-text-02 italic">
             {backend_version}
           </p>
         </div>
         <div className="flex mb-2">
           <p className="my-auto me-1">{t("webVersion.label")}</p>
-          <p className="text-base my-auto text-slate-400 italic">
-            {web_version}
-          </p>
+          <p className="text-base my-auto text-text-02 italic">{web_version}</p>
         </div>
       </div>
     </div>
   );
-};
+}
 
 export default Page;

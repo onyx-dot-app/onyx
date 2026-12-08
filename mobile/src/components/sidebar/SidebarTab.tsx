@@ -82,21 +82,19 @@ function SidebarTab({
       disabled={disabled}
       onPress={handlePress}
       className={cn(
-        "h-9 w-full flex-row items-center rounded-08 px-2",
+        "h-36 w-full flex-row items-center rounded-08 px-2",
         colors.bg,
         !disabled && "active:bg-background-tint-03",
         disabled && "opacity-50",
       )}
     >
-      {/* Leading icon/avatar/spacer; explicit `mr-0.5` instead of `gap` (unreliable in RN/NativeWind). */}
+      {/* Leading icon/avatar/spacer; explicit `mr-2` instead of `gap` (unreliable in RN/NativeWind). */}
       {nested ? (
-        <View className="mr-0.5 w-5" aria-hidden />
+        <View className="mr-2 w-20" aria-hidden />
       ) : leading ? (
-        <View className="mr-0.5 items-center justify-center p-0.5">
-          {leading}
-        </View>
+        <View className="mr-2 items-center justify-center p-2">{leading}</View>
       ) : icon ? (
-        <View className="mr-0.5 items-center justify-center p-0.5">
+        <View className="mr-2 items-center justify-center p-2">
           <Icon as={icon} size={16} className={colors.icon} />
         </View>
       ) : null}

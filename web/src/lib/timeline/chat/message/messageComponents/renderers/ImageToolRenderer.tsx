@@ -41,10 +41,11 @@ export function GeneratedImageGrid({ images }: GeneratedImageGridProps) {
  * shows the model's prompt as it streams in, and the provider's revised
  * prompts once done.
  */
-export const ImageToolRenderer: MessageRenderer<
-  ImageGenerationToolPacket,
-  {}
-> = ({ packets, stopPacketSeen, children }) => {
+export function ImageToolRenderer({
+  packets,
+  stopPacketSeen,
+  children,
+}: React.ComponentProps<MessageRenderer<ImageGenerationToolPacket, {}>>) {
   const t = useTranslations("chat.messages");
   const images = Array.from(
     new Map(
@@ -116,4 +117,4 @@ export const ImageToolRenderer: MessageRenderer<
       content,
     },
   ]);
-};
+}

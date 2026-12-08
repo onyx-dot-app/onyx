@@ -57,7 +57,7 @@ export function FullImageModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black bg-opacity-80 z-modal-overlay backdrop-blur-xl" />
+        <Dialog.Overlay className="fixed inset-0 bg-background-neutral-dark-03/80 z-modal-overlay backdrop-blur-xl" />
         <Dialog.Content
           ref={contentRef}
           onOpenAutoFocus={(event) => {

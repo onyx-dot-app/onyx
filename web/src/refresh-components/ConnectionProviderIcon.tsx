@@ -6,7 +6,9 @@ type ConnectionProviderIconProps = {
   icon: React.ReactNode;
 };
 
-const ConnectionProviderIcon = memo(({ icon }: ConnectionProviderIconProps) => {
+const ConnectionProviderIcon = memo(function ConnectionProviderIcon({
+  icon,
+}: ConnectionProviderIconProps) {
   return (
     <div className="flex items-center gap-1">
       <div className="w-7 h-7 flex items-center justify-center">{icon}</div>

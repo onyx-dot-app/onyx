@@ -4,6 +4,7 @@ import { Button } from "@opal/components";
 import type { IconProps } from "@opal/types";
 import { Modal } from "@opal/components";
 import { SvgLoader } from "@opal/icons";
+import { cn } from "@opal/utils";
 export interface ProviderModalProps {
   // Modal configurations
   clickOutsideToClose?: boolean;
@@ -40,14 +41,17 @@ export default function ProviderModal({
 }: ProviderModalProps) {
   const t = useTranslations("admin.modals.provider");
 
-  const SpinningLoader: React.FunctionComponent<IconProps> = (props) => (
-    <SvgLoader
-      {...props}
-      className={`${
-        props.className ?? ""
-      } h-3 w-3 stroke-text-inverted-04 animate-spin`}
-    />
-  );
+  function SpinningLoader(props: IconProps) {
+    return (
+      <SvgLoader
+        {...props}
+        className={cn(
+          props.className,
+          "h-3 w-3 stroke-text-inverted-04 animate-spin"
+        )}
+      />
+    );
+  }
 
   const handleOpenChange = (isOpen: boolean) => {
     if (!isOpen) {

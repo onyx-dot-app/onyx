@@ -275,11 +275,7 @@ export default function InlineFileManagement({
                   return (
                     <TableRow
                       key={file.file_id}
-                      className={
-                        isMarkedForRemoval
-                          ? "bg-red-100 dark:bg-red-900/20"
-                          : ""
-                      }
+                      className={isMarkedForRemoval ? "bg-status-error-01" : ""}
                     >
                       {isEditing && (
                         <TableCell>
@@ -300,7 +296,7 @@ export default function InlineFileManagement({
                           {file.file_name}
                         </span>
                         {isMarkedForRemoval && (
-                          <span className="ms-2 text-xs font-semibold text-red-600 dark:text-red-400">
+                          <span className="ms-2 text-xs font-semibold text-status-error-05">
                             {t("fileManagement.removingBadge.label")}
                           </span>
                         )}
@@ -332,7 +328,7 @@ export default function InlineFileManagement({
                 {filesToAdd.map((file, index) => (
                   <TableRow
                     key={`new-${index}`}
-                    className="bg-green-50 dark:bg-green-900/10"
+                    className="bg-status-success-00"
                   >
                     {isEditing && (
                       <TableCell>
@@ -410,7 +406,7 @@ export default function InlineFileManagement({
 
           <Modal.Body>
             {selectedFilesToRemove.size > 0 && (
-              <div className="p-3 bg-red-50 dark:bg-red-900/10 rounded-md">
+              <div className="p-3 bg-status-error-00 rounded-md">
                 <Text as="p" font="main-ui-action" color="status-error-05">
                   {t("fileManagement.confirmModal.removeSummary", {
                     count: selectedFilesToRemove.size,
@@ -425,7 +421,7 @@ export default function InlineFileManagement({
             )}
 
             {filesToAdd.length > 0 && (
-              <div className="p-3 bg-green-50 dark:bg-green-900/10 rounded-md">
+              <div className="p-3 bg-status-success-00 rounded-md">
                 <Text as="p" font="main-ui-action" color="status-success-05">
                   {t("fileManagement.confirmModal.addSummary", {
                     count: filesToAdd.length,

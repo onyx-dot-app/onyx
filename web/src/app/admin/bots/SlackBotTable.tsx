@@ -45,7 +45,7 @@ function ClickableTableRow({
   );
 }
 
-export const SlackBotTable = ({ slackBots }: { slackBots: SlackBot[] }) => {
+export function SlackBotTable({ slackBots }: { slackBots: SlackBot[] }) {
   const t = useTranslations("admin.slackBots");
   const { appName } = useSettings();
   const [page, setPage] = useState(1);
@@ -137,4 +137,4 @@ export const SlackBotTable = ({ slackBots }: { slackBots: SlackBot[] }) => {
       )}
     </div>
   );
-};
+}

@@ -125,7 +125,7 @@ function RateLimitBanner({
       : resetLineFor(describeRateLimitReset(resetMs, nowMs));
   return (
     <div
-      className="text-red-700 mt-4 text-sm my-auto"
+      className="text-status-error-05 mt-4 text-sm my-auto"
       data-testid="chat-error-banner"
     >
       <Alert variant="broken">
@@ -167,19 +167,17 @@ interface ResubmitProps {
   resubmit: () => void;
 }
 
-export const Resubmit: React.FC<ResubmitProps> = ({ resubmit }) => {
+export function Resubmit({ resubmit }: ResubmitProps) {
   const t = useTranslations("chat.messages");
   return (
     <div className="flex flex-col items-center justify-center gap-y-2 mt-4">
-      <p className="text-sm text-neutral-700 dark:text-neutral-300">
-        {t("resubmit.responseError.text")}
-      </p>
+      <p className="text-sm text-text-04">{t("resubmit.responseError.text")}</p>
       <Button onClick={resubmit}>{t("resubmit.regenerateButton.label")}</Button>
     </div>
   );
-};
+}
 
-export const ErrorBanner = ({
+export function ErrorBanner({
   error,
   errorCode,
   isRetryable = true,
@@ -193,7 +191,7 @@ export const ErrorBanner = ({
   details?: Record<string, any>;
   stackTrace?: string | null;
   resubmit?: () => void;
-}) => {
+}) {
   const t = useTranslations("chat.messages");
   const [isStackTraceExpanded, setIsStackTraceExpanded] = useState(false);
 
@@ -230,7 +228,7 @@ export const ErrorBanner = ({
 
   return (
     <div
-      className="text-red-700 mt-4 text-sm my-auto"
+      className="text-status-error-05 mt-4 text-sm my-auto"
       data-testid="chat-error-banner"
     >
       <Alert variant="broken">
@@ -254,7 +252,7 @@ export const ErrorBanner = ({
             </span>
           )}
           {stackTrace && (
-            <div className="mt-2 border-t border-neutral-200 dark:border-neutral-700 pt-2">
+            <div className="mt-2 border-t border-border-02 pt-2">
               <div className="flex flex-1 items-center justify-between">
                 <Button
                   prominence="tertiary"
@@ -269,7 +267,7 @@ export const ErrorBanner = ({
                 />
               </div>
               {isStackTraceExpanded && (
-                <pre className="mt-2 p-3 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-sm text-xs text-neutral-700 dark:text-neutral-300 overflow-auto max-h-48 whitespace-pre-wrap font-mono">
+                <pre className="mt-2 p-3 bg-background-tint-02 border border-border-02 rounded-sm text-xs text-text-04 overflow-auto max-h-48 whitespace-pre-wrap font-mono">
                   {stackTrace}
                 </pre>
               )}
@@ -280,4 +278,4 @@ export const ErrorBanner = ({
       {isRetryable && resubmit && <Resubmit resubmit={resubmit} />}
     </div>
   );
-};
+}

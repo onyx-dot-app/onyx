@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/timeline/chat/message/custom-code-styles.css";
 import { NavLink, useNavigation } from "@opal/navigation";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useTranslations } from "next-intl";
@@ -39,7 +40,7 @@ const route = ADMIN_ROUTES.STANDARD_ANSWERS;
 
 type Displayable = JSX.Element | string;
 
-const RowTemplate = ({
+function RowTemplate({
   id,
   entries,
 }: {
@@ -52,7 +53,7 @@ const RowTemplate = ({
     Displayable,
     Displayable,
   ];
-}) => {
+}) {
   return (
     <TableRow key={id}>
       <TableCell className="w-1/24">{entries[0]}</TableCell>
@@ -63,15 +64,15 @@ const RowTemplate = ({
       <TableCell className="w-1/24">{entries[5]}</TableCell>
     </TableRow>
   );
-};
+}
 
-const CategoryBubble = ({
+function CategoryBubble({
   name,
   onDelete,
 }: {
   name: string;
   onDelete?: () => void;
-}) => {
+}) {
   const t = useTranslations("admin.standardAnswers");
   const className = cn(
     "inline-block px-2 py-1 me-1 mb-1 text-xs font-semibold text-emphasis bg-accent-background-hovered rounded-full items-center w-fit",
@@ -100,15 +101,15 @@ const CategoryBubble = ({
       </button>
     </span>
   );
-};
+}
 
-const StandardAnswersTableRow = ({
+function StandardAnswersTableRow({
   standardAnswer,
   handleDelete,
 }: {
   standardAnswer: StandardAnswer;
   handleDelete: (id: number) => void;
-}) => {
+}) {
   const t = useTranslations("admin.standardAnswers");
   return (
     <RowTemplate
@@ -135,18 +136,18 @@ const StandardAnswersTableRow = ({
           className="flex items-center"
         >
           {standardAnswer.match_regex ? (
-            <span className="text-green-500 font-medium">
+            <span className="text-status-success-05 font-medium">
               {t("table.matchRegexYes.label")}
             </span>
           ) : (
-            <span className="text-gray-500">
+            <span className="text-text-03">
               {t("table.matchRegexNo.label")}
             </span>
           )}
         </div>,
         <ReactMarkdown
           key={`answer-${standardAnswer.id}`}
-          className="prose dark:prose-invert"
+          className="prose prose-onyx"
           remarkPlugins={[remarkGfm]}
         >
           {standardAnswer.answer}
@@ -159,9 +160,9 @@ const StandardAnswersTableRow = ({
       ]}
     />
   );
-};
+}
 
-const StandardAnswersTable = ({
+function StandardAnswersTable({
   standardAnswers,
   standardAnswerCategories,
   refresh,
@@ -169,7 +170,7 @@ const StandardAnswersTable = ({
   standardAnswers: StandardAnswer[];
   standardAnswerCategories: StandardAnswerCategory[];
   refresh: () => void;
-}) => {
+}) {
   const t = useTranslations("admin.standardAnswers");
   const [query, setQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -344,7 +345,7 @@ const StandardAnswersTable = ({
       </div>
     </div>
   );
-};
+}
 
 function Main() {
   const t = useTranslations("admin.standardAnswers");

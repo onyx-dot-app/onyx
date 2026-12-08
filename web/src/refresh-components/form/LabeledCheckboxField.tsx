@@ -16,7 +16,7 @@ interface CheckboxFieldProps {
   disabled?: boolean;
 }
 
-export const CheckboxField: React.FC<CheckboxFieldProps> = ({
+export function CheckboxField({
   name,
   label,
   onChange,
@@ -25,7 +25,7 @@ export const CheckboxField: React.FC<CheckboxFieldProps> = ({
   labelClassName,
   disabled,
   ...props
-}) => {
+}: CheckboxFieldProps) {
   const [field, , helpers] = useField<boolean>({ name, type: "checkbox" });
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -81,6 +81,6 @@ export const CheckboxField: React.FC<CheckboxFieldProps> = ({
       {checkboxContent}
     </Tooltip>
   );
-};
+}
 
 export default CheckboxField;

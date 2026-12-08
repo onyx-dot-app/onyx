@@ -8,9 +8,9 @@ import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import AuthErrorDisplay from "@/components/auth/AuthErrorDisplay";
 import { getTranslations } from "next-intl/server";
 
-const Page = async (props: {
+async function Page(props: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
-}) => {
+}) {
   const t = await getTranslations("auth");
   const searchParams = await props.searchParams;
   const nextUrl = Array.isArray(searchParams?.next)
@@ -93,6 +93,6 @@ const Page = async (props: {
       </>
     </AuthFlowContainer>
   );
-};
+}
 
 export default Page;

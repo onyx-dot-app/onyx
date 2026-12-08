@@ -66,13 +66,13 @@ interface TabsFieldProps {
   reportScope: StoredReportScope | null;
 }
 
-const TabsField: FC<TabsFieldProps> = ({
+function TabsField({
   tabField,
   values,
   connector,
   currentCredential,
   reportScope,
-}) => {
+}: TabsFieldProps) {
   const t = useTranslations("admin.connectorsList");
   const { setFieldValue } = useFormikContext<FormValues>();
 
@@ -163,7 +163,7 @@ const TabsField: FC<TabsFieldProps> = ({
       )}
     </Section>
   );
-};
+}
 
 interface CheckboxTabsFieldProps {
   option: BooleanOption & Required<Pick<BooleanOption, "tabLabels">>;
@@ -342,13 +342,13 @@ interface RenderFieldProps {
   reportScope: StoredReportScope | null;
 }
 
-export const RenderField: FC<RenderFieldProps> = ({
+export function RenderField({
   field,
   values,
   connector,
   currentCredential,
   reportScope,
-}) => {
+}: RenderFieldProps) {
   const t = useTranslations("admin.connectorsList");
   const { setFieldValue, setFieldTouched, errors, touched } =
     useFormikContext<FormValues>(); // Get Formik's context functions
@@ -776,4 +776,4 @@ export const RenderField: FC<RenderFieldProps> = ({
   }
 
   return <Section alignItems="start">{fieldContent}</Section>;
-};
+}

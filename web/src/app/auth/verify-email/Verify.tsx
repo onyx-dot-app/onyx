@@ -4,7 +4,7 @@ import { useNavigation, useSearchParams } from "@opal/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Text } from "@opal/components";
 import { Spacer } from "@opal/components";
-import { RequestNewVerificationEmail } from "../waiting-on-verification/RequestNewVerificationEmail";
+import { RequestNewVerificationEmail } from "@/app/auth/waiting-on-verification/RequestNewVerificationEmail";
 import { User } from "@/lib/types";
 import { FoldableLogo } from "@/lib/app/components";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
