@@ -817,6 +817,7 @@ class OnyxCeleryTask:
     CLOUD_CHECK_AVAILABLE_TENANTS = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_check_available_tenants"
     )
+    CLOUD_DECOMMISSION_TENANT = f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_decommission_tenant"
     CLOUD_MONITOR_CELERY_PIDBOX = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor_celery_pidbox"
     )

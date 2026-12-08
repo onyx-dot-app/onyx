@@ -131,6 +131,25 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Decommission (Cloud).** The control plane selects idle gated tenants and
+calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
+`tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
+refuses a tenant with no schema, a tenant not in the `gated_tenants` set (read
+from the cache primary, not the replica), a tenant with any cc_pair
+(`has_connectors`), or a tenant with a user chat message or Craft session in
+the last `TENANT_DECOMMISSION_IDLE_DAYS`. `dry_run` only reports. Otherwise
+`ee/onyx/background/celery/tasks/tenant_decommission/tasks.py:decommission_tenant`
+runs on the monitoring queue. It checks again, and checks gating again before
+each destructive step. It drops the schema on every shard (with a lock
+timeout), deletes the `user_tenant_mapping` and `tenant_shard` rows, and calls
+the control plane `DELETE /tenants/delete`. A failed step runs the task again
+in 10 minutes, for 3 days at most; a run after the schema drop continues from
+the catalog rows. No connector deletion runs, and no search index chunks are
+deleted. Chat retention can delete old messages, so a tenant that once used the
+product can look never-used. This is accepted because a gated tenant cannot
+make new activity. The manual scripts in `backend/scripts/tenant_cleanup` use
+the same functions.
+
 **Magic link on the playground.** The playground has no password form, so it
 signs people in with Google or with a link sent by email. The link itself is in
 [[auth-and-identity]] (`onyx/server/auth/magic_link_api.py`). Two playground
