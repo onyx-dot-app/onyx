@@ -59,6 +59,7 @@ from onyx.chat.run_store import (
 from onyx.chat.session_naming import name_new_chat_session
 from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
+from onyx.chat.tool_approvals import StorelessAutoApprovals
 from onyx.configs.chat_configs import (
     CHAT_EXECUTION_TIMEOUT_S,
     CODE_MODE_ENABLED,
@@ -785,7 +786,24 @@ class ChatTurnExecution:
                 with self._lock:
                     self._stores.append(store)
             else:
-                coordinator = persistence.coordinator.view(store=persistence)
+                # Incognito chats have no child agents to find, restore, or
+                # own, and nothing waits: only the Auto Approve Model decides.
+                coordinator = persistence.coordinator.view(
+                    store=persistence,
+                    approvals=StorelessAutoApprovals(
+                        tenant_id=get_current_tenant_id(),
+                        tools=tools,
+                        auto_approval_llm=partial(
+                            get_default_utility_llm,
+                            ModelRole.AUTO_APPROVAL,
+                            additional_headers=self.setup.litellm_additional_headers,
+                            policy_fn=partial(
+                                incognito_llm_request_policy,
+                                self.setup.incognito_record_mode,
+                            ),
+                        ),
+                    ),
+                )
             if new_root is not None:
                 chat_agent, feature = new_root
                 adopt_root(feature)

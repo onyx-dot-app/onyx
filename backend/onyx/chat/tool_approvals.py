@@ -22,15 +22,18 @@ response.
 A tool whose policy is Auto asks the Auto Approve Model first
 (`chat/auto_approval.py`). The store saves a call that the model finds safe
 as an approved request (`record_auto_approval`), and the call runs. Each
-other call asks, or is refused in a run with no approver.
+other call asks, or is refused in a run with no approver. A usage-only
+incognito run has no store and saves nothing (`StorelessAutoApprovals`).
 """
 
-from uuid import UUID
+from collections.abc import Sequence
+from uuid import UUID, uuid4
 
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
-from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE
+from onyx.agents.runtime import Run
+from onyx.agents.tool_execution import UNAVAILABLE_CALL_MESSAGE, cannot_ask_result
 from onyx.agents.tools import (
     HumanToolAnswer,
     InputDecision,
@@ -38,7 +41,14 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolProgress,
 )
+from onyx.chat.auto_approval import (
+    AutoApprovalCall,
+    AutoApprovalLLMFactory,
+    AutoApprovalVerdict,
+    decide_auto_approval,
+)
 from onyx.chat.models import SavedToolApproval, ToolApprovalDenial, ToolAutoApproval
+from onyx.chat.response import tool_arguments_for_display
 from onyx.db.approval_request import (
     create_approval_request__no_commit,
     lock_session_grants__no_commit,
@@ -54,11 +64,13 @@ from onyx.integrations.policy import (
     recheck_approval,
 )
 from onyx.llm.models import ToolCall, ToolResult
+from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
     is_builtin_action,
 )
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
 def open_tool_approval(
@@ -185,6 +197,76 @@ def record_auto_approval(
             reason=reason,
         )
     )
+
+
+class StorelessAutoApprovals:
+    """The approvals of a run with no run store (a usage-only incognito
+    chat). Nothing can wait and nothing is saved, so the Auto Approve Model
+    alone decides an Auto call: a safe call runs with no saved request, and
+    each other gated call is refused."""
+
+    def __init__(
+        self,
+        *,
+        tenant_id: str,
+        tools: Sequence[Tool],
+        auto_approval_llm: AutoApprovalLLMFactory,
+    ) -> None:
+        self._tenant_id = tenant_id
+        self._gated = {
+            tool.name: (tool, scope)
+            for tool in tools
+            if (scope := tool.approval) is not None
+        }
+        self._auto_approval_llm = auto_approval_llm
+
+    def request_approval(
+        self,
+        run: Run,  # noqa: ARG002
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+    ) -> ToolResult | ToolProgress | None:
+        call = nested_call or tool_call
+        gated = self._gated.get(call.name)
+        if gated is None:
+            return cannot_ask_result(call.name)
+        tool, scope = gated
+        details = tool.approval_details(call.arguments)
+        if details is None:
+            return None
+        if not scope.auto:
+            return cannot_ask_result(call.name)
+        token = CURRENT_TENANT_ID_CONTEXTVAR.set(self._tenant_id)
+        try:
+            decision = decide_auto_approval(
+                self._auto_approval_llm,
+                AutoApprovalCall(
+                    tool_name=call.name,
+                    description=tool.description,
+                    read_only=scope.read_only,
+                    arguments=call.arguments,
+                ),
+            )
+        finally:
+            CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
+        if decision.verdict is not AutoApprovalVerdict.SAFE:
+            return cannot_ask_result(call.name)
+        arguments = tool_arguments_for_display(call)
+        return ToolProgress(
+            details=ToolAutoApproval(
+                # Not saved: the ID only names the card's approval.
+                approval_id=str(uuid4()),
+                tool_call_id=call.id,
+                tool_name=call.name,
+                display_name=details.display_name,
+                arguments=arguments if details.payload is None else details.payload,
+                app_name=None,
+                reason=decision.reason,
+            )
+        )
+
+    def withdraw_approval(self, request_id: str) -> None:
+        """No request is ever opened."""
 
 
 def action_now_blocked(

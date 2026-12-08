@@ -842,7 +842,10 @@ default agent, is Blocked.
     the root run and for agent runs alike. An anonymous user and a
     `USAGE_ONLY` incognito turn (no run store) cannot wait:
     `chat/process_message.py:prepare_chat_turn` sets `NO_APPROVER`, so no Ask
-    action is built. The runtime's "this run cannot ask" error stays as a
+    action is built. A `USAGE_ONLY` turn gates Auto calls with
+    `chat/tool_approvals.py:StorelessAutoApprovals`: a call that the Auto
+    Approve Model finds safe runs and no request is saved, and each other
+    gated call is refused. The runtime's "this run cannot ask" error stays as a
     safety net. Nothing about approvals goes
     into the system prompt or tool descriptions. The root agent's question
     tool ([[tools-framework]]) asks the user where an approval can wait: a
