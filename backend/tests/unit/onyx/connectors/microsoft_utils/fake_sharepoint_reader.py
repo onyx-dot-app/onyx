@@ -43,6 +43,7 @@ class FakeSharepointReader(SharepointPermissionReader):
         link_scopes: dict[str, list[str] | Exception] | None = None,
         entra_group_ids: dict[str, str | None] | None = None,
         entra_members: dict[str, list[EntraMember] | Exception] | None = None,
+        entra_owners: dict[str, list[EntraMember]] | None = None,
         nested_entra_groups: dict[str, list[EntraGroup] | Exception] | None = None,
         entra_groups: list[EntraGroup] | None = None,
         entra_group_member_objects: dict[str, list[EntraDirectoryObject]] | None = None,
@@ -56,6 +57,7 @@ class FakeSharepointReader(SharepointPermissionReader):
         self.link_scopes = link_scopes or {}
         self.entra_group_ids = entra_group_ids or {}
         self.entra_members = entra_members or {}
+        self.entra_owners = entra_owners or {}
         self.nested_entra_groups = nested_entra_groups or {}
         self.entra_groups = entra_groups or []
         self.entra_group_member_objects = entra_group_member_objects or {}
@@ -130,6 +132,10 @@ class FakeSharepointReader(SharepointPermissionReader):
         if isinstance(members, Exception):
             raise members
         return members
+
+    def list_entra_group_owners(self, *, group_id: str) -> list[EntraMember]:
+        self.calls.append(ReaderCall(operation="list_entra_group_owners", key=group_id))
+        return self.entra_owners.get(group_id, [])
 
     def list_nested_entra_groups(
         self, *, group_id: str, max_rows: int | None = None
