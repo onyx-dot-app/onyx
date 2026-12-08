@@ -58,7 +58,10 @@ from onyx.db.approval_request import (
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import ApprovalDecidedVia, ApprovalDecision, ModelRole
 from onyx.db.integration import get_integration_by_id
-from onyx.db.integration_policy import get_session_granted_actions
+from onyx.db.integration_policy import (
+    get_session_granted_actions,
+    list_chat_task_links,
+)
 from onyx.db.llm import fetch_role_model
 from onyx.integrations.models import EffectivePolicy
 from onyx.integrations.policy import (
@@ -136,6 +139,7 @@ def open_tool_approval(
             and integration is not None
             and integration.users_can_save_always_allow
             and fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
+            and list_chat_task_links(db_session, chat_session_id) is None
         )
         db_session.commit()
     return PendingToolInput(

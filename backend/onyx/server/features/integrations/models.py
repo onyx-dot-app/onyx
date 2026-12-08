@@ -92,6 +92,8 @@ class ChatActionPolicyView(BaseModel):
     policy: EffectivePolicy
     # The user's pick for this chat; None follows `policy`.
     chat_policy: EffectivePolicy | None
+    # The policy that applies in this chat: the pick, limited as any pick is.
+    effective_policy: EffectivePolicy
     # The values that the user can pick for this chat.
     choices: list[EffectivePolicy]
 

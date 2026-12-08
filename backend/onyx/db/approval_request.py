@@ -159,7 +159,7 @@ def record_approval_decision__no_commit(
             decision=decision,
             decided_via=decided_via,
             decided_at=func.now(),
-            decision_reason=reason,
+            decision_reason=sanitize_string(reason) if reason is not None else None,
         )
         .returning(ApprovalRequest.id)
     )

@@ -2392,16 +2392,21 @@ def chat_action_policies(
         views: list[ChatActionPolicyView] = []
         for action in integration_actions(integration.id, db_session):
             chat_value = agent_integration.chat_policies.get(action.key)
-            choices = [
-                STORED_TO_EFFECTIVE[value]
-                for value in IntegrationActionPolicyValue
-                if (
-                    value is not IntegrationActionPolicyValue.AUTO
-                    or has_auto_approval_model
-                )
-                and decide(action.key, action, chat_value=value)
-                is STORED_TO_EFFECTIVE[value]
-            ]
+            # A task's settings decide its run, so its actions take no pick.
+            choices = (
+                []
+                if agent_integration.task_link
+                else [
+                    STORED_TO_EFFECTIVE[value]
+                    for value in IntegrationActionPolicyValue
+                    if (
+                        value is not IntegrationActionPolicyValue.AUTO
+                        or has_auto_approval_model
+                    )
+                    and decide(action.key, action, chat_value=value)
+                    is STORED_TO_EFFECTIVE[value]
+                ]
+            )
             views.append(
                 ChatActionPolicyView(
                     key=action.key,
@@ -2413,6 +2418,7 @@ def chat_action_policies(
                         if chat_value is not None
                         else None
                     ),
+                    effective_policy=decide(action.key, action, chat_value=chat_value),
                     choices=choices,
                 )
             )

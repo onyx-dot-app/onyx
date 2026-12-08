@@ -169,6 +169,7 @@ from onyx.db.incognito import (
     mark_incognito_user_files_deleting,
 )
 from onyx.db.integration import get_integration_by_id
+from onyx.db.integration_policy import list_chat_task_links
 from onyx.db.llm import fetch_role_model
 from onyx.db.models import (
     ApprovalRequest,
@@ -2403,6 +2404,7 @@ def auto_approve_for_chat(
             db_session, integration_id, approval.action_id
         )
         or fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is None
+        or list_chat_task_links(db_session, approval.chat_session_id) is not None
     ):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -2411,6 +2413,9 @@ def auto_approve_for_chat(
     chat_session = get_owned_chat_session(approval.chat_session_id, user.id, db_session)
     if chat_session is None or chat_session.deleted:
         raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    # Read the saved picks under the row lock that the save takes, so a pick
+    # saved at the same time is kept.
+    db_session.refresh(chat_session, with_for_update=True)
     saved = chat_session.tool_options
     kept = [
         entry
@@ -2458,6 +2463,8 @@ def auto_approve_for_chat(
             call,
         )
     if verdict.verdict is AutoApprovalVerdict.SAFE:
+        # The chat's picks can change while the model decides.
+        db_session.expire_all()
         policy = current_auto_policy(
             db_session,
             scope=ToolApprovalScope(

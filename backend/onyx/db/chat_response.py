@@ -67,6 +67,7 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ModelRole, record_mode_persists_content
+from onyx.db.integration_policy import list_chat_task_links
 from onyx.db.llm import fetch_role_model
 from onyx.db.models import (
     AcceptedChatInput,
@@ -1588,8 +1589,11 @@ def load_chat_approvals(
         )
         .order_by(ApprovalRequest.created_at, ApprovalRequest.id)
     ).all()
-    has_auto_approval_model = (
-        bool(rows) and fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
+    # A task's settings decide its run, so its chat takes no Auto pick.
+    can_auto = (
+        bool(rows)
+        and fetch_role_model(db_session, ModelRole.AUTO_APPROVAL) is not None
+        and list_chat_task_links(db_session, chat_session_id) is None
     )
     for (
         request,
@@ -1604,7 +1608,7 @@ def load_chat_approvals(
                 update={
                     "integration_kind": integration_kind,
                     "app_name": app_name,
-                    "can_auto_for_chat": has_auto_approval_model
+                    "can_auto_for_chat": can_auto
                     and integration_kind is not None
                     and bool(users_can_save_always_allow),
                 }
