@@ -82,6 +82,8 @@ test("bulk changes only the actions that accept the value and reset delegates to
   await user.keyboard("{ArrowDown}{Enter}");
   expect(onChange).toHaveBeenCalledWith({ read: "allow", secrets: "ask" });
   await user.click(screen.getByRole("combobox", { name: "Set permissions" }));
-  await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+  await user.keyboard(
+    "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}"
+  );
   expect(onReset).toHaveBeenCalledTimes(1);
 });

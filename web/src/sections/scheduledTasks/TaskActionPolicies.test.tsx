@@ -175,7 +175,9 @@ it("editing an integration that was turned off keeps its other settings", async 
   await user.click(
     screen.getByRole("combobox", { name: "Setting for Create issue" })
   );
-  await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+  await user.keyboard(
+    "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}"
+  );
   await user.click(screen.getByRole("button", { name: "Save changes" }));
   await user.click(screen.getByRole("button", { name: "Save task" }));
   expect(mockSave).toHaveBeenLastCalledWith([
@@ -227,7 +229,7 @@ it("counts a locked task Allow with the integration policy", async () => {
   ).toBeInTheDocument();
 });
 
-it("sets an action to Allow, Ask, Blocked or the integration setting", async () => {
+it("sets an action to Allow, Auto, Ask, Blocked or the integration setting", async () => {
   const user = setupUser();
   await renderLoaded(<Form />);
   await user.click(screen.getByRole("button", { name: "Manage actions" }));
@@ -237,11 +239,14 @@ it("sets an action to Allow, Ask, Blocked or the integration setting", async () 
   for (const label of [
     "Use integration setting (Ask)",
     "Allow",
+    "Auto",
     "Ask",
     "Blocked",
   ])
     expect(screen.getByRole("option", { name: label })).toBeInTheDocument();
-  await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
+  await user.keyboard(
+    "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}"
+  );
   await user.click(screen.getByRole("button", { name: "Save changes" }));
 
   expect(
