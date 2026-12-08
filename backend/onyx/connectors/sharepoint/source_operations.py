@@ -800,6 +800,18 @@ class SharepointSourceOperations(SourceOperations):
         return self._reads().list_entra_group_members(group_id=group_id)
 
     @source_operation(
+        capabilities={CredentialCapability.EXTERNAL_GROUP_SYNC},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Reads every owner of a Microsoft 365 group, under the same grant as "
+            "list_entra_group_members. The group members check reads one page "
+            "of members through list_entra_group_member_page."
+        ),
+    )
+    def list_entra_group_owners(self, *, group_id: str) -> list[EntraMember]:
+        return self._reads().list_entra_group_owners(group_id=group_id)
+
+    @source_operation(
         capabilities={CredentialCapability.DOC_PERMISSION_SYNC},
         consumes=OperationConsumes.CREDENTIAL,
     )

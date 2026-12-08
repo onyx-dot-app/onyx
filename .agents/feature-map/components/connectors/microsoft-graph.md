@@ -293,6 +293,12 @@ found keep the inherited access until the next run.
    its limiter after its credentials.
 11. `call-cost-from-url` **A new Graph call gets its cost from its URL.** Add a
    pattern to `graph_call_type` when a new endpoint has a cost above 1 RU.
+12. `m365-owners-own-group` **A Microsoft 365 group's owners are a group of
+   their own.** A group site grants the members claim `…|<group id>` and the
+   owners claim `…|<group id>_o`. Owners need not be members, so the owners
+   claim is stored as `<group id>_o` and read through `/groups/{id}/owners`
+   (`connectors/microsoft_utils/sharepoint_principals.py:entra_group_owners_id`). Check it before
+   `extract_guid`, which drops the suffix and merges the two sets.
 
 ---
 

@@ -12,6 +12,7 @@ from ee.onyx.external_permissions.microsoft_utils.sharepoint_permissions import 
     _get_nested_azuread_groups,
     _is_public_item,
     _resolve_document_groups,
+    get_entra_external_groups,
     get_external_access_from_sharepoint,
     get_hierarchy_node_external_access_from_sharepoint,
     get_sharepoint_external_groups,
@@ -23,6 +24,8 @@ from onyx.connectors.microsoft_utils.drive_items import DriveItemData
 from onyx.connectors.microsoft_utils.entra import EntraGroup
 from onyx.connectors.microsoft_utils.graph_errors import MicrosoftGraphError
 from onyx.connectors.microsoft_utils.models import (
+    EntraMember,
+    EntraMemberKind,
     SharepointPrincipal,
     SharepointRoleAssignment,
     SharepointSecurable,
@@ -630,3 +633,63 @@ def test_entra_group_grant_is_stored_as_its_bare_id() -> None:
 
     assert access.external_user_group_ids == {group_id}
     assert not access.is_public
+
+
+M365_GROUP_ID = "22222222-2222-2222-2222-222222222222"
+M365_MEMBERS_CLAIM = f"c:0o.c|federateddirectoryclaimprovider|{M365_GROUP_ID}"
+M365_OWNERS_CLAIM = f"{M365_MEMBERS_CLAIM}_o"
+
+
+def _entra_user(email: str) -> EntraMember:
+    return EntraMember(kind=EntraMemberKind.USER, id=email, user_principal_name=email)
+
+
+def _m365_site_reader() -> FakeSharepointReader:
+    """A group site that grants its Microsoft 365 group's members and owners,
+    where the owner is not one of the members."""
+    return FakeSharepointReader(
+        role_assignments={
+            SITE_URL: [
+                _entra_assignment(M365_MEMBERS_CLAIM, "Finance Members"),
+                _entra_assignment(M365_OWNERS_CLAIM, "Finance Owners"),
+            ]
+        },
+        entra_members={M365_GROUP_ID: [_entra_user("ada@contoso.com")]},
+        entra_owners={M365_GROUP_ID: [_entra_user("ben@contoso.com")]},
+    )
+
+
+def test_group_sync_reads_the_owners_of_a_microsoft_365_group() -> None:
+    groups = get_sharepoint_external_groups(_m365_site_reader(), SITE_URL)
+
+    assert {group.id: set(group.user_emails) for group in groups} == {
+        M365_GROUP_ID: {"ada@contoso.com"},
+        f"{M365_GROUP_ID}_o": {"ben@contoso.com"},
+    }
+
+
+def test_document_access_names_the_owners_apart_from_the_members() -> None:
+    reader = _m365_site_reader()
+
+    access = get_hierarchy_node_external_access_from_sharepoint(
+        reader, SITE_URL, HierarchyNodeType.SITE, None, None
+    )
+
+    assert access.external_user_group_ids == {M365_GROUP_ID, f"{M365_GROUP_ID}_o"}
+    nested_reads = [
+        call.key
+        for call in reader.calls
+        if call.operation == "list_nested_entra_groups"
+    ]
+    assert nested_reads == [M365_GROUP_ID]
+
+
+def test_stored_owners_grant_expands_to_the_owners() -> None:
+    reader = _m365_site_reader()
+
+    groups = get_entra_external_groups(reader, {f"{M365_GROUP_ID}_o"})
+
+    assert [(group.id, group.user_emails) for group in groups] == [
+        (f"{M365_GROUP_ID}_o", ["ben@contoso.com"])
+    ]
+    assert "list_entra_group_members" not in [call.operation for call in reader.calls]

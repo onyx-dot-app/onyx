@@ -81,6 +81,21 @@ def extract_guid(text: str) -> str | None:
         return None
 
 
+# A Microsoft 365 group's site grants its owners as `<group id>_o`, a set apart
+# from the group's members. The suffix also names that set's external group.
+ENTRA_GROUP_OWNERS_SUFFIX = "_o"
+_OWNERS_ID_RE = re.compile(
+    f"(?:^|\\|)({GUID_RE}){ENTRA_GROUP_OWNERS_SUFFIX}$", re.IGNORECASE
+)
+
+
+def entra_group_owners_id(identifier: str) -> str | None:
+    """The Entra group id when the identifier names a group's owners, as a
+    claims token or a stored `<group id>_o` id. None for anything else."""
+    match = _OWNERS_ID_RE.search(identifier)
+    return match.group(1) if match else None
+
+
 def find_group_id_by_name(reader: EntraGroupReader, display_name: str) -> str | None:
     try:
         return reader.find_entra_group_id(display_name=display_name)
