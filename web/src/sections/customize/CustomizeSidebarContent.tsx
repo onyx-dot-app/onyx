@@ -10,7 +10,10 @@ import { SvgBlocks, SvgLink, SvgPlug } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import useUserSkills from "@/hooks/useUserSkills";
 import { isInstalled, searchItems } from "@/lib/customize/catalog";
-import { installedIntegrations } from "@/lib/customize/integrations";
+import {
+  installedIntegrations,
+  integrationSearchText,
+} from "@/lib/customize/integrations";
 import {
   CUSTOMIZE_TABS,
   customizeTabHref,
@@ -21,7 +24,8 @@ import {
   type PluginPagePath,
 } from "@/lib/customize/paths";
 import { usePluginEntries, useSkillName } from "@/lib/customize/hooks";
-import { installedSkills } from "@/lib/customize/skills";
+import { pluginSearchText } from "@/lib/customize/plugins";
+import { installedSkills, skillSearchText } from "@/lib/customize/skills";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
 import { awaitsReview } from "@/lib/skills/sharing";
@@ -41,8 +45,9 @@ interface InstalledItem {
   name: string;
   /** Muted text at the end of the row, such as a plugin's skill count. */
   note?: string;
-  /** More text that the sidebar search matches. */
-  searchText?: string;
+  /** What the sidebar search matches: the same text as the item's catalog
+   * search. */
+  searchText: string;
   href:
     | `/app/customize/skills/${string}`
     | PluginPagePath
@@ -66,9 +71,7 @@ function InstalledList({ loading, items }: InstalledListProps) {
   const locale = useLocale();
   const [query, setQuery] = useState("");
   if (!loading && items.length === 0) return null;
-  const shown = searchItems(items, query, locale, (item) =>
-    [item.name, item.searchText ?? ""].join("\n")
-  );
+  const shown = searchItems(items, query, locale, (item) => item.searchText);
   return (
     <SidebarLayouts.Section title={t("title")}>
       {loading ? (
@@ -132,35 +135,34 @@ function InstalledSkills() {
   );
   const plugins = entries.filter((entry) => isInstalled(entry.state));
   // The standalone skills, then one row per installed plugin that opens
-  // its skills; a search finds a plugin by its skills' names too.
+  // its skills.
   return (
     <InstalledList
       loading={isLoading}
       items={[
         ...items.map(
-          ({ skill, name }): InstalledItem => ({
-            key: skill.id,
-            icon: skillIcon(skill),
-            name,
-            // A built-in is found by its display name and its own name.
-            searchText: skill.name,
-            href: skillHref(skill.id),
-            selected: pathname === skillHref(skill.id),
-            pendingReview: awaitsReview(skill),
+          (item): InstalledItem => ({
+            key: item.skill.id,
+            icon: skillIcon(item.skill),
+            name: item.name,
+            searchText: skillSearchText(item),
+            href: skillHref(item.skill.id),
+            selected: pathname === skillHref(item.skill.id),
+            pendingReview: awaitsReview(item.skill),
           })
         ),
-        ...plugins.flatMap(({ skill: plugin }): InstalledItem[] => {
-          const skills = plugin.plugin?.skills ?? [];
+        ...plugins.flatMap((entry): InstalledItem[] => {
+          const skills = entry.skill.plugin?.skills ?? [];
           return skills.length === 0
             ? []
             : [
                 {
-                  key: plugin.id,
-                  icon: skillIcon(plugin),
-                  name: plugin.name,
+                  key: entry.skill.id,
+                  icon: skillIcon(entry.skill),
+                  name: entry.skill.name,
                   note: t("skillCount", { count: skills.length }),
-                  searchText: skills.map((skill) => skill.name).join("\n"),
-                  href: pluginHref(plugin.id, "skills"),
+                  searchText: pluginSearchText(entry),
+                  href: pluginHref(entry.skill.id, "skills"),
                   selected: false,
                 },
               ];
@@ -179,15 +181,16 @@ function InstalledPlugins() {
   return (
     <InstalledList
       loading={isLoading}
-      items={entries.flatMap(({ skill, state }) =>
-        isInstalled(state)
+      items={entries.flatMap((entry) =>
+        isInstalled(entry.state)
           ? [
               {
-                key: skill.id,
-                icon: skillIcon(skill),
-                name: skill.name,
-                href: pluginHref(skill.id),
-                selected: pathname.startsWith(pluginHref(skill.id)),
+                key: entry.skill.id,
+                icon: skillIcon(entry.skill),
+                name: entry.skill.name,
+                searchText: pluginSearchText(entry),
+                href: pluginHref(entry.skill.id),
+                selected: pathname.startsWith(pluginHref(entry.skill.id)),
               },
             ]
           : []
@@ -211,6 +214,7 @@ function InstalledIntegrations() {
         key: String(integration.id),
         icon: integrationLogo(integration),
         name: integration.name,
+        searchText: integrationSearchText(integration),
         href: integrationHref(integration.id),
         selected: pathname === integrationHref(integration.id),
       }))}

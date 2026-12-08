@@ -168,30 +168,37 @@ test("the Skills sidebar lists every installed skill, then one row per installed
   expect(screen.queryByRole("link", { name: "plan" })).not.toBeInTheDocument();
 });
 
-test("Search installed filters the rows and finds a plugin by its skills' names", async () => {
-  window.history.replaceState(null, "", "/app/customize/skills");
-  mockFetch({
-    "/api/plugins/chat-skills": [],
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        customFixture({ id: "notes", name: "meeting-notes" }),
-        installedPlugin("kit", "review-kit", ["budget-check"]),
-      ],
-    },
-  });
-  render(<CustomizeSidebarContent />);
-  const user = setupUser();
+test.each(["skills", "plugins"])(
+  "Search installed on %s filters the rows and finds a plugin by its skills' names",
+  async (tab) => {
+    window.history.replaceState(null, "", `/app/customize/${tab}`);
+    mockFetch({
+      "/api/plugins/chat-skills": [],
+      "/api/plugins": {
+        builtins: [],
+        customs: [
+          customFixture({ id: "notes", name: "meeting-notes" }),
+          installedPlugin("kit", "review-kit", ["budget-check"]),
+          installedPlugin("write", "writing-kit", ["tighten"]),
+        ],
+      },
+    });
+    render(<CustomizeSidebarContent />);
+    const user = setupUser();
 
-  await user.type(
-    await screen.findByRole("searchbox", { name: copy.search }),
-    "budget"
-  );
-  expect(screen.getByRole("link", { name: /^review-kit/ })).toBeVisible();
-  expect(
-    screen.queryByRole("link", { name: "meeting-notes" })
-  ).not.toBeInTheDocument();
-});
+    await user.type(
+      await screen.findByRole("searchbox", { name: copy.search }),
+      "budget"
+    );
+    expect(screen.getByRole("link", { name: /^review-kit/ })).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "meeting-notes" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /^writing-kit/ })
+    ).not.toBeInTheDocument();
+  }
+);
 
 test("an integration whose organization sign-in expired stays in the sidebar", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations");
