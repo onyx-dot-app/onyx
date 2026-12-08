@@ -162,6 +162,8 @@ export default function ToolConnectCard({
                 <IntegrationConnectButton
                   integration={integration}
                   returnPath={locationKey(pathname, searchParams.toString())}
+                  // The height of "Not now" beside it.
+                  size="lg"
                 />
               )
             )}

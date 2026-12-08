@@ -6,6 +6,7 @@ import { Button, Text } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgKey } from "@opal/icons";
+import type { ContainerSizeVariants } from "@opal/types";
 import { useSWRConfig } from "swr";
 import {
   connectAction,
@@ -32,6 +33,9 @@ interface IntegrationConnectButtonProps {
   /** Called before a blocked popup moves the sign-in to this tab. */
   onRedirect?: () => void;
   label?: { text: string; ariaLabel: string };
+  /** Size of Connect and Reconnect. Default: the page buttons' size with a
+   * `label`, else "md". */
+  size?: ContainerSizeVariants;
   onBeforeConnect?: () => Promise<void>;
 }
 
@@ -45,6 +49,7 @@ export default function IntegrationConnectButton({
   onConnectFailed,
   onRedirect,
   label,
+  size = label ? "lg" : "md",
   onBeforeConnect,
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
@@ -137,7 +142,7 @@ export default function IntegrationConnectButton({
         <span ref={connectRef} className="contents">
           <Button
             key="connect"
-            size={label ? undefined : "md"}
+            size={size}
             prominence={
               label || action === "reconnect" ? "primary" : "secondary"
             }

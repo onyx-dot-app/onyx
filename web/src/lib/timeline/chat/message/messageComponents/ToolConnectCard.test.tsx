@@ -54,8 +54,16 @@ jest.mock("swr", () => ({
 }));
 jest.mock("@/sections/plugins/IntegrationConnectButton", () => ({
   __esModule: true,
-  default: ({ integration }: { integration: MemberIntegration }) => (
-    <button type="button">Connect {integration.name}</button>
+  default: ({
+    integration,
+    size,
+  }: {
+    integration: MemberIntegration;
+    size?: string;
+  }) => (
+    <button type="button" data-size={size}>
+      Connect {integration.name}
+    </button>
   ),
 }));
 
@@ -134,9 +142,10 @@ afterEach(() => jest.restoreAllMocks());
 test("a connect request shows the connect card, not the agent's options", async () => {
   render(<Harness />);
   expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
+  // Connect has the size of "Not now" beside it, an Opal button's default.
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
-  ).toBeInTheDocument();
+  ).toHaveAttribute("data-size", "lg");
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 });
 
