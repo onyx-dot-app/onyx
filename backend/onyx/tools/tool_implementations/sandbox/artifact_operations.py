@@ -27,16 +27,15 @@ from onyx.context.search.models import ChunkIndexRequest, IndexFilters, Inferenc
 from onyx.context.search.retrieval.search_runner import search_chunks
 from onyx.db.chat import (
     append_copied_artifact_version,
-    delete_chat_artifact,
     delete_unpublished_chat_artifacts,
     get_user_artifact_search_candidates,
     get_user_published_file,
     get_user_published_files,
     get_user_published_files_by_id,
-    rename_chat_artifact,
     save_chat_artifact,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library import delete_chat_artifact, rename_library_file__no_commit
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.document_index.interfaces import DocumentIndex
@@ -957,7 +956,9 @@ def manage(
                     if isinstance(operation, RenameOperation):
                         name = _checked_name(operation.new_name, file.file_name)
                         with get_session_with_current_tenant() as db_session:
-                            rename_chat_artifact(db_session, file.library_file_id, name)
+                            rename_library_file__no_commit(
+                                db_session, file.library_file_id, name
+                            )
                             db_session.commit()
                             newest = _published_file(
                                 db_session,

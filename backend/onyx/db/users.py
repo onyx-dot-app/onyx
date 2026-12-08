@@ -27,6 +27,7 @@ from onyx.db.enums import (
     MarketplaceKind,
     Permission,
 )
+from onyx.db.library import library_root_id, purge_user_library__no_commit
 from onyx.db.models import (
     ChatArtifact,
     ChatMessage,
@@ -60,7 +61,6 @@ from onyx.db.scoped_permissions import managed_group_member_ids_subquery
 from onyx.db.utils import is_check_violation, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.constants import ARTIFACT_TEXT_FILE_PREFIX
 from onyx.file_store.staging import delete_files_best_effort
 from onyx.server.features.sandbox.firecracker.purge import (
     purge_harness_sandboxes_in_background,
@@ -674,13 +674,13 @@ def reconcile_user_email__no_commit(
         .where(MCPServer.owner == old_email)
         .values(owner=normalized_new_email)
     )
-    # The search documents of the user's published files carry the old email
-    # as their ACL; the indexing beat writes them again with the new one. The
-    # files of deleted chats (REMOVED) have no document.
+    # The search documents of the user's Library files carry the old email
+    # as their ACL; the indexing beat writes them again with the new one.
+    # Trashed and Searchable-off files (REMOVED) have no document.
     db_session.execute(
         update(ChatArtifact)
         .where(
-            ChatArtifact.user_id == user_id,
+            ChatArtifact.root_id == library_root_id(user_id),
             ChatArtifact.index_status != ChatArtifactIndexStatus.REMOVED,
         )
         .values(index_status=ChatArtifactIndexStatus.PENDING, index_attempts=0)
@@ -1004,7 +1004,6 @@ def delete_user_from_db__no_commit(
     """Removes the user's personal marketplaces too, and queues their profile
     photo for deletion. The caller runs `finish_user_delete` after the
     commit."""
-    from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
 
@@ -1025,33 +1024,14 @@ def delete_user_from_db__no_commit(
                 ],
             },
         )
-    # Lock order, as in every artifact delete: the artifact rows, then their
-    # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
-    # in this transaction, which keeps them locked until then; the files go
-    # after the commit.
-    cleanup = UserDeleteCleanup(
-        chat_artifact_ids=list(
-            db_session.scalars(
-                select(ChatArtifact.id)
-                .where(ChatArtifact.user_id == user_to_delete.id)
-                .order_by(ChatArtifact.id)
-                .with_for_update()
-            )
-        )
+    # The user's Library goes with them: its rows in this transaction, its
+    # stored files after the commit.
+    chat_artifact_ids, library_file_ids = purge_user_library__no_commit(
+        db_session, user_to_delete.id
     )
-    for file_id, thumbnail_file_id, preview_file_id in lock_chat_artifact_version_files(
-        db_session, ChatArtifact.user_id == user_to_delete.id
-    ):
-        cleanup.file_ids.extend(
-            version_file_id
-            for version_file_id in (
-                thumbnail_file_id,
-                preview_file_id,
-                f"{ARTIFACT_TEXT_FILE_PREFIX}{file_id}",
-                file_id,
-            )
-            if version_file_id is not None
-        )
+    cleanup = UserDeleteCleanup(
+        file_ids=library_file_ids, chat_artifact_ids=chat_artifact_ids
+    )
     if user_to_delete.profile_image_file_id:
         cleanup.file_ids.append(user_to_delete.profile_image_file_id)
     # A personal marketplace holds only copies of its repository.

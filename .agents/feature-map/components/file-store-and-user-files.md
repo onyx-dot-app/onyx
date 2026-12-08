@@ -151,7 +151,7 @@ artifact is created),
 and `ChatArtifactVersion` numbers its files from 1 and holds each
 file's title and `version_reason` (a replace's, update's or restore's note).
 A delete (`library_manage_library`, after the user approves) removes
-an artifact (`db/chat.py:delete_chat_artifact`). Cleanup has one owner per
+an artifact (`db/library.py:delete_chat_artifact`). Cleanup has one owner per
 level: `delete_chat_artifact_files` cleans up one version by its file id (its
 thumbnail and preview PDF, then its file, whose delete removes the version
 row, in the transaction that holds the version's row lock and finds no link
@@ -166,7 +166,7 @@ copy. An artifact's name
 is `ChatArtifact.name` once a rename (`library_manage_library`) sets it, else the
 `FileRecord.display_name` of the version that the read selects, by default the
 newest available one; every read of the name
-uses that one expression (`db/chat.py:_newest_available_version`), and a
+uses that one expression (`db/library.py:newest_available_version`), and a
 later publish of the path keeps it. The download's Content-Disposition keeps
 the record's name. The sandbox tools `library_list` and `library_prepare_materialize`
 ([[code-execution]]) read these rows for the owner's chats that are not

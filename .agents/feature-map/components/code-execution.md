@@ -607,7 +607,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         or in attachments/artifacts/; no link check,
                                         as the daemon writes inside the session's
                                         os.Root. get_user_published_file (the
-                                        _newest_available_version lateral: a
+                                        newest_available_version lateral: a
                                         CHAT_ARTIFACT record whose object is not
                                         missing, in a listable chat) and the
                                         directories of every item come before
@@ -759,7 +759,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         version_number, or the artifact tool's /v<N>, must
                                         be the newest version, else the delete is refused,
                                         because it removes every version. Then
-                                        db/chat.delete_chat_artifact holds the artifact's
+                                        db/library.delete_chat_artifact holds the artifact's
                                         row lock while it removes the whole
                                         artifact, every version, also one published after the
                                         approval, oldest version first; a failed file delete
@@ -777,7 +777,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         extension, any case, by the list's last-dot rule
                                         (models.py:artifact_extension), after a non-empty
                                         name. rename:
-                                        db/chat.rename_chat_artifact sets ChatArtifact.name
+                                        db/library.rename_library_file__no_commit sets the name
                                         and bumps updated_at as a publish does (an
                                         artifact whose chat is deleted raises
                                         ArtifactNotFound, the not-found tool error); the result is

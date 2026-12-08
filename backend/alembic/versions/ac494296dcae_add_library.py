@@ -420,6 +420,12 @@ def _add_artifact_columns() -> None:
 
 def _backfill() -> None:
     op.execute(_DELETE_VERSIONLESS_ARTIFACTS)
+    # REMOVED meant "its chat is deleted"; such a file is now a live Library
+    # file, and the indexing beat writes its document again.
+    op.execute(
+        "UPDATE chat_artifact SET index_status = 'PENDING', index_attempts = 0 "
+        "WHERE index_status = 'REMOVED'"
+    )
     op.execute(
         _INSERT_ROOTS
     )  # migration-determinism: allow (one root per existing owner, id from md5 of the user id)

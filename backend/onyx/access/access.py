@@ -11,6 +11,7 @@ from onyx.access.utils import (
     prefix_user_email,
 )
 from onyx.configs.constants import (
+    CHAT_ARTIFACT_FILE_ORIGINS,
     PUBLIC_DOC_PAT,
     DocumentSource,
 )
@@ -33,6 +34,7 @@ from onyx.db.document import (
     get_access_info_for_documents,
     get_cc_pair_ids_for_documents,
 )
+from onyx.db.library import can_read_version, get_library_version_of_file
 from onyx.db.models import User, UserFile
 from onyx.db.user_file import fetch_user_files_with_access_relationships
 from onyx.utils.variable_functionality import (
@@ -270,20 +272,29 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     each in turn (cheapest first, so common paths short-circuit before the
     JSONB scan in `get_document_ids_from_file_connector_config`):
 
+    - A Library file's version or thumbnail (`CHAT_ARTIFACT_FILE_ORIGINS`),
+      decided first and only by `can_read_version`: the drive's owner, or a
+      reader of the chat that wrote the version. A message that lists the
+      file gives no access, so a shared chat's readers do not open versions
+      that other chats wrote.
     - `UserFile` owned by the user.
     - `UserFile` attached to a `Persona` the user can read (public, owned,
       or directly shared via `Persona.users`).
     - `ChatMessage.files` of a session the user owns or that is shared as
       `ChatSessionSharedStatus.PUBLIC`.
-    - A chat output file whose chat session the user may read (owned, or
-      shared as `PUBLIC`): a generated image by its stamped session, a
-      published file and its thumbnail by their artifact's chat.
+    - A chat output file whose stamped chat session the user may read.
     - `Document` whose ACL grants access (covers connector-ingested files).
 
     TODO(auth-perf): split `/chat/file` into per-asset-class endpoints so the
     URL carries the access context and one indexed lookup suffices, instead
     of fanning out 4–5 queries across unrelated classes on every request.
     """
+    # A primary-key lookup, so previews stay cheap.
+    owner = get_chat_output_file_owner(db_session, file_id)
+    if owner is not None and owner.origin in CHAT_ARTIFACT_FILE_ORIGINS:
+        found = get_library_version_of_file(db_session, file_id)
+        return found is not None and can_read_version(db_session, user, *found)
+
     if user_owns_user_file(db_session, file_id, user.id):
         return True
 
@@ -293,12 +304,9 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, a saved Python tool file
-    # reaches it only when the reply cites the id, and a published file only
-    # when its response is saved, so the stamp and the artifact are the real
-    # access paths for them. Kept above the connector branch so
-    # previews hit a PK lookup.
-    owner = get_chat_output_file_owner(db_session, file_id)
+    # Generated images never reach ChatMessage.files, and a saved Python tool
+    # file reaches it only when the reply cites the id, so the stamp is the
+    # real access path for them. Kept above the connector branch.
     if owner is not None:
         # An image from before the session stamp stays open to every user.
         if owner.chat_session_id is None:

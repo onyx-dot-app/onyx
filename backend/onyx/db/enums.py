@@ -407,6 +407,13 @@ class UserFileStatus(str, PyEnum):
     DELETING = "DELETING"
 
 
+class LibraryItemKind(str, PyEnum):
+    """A Library item: a file (ChatArtifact) or a folder (LibraryFolder)."""
+
+    FILE = "file"
+    FOLDER = "folder"
+
+
 class LibraryGrantPrincipal(str, PyEnum):
     """Who a Library grant (LibraryGrant) gives access to."""
 
