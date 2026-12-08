@@ -90,10 +90,9 @@ The list shows each integration with its type next to the name, and its **Instal
 The sign-in shows on the integration's page. Under the name, a private integration shows its owner.
 If you manage an integration that is not shared with you, the row shows **No access** and the reason.
 Use the pills under the title (**All**, **MCP servers**, **Apps**) and the search field to find an integration.
-Click **...** on a row to view its details, to turn it on, or to uninstall it.
-**Turn on** shows only for an integration that is off.
-An integration that needs your attention shows a badge next to its name: **Needs setup**, **Needs reconnect**,
-or **Off**. An integration that needs setup comes first. Point to the badge to see the reason,
+Click **...** on a row to view its details or to uninstall it.
+An integration that needs your attention shows a badge next to its name: **Needs setup** or **Needs reconnect**.
+An integration that needs setup comes first, and the row shows the reason under its name,
 for example a missing organization connection or OAuth client.
 
 The list shows ten integrations to a page. Use the arrows below it to see the next page.
@@ -115,19 +114,21 @@ and deletes its connections and action settings.
 ## Access and install setting
 
 Each integration has a company install setting.
-Set it in the **Install Setting** column of **Admin Panel → Integrations**,
-or on the **Overview** tab of the integration. While an integration shows **Needs setup**,
-its install setting shows **Not available**, and you cannot change it or its **Group Access**.
-When you finish the setup, the setting that you chose when you added it applies.
+Set it in the **Install Setting** column of **Admin Panel → Integrations**, or in the header of the integration's page.
+While an integration shows **Needs setup**, you can turn it **Off**,
+but you cannot change its install setting or its **Group Access**. When you finish the setup,
+the setting that you chose when you added it applies.
 
 | Install setting | Effect |
 | --- | --- |
+| **Off** | Off for everyone. Users cannot use it. Choose another setting to turn it on again. |
 | **Required** | On for each user. Users cannot turn it off. |
 | **Installed** | On for each user. Each user can turn it off. |
 | **Available** | Off for each user. Each user can turn it on in **Customize → Integrations**. |
 | **Not available** | Private. Only its owner and the people it is shared with can use it. |
 
 Only users with the organization-wide **Manage Actions** permission can change the install setting.
+Other admins who manage the integration can turn it **Off**, or back on with its current setting.
 
 When an integration is **Required** and each user signs in with their own account,
 each user must connect it before they can use chat or the Chrome extension.
@@ -182,7 +183,7 @@ Click an integration to open its detail page.
 
 | Tab | Settings |
 | --- | --- |
-| **Overview** | Name, description, type, sign-in, owner, install setting, and group settings. The page header holds **Share**, where you change the **Install Setting**, **Group Access**, and the people of a private integration, and **Uninstall** |
+| **Overview** | Name, description, type, sign-in, owner, install setting, and group settings. The page header holds the **Install Setting**, **Share**, where you also change **Group Access** and the people of a private integration, and **Uninstall** |
 | **Configuration** | Server URL, **Import a Spec** with the base URL and endpoints, or GraphQL endpoint and schema, sign-in mode and method, OAuth client, header template, **Users Can Save Always Allow**, and the organization connection |
 | **Actions** | **Default for New Actions**, then the read-only actions and the write actions, each with **Allow**, **Ask**, or **Blocked** |
 

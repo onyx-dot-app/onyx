@@ -180,7 +180,9 @@ test("shows each integration with its type, sign-in, install setting and status"
   expect(row.getByText(kindCopy.mcp_server)).toBeInTheDocument();
   expect(row.queryByText("Each user (OAuth)")).not.toBeInTheDocument();
   expect(
-    row.getByRole("button", { name: "Install setting of Linear" })
+    row.getByRole("button", {
+      name: `Install setting of Linear: ${messages.skills.installationPolicy.AVAILABLE.label}`,
+    })
   ).toHaveTextContent(messages.skills.installationPolicy.AVAILABLE.label);
   expect(row.queryByText(copy.status.ready)).not.toBeInTheDocument();
 
@@ -188,13 +190,15 @@ test("shows each integration with its type, sign-in, install setting and status"
     within(table).getByText("Reports API").closest("tr") as HTMLElement
   );
   expect(reportsRow.getByText(kindCopy.openapi)).toBeInTheDocument();
-  expect(reportsRow.getByText("Weekly reports")).toBeInTheDocument();
+  expect(
+    reportsRow.getByText("Connect the organization account")
+  ).toBeInTheDocument();
   expect(
     reportsRow.queryByText("Owned by owner@example.com")
   ).not.toBeInTheDocument();
   expect(
     reportsRow.getByRole("button", {
-      name: "Install setting of Reports API",
+      name: `Install setting of Reports API: ${messages.skills.installationPolicy.NOT_AVAILABLE.label}`,
     })
   ).toHaveTextContent(messages.skills.installationPolicy.NOT_AVAILABLE.label);
   expect(reportsRow.getByText(copy.status.needsSetup)).toBeInTheDocument();
@@ -202,7 +206,9 @@ test("shows each integration with its type, sign-in, install setting and status"
 
 test("shows the owner when the integration has no description", async () => {
   mockFetch({
-    "/api/admin/integrations": [{ ...reports, description: "" }],
+    "/api/admin/integrations": [
+      { ...reports, description: "", needs_setup: false, setup_reason: null },
+    ],
   });
   render(<IntegrationsPage />);
 
@@ -242,7 +248,9 @@ test("an organization-wide action manager changes the install setting", async ()
   });
   render(<IntegrationsPage />);
   await user.click(
-    await screen.findByRole("button", { name: "Install setting of Linear" })
+    await screen.findByRole("button", {
+      name: `Install setting of Linear: ${messages.skills.installationPolicy.AVAILABLE.label}`,
+    })
   );
   await user.click(
     screen.getByRole("option", {
@@ -260,14 +268,66 @@ test("an organization-wide action manager changes the install setting", async ()
   );
 });
 
-test("a scoped manager sees the install setting and cannot change it", async () => {
+test("a scoped manager turns an integration off but cannot change its install setting", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockGlobalHolder = false;
   mockScopedManager = true;
-  mockList();
+  const fetchMock = mockList({
+    "PATCH /api/admin/integrations/1": linear,
+  });
   render(<IntegrationsPage />);
+  await user.click(
+    await screen.findByRole("button", {
+      name: `Install setting of Linear: ${messages.skills.installationPolicy.AVAILABLE.label}`,
+    })
+  );
   expect(
-    await screen.findByRole("button", { name: "Install setting of Linear" })
-  ).toBeDisabled();
+    screen.getByRole("option", {
+      name: new RegExp(messages.skills.installationPolicy.REQUIRED.label),
+    })
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.click(
+    screen.getByRole("option", { name: new RegExp(`^${copy.status.off}`) })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PATCH", "/api/admin/integrations/1")
+    ).toEqual({ enabled: false })
+  );
+});
+
+test("picking an install setting for an integration that is off saves it, then turns it on", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const fetchMock = mockList({
+    "/api/admin/integrations": [{ ...linear, enabled: false }, reports],
+    "PUT /api/admin/integrations/1/installation-policy": {
+      installation_policy: "REQUIRED",
+    },
+    "PATCH /api/admin/integrations/1": linear,
+  });
+  render(<IntegrationsPage />);
+  const control = await screen.findByRole("button", {
+    name: `Install setting of Linear: ${copy.status.off}`,
+  });
+  expect(control).toHaveTextContent(copy.status.off);
+  await user.click(control);
+  await user.click(
+    screen.getByRole("option", {
+      name: new RegExp(messages.skills.installationPolicy.REQUIRED.label),
+    })
+  );
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "PATCH", "/api/admin/integrations/1")
+    ).toEqual({ enabled: true })
+  );
+  const writes = fetchMock.mock.calls
+    .filter(([, init]) => (init?.method ?? "GET") !== "GET")
+    .map(([input, init]) => `${init?.method} ${String(input)}`);
+  expect(writes).toEqual([
+    "PUT /api/admin/integrations/1/installation-policy",
+    "PATCH /api/admin/integrations/1",
+  ]);
 });
 
 test("lists an integration that needs setup first", async () => {
@@ -331,19 +391,25 @@ test("the Add menu has MCP server and Custom API", async () => {
   ).toEqual([copy.add.menu.mcpServer, copy.add.menu.customApi]);
 });
 
-test("an integration that needs setup is Not available and locked", async () => {
+test("an integration that needs setup keeps its install setting locked", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockFetch({
     "/api/admin/integrations": [{ ...reports, installation_policy: "DEFAULT" }],
   });
   render(<IntegrationsPage />);
 
   const select = await screen.findByRole("button", {
-    name: "Install setting of Reports API",
+    name: `Install setting of Reports API: ${messages.skills.installationPolicy.DEFAULT.label}`,
   });
   expect(select).toHaveTextContent(
-    messages.skills.installationPolicy.NOT_AVAILABLE.label
+    messages.skills.installationPolicy.DEFAULT.label
   );
-  expect(select).toBeDisabled();
+  await user.click(select);
+  expect(
+    screen.getByRole("option", {
+      name: new RegExp(messages.skills.installationPolicy.REQUIRED.label),
+    })
+  ).toHaveAttribute("aria-disabled", "true");
 });
 
 test("lists the servers that organization plugins need", async () => {

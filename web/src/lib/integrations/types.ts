@@ -25,6 +25,9 @@ export type InstallationPolicy =
   | "DEFAULT"
   | "AVAILABLE"
   | "NOT_AVAILABLE";
+/** What an admin sees and sets: Off, or the install setting of an
+ * integration that is on. */
+export type IntegrationAvailability = "OFF" | InstallationPolicy;
 export type McpTransport = "STREAMABLE_HTTP" | "SSE";
 export type OAuthProviderMode = "preset" | "manual" | "discovery";
 

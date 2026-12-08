@@ -15,14 +15,15 @@ interface IntegrationOverviewTabProps {
 }
 
 /** The description beside the facts of the integration and the plugins
- * that use it. The header's Share holds its install setting and group
- * settings. */
+ * that use it. The header holds its availability, and Share holds its
+ * group settings. */
 export default function IntegrationOverviewTab({
   integration,
 }: IntegrationOverviewTabProps) {
   const t = useTranslations("admin.integrations.detail.overview");
   const labels = useIntegrationLabels();
   const installation = useTranslations("admin.integrations.installation");
+  const status = useTranslations("admin.integrations.status");
   const groupCopy = useTranslations("skills.groups");
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
@@ -66,11 +67,9 @@ export default function IntegrationOverviewTab({
             : []),
           {
             label: installation("title"),
-            value: policyCopy.label(
-              integration.needs_setup
-                ? "NOT_AVAILABLE"
-                : integration.installation_policy
-            ),
+            value: integration.enabled
+              ? policyCopy.label(integration.installation_policy)
+              : status("off"),
           },
           ...(integration.group_settings.length > 0
             ? [

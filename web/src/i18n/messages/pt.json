@@ -10224,7 +10224,6 @@
             "title": "Este app usa padrões de URL",
             "description": "O Onyx não adiciona mais apps com padrões de URL. Para substituir este app, adicione um app REST personalizado para cada host que seus padrões de URL alcançam. Siga as etapas de configuração da documentação antes de excluir este app."
           },
-          "turnOn": "Ativar",
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Remover {url}",
@@ -10310,7 +10309,10 @@
         "description": "Quem recebe esta integração na organização.",
         "notAvailable": "Privada. Só a usam o proprietário e as pessoas com quem ela é compartilhada.",
         "required": "Os membros que entram com a própria conta precisam conectá-la antes de usar o chat.",
-        "needsSetup": "Não disponível até que a configuração seja concluída."
+        "needsSetup": "Não disponível até que a configuração seja concluída.",
+        "off": "Desativada para todos. Só os administradores a veem.",
+        "globalOnly": "Só um administrador de toda a organização altera esta configuração.",
+        "current": "Configuração de instalação de {name}: {policy}"
       },
       "ownedBy": "Proprietário: {owner}",
       "groupAccess": {

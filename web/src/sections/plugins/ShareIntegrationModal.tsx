@@ -18,8 +18,8 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
 import {
+  setIntegrationAvailability,
   setIntegrationGroupSettings,
-  setIntegrationInstallationPolicy,
   updateIntegrationShares,
 } from "@/lib/integrations/svc";
 import type {
@@ -28,17 +28,18 @@ import type {
   MemberIntegration,
 } from "@/lib/integrations/types";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { INHERIT } from "@/lib/skills/installationPolicy";
 import {
-  INHERIT,
-  INSTALLATION_POLICIES,
-} from "@/lib/skills/installationPolicy";
+  integrationAvailability,
+  isIntegrationAvailability,
+} from "@/lib/integrations/utils";
 import {
   groupAccessRows,
   groupSettingChanges,
   type GroupSettingRow,
 } from "@/lib/skills/sharing";
 import { Permission } from "@/lib/types";
-import { useIntegrationPolicyOptions } from "@/sections/integrations/IntegrationInstallSetting";
+import { useIntegrationAvailabilityOptions } from "@/sections/integrations/IntegrationAvailabilitySetting";
 import SkillGroupAccess from "@/sections/modals/skills/SkillGroupAccess";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
@@ -57,11 +58,15 @@ interface ShareDraft {
 
 export interface ShareIntegrationModalProps {
   integration: Pick<MemberIntegration, "id" | "name" | "auth_mode">;
-  /** On the admin page: the install setting and the group settings, which
+  /** On the admin page: the availability and the group settings, which
    * only an organization-wide action manager changes. */
   organization?: Pick<
     AdminIntegrationDetail,
-    "installation_policy" | "needs_setup" | "group_settings" | "group_shares"
+    | "enabled"
+    | "installation_policy"
+    | "needs_setup"
+    | "group_settings"
+    | "group_shares"
   >;
   onClose: () => void;
   onSaved: () => void;
@@ -69,7 +74,7 @@ export interface ShareIntegrationModalProps {
 
 /** Share a private integration with specific people, and with groups in
  * the Enterprise edition. A share gives use of the integration only. On the
- * admin page it also holds the install setting and the group settings, as
+ * admin page it also holds the availability and the group settings, as
  * the skill Share dialog does. Save stores every change. */
 export default function ShareIntegrationModal({
   integration,
@@ -82,7 +87,7 @@ export default function ShareIntegrationModal({
   const shareCopy = useTranslations("skills.modals.share");
   const { mutate: mutateKey } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  const policyOptions = useIntegrationPolicyOptions();
+  const availabilityOptions = useIntegrationAvailabilityOptions(organization);
   const managesOrganization = organization !== undefined && isGlobalHolder;
   // Only a private integration has shares.
   const isPrivate =
@@ -92,8 +97,10 @@ export default function ShareIntegrationModal({
     isPrivate ? SWR_KEYS.integrationAccess(integration.id) : null,
     errorHandlingFetcher
   );
-  const storedPolicy = organization?.installation_policy ?? null;
-  const [policy, setPolicy] = useState(storedPolicy);
+  const storedAvailability = organization
+    ? integrationAvailability(organization)
+    : null;
+  const [availability, setAvailability] = useState(storedAvailability);
   const storedGroups: GroupSettingRow[] = (
     organization?.group_settings ?? []
   ).map((setting) => ({
@@ -164,8 +171,11 @@ export default function ShareIntegrationModal({
       }
       if (managesOrganization) {
         // Shares go first: only a private integration takes them.
-        if (policy !== storedPolicy && policy !== null)
-          await setIntegrationInstallationPolicy(integration.id, policy);
+        if (availability !== storedAvailability && availability !== null)
+          await setIntegrationAvailability(
+            { ...organization, id: integration.id },
+            availability
+          );
         const changes = groupSettingChanges(storedGroups, groupRows);
         if (changes.length > 0)
           await setIntegrationGroupSettings(integration.id, changes);
@@ -284,27 +294,24 @@ export default function ShareIntegrationModal({
                       placeholder={installation("select", {
                         name: integration.name,
                       })}
-                      value={
-                        organization.needs_setup
-                          ? "NOT_AVAILABLE"
-                          : (policy ?? "")
-                      }
-                      disabled={settingsLocked}
-                      options={policyOptions}
-                      onValueChange={(picked) =>
-                        setPolicy(
-                          INSTALLATION_POLICIES.find(
-                            (option) => option === picked
-                          ) ?? policy
-                        )
-                      }
+                      value={availability ?? ""}
+                      disabled={busy}
+                      options={availabilityOptions}
+                      onValueChange={(picked) => {
+                        if (isIntegrationAvailability(picked))
+                          setAvailability(picked);
+                      }}
                     />
                   </Section>
                 }
               />
               <SkillGroupAccess
                 rows={groupAccess}
-                company={policy}
+                company={
+                  availability === "OFF"
+                    ? organization.installation_policy
+                    : availability
+                }
                 groups={groups ?? []}
                 disabled={settingsLocked}
                 onChoice={(groupId, choice) => {

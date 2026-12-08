@@ -10224,7 +10224,6 @@
             "title": "This app uses URL patterns",
             "description": "Onyx no longer adds URL-pattern apps. To replace this app, add a custom REST app for each host that its URL patterns reach. Do the setup steps in the docs before you delete this app."
           },
-          "turnOn": "Turn on",
           "linkedUrls": {
             "title": "Linked plugin servers",
             "remove": "Remove {url}",
@@ -10310,7 +10309,10 @@
         "description": "Who in the organization gets this integration.",
         "notAvailable": "Private. Only the owner and the people it is shared with use it.",
         "required": "Members who sign in with their own account must connect it before they can use chat.",
-        "needsSetup": "Not available until its setup is finished."
+        "needsSetup": "Not available until its setup is finished.",
+        "off": "Turned off for everyone. Only an admin sees it.",
+        "globalOnly": "Only an organization-wide admin changes this setting.",
+        "current": "Install setting of {name}: {policy}"
       },
       "ownedBy": "Owned by {owner}",
       "groupAccess": {

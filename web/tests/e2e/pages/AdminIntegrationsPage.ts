@@ -287,11 +287,12 @@ export class AdminIntegrationsPage {
     ).toBeVisible();
   }
 
-  /** The row's install setting: a button that opens the choices. */
+  /** The row's install setting: a button that opens the choices. Its name
+   * ends with the current value. */
   installSetting(name: string): Locator {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return this.page.getByRole("button", {
-      name: `Install setting of ${name}`,
-      exact: true,
+      name: new RegExp(`^Install setting of ${escaped}: `),
     });
   }
 

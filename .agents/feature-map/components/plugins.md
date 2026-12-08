@@ -18,9 +18,10 @@ Group or user restriction needs EE.
   `GET /admin/integrations`, with Name (under it the "No access" reason for a
   manager with no access of its own, else the description, else the owner of a
   private one) with the type chip (`sections/integrations/integrationLabels.ts:useKindBadge`) and a
-  status badge only when not ready, then Install Setting and the row menu
+  status badge only when it needs setup or reconnect (a `needs_setup` row shows
+  `setup_reason` as its description), then Install Setting and the row menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, also the detail page
-  header menu: View details in a table row, Turn on for an integration that is off, Uninstall; the name and description have no edit control)
+  header menu: View details in a table row, Uninstall; the name and description have no edit control)
   (ten to a page through `sections/customize/AdminTable.tsx`, the same
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
@@ -31,8 +32,8 @@ Group or user restriction needs EE.
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
   published versions of Organization library and company marketplace plugins,
   one row per `mcp_server_match_key`, filtered by the page search, with an
-  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (Install Setting is shown as Not
-  available and locked while `needs_setup`; `PUT .../installation-policy`
+  Add that opens the prefilled add form, for global MANAGE_ACTIONS holders only) (while `needs_setup` the
+  install settings other than Off and the stored one are locked; `PUT .../installation-policy`
   and `PUT .../group-settings` refuse a change then, and the stored setting applies after setup); a type filter and
   search. The "Add"
   menu (here and on the Customize Integrations tab) has MCP server, Custom
@@ -57,14 +58,20 @@ Group or user restriction needs EE.
   `web/src/app/admin/integrations/layout.tsx` keeps that page mounted. Only a
   global action manager sees "For the organization" (under Advanced); everyone
   else adds "For me".
-  The install setting select (`sections/integrations/IntegrationInstallSetting.tsx`,
-  in the list) is the company setting; a global action
-  manager changes it through `PUT /admin/integrations/{id}/installation-policy`.
+  The install setting select (`sections/integrations/IntegrationAvailabilitySetting.tsx`,
+  in the list and the detail page header) is the one admin control for
+  `Integration.enabled` and the company setting: Off, then the policies
+  (`lib/integrations/utils.ts:integrationAvailability` shows Off whenever
+  `enabled` is false). `lib/integrations/svc.ts:setIntegrationAvailability`
+  saves it: Off sends `PATCH /admin/integrations/{id}` with `enabled: false`
+  and keeps the policy; a policy sends `PUT .../installation-policy` when it
+  changed, then `enabled: true` when the integration was off. Any manager can
+  pick Off or the stored policy; only a global action manager picks another.
   Not available keeps the integration private: its owner and its shares use it.
   A plugin holds skills only. The detail page header's Share opens
   `sections/plugins/ShareIntegrationModal.tsx` with `organization`: the people
   shares of a private integration, and for a global action manager the
-  install setting and Group Access (`SkillGroupAccess`, through
+  same Off-or-policy choice and Group Access (`SkillGroupAccess`, through
   `PUT /admin/integrations/{id}/group-settings`). Save stores them in that
   order; Overview shows them as facts. The member list shows an integration with a group setting as No
   access to a user outside those groups, below the usable ones; a private
@@ -456,10 +463,8 @@ only the configuration of a chat that does not exist yet.
    never writes `Persona__Tool` or agent settings. A new action follows the
    admin default row and the agent's `default` setting.
 7. `no-workspace-enable-from-url` **A URL never turns an integration on.**
-   Only `PATCH /admin/integrations/{id}` with `enabled` changes it. The admin
-   page has no control to turn one off (uninstall it instead); an integration
-   that is off shows Off, a "Turn on" button in the detail page header and a
-   "Turn on" item in its table row menu. A query flag alone must
+   Only `PATCH /admin/integrations/{id}` with `enabled` changes it, from the
+   admin install setting select (Off, or a policy that turns it back on). A query flag alone must
    never enable tools for the whole workspace.
 8. `connection-status-is-credential-state` **`connection_status` is credential
    state, not a UI decision.** It is `not_connected`, `connected` or

@@ -10224,7 +10224,6 @@
             "title": "此应用使用 URL 模式",
             "description": "Onyx 不再添加 URL 模式应用。要替换此应用，请为其 URL 模式涉及的每个主机添加一个自定义 REST 应用。删除此应用前，请完成文档中的设置步骤。"
           },
-          "turnOn": "开启",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
@@ -10310,7 +10309,10 @@
         "description": "组织中谁可以使用此集成。",
         "notAvailable": "私有。只有所有者和共享对象可以使用。",
         "required": "使用自己账号登录的成员必须先连接它，才能使用聊天。",
-        "needsSetup": "完成设置之前不可用。"
+        "needsSetup": "完成设置之前不可用。",
+        "off": "已为所有人关闭。只有管理员可以看到它。",
+        "globalOnly": "只有组织级管理员可以更改此设置。",
+        "current": "{name} 的安装设置：{policy}"
       },
       "ownedBy": "所有者：{owner}",
       "groupAccess": {

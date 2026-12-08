@@ -10224,7 +10224,6 @@
             "title": "Cette app utilise des modèles d'URL",
             "description": "Onyx n'ajoute plus d'apps à modèles d'URL. Pour remplacer cette app, ajoutez une app REST personnalisée pour chaque hôte que ses modèles d'URL atteignent. Suivez les étapes de configuration de la documentation avant de supprimer cette app."
           },
-          "turnOn": "Activer",
           "linkedUrls": {
             "title": "Serveurs de plugins liés",
             "remove": "Retirer {url}",
@@ -10310,7 +10309,10 @@
         "description": "Qui reçoit cette intégration dans l’organisation.",
         "notAvailable": "Privée. Seuls le propriétaire et les personnes avec qui elle est partagée l’utilisent.",
         "required": "Les membres qui se connectent avec leur propre compte doivent la connecter avant d'utiliser le chat.",
-        "needsSetup": "Non disponible tant que la configuration n'est pas terminée."
+        "needsSetup": "Non disponible tant que la configuration n'est pas terminée.",
+        "off": "Désactivée pour tout le monde. Seuls les admins la voient.",
+        "globalOnly": "Seul un admin de toute l’organisation modifie ce réglage.",
+        "current": "Paramètre d'installation de {name} : {policy}"
       },
       "ownedBy": "Propriété de {owner}",
       "groupAccess": {

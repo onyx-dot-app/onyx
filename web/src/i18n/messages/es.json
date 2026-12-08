@@ -10224,7 +10224,6 @@
             "title": "Esta app usa patrones de URL",
             "description": "Onyx ya no añade apps con patrones de URL. Para reemplazar esta app, añade una app REST personalizada para cada host al que llegan sus patrones de URL. Sigue los pasos de configuración de la documentación antes de eliminar esta app."
           },
-          "turnOn": "Activar",
           "linkedUrls": {
             "title": "Servidores de plugins vinculados",
             "remove": "Quitar {url}",
@@ -10310,7 +10309,10 @@
         "description": "Quién recibe esta integración en la organización.",
         "notAvailable": "Privada. Solo la usan el propietario y las personas con quienes se comparte.",
         "required": "Los miembros que inician sesión con su propia cuenta deben conectarla antes de usar el chat.",
-        "needsSetup": "No disponible hasta que termine su configuración."
+        "needsSetup": "No disponible hasta que termine su configuración.",
+        "off": "Desactivada para todos. Solo los administradores la ven.",
+        "globalOnly": "Solo un administrador de toda la organización cambia este ajuste.",
+        "current": "Configuración de instalación de {name}: {policy}"
       },
       "ownedBy": "Propiedad de {owner}",
       "groupAccess": {

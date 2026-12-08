@@ -5,6 +5,7 @@ import type {
   GraphQLConfig,
   InstallationPolicy,
   IntegrationActionsResponse,
+  IntegrationAvailability,
   IntegrationActionsUpdate,
   IntegrationCreate,
   IntegrationGroupSettingChange,
@@ -159,6 +160,27 @@ export async function setIntegrationInstallationPolicy(
   await request(SWR_KEYS.adminIntegrationInstallationPolicy(id), "PUT", {
     installation_policy: installationPolicy,
   });
+}
+
+/** Off turns the integration off and keeps its install setting. Any other
+ * choice saves that install setting first, then turns the integration on. */
+export async function setIntegrationAvailability(
+  integration: {
+    id: number;
+    enabled: boolean;
+    installation_policy: InstallationPolicy;
+  },
+  next: IntegrationAvailability
+): Promise<void> {
+  if (next === "OFF") {
+    if (integration.enabled)
+      await updateIntegration(integration.id, { enabled: false });
+    return;
+  }
+  if (next !== integration.installation_policy)
+    await setIntegrationInstallationPolicy(integration.id, next);
+  if (!integration.enabled)
+    await updateIntegration(integration.id, { enabled: true });
 }
 
 /** Set the install setting of some groups. A group left out keeps its

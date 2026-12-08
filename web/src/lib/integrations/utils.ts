@@ -1,5 +1,9 @@
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import type { AdminIntegration } from "@/lib/integrations/types";
+import { INSTALLATION_POLICIES } from "@/lib/skills/installationPolicy";
+import type {
+  AdminIntegration,
+  IntegrationAvailability,
+} from "@/lib/integrations/types";
 
 export type IntegrationDetailTab = "overview" | "configuration" | "actions";
 
@@ -15,6 +19,23 @@ export function integrationDetailHref(
 ): `/admin/integrations/${number}` | `/admin/integrations/${number}?${string}` {
   const path: `/admin/integrations/${number}` = `${ADMIN_ROUTES.INTEGRATIONS.path}/${id}`;
   return tab && tab !== "overview" ? `${path}?tab=${tab}` : path;
+}
+
+export function integrationAvailability(
+  integration: Pick<AdminIntegration, "enabled" | "installation_policy">
+): IntegrationAvailability {
+  return integration.enabled ? integration.installation_policy : "OFF";
+}
+
+const AVAILABILITIES: readonly IntegrationAvailability[] = [
+  "OFF",
+  ...INSTALLATION_POLICIES,
+];
+
+export function isIntegrationAvailability(
+  value: string
+): value is IntegrationAvailability {
+  return AVAILABILITIES.some((availability) => availability === value);
 }
 
 export function parsePositiveId(value: string | undefined): number | null {

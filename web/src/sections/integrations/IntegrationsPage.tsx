@@ -39,7 +39,7 @@ import PlaygroundCapsNotice from "@/lib/playground/PlaygroundCapsNotice";
 import { usePlaygroundCaps } from "@/lib/playground/hooks";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
-import IntegrationInstallSetting from "@/sections/integrations/IntegrationInstallSetting";
+import IntegrationAvailabilitySetting from "@/sections/integrations/IntegrationAvailabilitySetting";
 import RequestedIntegrations, {
   useRequestedServers,
 } from "@/sections/integrations/RequestedIntegrations";
@@ -148,7 +148,7 @@ export default function IntegrationsPage() {
                 alignItems="stretch"
                 onClick={(event) => event.stopPropagation()}
               >
-                <IntegrationInstallSetting integration={row} />
+                <IntegrationAvailabilitySetting integration={row} />
               </Section>
             ),
           },
@@ -286,6 +286,9 @@ function IntegrationName({ integration }: IntegrationNameProps) {
           : [kindBadge, { ...status, size: 5 }]
       }
       description={
+        (integration.needs_setup
+          ? (integration.setup_reason ?? t("detail.overview.needsSetupDefault"))
+          : null) ??
         (integration.enabled ? stateReason(integration) : null) ??
         (integration.description ||
           (integration.access.owner_email

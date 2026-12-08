@@ -20,6 +20,7 @@ import CustomizePanel, {
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import IntegrationOverviewTab from "@/sections/integrations/IntegrationOverviewTab";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
+import IntegrationAvailabilitySetting from "@/sections/integrations/IntegrationAvailabilitySetting";
 import IntegrationConfigurationTab from "@/sections/integrations/IntegrationConfigurationTab";
 import IntegrationActionsTab from "@/sections/integrations/IntegrationActionsTab";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -119,6 +120,7 @@ export default function IntegrationDetailPage({
         status && (
           <>
             {status.color !== "success" && <Badge size={6} {...status} />}
+            <IntegrationAvailabilitySetting integration={data} />
             {data.can_manage &&
               (data.installation_policy === "NOT_AVAILABLE" ||
                 isGlobalHolder) && (

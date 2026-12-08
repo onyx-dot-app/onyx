@@ -181,7 +181,7 @@ test("Share holds the install setting and the group settings, and Save stores bo
   ).toEqual({ installation_policy: "REQUIRED" });
 });
 
-test("an integration that is off shows Off and Turn on", async () => {
+test("an integration that is off shows Off, and picking a setting turns it on", async () => {
   const fetchMock = mockFetch({
     [URL_DETAIL]: makeDetail({ enabled: false }),
     [`PATCH ${URL_DETAIL}`]: makeDetail(),
@@ -189,16 +189,18 @@ test("an integration that is off shows Off and Turn on", async () => {
   });
   const u = user();
   open();
-  expect(
-    await screen.findByText(copy.status.off, {
-      selector: "[data-opal-content-title]",
-    })
-  ).toBeInTheDocument();
+  const control = await screen.findByRole("button", {
+    name: `Install setting of Linear: ${copy.status.off}`,
+  });
+  expect(control).toHaveTextContent(copy.status.off);
+  await u.click(control);
   await u.click(
-    screen.getByRole("button", { name: detailCopy.overview.turnOn })
+    await screen.findByRole("option", {
+      name: new RegExp(messages.skills.installationPolicy.AVAILABLE.label),
+    })
   );
   await waitFor(() =>
-    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toMatchObject({
+    expect(requestBody(fetchMock, "PATCH", URL_DETAIL)).toEqual({
       enabled: true,
     })
   );
