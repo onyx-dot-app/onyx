@@ -341,6 +341,7 @@ chrome.tabs.onUpdated.addListener(browserRelay.onTabUpdated);
 // A side panel holds a port with its window ID. When its last port closes,
 // the panel is gone and its chat loses access.
 const sidePanelPorts = new Map();
+browserRelay.setSidePanelCheck((windowId) => [...sidePanelPorts.values()].includes(windowId));
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== SIDE_PANEL_PORT) return;
   port.onMessage.addListener((message) => {

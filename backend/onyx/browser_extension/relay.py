@@ -19,6 +19,7 @@ server, so the two meet in the cache:
 import hashlib
 import json
 import time
+from contextlib import nullcontext
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -55,6 +56,9 @@ MAX_GRANT_SECONDS = 8 * 3600
 _POLL_SECONDS = 1
 _GRANT_LOCK_SECONDS = 10
 MAX_INSTALLATIONS = 20
+# GrantReport.tabs has the same limit
+MAX_GRANT_TABS = 50
+_SHOW_TAB_SECONDS = 10
 
 
 def _key(*parts: object) -> str:
@@ -243,6 +247,23 @@ def load_grant(
     return _held_grant(_cache(tenant_id), chat_session_id, user_id)
 
 
+def _installation_lock(
+    cache: CacheBackend, user_id: UUID, installation_id: UUID
+) -> CacheLock:
+    """Taken after a chat's grant lock, never before it."""
+    return cache.lock(
+        _key("installation_lock", user_id, installation_id),
+        timeout=_GRANT_LOCK_SECONDS,
+    )
+
+
+def _still_bound(cache: CacheBackend, grant: ChromeGrant) -> bool:
+    """Whether the grant's installation still serves the grant's chat; a bind
+    of another chat deletes the grant (`_drop_other_chat`)."""
+    bound = cache.get(installation_grant_key(grant.user_id, grant.installation_id))
+    return bound is not None and bound.decode() == str(grant.chat_session_id)
+
+
 def _store_grant(cache: CacheBackend, grant: ChromeGrant) -> None:
     ttl = max(1, int(grant.expires_at - time.time()))
     cache.set(_key("grant", grant.chat_session_id), grant.model_dump_json(), ex=ttl)
@@ -278,10 +299,7 @@ def bind_chat(
             return None
         # The installation's own lock (always taken after a chat's) keeps two
         # chats' binds from both keeping the installation.
-        with cache.lock(
-            _key("installation_lock", user_id, installation_id),
-            timeout=_GRANT_LOCK_SECONDS,
-        ):
+        with _installation_lock(cache, user_id, installation_id):
             _drop_other_chat(cache, user_id, installation_id, chat_session_id)
             grant = ChromeGrant(
                 user_id=user_id,
@@ -302,6 +320,8 @@ def bind_chat(
             if tab_id is not None:
                 grant.current = str(tab_id)
                 if not any(tab.id == grant.current for tab in grant.tabs):
+                    # The oldest tabs leave, so the grant stays in its limit.
+                    grant.tabs = grant.tabs[-(MAX_GRANT_TABS - 1) :]
                     grant.tabs.append(GrantTab(id=grant.current))
             _store_grant(cache, grant)
             cache.set(
@@ -309,8 +329,8 @@ def bind_chat(
                 str(chat_session_id),
                 ex=MAX_GRANT_SECONDS,
             )
-            # Queued inside the locks, so the extension gets the binds in the
-            # order that the server made them.
+            # Queued under the locks, so the extension gets binds in the
+            # order that the grants changed.
             _send(
                 cache,
                 user_id,
@@ -347,14 +367,6 @@ def _drop_other_chat(
         cache.delete_if_value(key, raw)
 
 
-def _still_bound(cache: CacheBackend, grant: ChromeGrant) -> bool:
-    """Whether the grant's installation still serves the grant's chat; a bind
-    of another chat deletes the grant (`_drop_other_chat`). Read under the
-    installation's lock."""
-    bound = cache.get(installation_grant_key(grant.user_id, grant.installation_id))
-    return bound is not None and bound.decode() == str(grant.chat_session_id)
-
-
 def save_grant(
     tenant_id: str, user_id: UUID, installation_id: UUID, report: GrantReport
 ) -> ChromeGrant | None:
@@ -366,12 +378,7 @@ def save_grant(
         grant = _held_grant(cache, report.chat_session_id, user_id, installation_id)
         if grant is None:
             return None
-        # The installation's lock orders this write with a bind of another
-        # chat, which replaces this grant.
-        with cache.lock(
-            _key("installation_lock", user_id, installation_id),
-            timeout=_GRANT_LOCK_SECONDS,
-        ):
+        with _installation_lock(cache, user_id, installation_id):
             if not _still_bound(cache, grant):
                 return None
             grant.tabs, grant.current = report.tabs, report.current
@@ -386,16 +393,45 @@ def end_grant(
     *,
     notify: bool,
     installation_id: UUID | None = None,
-) -> None:
+) -> bool:
     """End the chat's grant. `notify` tells the extension, for a stop from
     Onyx. A stop in the extension passes its `installation_id`, so it ends
     only a grant that it holds. A disconnected extension learns of the end
-    when it reports its grant on reconnect."""
+    when it reports its grant on reconnect. Returns False only when another
+    installation holds the chat's live grant; a late stop for an expired
+    grant still returns True, so the caller can turn the chat's switch off."""
     cache = _cache(tenant_id)
     with _grant_lock(cache, chat_session_id):
-        grant = _held_grant(cache, chat_session_id, user_id, installation_id)
+        grant = _held_grant(cache, chat_session_id, user_id)
+        if (
+            grant is not None
+            and installation_id is not None
+            and grant.installation_id != installation_id
+        ):
+            return False
+        # A turn that read the chat's switch before this end ends the grant
+        # that it binds after it (`revoked_since`).
+        cache.set(
+            _key("revoked", user_id, chat_session_id),
+            repr(time.time()),
+            ex=MAX_GRANT_SECONDS,
+        )
         if grant is not None:
             _end_grant(cache, grant, notify=notify)
+        return True
+
+
+def revoked_since(
+    tenant_id: str, user_id: UUID, chat_session_id: UUID, since: float
+) -> bool:
+    """Whether the user's access of the chat ended (a stop, or the switch
+    turned off) at or after `since`, a `time.time()` value. Keyed by user, so
+    another user's message cannot end it."""
+    value = _cache(tenant_id).get(_key("revoked", user_id, chat_session_id))
+    if value is None:
+        return False
+    text = value.decode() if isinstance(value, bytes) else str(value)
+    return float(text) >= since
 
 
 def _end_grant(cache: CacheBackend, grant: ChromeGrant, *, notify: bool) -> None:
@@ -415,6 +451,29 @@ def _end_grant(cache: CacheBackend, grant: ChromeGrant, *, notify: bool) -> None
         )
 
 
+# ---- show the chat's tab ----
+
+
+def show_tab(tenant_id: str, user_id: UUID, chat_session_id: UUID) -> bool:
+    """Ask the grant's extension to bring the chat's current tab to the front.
+    False when the chat has no tab in a connected Chrome."""
+    grant = load_grant(tenant_id, chat_session_id, user_id)
+    if grant is None or grant.current is None:
+        return False
+    cache = _cache(tenant_id)
+    presence = _presence(cache, user_id, grant.installation_id)
+    if presence is None:
+        return False
+    _send(
+        cache,
+        user_id,
+        presence,
+        {"type": "show_tab", "chat_session_id": str(chat_session_id)},
+        _SHOW_TAB_SECONDS,
+    )
+    return True
+
+
 # ---- the tools' backend ----
 
 NO_GRANT_MESSAGE = (
@@ -424,8 +483,12 @@ NO_GRANT_MESSAGE = (
 )
 SITE_ACTION_PREFIX = "onyx:chrome.site:"
 NOT_CONNECTED_MESSAGE = (
-    "The user's Chrome is not connected to Onyx. Ask the user to open Chrome "
-    "with the Onyx extension signed in."
+    "The user's Chrome is not connected to Onyx: the Onyx extension is not "
+    'installed, is turned off, or is not signed in to Onyx. "Your Chrome" is '
+    "on for this chat. Do not retry the browser in this response. Tell the user "
+    "to turn on the Onyx extension in Chrome and sign in to Onyx there, then "
+    "send the message again. To use the sandbox browser instead, the user can "
+    'turn off "Your Chrome" in the chat\'s Actions menu.'
 )
 LOST_MESSAGE = (
     "The user's Chrome did not answer, so the outcome is unknown. Check the "
@@ -491,10 +554,7 @@ class ChromeBrowser(BrowserBackend):
             grant = _held_grant(cache, self._chat_session_id, self._user_id)
             if grant is None:
                 return
-            with cache.lock(
-                _key("installation_lock", grant.user_id, grant.installation_id),
-                timeout=_GRANT_LOCK_SECONDS,
-            ):
+            with _installation_lock(cache, self._user_id, grant.installation_id):
                 if not _still_bound(cache, grant):
                     return
                 if grant.once_response_id != self._response_id:
@@ -513,7 +573,8 @@ class ChromeBrowser(BrowserBackend):
             raise tool_error("upload is not available in the user's Chrome.")
         grant = load_grant(self._tenant_id, self._chat_session_id, self._user_id)
         if grant is None:
-            raise tool_error(NO_GRANT_MESSAGE)
+            connected = connected_installations(self._tenant_id, self._user_id)
+            raise tool_error(NO_GRANT_MESSAGE if connected else NOT_CONNECTED_MESSAGE)
         cache = _cache(self._tenant_id)
         presence = _presence(cache, self._user_id, grant.installation_id)
         if presence is None:
@@ -538,6 +599,39 @@ class ChromeBrowser(BrowserBackend):
         # A turn stopped during the lookups above sends nothing.
         if cancellation is not None:
             cancellation.check()
+
+        def mark_cancelled() -> None:
+            # A command still in the list must not run after the turn stopped.
+            cache.set(_key("cancelled", command_id), "1", ex=int(timeout_seconds) + 1)
+
+        with (
+            cancellation.on_cancel(mark_cancelled)
+            if cancellation is not None
+            else nullcontext()
+        ):
+            return self._run(
+                cache,
+                presence,
+                grant,
+                command_id,
+                method,
+                params,
+                allowed,
+                timeout_seconds,
+            )
+
+    def _run(
+        self,
+        cache: CacheBackend,
+        presence: Presence,
+        grant: ChromeGrant,
+        command_id: str,
+        method: str,
+        params: dict[str, JsonValue],
+        allowed: set[str],
+        timeout_seconds: float,
+    ) -> dict[str, JsonValue]:
+        cancellation = current_cancellation()
         deadline = _send(
             cache,
             self._user_id,
@@ -553,13 +647,7 @@ class ChromeBrowser(BrowserBackend):
             timeout_seconds,
         )
         while time.time() < deadline:
-            if cancellation is not None and cancellation.cancelled:
-                # A command still in the list must not run after the turn stopped.
-                cache.set(
-                    _key("cancelled", command_id),
-                    "1",
-                    ex=max(1, int(deadline - time.time()) + 1),
-                )
+            if cancellation is not None:
                 cancellation.check()
             popped = cache.blpop([_key("result", command_id)], timeout=_POLL_SECONDS)
             if popped is not None:

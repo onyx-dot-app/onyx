@@ -16,6 +16,8 @@ const MAX_BACKOFF_MS = 60_000;
 const WAKE_MS = 5_000;
 // The relay's limits on a tab's title and URL
 const MAX_TITLE_CHARS = 500;
+// The server's limit of a grant's tabs (GrantReport.tabs)
+const MAX_GRANT_TABS = 50;
 const MAX_URL_CHARS = 2048;
 
 /** A queue that runs its jobs one at a time; a failed job does not stop it. */
@@ -32,6 +34,9 @@ function queue() {
 // that Stop removed, and a report never overtakes a Stop.
 const serial = queue();
 const commandQueue = queue();
+// Tab grouping runs one tab at a time, outside `serial`: two tabs of one
+// window then share one Onyx group, and a drag's retries never hold up Stop.
+const groupQueue = queue();
 
 let socket = null;
 let connecting = false;
@@ -192,9 +197,25 @@ async function handleMessage(message) {
       await reportGrant();
       break;
     case "end_grant":
-      if ((await getGrant())?.chat_session_id === message.chat_session_id) await endGrant(false);
+      // Checked in the queue, so a bind of another chat meanwhile stays.
+      await serial(async () => {
+        if ((await getGrant())?.chat_session_id === message.chat_session_id)
+          await endGrantNow(false);
+      });
+      break;
+    case "show_tab":
+      // In the queue, so it shows the grant of a bind that came before it.
+      await serial(() => showTab(message.chat_session_id));
       break;
   }
+}
+
+// Brings the chat's current tab and its window to the front.
+async function showTab(chatSessionId) {
+  const grant = await getGrant();
+  if (grant?.chat_session_id !== chatSessionId || grant.current == null) return;
+  const tab = await chrome.tabs.update(grant.current, { active: true }).catch(() => null);
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
 }
 
 // ---- commands ----
@@ -218,37 +239,12 @@ async function runCommand(message) {
   const deadline = message.deadline * 1000;
   const params = message.params ?? {};
   let reply;
+  let timer;
   try {
     if (deadline <= Date.now())
       throw new driver.OperationError("timeout", "The call expired before Chrome could start it.");
-    const grant = await serial(() => takeOrigins(message));
-    if (!grant)
-      throw new driver.OperationError(
-        "no_grant",
-        "The user's Chrome is no longer connected to this chat."
-      );
-    if (grant.expires_at * 1000 <= Date.now()) {
-      await endGrant(true);
-      throw accessEnded();
-    }
-    // Tabs attach on demand; the driver attaches the rest that it touches.
-    // A new tab uses none of the grant's tabs.
-    const target = Number(params.tab ?? grant.current);
-    const opensNewTab = message.method === "open" && params.newTab === true;
-    if (!opensNewTab && grant.tabs.includes(target)) {
-      const tab = await chrome.tabs.get(target).catch(() => null);
-      if (tab && driver.isShared(grant, tab.url ?? "")) await driver.attach(target);
-    }
-    // The hooks act only on the grant that the command started with.
-    const hooks = {
-      addTab: (tabId) => addTab(tabId, grant.id),
-      newTabOptions: () => newTabOptions(grant),
-      setCurrent: (tabId) => setCurrent(tabId, grant.id, deadline),
-    };
-    const work = driver.call(grant, message.method, params, hooks, deadline);
-    work.catch(() => {});
-    // The server stops waiting at the deadline; a call never holds the queue past it.
-    let timer;
+    // The server stops waiting at the deadline; a call, its setup included,
+    // never holds the queue past it.
     const expired = new Promise((_, reject) => {
       const error = new driver.OperationError(
         "timeout",
@@ -256,7 +252,47 @@ async function runCommand(message) {
       );
       timer = setTimeout(reject, Math.max(0, deadline - Date.now()), error);
     });
-    const result = await Promise.race([work, expired]).finally(() => clearTimeout(timer));
+    const work = (async () => {
+      // A call that waited in the queue past its deadline changes nothing.
+      const grant = await serial(() => (deadline <= Date.now() ? undefined : takeOrigins(message)));
+      if (grant === undefined)
+        throw new driver.OperationError("timeout", "The call expired before Chrome could start it.");
+      if (!grant)
+        throw new driver.OperationError(
+          "no_grant",
+          "The user's Chrome is no longer connected to this chat."
+        );
+      if (grant.expires_at * 1000 <= Date.now()) {
+        await checkExpiry();
+        throw accessEnded();
+      }
+      // Tabs attach on demand; the driver attaches the rest that it touches.
+      // A new tab uses none of the grant's tabs.
+      const target = Number(params.tab ?? grant.current);
+      const opensNewTab = message.method === "open" && params.newTab === true;
+      if (!opensNewTab && grant.tabs.includes(target)) {
+        const tab = await chrome.tabs.get(target).catch(() => null);
+        if (tab && driver.pageShared(grant, tab.url ?? "")) {
+          await driver.attach(target);
+          // A Stop during the attach leaves no attachment behind, unless a
+          // newer grant holds the tab now and uses that attachment.
+          const current = await getGrant();
+          if (current?.id !== grant.id) {
+            if (!current?.tabs.includes(target)) await driver.detach(target);
+            throw accessEnded();
+          }
+        }
+      }
+      // The hooks act only on the grant that the command started with.
+      const hooks = {
+        addTab: (tabId) => addTab(tabId, grant.id),
+        newTabOptions: () => newTabOptions(grant),
+        setCurrent: (tabId) => setCurrent(tabId, grant.id, deadline),
+      };
+      return driver.call(grant, message.method, params, hooks, deadline);
+    })();
+    work.catch(() => {});
+    const result = await Promise.race([work, expired]);
     reply = { ok: true, result };
   } catch (error) {
     reply = {
@@ -266,6 +302,8 @@ async function runCommand(message) {
         message: String(error.message ?? error).slice(0, 2000),
       },
     };
+  } finally {
+    clearTimeout(timer);
   }
   sendMessage({ type: "result", command_id: message.command_id, ...reply });
 }
@@ -311,48 +349,95 @@ async function sendGrant() {
 
 const reportGrant = () => serial(sendGrant);
 
-/** Put a tab that is in no group into the chat's Onyx group; a tab in the
- * user's own group stays there. Returns the Onyx group's ID. */
-async function groupTab(tabId, groupId) {
+/** Put a tab that is in no group into the chat's Onyx group of its window,
+ * which it makes when that window has none; a tab in the user's own group
+ * stays there. Returns the chat's Onyx groups. */
+async function groupTab(tabId, groupIds = [], stillOwned = async () => true) {
   // Chrome refuses tab edits while the user drags a tab.
   for (let attempt = 0; ; attempt += 1) {
+    if (!(await stillOwned())) return groupIds;
     try {
       const tab = await chrome.tabs.get(tabId).catch(() => null);
-      if (!tab || tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return groupId;
+      if (!tab || tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) return groupIds;
       // A group in another window would pull the tab back there.
-      const group = groupId == null ? null : await chrome.tabGroups.get(groupId).catch(() => null);
-      if (group?.windowId === tab.windowId) return await chrome.tabs.group({ tabIds: [tabId], groupId });
+      for (const groupId of groupIds) {
+        const group = await chrome.tabGroups.get(groupId).catch(() => null);
+        if (group?.windowId === tab.windowId) {
+          await chrome.tabs.group({ tabIds: [tabId], groupId });
+          return groupIds;
+        }
+      }
       // Without a window, Chrome makes the group in the focused window, which
       // can be a popup that takes no groups.
       const created = await chrome.tabs.group({
         tabIds: [tabId],
         createProperties: { windowId: tab.windowId },
       });
-      await chrome.tabGroups.update(created, { title: "Onyx", color: "purple" });
-      return created;
+      // The group is the chat's even when Chrome refuses its name.
+      await chrome.tabGroups
+        .update(created, { title: "Onyx", color: "purple" })
+        .catch((error) => console.warn("[Onyx browser] Could not name the group", error));
+      return [...groupIds, created];
     } catch (error) {
       if (attempt < 10 && String(error?.message).includes("dragging")) {
         await new Promise((resolve) => setTimeout(resolve, 300));
         continue;
       }
       console.warn("[Onyx browser] Could not group tabs", error);
-      return groupId;
+      return groupIds;
     }
   }
 }
 
+/** Group a tab of the grant in `groupQueue`. Each job reads the chat's
+ * groups after the job before it saved its own. A tab that the grant lost
+ * meanwhile leaves the group that it got. */
+function groupInBackground(tabId, grantId, move) {
+  return groupQueue(() => groupNow(tabId, grantId, move));
+}
+
+async function groupNow(tabId, grantId, move) {
+  // A job for an older move of the tab, or for an ended grant, stops.
+  const owned = async () => {
+    if (move !== undefined && tabMoves.get(tabId) !== move) return null;
+    const grant = await getGrant();
+    return grant?.id === grantId && grant.tabs.includes(tabId) && grant.expires_at * 1000 > Date.now()
+      ? grant
+      : null;
+  };
+  const grant = await owned();
+  if (!grant) return;
+  const groupIds = await groupTab(tabId, grant.group_ids ?? [], owned);
+  await serial(async () => {
+    const current = await owned();
+    if (current) {
+      await setGrant({ ...current, group_ids: [...new Set([...(current.group_ids ?? []), ...groupIds])] });
+      return;
+    }
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab && groupIds.includes(tab.groupId)) await chrome.tabs.ungroup(tabId).catch(() => {});
+  });
+}
+
+// Each move of a tab to another window, so an older grouping job stops
+const tabMoves = new Map();
+
 /** A shared tab moved to another window joins an Onyx group there. */
 export async function onTabAttached(tabId) {
-  await serial(async () => {
-    const grant = await getGrant();
-    if (!grant?.tabs.includes(tabId)) return;
-    await setGrant({ ...grant, group_id: await groupTab(tabId, grant.group_id) });
-  });
+  const move = (tabMoves.get(tabId) ?? 0) + 1;
+  tabMoves.set(tabId, move);
+  const grant = await getGrant();
+  if (grant?.tabs.includes(tabId)) await groupInBackground(tabId, grant.id, move);
 }
 
 /** Bind a chat to this Chrome. Another chat's grant ends first. The agent
  * attaches to a tab only when it first needs it. */
 async function bind(message) {
+  // The panel closed before its bind arrived: its chat gets no access.
+  if (message.side_panel === true && !sidePanelOpen(message.window_id)) {
+    await notifyEnd(message.chat_session_id);
+    return;
+  }
   let grant = await getGrant();
   if (grant && grant.chat_session_id !== message.chat_session_id) {
     await endGrantNow(false);
@@ -363,7 +448,7 @@ async function bind(message) {
     tabs: [],
     current: null,
     origins: [],
-    group_id: null,
+    group_ids: [],
     ...grant,
     chat_session_id: message.chat_session_id,
     chat_title: message.chat_title,
@@ -376,13 +461,17 @@ async function bind(message) {
   // Only a page with a web site joins: a blank or browser page may hold
   // another site's content, and has no site that Onyx can ask about.
   if (tab && driver.originOf(tab.url ?? "")) {
-    grant.tabs = [...new Set([...grant.tabs, tabId])];
+    if (!grant.tabs.includes(tabId)) {
+      // The oldest tabs leave, so the grant stays in the server's limit.
+      const dropped = grant.tabs.slice(0, Math.max(0, grant.tabs.length - (MAX_GRANT_TABS - 1)));
+      for (const id of dropped) await releaseTab(grant, id);
+      grant.tabs = [...grant.tabs.filter((id) => !dropped.includes(id)), tabId];
+    }
     grant.current = tabId;
-    // Saved before grouping, so events meanwhile find the tab in the grant.
-    await setGrant(grant);
-    grant.group_id = await groupTab(tabId, grant.group_id);
   }
   await setGrant(grant);
+  // Runs after this bind leaves the queue.
+  if (grant.tabs.includes(tabId)) void groupInBackground(tabId, grant.id);
 }
 
 /** Where the agent's new tabs open: the bound window, else the user's
@@ -406,14 +495,17 @@ async function endGrantNow(notify, grantId) {
   // Calls of this grant that still run stop at their next step.
   driver.grantEnded(grant.id);
   await chrome.storage.session.remove(GRANT_KEY);
-  for (const tabId of grant.tabs) {
-    await driver.detach(tabId);
-    // Only tabs still in the chat's own group leave it.
-    const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (tab && grant.group_id != null && tab.groupId === grant.group_id)
-      await chrome.tabs.ungroup(tabId).catch(() => {});
-  }
+  for (const tabId of grant.tabs) await releaseTab(grant, tabId);
   if (notify) await notifyEnd(grant.chat_session_id);
+}
+
+/** Detach a tab of the grant; a tab still in one of the chat's own groups
+ * leaves it. */
+async function releaseTab(grant, tabId) {
+  await driver.detach(tabId);
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab && (grant.group_ids ?? []).includes(tab.groupId))
+    await chrome.tabs.ungroup(tabId).catch(() => {});
 }
 
 /** Tell Onyx that an access ended; while offline, keep the stop for the next
@@ -425,15 +517,21 @@ async function notifyEnd(chatSessionId) {
     await chrome.storage.session.set({ [PENDING_ENDS_KEY]: [...pending, chatSessionId] });
 }
 
-async function sendPendingEnds() {
-  const pending = await readSession(PENDING_ENDS_KEY, []);
-  if (pending.length === 0) return;
-  await chrome.storage.session.remove(PENDING_ENDS_KEY);
-  const current = await getGrant();
-  // A chat bound again since then keeps its new grant.
-  for (const chatSessionId of pending)
-    if (current?.chat_session_id !== chatSessionId)
-      sendMessage({ type: "grant_ended", chat_session_id: chatSessionId });
+function sendPendingEnds() {
+  return serial(async () => {
+    const pending = await readSession(PENDING_ENDS_KEY, []);
+    if (pending.length === 0) return;
+    const current = await getGrant();
+    // A chat bound again since then keeps its new grant; a stop that the
+    // socket did not take waits for the next connection.
+    const unsent = pending.filter(
+      (chatSessionId) =>
+        current?.chat_session_id !== chatSessionId &&
+        !sendMessage({ type: "grant_ended", chat_session_id: chatSessionId })
+    );
+    if (unsent.length > 0) await chrome.storage.session.set({ [PENDING_ENDS_KEY]: unsent });
+    else await chrome.storage.session.remove(PENDING_ENDS_KEY);
+  });
 }
 
 /** Add a tab that the agent opened to the chat's grant. A tab opened for a
@@ -447,15 +545,13 @@ async function addTab(tabId, grantId) {
     }
     // A tab that closed during its attach does not join the grant.
     if (!(await chrome.tabs.get(tabId).catch(() => null))) return "closed";
-    const updated = { ...grant, tabs: [...new Set([...grant.tabs, tabId])], current: tabId };
-    // Saved before grouping, so events meanwhile find the tab in the grant.
-    await setGrant(updated);
-    await setGrant({ ...updated, group_id: await groupTab(tabId, grant.group_id) });
+    await setGrant({ ...grant, tabs: [...new Set([...grant.tabs, tabId])], current: tabId });
     return true;
   });
   if (added === "closed")
     throw new driver.OperationError("failed", "The new tab closed before the agent could use it.");
   if (!added) throw accessEnded();
+  void groupInBackground(tabId, grantId);
   await reportGrant();
 }
 
@@ -465,7 +561,8 @@ function setCurrent(tabId, grantId, deadline = Infinity) {
     // may have picked another tab.
     if (Date.now() > deadline) return;
     const grant = await getGrant();
-    if (grant?.id !== grantId || grant.current === tabId) return;
+    // A tab closed meanwhile does not come back as the current one.
+    if (grant?.id !== grantId || !grant.tabs.includes(tabId) || grant.current === tabId) return;
     await setGrant({ ...grant, current: tabId });
     // The server shows the tab that it was told is current.
     await sendGrant();
@@ -480,7 +577,7 @@ export async function onTabRemoved(tabId) {
     const tabs = grant.tabs.filter((id) => id !== tabId);
     // The chat keeps its access with no tab: its next browser_open opens one.
     const current = grant.current === tabId ? (tabs[0] ?? null) : grant.current;
-    await setGrant({ ...grant, tabs, current, ...(tabs.length === 0 ? { group_id: null } : {}) });
+    await setGrant({ ...grant, tabs, current, ...(tabs.length === 0 ? { group_ids: [] } : {}) });
     return true;
   });
   if (changed) await reportGrant();
@@ -492,6 +589,12 @@ export async function onTabUpdated(tabId, changeInfo) {
   const grant = await getGrant();
   if (!grant?.tabs.includes(tabId)) return;
   await reportGrant();
+}
+
+// Whether a window's side panel is open; the service worker holds the ports.
+let sidePanelOpen = () => true;
+export function setSidePanelCheck(check) {
+  sidePanelOpen = check;
 }
 
 /** The side panel of a window closed: its chat loses access. */

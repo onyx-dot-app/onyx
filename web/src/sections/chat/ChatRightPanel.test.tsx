@@ -2131,12 +2131,18 @@ function showApprovals(tools: string[]) {
 
 describe("the user's Chrome", () => {
   const originalWebSocket = globalThis.WebSocket;
-  // Whether the chat uses the user's Chrome
+  // Whether the chat uses the user's Chrome, whether its switch is on
+  // without a connected Chrome, and whether it is on with a connected Chrome
+  // but no grant yet
   let shared = false;
+  let switchOnly = false;
+  let switchConnected = false;
 
   beforeEach(() => {
     mockChromeAvailable = true;
     shared = false;
+    switchOnly = false;
+    switchConnected = false;
     FakeSocket.instances = [];
     Object.defineProperty(globalThis, "WebSocket", {
       configurable: true,
@@ -2155,9 +2161,9 @@ describe("the user's Chrome", () => {
       // The jsdom fetch polyfill has no `Response.json`
       return new Response(
         JSON.stringify({
-          installations: [{ installation_id: "i1" }],
+          installations: switchOnly ? [] : [{ installation_id: "i1" }],
           grant,
-          use_chrome: shared,
+          use_chrome: shared || switchOnly || switchConnected,
         }),
         { headers: { "Content-Type": "application/json" } }
       );
@@ -2241,5 +2247,58 @@ describe("the user's Chrome", () => {
     await waitFor(() =>
       expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false)
     );
+  });
+
+  test("a queued turn that starts while the chat streams leaves the earlier turn's sandbox browser", async () => {
+    await renderChat([[REPORT]]);
+    act(() => openBrowserInChat("session"));
+    await screen.findByRole("tab", { name: "Browser" });
+    shared = true;
+    // The next turn's user message arrives; the chat state stays streaming
+    act(() => {
+      const tree = new Map(
+        useChatSessionStore.getState().sessions.get("session")?.messageTree
+      );
+      const reply = tree.get(1);
+      if (reply)
+        tree.set(1, { ...reply, latestChildNodeId: 3, childrenNodeIds: [3] });
+      tree.set(3, {
+        nodeId: 3,
+        messageId: 3,
+        type: "user",
+        message: "Next",
+        files: [],
+        packets: [],
+        toolCall: null,
+        parentNodeId: 1,
+      });
+      useChatSessionStore.getState().updateSessionMessageTree("session", tree);
+    });
+    await waitFor(() =>
+      expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(false)
+    );
+  });
+
+  test("a switch turned on mid-turn with a connected Chrome keeps the turn's sandbox browser", async () => {
+    // The switch is on and Chrome is connected, but no turn bound it yet
+    switchConnected = true;
+    await renderChat([[REPORT]]);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    act(() => openBrowserInChat("session"));
+    await screen.findByRole("tab", { name: "Browser" });
+    await act(async () => {});
+    expect(panel().tabs.includes(RIGHT_PANEL_BROWSER_TAB)).toBe(true);
+  });
+
+  test("a switch on without a connected Chrome offers no sandbox browser either", async () => {
+    switchOnly = true;
+    await renderChat([[REPORT]]);
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    await update({ type: "showTab", tabId: "files" });
+    fireEvent.click(screen.getByRole("button", { name: "Open a tab" }));
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+    ).toEqual(["Files", "Sources"]);
   });
 });

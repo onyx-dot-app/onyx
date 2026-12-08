@@ -76,7 +76,7 @@ interface NRFPageProps {
 
 export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
   const t = useTranslations("chat");
-  const { appName } = useSettings();
+  const { appName, chrome_browser_available } = useSettings();
   const { setUseOnyxAsNewTab } = useNRFPreferences();
 
   const searchParams = useSearchParams();
@@ -152,6 +152,12 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
     agentId: activeAgent?.id,
     toolConfiguration,
   });
+  // A side panel chat with Chrome reads the user's tab itself, so the panel
+  // offers "Read this tab" only without Chrome or to multi-model turns. Deep
+  // Research does not count: the input bar shows this button in place of the
+  // Deep Research button, which must stay to turn Deep Research off.
+  const tabReading =
+    isSidePanel && (!chrome_browser_available || multiModel.isMultiModelActive);
 
   const [message, setMessage] = useState("");
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -363,7 +369,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       if (!composed.message.trim()) return;
 
       const additionalContext =
-        tabReadingEnabled && currentTabUrl
+        tabReading && tabReadingEnabled && currentTabUrl
           ? `The user is currently viewing: ${currentTabUrl}. Read this page with your URL reading tool and use its content as additional context for your response.`
           : undefined;
 
@@ -401,6 +407,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       currentMessageFiles,
       deepResearchEnabled,
       submitQuery,
+      tabReading,
       tabReadingEnabled,
       currentTabUrl,
       multiModel.isMultiModelActive,
@@ -615,7 +622,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
                       !llmManager.isLoadingProviders &&
                       !llmManager.hasAnyProvider
                     }
-                    {...(isSidePanel && {
+                    {...(tabReading && {
                       tabReadingEnabled,
                       currentTabUrl,
                       onToggleTabReading: handleToggleTabReading,

@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "사용자의 Chrome 사용",
-        "description": "Onyx 확장 프로그램을 통해 채팅이 사용자의 Chrome을 사용할 수 있게 합니다. Onyx는 각 사이트를 사용하기 전에 사용자에게 묻습니다. 페이지 텍스트는 Onyx와 모델 제공업체로 전송됩니다. 에이전트가 클릭한 링크가 사용자가 승인하지 않은 사이트를 열 수 있습니다. 에이전트는 승인 후에만 해당 사이트를 사용할 수 있습니다."
+        "description": "Onyx 확장 프로그램을 통해 채팅이 사용자의 Chrome을 사용할 수 있게 합니다. Onyx는 각 사이트를 사용하기 전에 사용자에게 묻습니다. 페이지 텍스트, 페이지 URL, 양식 값은 Onyx와 모델 공급자에게 전송됩니다. 에이전트가 클릭한 링크가 사용자가 승인하지 않은 사이트를 열 수 있습니다. 에이전트는 승인 후에만 해당 사이트를 사용할 수 있습니다."
       },
       "memory": {
         "title": "메모리",
@@ -13541,9 +13541,16 @@
         "hidden": "에이전트의 탭",
         "where": "{host} · 내 컴퓨터의 Chrome",
         "whereOnly": "내 컴퓨터의 Chrome",
+        "show": "Chrome에서 보기",
+        "showError": "탭을 표시할 수 없습니다. Chrome을 열고 다시 시도하세요.",
         "stop": "내 Chrome 사용 중지",
-        "stopButton": "중지",
-        "stopError": "중지할 수 없습니다. 다시 시도하세요."
+        "stopError": "중지할 수 없습니다. 다시 시도하세요.",
+        "missing": {
+          "title": "내 Chrome이 연결되지 않았습니다",
+          "description": "Chrome에서 Onyx 확장 프로그램을 켜고 Onyx에 로그인하세요.",
+          "turnOff": "끄기",
+          "error": "내 Chrome을 끌 수 없습니다. 다시 시도하세요."
+        }
       }
     },
     "find": {
@@ -13675,6 +13682,16 @@
         "error": "파일을 업로드하지 못했습니다. 다시 시도하세요."
       },
       "answerError": "페이지에 응답하지 못했습니다. 다시 시도하세요."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "내 Chrome",
+        "description": "내 로그인 정보로 사용",
+        "notConnected": "연결되지 않음",
+        "getExtension": "Chrome 확장 프로그램 받기",
+        "label": "이 채팅에서 내 Chrome 사용",
+        "error": "내 Chrome을 변경할 수 없습니다. 다시 시도하세요."
+      }
     },
     "toolCards": {
       "read": {
@@ -15051,7 +15068,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "내 Chrome",
-        "description": "새 채팅에서 에이전트가 사용하는 브라우저입니다. 내 Chrome을 쓰려면 Onyx 확장 프로그램이 필요하며, 없으면 채팅은 샌드박스 브라우저를 사용합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 시크릿, 멀티 모델, Deep Research 채팅은 브라우저를 사용하지 않습니다. 이미 내 Chrome을 사용하는 채팅은 채팅의 활동 카드에서 액세스를 중지할 때까지 계속 사용합니다.",
+        "description": "새 채팅이 시작할 때 사용하는 브라우저입니다. 각 채팅은 자체 내 Chrome 스위치를 유지합니다. 사이드 패널 채팅은 Chrome이 연결되어 있을 때 내 Chrome을 사용합니다. 내 Chrome에는 Onyx 확장 프로그램이 필요합니다. 다른 채팅에서는 Chrome이 연결되어 있지 않으면 에이전트가 연결을 요청합니다. 멀티 모델 및 Deep Research 응답은 브라우저를 사용하지 않습니다.",
         "sandboxOption": "샌드박스 브라우저",
         "title": "기본 브라우저"
       },

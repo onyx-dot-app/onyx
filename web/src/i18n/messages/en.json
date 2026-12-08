@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Use the User's Chrome",
-        "description": "Let chats use the user's own Chrome through the Onyx extension. Onyx asks the user before it uses each site. Page text goes to Onyx and the model provider. A link that the agent clicks can open a site that the user has not approved; the agent can use that site only after approval."
+        "description": "Let chats use the user's own Chrome through the Onyx extension. Onyx asks the user before it uses each site. Page text, page URLs and form values go to Onyx and the model provider. A link that the agent clicks can open a site that the user has not approved; the agent can use that site only after approval."
       },
       "memory": {
         "title": "Memory",
@@ -13541,9 +13541,16 @@
         "hidden": "The agent's tab",
         "where": "{host} · Chrome on your computer",
         "whereOnly": "Chrome on your computer",
+        "show": "Show in Chrome",
+        "showError": "Could not show the tab. Open Chrome and try again.",
         "stop": "Stop using your Chrome",
-        "stopButton": "Stop",
-        "stopError": "Could not stop. Try again."
+        "stopError": "Could not stop. Try again.",
+        "missing": {
+          "title": "Your Chrome is not connected",
+          "description": "Turn on the Onyx extension in Chrome and sign in to Onyx there.",
+          "turnOff": "Turn Off",
+          "error": "Could not turn off Your Chrome. Try again."
+        }
       }
     },
     "find": {
@@ -13675,6 +13682,16 @@
         "error": "Could not upload the files. Try again."
       },
       "answerError": "Could not answer the page. Try again."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "Your Chrome",
+        "description": "With your sign-ins",
+        "notConnected": "Not connected",
+        "getExtension": "Get the Chrome extension",
+        "label": "Use your Chrome in this chat",
+        "error": "Could not change Your Chrome. Try again."
+      }
     },
     "toolCards": {
       "read": {
@@ -15051,7 +15068,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Your Chrome",
-        "description": "The browser that the agent uses in new chats. Your Chrome needs the Onyx extension; without it, chats use the sandbox browser. Side panel chats use your Chrome when it is connected; incognito, multi-model and Deep Research chats get no browser. A chat that already uses your Chrome keeps it until you stop its access in the chat's activity card.",
+        "description": "The browser that new chats start with; each chat keeps its own Your Chrome switch. Side panel chats use your Chrome when it is connected. Your Chrome needs the Onyx extension. In other chats, if Chrome is not connected, the agent asks you to connect it. Multi-model and Deep Research turns use no browser.",
         "sandboxOption": "Sandbox Browser",
         "title": "Default Browser"
       },

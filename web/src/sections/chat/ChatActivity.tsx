@@ -49,7 +49,10 @@ import {
 import { getFileIcon } from "@/lib/utils";
 import { useChromeBrowserState } from "@/lib/chat/browser/hooks";
 import { useSettings } from "@/lib/settings/hooks";
-import { ChromeActivityRow } from "@/sections/chat/browser/ChromeActivityRow";
+import {
+  ChromeActivityRow,
+  ChromeMissingRow,
+} from "@/sections/chat/browser/ChromeActivityRow";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -279,13 +282,38 @@ export default function ChatActivity({
   const chromeRefused =
     chromeStatus >= 400 && chromeStatus < 500 && chromeStatus !== 429;
   const chromeGrant = chromeRefused ? null : (chrome.data?.grant ?? null);
-  // Chrome access that starts while the chat shows opens the card
+  // The chat's "Your Chrome" switch is on, but no Chrome is connected
+  const chromeMissing =
+    !chromeGrant &&
+    chrome.data?.use_chrome === true &&
+    chrome.data.installations.length === 0;
+  const chromeShown = !!chromeGrant || chromeMissing;
+  // Chrome access, or a missing Chrome, that shows up opens the card; so
+  // does one in the first read during a reply, as a new chat binds Chrome
+  // before that read.
   const hadChrome = useRef<boolean | null>(null);
   useEffect(() => {
     if (chrome.data === undefined) return;
-    if (hadChrome.current === false && chromeGrant) setOpen(true);
-    hadChrome.current = !!chromeGrant;
-  }, [chrome.data, chromeGrant]);
+    const before = hadChrome.current;
+    if (chromeShown && (before === false || (before === null && replying)))
+      setOpen(true);
+    hadChrome.current = chromeShown;
+  }, [chrome.data, chromeShown, replying]);
+  // A reply that ends before the first poll can leave a new grant unread:
+  // read once more when it ends.
+  const wasReplying = useRef(replying);
+  const refreshChrome = chrome.mutate;
+  useEffect(() => {
+    if (wasReplying.current && !replying) void refreshChrome();
+    wasReplying.current = replying;
+  }, [replying, refreshChrome]);
+  // Stop and Turn Off end the access: the row goes at once, even when the
+  // next read fails.
+  const chromeEnded = async () => {
+    await chrome.mutate(
+      (current) => current && { ...current, grant: null, use_chrome: false }
+    );
+  };
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
   const docked = !useRightPanelShown();
 
@@ -293,7 +321,7 @@ export default function ChatActivity({
     waiting.length === 0 &&
     agents.length === 0 &&
     files.length === 0 &&
-    !chromeGrant
+    !chromeShown
   )
     return null;
 
@@ -323,18 +351,23 @@ export default function ChatActivity({
             className="absolute end-3 top-14 z-30 max-h-[calc(100%-4.25rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-12 border border-border-01 bg-background-neutral-00 p-2 shadow-box"
           >
             <Section gap={0.75} alignItems="stretch" height="auto">
-              {chromeGrant && (
+              {chromeShown && (
                 <Section gap={0.5} alignItems="stretch" height="auto">
                   <Text as="p" font="secondary-action" color="text-03">
                     {t("chrome.title")}
                   </Text>
-                  <ChromeActivityRow
-                    sessionId={sessionId}
-                    grant={chromeGrant}
-                    onChange={async () => {
-                      await chrome.mutate();
-                    }}
-                  />
+                  {chromeGrant ? (
+                    <ChromeActivityRow
+                      sessionId={sessionId}
+                      grant={chromeGrant}
+                      onChange={chromeEnded}
+                    />
+                  ) : (
+                    <ChromeMissingRow
+                      sessionId={sessionId}
+                      onChange={chromeEnded}
+                    />
+                  )}
                 </Section>
               )}
               {waiting.length > 0 && (

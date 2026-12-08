@@ -14,7 +14,9 @@ import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
 import { SvgDownload } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { browserDownloadUrl } from "@/lib/chat/browser/api";
+import { useNewChatChrome } from "@/lib/chat/browser/chromeChoice";
 import {
   RIGHT_PANEL_BROWSER_TAB,
   type ChatRightPanelAction,
@@ -553,12 +555,51 @@ export function useChromeBrowserState(
   sessionId: string | null,
   polling: boolean
 ): SWRResponse<ChromeBrowserState, FetchError> {
+  // Stable across renders: SWR restarts its timer when this changes, and a
+  // streaming reply renders often. A switch that waits for a Chrome to
+  // connect polls too.
+  const refreshInterval = useCallback(
+    (data: ChromeBrowserState | undefined) =>
+      polling ||
+      data?.grant ||
+      (data?.use_chrome && data.installations.length === 0)
+        ? CHROME_POLL_MS
+        : 0,
+    [polling]
+  );
   return useSWR<ChromeBrowserState, FetchError>(
     sessionId === null ? null : SWR_KEYS.chatChromeBrowser(sessionId),
     errorHandlingFetcher,
+    { refreshInterval, errorRetryInterval: CHROME_POLL_MS }
+  );
+}
+
+const installationsInterval = (data: unknown[] | undefined) =>
+  data?.length === 0 ? CHROME_POLL_MS : 0;
+
+/** The user's Chrome installations that are connected now. Polls while there
+ * is none, so the switch turns on as soon as the extension connects. */
+export function useChromeInstallations(
+  enabled: boolean
+): SWRResponse<unknown[], FetchError> {
+  return useSWR<unknown[], FetchError>(
+    enabled ? SWR_KEYS.chromeInstallations : null,
+    errorHandlingFetcher,
     {
-      refreshInterval: (data) => (polling || data?.grant ? CHROME_POLL_MS : 0),
+      refreshInterval: installationsInterval,
       errorRetryInterval: CHROME_POLL_MS,
     }
   );
+}
+
+/**
+ * Drops the new chat's "Your Chrome" choice when an existing chat opens, so a
+ * later new chat starts from the default browser again. The first message
+ * takes the choice before its chat opens.
+ */
+export function useDropNewChatChromeOnOpen(): void {
+  const sessionId = useChatSessionStore((state) => state.currentSessionId);
+  useEffect(() => {
+    if (sessionId !== null) useNewChatChrome.setState({ on: undefined });
+  }, [sessionId]);
 }

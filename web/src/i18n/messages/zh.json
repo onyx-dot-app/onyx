@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "使用用户的 Chrome",
-        "description": "允许聊天通过 Onyx 扩展使用用户自己的 Chrome。Onyx 在使用每个网站前会询问用户。页面文本会发送给 Onyx 和模型提供商。代理点击的链接可能会打开用户未批准的网站；代理只有在批准后才能使用该网站。"
+        "description": "允许聊天通过 Onyx 扩展使用用户自己的 Chrome。Onyx 在使用每个网站前会询问用户。页面文本、页面 URL 和表单值会发送给 Onyx 和模型提供商。代理点击的链接可能会打开用户未批准的网站；代理只有在批准后才能使用该网站。"
       },
       "memory": {
         "title": "记忆",
@@ -13541,9 +13541,16 @@
         "hidden": "智能体的标签页",
         "where": "{host} · 你电脑上的 Chrome",
         "whereOnly": "你电脑上的 Chrome",
+        "show": "在 Chrome 中显示",
+        "showError": "无法显示该标签页。请打开 Chrome 后重试。",
         "stop": "停止使用你的 Chrome",
-        "stopButton": "停止",
-        "stopError": "无法停止。请重试。"
+        "stopError": "无法停止。请重试。",
+        "missing": {
+          "title": "你的 Chrome 未连接",
+          "description": "请在 Chrome 中开启 Onyx 扩展并登录 Onyx。",
+          "turnOff": "关闭",
+          "error": "无法关闭你的 Chrome。请重试。"
+        }
       }
     },
     "find": {
@@ -13675,6 +13682,16 @@
         "error": "无法上传文件。请重试。"
       },
       "answerError": "无法响应该页面。请重试。"
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "你的 Chrome",
+        "description": "使用你的登录状态",
+        "notConnected": "未连接",
+        "getExtension": "获取 Chrome 扩展程序",
+        "label": "在此聊天中使用你的 Chrome",
+        "error": "无法更改你的 Chrome。请重试。"
+      }
     },
     "toolCards": {
       "read": {
@@ -15051,7 +15068,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "你的 Chrome",
-        "description": "智能体在新聊天中使用的浏览器。你的 Chrome 需要 Onyx 扩展；没有扩展时，聊天会使用沙盒浏览器。侧边栏聊天在你的 Chrome 已连接时使用它；无痕、多模型和 Deep Research 聊天不使用浏览器。已在使用你的 Chrome 的聊天会一直使用它，直到你在聊天的活动卡片中停止其访问。",
+        "description": "新聊天开始时使用的浏览器；每个聊天保留自己的“你的 Chrome”开关。侧边栏聊天在你的 Chrome 已连接时使用它。你的 Chrome 需要 Onyx 扩展程序。在其他聊天中，如果 Chrome 未连接，代理会请你连接它。多模型和 Deep Research 回答不使用浏览器。",
         "sandboxOption": "沙盒浏览器",
         "title": "默认浏览器"
       },

@@ -229,6 +229,22 @@ def get_owned_chat_session(
     )
 
 
+def set_chat_session_use_chrome(
+    db_session: Session, chat_session_id: UUID, user_id: UUID, use_chrome: bool
+) -> None:
+    """Set the "Your Chrome" switch of a root chat that the user owns."""
+    db_session.execute(
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_session_id,
+            ChatSession.user_id == user_id,
+            ChatSession.spawned_by_message_id.is_(None),
+        )
+        .values(use_chrome=use_chrome)
+    )
+    db_session.commit()
+
+
 def get_chat_session_for_user(
     db_session: Session, chat_session_id: UUID, user_id: UUID
 ) -> ChatSession | None:

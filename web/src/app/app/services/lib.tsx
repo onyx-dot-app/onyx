@@ -199,6 +199,8 @@ export interface SendMessageParams {
   additionalContext?: string;
   // The extension side panel's Chrome window and tab
   chromeContext?: ChromeContext | null;
+  // The chat's "Your Chrome" switch, when the user flipped it
+  browser?: "chrome" | "sandbox" | null;
 }
 
 export class ChatSendRejectedError extends Error {}
@@ -223,6 +225,7 @@ export async function* sendMessage({
   origin,
   additionalContext,
   chromeContext,
+  browser,
 }: SendMessageParams): AsyncGenerator<PacketType, void, unknown> {
   const payload = {
     message: message,
@@ -247,6 +250,7 @@ export async function* sendMessage({
     additional_context: additionalContext ?? null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     chrome_context: chromeContext ?? null,
+    browser: browser ?? null,
     accepts_follow_ups: true,
     accepts_chat_session_name: true,
   };

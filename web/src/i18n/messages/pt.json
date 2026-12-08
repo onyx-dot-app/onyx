@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Usar o Chrome do usuário",
-        "description": "Permite que os chats usem o próprio Chrome do usuário por meio da extensão do Onyx. O Onyx pergunta ao usuário antes de usar cada site. O texto da página vai para o Onyx e para o provedor do modelo. Um link em que o agente clica pode abrir um site que o usuário não aprovou; o agente só pode usar esse site após a aprovação."
+        "description": "Permite que os chats usem o próprio Chrome do usuário por meio da extensão do Onyx. O Onyx pergunta ao usuário antes de usar cada site. O texto das páginas, as URLs das páginas e os valores dos formulários vão para o Onyx e para o provedor do modelo. Um link em que o agente clica pode abrir um site que o usuário não aprovou; o agente só pode usar esse site após a aprovação."
       },
       "memory": {
         "title": "Memória",
@@ -13541,9 +13541,16 @@
         "hidden": "A aba do agente",
         "where": "{host} · Chrome no seu computador",
         "whereOnly": "Chrome no seu computador",
+        "show": "Mostrar no Chrome",
+        "showError": "Não foi possível mostrar a aba. Abra o Chrome e tente novamente.",
         "stop": "Parar de usar seu Chrome",
-        "stopButton": "Parar",
-        "stopError": "Não foi possível parar. Tente novamente."
+        "stopError": "Não foi possível parar. Tente novamente.",
+        "missing": {
+          "title": "Seu Chrome não está conectado",
+          "description": "Ative a extensão do Onyx no Chrome e entre no Onyx por lá.",
+          "turnOff": "Desativar",
+          "error": "Não foi possível desativar Seu Chrome. Tente novamente."
+        }
       }
     },
     "find": {
@@ -13675,6 +13682,16 @@
         "error": "Não foi possível enviar os arquivos. Tente novamente."
       },
       "answerError": "Não foi possível responder à página. Tente novamente."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "Seu Chrome",
+        "description": "Com seus logins",
+        "notConnected": "Não conectado",
+        "getExtension": "Obter a extensão do Chrome",
+        "label": "Usar seu Chrome neste chat",
+        "error": "Não foi possível alterar Seu Chrome. Tente novamente."
+      }
     },
     "toolCards": {
       "read": {
@@ -15051,7 +15068,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Seu Chrome",
-        "description": "O navegador que o agente usa em novos chats. O seu Chrome precisa da extensão do Onyx; sem ela, os chats usam o navegador da sandbox. Os chats do painel lateral usam seu Chrome quando ele está conectado; chats anônimos, multimodelo e de Deep Research não recebem navegador. Um chat que já usa seu Chrome continua usando-o até você interromper o acesso no cartão de atividade do chat.",
+        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo e de Deep Research não usam navegador.",
         "sandboxOption": "Navegador da sandbox",
         "title": "Navegador padrão"
       },

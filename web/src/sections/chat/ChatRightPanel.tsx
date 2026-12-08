@@ -256,9 +256,16 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   );
   // A refused refresh (4xx) ends the access; a transient failure keeps it
   const status = chrome.error?.status ?? 0;
-  const grant = status >= 400 && status < 500 ? undefined : chrome.data?.grant;
-  // The server returns no expired grant
-  const chromeShared = !!grant;
+  const refused = status >= 400 && status < 500;
+  // The server returns no expired grant. The running turn uses Chrome when
+  // it has access, or when the switch is on and no Chrome is connected (its
+  // calls ask the user to connect). A switch turned on while Chrome is
+  // connected binds at the next turn, so the running sandbox turn stays.
+  const chromeShared =
+    !refused &&
+    (!!chrome.data?.grant ||
+      (chrome.data?.use_chrome === true &&
+        chrome.data.installations.length === 0));
   // A turn picks its browser when it starts, so a sandbox browser open before
   // the share stays until the next turn. The chat and turn of the open
   // sandbox browser, once a fresh read finds no share.
@@ -273,7 +280,13 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     let live = true;
     void refreshChrome().then(
       (data) => {
-        if (live && !turnPending && !data?.grant) setSandboxTurn(turnKey);
+        if (
+          live &&
+          !turnPending &&
+          !data?.grant &&
+          !(data?.use_chrome === true && data.installations.length === 0)
+        )
+          setSandboxTurn(turnKey);
       },
       () => {}
     );

@@ -68,6 +68,14 @@ import { track, AnalyticsEvent } from "@/lib/analytics/utils";
 import { getExtensionContext } from "@/lib/extension/utils";
 import { getChromeContext } from "@/lib/extension/chromeContext";
 import { openAgentBrowser } from "@/lib/chat/browser/agentBrowser";
+import {
+  dropUnsavedChrome,
+  keepUnsavedChrome,
+  takeNewChatChrome,
+  unsavedChrome,
+  useNewChatChrome,
+} from "@/lib/chat/browser/chromeChoice";
+import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
@@ -416,7 +424,14 @@ export default function useChatController({
         }
       }
 
+      // The side panel's window and tab when the user sent, not after the
+      // awaits below. A panel that has not reported yet takes its first
+      // report, read again before the request goes out.
+      const inSidePanel = getExtensionContext().context === "side_panel";
+      let sentChromeContext = inSidePanel ? getChromeContext() : null;
       let currChatSessionId: string;
+      // A new chat's "Your Chrome" choice that its server switch lacks
+      let newChatBrowser: "chrome" | "sandbox" | null = null;
       // Check both the prop and the store's currentSessionId to determine if this is a new session
       // For pages like NRF where existingChatSessionId is always null, we need to check if
       // we already have a session from a previous message
@@ -430,6 +445,12 @@ export default function useChatController({
         (m) => m.type === "user"
       );
       if (isNewSession) {
+        // The new chat's "Your Chrome" choice when the user sent; another
+        // composer cannot change it during the awaits below.
+        newChatBrowser =
+          getExtensionContext().context === "side_panel"
+            ? null
+            : takeNewChatChrome();
         // There is no incognito agent chat, so incognito pins the default
         // assistant regardless of any selected agent.
         // The caller already cleared the input bar, so a failure here must
@@ -454,7 +475,29 @@ export default function useChatController({
             return;
           }
           restoreSubmittedInput();
+          // The composer gets its choice back with the message, unless the
+          // user chose again meanwhile.
+          if (
+            newChatBrowser !== null &&
+            useNewChatChrome.getState().on === undefined
+          )
+            useNewChatChrome.getState().set(newChatBrowser === "chrome");
           return;
+        }
+        // Saved to the chat now, so a rejected or retried first message
+        // keeps it; the first message carries it if the save fails.
+        if (newChatBrowser !== null) {
+          const choice = newChatBrowser;
+          try {
+            await setChromeSwitch(currChatSessionId, choice === "chrome");
+            newChatBrowser = null;
+          } catch (error) {
+            console.error("Could not save the chat's Chrome switch", error);
+            // Kept for this send and a retry, which no longer starts a new
+            // chat. A newer save of the switch replaces it.
+            keepUnsavedChrome(currChatSessionId, choice);
+            newChatBrowser = null;
+          }
         }
 
         if (
@@ -1053,6 +1096,11 @@ export default function useChatController({
         const messageOrigin = isExtension ? "chrome_extension" : "webapp";
 
         if (controller.signal.aborted || !ownsStream()) return;
+        if (inSidePanel && sentChromeContext === null)
+          sentChromeContext = getChromeContext();
+        // A choice that the chat's switch lacks goes with this message.
+        const browserChoice =
+          newChatBrowser ?? unsavedChrome(currChatSessionId);
         stack = new CurrentMessageFIFO();
         useChatSessionStore.getState().updateSessionData(frozenSessionId, {
           sendAcknowledged: stack.acknowledged,
@@ -1060,6 +1108,9 @@ export default function useChatController({
         });
         stack.acknowledged.then(
           (stream) => {
+            // The server saved the turn, and the choice with it.
+            if (stream && browserChoice !== null)
+              dropUnsavedChrome(currChatSessionId, browserChoice);
             if (stream && !readerDone && claimStreamReader(stream))
               claimedStream = stream;
           },
@@ -1102,8 +1153,8 @@ export default function useChatController({
           deepResearch,
           origin: messageOrigin,
           additionalContext,
-          chromeContext:
-            extensionContext === "side_panel" ? getChromeContext() : null,
+          chromeContext: sentChromeContext,
+          browser: browserChoice,
           llmOverrides: isMultiModel
             ? selectedModels!.map((m) => ({
                 model_provider: m.name,

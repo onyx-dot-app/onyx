@@ -4,8 +4,11 @@ extension). The relay logic is in `onyx/browser_extension/relay.py`.
 - POST /chat/browser/extension/token: a single-use token for the socket.
 - WS /chat/browser/extension/ws: the extension's one socket. It sends a
   hello, then pings, command results, tab reports and grant ends; it gets
-  binds, commands and grant ends.
-- GET/DELETE /chat/sessions/{id}/browser/chrome: the chat's state and a stop.
+  binds, commands, tab shows and grant ends.
+- GET/PUT/DELETE /chat/sessions/{id}/browser/chrome: the chat's state, its
+  "Your Chrome" switch, and a stop. A stop turns the switch off.
+- POST /chat/sessions/{id}/browser/chrome/show: bring the chat's current tab
+  to the front of the user's Chrome.
 """
 
 import asyncio
@@ -21,9 +24,9 @@ from onyx.auth.users import (
     current_user_from_extension_token,
 )
 from onyx.browser_extension import relay
-from onyx.browser_extension.models import Presence
+from onyx.browser_extension.models import Installation, Presence
 from onyx.browser_extension.tokens import issue_extension_token
-from onyx.db.chat import get_owned_chat_session
+from onyx.db.chat import get_owned_chat_session, set_chat_session_use_chrome
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User
@@ -33,6 +36,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import (
     ChromeBrowserState,
     ChromeGrantView,
+    ChromeSwitchRequest,
     CommandResultMessage,
     ExtensionHello,
     ExtensionMessage,
@@ -65,16 +69,23 @@ def _check_enabled(user: User) -> None:
         raise OnyxError(OnyxErrorCode.FEATURE_DISABLED, _DISABLED)
 
 
-def _check_owner(chat_session_id: UUID, user: User) -> None:
+def _check_owner(chat_session_id: UUID, user: User) -> bool | None:
+    """Returns the chat's "Your Chrome" switch."""
     with get_session_with_current_tenant() as db_session:
         chat = get_owned_chat_session(chat_session_id, user.id, db_session)
         if chat is None or chat.deleted or chat.incognito_record_mode is not None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat not found.")
+        return chat.use_chrome
 
 
-def _check_access(chat_session_id: UUID, user: User) -> None:
+def _check_access(chat_session_id: UUID, user: User) -> bool | None:
     _check_enabled(user)
-    _check_owner(chat_session_id, user)
+    return _check_owner(chat_session_id, user)
+
+
+def _turn_off(chat_session_id: UUID, user_id: UUID) -> None:
+    with get_session_with_current_tenant() as db_session:
+        set_chat_session_use_chrome(db_session, chat_session_id, user_id, False)
 
 
 @router.post("/browser/extension/token")
@@ -87,15 +98,29 @@ def create_extension_token(
     )
 
 
+@router.get("/browser/chrome/installations")
+def list_chrome_installations(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> list[Installation]:
+    """The user's Chrome installations that are connected now, for a chat
+    that does not exist yet."""
+    _check_enabled(user)
+    return [
+        Installation.model_validate(presence.model_dump())
+        for presence in relay.connected_installations(get_current_tenant_id(), user.id)
+    ]
+
+
 @router.get("/sessions/{chat_session_id}/browser/chrome")
 def get_chrome_browser_state(
     chat_session_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> ChromeBrowserState:
-    _check_access(chat_session_id, user)
+    use_chrome = _check_access(chat_session_id, user)
     tenant_id = get_current_tenant_id()
     grant = relay.load_grant(tenant_id, chat_session_id, user.id)
     return ChromeBrowserState(
+        use_chrome=use_chrome,
         installations=list(relay.connected_installations(tenant_id, user.id)),
         grant=None
         if grant is None
@@ -111,10 +136,41 @@ def stop_chrome_browser(
     chat_session_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> None:
-    """End the chat's grant. Works while the feature is off, so a user can
-    always stop."""
+    """End the chat's grant and turn its switch off. Works while the feature
+    is off, so a user can always stop."""
     _check_owner(chat_session_id, user)
+    _turn_off(chat_session_id, user.id)
     relay.end_grant(get_current_tenant_id(), user.id, chat_session_id, notify=True)
+    # The last write: a turn that saved "on" before the end was recorded
+    # loses to it, and one that saves after the end sees the end and saves
+    # "off" itself.
+    _turn_off(chat_session_id, user.id)
+
+
+@router.put("/sessions/{chat_session_id}/browser/chrome")
+def set_chrome_switch(
+    chat_session_id: UUID,
+    request: ChromeSwitchRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> None:
+    """Set the chat's "Your Chrome" switch; the next turn binds Chrome. Off
+    also ends the chat's access, and works while the feature is off."""
+    if not request.use_chrome:
+        stop_chrome_browser(chat_session_id, user)
+        return
+    _check_access(chat_session_id, user)
+    with get_session_with_current_tenant() as db_session:
+        set_chat_session_use_chrome(db_session, chat_session_id, user.id, True)
+
+
+@router.post("/sessions/{chat_session_id}/browser/chrome/show")
+def show_chrome_tab(
+    chat_session_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> None:
+    _check_access(chat_session_id, user)
+    if not relay.show_tab(get_current_tenant_id(), user.id, chat_session_id):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "The chat has no tab in your Chrome.")
 
 
 async def _close(websocket: WebSocket, code: int, reason: str) -> None:
@@ -164,7 +220,8 @@ async def chrome_extension_socket(
             asyncio.create_task(_pump(websocket, tenant_id, user, presence)),
         ]
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        close = done.pop().result()
+        # The reader's close (a refusal) wins over a pump error at the same time
+        close = (tasks[0] if tasks[0] in done else done.pop()).result()
         if close is not None:
             await _close(websocket, *close)
     except WebSocketDisconnect:
@@ -195,7 +252,11 @@ async def _read(
         try:
             message = _EXTENSION_MESSAGE.validate_json(raw)
         except ValidationError as e:
-            logger.warning("Bad Chrome extension message: %s", e)
+            # Without the input: the message may hold page data
+            logger.warning(
+                "Bad Chrome extension message: %s",
+                [(error["loc"], error["type"]) for error in e.errors()],
+            )
             continue
         match message:
             case CommandResultMessage():
@@ -203,14 +264,27 @@ async def _read(
                     relay.push_result, tenant_id, message.command_id, message
                 )
             case GrantEnded():
-                await asyncio.to_thread(
+                # A stop in Chrome turns the chat's switch off too.
+                if await asyncio.to_thread(
                     relay.end_grant,
                     tenant_id,
                     user.id,
                     message.chat_session_id,
                     notify=False,
                     installation_id=installation_id,
-                )
+                ):
+                    await asyncio.to_thread(_turn_off, message.chat_session_id, user.id)
+                    # A turn that read the switch before it went off can
+                    # bind again in between: end that grant too.
+                    await asyncio.to_thread(
+                        relay.end_grant,
+                        tenant_id,
+                        user.id,
+                        message.chat_session_id,
+                        notify=True,
+                    )
+                    # The last write, as in the stop from Onyx
+                    await asyncio.to_thread(_turn_off, message.chat_session_id, user.id)
             case _:  # ping or grant
                 refusal = await asyncio.to_thread(_refusal, user.id)
                 if refusal is not None:

@@ -528,6 +528,8 @@ describe("the user's Chrome", () => {
     expires_at: 0,
   };
   let grant: typeof GRANT | null;
+  // Whether the chat's switch waits for a Chrome that is not connected
+  let missing: boolean;
   let calls: string[];
   // The server refuses Chrome, as when an admin turns it off, once `gate`
   // opens
@@ -536,6 +538,7 @@ describe("the user's Chrome", () => {
 
   beforeEach(() => {
     grant = GRANT;
+    missing = false;
     calls = [];
     refuse = false;
     gate = Promise.resolve();
@@ -553,7 +556,11 @@ describe("the user's Chrome", () => {
           );
         }
         return new Response(
-          JSON.stringify({ installations: [{}], grant, use_chrome: !!grant }),
+          JSON.stringify({
+            installations: missing ? [] : [{}],
+            grant,
+            use_chrome: missing || !!grant,
+          }),
           { status: 200 }
         );
       }
@@ -564,7 +571,7 @@ describe("the user's Chrome", () => {
     });
   });
 
-  test("a chat that uses Chrome lists the agent's tab, with a Stop", async () => {
+  test("a chat that uses Chrome lists the agent's tab, which shows it in Chrome, with a Stop", async () => {
     renderActivity();
     fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
     expect(await screen.findByText("Wiki")).toBeVisible();
@@ -572,6 +579,10 @@ describe("the user's Chrome", () => {
       screen.getByText("wiki.example · Chrome on your computer")
     ).toBeVisible();
 
+    fireEvent.click(screen.getByRole("button", { name: "Show in Chrome" }));
+    await waitFor(() =>
+      expect(calls).toContain("POST /api/chat/sessions/s/browser/chrome/show")
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "Stop using your Chrome" })
     );
@@ -631,5 +642,40 @@ describe("the user's Chrome", () => {
     expect(
       await screen.findByText("Wiki", {}, { timeout: 5000 })
     ).toBeVisible();
+  });
+
+  test("a reply that ends before the next poll still shows the Chrome access it started", async () => {
+    grant = null;
+    act(() => useChatSessionStore.getState().updateChatState("s", "loading"));
+    renderActivity();
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+
+    // The reply binds Chrome and ends before the card polls again
+    grant = GRANT;
+    act(() => useChatSessionStore.getState().updateChatState("s", "input"));
+    expect(
+      await screen.findByRole("button", { name: "Activity" })
+    ).toBeVisible();
+  });
+
+  test("a switch on without a connected Chrome says so, and its Turn Off saves the switch off", async () => {
+    grant = null;
+    missing = true;
+    renderActivity();
+    fireEvent.click(await screen.findByRole("button", { name: "Activity" }));
+    expect(
+      await screen.findByText("Your Chrome is not connected")
+    ).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Turn Off" }));
+    await waitFor(() =>
+      expect(calls).toContain("PUT /api/chat/sessions/s/browser/chrome")
+    );
+  });
+
+  test("a grant in the first read during a reply opens the card, as a new chat binds Chrome before that read", async () => {
+    act(() => useChatSessionStore.getState().updateChatState("s", "loading"));
+    renderActivity();
+    expect(await screen.findByText("Wiki")).toBeVisible();
   });
 });

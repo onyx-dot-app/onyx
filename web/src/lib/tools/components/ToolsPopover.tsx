@@ -21,6 +21,7 @@ import ToolLineItem from "@/lib/tools/components/ToolLineItem";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
 import ChatIntegrationsPopover from "@/sections/plugins/ChatIntegrationsPopover";
+import ChromeSwitchLineItem from "@/sections/chat/browser/ChromeSwitchLineItem";
 import IntegrationConnectModal from "@/sections/plugins/IntegrationConnectModal";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import { usePathname, useSearchParams } from "@opal/navigation";
@@ -153,6 +154,7 @@ export default function ToolsPopover({
                   ...filteredTools.map((tool) => (
                     <ToolLineItem key={tool.id} tool={tool} />
                   )),
+                  <ChromeSwitchLineItem key="chrome" />,
                   <ChatIntegrationsPopover
                     key="integrations"
                     agentId={agent.id}

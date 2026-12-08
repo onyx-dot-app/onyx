@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Utiliser le Chrome de l'utilisateur",
-        "description": "Permet aux chats d'utiliser le propre Chrome de l'utilisateur avec l'extension Onyx. Onyx demande à l'utilisateur avant d'utiliser chaque site. Le texte des pages est envoyé à Onyx et au fournisseur du modèle. Un lien sur lequel l’agent clique peut ouvrir un site que l’utilisateur n’a pas approuvé ; l’agent ne peut utiliser ce site qu’après approbation."
+        "description": "Permet aux chats d'utiliser le propre Chrome de l'utilisateur avec l'extension Onyx. Onyx demande à l'utilisateur avant d'utiliser chaque site. Le texte des pages, leurs URL et les valeurs des formulaires sont envoyés à Onyx et au fournisseur du modèle. Un lien sur lequel l’agent clique peut ouvrir un site que l’utilisateur n’a pas approuvé ; l’agent ne peut utiliser ce site qu’après approbation."
       },
       "memory": {
         "title": "Mémoire",
@@ -13541,9 +13541,16 @@
         "hidden": "L’onglet de l’agent",
         "where": "{host} · Chrome sur votre ordinateur",
         "whereOnly": "Chrome sur votre ordinateur",
+        "show": "Afficher dans Chrome",
+        "showError": "Impossible d’afficher l’onglet. Ouvrez Chrome et réessayez.",
         "stop": "Ne plus utiliser votre Chrome",
-        "stopButton": "Arrêter",
-        "stopError": "Impossible d’arrêter. Réessayez."
+        "stopError": "Impossible d’arrêter. Réessayez.",
+        "missing": {
+          "title": "Votre Chrome n’est pas connecté",
+          "description": "Activez l’extension Onyx dans Chrome et connectez-vous à Onyx.",
+          "turnOff": "Désactiver",
+          "error": "Impossible de désactiver Votre Chrome. Réessayez."
+        }
       }
     },
     "find": {
@@ -13675,6 +13682,16 @@
         "error": "Impossible de téléverser les fichiers. Réessayez."
       },
       "answerError": "Impossible de répondre à la page. Réessayez."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "Votre Chrome",
+        "description": "Avec vos connexions",
+        "notConnected": "Non connecté",
+        "getExtension": "Obtenir l’extension Chrome",
+        "label": "Utiliser votre Chrome dans ce chat",
+        "error": "Impossible de modifier Votre Chrome. Réessayez."
+      }
     },
     "toolCards": {
       "read": {
@@ -15051,7 +15068,7 @@
       },
       "defaultBrowser": {
         "chromeOption": "Votre Chrome",
-        "description": "Le navigateur que l'agent utilise dans les nouveaux chats. Votre Chrome a besoin de l'extension Onyx ; sans elle, les chats utilisent le navigateur du bac à sable. Les discussions du panneau latéral utilisent votre Chrome quand il est connecté ; les discussions en navigation privée, multimodèles et Deep Research n’ont pas de navigateur. Une discussion qui utilise déjà votre Chrome le garde jusqu’à ce que vous arrêtiez son accès dans la carte d’activité de la discussion.",
+        "description": "Le navigateur avec lequel les nouvelles discussions commencent ; chaque discussion garde son propre interrupteur Votre Chrome. Les discussions du panneau latéral utilisent votre Chrome quand il est connecté. Votre Chrome nécessite l’extension Onyx. Dans les autres discussions, si Chrome n’est pas connecté, l’agent vous demande de le connecter. Les réponses multimodèles et Deep Research n’utilisent aucun navigateur.",
         "sandboxOption": "Navigateur du bac à sable",
         "title": "Navigateur par défaut"
       },

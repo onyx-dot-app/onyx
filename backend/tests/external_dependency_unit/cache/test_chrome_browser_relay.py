@@ -5,7 +5,7 @@ extension's side played by a thread."""
 import json
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from uuid import UUID, uuid4
 
 import pytest
@@ -41,6 +41,21 @@ _TENANT = "public"
 @pytest.fixture(autouse=True)
 def _use_cache(cache: CacheBackend, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(relay, "_cache", lambda _tenant_id: cache)
+
+
+# Command workers stop and join at each test's end, before the cache patch goes.
+_stop_workers = threading.Event()
+_workers: list[threading.Thread] = []
+
+
+@pytest.fixture(autouse=True)
+def _join_workers(_use_cache: None) -> Iterator[None]:
+    _stop_workers.clear()
+    yield
+    _stop_workers.set()
+    for worker in _workers:
+        worker.join(timeout=5)
+    _workers.clear()
 
 
 def _connect(user_id: UUID, installation_id: UUID | None = None) -> Presence:
@@ -119,7 +134,7 @@ def _on_command(
 
     def run() -> None:
         deadline = time.time() + 10
-        while time.time() < deadline:
+        while time.time() < deadline and not _stop_workers.is_set():
             message = relay.pop_message(_TENANT, user_id, presence)
             if message is not None and message["type"] == "command":
                 result = then(message)
@@ -129,6 +144,7 @@ def _on_command(
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
+    _workers.append(thread)
     return thread
 
 
@@ -179,9 +195,12 @@ def test_a_lost_or_replaced_connection_gives_an_unknown_outcome_at_once(
 def test_calls_need_the_chats_grant_and_a_connected_chrome() -> None:
     user_id, chat_id, presence = _shared_chat()
     assert _call_error(_browser(user_id, uuid4()), 5) == relay.NO_GRANT_MESSAGE
-    assert _call_error(_browser(uuid4(), chat_id), 5) == relay.NO_GRANT_MESSAGE
+    # Another user has no Chrome connected
+    assert _call_error(_browser(uuid4(), chat_id), 5) == relay.NOT_CONNECTED_MESSAGE
     relay.drop_presence(_TENANT, user_id, presence)
     assert _call_error(_browser(user_id, chat_id), 5) == relay.NOT_CONNECTED_MESSAGE
+    # A chat with no grant and no connected Chrome: the agent asks to connect
+    assert _call_error(_browser(user_id, uuid4()), 5) == relay.NOT_CONNECTED_MESSAGE
 
 
 def test_a_cancel_ends_the_wait() -> None:
@@ -311,6 +330,15 @@ def test_a_restore_of_an_ended_grant_starts_no_new_grant() -> None:
     assert relay.load_grant(_TENANT, chat_id, user_id) is None
 
 
+def test_another_users_stop_does_not_end_the_owners_access() -> None:
+    owner, other, chat_id = uuid4(), uuid4(), uuid4()
+    read_at = time.time()
+    relay.end_grant(_TENANT, other, chat_id, notify=False)
+    assert not relay.revoked_since(_TENANT, owner, chat_id, read_at)
+    relay.end_grant(_TENANT, owner, chat_id, notify=False)
+    assert relay.revoked_since(_TENANT, owner, chat_id, read_at)
+
+
 def test_a_bind_of_another_chat_ends_the_installations_old_grant() -> None:
     user_id, chat_x, chat_y = uuid4(), uuid4(), uuid4()
     presence = _connect(user_id)
@@ -341,6 +369,22 @@ def test_a_chat_that_moved_keeps_its_grant() -> None:
         _TENANT, user_id, chat_x, notify=False, installation_id=home.installation_id
     )
     assert relay.load_grant(_TENANT, chat_x, user_id) is None
+
+
+def test_a_late_stop_reports_whether_to_turn_the_switch_off() -> None:
+    """A stop sent after the grant expired still turns the switch off; a
+    stop from an installation that lost the chat does not."""
+    user_id, chat_id = uuid4(), uuid4()
+    work, home = _connect(user_id), _connect(user_id)
+    assert relay.end_grant(
+        _TENANT, user_id, chat_id, notify=False, installation_id=work.installation_id
+    )
+    _bind(user_id, chat_id, work)
+    _bind(user_id, chat_id, home)
+    assert not relay.end_grant(
+        _TENANT, user_id, chat_id, notify=False, installation_id=work.installation_id
+    )
+    assert relay.load_grant(_TENANT, chat_id, user_id) is not None
 
 
 def test_a_tab_report_only_updates_the_holders_grant() -> None:
@@ -377,40 +421,6 @@ def test_a_tab_action_uses_the_origin_the_tab_reported() -> None:
     assert browser.site_approval("act", {"action": "click"}) is not None
     browser._record_once("https://wiki.example")
     assert browser.site_approval("act", {"tab": "1", "action": "click"}) is None
-
-
-def test_a_tab_report_after_a_bind_of_another_chat_stores_nothing(
-    cache: CacheBackend,
-) -> None:
-    """A report that read the grant before another chat's bind took the
-    installation must not bring the dropped grant back."""
-    user_id, chat_id, presence = _shared_chat()
-    cache.set(
-        relay.installation_grant_key(user_id, presence.installation_id),
-        str(uuid4()),
-    )
-    report = GrantReport(chat_session_id=chat_id, tabs=[], current=None)
-    assert relay.save_grant(_TENANT, user_id, presence.installation_id, report) is None
-    grant = relay.load_grant(_TENANT, chat_id, user_id)
-    assert grant is not None and grant.current == "1"
-
-
-def test_a_tab_that_moved_during_the_approval_asks_again() -> None:
-    user_id, chat_id, presence = _shared_chat()
-    browser = _browser(user_id, chat_id)
-    assert browser.site_approval("act", {"action": "click"}) is not None
-    # The tab moves to another site while the approval waits.
-    tab = GrantTab(
-        id="1",
-        title="Other",
-        url="https://other.example/",
-        origin="https://other.example",
-    )
-    report = GrantReport(chat_session_id=chat_id, tabs=[tab], current="1")
-    assert relay.save_grant(_TENANT, user_id, presence.installation_id, report)
-    with pytest.raises(ToolCallException) as raised:
-        browser.call("act", {"action": "click"}, timeout_seconds=30)
-    assert "moved to other.example" in raised.value.llm_facing_message
 
 
 def test_an_unknown_origin_needs_no_approval() -> None:
@@ -507,3 +517,46 @@ def test_a_site_approved_for_the_chat_asks_no_more_in_later_turns(
         assert later.site_approval("open", {"url": "https://other.example"}) is not None
     finally:
         delete_messages_and_files_from_chat_session(chat_session.id, db_session)
+
+
+def test_a_tab_report_after_a_bind_of_another_chat_stores_nothing(
+    cache: CacheBackend,
+) -> None:
+    """A report that read the grant before another chat's bind took the
+    installation must not bring the dropped grant back."""
+    user_id, chat_id, presence = _shared_chat()
+    cache.set(
+        relay.installation_grant_key(user_id, presence.installation_id),
+        str(uuid4()),
+    )
+    report = GrantReport(chat_session_id=chat_id, tabs=[], current=None)
+    assert relay.save_grant(_TENANT, user_id, presence.installation_id, report) is None
+    grant = relay.load_grant(_TENANT, chat_id, user_id)
+    assert grant is not None and grant.current == "1"
+
+
+def test_a_tab_that_moved_during_the_approval_asks_again() -> None:
+    user_id, chat_id, presence = _shared_chat()
+    browser = _browser(user_id, chat_id)
+    assert browser.site_approval("act", {"action": "click"}) is not None
+    # The tab moves to another site while the approval waits.
+    tab = GrantTab(
+        id="1",
+        title="Other",
+        url="https://other.example/",
+        origin="https://other.example",
+    )
+    report = GrantReport(chat_session_id=chat_id, tabs=[tab], current="1")
+    assert relay.save_grant(_TENANT, user_id, presence.installation_id, report)
+    assert "moved to other.example" in _call_error(browser)
+
+
+def test_a_bind_keeps_the_grant_in_its_tab_limit() -> None:
+    user_id, chat_id = uuid4(), uuid4()
+    presence = _connect(user_id)
+    for tab_id in range(1, relay.MAX_GRANT_TABS + 3):
+        _bind(user_id, chat_id, presence, tab_id=tab_id)
+    grant = relay.load_grant(_TENANT, chat_id, user_id)
+    assert grant is not None
+    assert len(grant.tabs) == relay.MAX_GRANT_TABS
+    assert grant.tabs[-1].id == str(relay.MAX_GRANT_TABS + 2)

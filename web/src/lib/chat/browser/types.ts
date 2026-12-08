@@ -147,4 +147,6 @@ export interface ChromeBrowserState {
     // Seconds since the epoch
     expires_at: number;
   } | null;
+  // The chat's "Your Chrome" switch; null until the chat's first turn
+  use_chrome: boolean | null;
 }
