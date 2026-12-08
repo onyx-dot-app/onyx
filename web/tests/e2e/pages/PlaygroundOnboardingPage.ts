@@ -5,7 +5,7 @@ export class PlaygroundOnboardingPage {
   readonly page: Page;
   readonly dialog: Locator;
   readonly companyConfirm: Locator;
-  readonly industryList: Locator;
+  readonly sourceHeading: Locator;
   readonly uploadPicker: Locator;
   readonly startIndexingButton: Locator;
   readonly indexingTitle: Locator;
@@ -17,8 +17,8 @@ export class PlaygroundOnboardingPage {
     this.companyConfirm = page.getByRole("button", {
       name: "Yes, that's right",
     });
-    this.industryList = page.getByRole("heading", {
-      name: "What industry is your company in?",
+    this.sourceHeading = page.getByRole("heading", {
+      name: "Connect your first source",
     });
     this.uploadPicker = page
       .getByTestId("onboarding-upload")
@@ -44,21 +44,22 @@ export class PlaygroundOnboardingPage {
     await this.dialog.getByText(choice, { exact: true }).click();
   }
 
-  /** Confirms the company the lookup found, or picks an industry when the
-   * lookup found none. */
+  /** Confirms the company the lookup found, then picks the industry when
+   * the company has none; picks it at once when the lookup found nothing. */
   async answerIndustry(industry: string): Promise<void> {
-    await expect(this.companyConfirm.or(this.industryList)).toBeVisible();
+    const choice = this.dialog.getByText(industry, { exact: true });
+    // The lookup shows a loader first, then the company or the choices.
+    await expect(this.companyConfirm.or(choice)).toBeVisible();
     if (await this.companyConfirm.isVisible()) {
       await this.companyConfirm.click();
-    } else {
-      await this.dialog.getByText(industry, { exact: true }).click();
+      await expect(this.sourceHeading.or(choice)).toBeVisible();
+      if (await this.sourceHeading.isVisible()) return;
     }
+    await choice.click();
   }
 
   async uploadFirstSource(name: string, text: string): Promise<void> {
-    await expect(
-      this.page.getByRole("heading", { name: "Connect your first source" })
-    ).toBeVisible();
+    await expect(this.sourceHeading).toBeVisible();
     await this.dialog.getByText("Upload from local files").click();
     await this.uploadPicker.setInputFiles({
       name,

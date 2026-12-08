@@ -50,6 +50,30 @@ function record(
   };
 }
 
+/** The requests a file upload makes, after the upload itself. */
+const CONNECTOR_CREATION = {
+  [`POST /api/manage/admin/connector`]: { id: 7 },
+  [`POST /api/manage/credential`]: { id: 9 },
+  [`PUT /api/manage/connector/7/credential/9`]: { data: 1 },
+  [`POST /api/manage/admin/connector/run-once`]: {},
+};
+const UPLOAD_URL = "/api/manage/admin/connector/file/upload";
+const UPLOADED = { file_paths: ["a"], file_names: ["handbook.txt"] };
+
+/** Opens the file upload, picks a file and starts indexing. */
+async function uploadAFile(user: ReturnType<typeof setupUser>): Promise<void> {
+  await user.click(await screen.findByText("Upload from local files"));
+  const picker = (
+    await screen.findByTestId("onboarding-upload")
+  ).querySelector<HTMLInputElement>('input[type="file"]');
+  if (!picker) throw new Error("No file input");
+  await user.upload(
+    picker,
+    new File(["16 weeks of leave"], "handbook.txt", { type: "text/plain" })
+  );
+  await user.click(screen.getByRole("button", { name: "Start indexing" }));
+}
+
 afterEach(() => {
   jest.restoreAllMocks();
 });
@@ -284,29 +308,16 @@ describe("playground onboarding gate", () => {
       [`GET ${CONNECTORS_URL}`]: () =>
         uploaded ? [{ cc_pair_id: 1, source: "file" }] : [],
       [`GET ${FEDERATED_URL}`]: [],
-      [`POST /api/manage/admin/connector/file/upload`]: () => {
+      [`POST ${UPLOAD_URL}`]: () => {
         uploaded = true;
-        return { file_paths: ["a"], file_names: ["handbook.txt"] };
+        return UPLOADED;
       },
-      [`POST /api/manage/admin/connector`]: { id: 7 },
-      [`POST /api/manage/credential`]: { id: 9 },
-      [`PUT /api/manage/connector/7/credential/9`]: { data: 1 },
-      [`POST /api/manage/admin/connector/run-once`]: {},
+      ...CONNECTOR_CREATION,
       [`PATCH ${ONBOARDING_URL}`]: record({ step: "indexing" }),
     });
-    const user = setupUser();
     render(<PlaygroundOnboardingGate />);
 
-    await user.click(await screen.findByText("Upload from local files"));
-    const picker = (
-      await screen.findByTestId("onboarding-upload")
-    ).querySelector<HTMLInputElement>('input[type="file"]');
-    if (!picker) throw new Error("No file input");
-    await user.upload(
-      picker,
-      new File(["16 weeks of leave"], "handbook.txt", { type: "text/plain" })
-    );
-    await user.click(screen.getByRole("button", { name: "Start indexing" }));
+    await uploadAFile(setupUser());
 
     await waitFor(() =>
       expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
@@ -317,6 +328,68 @@ describe("playground onboarding gate", () => {
     expect(
       requestBody(fetchMock, "PUT", "/api/manage/connector/7/credential/9")
     ).toMatchObject({ access_type: "public", groups: [] });
+  });
+
+  test("Back waits for the upload, and a failed one can be tried again", async () => {
+    let failUpload: (error: Error) => void = () => {};
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
+      [`GET ${CAPS_URL}`]: { connectors: { used: 0, limit: 5 } },
+      [`GET ${CONNECTORS_URL}`]: [],
+      [`GET ${FEDERATED_URL}`]: [],
+      [`POST ${UPLOAD_URL}`]: () =>
+        new Promise((_resolve, reject) => {
+          failUpload = reject;
+        }),
+    });
+    render(<PlaygroundOnboardingGate />);
+
+    await uploadAFile(setupUser());
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    await act(async () => {
+      failUpload(new Error("connection lost"));
+    });
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Start indexing" })
+      ).toBeEnabled()
+    );
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+  });
+
+  test("a failed move after an upload is retried without a second upload", async () => {
+    let uploads = 0;
+    let patches = 0;
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
+      [`GET ${CAPS_URL}`]: { connectors: { used: 0, limit: 5 } },
+      [`GET ${CONNECTORS_URL}`]: () =>
+        uploads > 0 ? [{ cc_pair_id: 1, source: "file" }] : [],
+      [`GET ${FEDERATED_URL}`]: [],
+      [`POST ${UPLOAD_URL}`]: () => {
+        uploads += 1;
+        return UPLOADED;
+      },
+      ...CONNECTOR_CREATION,
+      [`PATCH ${ONBOARDING_URL}`]: () => {
+        patches += 1;
+        return patches === 1
+          ? new Response(JSON.stringify({ detail: "down" }), { status: 500 })
+          : record({ step: "indexing" });
+      },
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    await uploadAFile(user);
+    // The sources show the new connector, with Continue to retry the move.
+    const retry = await screen.findByRole("button", { name: "Continue" });
+    await waitFor(() => expect(retry).toBeEnabled());
+    await user.click(retry);
+
+    await waitFor(() => expect(patches).toBe(2));
+    expect(uploads).toBe(1);
   });
 
   test("Back from the file upload returns to the sources without a save", async () => {
@@ -363,5 +436,20 @@ describe("playground onboarding gate", () => {
     expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
       step: "done",
     });
+  });
+
+  test("a federated first source shows no indexing to wait for", async () => {
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "indexing" }),
+      [`GET ${CONNECTORS_URL}`]: [],
+    });
+    render(<PlaygroundOnboardingGate />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Indexing started" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Indexing your first source…")
+    ).not.toBeInTheDocument();
   });
 });
