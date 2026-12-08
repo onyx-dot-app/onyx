@@ -1,11 +1,13 @@
 """The memory tool's commands and past-chat search against real Postgres."""
 
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import MessageType
+from onyx.db.chat_search import recent_chat_messages
 from onyx.db.enums import IncognitoRecordMode, ScheduledTaskTriggerSource
 from onyx.db.memory import (
     MAX_MEMORY_FILE_CHARS,
@@ -504,10 +506,11 @@ def test_rename_to_the_index_keeps_its_size_limit(
     assert [f.path for f in list_memory_files(user.id, db_session)] == ["big.md"]
 
 
-def test_past_chat_search_finds_scheduled_task_runs(
+def test_past_chat_search_finds_scheduled_task_runs_but_dreams_do_not(
     user: User, db_session: Session
 ) -> None:
-    """A scheduled task's runs are the user's chats, so search finds them."""
+    """A scheduled task's runs are the user's chats, so search finds them. A
+    dream skips them: a run's user message is the task's prompt."""
     run_chat = create_chat(
         db_session,
         user.id,
@@ -534,3 +537,13 @@ def test_past_chat_search_finds_scheduled_task_runs(
     db_session.commit()
 
     assert "Reedy Co" in search_chats("oboe reed supplier", user.id, None, 8)
+    since = datetime.now(timezone.utc) - timedelta(days=1)
+    dreamed = recent_chat_messages(
+        user.id,
+        since,
+        until=datetime.now(timezone.utc),
+        limit=50,
+        max_chars=500,
+        db_session=db_session,
+    )
+    assert all(m.chat_session_id != run_chat for m in dreamed)
