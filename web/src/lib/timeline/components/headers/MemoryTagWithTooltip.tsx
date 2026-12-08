@@ -56,7 +56,10 @@ export function MemoryTagWithTooltip({ changes }: MemoryTagWithTooltipProps) {
   return (
     <>
       <memoriesModal.Provider>
-        <MemoriesModal initialPath={first.path ?? undefined} />
+        <MemoriesModal
+          initialPath={first.path ?? undefined}
+          showEditInput={false}
+        />
       </memoriesModal.Provider>
       {memoriesModal.isOpen ? (
         <span>{tag}</span>

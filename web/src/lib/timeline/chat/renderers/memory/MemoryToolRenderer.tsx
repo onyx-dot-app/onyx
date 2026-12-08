@@ -56,7 +56,7 @@ function ViewMemoryButton({ path }: ViewMemoryButtonProps) {
   return (
     <>
       <memoriesModal.Provider>
-        <MemoriesModal initialPath={path} />
+        <MemoriesModal initialPath={path} showEditInput={false} />
       </memoriesModal.Provider>
       <Button
         prominence="tertiary"

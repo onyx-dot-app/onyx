@@ -139,3 +139,12 @@ test("A link to a deleted file shows it as missing, not another file", async () 
   await user.click(screen.getByRole("link", { name: "pets" }));
   expect(screen.getByText("pets.md no longer exists")).toBeInTheDocument();
 });
+
+test("Opened from a chat, the window has no edit input", async () => {
+  mockUseUser.mockReturnValue({
+    user: { personalization: { memories: [], enable_memory_tool: true } },
+    refreshUser: jest.fn().mockResolvedValue(undefined),
+  });
+  await renderSettled(<MemoriesModal showEditInput={false} />);
+  expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
+});

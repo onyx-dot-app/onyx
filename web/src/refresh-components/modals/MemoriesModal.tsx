@@ -36,12 +36,16 @@ export function sortMemoryFiles(files: MemoryFile[]): MemoryFile[] {
 interface MemoriesModalProps {
   /** The file shown first; MEMORY.md when unset. */
   initialPath?: string;
+  /** The input that starts a chat to change memory. Off when the window
+   * opens from a chat, where the user already is. */
+  showEditInput?: boolean;
   onClose?: () => void;
 }
 
 /** What Onyx remembers about the user, read-only. Changes happen in chat. */
 export default function MemoriesModal({
   initialPath,
+  showEditInput = true,
   onClose,
 }: MemoriesModalProps) {
   const t = useTranslations("settings.memory");
@@ -90,6 +94,7 @@ export default function MemoriesModal({
         width="lg"
         height="full"
         bottomSlot={
+          showEditInput &&
           canEdit && (
             <MemoryEditInput
               path={shown && shown.path !== MEMORY_INDEX ? shown.path : null}
