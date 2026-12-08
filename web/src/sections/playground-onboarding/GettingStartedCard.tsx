@@ -7,6 +7,7 @@ import {
   Card,
   LineItemButton,
   ProgressRing,
+  ShadowDiv,
   Text,
 } from "@opal/components";
 import {
@@ -168,10 +169,13 @@ export default function GettingStartedCard({
             onClick={toggle}
           />
         </Section>
+        {/* Capped, so a short window keeps room for the chat list. */}
         {!collapsed && (
-          <Section gap={0.25} alignItems="stretch" height="auto">
-            {progress.steps.map(row)}
-          </Section>
+          <ShadowDiv variant="mask" className="max-h-[40vh]">
+            <Section gap={0.25} alignItems="stretch" height="auto">
+              {progress.steps.map(row)}
+            </Section>
+          </ShadowDiv>
         )}
       </Section>
     </Card>
