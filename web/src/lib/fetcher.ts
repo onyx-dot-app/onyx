@@ -10,6 +10,8 @@ export interface ErrorResponseBody {
   line_errors?: EndpointLineError[];
   /** The name a CONFLICT refused because it is already in use. */
   taken_name?: string;
+  /** The usage type a RATE_LIMITED refusal is for, such as "users". */
+  limit_type?: string;
 }
 
 export class FetchError extends Error {

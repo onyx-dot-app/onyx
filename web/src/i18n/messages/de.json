@@ -9072,7 +9072,8 @@
         "toasts": {
           "inviteFailed": "Die Benutzer konnten nicht eingeladen werden",
           "invited": "{count, plural, one {# Benutzer eingeladen} other {# Benutzer eingeladen}}",
-          "noValidEmails": "Bitte fügen Sie mindestens eine gültige E-Mail-Adresse hinzu"
+          "noValidEmails": "Bitte fügen Sie mindestens eine gültige E-Mail-Adresse hinzu",
+          "talkToSales": "Vertrieb kontaktieren"
         }
       },
       "modals": {
