@@ -63,7 +63,7 @@ from onyx.sandbox_proxy.sandbox_identity.signed_lookups import (
     CacheSandboxPlacementLookup,
 )
 from onyx.sandbox_proxy.usable_integrations import UsableIntegrations
-from onyx.tracing.setup import setup_tracing
+from onyx.tracing.setup import setup_tracing, shutdown_tracing
 from onyx.utils.encryption import validate_encryption_configuration
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import set_is_ee_if_available
@@ -419,6 +419,8 @@ def main() -> int:
 
         asyncio.run(_async_main(), loop_factory=UpstreamEventLoop)
     finally:
+        # Requests have ended: flush the Auto Approve Model's usage records.
+        shutdown_tracing()
         lookup.stop()
         if healthz_server is not None:
             healthz_server.shutdown()

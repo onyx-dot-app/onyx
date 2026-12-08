@@ -22,7 +22,11 @@ from sqlalchemy.orm import Session
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS, CacheBackend
 from onyx.chat.auto_approval import decide_auto_approval
 from onyx.chat.incognito import incognito_llm_request_policy
-from onyx.chat.models import AutoApprovalCall, AutoApprovalVerdict
+from onyx.chat.models import (
+    AutoApprovalCall,
+    AutoApprovalDecision,
+    AutoApprovalVerdict,
+)
 from onyx.configs.sandbox_configs import (
     SANDBOX_APPROVAL_WAIT_TIMEOUT_SECONDS,
 )
@@ -33,6 +37,7 @@ from onyx.db.enums import (
     ActionPolicy,
     ApprovalDecidedVia,
     ApprovalDecision,
+    IncognitoRecordMode,
     ModelRole,
     record_mode_persists_content,
 )
@@ -42,6 +47,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.external_apps.matching.engine import (
     AllMatchedActions,
     GatedTarget,
+    MatchedAction,
     actions_requiring_approval,
 )
 from onyx.external_apps.presentation.decode import decode_payload
@@ -97,6 +103,7 @@ from onyx.tracing.framework.create import ChatTraceMetadata, ensure_trace
 from onyx.tracing.framework.traces import TraceContentMode
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import (
+    CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR,
     CURRENT_TENANT_ID_CONTEXTVAR,
     CURRENT_USER_ID_CONTEXTVAR,
 )
@@ -960,6 +967,44 @@ class GateAddon:
             self._auto_approve, ctx, matched_actions, payload
         )
 
+    def _decide(
+        self,
+        ctx: SessionContext,
+        matched_actions: AllMatchedActions,
+        payload: dict[str, Any],
+        asked: list[MatchedAction],
+        record_mode: IncognitoRecordMode | None,
+    ) -> AutoApprovalDecision:
+        """The Auto Approve Model's answer, in a root trace for the chat. No
+        database session is open while the model decides."""
+        with ensure_trace(
+            "sandbox_proxy_auto_approval",
+            group_id=str(ctx.session_id),
+            metadata=ChatTraceMetadata(
+                chat_session_id=str(ctx.session_id),
+                user_id=str(ctx.user_id),
+            ).model_dump(),
+            content_mode=(
+                TraceContentMode.FULL
+                if record_mode_persists_content(record_mode)
+                else TraceContentMode.METADATA_ONLY
+            ),
+        ):
+            return decide_auto_approval(
+                partial(
+                    get_default_utility_llm,
+                    ModelRole.AUTO_APPROVAL,
+                    policy_fn=partial(incognito_llm_request_policy, record_mode),
+                ),
+                AutoApprovalCall(
+                    tool_name=", ".join(a.action_type for a in asked),
+                    description=f"{matched_actions.app_name}: "
+                    + "; ".join(f"{a.display_name}: {a.description}" for a in asked),
+                    read_only=None,
+                    arguments=payload,
+                ),
+            )
+
     def _auto_approve(
         self,
         ctx: SessionContext,
@@ -981,41 +1026,21 @@ class GateAddon:
                 chat_session = get_chat_session_for_user(
                     db, ctx.session_id, ctx.user_id
                 )
-                record_mode = (
-                    chat_session.incognito_record_mode
-                    if chat_session is not None
-                    else None
+                if chat_session is None:
+                    # A deleted chat: its record mode is unknown, so the
+                    # model never reads the request.
+                    return None
+                record_mode = chat_session.incognito_record_mode
+            # The trace processors read the chat's record mode.
+            mode_token = CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.set(
+                record_mode.value if record_mode else None
+            )
+            try:
+                decision = self._decide(
+                    ctx, matched_actions, payload, asked, record_mode
                 )
-            # No database session is open while the model decides.
-            with ensure_trace(
-                "sandbox_proxy_auto_approval",
-                group_id=str(ctx.session_id),
-                metadata=ChatTraceMetadata(
-                    chat_session_id=str(ctx.session_id),
-                    user_id=str(ctx.user_id),
-                ).model_dump(),
-                content_mode=(
-                    TraceContentMode.FULL
-                    if record_mode_persists_content(record_mode)
-                    else TraceContentMode.METADATA_ONLY
-                ),
-            ):
-                decision = decide_auto_approval(
-                    partial(
-                        get_default_utility_llm,
-                        ModelRole.AUTO_APPROVAL,
-                        policy_fn=partial(incognito_llm_request_policy, record_mode),
-                    ),
-                    AutoApprovalCall(
-                        tool_name=", ".join(a.action_type for a in asked),
-                        description=f"{matched_actions.app_name}: "
-                        + "; ".join(
-                            f"{a.display_name}: {a.description}" for a in asked
-                        ),
-                        read_only=None,
-                        arguments=payload,
-                    ),
-                )
+            finally:
+                CURRENT_INCOGNITO_RECORD_MODE_CONTEXTVAR.reset(mode_token)
             if decision.verdict is not AutoApprovalVerdict.SAFE:
                 return None
             with get_session_with_tenant(tenant_id=ctx.tenant_id) as db:
