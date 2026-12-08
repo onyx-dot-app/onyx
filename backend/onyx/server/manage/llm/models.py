@@ -966,6 +966,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
     default_vision: DefaultModel | None = None
     default_chat_naming: DefaultModel | None = None
     default_search_selection: DefaultModel | None = None
+    default_auto_approval: DefaultModel | None = None
     default_stt: DefaultModel | None = None
     default_tts: DefaultModel | None = None
     default_memory_dreaming: DefaultModel | None = None
@@ -979,6 +980,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
         default_vision: DefaultModel | None = None,
         default_chat_naming: DefaultModel | None = None,
         default_search_selection: DefaultModel | None = None,
+        default_auto_approval: DefaultModel | None = None,
         default_stt: DefaultModel | None = None,
         default_tts: DefaultModel | None = None,
         default_memory_dreaming: DefaultModel | None = None,
@@ -990,6 +992,7 @@ class LLMProviderResponse(BaseModel, Generic[T]):
             default_vision=default_vision,
             default_chat_naming=default_chat_naming,
             default_search_selection=default_search_selection,
+            default_auto_approval=default_auto_approval,
             default_stt=default_stt,
             default_tts=default_tts,
             default_memory_dreaming=default_memory_dreaming,

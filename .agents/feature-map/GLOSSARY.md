@@ -116,6 +116,12 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
   The root agent's questions (`QuestionRequest`, "tool question") wait the
   same way.
 
+**"Auto"** means four things.
+- Auto mode: a router model picks the chat model ([[llm-providers]]).
+- `IntegrationActionPolicyValue.AUTO`: an action policy that no run mode answers yet; it counts as Ask.
+- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that will decide Auto actions ([[llm-providers]]).
+- `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
+
 **"Sandbox"** means three things.
 - Code mode's sandbox: Monty worker processes that run code mode programs
   programs, with no files or network. See [[code-execution]].

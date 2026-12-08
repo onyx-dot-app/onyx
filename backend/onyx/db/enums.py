@@ -802,6 +802,7 @@ class ModelRole(str, PyEnum):
     IMAGE_PROCESSING = "image_processing"
     CHAT_NAMING = "chat_naming"
     SEARCH_SELECTION = "search_selection"
+    AUTO_APPROVAL = "auto_approval"
     IMAGE_GENERATION = "image_generation"
     STT = "stt"
     TTS = "tts"
