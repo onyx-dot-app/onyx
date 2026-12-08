@@ -22,6 +22,8 @@ from onyx.db.image_generation import create_image_generation_config__no_commit
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "5b34675f100f"
+# The last revision before d26d57de2b06 drops the kept flags.
+KEPT_FLAGS_REVISION = "6f3e2a9c1b7d"
 
 
 @pytest.fixture
@@ -143,7 +145,9 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
             {"id": f"image-{suffix}", "model_id": image},
         )
 
-    upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
+    upgrade_postgres(
+        database=POSTGRES_DB, config_name="alembic", revision=KEPT_FLAGS_REVISION
+    )
 
     with engine.connect() as conn:
         roles: dict[str, int | None] = dict(

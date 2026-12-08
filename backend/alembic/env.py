@@ -85,7 +85,6 @@ _TABLES_KEPT_WITHOUT_MODEL = frozenset(
         "tool_user_preference",
         "user_action_policy",
         "user_skill_preference",
-        "voice_provider",
         "workspace_action_policy",
     }
 )
@@ -93,28 +92,19 @@ _TABLES_KEPT_WITHOUT_MODEL = frozenset(
 # Columns of a mapped table that stay in the database for rollback after they
 # left the model, and the indexes and constraints that use them.
 _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
-    [
-        *(
-            ("skill", column)
-            for column in (
-                "bundle_file_id",
-                "bundle_sha256",
-                "is_valid",
-                "author_user_id",
-                "public_permission",
-                "installation_policy",
-            )
-        ),
-        ("image_generation_config", "is_default"),
-        ("llm_model_flow", "is_default"),
-        ("llm_provider", "zoom_voice_provider_id"),
-    ]
+    ("skill", column)
+    for column in (
+        "bundle_file_id",
+        "bundle_sha256",
+        "is_valid",
+        "author_user_id",
+        "public_permission",
+        "installation_policy",
+    )
 )
 # Kept indexes that the column rule above does not catch, for example one
 # that uses a kept column only in its predicate.
-_INDEXES_KEPT_WITHOUT_MODEL = frozenset(
-    {"ix_one_default_per_llm_model_flow", "uq_skill_automatic_name"}
-)
+_INDEXES_KEPT_WITHOUT_MODEL = frozenset({"uq_skill_automatic_name"})
 
 
 def include_object(
