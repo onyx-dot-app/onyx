@@ -1,11 +1,12 @@
 """The Auto Approve Model: it decides if a call of an Auto action can run
 without the user's approval.
 
-The model gets the call as untrusted data and answers `safe` or
-`requires_input` with a short reason. Each failure (no model, an error, a
-timeout or an answer that does not parse) is `requires_input`, so the call
-asks as an Ask action does. The run's thread waits for the answer; the caller
-holds no database session during the call.
+The Auto Approve Model is a decision model. It gets the call as untrusted data
+and answers one predicate with a probability; it gives no reason. The call is
+`safe` only at `AUTO_APPROVAL_MIN_SAFE_PROBABILITY` or more. Each failure (no
+model, an error, a timeout or a refusal) is `requires_input`, so the call asks
+as an Ask action does. The run's thread waits for the answer; the caller holds
+no database session during the call.
 """
 
 import json
@@ -14,77 +15,62 @@ from collections.abc import Callable
 from onyx.chat.models import (
     AutoApprovalCall,
     AutoApprovalDecision,
-    AutoApprovalModelAnswer,
     AutoApprovalVerdict,
 )
-from onyx.llm.interfaces import LLM, GenerationContext
-from onyx.llm.models import (
-    GenerationOptions,
-    GenerationRequest,
-    ReasoningEffort,
-    SystemMessage,
-    UserMessage,
+from onyx.llm.decisions.client import DecisionClient
+from onyx.llm.decisions.models import (
+    DecisionRequest,
+    PredicateAnswer,
+    PredicateQuestion,
 )
-from onyx.prompts.auto_approval import AUTO_APPROVAL_SYSTEM_PROMPT
+from onyx.prompts.auto_approval import AUTO_APPROVAL_DECISION_QUESTION
 from onyx.tracing.flows import LLMFlow
 from onyx.utils.logger import setup_logger
-from onyx.utils.text_processing import parse_llm_json_response
 
 logger = setup_logger()
 
 # The run waits for the model, so a slow model asks the user instead.
 AUTO_APPROVAL_TIMEOUT_S = 20.0
-# The card shows the reason; a longer one is cut.
-AUTO_APPROVAL_REASON_MAX_CHARS = 300
+# A wrong "safe" runs a call with no person, so the model must be sure.
+AUTO_APPROVAL_MIN_SAFE_PROBABILITY = 0.9
 
-AutoApprovalLLMFactory = Callable[[], LLM | None]
+AutoApprovalClientFactory = Callable[[], DecisionClient | None]
 
 
 _REQUIRES_INPUT = AutoApprovalDecision(verdict=AutoApprovalVerdict.REQUIRES_INPUT)
 
 
 def decide_auto_approval(
-    llm_factory: AutoApprovalLLMFactory, call: AutoApprovalCall
+    client_factory: AutoApprovalClientFactory, call: AutoApprovalCall
 ) -> AutoApprovalDecision:
     """The model's decision on the call; `requires_input` on each failure."""
     try:
-        llm = llm_factory()
+        client = client_factory()
     except Exception:
         # Such as a provider over its cost limit.
         logger.warning("The Auto Approve Model is not available", exc_info=True)
         return _REQUIRES_INPUT
-    if llm is None:
+    if client is None:
         return _REQUIRES_INPUT
     try:
-        response = llm.invoke(
-            GenerationRequest(
-                messages=[
-                    SystemMessage(
-                        content=AUTO_APPROVAL_SYSTEM_PROMPT.format(
-                            max_reason_chars=AUTO_APPROVAL_REASON_MAX_CHARS
-                        )
-                    ),
-                    # OpenAI's JSON mode needs the word "json" in the messages.
-                    UserMessage(
-                        content="Decide this call. The call as JSON:\n"
-                        + json.dumps(call.model_dump(mode="json"), ensure_ascii=False)
-                    ),
+        response = client.decide(
+            DecisionRequest(
+                input=json.dumps(call.model_dump(mode="json"), ensure_ascii=False),
+                questions=[
+                    PredicateQuestion(
+                        name="safe", instructions=AUTO_APPROVAL_DECISION_QUESTION
+                    )
                 ],
-                options=GenerationOptions(
-                    reasoning_effort=ReasoningEffort.LOW,
-                    structured_response_format={"type": "json_object"},
-                ),
             ),
-            context=GenerationContext(
-                flow=LLMFlow.AUTO_APPROVAL, total_timeout_s=AUTO_APPROVAL_TIMEOUT_S
-            ),
+            flow=LLMFlow.AUTO_APPROVAL,
         )
-        parsed = parse_llm_json_response(response.text)
-        if parsed is None:
-            raise ValueError("The Auto Approve Model returned no JSON object")
-        answer = AutoApprovalModelAnswer.model_validate(parsed)
     except Exception:
         logger.warning("The Auto Approve Model gave no answer", exc_info=True)
         return _REQUIRES_INPUT
-    reason = " ".join(answer.reason.split())[:AUTO_APPROVAL_REASON_MAX_CHARS]
-    return AutoApprovalDecision(verdict=answer.verdict, reason=reason or None)
+    answer = response.answers[0] if response.answers else None
+    if (
+        isinstance(answer, PredicateAnswer)
+        and answer.probability >= AUTO_APPROVAL_MIN_SAFE_PROBABILITY
+    ):
+        return AutoApprovalDecision(verdict=AutoApprovalVerdict.SAFE)
+    return _REQUIRES_INPUT

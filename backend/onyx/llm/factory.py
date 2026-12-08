@@ -572,8 +572,30 @@ def get_search_selection_decision_client(
 ) -> DecisionClient | None:
     """A decision client for the Search Selection model when it is a
     decision-only model; None when it is unset or can chat."""
+    return get_role_decision_client(
+        ModelRole.SEARCH_SELECTION, additional_headers, timeout
+    )
+
+
+def get_auto_approval_client(
+    additional_headers: dict[str, str] | None = None,
+    timeout: float = DEFAULT_DECISION_TIMEOUT_S,
+) -> DecisionClient | None:
+    """A decision client for the Auto Approve Model; None when it is unset."""
+    return get_role_decision_client(
+        ModelRole.AUTO_APPROVAL, additional_headers, timeout
+    )
+
+
+def get_role_decision_client(
+    role: ModelRole,
+    additional_headers: dict[str, str] | None = None,
+    timeout: float = DEFAULT_DECISION_TIMEOUT_S,
+) -> DecisionClient | None:
+    """A decision client for the role's model when it is a decision-only
+    model; None when the role is unset or its model can chat."""
     with get_session_with_current_tenant() as db_session:
-        model = fetch_role_model(db_session, ModelRole.SEARCH_SELECTION)
+        model = fetch_role_model(db_session, role)
         if model is None or not _is_decision_only(model):
             return None
         provider = model.llm_provider

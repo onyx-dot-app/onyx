@@ -302,13 +302,6 @@ class AutoApprovalCall(BaseModel):
     arguments: dict[str, JsonValue]
 
 
-class AutoApprovalModelAnswer(BaseModel):
-    """The JSON answer that the Auto Approve Model gives."""
-
-    verdict: AutoApprovalVerdict
-    reason: str = ""
-
-
 class ToolAutoApproval(BaseModel):
     """Progress details of a call that the Auto Approve Model approved. The
     call's card shows the saved request as approved, with the reason."""

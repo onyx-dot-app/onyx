@@ -30,6 +30,7 @@ from onyx.chat.agent import (
     chat_max_steps,
     chat_subagent_factory,
 )
+from onyx.chat.auto_approval import AUTO_APPROVAL_TIMEOUT_S
 from onyx.chat.cache_expiry import schedule_compaction_before_expiry
 from onyx.chat.chat_processing_checker import (
     PROCESSING_REFRESH_INTERVAL_S,
@@ -71,7 +72,7 @@ from onyx.db.chat_inputs import pause_chat_queue__no_commit
 from onyx.db.chat_response import read_suspended_response_replay
 from onyx.db.chat_subagents import load_chat_branch
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ModelRole, record_mode_persists_content
+from onyx.db.enums import record_mode_persists_content
 from onyx.db.models import User
 from onyx.deep_research.agent import DeepResearchFeature
 from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
@@ -81,7 +82,7 @@ from onyx.file_store.models import ExtractedContextFiles
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancellationSignal, cancellation_scope
 from onyx.llm.factory import (
-    get_default_utility_llm,
+    get_auto_approval_client,
     get_llm_token_counter,
     get_search_selection_llm,
 )
@@ -796,13 +797,9 @@ class ChatTurnExecution:
                         chat_session_id=self.setup.chat_session_id,
                         tools=tools,
                         auto_approval_llm=partial(
-                            get_default_utility_llm,
-                            ModelRole.AUTO_APPROVAL,
+                            get_auto_approval_client,
                             additional_headers=self.setup.litellm_additional_headers,
-                            policy_fn=partial(
-                                incognito_llm_request_policy,
-                                self.setup.incognito_record_mode,
-                            ),
+                            timeout=AUTO_APPROVAL_TIMEOUT_S,
                         ),
                     ),
                 )
@@ -1027,12 +1024,9 @@ def bind_run_store(
         browser_target=setup.browser_target,
         approval_mode=setup.approval_mode,
         auto_approval_llm=partial(
-            get_default_utility_llm,
-            ModelRole.AUTO_APPROVAL,
+            get_auto_approval_client,
             additional_headers=setup.litellm_additional_headers,
-            policy_fn=partial(
-                incognito_llm_request_policy, setup.incognito_record_mode
-            ),
+            timeout=AUTO_APPROVAL_TIMEOUT_S,
         ),
     )
 

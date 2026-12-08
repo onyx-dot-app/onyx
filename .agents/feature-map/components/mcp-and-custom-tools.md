@@ -578,8 +578,10 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
         details action_id replaces the scope's key for this call, so its
         session grant covers only that key (the Chrome site approvals)
      -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
-        run's thread with no database session (LLMFlow.AUTO_APPROVAL; no
-        model, an error, a timeout or a bad answer -> requires_input)
+        run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
+        decision model's DecisionClient answers one predicate, safe at a
+        probability >= 0.9, with no reason; no model, an error, a timeout or a
+        refusal -> requires_input)
         safe -> chat/tool_approvals.py:record_auto_approval   APPROVED row,
           decided_via AUTO_MODEL, decision_reason (current_auto_policy, as
           an admin can change the action while the model decides: Blocked now

@@ -57,7 +57,7 @@ from onyx.agents.tools import (
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import BackgroundRunStream, is_background_run
-from onyx.chat.auto_approval import AutoApprovalLLMFactory, decide_auto_approval
+from onyx.chat.auto_approval import AutoApprovalClientFactory, decide_auto_approval
 from onyx.chat.checkpoint import (
     CheckpointVersionError,
     deserialize_checkpoint,
@@ -499,13 +499,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         tool_options: ToolOptions | None = None,
         browser_target: BrowserTarget | None = None,
         approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
-        auto_approval_llm: AutoApprovalLLMFactory | None = None,
+        auto_approval_llm: AutoApprovalClientFactory | None = None,
     ) -> None:
         self.tenant_id = tenant_id
         # Who answers the calls that ask, and the Auto Approve Model, which
         # decides the calls of Auto actions first. No model: each one asks.
         self._approval_mode = approval_mode
-        self._auto_approval_llm: AutoApprovalLLMFactory = auto_approval_llm or (
+        self._auto_approval_llm: AutoApprovalClientFactory = auto_approval_llm or (
             lambda: None
         )
         self._model_configuration_id = model_configuration_id

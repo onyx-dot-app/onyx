@@ -42,7 +42,7 @@ from onyx.agents.tools import (
     PendingToolInput,
     ToolProgress,
 )
-from onyx.chat.auto_approval import AutoApprovalLLMFactory, decide_auto_approval
+from onyx.chat.auto_approval import AutoApprovalClientFactory, decide_auto_approval
 from onyx.chat.models import (
     AutoApprovalCall,
     AutoApprovalVerdict,
@@ -215,7 +215,7 @@ class StorelessAutoApprovals(ToolApprovals):
         user_id: UUID,
         chat_session_id: UUID,
         tools: Sequence[Tool],
-        auto_approval_llm: AutoApprovalLLMFactory,
+        auto_approval_llm: AutoApprovalClientFactory,
     ) -> None:
         self._tenant_id = tenant_id
         self._user_id = user_id
