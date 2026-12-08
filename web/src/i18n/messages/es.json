@@ -18075,10 +18075,6 @@
         "label": "Hoja",
         "prompt": "Crea una hoja de cálculo que "
       },
-      "webPage": {
-        "label": "Página web",
-        "prompt": "Crea una página web que "
-      },
       "chart": {
         "label": "Gráfico",
         "prompt": "Crea un gráfico que muestre "
@@ -18117,7 +18113,6 @@
       "doc": "Documento",
       "slides": "Diapositivas",
       "sheet": "Hoja",
-      "webPage": "Página web",
       "pdf": "PDF",
       "image": "Imagen",
       "code": "Código",

@@ -6,7 +6,6 @@ export type LibraryFileKind =
   | "doc"
   | "slides"
   | "sheet"
-  | "webPage"
   | "pdf"
   | "image"
   | "code"
@@ -15,13 +14,12 @@ export type LibraryFileKind =
 const KIND_PATTERNS: [LibraryFileKind, RegExp][] = [
   ["slides", /\.(pptx?|key|odp)$/i],
   ["sheet", /\.(xlsx?|xlsm|ods|csv|tsv)$/i],
-  ["webPage", /\.html?$/i],
   ["pdf", /\.pdf$/i],
   ["image", /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i],
   ["doc", /\.(md|markdown|txt|docx?|odt|rtf)$/i],
   [
     "code",
-    /\.(py|ts|tsx|js|jsx|json|ya?ml|toml|sh|sql|go|rs|java|c|cpp|h|rb|css)$/i,
+    /\.(py|ts|tsx|js|jsx|json|ya?ml|toml|html?|sh|sql|go|rs|java|c|cpp|h|rb|css)$/i,
   ],
 ];
 

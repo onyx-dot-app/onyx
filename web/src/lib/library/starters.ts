@@ -1,7 +1,6 @@
 import {
   SvgBarChart,
   SvgDocFile,
-  SvgGlobe,
   SvgSlidesFile,
   SvgSpreadsheetFile,
 } from "@opal/icons";
@@ -9,13 +8,7 @@ import type { IconFunctionComponent } from "@opal/types";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { routeWithQuery } from "@/lib/routes";
 
-export const LIBRARY_STARTERS = [
-  "doc",
-  "slides",
-  "sheet",
-  "webPage",
-  "chart",
-] as const;
+export const LIBRARY_STARTERS = ["doc", "slides", "sheet", "chart"] as const;
 
 export type LibraryStarter = (typeof LIBRARY_STARTERS)[number];
 
@@ -42,11 +35,6 @@ export const STARTER_STYLES = {
     icon: SvgSpreadsheetFile,
     fill: "bg-theme-green-01",
     stroke: "stroke-theme-green-05",
-  },
-  webPage: {
-    icon: SvgGlobe,
-    fill: "bg-theme-purple-01",
-    stroke: "stroke-theme-purple-05",
   },
   chart: {
     icon: SvgBarChart,

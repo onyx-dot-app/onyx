@@ -18075,10 +18075,6 @@
         "label": "Planilha",
         "prompt": "Crie uma planilha que "
       },
-      "webPage": {
-        "label": "Página web",
-        "prompt": "Crie uma página web que "
-      },
       "chart": {
         "label": "Gráfico",
         "prompt": "Crie um gráfico que mostre "
@@ -18117,7 +18113,6 @@
       "doc": "Documento",
       "slides": "Slides",
       "sheet": "Planilha",
-      "webPage": "Página web",
       "pdf": "PDF",
       "image": "Imagem",
       "code": "Código",

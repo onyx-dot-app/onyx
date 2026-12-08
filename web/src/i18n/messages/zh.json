@@ -18075,10 +18075,6 @@
         "label": "表格",
         "prompt": "请做一个电子表格，用于："
       },
-      "webPage": {
-        "label": "网页",
-        "prompt": "请做一个网页，用于："
-      },
       "chart": {
         "label": "图表",
         "prompt": "请做一个图表，展示："
@@ -18117,7 +18113,6 @@
       "doc": "文档",
       "slides": "幻灯片",
       "sheet": "表格",
-      "webPage": "网页",
       "pdf": "PDF",
       "image": "图片",
       "code": "代码",

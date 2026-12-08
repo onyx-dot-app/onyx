@@ -11,11 +11,7 @@ import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { getFileIcon } from "@/lib/utils";
 import { parseCsv } from "@/lib/csv";
 import { OutputImageThumbnail } from "@/sections/output-panel/OutputTile";
-import {
-  HTML_PREVIEW_PROLOGUE,
-  resolveFilePreviewFormat,
-  svgDataUrl,
-} from "@/lib/filePreview/format";
+import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
 import { loadChatFilePreview } from "@/lib/filePreview/loadChatFilePreview";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
@@ -26,10 +22,10 @@ export type ThumbnailFile = Pick<
   "file_id" | "name" | "mime_type" | "size" | "thumbnail_file_id"
 >;
 
-type TileFormat = "markdown" | "text" | "csv" | "svg" | "html";
+type TileFormat = "markdown" | "text" | "csv" | "svg";
 
 type TileContent =
-  | { format: "markdown" | "text" | "svg" | "html"; text: string }
+  | { format: "markdown" | "text" | "svg"; text: string }
   | { format: "csv"; rows: string[][] };
 
 // A text tile shows the start of its file: files up to this size
@@ -37,10 +33,9 @@ type TileContent =
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
 const TILE_CSV_LIMITS = { maxRows: 24, maxColumns: 8 };
-// The width a tile lays its document out at before it scales it to the tile:
-// a page of text reads like a page, and a web page like a desktop window
+// The width a tile lays its document out at before it scales it to the tile,
+// so a page of text reads like a page
 const DOCUMENT_WIDTH = 440;
-const WEB_PAGE_WIDTH = 1024;
 // A chat file never changes, so a tile's preview loads once per session. A
 // fetcher returns null for a preview that fails: SWR keeps no errors in its
 // cache, so a tile that mounts again would fetch the whole file again.
@@ -58,7 +53,7 @@ async function loadTileContent(
   try {
     // The preview's loader, which reads at most its format's limit
     const preview = await loadChatFilePreview(file.file_id, file.name);
-    if (preview.kind === "code" && (format === "svg" || format === "html"))
+    if (preview.kind === "code" && format === "svg")
       return { format, text: preview.text };
     if (preview.kind === "code" || preview.kind === "markdown")
       return {
@@ -201,21 +196,6 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
         />
       </div>
     );
-  else if (data.format === "html")
-    content = (
-      <ScaledDocument layoutWidth={WEB_PAGE_WIDTH}>
-        {/* The same empty sandbox as the file's preview: no scripts, no
-            network and no navigation */}
-        <iframe
-          title={file.name}
-          srcDoc={HTML_PREVIEW_PROLOGUE + data.text}
-          sandbox=""
-          referrerPolicy="no-referrer"
-          tabIndex={-1}
-          className="h-full w-full border-0 bg-background-neutral-light-00"
-        />
-      </ScaledDocument>
-    );
   else
     content = (
       <ScaledDocument layoutWidth={DOCUMENT_WIDTH}>
@@ -272,8 +252,8 @@ export function FileThumbnail({ file }: FileThumbnailProps) {
       ? "markdown"
       : format.kind === "csv"
         ? "csv"
-        : format.kind === "code" && format.render
-          ? format.render
+        : format.kind === "code" && format.render === "svg"
+          ? "svg"
           : format.kind === "code"
             ? "text"
             : null;
