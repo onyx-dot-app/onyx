@@ -73,6 +73,8 @@ import {
   useOutputPanelWorkspace,
 } from "@/sections/output-panel/PanelResize";
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
+import { libraryFileHref } from "@/lib/library/paths";
+import { useNavigation } from "@opal/navigation";
 import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
 import {
   PublishedFilePreview,
@@ -110,6 +112,8 @@ interface ChatRightPanelProps {
   turnPending?: boolean;
   // The user message of the latest turn
   lastUserNodeId?: number | null;
+  // A file tab links to the file's Library page: the user owns the chat
+  libraryLinks?: boolean;
 }
 
 /**
@@ -140,8 +144,10 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnCount = 0,
   turnPending = false,
   lastUserNodeId = null,
+  libraryLinks = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
+  const navigation = useNavigation();
   // The file and document tabs, in strip order: each tab's strip item and the
   // chat file that its preview loads. A file tab shows its artifact's newest
   // version, or when pinned the version it opened with, under the name that
@@ -724,6 +730,21 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   }
                 >
                   {shownContent && <div ref={setActionsSlot} />}
+                  {libraryLinks && shownFile?.artifact_id && (
+                    <Button
+                      size="sm"
+                      prominence="tertiary"
+                      icon={SvgFiles}
+                      aria-label={t("openInLibrary.label")}
+                      tooltip={t("openInLibrary.label")}
+                      {...navigation.linkTo(
+                        libraryFileHref(
+                          shownFile.artifact_id,
+                          shownPinned ? shownFile.version : null
+                        )
+                      )}
+                    />
+                  )}
                 </PanelUrlBar>
               )
             }
@@ -918,6 +939,7 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnCount={turnCount}
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
+      libraryLinks={!incognitoEnabled}
     />
   );
 }

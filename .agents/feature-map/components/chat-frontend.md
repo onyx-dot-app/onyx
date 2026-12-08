@@ -1407,11 +1407,11 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Library, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Library (`/app/library/**`, which shows the Chat sidebar), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebar`). `AppSidebar` and `AdminSidebar` both pass
 `AppRail` as the `rail` of `SidebarLayouts.Root`, so the rail is the same on app
 and admin pages. Open, the rail's top corner is the close button, and the
@@ -1435,6 +1435,18 @@ a chat once its load and its run lookup end, and skips incognito and shared chat
 successful `lib/users/svc.ts:logout` forgets every place. The macOS app's injected `desktop/src-tauri/src/desktop_chrome.js` targets the single-column
 sidebar, so `web/src/app/css/desktop-titlebar.css` restores the railed layout
 and a traffic-light row wherever its style tag is present; the row scales by `--onyx-desktop-zoom`, which only newer builds of the script set. On a phone both open as one overlay.
+
+**The Library.** `/app/library` (`web/src/views/LibraryPage/page.tsx`) shows
+My Library's folders and files as cards, the Trash, and "Make something new"
+tiles that open a new chat with a starter prompt in the input, not sent. The
+card preview is `sections/file-preview/FileThumbnail.tsx:FileThumbnail`, which
+the chat's Files list uses too. `/app/library/files/<id>`
+(`web/src/views/LibraryFilePage/page.tsx`) previews one file with its details and
+versions. The data comes from the `/api/library` routes through
+`web/src/lib/library/hooks.ts`, typed in `web/src/lib/library/types.ts`.
+`ArtifactLinkPage` sends the owner of
+an `/app/artifacts/<id>` link to the file's Library page, and a file tab in the
+chat's right panel links there too.
 
 Each section (agents, projects, recents) shows Opal's `SidebarLoader` until its
 own data loads, so a fast section does not wait for a slow one;

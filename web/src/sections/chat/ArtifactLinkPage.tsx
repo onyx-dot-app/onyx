@@ -18,6 +18,7 @@ import {
   publishedFileLabel,
 } from "@/lib/chat/publishedFiles";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { libraryFileHref } from "@/lib/library/paths";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PublishedFilePreview } from "@/sections/chat/PublishedFileViews";
 
@@ -28,7 +29,7 @@ interface ArtifactLinkPageProps {
 
 /**
  * Opens an artifact link outside a chat, as the metadata route's `access`
- * says: the owner goes to the owning chat, a reader of the chat to its shared
+ * says: the owner goes to the file's Library page, a reader of the chat to its shared
  * view, each with the version in the panel (`useOpenArtifactFromUrl`). A user
  * who may open only that version sees the file alone, with its preview and
  * download. Any other user gets ArtifactUnavailable.
@@ -62,17 +63,13 @@ export default function ArtifactLinkPage({
       !onLink
     )
       return;
-    const artifact = {
-      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
-      [SEARCH_PARAM_NAMES.ARTIFACT_VERSION]: version ?? undefined,
-    };
     navigation.go(
       file.access === "owner"
-        ? routeWithQuery("/app", {
-            [SEARCH_PARAM_NAMES.CHAT_ID]: file.chat_id,
-            ...artifact,
-          })
-        : routeWithQuery(`/app/shared/${file.chat_id}`, artifact),
+        ? libraryFileHref(artifactId, version)
+        : routeWithQuery(`/app/shared/${file.chat_id}`, {
+            [SEARCH_PARAM_NAMES.ARTIFACT_ID]: artifactId,
+            [SEARCH_PARAM_NAMES.ARTIFACT_VERSION]: version ?? undefined,
+          }),
       { replace: true }
     );
   }, [file, error, isValidating, artifactId, version, navigation, onLink]);

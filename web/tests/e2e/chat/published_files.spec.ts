@@ -6,6 +6,8 @@ import { sendMessage } from "@tests/e2e/utils/chatActions";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { ArtifactLinkPage } from "@tests/e2e/pages/ArtifactLinkPage";
+import { LibraryPage } from "@tests/e2e/pages/LibraryPage";
+import { mockLibrary, mockLibraryFile } from "@tests/e2e/utils/libraryMock";
 import type {
   ChatArtifactAccess,
   ChatArtifactFile,
@@ -822,32 +824,22 @@ test.describe("Artifact links", () => {
     }
   });
 
-  test("an opened link lands in its chat with the panel on the file", async ({
+  test("an opened link lands its owner on the file's Library page", async ({
     page,
-    chatPage,
-    api,
   }) => {
-    let sessionId: string | undefined;
-    try {
-      sessionId = await api.createChatSession("Artifact owner");
-      await mockFile(page, file);
-      await mockArtifact(page, sessionId);
-      await routeSavedChat(page, sessionId, [], [file]);
+    await mockArtifact(page, "owner-chat");
+    await mockLibrary(page, {
+      files: [
+        mockLibraryFile(ARTIFACT_ID, file.name, { file_id: file.fileId }),
+      ],
+      texts: { [file.fileId]: `# Q3\n\n${REPORT_TEXT}\n` },
+    });
 
-      await new ArtifactLinkPage(page).goto(LINK);
-      await expect(chatPage.publishedFilePreview("Q3 report")).toContainText(
-        REPORT_TEXT
-      );
-      await expect(chatPage.answerText(MESSAGE)).toBeVisible();
-      // The chat drops the link's parameters once it opened the file.
-      await expect
-        .poll(() => new URL(page.url()).search)
-        .toBe(`?chatId=${sessionId}`);
-    } finally {
-      await cleanUp(() =>
-        sessionId ? api.deleteChatSession(sessionId) : undefined
-      );
-    }
+    await new ArtifactLinkPage(page).goto(LINK);
+    await expect(page).toHaveURL(
+      new RegExp(`/app/library/files/${ARTIFACT_ID}\\?version=1$`)
+    );
+    await new LibraryPage(page).expectFilePage(file.name, REPORT_TEXT);
   });
 
   test("an opened link of a publicly shared chat lands a reader in its shared view with the panel on the file", async ({
