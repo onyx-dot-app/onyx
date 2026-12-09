@@ -221,8 +221,8 @@ Group or user restriction needs EE.
   ("For me" only) from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's integrations
   (`sections/plugins/ChatIntegrationsPopover.tsx`) and switches each one; the
-  choice is saved for the agent. The approvals button of the composer
-  (`sections/approvals/ChatApprovalModePopover.tsx`) sets the chat's approval
+  choice is saved for the agent. The approvals menu of the composer
+  (`sections/approvals/ChatApprovalModeMenu.tsx`) sets the chat's approval
   mode in `tool_options.approval_mode`: Auto, Default or Custom. Custom opens a
   modal (`sections/approvals/ChatActionPoliciesModal.tsx`) with each action's
   policy for the chat (`GET /chat/chat-session/{id}/action-policies`); Save

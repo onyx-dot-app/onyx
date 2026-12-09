@@ -82,7 +82,7 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
-import ChatApprovalModePopover from "@/sections/approvals/ChatApprovalModePopover";
+import ChatApprovalModeMenu from "@/sections/approvals/ChatApprovalModeMenu";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
 import {
@@ -1167,13 +1167,6 @@ const AppInputBar = React.memo(function AppInputBar({
               disabled={disabled}
             />
           )}
-          {activeAgent && (
-            <ChatApprovalModePopover
-              chatSessionId={chatSessionId}
-              toolConfiguration={toolConfiguration}
-              disabled={disabled}
-            />
-          )}
           {onToggleTabReading ? (
             <SelectButton
               disabled={disabled}
@@ -1321,6 +1314,13 @@ const AppInputBar = React.memo(function AppInputBar({
       )}
 
       <div className="flex flex-row items-center gap-1">
+        {activeAgent && !controlsLoading && (
+          <ChatApprovalModeMenu
+            chatSessionId={chatSessionId}
+            toolConfiguration={toolConfiguration}
+            disabled={disabled}
+          />
+        )}
         {showMicButton &&
           (sttEnabled ? (
             <MicrophoneButton

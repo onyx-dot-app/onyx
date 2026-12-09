@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  LineItemButton,
-  Popover,
-  PopoverMenu,
-  SelectButton,
-} from "@opal/components";
+import { Dropdown, RowAction, type DropdownItem } from "@opal/components";
 import { SvgSettings, SvgShield, SvgSparkle } from "@opal/icons";
 import type { IconFunctionComponent } from "@opal/types";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
@@ -22,7 +17,7 @@ const MODE_ICONS = {
 } satisfies Record<ChatApprovalMode, IconFunctionComponent>;
 const MODES: readonly ChatApprovalMode[] = ["auto", "default", "custom"];
 
-interface ChatApprovalModePopoverProps {
+interface ChatApprovalModeMenuProps {
   /** Null for a chat that does not exist yet. */
   chatSessionId: string | null;
   toolConfiguration: ToolConfigurationHandle;
@@ -30,17 +25,16 @@ interface ChatApprovalModePopoverProps {
 }
 
 /**
- * The composer's approvals button: how this chat decides the actions that
- * need approval. Auto and Default apply on the click; Custom opens the modal
- * that holds the chat's policy of each action.
+ * The composer's approvals menu: how this chat decides the actions that need
+ * approval. Auto and Default apply on the click; Custom opens the modal that
+ * holds the chat's policy of each action.
  */
-export default function ChatApprovalModePopover({
+export default function ChatApprovalModeMenu({
   chatSessionId,
   toolConfiguration,
   disabled,
-}: ChatApprovalModePopoverProps) {
+}: ChatApprovalModeMenuProps) {
   const t = useTranslations("chat.input.approvalMode");
-  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const { defaultAutoApproval, isLoading } = useLanguageModels();
   const { approvalMode, setApprovalMode } = toolConfiguration;
@@ -54,46 +48,46 @@ export default function ChatApprovalModePopover({
     return undefined;
   }
 
-  function pick(mode: ChatApprovalMode) {
-    if (blocked(mode) !== undefined) return;
-    setOpen(false);
-    if (mode === "custom") setEditing(true);
-    else setApprovalMode(mode);
-  }
+  const items: DropdownItem[] = MODES.map((mode) => ({
+    kind: "option",
+    value: mode,
+    icon: MODE_ICONS[mode],
+    title: t(`modes.${mode}.title`),
+    description: t(`modes.${mode}.description`),
+    disabled: blocked(mode) !== undefined,
+    tooltip: blocked(mode),
+  }));
+  const label = t("tooltip", { mode: t(`modes.${approvalMode}.title`) });
 
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen}>
-        <Popover.Trigger asChild>
-          <SelectButton
+      <Dropdown align="end">
+        <Dropdown.Trigger asChild>
+          <RowAction
+            chevron
+            width="fit"
             disabled={disabled}
-            variant="select-light"
             icon={MODE_ICONS[approvalMode]}
-            state={approvalMode === "default" ? "empty" : "selected"}
-            tooltip={t("tooltip", { mode: t(`modes.${approvalMode}.title`) })}
-            aria-label={t("tooltip", {
-              mode: t(`modes.${approvalMode}.title`),
-            })}
+            tooltip={label}
+            aria-label={label}
             data-testid="approval-mode-toggle"
-          />
-        </Popover.Trigger>
-        <Popover.Content side="bottom" align="start" width={60}>
-          <PopoverMenu>
-            {MODES.map((mode) => (
-              <LineItemButton
-                key={mode}
-                icon={MODE_ICONS[mode]}
-                title={t(`modes.${mode}.title`)}
-                description={t(`modes.${mode}.description`)}
-                state={mode === approvalMode ? "selected" : "empty"}
-                disabled={blocked(mode) !== undefined}
-                tooltip={blocked(mode)}
-                onClick={() => pick(mode)}
-              />
-            ))}
-          </PopoverMenu>
-        </Popover.Content>
-      </Popover>
+          >
+            {t(`modes.${approvalMode}.title`)}
+          </RowAction>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label={label}
+          values={new Set([approvalMode])}
+          closeOnSelect
+          onSelect={(option) => {
+            const mode = MODES.find((candidate) => candidate === option.value);
+            if (mode === undefined) return;
+            if (mode === "custom") setEditing(true);
+            else setApprovalMode(mode);
+          }}
+          items={items}
+        />
+      </Dropdown>
       {editing && chatSessionId !== null && (
         <ChatActionPoliciesModal
           chatSessionId={chatSessionId}
