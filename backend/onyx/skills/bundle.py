@@ -600,6 +600,37 @@ def _copy_validated_bundle_file(
     return size
 
 
+def _skill_mds_have_cr(
+    source_zip: zipfile.ZipFile,
+    skill_mds: list[zipfile.ZipInfo],
+    per_file_max_bytes: int,
+    total_max_bytes: int,
+) -> bool:
+    """Whether any SKILL.md entry holds a CR, bounded by actual decompressed
+    bytes rather than the untrusted header size. Returns False when an entry
+    exceeds a limit or cannot be read, so the copy pass reports its own error."""
+    remaining_total = total_max_bytes
+    try:
+        for info in skill_mds:
+            file_limit = min(per_file_max_bytes, remaining_total)
+            read_bytes = 0
+            with source_zip.open(info, mode="r") as source:
+                while True:
+                    to_read = min(64 * 1024, file_limit - read_bytes + 1)
+                    chunk = source.read(to_read)
+                    if not chunk:
+                        break
+                    read_bytes += len(chunk)
+                    if read_bytes > file_limit:
+                        return False
+                    if b"\r" in chunk:
+                        return True
+            remaining_total -= read_bytes
+    except Exception:
+        return False
+    return False
+
+
 def normalize_custom_bundle(
     zip_bytes: bytes,
     *,
@@ -640,23 +671,19 @@ def normalize_custom_bundle(
         skill_mds = [
             info
             for info, normalized in normalized_infos
-            if not info.is_dir() and normalized.rsplit("/", 1)[-1] == SKILL_MD_NAME
+            if not info.is_dir()
+            and not is_ignored_bundle_path(normalized)
+            and normalized.rsplit("/", 1)[-1] == SKILL_MD_NAME
         ]
-        # The declared sizes bound these reads. An entry over a limit or that
-        # cannot be read fails in the copy below, with its own error.
-        try:
-            skill_md_has_cr = (
-                skill_md_to_lf
-                and all(info.file_size <= per_file_max_bytes for info in skill_mds)
-                and sum(info.file_size for info in skill_mds) <= total_max_bytes
-                and any(b"\r" in source_zip.read(info) for info in skill_mds)
-            )
-        except Exception:
-            skill_md_has_cr = False
         needs_rewrite = (
             wrapper_prefix is not None
             or any(is_ignored_bundle_path(path) for path in file_paths)
-            or skill_md_has_cr
+            or (
+                skill_md_to_lf
+                and _skill_mds_have_cr(
+                    source_zip, skill_mds, per_file_max_bytes, total_max_bytes
+                )
+            )
         )
 
         wrapper_path_prefix = "" if wrapper_prefix is None else f"{wrapper_prefix}/"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import stat
+import struct
 import tracemalloc
 import zipfile
 from unittest.mock import MagicMock
@@ -533,3 +534,30 @@ def test_a_stored_bundle_reads_with_its_saved_bytes() -> None:
     normalized = load_stored_custom_skill_bundle("stored-bundle", file_store)
 
     assert normalized.content == zip_bytes
+
+
+def test_normalizer_bounds_skill_md_cr_scan_against_spoofed_file_size() -> None:
+    """A spoofed small file_size header must not bypass per-file limits during
+    the SKILL.md CR pre-scan."""
+    real_size = 20 * 1024 * 1024
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("SKILL.md", b"A" * real_size)
+    zip_bytes = buf.getvalue()
+    real_bytes = struct.pack("<I", real_size)
+    spoofed_bytes = struct.pack("<I", 10)
+    assert zip_bytes.count(real_bytes) == 2
+    spoofed_zip = zip_bytes.replace(real_bytes, spoofed_bytes)
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(OnyxError) as exc_info:
+            normalize_custom_bundle(
+                spoofed_zip, per_file_max_bytes=1024, total_max_bytes=2048
+            )
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert exc_info.value.status_code in (400, 413)
+    assert peak < 4 * 1024 * 1024
