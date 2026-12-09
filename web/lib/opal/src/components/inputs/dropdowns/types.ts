@@ -75,6 +75,11 @@ type InputSingleBaseProps = Omit<
    * what a pick made meanwhile does.
    */
   loading?: boolean;
+  /**
+   * Keeps the field on in a readable read-only region, for a filter that only
+   * changes what is shown.
+   */
+  readingAid?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
   /** External error state - overrides internal validation */
@@ -175,6 +180,11 @@ type InputMultiBaseProps = Omit<
    * `value`, so the dropdown can show it selected and toggle it off.
    */
   options: SelectOptions;
+  /**
+   * Keeps the field on in a readable read-only region, for a filter that only
+   * changes what is shown.
+   */
+  readingAid?: boolean;
   /**
    * Called when a dropdown option is chosen. Choosing an already-selected
    * option calls `onRemoveTag(option.value)` instead — one removal path.

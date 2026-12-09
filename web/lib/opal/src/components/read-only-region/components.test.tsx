@@ -2,6 +2,7 @@ import { render, screen } from "@tests/setup/test-utils";
 import {
   Button,
   InputDateRangePicker,
+  InputSingleSelect,
   InputTypeIn,
   ReadOnlyRegion,
 } from "@opal/components";
@@ -116,6 +117,13 @@ describe("readable", () => {
           value={{ from: new Date(2026, 7, 1), to: new Date(2026, 7, 4) }}
           onValueChange={() => {}}
         />
+        <InputSingleSelect
+          readingAid
+          aria-label="Feedback"
+          placeholder="Any feedback"
+          value="all"
+          options={[{ value: "all", title: "Any feedback" }]}
+        />
       </ReadOnlyRegion>
     );
 
@@ -123,5 +131,6 @@ describe("readable", () => {
       screen.getByRole("textbox", { name: "Find documents" })
     ).toBeEnabled();
     expect(screen.getByRole("button", { name: /custom range/i })).toBeEnabled();
+    expect(screen.getByRole("combobox", { name: "Feedback" })).toBeEnabled();
   });
 });
