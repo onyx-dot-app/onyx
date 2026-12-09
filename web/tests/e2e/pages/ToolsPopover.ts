@@ -4,11 +4,17 @@ export class ToolsPopover {
   readonly page: Page;
   readonly toggle: Locator;
   readonly popover: Locator;
+  readonly searchSources: Locator;
+  readonly sourceSwitches: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.toggle = page.getByTestId("action-management-toggle");
     this.popover = page.getByTestId("tool-options");
+    this.searchSources = page.getByRole("dialog", {
+      name: "Select Search Sources",
+    });
+    this.sourceSwitches = this.searchSources.getByRole("switch");
   }
 
   async open(): Promise<void> {
@@ -43,13 +49,26 @@ export class ToolsPopover {
 
   async openSearchSources(): Promise<void> {
     await this.open();
-    const sourcesButton = this.popover.getByRole("button", {
-      name: "Select Search Sources",
+    await this.toolRow("Internal Search").hover();
+    await expect(this.searchSources).toBeVisible();
+  }
+
+  async closeSearchSources(): Promise<void> {
+    await this.searchSources
+      .getByRole("button", { name: "Back", exact: true })
+      .click();
+    await expect(this.searchSources).toBeHidden();
+  }
+
+  sourceToggle(sourceName: string): Locator {
+    return this.searchSources.getByRole("switch", {
+      name: `Toggle ${sourceName}`,
       exact: true,
     });
-    await sourcesButton.click();
-    await expect(
-      this.page.getByRole("dialog", { name: "Select Search Sources" })
-    ).toBeVisible();
+  }
+
+  async countEnabledSources(): Promise<number> {
+    await expect(this.sourceSwitches.first()).toBeVisible();
+    return this.searchSources.getByRole("switch", { checked: true }).count();
   }
 }

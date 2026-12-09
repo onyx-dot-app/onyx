@@ -11,7 +11,7 @@ import { Button, LineItemButton, Popover } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { SvgChevronRight, SvgSettings, SvgSlash } from "@opal/icons";
 import { getIconForAction } from "@/app/app/services/actionUtils";
-import useHoverPopover from "@/hooks/useHoverPopover";
+import { useHoverPopover } from "@opal/hooks";
 import SourcesView from "@/lib/tools/components/SourcesView";
 import useCCPairs from "@/hooks/useCCPairs";
 import { hasPermission } from "@/lib/permissions/utils";

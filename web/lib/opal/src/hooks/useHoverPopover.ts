@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import useScreenSize from "@/hooks/useScreenSize";
+import useScreenSize from "@opal/hooks/useScreenSize";
 
 export default function useHoverPopover(disabled = false) {
   const { isMobile } = useScreenSize();

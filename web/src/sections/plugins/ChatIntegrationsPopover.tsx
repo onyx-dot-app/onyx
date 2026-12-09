@@ -13,9 +13,8 @@ import {
 import { SvgChevronRight, SvgPlug } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
-import { useFocusOnMount } from "@opal/hooks";
+import { useFocusOnMount, useHoverPopover } from "@opal/hooks";
 import { useNavigation } from "@opal/navigation";
-import useHoverPopover from "@/hooks/useHoverPopover";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import {
   useAgentIntegrationPreferences,
