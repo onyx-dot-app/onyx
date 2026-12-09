@@ -1,45 +1,63 @@
 ---
 title: "Connectors"
-description: "Ingest knowledge from connected applications"
+description: "Ingest and sync knowledge from your organization's applications into Onyx"
 icon: "plug"
 ---
+
 import ConnectorGrid from "/snippets/connector-grid.mdx";
 
-## What are Connectors?
+Connectors bring documents from your team's applications into Onyx so chat and search answers stay grounded in your
+organization's knowledge.
 
-Connectors bring documents from your team's applications into Onyx.
-Onyx indexes them so answers are grounded in your organization's knowledge.
+- **Stay up to date**: Connectors poll sources on a schedule and remove documents that were deleted in the source
+  (for connectors that support pruning).
+- **Preserve metadata**: Authors, timestamps, folders, and links improve ranking and citations.
+- **Respect permissions**: Document access controls and source permission sync ensure users only see documents they
+  are allowed to view.
 
-Connectors:
-- Keep documents in Onyx in sync with the source application.
-- Pull in metadata, such as owners and update times, to improve answer relevance.
-- Sync document permissions from the source, so users see only what they can access. Permission sync requires the
-  Enterprise Edition.
+Admins add and manage connectors in **Admin Panel → Connectors**, monitor syncs in **Admin Panel → Indexing Status**,
+and organize sources into Document Sets for [Agents](/overview/core_features/agents) and search filters.
 
-Admins add and manage connectors at **Admin Panel → Connectors**,
-and can watch sync progress at **Admin Panel → Indexing Status**.
-Document Sets group documents from one or more connectors for use in [Agents](/overview/core_features/agents)
-and search filters.
+## Document access options
+
+When configuring a connector, admins choose who can search its indexed documents:
+
+| Access option | Who can view documents | Plan |
+| --- | --- | --- |
+| **Everyone in Your Organization** | All Onyx users in the workspace. | All plans |
+| **Specific Groups** | The connector creator and selected User Groups. | Business, Enterprise, Onyx Cloud |
+| **Only Me** | Only the Onyx user who owns the connector's credential (or the creator for credential-free connectors). | Business, Enterprise, Onyx Cloud |
+| **Sync with [source]** | Each user sees only documents they can open in the source application (optionally restricted to specific groups). | Business, Enterprise, Onyx Cloud |
+
+Permission syncing is supported for major cloud apps and **Windows File Share (SMB)** on self-hosted deployments.
+See [Permission-Syncing Connectors](/admins/connectors/overview#permission-syncing-connectors)
+for the full list and [Document Access Controls](/admins/connectors/overview#document-access-controls)
+for setup details.
 
 ## Supported Connectors
 
 <ConnectorGrid />
 
-You can also push documents into Onyx with the [Ingestion API](/developers/guides/index_files_ingestion_api),
-or upload files in a chat or [Project](/overview/core_features/chat#projects).
+You can also push documents directly via the [Ingestion API](/developers/guides/index_files_ingestion_api),
+upload files in a chat or [Project](/overview/core_features/chat#projects),
+or connect live services for read/write actions with [Integrations](/overview/core_features/integrations).
 
-## Common Connector Questions
+## Learn more
 
-<Card title="How do I ensure my data is secure?" icon="lock" href="/admins/connectors/overview#document-access-controls">
-  Onyx processes and stores documents and metadata inside your deployment.
+<Columns cols={2}>
+  <Card title="Admin connector setup" icon="sliders" href="/admins/connectors/overview">
+    Add connectors, configure credentials and schedules, and set up permission syncing.
+  </Card>
 
-  By default, Onyx embeds documents with a local model.
-  Admins can choose to use an external embedding provider or an LLM during indexing instead.
-</Card>
+  <Card title="Windows File Share (SMB)" icon="folder-tree" href="/admins/connectors/official/smb">
+    Index on-premises SMB file shares with permission syncing on self-hosted Onyx.
+  </Card>
 
-<Card title="Why are connectors/indexing important?" icon="circle-nodes" href="/overview/core_features/internal_search">
-  Onyx builds a searchable index of the documents, concepts, and people in your organization.
+  <Card title="How data stays secure" icon="lock" href="/admins/connectors/overview#document-access-controls">
+    Onyx stores documents and metadata inside your deployment and embeds locally by default.
+  </Card>
 
-  This gives more accurate answers to questions about internal knowledge than calling each application's own search API
-  at query time.
-</Card>
+  <Card title="Why indexing matters" icon="circle-nodes" href="/overview/core_features/internal_search">
+    See how Onyx combines hybrid search and source permissions for accurate internal answers.
+  </Card>
+</Columns>

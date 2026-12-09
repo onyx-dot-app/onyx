@@ -1,0 +1,193 @@
+---
+title: "Integrations"
+description: "Connect MCP servers, REST and GraphQL APIs, and Apps for live data and actions in Chat"
+icon: "plug"
+---
+
+import BuiltInActionsTable from '/snippets/built-in-actions-table.mdx';
+
+Integrations connect Onyx agents to external services so they can read live data and take actions,
+such as creating a Linear issue or replying in Slack.
+Find and manage your integrations under **Customize → Integrations** (`/app/customize/integrations`)
+and toggle them in Chat under **Actions → Integrations**.
+
+## Integration types
+
+| Type | What it connects | Where you can use it |
+| --- | --- | --- |
+| **MCP** | A [Model Context Protocol](https://modelcontextprotocol.io/) server (such as Linear, Notion, or Atlassian). | Chat, custom agents, and Scheduled Tasks |
+| **API** | A REST API defined with an OpenAPI specification or custom endpoints. | Chat, custom agents, and Scheduled Tasks |
+| **GraphQL** | A GraphQL endpoint configured with its SDL schema. | Chat, custom agents, and Scheduled Tasks |
+| **App** | A built-in Onyx App (Slack, Gmail, Google Calendar, Google Drive, GitHub, HubSpot, Zendesk, plus legacy Linear and Notion Apps). | Chat, custom agents, and Scheduled Tasks |
+
+<Note>
+  The catalog provides Linear and Notion as hosted MCP servers so no custom OAuth app is required.
+  Existing Linear and Notion Apps continue to work.
+</Note>
+
+### Integrations compared to Connectors
+
+- **[Connectors](/overview/core_features/connectors)** index company documents into Onyx knowledge for read-only
+  search grounded in synced source permissions.
+- **Integrations** call external services live. When you connect your own account, the service enforces your
+  permissions, and write actions follow your approval policies.
+
+## Browse and install integrations
+
+Open **Customize → Integrations** to browse integrations you can install. Source pills filter by **All**,
+**Shared with you** (organization and shared integrations), **Created by you**,
+and **Onyx** (built-in Apps available to users with **Manage Actions**).
+
+The Customize sidebar lists your first 10 installed integrations. Click **View all** to open **Installed (N)**,
+where you can search and filter by type (**MCP**, **API**, **GraphQL**, or **App**).
+
+| Status | Meaning |
+| --- | --- |
+| **Installed for you** | You installed it, or you own it. Ready for Chat. |
+| **Installed for your organization** | Your admin enabled it for everyone, and it needs no sign-in or you are signed in. |
+| **Not installed** | Available in the catalog. Open it and click **Install**. |
+
+Status lines also indicate **Shared access** (one organization account shared by members)
+or **Personal access** (each user connects their own account).
+Integrations that require your personal sign-in stay **Not installed** until you connect them,
+even when enabled by an admin.
+
+<Steps>
+  <Step title="Open an integration">
+    Select an integration card in **Customize → Integrations** to view its URL, actions, linked plugins,
+    and **Advanced** details (type, sign-in method, and owner).
+  </Step>
+
+  <Step title="Install and sign in">
+    Click **Install**. If the integration uses **Personal access**,
+    complete OAuth sign-in in the new tab (or same tab if popups are blocked), or enter your API key.
+    The agent acts as the account you connect. Canceling sign-in leaves the integration uninstalled.
+  </Step>
+
+  <Step title="Uninstall or disconnect later">
+    Click **Uninstall** to turn the integration off and delete your personal sign-in.
+    For a **Required** integration (which cannot be uninstalled), open **... → Disconnect** to remove your sign-in.
+  </Step>
+</Steps>
+
+## Use integrations in Chat
+
+Click the actions button in the chat composer and open **Integrations** to turn integrations on or off for the current
+agent. Onyx remembers your selection per agent for new chats. **Required** integrations are always on.
+
+<img className="rounded-image" src="/assets/overview/core_features/plugins/chat_actions_plugins_flyout.webp" alt="The Actions menu in Chat with the Integrations flyout open"/>
+
+The agent decides when to call an action. Name the service in your message to guide it, for example:
+"Use GitHub to list open pull requests assigned to me."
+
+### Inline Connect cards in Chat
+
+If Chat displays **integrations need sign-in**, click it to connect any enabled integration that requires your account.
+You can still chat with other tools while an integration is disconnected.
+
+If an agent needs a disconnected or expired personal integration during a response:
+
+- The response pauses and shows an inline **Connect** (or **Reconnect**) card below the message.
+- Click **Connect** and complete sign-in. The response resumes automatically without a new message.
+- Click **Not now** to continue the response without that integration.
+
+Integrations using a shared organization account do not show inline Connect cards;
+ask an admin to refresh their connection.
+
+## Personal approval settings
+
+Your admin sets a default policy (**Allow**, **Ask**, or **Blocked**) for each action of an integration.
+Open an integration page under **Customize → Integrations** to view and customize your own **Actions** list (read
+actions first, then write actions):
+
+<img className="rounded-image" src="/assets/overview/core_features/plugins/member_plugin_mcp_detail.webp" alt="The Actions section of an integration detail page with Allow, Ask, and Blocked controls"/>
+
+- Select **Blocked** to disable an action for yourself, or **Ask** to require an approval card every time it runs.
+- If your admin permits it, select **Allow** on an **Ask** action to auto-approve it without prompts.
+  Some sensitive actions always require approval and cannot be set to **Allow**.
+- Select your admin's policy again to follow admin defaults.
+  Selecting **Ask** explicitly keeps your approval prompt even if an admin later changes the default to **Allow**.
+- Use the controls beside the **Actions** heading to update every action at once.
+  Admin-blocked actions are hidden, with a count shown below the list.
+
+### Approve actions in Chat
+
+When an agent calls an action with the **Ask** policy,
+the response pauses and displays an approval card showing the integration, action name, and call arguments.
+Pending cards persist across reloads and closed tabs.
+
+| Option | Effect |
+| --- | --- |
+| **Approve once** | Runs this single call with the shown arguments. |
+| **Approve for this chat** | Runs this call and auto-approves later calls to the same action in this chat. |
+| **Reject** | Cancels the call and notifies the agent that you rejected it. |
+
+After you decide, the card collapses into a one-line record on the tool step and the answer resumes.
+Background subagents can also request approval; you can keep chatting while a subagent waits.
+Approval cards work in the web app and current versions of the mobile app, website widget, and Onyx CLI.
+
+<Note>
+  The Slack bot, Discord bot, and no-content incognito chats cannot display approval cards. In those surfaces,
+  **Ask** actions are not offered and only **Allow** actions run.
+</Note>
+
+### Approve sandbox command requests
+
+When a script running in your chat sandbox calls an App action set to **Ask**, an approval card shows the app, action,
+HTTP method, origin, path, and request body (or body size for binary/large payloads):
+
+| Option | Effect |
+| --- | --- |
+| **Approve once** | Allows this single HTTP request to proceed. |
+| **Approve for this command** | Allows this request and subsequent calls to the same action until the command exits (unavailable for always-ask actions). |
+| **Reject** | Fails the HTTP request with an error in the command. |
+
+Command approval cards wait up to 3 minutes by default.
+Background commands and non-streaming API turns cannot show command approval cards and fail **Ask** requests.
+
+## Give MCP servers access to chat files
+
+Every chat turn provides the agent with the chat session ID and its attached, project,
+and agent file IDs (using `list_files` when a chat has many files).
+Any MCP or OpenAPI tool that declares `chat_session_id` and `file_id` parameters can receive those IDs directly from the
+agent.
+
+Admins can also enable `sends_chat_file_ids` on an MCP server so Onyx attaches `chat_session_id` and the full `files`
+array in `_meta.onyx` on every `tools/call` request.
+The server downloads file bytes from `GET /api/chat/sessions/<chat_session_id>/files/<file_id>` using a user Personal
+Access Token or a service account key with the **Read Chat Files for Actions** permission.
+See [Give MCP servers the files of a chat](/admins/plugins/mcp#give-mcp-servers-the-files-of-a-chat).
+
+## Add and share your own integration
+
+If you have the **Manage Actions** permission,
+click **Add → Add integration** in **Customize → Integrations** to add an MCP server, OpenAPI/REST/GraphQL API,
+or built-in App.
+
+- New integrations you add here start private to you.
+- Open **... → Share** on the integration page to grant access to specific people (or groups on Enterprise).
+  If the integration uses a single shared account, everyone you share it with uses that connection.
+- Users with organization-wide **Manage Actions** can click **... → Publish to Org** to make it available
+  workspace-wide.
+
+## Built-in actions
+
+Onyx includes built-in actions that work without an integration:
+
+<BuiltInActionsTable />
+
+## For admins
+
+<Columns cols={3}>
+  <Card title="Manage integrations" icon="plug" href="/admins/plugins/overview">
+    Configure organization integrations, install settings, and default action policies.
+  </Card>
+
+  <Card title="Set up MCP servers" icon="server" href="/admins/plugins/mcp">
+    Connect remote MCP servers, OAuth client credentials, and chat file access.
+  </Card>
+
+  <Card title="Set up Apps" icon="hammer" href="/admins/plugins/apps">
+    Configure built-in OAuth apps for Slack, Gmail, Google Workspace, GitHub, and more.
+  </Card>
+</Columns>

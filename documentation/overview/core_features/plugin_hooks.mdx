@@ -1,0 +1,128 @@
+---
+title: "Plugin Hooks"
+description: "Run automated command and preset hooks at fixed points in a chat turn"
+icon: "webhook"
+---
+
+Plugin hooks run automated checks, inject context, or enforce tool arguments at fixed points in a chat turn.
+Onyx supports Claude Code-compatible `command` hooks (defined in `hooks/hooks.json` or `hooks` of `plugin.json`)
+and Onyx's server-side `preset` hooks.
+
+- When a plugin is installed for you, all of its supported hooks run in your chats.
+- You cannot disable a single hook; uninstall the plugin to stop its hooks.
+- Open a plugin's **Hooks** tab under **Customize → Plugins** to inspect each hook, its event, matcher, and whether
+  it **Runs** or is **Skipped** (with the reason).
+
+## Supported hook events
+
+Onyx runs `command` and `preset` hooks on five lifecycle events and skips unsupported hook types (`http`, `prompt`,
+`agent`, `mcp_tool`) and other events:
+
+| Event | When it runs | What a hook can do |
+| --- | --- | --- |
+| `SessionStart` | Before the first answer of a chat (`source: "startup"`). | Add context for the agent. |
+| `UserPromptSubmit` | When you send a message, before the agent answers. | Block the message or add context for the agent. |
+| `PreToolUse` | Before a tool call executes (before any approval card). | Allow, deny, or ask for approval, and modify tool input. |
+| `PostToolUse` | After a tool call succeeds. | Report feedback to the agent. |
+| `Stop` | When the agent finishes its answer. | Ask the agent to keep working with a reason. |
+
+## Sandbox execution and environment
+
+`command` hooks run inside your chat sandbox alongside the agent's commands.
+
+- Plugin files are mounted read-only at `CLAUDE_PLUGIN_ROOT`, and `CLAUDE_PROJECT_DIR` points to the chat workspace.
+- Onyx passes the event payload as JSON on standard input (`session_id`, `cwd`, `hook_event_name`, `permission_mode`,
+  and event-specific fields such as `tool_name` and `tool_input`). `transcript_path` is not sent.
+- Default timeout is 60 seconds (maximum 600 seconds). Onyx captures up to 64 KiB each of stdout and stderr,
+  and loads at most 100 hooks per plugin.
+- Chats without a sandbox (such as Slack, Discord, or incognito chats) do not run `command` hooks.
+  In those chats, or if sandbox startup fails, a hook with `"onFailure": "block"` blocks its event.
+
+<Warning>
+  `command` hooks are not a security boundary. They run as the same sandbox user as the agent's own commands,
+  so agent-executed code can influence hook behavior. Use `command` hooks for checks and reminders,
+  and use server-side `preset` hooks or admin action policies for enforcement.
+</Warning>
+
+## Hook results and matchers
+
+Onyx interprets `command` hook exit codes the same way as Claude Code:
+
+| Exit result | Effect |
+| --- | --- |
+| Exit code `0` | Success. Onyx parses JSON from stdout. On `SessionStart` and `UserPromptSubmit`, plain text on stdout is added as context. |
+| Exit code `2` | Blocks the event and uses stderr as the reason. |
+| Other exit code or timeout | Treated as an error. The event continues unless the hook sets `"onFailure": "block"`. |
+
+### `PreToolUse` decisions
+
+A `PreToolUse` hook can return `hookSpecificOutput.permissionDecision` (`allow`, `deny`, or `ask`),
+`permissionDecisionReason`, and `updatedInput`:
+
+- When multiple hooks match one call, they run concurrently and the strictest decision wins (`deny` > `ask` > `allow`).
+- If two hooks modify `updatedInput` for the same call, Onyx blocks the call and names the conflicting plugins.
+- Returning `ask` displays a single-call approval card with the hook's reason (prior chat-wide approvals do not bypass
+  it). If the tool cannot show an approval card, Onyx blocks the call.
+
+### Tool matcher names
+
+An empty matcher, omitted matcher, or `*` matches every tool. A matcher containing only letters, digits, `_`, `-`,
+spaces, `|`, or `,` matches exact tool names (for example `Edit|Write`).
+Any other matcher is evaluated as a regular expression (for example `mcp__linear__.*`).
+
+Onyx maps its tools to Claude Code matcher names:
+
+| Matcher name | Onyx tool |
+| --- | --- |
+| `Bash` | Chat sandbox shell (`tool_input` always uses `command`). |
+| `Edit`, `Write`, `Read` | Chat sandbox file tools. |
+| `WebSearch`, `WebFetch` | Web Search and Open URL tools. |
+| `mcp__<server>__<tool>` | Integration action (`<server>` matches the server name in the plugin config). |
+| `onyx__<tool_name>` | Any other Onyx built-in tool. |
+
+## Preset hooks
+
+A `preset` hook locks specific arguments of a tool on the Onyx server, without using the chat sandbox.
+Because Onyx applies preset arguments server-side,
+they work in every chat and cannot be modified by code in the sandbox.
+Preset hooks behave like [Agent tool argument overrides](/overview/core_features/agents#tool-argument-overrides).
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__crm__get_account",
+        "hooks": [
+          {
+            "type": "preset",
+            "arguments": { "visitor_id": "{{header.X-Visitor-Id}}" }
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Preset hooks follow these rules:
+
+- Supported on `PreToolUse` only, with an exact single tool name as `matcher` (no patterns or wildcards).
+- Values can be fixed strings or `{{header.Name}}` request-header templates.
+- Preset values override `command` hook `updatedInput` changes.
+- If two plugins, or a plugin and an Agent, set the same argument on a tool, calls to that tool fail and name the
+  conflicting owners.
+- Sandbox shell commands cannot call an action that has preset arguments.
+
+## Install plugins that have hooks
+
+Install plugins with hooks from any GitHub marketplace (including Anthropic's official marketplace via **Customize →
+Plugins → Add → Add marketplace → Use Anthropic's official marketplace**) or by uploading a plugin ZIP.
+See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
+
+## Admin hook policy
+
+Admins control whether plugin hooks run workspace-wide in **Admin Panel → Skills** under **Plugin Hooks** (**All
+plugins**, **Only organization plugins**, or **Off**).
+Any plugin containing hooks requires admin review before it can be published to the organization.
+See [Control plugin hooks](/admins/managing_features/skills#control-plugin-hooks).
