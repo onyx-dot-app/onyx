@@ -270,6 +270,9 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     Set it when the API and web hosts are different, because the Helm webhook ingress is served from the API host.
     Onyx shows callback URLs built from this value, and you paste them into each provider's console.
 
+    `MAX_LLM_CYCLES`: Maximum number of model steps per chat response, including the final answer.
+    The default is 100. Set this value to change the limit for both direct tool calls and code mode.
+
     `CODE_MODE_ENABLED`: Set to `true` to let the model call actions from a Python program instead of one at a time.
     Defaults to `false`. The setting applies to every chat in the deployment except Deep Research.
     It can lower LLM usage for Agents with many actions, such as large MCP servers,
