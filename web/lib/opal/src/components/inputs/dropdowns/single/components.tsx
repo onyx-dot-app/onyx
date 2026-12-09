@@ -197,6 +197,11 @@ function SingleSelectFieldInner({
     externalIsError,
     onValidationError,
   });
+  // Only the internal message has this id; with an external `isError`, the
+  // caller links its own message through `aria-describedby`.
+  const internalErrorShown =
+    !isValid && !!errorMessage && externalIsError === undefined;
+  const internalErrorId = internalErrorShown ? `${fieldId}-error` : undefined;
 
   const [invalidCommit, setInvalidCommit] = useState(false);
 
@@ -327,7 +332,7 @@ function SingleSelectFieldInner({
             placeholder={placeholder}
             aria-label={ariaLabel ?? placeholder}
             aria-invalid={!isValid}
-            aria-describedby={!isValid ? `${fieldId}-error` : undefined}
+            aria-describedby={internalErrorId}
             readOnly={!typeIn}
             // The spinner sits before the chevron; the field stays usable.
             loading={loading}
@@ -443,10 +448,10 @@ function SingleSelectFieldInner({
         />
 
         {/* Error message - only show internal error messages when not using external isError */}
-        {!isValid && errorMessage && externalIsError === undefined && (
+        {internalErrorShown && (
           <FieldMessage variant="error" className="ms-0.5 mt-1">
             <FieldMessage.Content
-              id={`${fieldId}-error`}
+              id={internalErrorId}
               role="alert"
               className="ms-0.5"
             >

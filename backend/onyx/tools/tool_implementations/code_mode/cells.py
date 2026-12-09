@@ -985,7 +985,7 @@ class CodeCell:
                 function is not None
                 and function.tool.name == record.call.tool_name
                 and function.tool.id == record.call.tool_id
-                and function.tool.model_tool_definition().parameters
+                and function.tool.tool_definition().parameters
                 == parked.parameters.get(record.call.tool_name)
             )
             # A denial stands; an approval runs only an unchanged tool.
@@ -1533,9 +1533,11 @@ class CodeCell:
                             content=parked.snapshot,
                         ),
                         monty_version=pydantic_monty.__version__,
+                        # The full schema: a saved call can carry overridden
+                        # arguments that the model-facing schema omits.
                         parameters={
                             record.call.tool_name: functions[record.call.function_name]
-                            .tool.model_tool_definition()
+                            .tool.tool_definition()
                             .parameters
                             for record in (
                                 self._calls[index] for index in self._requests

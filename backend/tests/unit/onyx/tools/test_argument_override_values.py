@@ -1,7 +1,12 @@
 import pytest
 from pydantic import JsonValue
 
-from onyx.tools.argument_overrides import override_value, strip_overridden_arguments
+from onyx.tools.argument_overrides import (
+    flatten_root_schema,
+    override_value,
+    strip_overridden_arguments,
+    top_level_argument_schemas,
+)
 
 _DEFS: dict[str, JsonValue] = {
     "$defs": {"Account": {"type": "object", "properties": {"id": {"type": "integer"}}}}
@@ -27,6 +32,12 @@ _DEFS: dict[str, JsonValue] = {
             42,
         ),
         ({"allOf": [{"description": "Any"}, {"type": "integer"}]}, "42", 42),
+        # Every integer is a number.
+        ({"allOf": [{"type": "integer"}, {"type": "number"}]}, "42", 42),
+        ({"allOf": [{"type": "number"}, {"type": "integer"}]}, "42", 42),
+        ({"type": "number", "allOf": [{"type": "integer"}]}, "42", 42),
+        ({"type": "null"}, "null", None),
+        ({"type": ["string", "null"]}, "null", "null"),
     ],
 )
 def test_the_value_takes_the_type_that_the_schema_allows(
@@ -56,3 +67,50 @@ def test_arguments_behind_a_root_ref_are_stripped() -> None:
     assert "$ref" not in stripped
     assert stripped["properties"] == {"q": {}}
     assert stripped["required"] == ["q"]
+
+
+_ROOT_ALL_OF: dict[str, JsonValue] = {
+    "type": "object",
+    "properties": {},
+    "allOf": [
+        {"$ref": "#/$defs/Visitor"},
+        {
+            "type": "object",
+            "properties": {"count": {"type": "integer"}},
+            "required": ["count"],
+            "minProperties": 1,
+        },
+    ],
+    "$defs": {
+        "Visitor": {
+            "type": "object",
+            "properties": {"visitorId": {"type": "string"}},
+            "required": ["visitorId"],
+        }
+    },
+}
+
+
+def test_arguments_in_root_all_of_are_top_level_arguments() -> None:
+    schemas = top_level_argument_schemas(_ROOT_ALL_OF)
+    assert sorted(schemas) == ["count", "visitorId"]
+    flat = flatten_root_schema(_ROOT_ALL_OF)
+    assert override_value("42", schemas["count"], flat) == 42
+
+
+def test_arguments_in_root_all_of_are_stripped() -> None:
+    stripped = strip_overridden_arguments(_ROOT_ALL_OF, {"count"})
+    assert stripped["properties"] == {"visitorId": {"type": "string"}}
+    assert stripped["required"] == ["visitorId"]
+    # A branch keyword that names no argument stays.
+    assert stripped["allOf"] == [{"minProperties": 1}]
+
+
+def test_arguments_behind_a_root_ref_are_listed() -> None:
+    parameters: dict[str, JsonValue] = {
+        "$ref": "#/$defs/Input",
+        "$defs": {"Input": {"type": "object", "properties": {"visitor": {}}}},
+    }
+    assert list(top_level_argument_schemas(parameters)) == ["visitor"]
+    assert top_level_argument_schemas({"type": "object"}) == {}
+    assert top_level_argument_schemas(None) == {}

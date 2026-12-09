@@ -202,9 +202,9 @@ Another manager can click **Replace login** to become the login.
 Onyx then reads the repository with their GitHub connection, or without one for a public repository. The plugins,
 their versions and their shares stay.
 
-A sync runs when a user adds the marketplace or clicks **Sync now**.
+A sync runs when a user adds the marketplace, clicks **Sync now**, or clicks **Replace login**.
 Onyx also syncs each marketplace whose last sync is more than a day old, once a day. Onyx Lite has no background worker,
-so it syncs only on **Sync now**. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs.
+so it has no scheduled syncs. One sync of a marketplace runs at a time. **Sync now** is off while a sync runs.
 A sync adds a plugin for each new entry, adds a version when the files of an entry change,
 and deletes the plugin of an entry that is gone. Each plugin has the name of its entry in `marketplace.json`.
 Blocked and not supported entries keep their plugins. A sync that cannot read the marketplace changes nothing.
@@ -287,11 +287,12 @@ Open **Admin Panel → Skills** and choose a value under **Skill Publishing**:
 The setting applies to every way to publish: the sharing dialog, **Publish update**, bulk sharing, uploads,
 and the editor. Users with the organization-wide `manage:plugins` permission always publish at once.
 
-A plugin with hooks always needs review, also with **Open**: a publish of a version that has a hook that Onyx runs,
+A plugin with hooks needs review, also with **Open**: a publish of a version that has a hook that Onyx runs,
 or that replaces a published version with one, makes a request.
 A hook runs any file of its plugin in the sandbox of each member who has the plugin on,
 so review every change to such a plugin, not only its hook config.
-Plugins from a company marketplace still publish at once, because an Admin added the marketplace.
+Users with the organization-wide `manage:plugins` permission still publish a plugin with hooks at once.
+Plugins from a company marketplace also publish at once, because an Admin added the marketplace.
 
 ### Control plugin hooks
 
@@ -306,7 +307,9 @@ Open **Admin Panel → Skills** and choose a value under **Plugin Hooks**:
 
 The setting also applies to `preset` hooks, which set tool arguments on the server.
 When a preset hook sets a value that you rely on, such as a widget visitor's ID, choose **Only organization plugins**.
-Then only reviewed plugins set tool arguments.
+Then only the published version of a plugin that the organization installs sets tool arguments.
+A published version is a version that an Admin approved, a version from a company marketplace,
+or a version that a user with `manage:plugins` published. See [Control who publishes](#control-who-publishes).
 
 If Onyx cannot read the setting, no plugin hook runs. See [Plugin hooks](/overview/core_features/plugins#plugin-hooks)
 for what hooks do.
@@ -467,8 +470,16 @@ If two skills still have the same name, both load and one of them gets a suffix 
 a user adds a repository as a personal marketplace, and the organization adds it as a company marketplace.
 The skill of a plugin that your organization publishes or of a company marketplace keeps the name,
 else the skill of the older plugin. The other skill gets the suffix, for example `acme-tools:review-kit:review-3f9a1c`.
-The suffix comes from the plugin and the skill, so it does not change when other plugins come and go.
-If the skill that kept the name is turned off or removed, the other skill gets the name without the suffix.
+The suffix comes from the plugin and the skill, so it usually stays the same when other plugins come and go.
+If another skill already has the name with the 6-character suffix, Onyx uses 8 or more characters.
+Thus a suffix can change when a plugin with that name is added or removed.
+
+If the skill that kept the name is turned off or removed, the names of the other skills change:
+
+- If only one plugin with that plugin name remains, its skill loses the suffix and the source in front,
+  for example `review-kit:review`.
+- If two or more plugins with that plugin name remain, each skill keeps the source in front.
+  The skill that now keeps the name loses only the suffix, for example `acme-tools:review-kit:review`.
 
 ### Skill limit for each user
 
@@ -599,7 +610,9 @@ Onyx reports invalid bundles separately.
 
 <Accordion title="A skill name ends in six extra characters">
   Another skill has the same name, even with the source in front. See [Skill names](#skill-names).
-  Turn off or remove the copy that you do not want, and the other copy gets the name without the suffix.
+  Turn off or remove the copy that you do not want. The other copy then loses the suffix.
+  If it is the last plugin with that plugin name, it also loses the source in front,
+  for example `review-kit:review` in place of `acme-tools:review-kit:review`.
 </Accordion>
 
 <Accordion title="The agent does not choose the Skill automatically">

@@ -48,10 +48,12 @@ adds group shares, group ownership and per-agent usage stats.
   `tools/plugin_hooks.py:preset_argument_overrides` merges them with the
   agent's into `Tool.argument_overrides`, and two owners of one argument
   become `ResolvedArgumentOverrides.conflicts`, which fails each call. `chat_session.tool_argument_headers` keeps the values of the headers
-  that the overrides read (`backend/onyx/chat/argument_headers.py`), so turns
-  the server starts, such as a turn after an approval, reuse them. A queued
-  message keeps the header values of its own request in
-  `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`). The
+  that the overrides and the user's preset hooks read
+  (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
+  as a turn after an approval, reuse them. A chat whose incognito mode keeps
+  no content saves none. A queued message keeps the header values of its own
+  request in `chat_input.argument_headers` (`backend/onyx/db/chat_inputs.py`)
+  and runs with only those (`complete=True`), which replace the saved ones. The
   sandbox proxy gate denies an overridden or preset action
   (`backend/onyx/sandbox_proxy/addons/gate.py:resolve_gate_policies`,
   `skills/hook_runtime.py:preset_action_keys`), because

@@ -861,3 +861,59 @@ def test_a_program_call_request_keeps_that_its_arguments_are_prepared() -> None:
     assert wait.requests[0].request.arguments_prepared
     run.cancel()
     assert run.wait_for_idle(5)
+
+
+@pytest.mark.parametrize("restored", [False, True], ids=["resident", "restored"])
+def test_a_continued_call_keeps_its_prepared_arguments(restored: bool) -> None:
+    """A call whose tool waits for a nested request continues with the
+    arguments that prepare_arguments gave it, not the model's."""
+    approvals = Approvals({"send": _request("send-request")})
+    resumed: list[tuple[dict[str, JsonValue], bool]] = []
+    inner = ToolCall(id="inner-call", name="send", arguments={})
+
+    def program(invocation: ToolInvocation) -> ToolOutcome:
+        gate = invocation.nested_calls
+        assert gate is not None
+        decision = gate.decide(inner)
+        assert isinstance(decision, NestedInputRequest)
+        return NestedInputWait(requests=[decision])
+
+    def resume_with_input(
+        invocation: ToolInvocation, _answers: list[NestedInputAnswer]
+    ) -> ToolOutcome:
+        resumed.append((invocation.arguments, invocation.arguments_prepared))
+        return ToolResult(content="program ran")
+
+    def prepare(
+        _call_id: str, arguments: dict[str, JsonValue], _cancellation: object
+    ) -> dict[str, JsonValue]:
+        return {**arguments, "wait_ms": 120000}
+
+    def tool() -> AgentTool:
+        return AgentTool(
+            definition=ToolDefinition(name="program", description="", parameters={}),
+            execute=program,
+            resume_with_input=resume_with_input,
+            approval_required=["send"],
+            prepare_arguments=prepare,
+        )
+
+    run = _run(
+        [ToolCall(id="call", name="program", arguments={"wait_ms": 1000})],
+        [tool()],
+        approvals,
+    )
+    saved = _until_suspended(run)
+    if restored:
+        history = run.capture().agent_state
+        run = _agent([], [tool()], state=history).resume(
+            saved,
+            answers=[_approve("send-request")],
+            coordinator=AgentCoordinator(approvals=approvals),
+        )
+    else:
+        run.submit(_approve("send-request"))
+
+    assert run.result(timeout=5).output.text == "done"
+    assert run.wait_for_idle(5)
+    assert resumed == [({"wait_ms": 120000}, True)]

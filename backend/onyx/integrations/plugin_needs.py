@@ -42,9 +42,9 @@ _STATE_RANK: dict[MemberIntegrationState, int] = {
 }
 
 
-def need_views(
-    needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
-) -> list[PluginNeedView]:
+def _integrations_by_url(
+    integrations: Sequence[MemberIntegration],
+) -> dict[str, list[MemberIntegration]]:
     by_url: dict[str, list[MemberIntegration]] = {}
     for integration in integrations:
         urls = list(integration.extra_server_urls)
@@ -54,18 +54,53 @@ def need_views(
         for key in keys:
             if key is not None:
                 by_url.setdefault(key, []).append(integration)
+    return by_url
+
+
+def _checked_need(need: PluginNeed) -> PluginNeed:
+    url_problem = mcp_server_url_problem(need.url) if need.url else None
+    if url_problem is None:
+        return need
+    # A version saved before a URL rule existed still holds that URL.
+    return need.model_copy(update={"url": None, "url_problem": url_problem})
+
+
+def _url_matches(
+    need: PluginNeed, by_url: dict[str, list[MemberIntegration]]
+) -> list[MemberIntegration]:
+    key = mcp_server_match_key(need.url) if need.url is not None else None
+    return by_url.get(key, []) if key is not None else []
+
+
+def need_server_names(
+    needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
+) -> dict[int, set[str]]:
+    """For each integration, the names that the supported needs give its
+    server. Unlike ``need_views``, every integration that shares a need's
+    URL gets the name, not only the one closest to usable."""
+    by_url = _integrations_by_url(integrations)
+    names: dict[int, set[str]] = {}
+    for need in needs:
+        need = _checked_need(need)
+        if not need.supported:
+            continue
+        for integration in _url_matches(need, by_url):
+            names.setdefault(integration.id, set()).add(need.name)
+    return names
+
+
+def need_views(
+    needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
+) -> list[PluginNeedView]:
+    by_url = _integrations_by_url(integrations)
 
     views: list[PluginNeedView] = []
     for need in needs:
-        url_problem = mcp_server_url_problem(need.url) if need.url else None
-        if url_problem is not None:
-            # A version saved before a URL rule existed still holds that URL.
-            need = need.model_copy(update={"url": None, "url_problem": url_problem})
-        key = mcp_server_match_key(need.url) if need.url is not None else None
+        need = _checked_need(need)
         # Several integrations can share a server URL; the need uses the one
         # that is closest to usable.
         match = min(
-            by_url.get(key, []) if key is not None else [],
+            _url_matches(need, by_url),
             key=lambda integration: _STATE_RANK[integration.access.state],
             default=None,
         )

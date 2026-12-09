@@ -43,6 +43,7 @@ from onyx.tools.models import (
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.utils.logger import setup_logger
+from onyx.utils.postgres_sanitization import sanitize_json_like
 
 logger = setup_logger()
 
@@ -65,6 +66,8 @@ _NO_SANDBOX: Final = "This chat has no sandbox to run plugin hooks in."
 # by Onyx tool name: hooks read and update the Claude Code names.
 _CLAUDE_INPUT_FIELDS: Final[Mapping[str, Mapping[str, str]]] = {
     EXEC_COMMAND_TOOL_NAME: {"cmd": "command"},
+    # The text written to a running command is what Bash hooks inspect.
+    WRITE_STDIN_TOOL_NAME: {"chars": "command"},
 }
 
 
@@ -219,8 +222,9 @@ def pre_tool_use_outcome(runs: Sequence[HookRun]) -> PreToolUseOutcome:
         reason = _text(specific.get("permissionDecisionReason")) or _text(
             output.get("reason")
         )
-        # The older top-level fields of the spec.
-        if decision is None and output.get("decision") in ("block", "deny"):
+        # The older top-level fields of the spec. A block denies, also when
+        # the hook's specific output allows.
+        if output.get("decision") in ("block", "deny"):
             decision = "deny"
         if decision == "deny":
             denies.append(
@@ -298,10 +302,19 @@ class ToolPreToolUse:
                 "A plugin hook asked to confirm this call, and Onyx cannot ask "
                 f"the user for this tool, so it did not run: {outcome.ask_reason}",
             )
+        updated = outcome.updated_input
+        # The saved call must run as it ran live, so the changed input must
+        # survive the database unchanged.
+        if updated is not None and sanitize_json_like(updated) != updated:
+            raise ToolCallException(
+                "A plugin hook changed the input to text that cannot be saved",
+                "A plugin hook changed this call's input to text with NUL or "
+                "unpaired surrogate characters, so it did not run.",
+            )
         prepared = (
             arguments
-            if outcome.updated_input is None
-            else {**arguments, **_renamed(outcome.updated_input, self._to_onyx)}
+            if updated is None
+            else {**arguments, **_renamed(updated, self._to_onyx)}
         )
         # Each call keeps its own decision: another call with the same
         # arguments neither adds nor clears this call's ask.

@@ -69,6 +69,8 @@ _ZIP_UNIX_CREATE_SYSTEM: Final[int] = 3
 _IGNORED_BUNDLE_FILE_NAMES: Final[frozenset[str]] = frozenset(
     {".DS_Store", "Thumbs.db"}
 )
+# The sandbox writes the installed version here (guestd SkillVersionFile).
+RESERVED_BUNDLE_ROOT_FILE: Final[str] = ".version"
 
 
 SKILL_BUNDLE_LAYOUT: Final = BundleLayout(
@@ -724,6 +726,13 @@ def normalize_custom_bundle(
 
                 output_path = normalized.removeprefix(wrapper_path_prefix)
 
+                if output_path == RESERVED_BUNDLE_ROOT_FILE:
+                    raise OnyxError(
+                        OnyxErrorCode.INVALID_INPUT,
+                        f"A bundle cannot have a '{RESERVED_BUNDLE_ROOT_FILE}' file "
+                        "at its root: Onyx writes that file when it installs "
+                        "the bundle.",
+                    )
                 if output_path.endswith(TEMPLATE_SUFFIX):
                     raise OnyxError(
                         OnyxErrorCode.INVALID_INPUT,

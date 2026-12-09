@@ -206,6 +206,21 @@ def test_validator_rejects_template_file() -> None:
         normalize_custom_bundle(zip_bytes)
 
 
+@pytest.mark.parametrize("wrapper", ["", "skill/"])
+def test_validator_rejects_a_root_version_file(wrapper: str) -> None:
+    zip_bytes = _build_zip(
+        [(f"{wrapper}SKILL.md", VALID_SKILL_MD), (f"{wrapper}.version", b"1.0")]
+    )
+    with pytest.raises(OnyxError, match="'.version' file at its root"):
+        normalize_custom_bundle(zip_bytes)
+
+
+def test_validator_accepts_a_nested_version_file() -> None:
+    normalize_custom_bundle(
+        _build_zip([("SKILL.md", VALID_SKILL_MD), ("docs/.version", b"1.0")])
+    )
+
+
 def test_validator_rejects_oversized_single_file() -> None:
     zip_bytes = _build_zip(
         [

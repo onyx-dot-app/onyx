@@ -203,6 +203,12 @@ When a plugin is on for you, all of its hooks run in your chats. You cannot turn
 uninstall its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches,
 and **Runs** or **Skipped** with the reason.
 
+An Admin chooses which plugins' hooks run with the **Plugin Hooks** setting in **Admin Panel → Skills**:
+**All plugins** (the default), **Only organization plugins**, or **Off**. With **Only organization plugins**,
+hooks run only from published plugins that are **Required** or **Installed**,
+and only when you run the published version.
+See [Control plugin hooks](/admins/managing_features/skills#control-plugin-hooks).
+
 Onyx reads the hook config of the Claude Code plugin format and runs `command` hooks. It also runs `preset` hooks,
 an Onyx type that sets tool arguments (see [Preset hooks](#preset-hooks)). It skips the other types (`http`, `prompt`,
 `agent`, `mcp_tool`) and the other events.
@@ -217,19 +223,21 @@ an Onyx type that sets tool arguments (see [Preset hooks](#preset-hooks)). It sk
 
 ### Where hooks run
 
-Hooks run in your chat sandbox, the same sandbox as the agent's commands. Onyx installs the plugin's files read-only,
+`command` hooks run in your chat sandbox, the same sandbox as the agent's commands.
+`preset` hooks run on the server and do not use the sandbox (see [Preset hooks](#preset-hooks)).
+Onyx installs the plugin's files read-only,
 sets `CLAUDE_PLUGIN_ROOT` to their folder and `CLAUDE_PROJECT_DIR` to the chat's folder,
 and sends the event as JSON on standard input: `session_id` (the chat ID), `cwd`, `hook_event_name`, `permission_mode`,
 and the fields of the event, such as `tool_name` and `tool_input`. Onyx does not send `transcript_path`.
 
 A hook's `timeout` is in seconds, 60 by default and at most 600.
 Onyx keeps 64 KiB of each of standard output and standard error, and reads at most 100 hooks of a plugin.
-A chat without a sandbox runs no hook, for example a Slack chat or an incognito chat. In such a chat,
-a hook with `"onFailure": "block"` blocks its event. If the chat's sandbox cannot start,
-each hook ends with an error and follows the same rule.
+A chat without a sandbox runs no `command` hook, for example a Slack chat or an incognito chat. In such a chat,
+a `command` hook with `"onFailure": "block"` blocks its event. If the chat's sandbox cannot start,
+each `command` hook ends with an error and follows the same rule. `preset` hooks still apply in these chats.
 
 <Warning>
-  Hooks are not a security control. They run as the same user as the agent's own commands,
+  `command` hooks are not a security control. They run as the same user as the agent's own commands,
   so code that the agent runs can change what a hook does. Use hooks for checks and reminders, not to protect data.
 </Warning>
 
@@ -241,7 +249,17 @@ Onyx reads a hook's result as Claude Code does:
 | --- | --- |
 | Exit code `0` | Success. Onyx reads JSON on standard output. For `SessionStart` and `UserPromptSubmit`, plain text on standard output is context for the agent. |
 | Exit code `2` | Blocks the event. Standard error is the reason. |
-| Another exit code, or the timeout | An error. The event goes on, unless the hook sets `"onFailure": "block"`. |
+| Another exit code, or the timeout | An error. The event goes on, unless the hook sets `"onFailure": "block"`. Then the error blocks the event in the same way as exit code `2`. |
+
+A block has a different effect for each event:
+
+| Event | Effect of a block |
+| --- | --- |
+| `SessionStart` | None. The answer goes on, as in Claude Code. A `SessionStart` hook can only add context. |
+| `UserPromptSubmit` | Onyx refuses the message and shows the reason. |
+| `PreToolUse` | The tool call does not run. The agent gets the reason. |
+| `PostToolUse` | The tool call already ran. The agent gets the reason as feedback about the result. |
+| `Stop` | The agent keeps working, with the reason. |
 
 For `PreToolUse`, `hookSpecificOutput.permissionDecision` is `allow`, `deny` or `ask`, with `permissionDecisionReason`.
 `updatedInput` changes the call's input. When several hooks run for one event,

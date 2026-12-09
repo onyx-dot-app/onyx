@@ -60,6 +60,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           <ScheduledTaskApprovalCard
             task={request.arguments}
             toolName={request.tool_name}
+            reason={request.reason}
             expiresAt={request.expires_at}
             status={approval.status}
             onDecide={decide}

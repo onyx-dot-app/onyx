@@ -18,7 +18,7 @@ _HEADER_PLACEHOLDER_RE = re.compile(
 )
 _ANY_PLACEHOLDER_RE = re.compile(r"\{\{.*?\}\}", re.DOTALL)
 # JSON schema types whose value is JSON text, not the template's string.
-_JSON_TYPES = frozenset({"integer", "number", "boolean", "array", "object"})
+_JSON_TYPES = frozenset({"integer", "number", "boolean", "array", "object", "null"})
 # How deep `$ref`, `anyOf`, `oneOf` and `allOf` are followed for the type.
 _MAX_SCHEMA_DEPTH = 8
 
@@ -60,31 +60,85 @@ def render_override_templates(
     return values, missing
 
 
-def inline_root_ref(parameters: dict[str, JsonValue]) -> dict[str, JsonValue]:
-    """The parameters schema with a root ``$ref`` to an object schema
-    replaced by that schema's ``properties`` and ``required``, so that the
-    top-level arguments are in the root ``properties``."""
-    ref = parameters.get("$ref")
-    if not isinstance(ref, str):
+def flatten_root_schema(parameters: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """The parameters schema with the arguments of a root ``$ref`` and of
+    root ``allOf`` branches moved into the root ``properties`` and
+    ``required``, so that every top-level argument is there. Other keywords
+    of those branches stay in ``allOf``."""
+    if not isinstance(parameters.get("$ref"), str) and not isinstance(
+        parameters.get("allOf"), list
+    ):
         return parameters
-    target = _resolve_ref(ref, parameters)
-    if not isinstance(target, dict):
-        return parameters
-    inlined = {key: value for key, value in parameters.items() if key != "$ref"}
-    root_properties = parameters.get("properties")
-    target_properties = target.get("properties")
-    inlined["properties"] = {
-        **(target_properties if isinstance(target_properties, dict) else {}),
-        **(root_properties if isinstance(root_properties, dict) else {}),
-    }
+    properties: dict[str, JsonValue] = {}
     required: list[JsonValue] = []
-    for schema in (parameters, target):
-        names = schema.get("required")
-        if isinstance(names, list):
-            required += [name for name in names if name not in required]
+    kept = _move_arguments(parameters, parameters, properties, required, 0)
+    flat = {
+        key: value for key, value in parameters.items() if key not in ("$ref", "allOf")
+    }
+    flat["properties"] = properties
     if required:
-        inlined["required"] = required
-    return inlined
+        flat["required"] = required
+    if kept:
+        flat["allOf"] = kept
+    return flat
+
+
+# The keywords of a branch that flattening moves into the root.
+_ARGUMENT_KEYWORDS = frozenset(
+    {"type", "properties", "required", "additionalProperties", "title", "$ref", "allOf"}
+)
+
+
+def _move_arguments(
+    schema: dict[str, JsonValue],
+    root: dict[str, JsonValue],
+    properties: dict[str, JsonValue],
+    required: list[JsonValue],
+    depth: int,
+) -> list[JsonValue]:
+    """Add the arguments of ``schema``, its ``$ref`` and its ``allOf``
+    branches to ``properties`` and ``required``. Returns the ``allOf``
+    branches that keep the other keywords and unresolved references."""
+    kept: list[JsonValue] = []
+    branches: list[JsonValue] = []
+    ref = schema.get("$ref")
+    if isinstance(ref, str):
+        target = _resolve_ref(ref, root)
+        branches.append(target if isinstance(target, dict) else {"$ref": ref})
+    all_of = schema.get("allOf")
+    if isinstance(all_of, list):
+        branches += all_of
+    for branch in branches:
+        if not isinstance(branch, dict) or depth >= _MAX_SCHEMA_DEPTH:
+            kept.append(branch)
+            continue
+        branch_ref = branch.get("$ref")
+        if isinstance(branch_ref, str) and not isinstance(
+            _resolve_ref(branch_ref, root), dict
+        ):
+            kept.append(branch)
+            continue
+        kept += _move_arguments(branch, root, properties, required, depth + 1)
+        other = {
+            key: value for key, value in branch.items() if key not in _ARGUMENT_KEYWORDS
+        }
+        if other:
+            kept.append(other)
+    own = schema.get("properties")
+    if isinstance(own, dict):
+        properties.update(own)
+    names = schema.get("required")
+    if isinstance(names, list):
+        required += [name for name in names if name not in required]
+    return kept
+
+
+def top_level_argument_schemas(
+    parameters: Mapping[str, JsonValue] | None,
+) -> dict[str, JsonValue]:
+    """The schema of each top-level argument, by name."""
+    properties = flatten_root_schema(dict(parameters or {})).get("properties")
+    return properties if isinstance(properties, dict) else {}
 
 
 def strip_overridden_arguments(
@@ -93,7 +147,7 @@ def strip_overridden_arguments(
     """The parameters schema without the overridden top-level arguments."""
     if not names:
         return parameters
-    parameters = inline_root_ref(parameters)
+    parameters = flatten_root_schema(parameters)
     properties = parameters.get("properties")
     if not isinstance(properties, dict):
         return parameters
@@ -146,10 +200,24 @@ def _schema_types(schema: JsonValue, root: JsonValue, depth: int = 0) -> set[str
         for branch in branches:
             branch_types = _schema_types(branch, root, depth + 1)
             if branch_types:
-                allowed = branch_types if allowed is None else allowed & branch_types
+                allowed = (
+                    branch_types
+                    if allowed is None
+                    else _shared_types(allowed, branch_types)
+                )
         if allowed is not None:
-            types = allowed if not types else types & allowed
+            types = allowed if not types else _shared_types(types, allowed)
     return types
+
+
+def _shared_types(first: set[str], second: set[str]) -> set[str]:
+    """The types that both type sets allow: every integer is a number."""
+    shared = first & second
+    if ("number" in first and "integer" in second) or (
+        "integer" in first and "number" in second
+    ):
+        shared.add("integer")
+    return shared
 
 
 def override_value(value: str, schema: JsonValue, root: JsonValue) -> JsonValue:

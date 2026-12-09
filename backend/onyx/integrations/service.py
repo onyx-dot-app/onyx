@@ -182,6 +182,7 @@ from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import check_integration_cap
+from onyx.tools.argument_overrides import top_level_argument_schemas
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -1566,8 +1567,7 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
 
 
 def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
-    properties = (input_schema or {}).get("properties")
-    return sorted(properties) if isinstance(properties, dict) else []
+    return sorted(top_level_argument_schemas(input_schema))
 
 
 def _action_views(

@@ -65,6 +65,8 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
 
   // The model, an MCP server or the user can write these strings, so they show without bidi controls.
   const headline = stripBidiControls(request.display_name || request.tool_name);
+  // A plugin hook's reason for asking; it stays visible when the card is closed.
+  const reason = request.reason ? stripBidiControls(request.reason) : null;
   const task = scheduledTaskApproval(request.tool_name, request.arguments);
   const wording = task ? SCHEDULED_TASK_WORDING[task.kind] : null;
   const header = task
@@ -241,7 +243,9 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         <View
           accessible
           accessibilityLiveRegion="polite"
-          accessibilityLabel={`${header}. ${scheduleLine}`}
+          accessibilityLabel={[header, scheduleLine, reason]
+            .filter(Boolean)
+            .join(". ")}
           className="flex-row items-center gap-8 px-12 pt-8"
         >
           {spinner}
@@ -254,6 +258,11 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
             <Text font="main-ui-muted" color="text-03">
               {scheduleLine}
             </Text>
+            {reason ? (
+              <Text font="main-ui-muted" color="text-03">
+                {reason}
+              </Text>
+            ) : null}
           </View>
         </View>
       ) : (
@@ -261,7 +270,7 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
           onPress={() => setIsOpen((open) => !open)}
           accessibilityRole="button"
           accessibilityLiveRegion="polite"
-          accessibilityLabel={header}
+          accessibilityLabel={reason ? `${header}. ${reason}` : header}
           accessibilityState={{ expanded: isOpen }}
           className="flex-row items-center gap-8 px-12 py-8 active:bg-background-tint-02"
         >
@@ -270,10 +279,9 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
             <Text font="main-ui-muted" color="text-04" maxLines={2}>
               {header}
             </Text>
-            {/* A plugin hook's reason for asking stays visible when closed. */}
-            {request.reason ? (
+            {reason ? (
               <Text font="main-ui-muted" color="text-03">
-                {request.reason}
+                {reason}
               </Text>
             ) : null}
           </View>

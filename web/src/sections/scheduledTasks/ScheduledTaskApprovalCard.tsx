@@ -81,6 +81,8 @@ interface ScheduledTaskApprovalCardProps {
   task: ScheduledTaskApproval;
   /** The tool that made the request, which names the card's action. */
   toolName: string;
+  /** A plugin hook's reason for asking. */
+  reason?: string | null;
   expiresAt?: string | null;
   status: ApprovalStatus;
   onDecide: (decision: ApprovalSubmitDecision) => Promise<void>;
@@ -95,6 +97,7 @@ interface ScheduledTaskApprovalCardProps {
 export default function ScheduledTaskApprovalCard({
   task,
   toolName,
+  reason,
   expiresAt,
   status,
   onDecide,
@@ -320,6 +323,16 @@ export default function ScheduledTaskApprovalCard({
       onDecide={onDecide}
       body={
         <Section gap={0.5} alignItems="stretch" height="auto">
+          {reason && (
+            <Text
+              as="p"
+              font="secondary-body"
+              color="text-03"
+              wordWrap="wrap-anywhere"
+            >
+              {stripBidiControls(reason)}
+            </Text>
+          )}
           <div className="py-1">{prompt}</div>
           {status !== "pending" && metaParts && (
             <Section
