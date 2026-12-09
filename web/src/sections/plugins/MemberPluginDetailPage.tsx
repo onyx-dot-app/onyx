@@ -46,7 +46,6 @@ import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
-  useNameInUseCopy,
   useRefreshPluginLists,
   usePluginDelete,
   usePluginEnablement,
@@ -89,10 +88,8 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const switchCopy = useTranslations("plugins.member.detail.switch");
   const customizeCopy = useTranslations("customize");
-  const nameInUseCopy = useNameInUseCopy();
   const audience = useSkillAudience();
   const { blocked } = pluginSwitch(entry);
-  const nameInUse = entry.skill.name_in_use;
   const sections = useTranslations("plugins.member.sections");
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
@@ -101,12 +98,7 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   return (
     <DetailOverview
       facts={[
-        blocked
-          ? { label: switchCopy("title"), value: switchCopy(blocked) }
-          : nameInUse && {
-              label: switchCopy("title"),
-              value: nameInUseCopy(nameInUse),
-            },
+        !!blocked && { label: switchCopy("title"), value: switchCopy(blocked) },
         !entry.marketplace && {
           label: t("location"),
           value: sections(entry.section),

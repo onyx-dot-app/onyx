@@ -285,19 +285,6 @@ class ChatSkill(BaseModel):
         return (" ".join(value.split()) or None) if value is not None else None
 
 
-class SkillNameInUse(BaseModel):
-    """A skill of a plugin that does not load: another plugin's skill keeps
-    its name."""
-
-    model_config = ConfigDict(frozen=True)
-
-    name: str
-    # The plugin that keeps the name, and the label of its source: its
-    # marketplace, or the email of the user who shares it.
-    used_by_plugin: str
-    used_by_source: str
-
-
 class SkillAddress(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -313,7 +300,6 @@ class CustomSkillNames(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     addresses: dict[PluginSkillKey, SkillAddress]
-    skipped: dict[PluginSkillKey, SkillNameInUse]
 
 
 class SkillUsage(BaseModel):

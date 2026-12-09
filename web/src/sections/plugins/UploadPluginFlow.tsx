@@ -10,7 +10,7 @@ import {
   stageSkillCreationDraft,
   type SkillCreationDraft,
 } from "@/lib/skills/creationDraft";
-import { useNameInUseCopy, useRefreshPluginLists } from "@/lib/skills/hooks";
+import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { PluginUploadResult } from "@/lib/skills/api";
 import type { CreatePageChrome } from "@/sections/customize/CustomizePanel";
@@ -34,7 +34,6 @@ export default function UploadPluginFlow({
   const panel = usePanel();
   const navigation = useNavigation();
   const revalidate = useRefreshPluginLists();
-  const nameInUseCopy = useNameInUseCopy();
   const { mutate } = useSWRConfig();
   return (
     <UploadPluginForm
@@ -61,8 +60,6 @@ export default function UploadPluginFlow({
         };
         if (unchanged) {
           toast.info(uploadCopy("saved.unchanged", values));
-        } else if (plugin.name_in_use) {
-          toast.warning(nameInUseCopy(plugin.name_in_use));
         } else {
           toast.success(
             target.kind === "new_version"

@@ -17014,8 +17014,7 @@
         "none": "Sie haben jedes Plugin installiert, das Sie verwenden können."
       },
       "manageMarketplaces": "Marktplätze verwalten",
-      "adminSettings": "Plugins für Ihre Organisation verwalten",
-      "nameInUse": "Nicht geladen: {name} wird bereits von {plugin} ({source}) verwendet"
+      "adminSettings": "Plugins für Ihre Organisation verwalten"
     },
     "skillPage": {
       "title": "Skill",

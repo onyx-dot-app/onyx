@@ -22,7 +22,6 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
   useChatBuiltInSkillIds,
-  useNameInUseCopy,
   usePluginEnablement,
   useRefreshPluginLists,
 } from "@/lib/skills/hooks";
@@ -63,7 +62,6 @@ export default function CustomizeSkillsPage() {
   const creating = pathname.endsWith("/new");
   const { user, isAdmin } = useUser();
   const revalidate = useRefreshPluginLists();
-  const nameInUseCopy = useNameInUseCopy();
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
@@ -94,11 +92,9 @@ export default function CustomizeSkillsPage() {
       id: skill.id,
       icon: skillIcon(skill),
       title: skill.name,
-      // A skill that does not load says which skill keeps its name; two
-      // marketplaces can hold a skill of one name.
-      description: skill.name_in_use
-        ? nameInUseCopy(skill.name_in_use)
-        : group === "marketplace"
+      // Two marketplaces can hold a skill of one name.
+      description:
+        group === "marketplace"
           ? t("subtitle", {
               source: skill.marketplace
                 ? t("source.marketplace", {

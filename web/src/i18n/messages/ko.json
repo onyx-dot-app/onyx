@@ -17014,8 +17014,7 @@
         "none": "사용할 수 있는 모든 플러그인을 설치했습니다."
       },
       "manageMarketplaces": "마켓플레이스 관리",
-      "adminSettings": "조직의 플러그인 관리",
-      "nameInUse": "로드되지 않음: {plugin}({source})에서 이미 {name}을(를) 사용하고 있습니다"
+      "adminSettings": "조직의 플러그인 관리"
     },
     "skillPage": {
       "title": "스킬",

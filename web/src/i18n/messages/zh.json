@@ -17014,8 +17014,7 @@
         "none": "你已安装所有可用的插件。"
       },
       "manageMarketplaces": "管理市场",
-      "adminSettings": "管理你组织的插件",
-      "nameInUse": "未加载：{name} 已被 {plugin}（{source}）使用"
+      "adminSettings": "管理你组织的插件"
     },
     "skillPage": {
       "title": "技能",
