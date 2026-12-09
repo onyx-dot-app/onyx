@@ -542,9 +542,14 @@ def _copy_validated_bundle_file(
     per_file_max_bytes: int,
     total_bytes_before_file: int,
     total_max_bytes: int,
+    to_lf: bool = False,
 ) -> int:
+    """Copy one entry and return its source size. With ``to_lf``, the entry
+    is read whole, so a CRLF never splits across chunks, and its CRLF and CR
+    line breaks are written as LF."""
     target: IO[bytes] | None = None
     size = 0
+    read_size = per_file_max_bytes + 1 if to_lf else 64 * 1024
     try:
         with source_zip.open(source_info, mode="r") as source:
             if target_zip is not None:
@@ -555,7 +560,7 @@ def _copy_validated_bundle_file(
                 target = target_zip.open(target_info, mode="w")
 
             while True:
-                chunk = source.read(64 * 1024)
+                chunk = source.read(read_size)
                 if not chunk:
                     break
                 size += len(chunk)
@@ -569,7 +574,11 @@ def _copy_validated_bundle_file(
                 if total_bytes_before_file + size > total_max_bytes:
                     raise bundle_total_too_large_error(total_max_bytes)
                 if target is not None:
-                    target.write(chunk)
+                    target.write(
+                        chunk.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                        if to_lf
+                        else chunk
+                    )
     except OnyxError:
         raise
     except Exception as exc:
@@ -599,12 +608,16 @@ def normalize_custom_bundle(
     per_file_max_bytes: int = DEFAULT_PER_FILE_MAX_BYTES,
     total_max_bytes: int = DEFAULT_TOTAL_MAX_BYTES,
     layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
+    skill_md_to_lf: bool = True,
 ) -> NormalizedSkillBundle:
     """Validate a custom bundle and remove one optional wrapper directory.
 
     Stored custom bundles always use a canonical root-level ``SKILL.md`` layout.
     A common ``zip -r skill.zip skill`` archive is accepted at ingestion and
-    flattened here before metadata parsing, hashing, and storage.
+    flattened here before metadata parsing, hashing, and storage. With
+    ``skill_md_to_lf``, every ``SKILL.md`` gets LF line endings, so versions
+    from uploads, the editor and the API compare line by line. Other files
+    keep their bytes.
 
     Each limit is checked on its own and the first one that fails raises a
     413.
@@ -624,8 +637,26 @@ def normalize_custom_bundle(
             normalized for info, normalized in normalized_infos if not info.is_dir()
         ]
         wrapper_prefix = _bundle_wrapper_prefix(file_paths, layout)
-        needs_rewrite = wrapper_prefix is not None or any(
-            is_ignored_bundle_path(path) for path in file_paths
+        skill_mds = [
+            info
+            for info, normalized in normalized_infos
+            if not info.is_dir() and normalized.rsplit("/", 1)[-1] == SKILL_MD_NAME
+        ]
+        # The declared sizes bound these reads. An entry over a limit or that
+        # cannot be read fails in the copy below, with its own error.
+        try:
+            skill_md_has_cr = (
+                skill_md_to_lf
+                and all(info.file_size <= per_file_max_bytes for info in skill_mds)
+                and sum(info.file_size for info in skill_mds) <= total_max_bytes
+                and any(b"\r" in source_zip.read(info) for info in skill_mds)
+            )
+        except Exception:
+            skill_md_has_cr = False
+        needs_rewrite = (
+            wrapper_prefix is not None
+            or any(is_ignored_bundle_path(path) for path in file_paths)
+            or skill_md_has_cr
         )
 
         wrapper_path_prefix = "" if wrapper_prefix is None else f"{wrapper_prefix}/"
@@ -686,6 +717,8 @@ def normalize_custom_bundle(
                     per_file_max_bytes=per_file_max_bytes,
                     total_bytes_before_file=total,
                     total_max_bytes=total_max_bytes,
+                    to_lf=skill_md_to_lf
+                    and output_path.rsplit("/", 1)[-1] == SKILL_MD_NAME,
                 )
 
                 if output_path in layout.markers:
@@ -711,7 +744,10 @@ def normalize_custom_bundle(
 
 
 def normalize_stored_bundle(
-    zip_bytes: bytes, layout: BundleLayout = SKILL_BUNDLE_LAYOUT
+    zip_bytes: bytes,
+    layout: BundleLayout = SKILL_BUNDLE_LAYOUT,
+    *,
+    skill_md_to_lf: bool = True,
 ) -> NormalizedSkillBundle:
     """Normalize a saved bundle, or an edit that cannot add files to one.
 
@@ -724,6 +760,7 @@ def normalize_stored_bundle(
         zip_max_bytes=STORED_ZIP_MAX_BYTES,
         max_directory_bytes=STORED_ZIP_DIRECTORY_MAX_BYTES,
         layout=layout,
+        skill_md_to_lf=skill_md_to_lf,
     )
 
 
