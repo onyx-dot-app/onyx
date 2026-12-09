@@ -1,5 +1,4 @@
 from collections.abc import Collection, Sequence
-from datetime import datetime, timezone
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -9,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.configs.constants import DocumentSource
+from onyx.db.document import later_last_modified
 from onyx.db.models import (
     ConnectorCredentialPair,
     Document,
@@ -127,7 +127,7 @@ def _mark_group_documents_for_sync__no_commit(
             Document.chunk_count.is_not(None),
             Document.external_user_group_ids.overlap(list(external_group_ids)),
         )
-        .values(last_modified=datetime.now(timezone.utc))
+        .values(last_modified=later_last_modified())
     )
 
 
