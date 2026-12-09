@@ -14546,6 +14546,39 @@
           "title": "试用已结束",
           "tooltip": "试用期已于 {date} 结束"
         }
+      },
+      "sales": {
+        "button": {
+          "label": "联系销售"
+        },
+        "panel": {
+          "title": "联系销售",
+          "description": "了解 Onyx 如何服务您的整个公司：您的数据源、您的模型，没有限制。"
+        },
+        "choose": {
+          "email": {
+            "title": "通过邮件咨询",
+            "description": "我们会在一个工作日内回复。"
+          }
+        },
+        "email": {
+          "emailLabel": "您的邮箱",
+          "messageLabel": "您想了解什么？",
+          "messagePlaceholder": "例如：Onyx 如何连接我们的 SharePoint 和 Slack",
+          "send": "发送",
+          "sending": "正在发送…",
+          "sendFailed": "无法发送您的消息。请重试。"
+        },
+        "sent": {
+          "title": "谢谢。我们会通过邮件回复。",
+          "description": "我们会在一个工作日内回复到 {email}。在此期间，您可以继续使用 Playground。",
+          "done": "返回 Onyx"
+        },
+        "back": "返回",
+        "handoff": {
+          "talkToSales": "请联系销售。",
+          "askAdmin": "请联系您的管理员。"
+        }
       }
     },
     "placeholders": {

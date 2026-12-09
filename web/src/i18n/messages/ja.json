@@ -14546,6 +14546,39 @@
           "title": "トライアル終了",
           "tooltip": "トライアルは{date}に終了しました"
         }
+      },
+      "sales": {
+        "button": {
+          "label": "営業に相談"
+        },
+        "panel": {
+          "title": "営業に相談",
+          "description": "Onyx が会社全体でどう役立つかをご確認ください。御社のソース、御社のモデル、制限なし。"
+        },
+        "choose": {
+          "email": {
+            "title": "メールで質問",
+            "description": "1 営業日以内に返信します。"
+          }
+        },
+        "email": {
+          "emailLabel": "メールアドレス",
+          "messageLabel": "知りたいことは何ですか？",
+          "messagePlaceholder": "例: Onyx を SharePoint や Slack とどう接続するか",
+          "send": "送信",
+          "sending": "送信中…",
+          "sendFailed": "メッセージを送信できませんでした。もう一度お試しください。"
+        },
+        "sent": {
+          "title": "ありがとうございます。メールで返信します。",
+          "description": "1 営業日以内に {email} へ返信します。その間もプレイグラウンドを引き続きご利用いただけます。",
+          "done": "Onyx に戻る"
+        },
+        "back": "戻る",
+        "handoff": {
+          "talkToSales": "営業にご相談ください。",
+          "askAdmin": "管理者にお問い合わせください。"
+        }
       }
     },
     "placeholders": {

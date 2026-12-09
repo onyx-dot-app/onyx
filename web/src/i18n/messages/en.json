@@ -14546,6 +14546,39 @@
           "title": "Trial ended",
           "tooltip": "Trial ended {date}"
         }
+      },
+      "sales": {
+        "button": {
+          "label": "Talk to sales"
+        },
+        "panel": {
+          "title": "Talk to sales",
+          "description": "See how Onyx would work for your whole company: your sources, your models, no limits."
+        },
+        "choose": {
+          "email": {
+            "title": "Ask by email",
+            "description": "We reply within one working day."
+          }
+        },
+        "email": {
+          "emailLabel": "Your Email",
+          "messageLabel": "What Would You Like to Know?",
+          "messagePlaceholder": "For example: how Onyx would connect to our SharePoint and Slack",
+          "send": "Send",
+          "sending": "Sending…",
+          "sendFailed": "Your message could not be sent. Try again."
+        },
+        "sent": {
+          "title": "Thanks. We will reply by email.",
+          "description": "Expect an answer at {email} within one working day. You can keep using the playground in the meantime.",
+          "done": "Back to Onyx"
+        },
+        "back": "Back",
+        "handoff": {
+          "talkToSales": "Talk to sales.",
+          "askAdmin": "Contact your admin."
+        }
       }
     },
     "placeholders": {
