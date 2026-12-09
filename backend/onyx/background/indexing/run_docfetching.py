@@ -979,16 +979,12 @@ def connector_document_extraction(
     # backfill skips it: its batch storage is separate, so the batches
     # that normal attempts left stay for a later resume, and so must the
     # files they reference. The next normal attempt sweeps for it.
-    # The sweep deletes files after its read, so its session is used for
-    # nothing else.
     if not is_backfill:
-        with get_session_with_current_tenant() as db_session:
-            reap_prior_attempt_staged_files(
-                current_attempt_id=index_attempt_id,
-                cc_pair_id=cc_pair_id,
-                tenant_id=tenant_id,
-                db_session=db_session,
-            )
+        reap_prior_attempt_staged_files(
+            current_attempt_id=index_attempt_id,
+            cc_pair_id=cc_pair_id,
+            tenant_id=tenant_id,
+        )
 
     with get_session_with_current_tenant() as db_session:
         save_checkpoint(
