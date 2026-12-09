@@ -559,6 +559,19 @@ export const fetchOpenAICompatibleModels = (
     params
   );
 
+/** Fetches the ready deployments of an Azure resource, by deployment name,
+ * each with its base model: chat deployments, then image generation
+ * deployments (flagged `supports_image_generation`). `api_base` is the
+ * resource origin. */
+export const fetchAzureModels = (
+  params: OpenAICompatibleFetchParams
+): Promise<{ models: ModelConfiguration[]; error?: string }> =>
+  fetchOpenAIShapedModels(
+    "/api/admin/llm/azure/available-models",
+    "Azure",
+    params
+  );
+
 /** Fetches the models a TrueFoundry token can reach from the gateway's
  * OpenAI-shaped /models listing. */
 export const fetchTrueFoundryModels = (
@@ -611,12 +624,14 @@ const fetchOpenAIShapedModels = async (
     const data: OpenAICompatibleModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
+      base_model: modelData.base_model ?? null,
       // A discovered model has no saved row: its name is a starter only.
       starter_display_name: modelData.display_name,
       is_enabled: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
+      supports_image_generation: modelData.supports_image_generation ?? false,
     }));
 
     return { models };

@@ -62,7 +62,10 @@ def add_image_generation_flow__no_commit(
         .on_conflict_do_nothing()
     )
     # The insert bypasses a loaded model's flows; a role check later in this
-    # session must see the new one.
-    model_configuration = db_session.get(ModelConfiguration, model_configuration_id)
+    # session must see the new one. A model the session has not loaded needs
+    # no expiry, so only the identity map is read.
+    model_configuration = db_session.identity_map.get(
+        db_session.identity_key(ModelConfiguration, model_configuration_id)
+    )
     if model_configuration is not None:
         db_session.expire(model_configuration, ["llm_model_flows"])

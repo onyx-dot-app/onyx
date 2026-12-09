@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "사용자의 Chrome 사용",
-        "description": "Onyx 확장 프로그램을 통해 채팅이 사용자의 Chrome을 사용할 수 있게 합니다. Onyx는 각 사이트를 사용하기 전에 사용자에게 묻습니다. 페이지 텍스트, 페이지 URL, 양식 값은 Onyx와 모델 공급자에게 전송됩니다. 에이전트가 클릭한 링크가 사용자가 승인하지 않은 사이트를 열 수 있습니다. 에이전트는 승인 후에만 해당 사이트를 사용할 수 있습니다."
+        "description": "Onyx 확장 프로그램으로 사용자의 Chrome을 사용합니다. 사이트마다 사용자의 승인이 필요합니다. 페이지 텍스트, URL, 양식 값은 Onyx와 모델 제공업체에 전송됩니다."
       },
       "memory": {
         "title": "메모리",
@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Azure OpenAI의 엔드포인트 대상 URI를 붙여넣으세요(API 엔드포인트 기본 주소, 배포 이름, API 버전 포함)."
+          "endpointField": {
+            "description": "Azure OpenAI 또는 Azure AI Foundry 리소스의 엔드포인트나 대상 URI를 붙여넣으세요. 모델 가져오기를 클릭해 배포를 나열하거나 이름으로 배포를 추가하세요. 이름으로 추가하는 Claude 배포는 이름에 \"claude\"를 유지하세요. 배포를 지정하는 대상 URI는 모든 모델을 그 배포로 보냅니다.",
+            "title": "엔드포인트"
           },
           "toasts": {
-            "targetUriParseFailed": "대상 URI를 분석하지 못했습니다 — 원래 값을 사용합니다."
+            "endpointParseFailed": "엔드포인트를 분석하지 못했습니다 — 원래 값을 사용합니다."
           },
           "validation": {
-            "targetUriInvalid": "대상 URI는 유효한 URL이어야 합니다: /openai/v1/ URL이거나, api-version 쿼리 파라미터를 포함하고 경로에 배포 이름 또는 /openai/responses가 있는 URL"
+            "endpointInvalid": "엔드포인트는 유효한 URL이어야 합니다",
+            "endpointRequired": "엔드포인트는 필수입니다",
+            "speechEndpoint": "Azure Speech 엔드포인트입니다. 음성에서 Azure Speech 제공자로 추가하세요."
+          },
+          "models": {
+            "singleDeployment": "이 대상 URI는 하나의 배포를 지정하므로 모든 모델이 그 배포를 사용합니다. 더 많은 배포를 사용하려면 리소스 엔드포인트를 붙여넣으세요.",
+            "emptyNeedsCredentials": "엔드포인트와 API 키를 입력하면 배포 목록이 표시됩니다. 또는 아래에 배포 이름을 입력해 추가하세요."
           },
           "imageDeployment": {
             "title": "이미지 배포",
@@ -6435,9 +6442,10 @@
           "empty": {
             "description": "제공자 정보를 입력하면 해당 모델을 불러옵니다.",
             "filteredDescription": "선택한 필터와 일치하는 모델이 없습니다.",
-            "addDescription": "아래에서 이름으로 모델을 추가하세요."
+            "addDescription": "아래에서 이름으로 모델을 추가하세요.",
+            "fetchDescription": "아직 모델이 없습니다. 모델을 가져와 나열하세요.",
+            "fetchOrAddDescription": "아직 모델이 없습니다. 모델을 가져오거나 아래에서 이름으로 추가하세요."
           },
-          "item": "모델",
           "field": {
             "description": "앱 전체에서 사용할 수 있는 모델을 선택하세요.",
             "title": "모델"
@@ -6451,6 +6459,9 @@
           "refetch": {
             "label": "모델 새로고침",
             "errorToast": "모델을 가져오지 못했습니다"
+          },
+          "fetch": {
+            "label": "모델 가져오기"
           },
           "row": {
             "decisionTag": {
@@ -14355,7 +14366,7 @@
       "email": "ireum@hoesa.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://riseoseu.cognitiveservices.azure.com/openai/deployments/baepo-ireum/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://riseoseu.services.ai.azure.com",
         "imageGenerationsUrl": "https://riseoseu.cognitiveservices.azure.com/openai/deployments/baepo-ireum/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://riseoseu_ireum.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://riseoseu_jiyeok.tts.speech.microsoft.com/"
@@ -16483,7 +16494,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "이 에이전트에는 통합이 없습니다.",
+        "empty": "이 에이전트에는 연결된 통합이 없습니다.",
         "searchEmpty": "검색과 일치하는 통합이 없습니다.",
         "loading": "통합을 불러오는 중",
         "loadError": "일부 통합을 불러오지 못했습니다. 다시 시도하세요.",

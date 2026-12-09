@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Chrome des Benutzers verwenden",
-        "description": "Chats dürfen das eigene Chrome des Benutzers über die Onyx-Erweiterung verwenden. Onyx fragt den Benutzer, bevor es eine Website verwendet. Seitentext, Seiten-URLs und Formularwerte gehen an Onyx und den Modellanbieter. Ein Link, den der Agent anklickt, kann eine Website öffnen, die der Benutzer nicht genehmigt hat; der Agent kann diese Website erst nach der Genehmigung verwenden."
+        "description": "Mit der Onyx-Erweiterung in Chrome der Benutzer surfen. Die Benutzer müssen jede Website freigeben. Seitentexte, URLs und Formularwerte gehen an Onyx und den Modellanbieter."
       },
       "memory": {
         "title": "Gedächtnis",
@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Fügen Sie die Ziel-URI Ihres Endpunkts aus Azure OpenAI ein (einschließlich API-Endpunkt-Basis, Bereitstellungsname und API-Version)."
+          "endpointField": {
+            "description": "Fügen Sie einen Endpunkt oder eine Ziel-URI aus Ihrer Azure OpenAI- oder Azure AI Foundry-Ressource ein. Klicken Sie auf Modelle abrufen, um Ihre Bereitstellungen aufzulisten, oder fügen Sie eine Bereitstellung nach Namen hinzu. Behalten Sie bei einer Claude-Bereitstellung, die Sie nach Namen hinzufügen, \"claude\" im Namen. Eine Ziel-URI, die eine Bereitstellung nennt, sendet jedes Modell an diese Bereitstellung.",
+            "title": "Endpunkt"
           },
           "toasts": {
-            "targetUriParseFailed": "Die Ziel-URI konnte nicht ausgewertet werden — es werden die ursprünglichen Werte verwendet."
+            "endpointParseFailed": "Der Endpunkt konnte nicht ausgewertet werden — es werden die ursprünglichen Werte verwendet."
           },
           "validation": {
-            "targetUriInvalid": "Die Ziel-URI muss eine gültige URL sein: eine /openai/v1/-URL oder eine URL mit dem Abfrageparameter api-version und entweder einem Bereitstellungsnamen im Pfad oder /openai/responses"
+            "endpointInvalid": "Der Endpunkt muss eine gültige URL sein",
+            "endpointRequired": "Endpunkt ist erforderlich",
+            "speechEndpoint": "Dies ist ein Azure Speech-Endpunkt. Fügen Sie ihn unter Sprache mit dem Anbieter Azure Speech hinzu."
+          },
+          "models": {
+            "singleDeployment": "Diese Ziel-URI nennt eine Bereitstellung, daher verwendet jedes Modell sie. Fügen Sie den Ressourcenendpunkt ein, um mehr Bereitstellungen zu verwenden.",
+            "emptyNeedsCredentials": "Geben Sie den Endpunkt und den API-Schlüssel ein, um Ihre Bereitstellungen aufzulisten, oder fügen Sie unten eine Bereitstellung nach Namen hinzu."
           },
           "imageDeployment": {
             "title": "Bild-Deployment",
@@ -6435,9 +6442,10 @@
           "empty": {
             "description": "Geben Sie die Daten des Anbieters ein, um seine Modelle zu laden.",
             "filteredDescription": "Keine Modelle entsprechen den ausgewählten Filtern.",
-            "addDescription": "Fügen Sie unten ein Modell anhand seines Namens hinzu."
+            "addDescription": "Fügen Sie unten ein Modell anhand seines Namens hinzu.",
+            "fetchDescription": "Noch keine Modelle. Rufen Sie Modelle ab, um sie aufzulisten.",
+            "fetchOrAddDescription": "Noch keine Modelle. Rufen Sie Modelle ab, oder fügen Sie unten eines nach Namen hinzu."
           },
-          "item": "Modelle",
           "field": {
             "description": "Wählen Sie die Modelle aus, die in der gesamten App verwendet werden dürfen.",
             "title": "Modelle"
@@ -6451,6 +6459,9 @@
           "refetch": {
             "label": "Modelle aktualisieren",
             "errorToast": "Die Modelle konnten nicht abgerufen werden"
+          },
+          "fetch": {
+            "label": "Modelle abrufen"
           },
           "row": {
             "decisionTag": {
@@ -14355,7 +14366,7 @@
       "email": "e-mail@ihrefirma.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://ihre-ressource.cognitiveservices.azure.com/openai/deployments/bereitstellungsname/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://ihre-ressource.services.ai.azure.com",
         "imageGenerationsUrl": "https://ihre-ressource.cognitiveservices.azure.com/openai/deployments/bereitstellungsname/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ihr_ressourcenname.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ihre_ressourcenregion.tts.speech.microsoft.com/"
@@ -16483,7 +16494,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "Dieser Agent hat keine Integrationen.",
+        "empty": "Dieser Agent hat keine verbundenen Integrationen.",
         "searchEmpty": "Keine Integrationen entsprechen Ihrer Suche.",
         "loading": "Integrationen werden geladen",
         "loadError": "Einige Integrationen konnten nicht geladen werden. Versuchen Sie es erneut.",

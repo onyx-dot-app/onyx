@@ -3268,6 +3268,34 @@ def test_bedrock_claude_keeps_thinking_when_no_tool_history() -> None:
         assert kwargs["thinking"]["type"] == "enabled"
 
 
+def test_aliased_claude_deployment_keeps_thinking() -> None:
+    """LiteLLM drops thinking for a model name it does not know; the alias of a
+    Claude deployment is such a name."""
+    llm = LitellmLLM(
+        api_key="test_key",
+        api_base="https://my-resource.services.ai.azure.com/anthropic",
+        model_provider=LlmProviderNames.ANTHROPIC,
+        model_name="prod-chat",
+        base_model="claude-sonnet-4-5",
+        max_input_tokens=200000,
+    )
+
+    with (
+        patch("litellm.completion") as mock_completion,
+        patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False),
+    ):
+        mock_completion.return_value = []
+        list(
+            llm.stream_raw(
+                [UserMessage(content="Hi")], reasoning_effort=ReasoningEffort.HIGH
+            )
+        )
+
+    kwargs = mock_completion.call_args.kwargs
+    assert kwargs["thinking"]["type"] == "enabled"
+    assert "thinking" in kwargs["allowed_openai_params"]
+
+
 def test_bifrost_claude_includes_allowed_openai_params() -> None:
     llm = LitellmLLM(
         api_key="test_key",
@@ -3965,6 +3993,52 @@ def test_track_llm_cost_prices_cache_creation_at_write_rate(
     assert increment_usage.call_args.args[2] == pytest.approx(1.05)
 
 
+def test_track_llm_cost_prices_an_aliased_deployment_as_its_base_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    llm = LitellmLLM(
+        api_key="managed-key",
+        model_provider=LlmProviderNames.ANTHROPIC,
+        model_name="my-sonnet",
+        base_model="claude-sonnet-4-5",
+        max_input_tokens=200000,
+    )
+    db_session = MagicMock()
+
+    @contextmanager
+    def _fake_session() -> Iterator[Any]:
+        yield db_session
+
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_usage_limits_enabled", lambda: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.is_onyx_managed_provider", lambda *_: True
+    )
+    monkeypatch.setattr(
+        "onyx.server.usage_limits.get_session_with_current_tenant", _fake_session
+    )
+    monkeypatch.setattr(
+        "onyx.llm.cost.cost_overrides.get_override",
+        lambda _session, _model_configuration_id: None,
+    )
+    increment_usage = MagicMock()
+    monkeypatch.setattr("onyx.db.usage.increment_usage", increment_usage)
+
+    llm._track_llm_cost(
+        Usage(
+            prompt_tokens=3000,
+            completion_tokens=0,
+            total_tokens=3000,
+            cache_read_input_tokens=0,
+            cache_creation_input_tokens=2000,
+        )
+    )
+
+    # The same price as claude-sonnet-4-5 itself (see the test above).
+    assert increment_usage.call_args.args[2] == pytest.approx(1.05)
+
+
 @pytest.mark.parametrize(("playground", "counted"), [(True, True), (False, False)])
 def test_track_llm_cost_counts_onyx_vertex_on_the_playground_only(
     monkeypatch: pytest.MonkeyPatch, playground: bool, counted: bool
@@ -4143,7 +4217,8 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert priced == [
         ("openrouter/auto", "deepseek/deepseek-v4-flash", 7),
-        ("openrouter/auto", None, 7),
+        # An unrouted call is priced by the configured model itself.
+        ("openrouter/auto", "openrouter/auto", 7),
     ]
 
 

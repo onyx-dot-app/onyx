@@ -258,10 +258,9 @@ class ChatSessionManager:
                     error_code=data.get("error_code"),
                     details=data.get("details") or {},
                 )
-            elif (error_obj := data.get("obj")) and (
-                error_obj.get("error")
-                or error_obj.get("type") == StreamingType.ERROR.value
-            ):
+            elif (error_obj := data.get("obj")) and error_obj.get(
+                "type"
+            ) == StreamingType.ERROR.value:
                 error = ErrorResponse(
                     error=str(error_obj.get("error") or "Streaming error"),
                     stack_trace=str(

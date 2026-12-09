@@ -135,7 +135,13 @@ the model. Migration `a4c7e1f93b20` sets the flag on each former
 "Image Gen - …" provider, which keeps a legacy Azure image deployment working.
 The provider save sets it (an update that omits it keeps it), and the Azure
 modal's **Image Deployment** checkbox (`web/src/sections/modals/languageModels/AzureModal.tsx:ImageDeploymentField`)
-sends it.
+sends it; the checkbox shows only for a Target URI that names a deployment.
+With a resource endpoint, each Azure image deployment is its own image row:
+`POST /admin/llm/azure/available-models` lists it, or Add Model classifies a
+typed name with the catalog's mode lookup. The save's `image_models` entry
+carries the deployment's `base_model`, stored on the row, and
+`resolve_image_model` passes it on, so image options and pricing follow the
+model behind the deployment.
 
 **Standalone endpoint.** `server/features/image_generation/api.py:generate_image`
 checks the default image model before it starts the stream. It then sends whitespace every
