@@ -925,7 +925,7 @@ test.each([
   ["disabled", "Disabled: Get the authenticated GitHub user"],
   ["rejected", "Not approved: Get the authenticated GitHub user"],
 ] as const)(
-  "a program call whose approval ended %s reads as not run, its record after it",
+  "a program call whose approval ended %s reads as not run, its record before it",
   async (outcome, record) => {
     // The packets of a program call blocked mid-wait (ENG-4816): its
     // approval packets sit on the call, at its sub_turn_index.
@@ -1024,7 +1024,7 @@ test.each([
       // The call did not run, so it did not fail.
       expect(screen.queryByText("Failed")).not.toBeInTheDocument();
       const records = await screen.findAllByText(record);
-      expect(records.some((recordText) => follows(step, recordText))).toBe(
+      expect(records.some((recordText) => follows(recordText, step))).toBe(
         true
       );
     } finally {
@@ -1180,7 +1180,7 @@ function follows(earlier: Element, later: Element): boolean {
   );
 }
 
-test("an approval record follows the step of its call, before a parallel call's step", async () => {
+test("an approval record precedes the step of its call, and a parallel call's step follows", async () => {
   seedSessionAwaitingAnswer();
   const first = { turn_index: 0, tab_index: 0 };
   const second = { turn_index: 0, tab_index: 1 };
@@ -1212,11 +1212,13 @@ test("an approval record follows the step of its call, before a parallel call's 
   );
   try {
     const records = await screen.findAllByText("Approved: Close issue");
-    const firstStep = screen.getAllByText(/Close issue/)[0]!;
+    const firstStep = screen
+      .getAllByText(/Close issue/)
+      .find((element) => !records.includes(element))!;
     const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(records).not.toContain(firstStep);
-    expect(follows(firstStep, records[0]!)).toBe(true);
-    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+    // The decision, then the call it let run.
+    expect(follows(records.at(-1)!, firstStep)).toBe(true);
+    expect(follows(firstStep, secondStep)).toBe(true);
   } finally {
     view.unmount();
   }
@@ -1266,7 +1268,7 @@ test("two approval records of one step keep packet order after it", async () => 
   }
 });
 
-test("a step's image shows before its approval record", async () => {
+test("a step's approval record shows before it, and its image after it", async () => {
   seedSessionAwaitingAnswer();
   const first = { turn_index: 0, tab_index: 0 };
   const packets: Packet[] = [
@@ -1293,10 +1295,15 @@ test("a step's image shows before its approval record", async () => {
   const view = render(renderLive(packets));
   try {
     const records = await screen.findAllByText("Approved: Generate image");
+    const imageStep = screen.getAllByText(
+      /^(Generating image\.\.\.|Generated \d+ images?)$/
+    )[0]!;
     const image = screen.getByRole("img", { name: "Chat attachment" });
     const secondStep = screen.getAllByText("Searching the web...")[0]!;
-    expect(follows(image, records[0]!)).toBe(true);
-    expect(follows(records.at(-1)!, secondStep)).toBe(true);
+    // The decision, the call, its image, then the parallel call.
+    expect(follows(records.at(-1)!, imageStep)).toBe(true);
+    expect(follows(imageStep, image)).toBe(true);
+    expect(follows(image, secondStep)).toBe(true);
   } finally {
     view.unmount();
   }
@@ -1344,9 +1351,9 @@ test("an approval record waits at the end of its turn until its step shows", asy
     const ownStep = screen
       .getAllByText(/Close issue/)
       .find((element) => !records.includes(element))!;
-    expect(follows(ownStep, records[0]!)).toBe(true);
+    expect(follows(records.at(-1)!, ownStep)).toBe(true);
     expect(
-      follows(records.at(-1)!, screen.getAllByText("Searching the web...")[0]!)
+      follows(ownStep, screen.getAllByText("Searching the web...")[0]!)
     ).toBe(true);
   } finally {
     view.unmount();
