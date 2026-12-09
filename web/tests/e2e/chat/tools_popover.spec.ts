@@ -188,12 +188,12 @@ test.describe("ToolsPopover Tool Toggles", () => {
 
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
     await toolsPopover.openSearchSources();
-    expect(await toolsPopover.countEnabledSources()).toBe(enabledBefore);
+    await toolsPopover.expectEnabledSourceCount(enabledBefore);
 
     await toolsPopover.closeSearchSources();
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
     await toolsPopover.openSearchSources();
-    expect(await toolsPopover.countEnabledSources()).toBe(enabledBefore);
+    await toolsPopover.expectEnabledSourceCount(enabledBefore);
   });
 
   const CONFIGURED_TOOL = TOOL_NAMES.internalSearch;

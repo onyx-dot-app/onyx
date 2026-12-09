@@ -6,6 +6,7 @@ export class ToolsPopover {
   readonly popover: Locator;
   readonly searchSources: Locator;
   readonly sourceSwitches: Locator;
+  private readonly enabledSourceSwitches: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -15,6 +16,9 @@ export class ToolsPopover {
       name: "Select Search Sources",
     });
     this.sourceSwitches = this.searchSources.getByRole("switch");
+    this.enabledSourceSwitches = this.searchSources.getByRole("switch", {
+      checked: true,
+    });
   }
 
   async open(): Promise<void> {
@@ -69,6 +73,10 @@ export class ToolsPopover {
 
   async countEnabledSources(): Promise<number> {
     await expect(this.sourceSwitches.first()).toBeVisible();
-    return this.searchSources.getByRole("switch", { checked: true }).count();
+    return this.enabledSourceSwitches.count();
+  }
+
+  async expectEnabledSourceCount(count: number): Promise<void> {
+    await expect(this.enabledSourceSwitches).toHaveCount(count);
   }
 }
