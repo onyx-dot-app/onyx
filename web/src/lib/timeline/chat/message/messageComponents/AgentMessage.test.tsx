@@ -925,7 +925,7 @@ test.each([
   ["disabled", "Disabled: Get the authenticated GitHub user"],
   ["rejected", "Not approved: Get the authenticated GitHub user"],
 ] as const)(
-  "a program call whose approval ended %s reads as not run, its record after it",
+  "a program call whose approval ended %s reads as not run, its record before it",
   async (outcome, record) => {
     // The packets of a program call blocked mid-wait (ENG-4816): its
     // approval packets sit on the call, at its sub_turn_index.
@@ -1024,7 +1024,7 @@ test.each([
       // The call did not run, so it did not fail.
       expect(screen.queryByText("Failed")).not.toBeInTheDocument();
       const records = await screen.findAllByText(record);
-      expect(records.some((recordText) => follows(step, recordText))).toBe(
+      expect(records.some((recordText) => follows(recordText, step))).toBe(
         true
       );
     } finally {
