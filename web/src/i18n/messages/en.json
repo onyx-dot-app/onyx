@@ -14754,6 +14754,47 @@
             "label": "Don't show this again"
           }
         },
+        "editor": {
+          "guide": {
+            "title": "We filled in {name} for you",
+            "description": {
+              "hr": "Read it through and change anything. Then, under Knowledge, use + to add your handbook, so {name} answers from your documents. Then select Create.",
+              "engineering": "Read it through and change anything. Then, under Knowledge, use + to add your docs, so {name} answers from your documents. Then select Create.",
+              "support": "Read it through and change anything. Then, under Knowledge, use + to add your help articles, so {name} answers from your documents. Then select Create.",
+              "sales": "Read it through and change anything. Then, under Knowledge, use + to add your account notes, so {name} answers from your documents. Then select Create.",
+              "other": "Read it through and change anything. Then, under Knowledge, use + to add your documents, so {name} answers from them. Then select Create."
+            }
+          },
+          "kept": {
+            "description": "Your edits are kept. Your new document set is in the picker under Document Sets, if you want this agent to use it."
+          },
+          "prefilled": {
+            "tag": "Pre-filled"
+          },
+          "createNeedsKnowledge": {
+            "tooltip": "Add knowledge first, so the agent has something to answer from."
+          }
+        },
+        "knowledge": {
+          "title": "What This Agent Can Answer From",
+          "sources": {
+            "title": "Connected Sources",
+            "description": "Browse a connector, such as your uploaded files or a Confluence space, and pick its folders or documents."
+          },
+          "sets": {
+            "title": "Document Sets",
+            "description": "A named group of sources that any agent can reuse."
+          },
+          "newSet": {
+            "question": "Need a new document set?",
+            "label": "Create a Document Set"
+          }
+        },
+        "toast": {
+          "created": {
+            "description": "It answers from your source. Pick a question to try it."
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "HR helper",

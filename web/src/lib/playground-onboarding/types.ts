@@ -1,3 +1,4 @@
+import type { GuidedAgentTemplate } from "@/lib/playground-onboarding/agentTemplates";
 export type OnboardingRole =
   | "head_of_it_engineering_or_knowledge"
   | "manager_or_team_lead"
@@ -70,3 +71,11 @@ export type OnboardingUpdate = Partial<
     | "agent_picker_dismissed"
   >
 >;
+
+/** The agent editor filled from a guided agent template. */
+export interface GuidedAgentEditing {
+  template: GuidedAgentTemplate;
+  useCase: UseCase;
+  /** Back from making a document set, which keeps the editor's draft. */
+  backFromDocumentSet: boolean;
+}

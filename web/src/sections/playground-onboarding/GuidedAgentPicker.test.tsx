@@ -1,14 +1,16 @@
 /**
  * @jest-environment jsdom
  */
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import {
-  act,
-  render,
-  screen,
-  setupUser,
-  waitFor,
-} from "@tests/setup/test-utils";
-import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
+  mockFetch,
+  requestBody,
+  settleRequests,
+} from "@tests/setup/integrationTestUtils";
+import {
+  ONBOARDING_CREATOR,
+  finishedOnboardingRecord as record,
+} from "@tests/setup/playgroundOnboardingTestUtils";
 import { NEW_AGENT_DRAFT_KEY } from "@/lib/agents/newAgentDraft";
 import type { MinimalAgent } from "@/lib/agents/types";
 import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
@@ -17,7 +19,6 @@ import GuidedAgentPicker from "@/sections/playground-onboarding/GuidedAgentPicke
 
 const ONBOARDING_URL = "/api/playground/onboarding";
 const AGENTS_URL = "/api/persona";
-const CREATOR = "user-1";
 const TITLE = "Pick an agent to start with";
 
 const mockGo = jest.fn();
@@ -30,7 +31,7 @@ jest.mock("@opal/navigation", () => ({
 }));
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
-    user: { id: CREATOR },
+    user: { id: ONBOARDING_CREATOR },
     isAdmin: true,
     permissions: mockPermissions,
   }),
@@ -38,26 +39,6 @@ jest.mock("@/providers/UserProvider", () => ({
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ is_playground: mockPlayground }),
 }));
-
-function record(
-  fields: Partial<PlaygroundOnboarding> = {}
-): PlaygroundOnboarding {
-  return {
-    owner_user_id: CREATOR,
-    role: "other",
-    team_size: "two_to_ten",
-    use_case: "hr",
-    industry: "software",
-    company_confirmed: false,
-    company: null,
-    lookup_done: true,
-    step: "done",
-    source_skipped: false,
-    completed_at: null,
-    agent_picker_dismissed: false,
-    ...fields,
-  };
-}
 
 const BUILT_IN: Partial<MinimalAgent> = { id: 0, builtin_persona: true };
 const CUSTOM: Partial<MinimalAgent> = { id: 5, builtin_persona: false };
@@ -67,14 +48,6 @@ function serve(stored: PlaygroundOnboarding, agents = [BUILT_IN]) {
     [`GET ${ONBOARDING_URL}`]: stored,
     [`GET ${AGENTS_URL}`]: agents,
     [`PATCH ${ONBOARDING_URL}`]: { ...stored, agent_picker_dismissed: true },
-  });
-}
-
-/** Lets every mocked request settle, so a hidden picker has had its chance. */
-async function settle(fetchMock: ReturnType<typeof mockFetch>): Promise<void> {
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  await act(async () => {
-    await Promise.all(fetchMock.mock.results.map((result) => result.value));
   });
 }
 
@@ -132,7 +105,7 @@ describe("guided agent picker", () => {
     const fetchMock = serve(stored, agents);
     render(<GuidedAgentPicker />);
 
-    await settle(fetchMock);
+    await settleRequests(fetchMock);
     expectClosed();
   });
 
@@ -141,7 +114,7 @@ describe("guided agent picker", () => {
     const fetchMock = serve(record());
     render(<GuidedAgentPicker />);
 
-    await settle(fetchMock);
+    await settleRequests(fetchMock);
     expectClosed();
   });
 
@@ -150,7 +123,7 @@ describe("guided agent picker", () => {
     const fetchMock = serve(record());
     render(<GuidedAgentPicker />);
 
-    await settle(fetchMock);
+    await settleRequests(fetchMock);
     expectClosed();
     expect(
       fetchMock.mock.calls.some(([url]) => String(url) === ONBOARDING_URL)

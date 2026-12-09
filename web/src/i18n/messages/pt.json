@@ -14754,6 +14754,47 @@
             "label": "Não mostrar novamente"
           }
         },
+        "editor": {
+          "guide": {
+            "title": "Preenchemos o {name} para você",
+            "description": {
+              "hr": "Leia tudo e altere o que quiser. Depois, em Conhecimento, use + para adicionar seu manual, para que o {name} responda com base nos seus documentos. Em seguida, selecione Criar.",
+              "engineering": "Leia tudo e altere o que quiser. Depois, em Conhecimento, use + para adicionar sua documentação, para que o {name} responda com base nos seus documentos. Em seguida, selecione Criar.",
+              "support": "Leia tudo e altere o que quiser. Depois, em Conhecimento, use + para adicionar seus artigos de ajuda, para que o {name} responda com base nos seus documentos. Em seguida, selecione Criar.",
+              "sales": "Leia tudo e altere o que quiser. Depois, em Conhecimento, use + para adicionar suas notas de contas, para que o {name} responda com base nos seus documentos. Em seguida, selecione Criar.",
+              "other": "Leia tudo e altere o que quiser. Depois, em Conhecimento, use + para adicionar seus documentos, para que o {name} responda com base neles. Em seguida, selecione Criar."
+            }
+          },
+          "kept": {
+            "description": "Suas alterações foram mantidas. Seu novo conjunto de documentos está no seletor, em Conjuntos de documentos, se você quiser que este agente o use."
+          },
+          "prefilled": {
+            "tag": "Pré-preenchido"
+          },
+          "createNeedsKnowledge": {
+            "tooltip": "Adicione conhecimento primeiro, para que o agente tenha de onde responder."
+          }
+        },
+        "knowledge": {
+          "title": "De onde este agente pode responder",
+          "sources": {
+            "title": "Fontes conectadas",
+            "description": "Navegue por um conector, como seus arquivos enviados ou um espaço do Confluence, e escolha as pastas ou documentos dele."
+          },
+          "sets": {
+            "title": "Conjuntos de documentos",
+            "description": "Um grupo nomeado de fontes que qualquer agente pode reutilizar."
+          },
+          "newSet": {
+            "question": "Precisa de um novo conjunto de documentos?",
+            "label": "Criar um conjunto de documentos"
+          }
+        },
+        "toast": {
+          "created": {
+            "description": "Ele responde com base na sua fonte. Escolha uma pergunta para testar."
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "Assistente de RH",

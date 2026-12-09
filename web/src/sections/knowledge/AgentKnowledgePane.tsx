@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useTranslations } from "next-intl";
 import * as TableLayouts from "@/layouts/table-layouts";
@@ -62,6 +63,27 @@ interface AgentKnowledgePaneProps {
   initialAttachedDocuments?: AgentAttachedDocument[];
   initialHierarchyNodes?: AgentHierarchyNode[];
   vectorDbEnabled?: boolean;
+  /** Shown under the toggle while nothing is picked. */
+  emptyHint?: ReactNode;
+}
+
+export interface PickedKnowledge {
+  documentSetIds: readonly number[];
+  documentIds: readonly string[];
+  folderIds: readonly number[];
+  fileIds: readonly string[];
+  sources: readonly ValidSources[];
+}
+
+/** Whether anything is picked for the agent to answer from. */
+export function hasPickedKnowledge(picked: PickedKnowledge): boolean {
+  return (
+    picked.documentSetIds.length > 0 ||
+    picked.documentIds.length > 0 ||
+    picked.folderIds.length > 0 ||
+    picked.fileIds.length > 0 ||
+    picked.sources.length > 0
+  );
 }
 
 export default function AgentKnowledgePane({
@@ -83,6 +105,7 @@ export default function AgentKnowledgePane({
   initialAttachedDocuments,
   initialHierarchyNodes,
   vectorDbEnabled = true,
+  emptyHint,
 }: AgentKnowledgePaneProps) {
   const t = useTranslations("knowledge");
   const [view, setView] = useState<KnowledgeView>("main");
@@ -181,12 +204,13 @@ export default function AgentKnowledgePane({
     return counts;
   }, [searchResults]);
 
-  const hasAnyKnowledge =
-    selectedDocumentSetIds.length > 0 ||
-    selectedDocumentIds.length > 0 ||
-    selectedFolderIds.length > 0 ||
-    selectedFileIds.length > 0 ||
-    selectedSources.length > 0;
+  const hasAnyKnowledge = hasPickedKnowledge({
+    documentSetIds: selectedDocumentSetIds,
+    documentIds: selectedDocumentIds,
+    folderIds: selectedFolderIds,
+    fileIds: selectedFileIds,
+    sources: selectedSources,
+  });
 
   const handleNavigateToAdd = useCallback(() => setView("add"), []);
   const handleNavigateToDocumentSets = useCallback(
@@ -357,6 +381,7 @@ export default function AgentKnowledgePane({
             selectedSources={selectedSources}
             onAddKnowledge={handleNavigateToAdd}
             onViewEdit={handleNavigateToAdd}
+            emptyHint={emptyHint}
           />
         );
 
@@ -514,6 +539,7 @@ export default function AgentKnowledgePane({
     handleSearchClear,
     handleSourceFilterClick,
     handleNavigateToSearchNode,
+    emptyHint,
   ]);
 
   return (

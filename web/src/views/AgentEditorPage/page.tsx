@@ -18,7 +18,10 @@ import { Hoverable } from "@opal/core";
 import { FullAgent, PersonaSharingStatus } from "@/lib/agents/types";
 import { buildAgentAvatarUrl } from "@/lib/agents/utils";
 import { NEW_AGENT_DRAFT_KEY } from "@/lib/agents/newAgentDraft";
-import { Formik, Form, FieldArray } from "formik";
+import { useGuidedAgentEditor } from "@/lib/playground-onboarding/hooks";
+import GuidedAgentNote from "@/sections/playground-onboarding/GuidedAgentNote";
+import GuidedKnowledgeHint from "@/sections/playground-onboarding/GuidedKnowledgeHint";
+import { Formik, Form, FieldArray, type FormikHelpers } from "formik";
 import * as Yup from "yup";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
@@ -87,7 +90,9 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { ShareAgentModal, type ShareDraftState } from "@/lib/agents/components";
-import AgentKnowledgePane from "@/sections/knowledge/AgentKnowledgePane";
+import AgentKnowledgePane, {
+  hasPickedKnowledge,
+} from "@/sections/knowledge/AgentKnowledgePane";
 import { Permission } from "@/lib/types";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -366,9 +371,10 @@ export function AgentDraftManager({
 }: AgentDraftManagerProps) {
   const { values, dirty, setValues } =
     useFormikContext<Record<string, unknown>>();
+  // Written at once: leaving the editor right after an edit keeps it.
   const { draft, loaded, hasDraft, save, clear } = useDraft<
     Record<string, unknown>
-  >({ key: storageKey });
+  >({ key: storageKey, debounceMs: 0 });
   const restoredRef = useRef(false);
 
   useEffect(() => {
@@ -413,6 +419,7 @@ export default function AgentEditorPage({
   refreshAgent,
 }: AgentEditorPageProps) {
   const t = useTranslations("agents");
+  const tGuided = useTranslations("onboarding.playground.guidedAgent");
   const appPosition = useAppPosition();
   const navigation = useNavigation();
   const { refresh: refreshAgents } = useAgents();
@@ -441,6 +448,17 @@ export default function AgentEditorPage({
   const { llmProviders: globalLlmProviders, defaultText } = useLanguageModels();
 
   const clearAgentDraftRef = useRef<(() => void) | null>(null);
+  // The playground creator's agent filled from a template, if any.
+  // Set once a new agent is created: Back can bring this page back with its
+  // state, and the spent form must not create a second agent.
+  const [created, setCreated] = useState(false);
+  const guidedState = useGuidedAgentEditor(!existingAgent && !created);
+  const guided = guidedState ?? null;
+  // Create waits until the editor knows whether a template's rules apply.
+  const guidePending = guidedState === undefined;
+  const prefilledTag = guided
+    ? { title: tGuided("editor.prefilled.tag") }
+    : undefined;
   // Tracks the latest user_file_ids so async upload callbacks reconcile against
   // current form state rather than a stale snapshot from when the upload began.
   const userFileIdsRef = useRef<string[]>([]);
@@ -650,7 +668,10 @@ export default function AgentEditorPage({
     reminders: Yup.string().optional(),
   });
 
-  async function handleSubmit(values: typeof initialValues) {
+  async function handleSubmit(
+    values: typeof initialValues,
+    { resetForm }: FormikHelpers<typeof initialValues>
+  ) {
     try {
       // Map conversation starters
       const starterMessages = values.starter_messages
@@ -782,7 +803,10 @@ export default function AgentEditorPage({
       toast.success(
         t(existingAgent ? "editor.toasts.updated" : "editor.toasts.created", {
           name: agent.name,
-        })
+        }),
+        guided
+          ? { description: tGuided("toast.created.description") }
+          : undefined
       );
 
       // Refresh agents list and the specific agent
@@ -791,8 +815,13 @@ export default function AgentEditorPage({
         refreshAgent();
       }
 
-      // Immediately start a chat with this agent.
-      appPosition.openAgent(agent.id);
+      // Immediately start a chat with this agent. A guided create replaces the
+      // editor, so Back from the chat does not reopen its used-up guided form.
+      appPosition.openAgent(agent.id, guided ? { replace: true } : undefined);
+      if (!existingAgent) {
+        resetForm();
+        setCreated(true);
+      }
     } catch (error) {
       console.error("Submit error:", error);
       toast.error(t("editor.toasts.genericError", { error: String(error) }));
@@ -953,6 +982,21 @@ export default function AgentEditorPage({
               }
             );
 
+            // A template's agent needs something to answer from first.
+            const needsKnowledge =
+              guidePending ||
+              (guided !== null &&
+                !(
+                  values.enable_knowledge &&
+                  hasPickedKnowledge({
+                    documentSetIds: values.document_set_ids,
+                    documentIds: values.document_ids,
+                    folderIds: values.hierarchy_node_ids,
+                    fileIds: values.user_file_ids,
+                    sources: values.selected_sources,
+                  })
+                ));
+
             const hasProcessingFiles = values.user_file_ids.some(
               (fileId: string) => {
                 const status = fileStatusMap.get(fileId);
@@ -1106,7 +1150,11 @@ export default function AgentEditorPage({
                                   ? t("editor.saveTooltip.noChanges")
                                   : hasUploadingFiles
                                     ? t("editor.saveTooltip.uploading")
-                                    : undefined
+                                    : needsKnowledge
+                                      ? tGuided(
+                                          "editor.createNeedsKnowledge.tooltip"
+                                        )
+                                      : undefined
                           }
                           side="bottom"
                         >
@@ -1115,7 +1163,8 @@ export default function AgentEditorPage({
                               isSubmitting ||
                               !isValid ||
                               !dirty ||
-                              hasUploadingFiles
+                              hasUploadingFiles ||
+                              needsKnowledge
                             }
                             type="submit"
                           >
@@ -1138,11 +1187,14 @@ export default function AgentEditorPage({
                         />
                       )}
 
+                      {guided && <GuidedAgentNote guided={guided} />}
+
                       <Section flexDirection="row" gap={10} alignItems="start">
                         <Section>
                           <InputVertical
                             withLabel="name"
                             title={t("editor.general.name.title")}
+                            tag={prefilledTag}
                           >
                             <InputTypeInField
                               name="name"
@@ -1154,6 +1206,7 @@ export default function AgentEditorPage({
                             withLabel="description"
                             title={t("editor.general.descriptionField.title")}
                             suffix={t("editor.suffix.optional")}
+                            tag={prefilledTag}
                           >
                             <InputTextAreaField
                               name="description"
@@ -1184,6 +1237,7 @@ export default function AgentEditorPage({
                           description={t(
                             "editor.prompts.instructions.description"
                           )}
+                          tag={prefilledTag}
                         >
                           <InputTextAreaField
                             name="instructions"
@@ -1201,6 +1255,7 @@ export default function AgentEditorPage({
                           title={t("editor.prompts.starters.title")}
                           description={t("editor.prompts.starters.description")}
                           suffix={t("editor.suffix.optional")}
+                          tag={prefilledTag}
                         >
                           <AgentStarterMessages />
                         </InputVertical>
@@ -1249,6 +1304,13 @@ export default function AgentEditorPage({
                         }
                         initialHierarchyNodes={existingAgent?.hierarchy_nodes}
                         vectorDbEnabled={vectorDbEnabled}
+                        emptyHint={
+                          guided ? (
+                            <GuidedKnowledgeHint
+                              templateId={guided.template.id}
+                            />
+                          ) : undefined
+                        }
                       />
 
                       <Divider paddingParallel={0} paddingPerpendicular={0} />

@@ -14754,6 +14754,47 @@
             "label": "Nicht mehr anzeigen"
           }
         },
+        "editor": {
+          "guide": {
+            "title": "Wir haben {name} für Sie ausgefüllt",
+            "description": {
+              "hr": "Lesen Sie alles durch und ändern Sie, was Sie möchten. Fügen Sie dann unter „Wissen“ mit + Ihr Handbuch hinzu, damit {name} aus Ihren Dokumenten antwortet. Wählen Sie dann „Erstellen“.",
+              "engineering": "Lesen Sie alles durch und ändern Sie, was Sie möchten. Fügen Sie dann unter „Wissen“ mit + Ihre Dokumentation hinzu, damit {name} aus Ihren Dokumenten antwortet. Wählen Sie dann „Erstellen“.",
+              "support": "Lesen Sie alles durch und ändern Sie, was Sie möchten. Fügen Sie dann unter „Wissen“ mit + Ihre Hilfeartikel hinzu, damit {name} aus Ihren Dokumenten antwortet. Wählen Sie dann „Erstellen“.",
+              "sales": "Lesen Sie alles durch und ändern Sie, was Sie möchten. Fügen Sie dann unter „Wissen“ mit + Ihre Account-Notizen hinzu, damit {name} aus Ihren Dokumenten antwortet. Wählen Sie dann „Erstellen“.",
+              "other": "Lesen Sie alles durch und ändern Sie, was Sie möchten. Fügen Sie dann unter „Wissen“ mit + Ihre Dokumente hinzu, damit {name} daraus antwortet. Wählen Sie dann „Erstellen“."
+            }
+          },
+          "kept": {
+            "description": "Ihre Änderungen sind erhalten. Ihr neuer Dokumentensatz steht in der Auswahl unter „Dokumentensätze“, falls dieser Agent ihn nutzen soll."
+          },
+          "prefilled": {
+            "tag": "Vorausgefüllt"
+          },
+          "createNeedsKnowledge": {
+            "tooltip": "Fügen Sie zuerst Wissen hinzu, damit der Agent etwas hat, woraus er antworten kann."
+          }
+        },
+        "knowledge": {
+          "title": "Woraus dieser Agent antworten kann",
+          "sources": {
+            "title": "Verbundene Quellen",
+            "description": "Durchsuchen Sie einen Connector, etwa Ihre hochgeladenen Dateien oder einen Confluence-Bereich, und wählen Sie Ordner oder Dokumente daraus."
+          },
+          "sets": {
+            "title": "Dokumentensätze",
+            "description": "Eine benannte Gruppe von Quellen, die jeder Agent wiederverwenden kann."
+          },
+          "newSet": {
+            "question": "Brauchen Sie einen neuen Dokumentensatz?",
+            "label": "Dokumentensatz erstellen"
+          }
+        },
+        "toast": {
+          "created": {
+            "description": "Er antwortet aus Ihrer Quelle. Wählen Sie eine Frage, um ihn auszuprobieren."
+          }
+        },
         "templates": {
           "hrHelper": {
             "name": "HR-Assistent",
