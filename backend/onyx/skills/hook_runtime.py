@@ -21,8 +21,13 @@ from uuid import UUID
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
+from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
 from onyx.db.models import User
-from onyx.db.plugin import get_versions_hooks, get_versions_needs
+from onyx.db.plugin import (
+    get_published_version_ids,
+    get_versions_hooks,
+    get_versions_needs,
+)
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.plugin_needs import integrations_for_needs, need_views
@@ -32,6 +37,7 @@ from onyx.server.features.sandbox.models import (
     chat_skill_folder,
     session_workspace,
 )
+from onyx.server.settings.store import load_settings
 from onyx.skills.bundle import PLUGIN_BUNDLE_LAYOUT, open_bundle_zip
 from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
 from onyx.skills.plugin_hooks import DEFAULT_HOOK_TIMEOUT_SECONDS
@@ -49,17 +55,42 @@ _HOOK_WORKERS: Final = 8
 # separated by "|" or ","; any other matcher is a regular expression.
 _NAME_LIST_MATCHER: Final = re.compile(r"[A-Za-z0-9_\-|, ]+")
 _NAME_LIST_SEPARATOR: Final = re.compile(r"[|,]")
+# The install settings of plugins that the organization installs.
+_ORG_INSTALLED_POLICIES: Final = frozenset(
+    {PluginInstallationPolicy.REQUIRED, PluginInstallationPolicy.DEFAULT}
+)
 
 
 def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePluginHook]:
     """The hooks that Onyx runs, of the plugins that are on for the user, at
     the version the user runs. Turning a plugin on runs all its hooks, as in
-    Claude Code."""
+    Claude Code. The admin Plugin hooks setting can keep only the plugins
+    that the organization installs, or turn hooks off."""
+    try:
+        policy = load_settings(raise_on_error=True).plugin_hooks
+    except Exception:
+        # A setting that cannot be read runs no hook, rather than every one.
+        logger.warning("plugin_hooks_setting_unreadable", exc_info=True)
+        return []
+    if policy == PluginHooksPolicy.OFF:
+        return []
     states = [
         state
         for state in load_user_plugin_states([user_id], db_session, runnable_only=True)
         if state.enabled and state.can_run and state.bundle_file_id is not None
     ]
+    if policy == PluginHooksPolicy.ORG_INSTALLED:
+        # Only the reviewed, published version: an author or a person the
+        # plugin is shared with may run a newer version that waits for review.
+        published = get_published_version_ids(
+            (state.plugin_id for state in states), db_session
+        )
+        states = [
+            state
+            for state in states
+            if state.installation_policy in _ORG_INSTALLED_POLICIES
+            and published.get(state.plugin_id) == state.version_id
+        ]
     hooks_by_version = get_versions_hooks(
         (state.version_id for state in states), db_session
     )

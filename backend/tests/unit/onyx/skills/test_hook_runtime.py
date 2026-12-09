@@ -6,8 +6,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import HarnessSandboxRef, HookCommandResult
+from onyx.server.settings.models import Settings
 from onyx.skills import hook_runtime
 from onyx.skills.hook_runtime import hook_matches, run_plugin_hooks
 from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
@@ -267,3 +269,109 @@ def test_deeply_nested_json_is_an_error_not_a_crash(
     assert run.output is None and run.context is None
     # Reading a run built elsewhere does not raise either.
     assert run.model_copy(update={"error": None}).output is None
+
+
+def _state(*, published: bool, policy: PluginInstallationPolicy) -> Any:
+    return MagicMock(
+        enabled=True,
+        can_run=True,
+        bundle_file_id="bundle",
+        published=published,
+        installation_policy=policy,
+        plugin_name=f"{policy.value}-{published}",
+        plugin_id=uuid4(),
+        version_id=uuid4(),
+    )
+
+
+@pytest.mark.parametrize(
+    "policy, expected",
+    [
+        ("ALL", ["AVAILABLE-False", "DEFAULT-True", "REQUIRED-True"]),
+        ("ORG_INSTALLED", ["DEFAULT-True", "REQUIRED-True"]),
+        ("OFF", []),
+    ],
+)
+def test_the_admin_setting_picks_the_plugins_whose_hooks_run(
+    monkeypatch: pytest.MonkeyPatch, policy: str, expected: list[str]
+) -> None:
+    states = [
+        _state(published=False, policy=PluginInstallationPolicy.AVAILABLE),
+        _state(published=True, policy=PluginInstallationPolicy.DEFAULT),
+        _state(published=True, policy=PluginInstallationPolicy.REQUIRED),
+    ]
+    monkeypatch.setattr(
+        hook_runtime,
+        "load_settings",
+        lambda raise_on_error=False: Settings(  # noqa: ARG005
+            plugin_hooks=PluginHooksPolicy(policy)
+        ),
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "load_user_plugin_states",
+        lambda *args, **kwargs: states,  # noqa: ARG005
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "get_versions_hooks",
+        lambda ids, db_session: {  # noqa: ARG005
+            version: [
+                PluginHook(event="Stop", type="command", command="x"),
+            ]
+            for version in ids
+        },
+    )
+    # The published plugins run their published version.
+    monkeypatch.setattr(
+        hook_runtime,
+        "get_published_version_ids",
+        lambda ids, db_session: {  # noqa: ARG005
+            state.plugin_id: state.version_id for state in states if state.published
+        },
+    )
+    hooks = hook_runtime.active_plugin_hooks(uuid4(), MagicMock())
+    assert sorted(hook.plugin_name for hook in hooks) == expected
+
+
+def test_only_organization_plugins_skips_a_version_that_waits_for_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = _state(published=True, policy=PluginInstallationPolicy.REQUIRED)
+    monkeypatch.setattr(
+        hook_runtime,
+        "load_settings",
+        lambda raise_on_error=False: Settings(  # noqa: ARG005
+            plugin_hooks=PluginHooksPolicy.ORG_INSTALLED
+        ),
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "load_user_plugin_states",
+        lambda *args, **kwargs: [state],  # noqa: ARG005
+    )
+    # The author runs a newer upload than the published version.
+    monkeypatch.setattr(
+        hook_runtime,
+        "get_published_version_ids",
+        lambda ids, db_session: {state.plugin_id: uuid4()},  # noqa: ARG005
+    )
+    monkeypatch.setattr(
+        hook_runtime,
+        "get_versions_hooks",
+        lambda ids, db_session: {  # noqa: ARG005
+            version: [PluginHook(event="Stop", type="command", command="x")]
+            for version in ids
+        },
+    )
+    assert hook_runtime.active_plugin_hooks(uuid4(), MagicMock()) == []
+
+
+def test_a_setting_that_cannot_be_read_runs_no_hook(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unreadable(raise_on_error: bool = False) -> Settings:
+        raise RuntimeError(f"kv down ({raise_on_error})")
+
+    monkeypatch.setattr(hook_runtime, "load_settings", unreadable)
+    assert hook_runtime.active_plugin_hooks(uuid4(), MagicMock()) == []

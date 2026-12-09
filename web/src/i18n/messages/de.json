@@ -10517,6 +10517,21 @@
       "sharing": {
         "title": "Teilen",
         "description": "Mitglieder können Skills mit Personen und Gruppen teilen. Skill-Manager können immer teilen."
+      },
+      "hooks": {
+        "title": "Plugin-Hooks",
+        "ALL": {
+          "label": "Alle Plugins",
+          "description": "Hooks laufen aus jedem Plugin, das für einen Nutzer aktiv ist."
+        },
+        "ORG_INSTALLED": {
+          "label": "Nur Organisations-Plugins",
+          "description": "Hooks laufen nur aus veröffentlichten Plugins, die erforderlich oder standardmäßig installiert sind."
+        },
+        "OFF": {
+          "label": "Aus",
+          "description": "Kein Plugin-Hook läuft."
+        }
       }
     }
   },
