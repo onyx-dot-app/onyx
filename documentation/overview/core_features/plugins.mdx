@@ -326,7 +326,11 @@ A preset applies only to the server that its matcher identifies:
 - If the preset's own plugin does not name `<server>`, the preset applies when the plugins with hooks give that name
   to one server. If they give the name to more than one server, each call of the action fails,
   and commands in the chat sandbox cannot call it.
-- A plugin cannot give its server a name of the form `integration_<id>`. Onyx ignores that name.
+- If the matcher can name more than one server or action, the preset is ambiguous. For example,
+  `mcp__crm__a__b` can be the action `a__b` of a server `crm` or the action `b` of a server `crm__a`.
+  If the preset's own plugin names one of these servers, the preset applies to that server only.
+  Otherwise each call of these actions fails.
+- Onyx ignores a server name that starts with `integration_<id>`.
 
 An admin can limit which plugins' hooks run, and a plugin with hooks always needs an admin's review to be published.
 See [Skills for admins](/admins/managing_features/skills#control-plugin-hooks).

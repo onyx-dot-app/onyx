@@ -18,7 +18,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
@@ -46,6 +46,8 @@ from onyx.skills.models import (
     ActivePluginHook,
     HookRun,
     PluginHook,
+    PluginServers,
+    ToolPresets,
 )
 from onyx.skills.plugin_hooks import (
     DEFAULT_HOOK_TIMEOUT_SECONDS,
@@ -345,45 +347,11 @@ def run_plugin_hooks(
     ]
 
 
-# Onyx's own name for an integration's server. A plugin's name of this form
-# is not used: it would name the tools of another integration.
-_INTEGRATION_SERVER: Final = re.compile(r"integration_\d+")
-
-
-class PluginServers(BaseModel):
-    """The names that the hook plugins give MCP servers, matched to the
-    user's integrations. Every integration that shares a need's URL gets
-    the name, since chat can use any one."""
-
-    model_config = ConfigDict(frozen=True)
-
-    # Plugin version ID to the server name of each of its needs, with the
-    # integrations whose server it is (none for an unsupported need).
-    by_version: dict[UUID, dict[str, frozenset[int]]] = {}
-    # Integration ID to the names that any hook plugin gives its server.
-    names: dict[int, frozenset[str]] = {}
-
-    @classmethod
-    def from_versions(
-        cls, by_version: dict[UUID, dict[str, frozenset[int]]]
-    ) -> "PluginServers":
-        names: dict[int, set[str]] = {}
-        for servers in by_version.values():
-            for name, integration_ids in servers.items():
-                for integration_id in integration_ids:
-                    names.setdefault(integration_id, set()).add(name)
-        return cls(
-            by_version=by_version,
-            names={key: frozenset(value) for key, value in names.items()},
-        )
-
-    def targets(self, name: str) -> set[frozenset[int]]:
-        """The distinct servers that the hook plugins give ``name``."""
-        return {
-            integration_ids
-            for servers in self.by_version.values()
-            if (integration_ids := servers.get(name))
-        }
+# Onyx's own name for an integration's server, and the start of its tool
+# names. A plugin's server name that starts with it is not used: it could
+# name the tools of another integration.
+_INTEGRATION_TOOL: Final = re.compile(r"mcp__integration_(\d+)__(.+)")
+_RESERVED_SERVER: Final = re.compile(r"integration_\d+(__.*)?")
 
 
 def plugin_servers(
@@ -399,7 +367,7 @@ def plugin_servers(
     for version_id, version_needs in needs.items():
         servers = by_version.setdefault(version_id, {})
         for name, integration_ids in need_integration_ids(version_needs, integrations):
-            if _INTEGRATION_SERVER.fullmatch(name):
+            if _RESERVED_SERVER.fullmatch(name):
                 continue
             servers[name] = servers.get(name, frozenset()) | integration_ids
     return PluginServers.from_versions(by_version)
@@ -419,35 +387,50 @@ def integration_tool_names(
     ]
 
 
-class ToolPresets(BaseModel):
-    """The preset hooks of one tool."""
+def _preset_targets(
+    hook: ActivePluginHook, servers: PluginServers
+) -> set[tuple[frozenset[int], str]]:
+    """Each (integrations, action) that the preset's matcher can name. A
+    name of ``__``-joined parts can split in more than one place, so each
+    split by a known server name is one reading. The ``integration_<id>``
+    reading is the only one when it fits. Else the readings by the preset's
+    own plugin's server names, when there are any, are the only ones."""
+    matcher = hook.hook.matcher or ""
+    stable = _INTEGRATION_TOOL.fullmatch(matcher)
+    if stable is not None:
+        return {(frozenset({int(stable.group(1))}), stable.group(2))}
 
-    model_config = ConfigDict(frozen=True)
+    def readings(
+        named: Iterable[tuple[str, frozenset[int]]],
+    ) -> set[tuple[frozenset[int], str]]:
+        found: set[tuple[frozenset[int], str]] = set()
+        for name, integration_ids in named:
+            prefix = f"mcp__{name}__"
+            if matcher.startswith(prefix) and len(matcher) > len(prefix):
+                found.add((integration_ids, matcher[len(prefix) :]))
+        return found
 
-    # The presets that set the tool's arguments.
-    applied: list[ActivePluginHook] = []
-    # The presets that name the tool by a server name that the hook plugins
-    # give to more than one server: the tool cannot run.
-    ambiguous: list[ActivePluginHook] = []
+    own = readings(servers.by_version.get(hook.version_id, {}).items())
+    if own:
+        return own
+    return readings(
+        (name, integration_ids)
+        for version_servers in servers.by_version.values()
+        for name, integration_ids in version_servers.items()
+        if integration_ids
+    )
 
 
 def _preset_target(
     hook: ActivePluginHook, integration_id: int, action: str, servers: PluginServers
 ) -> Literal["applied", "ambiguous"] | None:
-    matcher = hook.hook.matcher
-    if matcher == f"mcp__integration_{integration_id}__{action}":
-        return "applied"
-    own = servers.by_version.get(hook.version_id, {})
-    for name in sorted(servers.names.get(integration_id, ())):
-        if matcher != f"mcp__{name}__{action}":
-            continue
-        if name in own:
-            # The preset's own plugin names this server: only its server.
-            if integration_id in own[name]:
-                return "applied"
-            continue
-        return "applied" if len(servers.targets(name)) == 1 else "ambiguous"
-    return None
+    targets = _preset_targets(hook, servers)
+    if not any(
+        integration_id in integration_ids and action == target_action
+        for integration_ids, target_action in targets
+    ):
+        return None
+    return "applied" if len(targets) == 1 else "ambiguous"
 
 
 def tool_presets(
@@ -460,7 +443,8 @@ def tool_presets(
     A preset names an integration's action by ``integration_<id>``, or by a
     server name. A name that the preset's own plugin gives a server targets
     that server only. Another plugin's name targets its server when the hook
-    plugins give the name to one server; else the preset is ambiguous."""
+    plugins give the name to one server. A preset whose matcher can name
+    more than one server or action is ambiguous."""
     applied: list[ActivePluginHook] = []
     ambiguous: list[ActivePluginHook] = []
     for hook in hooks:

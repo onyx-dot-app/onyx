@@ -20,12 +20,11 @@ from pydantic import JsonValue
 
 from onyx.llm.models import ToolResult
 from onyx.skills.hook_runtime import (
-    ToolPresets,
     hook_matches,
     integration_tool_names,
     run_plugin_hooks,
 )
-from onyx.skills.models import COMMAND_HOOK, ActivePluginHook, HookRun
+from onyx.skills.models import COMMAND_HOOK, ActivePluginHook, HookRun, ToolPresets
 from onyx.tools.argument_overrides import render_override_templates
 from onyx.tools.constants import (
     BASH_TOOL_NAME,

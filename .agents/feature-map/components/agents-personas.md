@@ -51,10 +51,11 @@ adds group shares, group ownership and per-agent usage stats.
   `skills/hook_runtime.py:tool_presets` picks the presets of an integration
   action, for chat and the proxy gate: `mcp__integration_<id>__` always
   names that integration; a server name of the preset's own plugin names
-  only that plugin's server (`PluginServers.by_version`); another plugin's
-  name works only when the hook plugins give it to one server, else the
-  preset is ambiguous (`ResolvedArgumentOverrides.ambiguous_presets` fails
-  each call, and the gate denies the action). `chat_session.tool_argument_headers` keeps the values of the headers
+  only that plugin's server (`skills/models.py:PluginServers.by_version`); another plugin's
+  name works only when the matcher has one (server, action) reading: a
+  matcher can split at more than one `__`. Otherwise the preset is
+  ambiguous (`ResolvedArgumentOverrides.ambiguous_presets` fails each call,
+  and the gate denies the action). `chat_session.tool_argument_headers` keeps the values of the headers
   that the overrides and the user's preset hooks read
   (`backend/onyx/chat/argument_headers.py`), so turns the server starts, such
   as a turn after an approval, reuse them. A chat whose incognito mode keeps

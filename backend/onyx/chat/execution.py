@@ -97,11 +97,11 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 from onyx.server.settings.store import load_settings
 from onyx.skills.hook_runtime import (
-    PluginServers,
     active_plugin_hooks,
     plugin_servers,
     tool_presets,
 )
+from onyx.skills.models import PluginServers
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.plugin_hooks import (

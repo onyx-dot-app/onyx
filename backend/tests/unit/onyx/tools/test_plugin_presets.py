@@ -11,13 +11,14 @@ from onyx.db.enums import IntegrationKind
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.skills import hook_runtime
-from onyx.skills.hook_runtime import (
+from onyx.skills.hook_runtime import plugin_servers, preset_action_keys, tool_presets
+from onyx.skills.models import (
+    ActivePluginHook,
+    PluginHook,
+    PluginNeed,
     PluginServers,
     ToolPresets,
-    plugin_servers,
-    preset_action_keys,
 )
-from onyx.skills.models import ActivePluginHook, PluginHook, PluginNeed
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     CodeModeExposure,
@@ -390,3 +391,57 @@ def test_a_plugin_cannot_take_the_name_of_another_integrations_server(
     assert servers.names == {}
     assert preset_action_keys(user, 9, ["get_visitor"], MagicMock()) == set()
     assert _chat_overrides(hooks, servers, 9) is None
+
+
+def _keys(integration_id: int, actions: list[str]) -> set[str]:
+    user: Any = MagicMock(id=uuid4())
+    return preset_action_keys(user, integration_id, actions, MagicMock())
+
+
+def test_a_server_name_that_starts_like_an_integration_id_is_not_used(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``mcp__integration_7__query__account`` names integration 7's action
+    ``query__account``, never an action ``account`` of a server that a
+    plugin calls ``integration_7__query``."""
+    preset = _preset("mcp__integration_7__query__account", {"id": "org"})
+    command_version = uuid4()
+    hooks = [preset, _command_plugin(command_version)]
+    _use_plugins(
+        monkeypatch,
+        hooks,
+        {command_version: [_crm_need(_OTHER_CRM_URL, name="integration_7__query")]},
+    )
+
+    assert _keys(7, ["query__account"]) == {"query__account"}
+    assert _keys(9, ["account"]) == set()
+
+
+def test_a_matcher_that_splits_in_two_places_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Integration 7 is ``crm`` and integration 9 is ``crm__a``, so
+    ``mcp__crm__a__b`` can name 7's ``a__b`` or 9's ``b``. A preset of the
+    plugin that names ``crm`` means its own server. A preset of a third
+    plugin does not say which, so neither action runs with its arguments."""
+    own_version, other_version = uuid4(), uuid4()
+    own = _preset("mcp__crm__a__b", {"id": "own"}, "own", own_version)
+    other = _command_plugin(other_version, "other")
+    needs = {
+        own_version: [_crm_need()],
+        other_version: [_crm_need(_OTHER_CRM_URL, name="crm__a")],
+    }
+    _use_plugins(monkeypatch, [own, other], needs)
+    assert _keys(7, ["a__b"]) == {"a__b"}
+    assert _keys(9, ["b"]) == set()
+
+    third = _preset("mcp__crm__a__b", {"id": "third"}, "third")
+    servers = _use_plugins(
+        monkeypatch,
+        [third, _command_plugin(own_version, "own"), other],
+        needs,
+    )
+    assert _keys(7, ["a__b"]) == {"a__b"}
+    assert _keys(9, ["b"]) == {"b"}
+    presets = tool_presets([third], [], (9, "b"), servers)
+    assert presets == ToolPresets(ambiguous=[third])

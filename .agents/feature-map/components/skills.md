@@ -1040,7 +1040,7 @@ the app from the same rule
     `HarnessSandbox.run_hook_command`. An integration action answers to
     `mcp__<server>__<action>` for each name a hook plugin's need gives its
     server, and always to `mcp__integration_<id>__<action>`
-    (`integration_tool_names`; a need named `integration_<n>` is ignored). It refuses a plugin with no skill,
+    (`integration_tool_names`; a need name that starts with `integration_<n>` is ignored). It refuses a plugin with no skill,
     command, supported hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
