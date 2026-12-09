@@ -17095,6 +17095,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx 仅显示 SKILL.md 的文本。此文件是技能的一部分。",
         "addedFile": "“保存版本”会将此文件添加到技能中。",
+        "notText": "Onyx 仅显示 1 MB 及以下的文本文件。此文件是技能的一部分。",
+        "fileLoadFailed": "无法加载此文件。",
+        "truncated": "显示前 {count, number} 行。",
         "errors": {
           "frontmatter": "SKILL.md 必须以包含名称和描述的 --- 块开头。",
           "description": "请在 SKILL.md 的 --- 块中添加描述。",

@@ -17095,6 +17095,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "يعرض Onyx نص SKILL.md فقط. هذا الملف جزء من المهارة.",
         "addedFile": "يضيف «حفظ الإصدار» هذا الملف إلى المهارة.",
+        "notText": "يعرض Onyx الملفات النصية التي لا يزيد حجمها عن 1 ميغابايت فقط. هذا الملف جزء من المهارة.",
+        "fileLoadFailed": "تعذّر تحميل هذا الملف.",
+        "truncated": "يتم عرض أول {count, number} سطر.",
         "errors": {
           "frontmatter": "يجب أن يبدأ SKILL.md بكتلة --- تحتوي على الاسم والوصف.",
           "description": "أضف وصفًا إلى كتلة --- في SKILL.md.",

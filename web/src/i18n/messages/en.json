@@ -17095,6 +17095,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx shows the text of SKILL.md only. This file is part of the skill.",
         "addedFile": "Save Version adds this file to the skill.",
+        "notText": "Onyx shows only text files of 1 MB or less. This file is part of the skill.",
+        "fileLoadFailed": "Could not load this file.",
+        "truncated": "Showing the first {count, number} lines.",
         "errors": {
           "frontmatter": "SKILL.md must start with a --- block that holds the name and the description.",
           "description": "Add a description to the --- block of SKILL.md.",

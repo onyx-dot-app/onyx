@@ -31,6 +31,11 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: false,
   }),
 }));
+// The staged upload below is not a real ZIP.
+jest.mock("@/lib/skills/bundleUpload", () => ({
+  ...jest.requireActual("@/lib/skills/bundleUpload"),
+  readUploadedFileText: async () => null,
+}));
 // Stages a two-file upload without reading real files.
 jest.mock("@/sections/skills/SkillFilesPicker", () => ({
   __esModule: true,

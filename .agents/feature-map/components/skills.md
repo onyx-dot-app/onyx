@@ -207,8 +207,13 @@
   made as `base_version_id`, so one save can make several versions. The first
   base is the version the edit started from, so a newer save by someone else
   is refused (stale notice with Reload). A finished step leaves the staged
-  list, so Save retries only the rest. There is no file
-  content endpoint, so only SKILL.md shows text. `SkillEditorPage` only
+  list, so Save retries only the rest. A selected supporting file shows its
+  text (`sections/customize/SkillFileView.tsx`): a saved file from
+  `/plugins/{id}/versions/{version_id}/file` (owners and editors only; a viewer
+  sees a note), and an added file read in the browser from its upload
+  (`web/src/lib/skills/bundleUpload.ts:readUploadedFileText`), up to 1 MB as the server shows it.
+  A ZIP of supporting files lists the files it holds, so each one can show.
+  A markdown file has the same rendered or source toggle as SKILL.md. `SkillEditorPage` only
   creates a skill (`/app/customize/skills/new`, a subpage), in the same files-and-SKILL.md
   card (`web/src/sections/customize/SkillBundleEditor.tsx`). Create merges every
   added upload, without the removed files, into one ZIP

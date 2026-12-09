@@ -17095,6 +17095,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "O Onyx mostra apenas o texto do SKILL.md. Este arquivo faz parte da habilidade.",
         "addedFile": "Salvar versão adiciona este arquivo à habilidade.",
+        "notText": "O Onyx mostra apenas arquivos de texto de até 1 MB. Este arquivo faz parte da habilidade.",
+        "fileLoadFailed": "Não foi possível carregar este arquivo.",
+        "truncated": "Mostrando as primeiras {count, number} linhas.",
         "errors": {
           "frontmatter": "O SKILL.md deve começar com um bloco --- que contenha o nome e a descrição.",
           "description": "Adicione uma descrição ao bloco --- do SKILL.md.",

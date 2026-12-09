@@ -17095,6 +17095,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx affiche uniquement le texte de SKILL.md. Ce fichier fait partie de la compétence.",
         "addedFile": "Enregistrer la version ajoute ce fichier à la compétence.",
+        "notText": "Onyx affiche uniquement les fichiers texte de 1 Mo ou moins. Ce fichier fait partie de la compétence.",
+        "fileLoadFailed": "Impossible de charger ce fichier.",
+        "truncated": "Affichage des {count, number} premières lignes.",
         "errors": {
           "frontmatter": "SKILL.md doit commencer par un bloc --- qui contient le nom et la description.",
           "description": "Ajoutez une description au bloc --- de SKILL.md.",

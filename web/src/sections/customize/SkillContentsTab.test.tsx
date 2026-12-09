@@ -12,6 +12,12 @@ import { FetchError } from "@/lib/fetcher";
 import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
 import messages from "@/i18n/messages/en.json";
 
+const mockFetch = jest.fn();
+jest.mock("@/lib/fetcher", () => ({
+  ...jest.requireActual("@/lib/fetcher"),
+  errorHandlingFetcher: (...args: unknown[]) => mockFetch(...args),
+}));
+
 const mockPatchUserSkill = jest.fn();
 const mockRemoveUserSkillFile = jest.fn();
 const mockRestorePluginVersion = jest.fn();
@@ -32,7 +38,13 @@ const detail = {
   files: [{ path: "notes.md", size: 4 }],
 } as SkillEditableDetail;
 
-function Harness({ onSaved }: { onSaved: () => Promise<boolean> }) {
+function Harness({
+  onSaved = async () => true,
+  canEdit = true,
+}: {
+  onSaved?: () => Promise<boolean>;
+  canEdit?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   return (
     <SkillContentsTab
@@ -41,26 +53,68 @@ function Harness({ onSaved }: { onSaved: () => Promise<boolean> }) {
       versionNumber={1}
       instructions={detail.instructions_markdown}
       files={detail.files}
-      edit={{
-        detail,
-        locked: false,
-        editing,
-        onEditingChange: setEditing,
-        onDirtyChange: () => {},
-        confirmLeave: (leave) => leave(),
-        onSaved,
-        versionsFailed: false,
-        refreshVersions: async () => undefined,
-        canPublish: false,
-        shownVersionId: null,
-        onVersionChange: () => {},
-      }}
+      edit={
+        canEdit
+          ? {
+              detail,
+              locked: false,
+              editing,
+              onEditingChange: setEditing,
+              onDirtyChange: () => {},
+              confirmLeave: (leave) => leave(),
+              onSaved,
+              versionsFailed: false,
+              refreshVersions: async () => undefined,
+              canPublish: false,
+              shownVersionId: null,
+              onVersionChange: () => {},
+            }
+          : undefined
+      }
     />
   );
 }
 
+describe("SkillContentsTab file view", () => {
+  beforeEach(() => {
+    mockFetch.mockReset().mockImplementation(async (url: string) => {
+      if (url === "/api/plugins/skill-id/versions/v1/file?path=notes.md")
+        return { text: "# Notes\n\nRead the **notes**.", published_text: null };
+      throw new Error(`Unexpected fetch ${url}`);
+    });
+  });
+
+  it("shows a saved markdown file rendered, or as its source", async () => {
+    const user = setupUser();
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "notes.md" }));
+
+    expect(await screen.findByText("Notes")).toBeInTheDocument();
+    expect(screen.queryByText("# Notes")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Raw markdown" }));
+    expect(await screen.findByText("# Notes")).toBeInTheDocument();
+  });
+
+  it("shows no file text to a user who may not edit the skill", async () => {
+    const user = setupUser();
+    render(<Harness canEdit={false} />);
+    await user.click(screen.getByRole("button", { name: "notes.md" }));
+
+    expect(
+      screen.getByText(
+        "Onyx shows the text of SKILL.md only. This file is part of the skill."
+      )
+    ).toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe("SkillContentsTab partial save", () => {
   beforeEach(() => {
+    mockFetch.mockReset().mockResolvedValue({
+      text: "notes",
+      published_text: null,
+    });
     mockPatchUserSkill.mockReset();
     mockRemoveUserSkillFile.mockReset();
   });

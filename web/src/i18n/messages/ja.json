@@ -17095,6 +17095,9 @@
         "editorLabel": "SKILL.md",
         "noPreview": "Onyx は SKILL.md のテキストのみを表示します。このファイルはスキルの一部です。",
         "addedFile": "「バージョンを保存」でこのファイルがスキルに追加されます。",
+        "notText": "Onyx は 1 MB 以下のテキストファイルのみを表示します。このファイルはスキルの一部です。",
+        "fileLoadFailed": "このファイルを読み込めませんでした。",
+        "truncated": "最初の {count, number} 行を表示しています。",
         "errors": {
           "frontmatter": "SKILL.md は名前と説明を含む --- ブロックで始める必要があります。",
           "description": "SKILL.md の --- ブロックに説明を追加してください。",

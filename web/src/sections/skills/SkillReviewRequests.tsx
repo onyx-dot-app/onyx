@@ -39,6 +39,10 @@ import { getLanguageFromPath } from "@/lib/codeHighlight/language";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { useCodeLines } from "@/lib/timeline/components/bodies/useCodeLines";
 import { SKILL_MD } from "@/sections/customize/SkillBundleEditor";
+import {
+  firstLines,
+  MAX_SHOWN_LINES,
+} from "@/sections/customize/SkillFileView";
 
 type ReviewDecision = "approve" | "deny";
 
@@ -450,17 +454,6 @@ function SkillReviewModal({
 interface FileViewProps {
   path: string;
   url: string;
-}
-
-/** The most lines a file shows; Download ZIP has the whole file. */
-const MAX_SHOWN_LINES = 2000;
-
-/** The first `MAX_SHOWN_LINES` lines of a text, and whether it had more. */
-function firstLines(text: string): [string, boolean] {
-  const lines = text.split("\n", MAX_SHOWN_LINES + 1);
-  return lines.length > MAX_SHOWN_LINES
-    ? [lines.slice(0, MAX_SHOWN_LINES).join("\n"), true]
-    : [text, false];
 }
 
 /** A file's diff from the published version when that differs, else its
