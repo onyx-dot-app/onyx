@@ -158,11 +158,13 @@ async def _send_through(
     read_only: bool = True,
     gated: bool = False,
     lookup_fails: bool = False,
+    playground: bool = True,
 ) -> tuple[bool, int | None, dict[str, object] | None, MagicMock]:
     """Runs one request through the middleware for tenant `tenant_ro`. Returns
     whether the app ran, the refusal's status and body, and the read-only
     lookup."""
     monkeypatch.setattr(tenant_tracking, "MULTI_TENANT", True)
+    monkeypatch.setattr(tenant_tracking, "IS_PLAYGROUND", playground)
     monkeypatch.setattr(tenant_tracking, "is_tenant_gated", lambda _tenant: gated)
     lookup = MagicMock(
         side_effect=ConnectionError("cache down") if lookup_fails else None,
@@ -265,3 +267,15 @@ async def test_a_gated_tenant_is_still_gated(monkeypatch: pytest.MonkeyPatch) ->
     assert status == 402
     assert body is not None
     assert body["error_code"] == "SUBSCRIPTION_INACTIVE"
+
+
+@pytest.mark.asyncio
+async def test_cloud_writes_skip_the_read_only_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran, _, _, lookup = await _send_through(
+        monkeypatch, "POST", "/api/chat/send-chat-message", playground=False
+    )
+
+    assert ran
+    lookup.assert_not_called()

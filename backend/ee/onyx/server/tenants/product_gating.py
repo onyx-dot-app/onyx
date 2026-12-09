@@ -13,7 +13,7 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 logger = setup_logger()
 
 # Bound for one read of a tenant set. The cache API needs an explicit limit.
-_MAX_GATED_TENANTS = 1_000_000
+_MAX_TENANT_SET_READ = 1_000_000
 
 # The tenant set each status puts a tenant in. A tenant is in at most one.
 _STATUS_SETS = {
@@ -55,28 +55,19 @@ def overwrite_full_gated_set(tenant_ids: list[str]) -> None:
 
 def _tenant_set(key: str) -> set[str]:
     cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID, replica=True)
-    members = cache.set_members(key, limit=_MAX_GATED_TENANTS)
-    if len(members) == _MAX_GATED_TENANTS:
+    members = cache.set_members(key, limit=_MAX_TENANT_SET_READ)
+    if len(members) == _MAX_TENANT_SET_READ:
         logger.error(
             "The tenant set %s reached the read limit of %s; some tenants are "
             "missing from this read",
             key,
-            _MAX_GATED_TENANTS,
+            _MAX_TENANT_SET_READ,
         )
     return {tenant_id.decode("utf-8") for tenant_id in members}
 
 
 def get_gated_tenants() -> set[str]:
     return _tenant_set(GATED_TENANTS_KEY)
-
-
-def get_read_only_tenants() -> set[str]:
-    return _tenant_set(READ_ONLY_TENANTS_KEY)
-
-
-def get_paused_tenants() -> set[str]:
-    """Tenants nothing may run for in the background: gated or read-only."""
-    return get_gated_tenants() | get_read_only_tenants()
 
 
 def is_tenant_gated(tenant_id: str, read_replica: bool = True) -> bool:

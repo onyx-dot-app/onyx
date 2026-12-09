@@ -1,6 +1,6 @@
 """What `/settings` reports about the playground trial: when it ends, when the
-tenant's data is deleted after it, and how an admin reaches sales. Each sales choice is offered only when the deployment
-sets it up."""
+tenant's data is deleted after it, and how an admin reaches sales. Each sales
+choice is offered only when the deployment sets it up."""
 
 from onyx.configs.app_configs import EMAIL_CONFIGURED
 from onyx.server.models import TrialDates
