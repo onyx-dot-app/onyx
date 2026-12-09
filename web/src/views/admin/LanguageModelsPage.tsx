@@ -537,8 +537,10 @@ export default function LanguageModelsPage() {
               tooltipAlign="follow"
             >
               <Card border="solid" rounding={4}>
-                <SearchSelectionModelSetting disabled={!hasProviders} />
-                <AutoApprovalModelSetting disabled={!hasProviders} />
+                <Section alignItems="stretch">
+                  <SearchSelectionModelSetting disabled={!hasProviders} />
+                  <AutoApprovalModelSetting disabled={!hasProviders} />
+                </Section>
               </Card>
             </Disabled>
           </Section>
