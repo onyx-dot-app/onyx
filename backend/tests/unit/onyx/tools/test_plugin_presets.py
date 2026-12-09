@@ -371,7 +371,9 @@ def test_a_preset_whose_server_name_names_two_servers_fails_closed(
     tool = _Tool()
     tool.argument_overrides = overrides
     with pytest.raises(ToolCallException) as error:
-        tool.prepare_arguments("call", {"visitorId": "model"}, CancellationSignal())
+        tool.prepare_arguments(
+            "call", {"visitorId": "model"}, CancellationSignal(), run_id="run"
+        )
     assert "names more than one server" in error.value.llm_facing_message
 
 
