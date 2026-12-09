@@ -12,10 +12,24 @@ export const SalesPanelContext = createContext<
   ((source: SalesSource) => void) | null
 >(null);
 
+export interface SalesChoices {
+  /** The cal.com booking link, when calls are offered. */
+  calLink: string | null;
+  /** Whether a question can be emailed to sales. */
+  email: boolean;
+}
+
 /** The choices the Talk to sales panel offers on this deployment. */
-export function useSalesChoices(): { email: boolean } {
-  const { is_playground, playground_sales_email_enabled } = useSettings();
-  return { email: Boolean(is_playground && playground_sales_email_enabled) };
+export function useSalesChoices(): SalesChoices {
+  const {
+    is_playground,
+    playground_sales_cal_link,
+    playground_sales_email_enabled,
+  } = useSettings();
+  return {
+    calLink: (is_playground && playground_sales_cal_link) || null,
+    email: Boolean(is_playground && playground_sales_email_enabled),
+  };
 }
 
 /** How the current user reaches sales from `source`. Every surface that hands
@@ -27,7 +41,9 @@ export function useSalesHandoff(source: SalesSource): SalesHandoff {
   const { isAdmin } = useUser();
   const choices = useSalesChoices();
   const open = useContext(SalesPanelContext);
-  const canOpen = Boolean(is_playground && isAdmin && open && choices.email);
+  const canOpen = Boolean(
+    is_playground && isAdmin && open && (choices.calLink || choices.email)
+  );
 
   return useMemo((): SalesHandoff => {
     if (!is_playground) return { kind: "none" };

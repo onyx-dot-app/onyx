@@ -2,32 +2,47 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  InputTextArea,
-  InputTypeIn,
-  Modal,
-  SelectCard,
-} from "@opal/components";
-import {
-  SvgArrowLeft,
-  SvgCheckCircle,
-  SvgHeadsetMic,
-  SvgMail,
-} from "@opal/icons";
-import {
-  Content,
-  ContentAction,
-  InputVertical,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { Modal, SelectCard } from "@opal/components";
+import { SvgCalendar, SvgHeadsetMic, SvgMail } from "@opal/icons";
+import { ContentAction, Section } from "@opal/layouts";
+import type { IconFunctionComponent } from "@opal/types";
 import { useSalesChoices } from "@/lib/playground-sales/hooks";
 import { sendSalesLead } from "@/lib/playground-sales/svc";
 import type { SalesSource } from "@/lib/playground-sales/types";
 import { useUser } from "@/providers/UserProvider";
+import AskByEmailView from "@/sections/playground-sales/AskByEmailView";
+import BookCallView from "@/sections/playground-sales/BookCallView";
+import SalesConfirmation from "@/sections/playground-sales/SalesConfirmation";
 
-type PanelView = "choose" | "email" | "sent";
+type PanelView = "choose" | "call" | "email" | "booked" | "sent";
+
+interface ChoiceProps {
+  icon: IconFunctionComponent;
+  title: string;
+  description: string;
+  onClick: () => void;
+}
+
+function Choice({ icon, title, description, onClick }: ChoiceProps) {
+  return (
+    <SelectCard
+      state="empty"
+      padding={3}
+      rounding={4}
+      onClick={onClick}
+      role="button"
+      aria-label={title}
+    >
+      <ContentAction
+        font="main-content-emphasis"
+        icon={icon}
+        title={title}
+        description={description}
+        padding={1}
+      />
+    </SelectCard>
+  );
+}
 
 interface TalkToSalesViewsProps {
   source: SalesSource;
@@ -41,103 +56,59 @@ function TalkToSalesViews({ source, onClose }: TalkToSalesViewsProps) {
   const { user } = useUser();
   const choices = useSalesChoices();
   const [view, setView] = useState<PanelView>("choose");
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
   const email = user?.email ?? "";
 
-  async function send() {
-    setSending(true);
-    try {
-      await sendSalesLead({
-        kind: "email",
-        message: message.trim() || undefined,
-        source,
-      });
-      setView("sent");
-    } catch {
-      toast.error(t("email.sendFailed"));
-    } finally {
-      setSending(false);
+  function booked() {
+    setView("booked");
+    // The booking is made on cal.com; the lead email is extra context for
+    // sales, so a failure here does not undo it.
+    if (choices.email) {
+      void sendSalesLead({ kind: "call", source }).catch(() => undefined);
     }
   }
 
-  if (view === "sent") {
-    return (
-      <>
-        <Modal.Body>
-          <Content
-            font="heading-section"
-            icon={SvgCheckCircle}
-            color="success"
-            title={t("sent.title")}
-            description={t("sent.description", { email })}
-          />
-        </Modal.Body>
-        <Modal.Footer>
-          <Button onClick={onClose}>{t("sent.done")}</Button>
-        </Modal.Footer>
-      </>
-    );
+  if (view === "booked" || view === "sent") {
+    return <SalesConfirmation copy={view} email={email} onDone={onClose} />;
   }
-
   if (view === "email") {
     return (
-      <>
-        <Modal.Body>
-          <InputVertical title={t("email.emailLabel")}>
-            <InputTypeIn value={email} variant="readOnly" onChange={() => {}} />
-          </InputVertical>
-          <InputVertical
-            withLabel="talk-to-sales-message"
-            title={t("email.messageLabel")}
-            suffix="optional"
-          >
-            <InputTextArea
-              id="talk-to-sales-message"
-              placeholder={t("email.messagePlaceholder")}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              rows={5}
-              maxLength={2000}
-            />
-          </InputVertical>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button
-            prominence="secondary"
-            icon={SvgArrowLeft}
-            onClick={() => setView("choose")}
-          >
-            {t("back")}
-          </Button>
-          <Button onClick={send} disabled={sending}>
-            {sending ? t("email.sending") : t("email.send")}
-          </Button>
-        </Modal.Footer>
-      </>
+      <AskByEmailView
+        email={email}
+        source={source}
+        onBack={() => setView("choose")}
+        onSent={() => setView("sent")}
+      />
     );
   }
-
+  if (view === "call" && choices.calLink) {
+    return (
+      <BookCallView
+        calLink={choices.calLink}
+        email={email}
+        source={source}
+        onBack={() => setView("choose")}
+        onBooked={booked}
+      />
+    );
+  }
   return (
     <Modal.Body>
       <Section gap={0.5} alignItems="stretch">
+        {choices.calLink && (
+          <Choice
+            icon={SvgCalendar}
+            title={t("choose.call.title")}
+            description={t("choose.call.description")}
+            onClick={() => setView("call")}
+          />
+        )}
         {choices.email && (
-          <SelectCard
-            state="empty"
-            padding={3}
-            rounding={4}
+          <Choice
+            icon={SvgMail}
+            title={t("choose.email.title")}
+            description={t("choose.email.description")}
             onClick={() => setView("email")}
-            role="button"
-            aria-label={t("choose.email.title")}
-          >
-            <ContentAction
-              font="main-content-emphasis"
-              icon={SvgMail}
-              title={t("choose.email.title")}
-              description={t("choose.email.description")}
-              padding={1}
-            />
-          </SelectCard>
+          />
         )}
       </Section>
     </Modal.Body>
@@ -150,8 +121,8 @@ export interface TalkToSalesPanelProps {
   onClose: () => void;
 }
 
-/** Talk to sales, as a panel that slides in from the end edge: the admin asks
- * sales by email and sees a confirmation. Render it inside a
+/** Talk to sales, as a panel that slides in from the end edge: book a call on
+ * the cal.com page or ask by email, then a confirmation. Render it inside a
  * `useCreateModal` owner, which mounts it while it is open. */
 export default function TalkToSalesPanel({
   source,

@@ -5,16 +5,32 @@ import TalkToSalesPanel from "@/sections/playground-sales/TalkToSalesPanel";
 
 const LEAD_URL = "/api/playground/trial/talk-to-sales";
 
+let mockSettings = {
+  is_playground: true,
+  playground_sales_email_enabled: true,
+  playground_sales_cal_link: "team/onyx/demo" as string | null,
+};
 jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({
-    is_playground: true,
-    playground_sales_email_enabled: true,
-  }),
+  useSettings: () => mockSettings,
+}));
+// The real view loads cal.com; this one books at a click.
+jest.mock("@/sections/playground-sales/BookCallView", () => ({
+  __esModule: true,
+  default: ({ onBooked }: { onBooked: () => void }) => (
+    <button onClick={onBooked}>Fake booking</button>
+  ),
 }));
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ isAdmin: true, user: { email: "sam@acme.com" } }),
 }));
 
+beforeEach(() => {
+  mockSettings = {
+    is_playground: true,
+    playground_sales_email_enabled: true,
+    playground_sales_cal_link: "team/onyx/demo",
+  };
+});
 afterEach(() => jest.restoreAllMocks());
 
 function renderOpen(onClose = jest.fn()) {
@@ -95,6 +111,55 @@ describe("Talk to sales panel", () => {
     await user.click(screen.getByRole("button", { name: "Ask by email" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
 
+    expect(
+      screen.getByRole("button", { name: "Ask by email" })
+    ).toBeInTheDocument();
+  });
+
+  test("a booked call confirms and tells sales", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockFetch({ [`POST ${LEAD_URL}`]: null });
+    renderOpen();
+
+    await user.click(
+      screen.getByRole("button", { name: "Book a 30-minute call" })
+    );
+    await user.click(screen.getByRole("button", { name: "Fake booking" }));
+
+    expect(await screen.findByText("Your call is booked")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "POST", LEAD_URL)).toEqual({
+        kind: "call",
+        source: "corner",
+      })
+    );
+  });
+
+  test("without a sales address a booked call confirms without a lead", async () => {
+    mockSettings = { ...mockSettings, playground_sales_email_enabled: false };
+    const user = userEvent.setup();
+    const fetchMock = mockFetch({});
+    renderOpen();
+
+    expect(
+      screen.queryByRole("button", { name: "Ask by email" })
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Book a 30-minute call" })
+    );
+    await user.click(screen.getByRole("button", { name: "Fake booking" }));
+
+    expect(await screen.findByText("Your call is booked")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("without a booking link only the email is offered", () => {
+    mockSettings = { ...mockSettings, playground_sales_cal_link: null };
+    renderOpen();
+
+    expect(
+      screen.queryByRole("button", { name: "Book a 30-minute call" })
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Ask by email" })
     ).toBeInTheDocument();

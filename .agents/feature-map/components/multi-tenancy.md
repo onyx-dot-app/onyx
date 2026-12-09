@@ -255,6 +255,9 @@ header (`web/src/sections/playground-trial/`); both chromes render the header on
 every page except shared chats while it has items. For an admin it also holds Talk to sales, which
 opens the app-wide panel (`SalesPanelProvider` in `web/src/providers/AppProvider.tsx`,
 an end-side Opal `Modal`); `?talk-to-sales=<source>` opens it from a link.
+The panel offers a call on the cal.com booking page (`PLAYGROUND_SALES_CAL_LINK`,
+loaded by `web/src/lib/calcom/embed.ts`; the strict CSP in `web/src/proxy.ts`
+allows `app.cal.com`) and a question by email; a booked call also sends a lead.
 `useSalesHandoff` (`web/src/lib/playground-sales/`) is how any surface hands off to
 sales: an admin opens the panel, a member reads "Contact your admin.", and off
 the playground there is no handoff.

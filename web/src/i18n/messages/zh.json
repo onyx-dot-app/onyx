@@ -14556,6 +14556,10 @@
           "description": "了解 Onyx 如何服务您的整个公司：您的数据源、您的模型，没有限制。"
         },
         "choose": {
+          "call": {
+            "title": "预约 30 分钟通话",
+            "description": "选择适合您的时间。"
+          },
           "email": {
             "title": "通过邮件咨询",
             "description": "我们会在一个工作日内回复。"
@@ -14571,14 +14575,18 @@
         },
         "sent": {
           "title": "谢谢。我们会通过邮件回复。",
-          "description": "我们会在一个工作日内回复到 {email}。在此期间，您可以继续使用 Playground。",
-          "done": "返回 Onyx"
+          "description": "我们会在一个工作日内回复到 {email}。在此期间，您可以继续使用 Playground。"
         },
         "back": "返回",
         "handoff": {
           "talkToSales": "请联系销售。",
           "askAdmin": "请联系您的管理员。"
-        }
+        },
+        "booked": {
+          "title": "您的通话已预约",
+          "description": "日历邀请正在发送到 {email}。"
+        },
+        "done": "返回 Onyx"
       }
     },
     "placeholders": {
