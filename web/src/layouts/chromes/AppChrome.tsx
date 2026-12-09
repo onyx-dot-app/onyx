@@ -57,6 +57,9 @@ import {
   useUrlPathname,
 } from "@opal/navigation";
 import { AppChromeLoader } from "@/layouts/chromes/AppChromeLoader";
+import ChromeHeaderEnd, {
+  useHasChromeHeaderEnd,
+} from "@/layouts/chromes/ChromeHeaderEnd";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
@@ -132,6 +135,7 @@ function Header() {
   const { state, setAppMode } = useQueryController();
   const isSearchModeAvailable = useIsSearchModeAvailable();
   const settings = useSettings();
+  const hasHeaderEnd = useHasChromeHeaderEnd();
   const { isMobile } = useScreenSize();
   const { setFolded } = useSidebarState();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
@@ -225,7 +229,8 @@ function Header() {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile) &&
+        isMobile ||
+        hasHeaderEnd) &&
         !appPosition.isSharedChat() && (
           <RootLayout.Header>
             <div
@@ -336,6 +341,11 @@ function Header() {
                   showHeaderContent ? "flex-1" : "shrink-0"
                 )}
               >
+                {hasHeaderEnd && (
+                  <FrostedDiv className="flex shrink flex-row items-center">
+                    <ChromeHeaderEnd />
+                  </FrostedDiv>
+                )}
                 {(showIncognitoStart ||
                   (incognitoEnabled &&
                     (appPosition.isChat() || appPosition.isNewSession()))) && (

@@ -14532,6 +14532,20 @@
         },
         "title": "Playground 限制",
         "tooltip": "在 Playground 中不可用。您自己的 Onyx 包含此功能。"
+      },
+      "trial": {
+        "daysLeft": {
+          "title": "{count, plural, one {剩余 # 天} other {剩余 # 天}}",
+          "tooltip": "试用期于 {date} 结束"
+        },
+        "lastDay": {
+          "title": "最后一天",
+          "tooltip": "试用期今天结束"
+        },
+        "ended": {
+          "title": "试用已结束",
+          "tooltip": "试用期已于 {date} 结束"
+        }
       }
     },
     "placeholders": {
