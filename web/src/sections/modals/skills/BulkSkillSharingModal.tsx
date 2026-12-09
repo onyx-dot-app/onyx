@@ -76,12 +76,10 @@ export default function BulkSkillSharingModal({
     canChangeOrganizationAccess(item, isOrganizationManager)
   );
   const sharingAllowed = useSharingAllowed();
-  const publishAction = usePublishAction();
-  // Only a private skill publishes; a selection with none publishes nothing.
-  const publishes = items.some(
-    (item) => item.published_version_number === null
+  // Only a private skill gets published.
+  const publishAction = usePublishAction(
+    items.filter((item) => item.published_version_number === null)
   );
-  const publishOff = publishes && publishAction === "off";
   const companyOptions = usePolicyOptions({
     inherit: { scope: "skill", policy: null },
   });
@@ -176,7 +174,7 @@ export default function BulkSkillSharingModal({
                   },
                 ]}
               />
-              {scope === "PUBLIC" && publishOff && (
+              {scope === "PUBLIC" && publishAction === "off" && (
                 <MessageCard
                   variant="error"
                   outerPadding={1}
@@ -185,7 +183,7 @@ export default function BulkSkillSharingModal({
                   description={nounCopy("publishOff.description")}
                 />
               )}
-              {scope === "PUBLIC" && publishes && !publishOff && (
+              {scope === "PUBLIC" && publishAction !== "off" && (
                 <MessageCard
                   variant="warning"
                   outerPadding={1}
@@ -254,7 +252,11 @@ export default function BulkSkillSharingModal({
             {shareCopy("cancelButton.label")}
           </Button>
           <Button
-            disabled={!changed || saving || (scope === "PUBLIC" && publishOff)}
+            disabled={
+              !changed ||
+              saving ||
+              (scope === "PUBLIC" && publishAction === "off")
+            }
             onClick={() => void save()}
           >
             {nounCopy("apply", { count })}

@@ -14,7 +14,7 @@ from onyx.db.enums import (
     SkillSharePermission,
 )
 from onyx.db.models import Plugin, Skill
-from onyx.db.plugin import VersionReviewStatus
+from onyx.db.plugin import PublishAction, VersionReviewStatus
 from onyx.db.plugin_access import PluginAccess
 from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
@@ -135,6 +135,9 @@ class SkillResponse(BaseModel):
     # The admin's denial of the latest request, until a new request or a
     # publish. Only for a user who can edit the skill.
     denied_review: SkillDeniedReview | None = None
+    # What a publish of the current version by the caller does. None for
+    # built-ins.
+    publish_action: PublishAction | None = None
     marketplace: SkillMarketplace | None = None
     content_locked: bool = False
 
@@ -174,6 +177,7 @@ class SkillResponse(BaseModel):
         include_share_details: bool = False,
         group_summaries: list[SkillGroupSummary] | None = None,
         current_version_id: UUID | None = None,
+        publish_action: PublishAction | None = None,
         counts: NeedCounts | None = None,
         plugin_detail: PluginDetail | None = None,
     ) -> "SkillResponse":
@@ -230,6 +234,7 @@ class SkillResponse(BaseModel):
             current_version_number=access.current_version_number,
             published_version_number=access.published_version_number,
             pending_version_number=access.pending_version_number,
+            publish_action=publish_action,
             denied_review=(
                 SkillDeniedReview(
                     version_number=access.denied_version_number,

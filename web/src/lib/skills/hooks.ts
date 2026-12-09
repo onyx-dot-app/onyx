@@ -61,18 +61,26 @@ import type { InstallState } from "@/lib/customize/catalog";
 import type {
   ChatSkill,
   CustomSkill,
+  PublishAction,
   Skill,
   SkillInstallationPolicy,
   SkillReviewRequest,
   SkillsList,
 } from "@/lib/skills/types";
 
-export type PublishAction = "publish" | "review" | "off";
-
-/** What publishing a skill does for the current user. */
-export function usePublishAction(): PublishAction {
+/** What publishing does for the current user. The server answers for each
+ * saved skill, whose hooks can require a review; a set of skills takes the
+ * strictest answer. With no saved skill, such as a new one, the Publishing
+ * setting answers. */
+export function usePublishAction(
+  skills: readonly Pick<CustomSkill, "publish_action">[] = []
+): PublishAction {
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
   const { plugin_publishing: policy } = useSettings();
+  const actions = skills.map((skill) => skill.publish_action);
+  if (actions.includes("off")) return "off";
+  if (actions.includes("review")) return "review";
+  if (actions.includes("publish")) return "publish";
   if (isGlobalHolder) return "publish";
   if (policy === PluginPublishingPolicy.REQUIRES_REVIEW) return "review";
   if (policy === PluginPublishingPolicy.OFF) return "off";

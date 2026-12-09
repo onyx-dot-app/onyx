@@ -85,7 +85,7 @@ export default function useSkillVersionActions({
   const shareCopy = useTranslations("skills.modals.share.pendingReview");
   const { describeError } = useSkillLimitCopy();
   const format = useFormatter();
-  const publishAction = usePublishAction();
+  const publishAction = usePublishAction(skill ? [skill] : []);
   const [busy, setBusy] = useState(false);
   const [isStale, setIsStale] = useState(false);
   // The current version the caller shows, so Restore and Publish update act

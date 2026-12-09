@@ -686,6 +686,38 @@ describe("ShareSkillModal", () => {
     expect(mockToast.success).not.toHaveBeenCalled();
   });
 
+  it("follows the server when a plugin's hooks need review under Open", async () => {
+    mockIsAdmin = false;
+    mockPublishing = "OPEN";
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        publish_action: "review",
+      })
+    );
+    const user = setupUser();
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        fallbackTitle="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Change sharing scope" })
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: "Anyone in your organization" })
+    );
+    expect(
+      await screen.findByText(/stays private until an admin approves/)
+    ).toBeInTheDocument();
+  });
+
   it("shows a pending publish request when the dialog opens again", async () => {
     mockIsAdmin = false;
     mockPublishing = "REQUIRES_REVIEW";

@@ -448,3 +448,98 @@ def test_changes_compare_a_request_with_the_published_version(
         ).status_code
         == 404
     )
+
+
+def _plugin_bundle(name: str, hook_event: str | None) -> bytes:
+    files = {
+        ".claude-plugin/plugin.json": json.dumps({"name": name}),
+        f"skills/{name}/SKILL.md": (
+            f"---\nname: {name}\ndescription: Checks things\n---\n\nCheck.\n"
+        ),
+    }
+    if hook_event is not None:
+        files["hooks/hooks.json"] = json.dumps(
+            {
+                "hooks": {
+                    hook_event: [{"hooks": [{"type": "command", "command": "x.sh"}]}]
+                }
+            }
+        )
+    return _bundle(files)
+
+
+@pytest.mark.parametrize(
+    ("event", "action"), [("PreToolUse", "review"), ("Notification", "publish")]
+)
+def test_a_hook_that_runs_makes_a_publish_a_request(
+    owner: DATestUser, admin_user: DATestUser, event: str, action: str
+) -> None:
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    plugin = SkillManager.upload_plugin(
+        owner, _plugin_bundle(f"hooked-{uuid4().hex[:8]}", event)
+    ).plugin
+
+    assert plugin.publish_action == action
+    assert SkillManager.get_for_user(plugin.id, admin_user).publish_action == (
+        "publish"
+    )
+    published = SkillManager.publish(plugin.id, owner)
+    if action == "review":
+        assert published.pending_version_number == 1
+        assert published.published_version_number is None
+    else:
+        assert published.published_version_number == 1
+
+
+@pytest.mark.parametrize(
+    ("policy", "action"),
+    [
+        (PluginPublishingPolicy.OPEN, "publish"),
+        (PluginPublishingPolicy.REQUIRES_REVIEW, "review"),
+        (PluginPublishingPolicy.OFF, "off"),
+    ],
+)
+def test_skill_responses_say_what_a_publish_does(
+    owner: DATestUser,
+    admin_user: DATestUser,
+    policy: PluginPublishingPolicy,
+    action: str,
+) -> None:
+    skill = SkillManager.create_custom(owner)
+    SkillManager.set_publishing(policy, admin_user)
+
+    assert SkillManager.get_for_user(skill.id, owner).publish_action == action
+    listed = client.get(f"{API_SERVER_URL}/plugins", headers=owner.headers)
+    listed.raise_for_status()
+    assert {
+        item["publish_action"]
+        for item in listed.json()["customs"]
+        if item["id"] == str(skill.id)
+    } == {action}
+
+
+def test_a_published_version_with_hooks_makes_an_update_a_request(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    name = f"hooked-{uuid4().hex[:8]}"
+    plugin = SkillManager.upload_plugin(
+        owner, _plugin_bundle(name, "PreToolUse")
+    ).plugin
+    assert SkillManager.publish(plugin.id, admin_user).published_version_number == 1
+    headers = dict(owner.headers)
+    headers.pop("Content-Type", None)
+    upload = client.post(
+        f"{API_SERVER_URL}/plugins/upload",
+        files={
+            "bundle": ("plugin.zip", _plugin_bundle(name, None), "application/zip"),
+            "plugin_id": (None, str(plugin.id)),
+        },
+        headers=headers,
+    )
+    upload.raise_for_status()
+
+    without_hooks = SkillManager.get_for_user(plugin.id, owner)
+    assert without_hooks.current_version_number == 2
+    assert without_hooks.publish_action == "review"
+    assert SkillManager.publish(plugin.id, owner).pending_version_number == 2

@@ -103,6 +103,9 @@ export interface Skill {
   /** An admin's denial of the latest publish request, until a new request
    * or a publish. Null for a user who cannot edit the skill. */
   denied_review: SkillDeniedReview | null;
+  /** What a publish of the current version by the caller does, as the
+   * server decides it. Null for a built-in. */
+  publish_action: PublishAction | null;
   kind: "skill" | "plugin";
   available_count: number;
   needed_count: number;
@@ -159,6 +162,8 @@ export type SkillEditableDetail = CustomSkill & {
   instructions_markdown: string;
   files: SkillBundleFile[];
 };
+
+export type PublishAction = "publish" | "review" | "off";
 
 export interface SkillDeniedReview {
   version_number: number;

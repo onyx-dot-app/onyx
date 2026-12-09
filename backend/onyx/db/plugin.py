@@ -22,7 +22,18 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Select, and_, case, delete, func, select, true, tuple_, update
+from sqlalchemy import (
+    Select,
+    and_,
+    case,
+    delete,
+    func,
+    or_,
+    select,
+    true,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -54,6 +65,7 @@ from onyx.db.plugin_access import (
     holds_one_root_skill,
     review_state,
     seen_by_organization,
+    version_runs_hooks,
     visible_plugin_ids,
 )
 from onyx.db.scoped_permissions import (
@@ -85,6 +97,7 @@ _PLUGIN_NAME_INDEX = "uq_plugin_marketplace_name"
 
 NameClashAction = Literal["raise", "rename"]
 VersionReviewStatus = Literal["draft", "pending", "denied", "published"]
+PublishAction = Literal["publish", "review", "off"]
 SkillKey = tuple[UUID, str]
 _RENAME_ATTEMPTS = 3
 
@@ -966,13 +979,20 @@ def end_pending_review__no_commit(
     ).one_or_none()
 
 
-def _has_hooks(version_ids: Iterable[UUID | None], db_session: Session) -> bool:
-    """Whether any of the versions has a hook that Onyx runs."""
-    hooks = get_versions_hooks(
-        (version_id for version_id in version_ids if version_id is not None),
-        db_session,
-    )
-    return any(hook.supported for version in hooks.values() for hook in version)
+def publish_action(
+    actor: User, policy: PluginPublishingPolicy, runs_hooks: bool
+) -> PublishAction:
+    """What a publish by ``actor`` does: the one place the Publishing setting
+    applies. An organization-wide plugin manager always publishes. A hook runs
+    any file of its plugin in each user's sandbox, so a member's publish of a
+    plugin whose new or published version has hooks needs an admin's review."""
+    if has_global_permission(actor, Permission.MANAGE_PLUGINS):
+        return "publish"
+    if policy == PluginPublishingPolicy.OFF:
+        return "off"
+    if policy == PluginPublishingPolicy.REQUIRES_REVIEW or runs_hooks:
+        return "review"
+    return "publish"
 
 
 def publish_or_request_review__no_commit(
@@ -981,29 +1001,34 @@ def publish_or_request_review__no_commit(
     actor: User | None,
     db_session: Session,
 ) -> None:
-    """Publish a version of a locked plugin, or request a review of it when
-    the Publishing setting requires review for ``actor``, or when the version
-    or the published one has hooks; OFF raises. The one place the setting
-    applies. ``actor`` None is a system or approved publish and always
-    publishes. An organization-wide plugin manager always publishes. A new
-    request or a publish supersedes the pending request."""
+    """Publish a version of a locked plugin, or request a review of it, as
+    ``publish_action`` decides for ``actor``; OFF raises. ``actor`` None is a
+    system or approved publish and always publishes. A new request or a
+    publish supersedes the pending request."""
     refuse_if_synced(plugin)
-    if actor is not None and not has_global_permission(
-        actor, Permission.MANAGE_PLUGINS
-    ):
-        # A setting that cannot be read stops the publish.
-        policy = load_settings(raise_on_error=True).plugin_publishing
-        if policy == PluginPublishingPolicy.OFF:
+    if actor is not None:
+        action = publish_action(
+            actor,
+            # A setting that cannot be read stops the publish.
+            load_settings(raise_on_error=True).plugin_publishing,
+            bool(
+                db_session.scalar(
+                    select(
+                        or_(
+                            version_runs_hooks(version_id),
+                            version_runs_hooks(plugin.published_version_id),
+                        )
+                    )
+                )
+            ),
+        )
+        if action == "off":
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 "Publishing to the organization is turned off. Ask an admin to "
                 "publish this skill.",
             )
-        # A hook runs any file of its plugin in each user's sandbox, so a
-        # version of a plugin with hooks needs an admin's review.
-        if policy == PluginPublishingPolicy.REQUIRES_REVIEW or _has_hooks(
-            [version_id, plugin.published_version_id], db_session
-        ):
+        if action == "review":
             end_pending_review__no_commit(
                 plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session
             )

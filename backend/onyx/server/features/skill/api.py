@@ -119,6 +119,7 @@ from onyx.server.features.skill.response_helpers import (
     skill_response_for_user,
     skills_list_response_for_user,
 )
+from onyx.server.settings.store import load_settings
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
     build_single_file_bundle,
@@ -229,11 +230,16 @@ def _import_skill_bundles(
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
+    publishing_policy = load_settings().plugin_publishing
     return GitHubSkillsImportResponse(
         imported=[
             GitHubImportedSkill(
                 skill=skill_response_for_user(
-                    skill, user, db_session, include_share_details=True
+                    skill,
+                    user,
+                    db_session,
+                    include_share_details=True,
+                    publishing_policy=publishing_policy,
                 )
             )
             for skill in created

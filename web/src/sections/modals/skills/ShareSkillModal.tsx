@@ -163,7 +163,7 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     },
   });
   const sharingAllowed = useSharingAllowed();
-  const publishAction = usePublishAction();
+  const publishAction = usePublishAction(loadedSkill ? [loadedSkill] : []);
   // The version of a publish request that waits for an admin.
   const pendingVersion = loadedSkill?.pending_version_number ?? null;
   const publishedVersion = loadedSkill?.published_version_number ?? null;

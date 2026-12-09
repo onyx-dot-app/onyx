@@ -69,6 +69,7 @@ class _Case:
             pending_version_number=None,
             denied_version_number=None,
             denied_reason=None,
+            runs_hooks=False,
             version_user_runs=self.skill.id,
             name=self.skill.name,
             description=self.skill.description,
