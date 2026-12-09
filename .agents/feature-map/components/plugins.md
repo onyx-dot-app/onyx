@@ -112,7 +112,7 @@ Group or user restriction needs EE.
   its install state
   (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
   Install; Installed, with Try in chat and Uninstall in its "…" menu when the
-  user can turn it off (Try in chat opens the `@` name of the chat skill with
+  user can turn it off (Try in chat opens the `/` name of the chat skill with
   the same plugin id and skill path,
   `sections/customize/CustomizeSkillsPage.tsx`); Required, a badge, then Sign
   in when it needs the user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
