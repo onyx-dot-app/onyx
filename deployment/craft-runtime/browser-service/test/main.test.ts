@@ -69,7 +69,6 @@ test("main.ts serves agent calls and enforces the tab limit", async () => {
     const failures = opens.filter((each) => each.status === "rejected");
     assert.equal(failures.length, 2);
     for (const failure of failures) assert.match(String(failure.reason), /tab_limit/);
-    // Every event is one JSON line.
     for (const line of stderr.trim().split("\n")) JSON.parse(line);
   } finally {
     for (const cleanup of cleanups) await cleanup().catch(() => {});

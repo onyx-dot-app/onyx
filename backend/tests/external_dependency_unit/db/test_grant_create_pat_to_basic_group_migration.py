@@ -126,7 +126,6 @@ def test_basic_members_lose_and_regain_the_grant(
             ]
             assert _stored_permissions(db_session, outsider) == set()
 
-            # A soft-deleted Basic grant is revived rather than duplicated.
             grant.is_deleted = True
             member.effective_permissions = [BASIC_PERMISSION]
             db_session.flush()

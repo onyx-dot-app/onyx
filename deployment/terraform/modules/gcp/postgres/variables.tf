@@ -243,8 +243,6 @@ variable "notification_channels" {
   default     = []
 }
 
-# Cloud SQL publishes CPU, memory and disk as fractions of 0-1. The thresholds
-# are percentages, like the Azure module, and divided by 100 in main.tf.
 variable "cpu_alarm_threshold" {
   type        = number
   description = "CPU utilisation percentage to alert above"

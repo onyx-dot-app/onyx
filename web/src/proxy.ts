@@ -14,7 +14,6 @@ import {
 // web/src/app/app/layout.tsx instead.
 const PROTECTED_ROUTES = ["/admin", "/agents", "/connector"];
 
-// Public route prefixes (no authentication required)
 const PUBLIC_ROUTES = ["/auth", "/anonymous", "/_next", "/api"];
 
 // The CSP is emitted here, not in next.config.js `headers()` (which is baked
@@ -75,16 +74,11 @@ const CSP_HEADER = [
   strictCspEnabled
     ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;"
     : "",
-  // The Sentry origin (when configured) is derived from the DSN above.
   strictCspEnabled
     ? `connect-src 'self'${sentryConnectSrc ? ` ${sentryConnectSrc}` : ""};`
     : "",
-  // img-src stays broad: chat markdown and connector content render remote
-  // images.
   strictCspEnabled ? "img-src 'self' data: blob: https:;" : "",
   strictCspEnabled ? "media-src 'self' blob: data:;" : "",
-  // worker-src blob: covers pdf.js-style workers and the PostHog session
-  // recorder.
   strictCspEnabled ? "worker-src 'self' blob:;" : "",
   strictCspEnabled ? "frame-src 'self';" : "",
 ]
@@ -140,8 +134,6 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Auth Check: Fast-fail at edge if no cookie (defense in depth)
-  // Note: Layouts still do full verification (token validity, roles, etc.)
   const isProtectedRoute = PROTECTED_ROUTES.some((route) =>
     pathname.startsWith(route)
   );
@@ -160,8 +152,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Enterprise Edition: Rewrite EE-specific routes to /ee prefix. The /ee
-  // layout turns away a deployment whose license does not cover them.
   if (EE_ROUTES.some((route) => pathname.startsWith(route))) {
     const newUrl = new URL(`/ee${pathname}`, request.url);
     return withSecurityHeaders(

@@ -43,7 +43,6 @@ def _run(
     credential_json = build_credentials(
         ADMIN_EMAIL, oauth=False, test_secrets=test_secrets
     )
-    # The form sets the kind of the picked credential.
     config = {**config, "credential_kind": "service_account"}
     context = CapabilityCheckContext(
         source=DocumentSource.GOOGLE_DRIVE,
@@ -94,7 +93,6 @@ def test_checks_pass_on_the_test_workspace(
     }
     assert not not_passed, not_passed
     assert results["google_drive_oauth_user_settings"].applicable is False
-    # The discovery check offers the test shared drive for the shared drive field.
     drive_urls = [
         option.value
         for finding in results["google_drive_shared_drive_listing"].findings

@@ -55,11 +55,6 @@ def _identity_for(sandbox_id: UUID) -> SandboxIdentity:
     )
 
 
-# ---------------------------------------------------------------------------
-# resolve_sandbox — pod IP → user/tenant (no session lookup)
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_sandbox_returns_owner_for_known_pod(
     seeded_sandbox: tuple[UUID, UUID],
 ) -> None:
@@ -96,11 +91,6 @@ def test_resolve_sandbox_succeeds_without_any_active_session(
     assert resolved.user_id == user.id
 
 
-# ---------------------------------------------------------------------------
-# resolve_chat_session — the tag of a command of a chat
-# ---------------------------------------------------------------------------
-
-
 def test_resolve_chat_session_accepts_only_a_live_chat_of_the_owner(
     db_session: Session,
     seeded_sandbox: tuple[UUID, UUID],
@@ -118,7 +108,6 @@ def test_resolve_chat_session_accepts_only_a_live_chat_of_the_owner(
         return resolver.resolve_chat_session(chat_id, user_id, POSTGRES_DEFAULT_SCHEMA)
 
     assert resolve(own) == own
-    # A chat of a second user, a deleted chat and an unknown id.
     for chat_id in (foreign, deleted, uuid4()):
         assert resolve(chat_id) is None
 

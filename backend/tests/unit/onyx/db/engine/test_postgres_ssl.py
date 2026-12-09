@@ -83,9 +83,6 @@ def _restore_modules_after_test() -> object:
     _reload_pg_ssl()
 
 
-# --- psycopg2 (sync) connect_args ----------------------------------------
-
-
 def test_psycopg2_args_empty_when_unset() -> None:
     with patch.dict(os.environ, {}, clear=False):
         _clear_ssl_env()
@@ -122,9 +119,6 @@ def test_psycopg2_args_empty_when_iam_takes_precedence() -> None:
         os.environ["POSTGRES_SSLMODE"] = "verify-full"
         module = _reload_pg_ssl()
         assert module.pg_ssl_psycopg2_connect_args() == {}
-
-
-# --- asyncpg SSLContext ---------------------------------------------------
 
 
 def test_asyncpg_none_when_unset_or_disabled() -> None:
@@ -194,9 +188,6 @@ def test_asyncpg_not_none_with_explicit_ssl_regression_guard() -> None:
         os.environ["POSTGRES_SSLROOTCERT"] = _CA_BUNDLE
         module = _reload_pg_ssl()
         assert module.create_pg_ssl_context() is not None
-
-
-# --- server certificates without an Authority Key Identifier ---------------
 
 
 def _write_pem(path: str, cert: x509.Certificate) -> None:
@@ -295,9 +286,6 @@ def test_asyncpg_verify_ca_accepts_server_cert_without_aki(
         _handshake(ctx, cert, key)
         with pytest.raises(ssl.SSLCertVerificationError):
             _handshake(ctx, other_cert, other_key)
-
-
-# --- mutual TLS (client certificate) --------------------------------------
 
 
 def test_psycopg2_args_include_client_cert(
@@ -412,9 +400,6 @@ def test_client_cert_without_mode_raises(
     importlib.reload(app_configs)
 
 
-# --- config validation ----------------------------------------------------
-
-
 def test_invalid_sslmode_raises_at_config_import() -> None:
     with patch.dict(os.environ, {}, clear=False):
         _clear_ssl_env()
@@ -423,7 +408,6 @@ def test_invalid_sslmode_raises_at_config_import() -> None:
 
         with pytest.raises(ValueError, match="Invalid POSTGRES_SSLMODE"):
             importlib.reload(app_configs)
-    # restore a clean module for any later tests in the session
     importlib.reload(app_configs)
 
 

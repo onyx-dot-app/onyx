@@ -632,7 +632,6 @@ async def generate_answers(
                         print_progress()
                     return
 
-                # All attempts exhausted due to timeouts
                 async with progress_lock:
                     completed += 1
                     failed_questions.append(

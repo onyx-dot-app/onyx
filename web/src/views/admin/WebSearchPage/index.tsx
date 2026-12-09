@@ -44,10 +44,6 @@ import type {
 
 const route = ADMIN_ROUTES.WEB_SEARCH;
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function WebSearchPage() {
   const t = useTranslations("admin.webSearch");
   const [activeProvider, setActiveProvider] =

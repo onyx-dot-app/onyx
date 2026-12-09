@@ -217,7 +217,6 @@ _SPEC_FETCH_TIMEOUT_SECONDS = 15
 
 _CLIENT_CREDENTIAL_KEYS = ("client_id", "client_secret")
 
-# The fields of an update that Onyx owns for an Onyx-managed preset.
 _ONYX_MANAGED_FIELDS = frozenset(
     {
         "auth_mode",
@@ -459,7 +458,6 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
             f"Server URL '{server_url}' is not valid: {e}",
         ) from e
     if parsed.query or parsed.fragment:
-        # Tools append the endpoint path to the whole server URL.
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"Server URL '{server_url}' cannot have a query or a fragment.",
@@ -1110,6 +1108,7 @@ def create_integration__no_commit(
             owner_email=user.email,
             server_url=config.server_url,
             transport=config.transport,
+            sends_chat_file_ids=bool(config.sends_chat_file_ids),
             db_session=db_session,
         ).id
     elif openapi is not None:
@@ -1226,6 +1225,8 @@ def _apply_config(
         )
         server.server_url = config.server_url
         server.transport = config.transport
+        if config.sends_chat_file_ids is not None:
+            server.sends_chat_file_ids = config.sends_chat_file_ids
         return changed
     if isinstance(config, OpenApiConfigInput):
         stored = get_api_app_for_integration(integration.id, db_session)
@@ -1417,7 +1418,6 @@ def update_integration__no_commit(
         reload_actions=needs_sync,
         db_session=db_session,
     )
-    # New client settings can reach other tools.
     if needs_sync or new_token:
         if integration.kind is IntegrationKind.MCP:
             _reload_mcp_actions(integration, user, db_session)
@@ -1538,7 +1538,6 @@ def _access_views(
             ),
             user_choice=state.choice if state is not None else None,
             user_enabled=state.turned_on if state is not None else False,
-            # The owner of an integration for the organization stays hidden.
             owner_email=(
                 owner_emails.get(integration.id) if is_private(integration) else None
             ),
@@ -1566,6 +1565,11 @@ def _credential_fields(integration: Integration) -> list[CredentialField]:
     return fields
 
 
+def _argument_names(input_schema: Mapping[str, Any] | None) -> list[str]:
+    properties = (input_schema or {}).get("properties")
+    return sorted(properties) if isinstance(properties, dict) else []
+
+
 def _action_views(
     kind: IntegrationKind,
     actions: list[IntegrationAction],
@@ -1585,6 +1589,7 @@ def _action_views(
             ),
             effective_admin_policy=admin_policy(admin_rows, action.key, action),
             always_asks=always_asks(kind, action.key),
+            argument_names=_argument_names(action.input_schema),
         )
         for action in actions
     ]
@@ -1772,6 +1777,7 @@ def _config_view(
         return McpServerConfigInput(
             server_url=server.server_url,
             transport=server.transport or MCPTransport.STREAMABLE_HTTP,
+            sends_chat_file_ids=server.sends_chat_file_ids,
         )
     if shape is IntegrationShape.OPENAPI:
         api_app = get_api_app_for_integration(integration.id, db_session)

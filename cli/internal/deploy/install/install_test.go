@@ -43,8 +43,6 @@ func argv(c dockercmd.Command) string {
 	return strings.Join(append([]string{c.Name}, c.Args...), " ")
 }
 
-// healthyDockerHandler answers like a host with docker + compose plugin, a
-// running daemon, and no Onyx containers.
 func healthyDockerHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	a := argv(c)
 	switch {
@@ -74,7 +72,6 @@ func shimDockerOnPath(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// rawServer serves deployment files with recognizable fetched content.
 func rawServer(t *testing.T, body string) *httptest.Server {
 	t.Helper()
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,8 +118,6 @@ func refServer(t *testing.T, refs ...string) *httptest.Server {
 	return s
 }
 
-// blackholeServer 404s everything, HEAD probes included — the captive-portal
-// / broken-proxy case, where no ref can be confirmed to exist.
 func blackholeServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	s := httptest.NewServer(http.NotFoundHandler())
@@ -202,7 +197,6 @@ func TestRunInstallFreshLiteNoPrompt(t *testing.T) {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
 	}
 
-	// Files: base set + lite overlay from the embedded copies.
 	for _, rel := range []string{
 		"deployment/docker-compose.yml",
 		"deployment/docker-compose.onyx-lite.yml",
@@ -260,8 +254,6 @@ func TestRunInstallFreshLiteNoPrompt(t *testing.T) {
 		t.Errorf("manifest files = %v", m.Files)
 	}
 
-	// The up invocation: floating tag forces pull/recreate, lite overlay
-	// stacked, --wait skipped (NoWait), env carried.
 	var up *dockercmd.Command
 	for i := range runner.calls {
 		if strings.Contains(argv(runner.calls[i]), "up -d") {
@@ -360,7 +352,6 @@ func TestRerunRefusesWhileRunning(t *testing.T) {
 	isolateEnv(t)
 	shimDockerOnPath(t)
 	root := t.TempDir()
-	// Seed an existing install.
 	if err := os.MkdirAll(filepath.Join(root, "deployment"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +440,6 @@ func TestRerunAsksOnceAndCancels(t *testing.T) {
 		return deps
 	}
 
-	// Cancel (option 3) leaves the deployment alone.
 	root, runner := seed(t)
 	deps := interactive(testDeps(t, runner, notFoundServer(t)), "3")
 	err := RunInstall(context.Background(), deps, Options{Dir: root, NoWait: true, Local: true})
@@ -462,7 +452,6 @@ func TestRerunAsksOnceAndCancels(t *testing.T) {
 		}
 	}
 
-	// Restart (option 1) proceeds, having asked nothing else.
 	root, runner = seed(t)
 	deps = interactive(testDeps(t, runner, notFoundServer(t)), "1")
 	if err := RunInstall(context.Background(), deps, Options{Dir: root, NoWait: true, Local: true}); err != nil {
@@ -553,7 +542,6 @@ func TestRerunRestartKeepsEnvUntouched(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	deps := testDeps(t, runner, notFoundServer(t))
 
-	// No --tag: non-interactive rerun takes the restart branch.
 	err := RunInstall(context.Background(), deps, Options{NoPrompt: true, Dir: root, NoWait: true, Local: true})
 	if err != nil {
 		t.Fatalf("RunInstall: %v\noutput:\n%s", err, outBuf(deps).String())
@@ -934,7 +922,6 @@ func TestInstallRestoresStandardFileStoreWhenLeavingLite(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0") // lite
 
-	// --standard leaves lite mode on a rerun.
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
 		NoPrompt: true, Standard: true, Dir: root, NoWait: true,
@@ -1044,7 +1031,6 @@ func TestInstallModeSwitchKeepsUserProfiles(t *testing.T) {
 	root := installFixture(t, runner, "v4.0.0") // lite
 	envPath := filepath.Join(root, "deployment", ".env")
 
-	// Make it a standard deployment carrying a profile of the user's.
 	env, err := os.ReadFile(envPath)
 	if err != nil {
 		t.Fatal(err)
@@ -1078,7 +1064,6 @@ func TestInstallModeSwitchKeepsUserProfiles(t *testing.T) {
 		t.Errorf("COMPOSE_PROFILES = %q in lite mode, want the user's profile kept", got)
 	}
 
-	// And back out: s3-filestore returns alongside it.
 	deps = testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps, Options{
 		NoPrompt: true, Standard: true, Dir: root, NoWait: true,

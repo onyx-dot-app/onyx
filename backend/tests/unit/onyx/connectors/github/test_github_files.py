@@ -32,10 +32,8 @@ from tests.unit.onyx.connectors.utils import load_everything_from_checkpoint_con
         ("docs/guide.mdx", 100, True),
         ("notes.txt", 100, True),
         ("manual.rst", 100, True),
-        # disallowed extension (source code is intentionally excluded)
         ("main.py", 100, False),
         ("logo.png", 100, False),
-        # data / config / log formats are excluded (not "documents")
         ("data.json", 100, False),
         ("table.csv", 100, False),
         ("table.tsv", 100, False),
@@ -45,19 +43,14 @@ from tests.unit.onyx.connectors.utils import load_everything_from_checkpoint_con
         ("schema.sql", 100, False),
         ("output.log", 100, False),
         ("settings.conf", 100, False),
-        # oversized
         ("BIG.md", 5_000_000, False),
-        # denylisted path segment
         ("node_modules/pkg/README.md", 100, False),
         (".git/config.md", 100, False),
-        # size unknown is allowed (still extension-gated)
         ("README.md", None, True),
-        # extensionless conventional docs (case-insensitive)
         ("README", 100, True),
         ("LICENSE", 100, True),
         ("docs/CHANGELOG", 100, True),
         ("contributing", 100, True),
-        # extensionless but not a known doc filename
         ("Makefile", 100, False),
         ("Dockerfile", 100, False),
     ],
@@ -194,7 +187,6 @@ def test_binary_file_yields_failure(
     serve_files: Callable[..., GitHubRepository],
 ) -> None:
     connector = build_files_connector()
-    # .md extension but undecodable binary content
     serve_files({"corrupt.md": b"\xff\xfe\x00\x01\x80\x81"})
 
     outputs = load_everything_from_checkpoint_connector(connector, 0, time.time())
@@ -292,7 +284,6 @@ def test_truncated_tree_yields_failure(
     items = _all_items(outputs)
     failures = [i for i in items if isinstance(i, ConnectorFailure)]
     docs = [i for i in items if isinstance(i, Document)]
-    # the enumerable file is still indexed, plus one truncation failure
     assert len(docs) == 1
     assert len(failures) == 1
     assert failures[0].failed_entity is not None

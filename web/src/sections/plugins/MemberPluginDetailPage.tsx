@@ -46,7 +46,6 @@ import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail, PluginSkillSummary } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
-  useNameInUseCopy,
   useRefreshPluginLists,
   usePluginDelete,
   usePluginEnablement,
@@ -64,6 +63,8 @@ import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
+import { pluginUnsupported } from "@/lib/plugins/support";
+import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
@@ -89,25 +90,29 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
   const switchCopy = useTranslations("plugins.member.detail.switch");
   const customizeCopy = useTranslations("customize");
-  const nameInUseCopy = useNameInUseCopy();
   const audience = useSkillAudience();
   const { blocked } = pluginSwitch(entry);
-  const nameInUse = entry.skill.name_in_use;
   const sections = useTranslations("plugins.member.sections");
   const unusedCopy = useTranslations("plugins.upload.unusedParts");
   const manifest = plugin?.manifest ?? null;
   const author = manifest?.author?.name ?? manifest?.author?.email ?? null;
   const link = manifest?.homepage ?? manifest?.repository ?? null;
+  const unsupported = plugin ? pluginUnsupported(plugin) : null;
+  const notUsed = unsupported
+    ? [
+        ...unsupported.parts.map((part) => unusedCopy(part)),
+        ...(unsupported.localServers > 0
+          ? [t("localServers", { count: unsupported.localServers })]
+          : []),
+        ...(unsupported.skippedHooks > 0
+          ? [t("skippedHooks", { count: unsupported.skippedHooks })]
+          : []),
+      ]
+    : [];
   return (
     <DetailOverview
       facts={[
-        blocked
-          ? { label: switchCopy("title"), value: switchCopy(blocked) }
-          : nameInUse && {
-              label: switchCopy("title"),
-              value: nameInUseCopy(nameInUse),
-            },
-        // The managed card names the marketplace of a synced plugin.
+        !!blocked && { label: switchCopy("title"), value: switchCopy(blocked) },
         !entry.marketplace && {
           label: t("location"),
           value: sections(entry.section),
@@ -130,13 +135,10 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
           oneLine: true,
         },
         !!manifest?.license && { label: t("license"), value: manifest.license },
-        !!manifest &&
-          manifest.unused_parts.length > 0 && {
-            label: t("notUsed"),
-            value: manifest.unused_parts
-              .map((part) => unusedCopy(part))
-              .join(", "),
-          },
+        notUsed.length > 0 && {
+          label: t("notUsed"),
+          value: notUsed.join(", "),
+        },
       ]}
     />
   );
@@ -163,6 +165,22 @@ function SkillsTab({ plugin, onOpenSkill }: SkillsTabProps) {
           onClick={() => onOpenSkill(skill)}
         />
       ))}
+    </Section>
+  );
+}
+
+interface HooksTabProps {
+  plugin: PluginDetail;
+}
+
+function HooksTab({ plugin }: HooksTabProps) {
+  const t = useTranslations("plugins.hooks");
+  return (
+    <Section gap={1} alignItems="stretch" height="auto">
+      <Text as="p" font="secondary-body" color="text-03">
+        {t("intro")}
+      </Text>
+      <PluginHookList hooks={plugin.hooks} />
     </Section>
   );
 }
@@ -282,6 +300,7 @@ export default function MemberPluginDetailPage({
   const canEdit = skill !== undefined && canManageSkill(skill);
   const skillCount = plugin?.skills.length ?? 0;
   const needCount = plugin?.needs.length ?? 0;
+  const hookCount = plugin?.hooks.length ?? 0;
   async function refresh(): Promise<void> {
     await Promise.all([skills.refresh(), isPlugin ? detail.refresh() : null]);
   }
@@ -325,6 +344,15 @@ export default function MemberPluginDetailPage({
                     }}
                   />
                 ),
+              },
+            ]
+          : []),
+        ...(plugin && hookCount > 0
+          ? [
+              {
+                value: "hooks" as const,
+                label: pageCopy("tabs.hooks", { count: hookCount }),
+                content: <HooksTab plugin={plugin} />,
               },
             ]
           : []),
@@ -391,8 +419,6 @@ export default function MemberPluginDetailPage({
     ? plugin?.skills.find((candidate) => candidate.path === openSkillPath)
     : undefined;
 
-  // Plugins > marketplace > plugin: a synced plugin sits under its
-  // marketplace. Opened from the Skills list, it sits under Skills.
   const marketplace = entry?.marketplace;
   const pluginTrail: Crumb[] = [
     listCrumb,
@@ -413,7 +439,6 @@ export default function MemberPluginDetailPage({
     onClick: () => navigation.go(target),
   });
 
-  // A new version uploads on its own page, under plugin > Upload.
   if (entry && canEdit && searchParams.has("upload"))
     return (
       <UploadPluginFlow

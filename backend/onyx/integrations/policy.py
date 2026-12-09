@@ -63,7 +63,6 @@ DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
-    # No run mode answers Auto yet.
     IntegrationActionPolicyValue.AUTO: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.ASK: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: EffectivePolicy.BLOCKED,
@@ -75,7 +74,6 @@ class AgentIntegration(BaseModel):
     the agent for it."""
 
     integration: InstanceOf[Integration]
-    # The install setting for the user.
     installation_policy: PluginInstallationPolicy
     # The settings of the agent link. The default agent uses an integration
     # with no link; each action then inherits.
@@ -348,6 +346,25 @@ def agent_integration_ids(
     )
 
 
+def _with_agent_argument_overrides(
+    settings: ActionSettings, agent_settings: ActionSettings | None
+) -> ActionSettings:
+    """A task link with the argument overrides of the agent, so a task run
+    cannot give an overridden argument back to the model."""
+    if agent_settings is None or not agent_settings.argument_overrides:
+        return settings
+    task = settings.argument_overrides
+    agent = agent_settings.argument_overrides
+    return settings.model_copy(
+        update={
+            "argument_overrides": {
+                action: {**task.get(action, {}), **agent.get(action, {})}
+                for action in task.keys() | agent.keys()
+            }
+        }
+    )
+
+
 def chat_integrations(
     db_session: Session,
     user_id: UUID,
@@ -370,7 +387,10 @@ def chat_integrations(
             db_session,
             user_id,
             {
-                link.integration_id: parse_action_settings(link.action_settings)
+                link.integration_id: _with_agent_argument_overrides(
+                    parse_action_settings(link.action_settings),
+                    persona_links.get(link.integration_id),
+                )
                 for link in task_links
             },
             all_turned_on=False,
@@ -426,9 +446,15 @@ def apply_tool_options(
             if actions is None
             else agent_integration.model_copy(
                 update={
-                    "settings": ActionSettings(
-                        default=LinkValue.BLOCKED,
-                        actions={key: settings.value_for(key) for key in actions},
+                    # The argument overrides stay, so the options cannot
+                    # give an argument back to the model.
+                    "settings": settings.model_copy(
+                        update={
+                            "default": LinkValue.BLOCKED,
+                            "actions": {
+                                key: settings.value_for(key) for key in actions
+                            },
+                        }
                     )
                 }
             )

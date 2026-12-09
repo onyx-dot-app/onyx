@@ -57,7 +57,6 @@ func CheckTag(ref string) error {
 // the base matches the release-branch derivation, and the counter is exactly
 // one past the previous counter for that base.
 func checkCloudTag(tag string) error {
-	// The base derivation and ancestry run against origin's current state.
 	if err := git.RunCommand("fetch", "--quiet", "--force", "origin", "+refs/heads/main:refs/remotes/origin/main"); err != nil {
 		return fmt.Errorf("failed to fetch origin/main: %w", err)
 	}
@@ -94,10 +93,6 @@ func checkCloudTag(tag string) error {
 	return nil
 }
 
-// checkStableTag validates an existing stable tag vX.Y.Z: the tagged commit
-// is on origin/release/vX.Y, the patch is one past the highest existing
-// vX.Y.* patch, and the predecessor patch is an ancestor of the tagged
-// commit.
 func checkStableTag(tag string) error {
 	matches := stableTagRe.FindStringSubmatch(tag)
 	minor := matches[1] // "X.Y"
@@ -140,11 +135,6 @@ func checkStableTag(tag string) error {
 	return nil
 }
 
-// checkBetaTag validates an existing beta tag vX.Y.Z-beta.N: the tagged
-// commit is on origin/release/vX.Y, the base vX.Y.Z has not shipped as a
-// stable tag yet, the counter is one past the highest existing "-beta.N"
-// counter for that base, and the predecessor beta is an ancestor of the
-// tagged commit.
 func checkBetaTag(tag string) error {
 	matches := betaTagRe.FindStringSubmatch(tag)
 	base := matches[1]  // "vX.Y.Z"

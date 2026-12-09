@@ -40,7 +40,6 @@ ALL_PATHS = {
     "70-no-traverse/no-traverse.txt",
     "80-default-only/default-only.txt",
 }
-# Through a named-user entry, ACL Group A, Groups A and B, and "other".
 ACL_MEMBER_PATHS = {
     "10-named-user/named-user.txt",
     "20-group-a/group-a.txt",
@@ -81,7 +80,6 @@ def test_each_user_reads_what_the_container_grants(
     environment = azure_datalake_permission_environment
 
     assert _readable_paths(environment, environment.owner_user) == ALL_PATHS
-    # The container RBAC role skips the ACLs.
     assert _readable_paths(environment, environment.rbac_reader_user) == ALL_PATHS
     assert _readable_paths(environment, environment.acl_member_user) == (
         ACL_MEMBER_PATHS

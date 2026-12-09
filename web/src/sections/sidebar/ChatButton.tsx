@@ -182,7 +182,6 @@ const ChatButton = memo(
 
       // Only animate if transitioning from UNNAMED_CHAT to a real name
       if (oldName === UNNAMED_CHAT && newName !== UNNAMED_CHAT && mounted) {
-        // Type out the name character by character
         let currentIndex = 0;
         const typingInterval = setInterval(() => {
           currentIndex++;
@@ -191,17 +190,15 @@ const ChatButton = memo(
           if (currentIndex >= newName.length) {
             clearInterval(typingInterval);
           }
-        }, 30); // 30ms per character
+        }, 30);
 
         return () => clearInterval(typingInterval);
       } else {
-        // No animation for other changes (manual rename, initial load, etc.)
         setDisplayName(newName);
       }
     }, [chatSession.name, mounted]);
 
     const filteredProjects = useMemo(() => {
-      // Trimmed, as the list's own filter trims it.
       const term = searchTerm.trim().toLowerCase();
       if (!term) return projects;
       return projects.filter((project) =>
@@ -441,7 +438,6 @@ const ChatButton = memo(
         });
         setSearchTerm("");
       } catch (error) {
-        // handleMoveOperation already handles error notification
         console.error("Failed to move chat:", error);
       }
     }
@@ -473,13 +469,11 @@ const ChatButton = memo(
         // Create the new project using the service directly (without navigation)
         const newProject = await createProjectService(projectName);
 
-        // Refresh projects list to include the new project
         await fetchProjects();
 
         // Mark that we want to navigate to this project after moving
         setNavigateAfterMoveProjectId(newProject.id);
 
-        // Check if we should show the move modal for custom agents
         if (shouldShowMoveModal(chatSession)) {
           setPendingMoveProjectId(newProject.id);
           moveCustomAgentModal.toggle(true);
@@ -487,10 +481,8 @@ const ChatButton = memo(
           return;
         }
 
-        // Move the chat to the newly created project
         await performMove(newProject.id);
 
-        // Navigate to the new project to see the chat
         appPosition.openProject(newProject.id);
         setNavigateAfterMoveProjectId(null);
       } catch (error) {
@@ -510,7 +502,6 @@ const ChatButton = memo(
     const updatedDate = new Date(chatSession.time_updated);
     const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
     const timeLabel = hasUpdatedDate ? (
-      // Inset like the options button's icon, which replaces it on hover.
       <Section width="fit" height="fit" className="me-1">
         <Text
           as="p"
@@ -540,15 +531,12 @@ const ChatButton = memo(
 
     const rightMenu = (
       <>
-        {/* The click stays here: the row underneath opens the chat. */}
         <div
           role="presentation"
           ref={optionsRef}
           data-testid="ChatButton/options"
           onClick={noProp()}
         >
-          {/* While renaming the row is an input, so the menu stays away unless
-              its own list is already open. */}
           {!renaming && runStatusMarker && (
             <span
               data-touch-run-marker
@@ -621,7 +609,6 @@ const ChatButton = memo(
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab
-            /* While renaming, drop the click target so the input stays usable. */
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
@@ -691,7 +678,6 @@ const ChatButton = memo(
               setPendingMoveProjectId(null);
               if (target != null) {
                 await performMove(target);
-                // Navigate if this was triggered by creating a new project
                 if (shouldNavigate != null) {
                   appPosition.openProject(shouldNavigate);
                   setNavigateAfterMoveProjectId(null);

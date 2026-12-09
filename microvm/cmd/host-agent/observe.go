@@ -22,7 +22,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/server"
 )
 
-// obsFlags are the metrics, audit and guest log flags.
 type obsFlags struct {
 	metricsListen string
 	metricsToken  string
@@ -58,8 +57,6 @@ func (o obsFlags) check() error {
 	return nil
 }
 
-// observability holds the metrics, the audit interceptor and the guest log
-// shipper.
 type observability struct {
 	f        obsFlags
 	log      *slog.Logger

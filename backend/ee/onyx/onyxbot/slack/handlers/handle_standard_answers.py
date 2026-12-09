@@ -188,7 +188,6 @@ def _handle_standard_answers(
                 db_session=db_session,
                 commit=False,
             )
-            # attach the standard answers to the chat message
             chat_message.standard_answers = [
                 standard_answer for standard_answer, _ in matching_standard_answers
             ]

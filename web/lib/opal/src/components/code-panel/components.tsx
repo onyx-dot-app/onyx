@@ -9,10 +9,6 @@ import { CopyButton } from "@opal/components/buttons/copy-button/components";
 import { LineLoader } from "@opal/loaders/line-loader/components";
 import type { RichNodes, RichStr } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * A line's role. `context` is plain code; `added` and `removed` are diff
  * lines, tinted and marked `+` / `-`; `note` is a full-width line such as
@@ -99,10 +95,6 @@ interface CodePanelFooterProps {
   rightChildren?: React.ReactNode;
 }
 
-// ---------------------------------------------------------------------------
-// Parts
-// ---------------------------------------------------------------------------
-
 /**
  * A bordered panel for code: an optional title row, lines with optional
  * numbers and diff markers, output, and a footer. Each part after the first
@@ -172,7 +164,6 @@ function CodePanelLines({
 }: CodePanelLinesProps) {
   const columns = 1 + (lineNumbers ? 1 : 0) + (markers ? 1 : 0);
   const table = (
-    // Code reads left to right, in any page direction.
     <div
       dir="ltr"
       className="opal-code-panel-lines"

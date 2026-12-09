@@ -242,7 +242,6 @@ class DevTests(unittest.TestCase):
         for command in patch_calls:
             self.assertIn("kind-test", command)
             patches = json.loads(command[-1])
-            # Two fields for each of api-server and sandbox-proxy, not traffic-agent.
             self.assertEqual(len(patches), 4)
         self.assertFalse(any("podtemplate" in call for call in calls))
         self.assertFalse(any("delete" in call for call in calls))

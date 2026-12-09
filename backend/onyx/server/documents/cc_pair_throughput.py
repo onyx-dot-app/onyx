@@ -20,8 +20,6 @@ from onyx.server.documents.models import (
     CCPairThroughputWindow,
 )
 
-# Bars per window, each wide enough to read at the chart's width: 3 minutes over
-# an hour, 20 over a day and 2 hours over a week. All time reuses the week's count.
 THROUGHPUT_SLICES: dict[CCPairThroughputWindow, int] = {
     CCPairThroughputWindow.HOURS_1: 20,
     CCPairThroughputWindow.HOURS_24: 72,
@@ -29,11 +27,9 @@ THROUGHPUT_SLICES: dict[CCPairThroughputWindow, int] = {
     CCPairThroughputWindow.ALL: 84,
 }
 
-# The client asks for as many bars as its width fits, within what the chart can read.
 MIN_THROUGHPUT_BINS: int = 12
 MAX_THROUGHPUT_BINS: int = 84
 
-# UTC offsets run from -14:00 to +14:00.
 MAX_TZ_OFFSET_MINUTES: int = 14 * 60
 
 # All time spans at least a day, so a first run minutes old still gets
@@ -226,7 +222,6 @@ def _closed_attempt_ids(
 
 
 def _run_end(attempt: IndexAttempt, run_start: datetime, now: datetime) -> datetime:
-    # A run still going has reached now and no further.
     return run_ended_at(attempt, run_start) or max(now, run_start)
 
 

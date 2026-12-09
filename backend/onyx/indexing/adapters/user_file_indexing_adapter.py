@@ -210,8 +210,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
                     if assistant.user_id is None:
                         continue
 
-                    # Check if all OTHER files for this assistant are completed
-                    # (we already know current file is completed from the outer check)
                     all_files_completed = all(
                         f.status == UserFileStatus.COMPLETED
                         for f in assistant.user_files
@@ -294,7 +292,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             if doc.id not in failed_document_ids
         ]
         user_files = fetch_user_files_with_assistant_files(db_session, indexed_ids)
-        # The row lock of this step found no file DELETING.
         for user_file in user_files:
             user_file.status = UserFileStatus.COMPLETED
             user_file.last_project_sync_at = datetime.datetime.now(
@@ -307,7 +304,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
                 str(user_file.id)
             ]
 
-        # Notify assistant owners if all their files are now processed
         self._notify_assistant_owners_if_files_ready(user_files, db_session)
 
 

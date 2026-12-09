@@ -230,7 +230,6 @@ test("the streamed packets replace the running response's saved ones while it st
   jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     if (url.includes("/agents/agent-1/stream")) {
-      // One batch, then the stream stays open
       return stream(
         [
           { stream_id: 7, next_cursor: 0, replay_complete: true },
@@ -328,7 +327,6 @@ test("another branch's run of the agent replaces the transcript", async () => {
     expect(result.current.messages[1]?.packets).toEqual([text("Run 1")])
   );
 
-  // The user selects the branch where the agent's latest run is another
   runId = 2;
   rerender({ run: 2 });
   await waitFor(() =>

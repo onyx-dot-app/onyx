@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 app = FastAPI()
 
 
-# Global state to store connector behavior configuration
 class ConnectorBehavior(BaseModel):
     connector_yields: list[dict] = Field(
         default_factory=list

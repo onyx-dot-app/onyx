@@ -41,7 +41,6 @@ router = APIRouter(prefix="/voice")
 
 # Max audio file size: 25MB (Whisper limit)
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
-# Chunk size for streaming uploads (8KB)
 UPLOAD_READ_CHUNK_SIZE = 8192
 
 
@@ -132,7 +131,6 @@ async def transcribe_audio(
         chunks.append(chunk)
     audio_data = b"".join(chunks)
 
-    # Extract format from filename
     filename = audio.filename or "audio.webm"
     audio_format = filename.rsplit(".", 1)[-1] if "." in filename else "webm"
 
@@ -183,7 +181,6 @@ def _extract_provider_error(exc: Exception) -> str:
         if json_start == -1:
             return raw
         parsed = json.loads(raw[json_start:])
-        # Shape: {"detail": {"message": "..."}} (ElevenLabs)
         detail = parsed.get("detail", parsed)
         if isinstance(detail, dict):
             return detail.get("message") or detail.get("error") or raw
@@ -231,7 +228,6 @@ async def synthesize_speech(
                 "Voice provider API key not configured.",
             )
 
-        # Use request voice or provider default
         final_voice = voice or default_voice_from_config(
             provider_db.provider.voice_config
         )

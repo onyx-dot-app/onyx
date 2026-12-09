@@ -86,7 +86,6 @@ def readable_tool_result(text: str) -> str:
 TEMPLATES.filters["readable_tool_result"] = readable_tool_result
 
 
-# Binary prompt modifiers share the same inputs as graph branches.
 ENABLED_VALUES = {
     "Firecracker VMs": "On",
     "Project instructions": "On",

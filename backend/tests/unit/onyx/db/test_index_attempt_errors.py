@@ -74,7 +74,6 @@ class TestGetIndexAttemptErrorsAcrossConnectors:
         start = datetime(2026, 1, 1, tzinfo=timezone.utc)
         end = datetime(2026, 12, 31, tzinfo=timezone.utc)
 
-        # Should not raise — just verifying the function accepts all filter params
         get_index_attempt_errors_across_connectors(
             db_session=mock_session,
             cc_pair_id=42,
@@ -86,7 +85,6 @@ class TestGetIndexAttemptErrorsAcrossConnectors:
             page_size=10,
         )
 
-        # The function should have called scalar (for count) and scalars (for results)
         assert mock_session.scalar.called
         assert mock_session.scalars.called
 

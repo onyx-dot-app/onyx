@@ -100,7 +100,6 @@ func TestQuestionCardStepsThroughItsQuestionsAndTakesAnOwnAnswer(t *testing.T) {
 		t.Fatalf("card does not show the next question and the earlier answer:\n%s", card)
 	}
 
-	// Other: the next line typed in the input answers the question.
 	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 	m, cmd = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -202,7 +201,6 @@ func TestQuestionAnsweredElsewhereShowsNoLongerWaiting(t *testing.T) {
 	}
 }
 
-// questionSession is a saved session whose response 2 waits for q1.
 func questionSession(t *testing.T) *models.ChatSessionDetailResponse {
 	t.Helper()
 	request, err := json.Marshal(questionRequest("q1"))
@@ -289,7 +287,6 @@ func TestResumingASessionThatWaitsForAnAnswerShowsTheQuestion(t *testing.T) {
 		}
 	}
 
-	// A session load that shows the answer of another client closes the card.
 	saved := questionSession(t)
 	saved.Packets[0] = append(saved.Packets[0][:2],
 		savedPacket(t, map[string]any{"type": "tool_question_resolved", "question_request_id": "q1", "outcome": "answered", "answered_via": "message", "message": "Only Ana"}))
@@ -347,7 +344,6 @@ func TestQuestionCardWrapsLongChoices(t *testing.T) {
 	request := questionRequest("q1")
 	for _, option := range []models.ToolQuestionOption{
 		{Label: "Scope A", Description: strings.Repeat("word ", 30) + "end"},
-		// One word fills a continuation row.
 		{Label: "A", Description: "abcdefghijklmnopqrstuvwxyz0123456"},
 	} {
 		request.Questions[0].Options[0] = option
@@ -395,7 +391,6 @@ func TestTypedOptionNumberChoosesTheOption(t *testing.T) {
 	if cmd != nil || len(client.answers) != 0 || m.input.textInput.Value() != "" {
 		t.Fatalf("a typed option number must answer the step, not send a reply: answers=%+v", client.answers)
 	}
-	// A number that names no option is a reply.
 	m.input.textInput.SetValue("7")
 	m, cmd = press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	decide(t, m, cmd)
@@ -441,7 +436,6 @@ func TestOwnAnswerThatNamesACommandIsTheAnswer(t *testing.T) {
 	if m.input.textInput.Value() != "/qui" || m.input.menuVisible {
 		t.Fatal("the command menu opened for a pasted answer after Other")
 	}
-	// Any key that reaches the input refreshes the command menu.
 	m, _ = press(t, m, tea.KeyPressMsg{Code: 't', Text: "t"})
 	if m.input.menuVisible {
 		t.Fatal("the command menu opened for an answer after Other")

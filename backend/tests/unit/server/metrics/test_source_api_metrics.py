@@ -32,16 +32,13 @@ def test_the_user_gauges_show_the_lowest_budget_and_the_cut_users() -> None:
     budgets.observe(source, "drive", "b", allowed=100, limit=100)
     assert _user_gauges(source) == (100, 0)
 
-    # A cut publishes at once.
     budgets.observe(source, "drive", "b", allowed=50, limit=100)
     assert _user_gauges(source) == (50, 1)
 
-    # The user recovers.
     now += 10
     budgets.observe(source, "drive", "b", allowed=100, limit=100)
     assert _user_gauges(source) == (100, 0)
 
-    # A user that was not used recently no longer counts.
     budgets.observe(source, "drive", "b", allowed=25, limit=100)
     now += USER_BUDGET_RECENT_SECONDS + 1
     budgets.observe(source, "drive", "a", allowed=100, limit=100)
@@ -71,7 +68,6 @@ def test_a_refresh_drops_expired_budgets_with_no_new_observation() -> None:
     budgets.observe(source, "drive", "a", allowed=100, limit=100)
     now += USER_BUDGET_RECENT_SECONDS - 30
     budgets.refresh()
-    # The cut of user b expired. User a is still recent.
     assert _published(source) == (100, 0)
 
     now += USER_BUDGET_RECENT_SECONDS
@@ -106,7 +102,6 @@ def test_an_older_state_does_not_overwrite_a_newer_publication(
 
     def observe_a_cut_meanwhile() -> None:
         cut.start()
-        # With the publication under the lock, the cut waits for this one.
         cut.join(timeout=0.5)
 
     gauge = _PausingGauge(observe_a_cut_meanwhile)

@@ -106,7 +106,6 @@ class Workers:
         # The root's tool family; the Claude shape has no wait tool, so its
         # root ends its first turn with text.
         self.family = family
-        # None waits for all workers.
         self.wait_for = wait_for
         self.failing = failing
         self.spawn_and_wait = spawn_and_wait
@@ -445,7 +444,6 @@ def test_the_root_waits_for_staggered_agents_and_answers_once(
     [waiting] = _root_answers(db_session, chat.id)
     assert waiting.response_status == RunStatus.COMPLETE
     assert waiting.message == WAITING
-    # The wait ended the turn: one model call started the workers, one waited.
     assert len(workers.root_requests) == 2
     assert chat_backend.get_chat_session_processing_status(
         chat.id, BackgroundTasks(), _NO_HEADERS, owner
@@ -462,7 +460,6 @@ def test_the_root_waits_for_staggered_agents_and_answers_once(
     assert _accepted_results(db_session, follow_up) == sorted(
         response.id for response in finished
     )
-    # The wait answers once all three finished, as each result says.
     assert _still_running(workers.root_requests[-1]) == [[], [], []]
     # The follow-up read the results, so the wait cannot wake the root again.
     assert read_chat_inbox(db_session, chat.id).next_turn is None
@@ -595,7 +592,6 @@ def test_a_user_turn_reads_awaited_results_whose_wake_never_fired(
     workers = Workers(names)
     dropped = _drop_dispatches(monkeypatch)
     _start(chat, owner, workers, monkeypatch)
-    # A user turn while both agents run answers normally.
     _send(chat, owner, "First question")
     _settled(db_session, chat.id, 2)
     assert _root_answers(db_session, chat.id)[-1].message == "Answer with nothing"
@@ -669,7 +665,6 @@ def test_a_message_that_will_start_a_run_holds_the_wait(
     dropped = _drop_dispatches(monkeypatch)
     _start(chat, owner, workers, monkeypatch)
     alpha = dropped.drop_next(lambda: _finish(db_session, chat, workers, "alpha"))
-    # Nothing scans once every run has released.
     assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
     assert read_chat_inbox(db_session, chat.id).next_turn is not None
     queued = _message_agent(db_session, chat, alpha, MessageDelivery.QUEUE)
@@ -703,7 +698,6 @@ def test_agents_of_the_current_user_turn(
     for name in workers.names:
         _finish(db_session, chat, workers, name)
     _settled(db_session, chat.id, 2)
-    # The follow-up still belongs to the user turn that started the agents.
     assert current() == {"/root": True, "/root/alpha": True, "/root/beta": True}
     assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
     _send(chat, owner, "Next question")

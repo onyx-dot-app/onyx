@@ -12,7 +12,6 @@ class TestChatFileConversion:
         from onyx.chat.prompt_formatting import ChatLoadedFile
         from onyx.file_store.models import ChatFileType
 
-        # Create sample ChatLoadedFile objects
         loaded_files = [
             ChatLoadedFile(
                 file_id="file-1",
@@ -32,7 +31,6 @@ class TestChatFileConversion:
             ),
         ]
 
-        # Convert to ChatFile
         chat_files = convert_loaded_files_to_chat_files(loaded_files)
 
         assert len(chat_files) == 2

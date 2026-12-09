@@ -42,7 +42,6 @@ logger = setup_logger()
 
 ENVELOPE_MAGIC = b"\xffONYX"
 ENVELOPE_VERSION = 1
-# Id under which a key derived from ENCRYPTION_KEY_SECRET can also write envelopes.
 LEGACY_KEY_ID = "legacy"
 # The AES-CBC key bytes are never used for AES-GCM: the envelope key under the
 # legacy id is derived from them, so the two modes never share a key.
@@ -86,7 +85,6 @@ class DecryptedValue(BaseModel):
 
     plaintext: str
     format: CiphertextFormat
-    # The envelope key id, LEGACY_KEY_ID for AES-CBC, None for plain text.
     key_id: str | None
 
 

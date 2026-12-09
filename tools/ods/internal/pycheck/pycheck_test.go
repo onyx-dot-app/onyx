@@ -7,10 +7,8 @@ import (
 	"testing"
 )
 
-// getattrRule is the rule under test throughout this file.
 var getattrRule = NewBannedName("getattr")
 
-// lineNums extracts the line numbers from violation lines.
 func lineNums(violations []ViolationLine) []int {
 	nums := make([]int, len(violations))
 	for i, v := range violations {
@@ -33,7 +31,6 @@ func assertLineNums(t *testing.T, violations []ViolationLine, want []int) {
 	}
 }
 
-// createTempPythonFile creates a temporary Python file with given content.
 func createTempPythonFile(t *testing.T, content string) string {
 	t.Helper()
 	f, err := os.CreateTemp(t.TempDir(), "test_*.py")
@@ -51,7 +48,6 @@ func createTempPythonFile(t *testing.T, content string) string {
 }
 
 func TestCheckContentFlagsReferences(t *testing.T) {
-	// Precondition.
 	tests := []struct {
 		name    string
 		content string
@@ -98,7 +94,6 @@ lookup = getattr`,
 		},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertLineNums(t, CheckContent(tt.content, getattrRule), tt.want)
@@ -107,7 +102,6 @@ lookup = getattr`,
 }
 
 func TestCheckContentSkipsOtherIdentifiers(t *testing.T) {
-	// Precondition.
 	tests := []struct {
 		name    string
 		content string
@@ -120,7 +114,6 @@ func TestCheckContentSkipsOtherIdentifiers(t *testing.T) {
 		{name: "suffixed identifier", content: `getattr_helper(obj, name)`},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertLineNums(t, CheckContent(tt.content, getattrRule), nil)
@@ -129,7 +122,6 @@ func TestCheckContentSkipsOtherIdentifiers(t *testing.T) {
 }
 
 func TestCheckContentSkipsStringsAndComments(t *testing.T) {
-	// Precondition.
 	tests := []struct {
 		name    string
 		content string
@@ -194,7 +186,6 @@ value = getattr(obj, name)`,
 		},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertLineNums(t, CheckContent(tt.content, getattrRule), tt.want)
@@ -260,7 +251,6 @@ value = getattr(obj, name)`,
 		},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertLineNums(t, CheckContent(tt.content, getattrRule), tt.want)
@@ -269,8 +259,6 @@ value = getattr(obj, name)`,
 }
 
 func TestCheckContentUnicodeIdentifierBoundaries(t *testing.T) {
-	// Precondition.
-	// A non-ASCII letter adjacent to the name makes it a longer identifier.
 	tests := []struct {
 		name    string
 		content string
@@ -281,7 +269,6 @@ func TestCheckContentUnicodeIdentifierBoundaries(t *testing.T) {
 		{name: "plain reference still flagged", content: `value = getattr(obj, name)`, want: []int{1}},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertLineNums(t, CheckContent(tt.content, getattrRule), tt.want)
@@ -290,7 +277,6 @@ func TestCheckContentUnicodeIdentifierBoundaries(t *testing.T) {
 }
 
 func TestCheckContentIgnoreMarker(t *testing.T) {
-	// Precondition.
 	tests := []struct {
 		name    string
 		content string
@@ -339,7 +325,6 @@ value = getattr(obj, name)`,
 		},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertLineNums(t, CheckContent(tt.content, getattrRule), tt.want)
@@ -348,7 +333,6 @@ value = getattr(obj, name)`,
 }
 
 func TestAnnotateFileAppendsMarkers(t *testing.T) {
-	// Precondition.
 	content := `import os
 
 value = getattr(obj, name)
@@ -359,10 +343,8 @@ text = "getattr(obj, name)"
 	path := createTempPythonFile(t, content)
 	marker := "  # ods: ignore[getattr]"
 
-	// Under test.
 	annotated, manual, err := annotateFile(path, getattrRule, marker)
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("annotateFile failed: %v", err)
 	}
@@ -384,7 +366,6 @@ text = "getattr(obj, name)"
 }
 
 func TestAnnotateFileIsIdempotent(t *testing.T) {
-	// Precondition.
 	path := createTempPythonFile(t, "value = getattr(obj, name)\n")
 	marker := "  # ods: ignore[getattr]"
 	if _, _, err := annotateFile(path, getattrRule, marker); err != nil {
@@ -395,10 +376,8 @@ func TestAnnotateFileIsIdempotent(t *testing.T) {
 		t.Fatalf("Failed to read file: %v", err)
 	}
 
-	// Under test.
 	annotated, manual, err := annotateFile(path, getattrRule, marker)
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("Second annotateFile failed: %v", err)
 	}
@@ -425,10 +404,8 @@ closes here"""
 `
 	path := createTempPythonFile(t, content)
 
-	// Under test.
 	annotated, manual, err := annotateFile(path, getattrRule, "  # ods: ignore[getattr]")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("annotateFile failed: %v", err)
 	}
@@ -452,10 +429,8 @@ func TestAnnotateFilePreservesCRLF(t *testing.T) {
 	content := "value = getattr(obj, name)\r\nother = 1\r\ncontinued = getattr(obj, name) or \\\r\n    fallback\r\n"
 	path := createTempPythonFile(t, content)
 
-	// Under test.
 	annotated, manual, err := annotateFile(path, getattrRule, "  # ods: ignore[getattr]")
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("annotateFile failed: %v", err)
 	}
@@ -473,7 +448,6 @@ func TestAnnotateFilePreservesCRLF(t *testing.T) {
 	}
 }
 
-// writePythonFile creates path (and parent directories) with dummy content.
 func writePythonFile(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -485,7 +459,6 @@ func writePythonFile(t *testing.T, path string) {
 }
 
 func TestCollectPythonFilesResolvesSelectors(t *testing.T) {
-	// Precondition.
 	backendDir := t.TempDir()
 	writePythonFile(t, filepath.Join(backendDir, "pkg", "a.py"))
 	writePythonFile(t, filepath.Join(backendDir, "pkg", "b.txt"))
@@ -508,8 +481,6 @@ func TestCollectPythonFilesResolvesSelectors(t *testing.T) {
 		t.Fatalf("Expected only pkg/a.py, got %v", files)
 	}
 
-	// A whole-backend scan skips non-Python files, skip directories, and
-	// symlinked entries.
 	files, err = collectPythonFiles([]string{backendDir}, backendDir)
 	if err != nil {
 		t.Fatalf("collectPythonFiles failed: %v", err)
@@ -518,7 +489,6 @@ func TestCollectPythonFilesResolvesSelectors(t *testing.T) {
 		t.Fatalf("Expected pkg/a.py and top.py, got %v", files)
 	}
 
-	// A selector that resolves to nothing fails loudly.
 	if _, err := collectPythonFiles([]string{"nonexistent"}, backendDir); err == nil {
 		t.Fatalf("Expected an error for a selector that matches nothing")
 	}

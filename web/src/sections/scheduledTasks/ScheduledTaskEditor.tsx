@@ -387,8 +387,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
               timeZone={task && !scheduleChanged ? task.timezone : timeZone}
             />
           )}
-          {/* The editor names the zone of its times; this line covers a
-              save that moves the task, and a schedule without an editor. */}
           {(scheduleReadOnly ||
             (task && scheduleChanged && task.timezone !== timeZone)) && (
             <Text

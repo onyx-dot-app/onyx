@@ -1,7 +1,6 @@
 import { cn } from "@opal/utils";
 import type { IconProps } from "@opal/types";
 
-// Parallel mark from parallel.ai, in currentColor for light and dark themes.
 export default function SvgParallel({ size, className, ...props }: IconProps) {
   return (
     <svg

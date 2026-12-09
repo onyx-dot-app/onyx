@@ -27,8 +27,6 @@ import useChatSessions from "@/hooks/useChatSessions";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 
-// ── Data fetching ─────────────────────────────────────────────────────────────
-
 /**
  * Fetches the full list of agents visible to the current user.
  * Results are deduplicated for 60 s and not revalidated on focus to avoid
@@ -108,7 +106,6 @@ export function useAdminAgents(
     Agent[] | PaginatedAgentsResponse
   >(url, errorHandlingFetcher);
 
-  // The paginated route answers with a page, the other with a plain list.
   const agents =
     data === undefined ? [] : Array.isArray(data) ? data : data.items;
 
@@ -119,8 +116,6 @@ export function useAdminAgents(
 
   return { agents, totalItems, error, isLoading, refresh: mutate };
 }
-
-// ── Pinned agents ─────────────────────────────────────────────────────────────
 
 /**
  * The agents pinned to the sidebar, and the writes that reorder or toggle them.
@@ -285,8 +280,6 @@ export function usePinChatAgent() {
   );
 }
 
-// ── Agent resolution ──────────────────────────────────────────────────────────
-
 /**
  * The agent this chat is running on. There is no agent-less chat — every
  * message is sent against one, and a plain chat is the Assistant, sent
@@ -356,8 +349,6 @@ export function useActiveAgent(): MinimalAgent | undefined {
     return pinned ?? eligible[0];
   }, [agents, assistantDisabled, pinnedAgents, sessionAgentId, urlAgentIdRaw]);
 }
-
-// ── Agent Labels ──────────────────────────────────────────────────────────────
 
 export function useAgentLabels() {
   const { mutate } = useSWRConfig();

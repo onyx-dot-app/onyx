@@ -215,10 +215,6 @@ class HubspotProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
     def classify_token_response(
         self, response: requests.Response, body: dict[str, Any]
     ) -> str | None:
-        # HubSpot's token endpoint returns a non-2xx with a machine-readable
-        # `status` (e.g. `BAD_REFRESH_TOKEN`, `BAD_AUTH_CODE`) rather than the
-        # OAuth `error` field the generic helper looks for. Surface that code so
-        # terminal-vs-transient classification can match it.
         if (
             response.status_code >= 400
             and isinstance(body, dict)

@@ -7,7 +7,6 @@ from tests.integration.common_utils.http_client import client
 
 
 def mobile_login(email: str, password: str) -> httpx.Response:
-    # Form-encoded credentials, exactly like the web /auth/login.
     headers = GENERAL_HEADERS.copy()
     headers.pop("Content-Type", None)
     return client.post(

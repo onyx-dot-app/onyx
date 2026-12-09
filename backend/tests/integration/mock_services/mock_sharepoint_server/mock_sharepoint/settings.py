@@ -19,7 +19,6 @@ LOGIN_HOST = "login.microsoftonline.com"
 SHAREPOINT_SUFFIX = "sharepoint.com"
 GRAPH_BASE = f"https://{GRAPH_HOST}/v1.0"
 
-# File extension -> mime type, for the files Onyx indexes.
 SUPPORTED_MIMES: dict[str, str] = {
     "txt": "text/plain",
     "md": "text/markdown",
@@ -44,22 +43,15 @@ class CorpusSettings(_Settings):
     same corpus."""
 
     seed: int = 42
-    # The SharePoint host is <tenant>.sharepoint.com.
     tenant: str = Field(default="onyxmock", pattern=r"^[a-z0-9]+$")
-    # Users sign in as user<N>@<user_domain>. None gives <tenant>.onmicrosoft.com.
     user_domain: str | None = None
     num_sites: int = Field(default=3, ge=1)
-    # Personal (OneDrive) sites in the site listing. They have no content.
     num_personal_sites: int = Field(default=1, ge=0)
     # The first library of each site is "Documents".
     libraries_per_site: int = Field(default=2, ge=1)
-    # Folder levels under the root of each library.
     folder_depth: int = Field(default=2, ge=0)
-    # Subfolders of each folder above the last level.
     folder_branching: int = Field(default=2, ge=1)
-    # Supported files in each folder and in each library root.
     files_per_folder: int = Field(default=3, ge=0)
-    # Files of a type Onyx skips, in the root of each library.
     unsupported_files_per_library: int = Field(default=2, ge=0)
     pages_per_site: int = Field(default=3, ge=0)
     # Pages whose canvasLayout fails to expand, as a page with duplicate web
@@ -68,14 +60,10 @@ class CorpusSettings(_Settings):
     num_users: int = Field(default=8, ge=1)
     num_security_groups: int = Field(default=3, ge=0)
     num_m365_groups: int = Field(default=1, ge=0)
-    # Share of files and folders with broken inheritance.
     unique_permission_fraction: float = Field(default=0.15, ge=0, le=1)
-    # Share of the items with broken inheritance that grant read to
-    # "Everyone except external users".
     public_fraction: float = Field(default=0.1, ge=0, le=1)
     # Share of files with a sharing link. A link breaks inheritance.
     sharing_link_fraction: float = Field(default=0.05, ge=0, le=1)
-    # Relative weights of the supported file extensions.
     extension_weights: dict[str, float] = Field(
         default_factory=lambda: {
             "txt": 0.3,
@@ -135,7 +123,6 @@ class QuotaSettings(_Settings):
     delta_with_token_ru: int = Field(default=1, ge=0)
     delta_without_token_ru: int = Field(default=2, ge=0)
     download_ru: int = Field(default=1, ge=0)
-    # A fetch of a pre-authenticated download URL is not a Graph call.
     download_url_ru: int = Field(default=0, ge=0)
     list_children_ru: int = Field(default=2, ge=0)
     permission_ru: int = Field(default=5, ge=0)
@@ -145,7 +132,6 @@ class QuotaSettings(_Settings):
     # The Retry-After value, and the length of the pause that follows a
     # throttled call. None sends no header and starts no pause.
     retry_after_seconds: int | None = Field(default=10, ge=1)
-    # A throttled call also uses its RU.
     count_throttled_calls: bool = True
 
 
@@ -168,13 +154,10 @@ class LatencySettings(_Settings):
 
 
 class FaultSettings(_Settings):
-    # Share of API calls that fail with a 500 or 503.
     server_error_rate: float = Field(default=0.0, ge=0, le=1)
     # Every delta call with a token answers 410 Gone. `token=latest` and a call
     # without a token still work.
     expire_delta_tokens: bool = False
-    # Seconds a pre-authenticated download URL stays valid. 0 gives a URL
-    # that is always expired.
     download_url_ttl_seconds: int = Field(default=3_600, ge=0)
     download_url_expired_status: Literal[401, 403] = 401
     # The next N fetches of a download URL answer throttle_status with
@@ -182,8 +165,6 @@ class FaultSettings(_Settings):
     # Each throttled fetch takes one from the count.
     download_url_throttled_calls: int = Field(default=0, ge=0)
     download_url_retry_after_seconds: int = Field(default=1, ge=1)
-    # /content answers 302 to a download URL, as Graph does. False sends the
-    # bytes.
     content_redirect: bool = True
 
 
@@ -207,7 +188,6 @@ class PagingSettings(_Settings):
     site_pages_page_size: int = Field(default=100, ge=1)
     children_page_size: int = Field(default=200, ge=1)
     directory_page_size: int = Field(default=100, ge=1)
-    # SharePoint REST sends a whole collection when the caller sends no $top.
     rest_page_size: int | None = Field(default=None, ge=1)
 
 

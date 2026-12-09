@@ -31,10 +31,6 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType, FileDescriptor
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _write_file(content: bytes, *, file_type: str = "text/plain") -> str:
     return get_default_file_store().save_file(
@@ -113,11 +109,6 @@ def file_cleanup(
                 pass
 
 
-# ---------------------------------------------------------------------------
-# End-to-end via real file_store: load_chat_file / load_all_chat_files
-# ---------------------------------------------------------------------------
-
-
 class TestLoadChatFileLazy:
     def test_load_chat_file_does_not_read_bytes(
         self,
@@ -147,7 +138,6 @@ class TestLoadChatFileLazy:
         assert loaded.content == b"sentinel-bytes"
         assert read_counter.hits_for(file_id) == 1
 
-        # Second access is memoized — no further reads.
         assert loaded.content == b"sentinel-bytes"
         assert read_counter.hits_for(file_id) == 1
 
@@ -237,7 +227,6 @@ class TestLoadAllChatFilesLazy:
                 db_session=db_session,
             )
 
-        # Replay the chat history (skip root) and call the loader.
         chat_history = list(
             db_session.query(type(parent)).filter_by(chat_session_id=chat.id)
         )
@@ -258,20 +247,13 @@ class TestLoadAllChatFilesLazy:
             )
         )
         assert len(loaded) == 10
-        # No raw byte reads should have occurred during the load itself.
         assert read_counter.count == baseline, (
             f"load_all_chat_files made {read_counter.count - baseline} raw reads — "
             f"expected 0. ids: {read_counter.read_ids[baseline:]}"
         )
 
-        # Touch one file → exactly one read.
         _ = loaded[0].content
         assert read_counter.count == baseline + 1
-
-
-# ---------------------------------------------------------------------------
-# process_message-layer consumers
-# ---------------------------------------------------------------------------
 
 
 class TestConvertLoadedFilesToChatFilesLazy:
@@ -304,6 +286,5 @@ class TestConvertLoadedFilesToChatFilesLazy:
         # Wrapping must not have materialized anything.
         assert read_counter.count == baseline
 
-        # And the wrapped ChatFile, when materialized, pulls exactly once.
         assert chat_files[0].content == b"some-bytes"
         assert read_counter.count == baseline + 1

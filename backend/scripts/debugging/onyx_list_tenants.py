@@ -57,10 +57,8 @@ def main() -> None:
         parser.error("--max-args/-n requires --csv flag")
 
     try:
-        # Initialize the database engine with conservative settings
         SqlEngine.init_engine(pool_size=5, max_overflow=2)
 
-        # Get all tenant IDs
         tenant_ids = get_all_tenant_ids()
 
         # Filter to only tenant schemas (not public or other system schemas)
@@ -68,14 +66,11 @@ def main() -> None:
 
         if args.csv:
             if args.max_args:
-                # Output batched CSV lines
                 for batch in batch_list(tenant_schemas, args.max_args):
                     print(",".join(batch))
             else:
-                # Output all on one line
                 print(",".join(tenant_schemas))
         else:
-            # Print all tenant IDs, one per line
             for tenant_id in tenant_schemas:
                 print(tenant_id)
 

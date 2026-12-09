@@ -489,13 +489,11 @@ def test_required_cc_pairs_for_switchover_scopes_by_mode(
     db_session.commit()
     all_ccp = [active, paused, deleting]
     try:
-        # REINDEX uses indexable_statuses (incl PAUSED, excl DELETING)
         reindex = _required_cc_pairs_for_switchover(
             db_session, all_ccp, SwitchoverType.REINDEX
         )
         assert {c.id for c in reindex} == {active.id, paused.id}
 
-        # ACTIVE_ONLY uses active_statuses (excl PAUSED + DELETING)
         active_only = _required_cc_pairs_for_switchover(
             db_session, all_ccp, SwitchoverType.ACTIVE_ONLY
         )
@@ -1085,7 +1083,6 @@ def test_zero_retry_delay_writes_no_backoff_key(
         patch.object(swap_index, "find_documents_with_no_chunks", return_value=[]),
     ):
         assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
-    # With no backoff key the next tick re-checks immediately.
     assert not get_redis_client().exists(_verification_backoff_key(future_id))
 
 
@@ -1231,7 +1228,6 @@ def test_pre_swap_warmup_holds_the_swap_until_it_finishes(
             assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
             send_task.assert_called_once()
 
-            # A warm-up that fails (here, on a missing index) still releases the swap.
             warm_index_before_swap(
                 future_id,
                 f"missing_index_{uuid4().hex[:8]}",

@@ -13,6 +13,7 @@ import {
 } from "@/sections/model-selector/setting-controls";
 import * as Yup from "yup";
 import type { useTranslations } from "next-intl";
+import { holdsAllModels } from "@/lib/languageModels/utils";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
 
 /** Translator for the `admin.languageModels.modals` namespace, threaded into
@@ -21,24 +22,36 @@ export type LlmModalsTranslator = ReturnType<
   typeof useTranslations<"admin.languageModels.modals">
 >;
 
-// ─── modelsForPurpose ──────────────────────────────────────────────────────
-
 function isVoiceModel(model: ModelConfiguration): boolean {
   return model.supports_stt === true || model.supports_tts === true;
 }
 
+/** The models a form lists: one section's, or `"all"` for a type's merged
+ *  provider, which holds chat, decision and voice models together. */
+export type ModelSection = LLMProviderPurpose | "all";
+
+/** The section of a form for `purpose` on a provider of `providerName`. */
+export function modelSection(
+  providerName: string,
+  purpose: LLMProviderPurpose
+): ModelSection {
+  return holdsAllModels(providerName, purpose) ? "all" : purpose;
+}
+
 /**
- * The models a provider row of `purpose` lists: a voice row its speech models,
- * a decision row its decision models, a chat row the rest. A row's models
- * carry only its section's capabilities: a chat row's lose the decision flag,
- * and a decision row's serve only decisions. Decision models are opt-in, so
- * none comes selected.
+ * The models a provider row of `section` lists: a voice row its speech models,
+ * a decision row its decision models, a chat row the rest, and a merged row
+ * all of them. A section row's models carry only its section's capabilities:
+ * a chat row's lose the decision flag, and a decision row's serve only
+ * decisions. Decision models are opt-in, so none comes selected.
  */
 export function modelsForPurpose<T extends ModelConfiguration>(
   models: T[],
-  purpose: LLMProviderPurpose
+  purpose: ModelSection
 ): T[] {
   switch (purpose) {
+    case "all":
+      return models;
     case "voice":
       return models.filter(isVoiceModel);
     case "decision":
@@ -46,7 +59,7 @@ export function modelsForPurpose<T extends ModelConfiguration>(
         .filter((model) => model.supports_decisions === true)
         .map((model) => ({
           ...model,
-          is_visible: false,
+          is_enabled: false,
           supports_chat: false,
           supports_image_input: false,
         }));
@@ -67,12 +80,10 @@ export function modelsForPurpose<T extends ModelConfiguration>(
   }
 }
 
-// ─── useInitialValues ─────────────────────────────────────────────────────
-
 /** Builds the merged model list from existing + well-known, deduped by name,
  *  keeping the models of the row's section. */
 function buildModelConfigurations(
-  purpose: LLMProviderPurpose,
+  purpose: ModelSection,
   existingLlmProvider?: LLMProviderView,
   wellKnownLLMProvider?: WellKnownLLMProviderDescriptor
 ): ModelConfiguration[] {
@@ -86,16 +97,18 @@ function buildModelConfigurations(
   existingModels
     .filter((m) => purpose !== "decision" || m.supports_decisions)
     .forEach((m) => modelMap.set(m.name, m));
-  // A decision row stores only its selected models, so its saved ones are
-  // the selected ones.
+  // A decision row's selected models are its visible ones. DECISION is a
+  // capability, so a deselected model kept for its cost override still has it.
   const savedDecisionModels = new Set(
-    existingModels.filter((m) => m.supports_decisions).map((m) => m.name)
+    existingModels
+      .filter((m) => m.supports_decisions && m.is_enabled)
+      .map((m) => m.name)
   );
 
   return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
     clampModelSettings(
       purpose === "decision" && savedDecisionModels.has(m.name)
-        ? { ...m, is_visible: true }
+        ? { ...m, is_enabled: true }
         : m
     )
   );
@@ -112,13 +125,13 @@ export function useInitialValues(
   const { wellKnownLLMProvider } = useWellKnownLLMProvider(providerName);
 
   const modelConfigurations = buildModelConfigurations(
-    purpose,
+    modelSection(providerName, purpose),
     existingLlmProvider,
     wellKnownLLMProvider ?? undefined
   );
 
   const testModelName =
-    modelConfigurations.find((m) => m.is_visible)?.name ??
+    modelConfigurations.find((m) => m.is_enabled)?.name ??
     wellKnownLLMProvider?.recommended_default_model?.name;
   return {
     id: existingLlmProvider?.id,
@@ -136,8 +149,6 @@ export function useInitialValues(
     test_model_name: testModelName,
   };
 }
-
-// ─── buildValidationSchema ────────────────────────────────────────────────
 
 interface ValidationSchemaOptions {
   apiKey?: boolean;
@@ -187,14 +198,12 @@ export function buildValidationSchema(
     // A provider kept only for image models has no chat model to test with.
     test_model_name: Yup.string().when("model_configurations", {
       is: (models: ModelConfiguration[] | undefined) =>
-        (models ?? []).some((m) => m.is_visible),
+        (models ?? []).some((m) => m.is_enabled),
       then: (schema) => schema.required(t("validation.modelNameRequired")),
     }),
     ...providerFields,
   });
 }
-
-// ─── Form value types ─────────────────────────────────────────────────────
 
 /** Base form values that all provider forms share. */
 export interface BaseLLMFormValues {
@@ -210,7 +219,7 @@ export interface BaseLLMFormValues {
   is_auto_mode: boolean;
   groups: number[];
   personas: number[];
-  /** The full model list with is_visible set directly by user interaction. */
+  /** The full model list with is_enabled set directly by user interaction. */
   model_configurations: ModelConfiguration[];
   custom_config?: Record<string, string>;
   /**
@@ -236,10 +245,11 @@ export interface DefaultModelRequest {
 
 /** A staged change to one image model of the provider. */
 export interface ImageModelChange {
-  connect: boolean;
-  /** A new name: a string, null to restore the catalog name, or undefined
-   *  when unchanged. Saved only if the model is connected. */
-  customDisplayName?: string | null;
+  /** Whether the model is selected, as `is_enabled` is for every model. */
+  isEnabled: boolean;
+  /** A new name: a string, null to show the model's own name, or undefined
+   *  when unchanged. A model with no saved row saves it only if selected. */
+  displayName?: string | null;
 }
 
 /** Bound stored policy by current capability, which can shrink after a save. */
@@ -267,8 +277,6 @@ export function clampModelSettings<
   };
 }
 
-// ─── mergeFetchedModelConfigurations ──────────────────────────────────────
-
 /**
  * Merges a freshly-fetched model list with the current form state so that
  * refreshing the model list does not clobber the user's selections. Call it
@@ -278,7 +286,7 @@ export function clampModelSettings<
  * - Models of other sections are dropped (`modelsForPurpose`).
  * - If the form has no models yet (first fetch / onboarding), the fetched
  *   list is used with only settings clamped, so each provider's own default
- *   `is_visible` applies.
+ *   `is_enabled` applies, except that decision-only models start unselected.
  * - Otherwise, models that already exist in the form keep their prior unsaved
  *   edits (visibility, rename, admin settings), and newly-discovered models are
  *   added unselected so the user can opt-in explicitly.
@@ -286,20 +294,27 @@ export function clampModelSettings<
 export function mergeFetchedModelConfigurations(
   fetched: ModelConfiguration[],
   existing: ModelConfiguration[],
-  purpose: LLMProviderPurpose = "chat"
+  purpose: ModelSection = "chat"
 ): ModelConfiguration[] {
   // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
-  if (existing.length === 0) return sectionModels.map(clampModelSettings);
+  if (existing.length === 0)
+    return sectionModels.map((model) =>
+      clampModelSettings(
+        model.supports_decisions === true && model.supports_chat === false
+          ? { ...model, is_enabled: false }
+          : model
+      )
+    );
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
-    if (!prior) return clampModelSettings({ ...model, is_visible: false });
+    if (!prior) return clampModelSettings({ ...model, is_enabled: false });
     // Unsaved edits live only in form state, so a refetch has to carry them.
     return clampModelSettings({
       ...model,
-      is_visible: prior.is_visible,
-      custom_display_name: prior.custom_display_name,
+      is_enabled: prior.is_enabled,
+      display_name: prior.display_name,
       reasoning_effort_max: prior.reasoning_effort_max,
       reasoning_effort_default: prior.reasoning_effort_default,
       temperature_default: prior.temperature_default,
@@ -307,10 +322,30 @@ export function mergeFetchedModelConfigurations(
   });
 }
 
+/**
+ * Functional `setValues` updater that appends the models of `models` the form
+ * does not list yet. Listed models keep the admin's edits; added ones keep
+ * the selection `useInitialValues` gave them.
+ */
+export function withMissingModels<
+  T extends { model_configurations: ModelConfiguration[] },
+>(models: ModelConfiguration[]) {
+  return (prev: T): T => {
+    const listed = new Set(prev.model_configurations.map((m) => m.name));
+    const missing = models.filter((m) => !listed.has(m.name));
+    return missing.length === 0
+      ? prev
+      : {
+          ...prev,
+          model_configurations: [...prev.model_configurations, ...missing],
+        };
+  };
+}
+
 /** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}. */
 export function withFetchedModels<
   T extends { model_configurations: ModelConfiguration[] },
->(fetched: ModelConfiguration[], purpose: LLMProviderPurpose = "chat") {
+>(fetched: ModelConfiguration[], purpose: ModelSection = "chat") {
   return (prev: T): T => ({
     ...prev,
     model_configurations: mergeFetchedModelConfigurations(
@@ -320,8 +355,6 @@ export function withFetchedModels<
     ),
   });
 }
-
-// ─── Misc ─────────────────────────────────────────────────────────────────
 
 export type TestApiKeyResult =
   | { ok: true }

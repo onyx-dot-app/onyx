@@ -50,6 +50,17 @@ class SettingsManager:
         return response.json(), ""
 
     @staticmethod
+    def set_chrome_browser_enabled(
+        enabled: bool, user_performing_action: DATestUser
+    ) -> None:
+        """Set only the admin switch for the user's Chrome as a chat browser."""
+        client.patch(
+            f"{API_SERVER_URL}/admin/settings",
+            json={"chrome_browser_enabled": enabled},
+            headers=user_performing_action.headers,
+        ).raise_for_status()
+
+    @staticmethod
     def get_setting(
         key: str,
         user_performing_action: DATestUser,

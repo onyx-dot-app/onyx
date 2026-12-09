@@ -56,7 +56,6 @@ def start_mock_server(
                 return process, url
         except httpx.HTTPError:
             pass
-        # Waits for the next try, and sees a server that exits.
         try:
             process.wait(timeout=_POLL_SECONDS)
         except subprocess.TimeoutExpired:

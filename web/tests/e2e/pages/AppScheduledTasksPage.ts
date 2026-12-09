@@ -92,7 +92,6 @@ export class AppScheduledTasksPage {
     await expect(
       this.finishedRun.getByRole("img", { name: "New results" })
     ).toBeVisible();
-    // The rail polls the unviewed count every 30 seconds.
     await expect(this.railUnseenMarker).toBeVisible({
       timeout: RAIL_COUNT_REFRESH_MS + 10_000,
     });

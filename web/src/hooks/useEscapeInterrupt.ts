@@ -67,7 +67,6 @@ export function useEscapeInterrupt({
       if (event.key !== "Escape") return;
       // Holding Esc should only interrupt once.
       if (event.repeat) return;
-      // A popover/dialog already handled Esc (e.g. closed a menu) — leave it alone.
       if (event.defaultPrevented || event.isComposing) return;
       if (reservedLayerEvents.has(event) || hasVisibleEscapeReservedLayer()) {
         return;

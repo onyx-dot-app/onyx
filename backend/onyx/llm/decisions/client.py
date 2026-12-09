@@ -156,8 +156,12 @@ class DecisionClient:
         extra_headers: dict[str, str] | None = None,
         api_key_resolver: Callable[[], str] | None = None,
         model_configuration_id: int | None = None,
+        on_usage: Callable[[DecisionUsage, str], None] | None = None,
     ) -> None:
         self.provider = provider
+        # Called with each successful call's usage and served model, e.g. to
+        # charge an Onyx-managed key's spending.
+        self._on_usage = on_usage
         self._api_key_resolver = api_key_resolver
         self.model = model
         # The saved model configuration; admin cost overrides are keyed on it.
@@ -230,4 +234,6 @@ class DecisionClient:
             if response.usage:
                 span.span_data.usage = response.usage.model_dump()
             span.span_data.routed_model = response.model
+            if response.usage and self._on_usage:
+                self._on_usage(response.usage, response.model)
             return response

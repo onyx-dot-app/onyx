@@ -586,7 +586,6 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
             ).all()
         )
 
-    # Both admins start with a cc_pair_id=1 error notification.
     assert (
         len(
             [
@@ -619,7 +618,6 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
     assert [
         n.additional_data for n in rows_for(NotificationType.CONNECTOR_REPEATED_ERRORS)
     ] == [{"cc_pair_id": 2}]
-    # A different notif_type with the same cc_pair_id is not affected.
     assert len(rows_for(NotificationType.SCHEDULED_TASK_FAILED)) == 1
 
 
@@ -823,7 +821,6 @@ def test_connector_alert_lifecycle_producer_and_recovery_agree(
         f"/admin/connector/{cc_pair_id}"
     }
 
-    # Recovery: cleanup deletes by the same helper-built key.
     clear_connector_alerts__no_commit(
         db_session=db_session,
         cc_pair_id=cc_pair_id,
@@ -832,6 +829,5 @@ def test_connector_alert_lifecycle_producer_and_recovery_agree(
     db_session.commit()
     assert rows() == []
 
-    # Next incident re-creates fresh undismissed rows.
     produce()
     assert len(rows()) == 2

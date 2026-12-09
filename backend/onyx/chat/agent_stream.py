@@ -112,9 +112,6 @@ class BackgroundRunStream:
                     claimed=True,
                     root_session_id=self._root_session_id,
                 )
-            # The claim already marked the response running, but this stream
-            # continues it as the suspended run it was: its unfinished calls
-            # stay open for their live progress and results.
             response = execution.response.model_copy(
                 update={"status": RunStatus.SUSPENDED}
             )

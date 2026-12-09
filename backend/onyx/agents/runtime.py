@@ -6,6 +6,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack, closing
 from contextvars import copy_context
+from copy import deepcopy
 from datetime import datetime, timezone
 from functools import partial
 from types import MappingProxyType
@@ -204,7 +205,6 @@ def result_from_snapshot(record: RunState) -> RunResult:
     return RunResult(
         run_id=record.run_id,
         steps=len(record.steps),
-        # validate_run_completion restricts successful outcomes to these statuses.
         stop_reason=cast(Literal[RunStatus.COMPLETE, RunStatus.LIMIT], record.status),
         output=output.model_copy(deep=True),
     )
@@ -406,7 +406,6 @@ class Agent:
                         parent_tool_call_id=parent_tool_call_id,
                         parent_message_id=parent_message_id,
                         status=RunStatus.RUNNING,
-                        # Child instructions have identities within their own conversation.
                         input_messages=[
                             message.model_copy(
                                 deep=True,
@@ -839,6 +838,29 @@ class Run:
                     )
                 )
 
+    def record_executed_arguments(
+        self, call: ToolCall, arguments: dict[str, JsonValue]
+    ) -> None:
+        """Save the arguments that a started call runs with; see
+        `ToolExecutionRecord.executed_arguments`."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = deepcopy(arguments)
+
+    def clear_executed_arguments(self, call: ToolCall) -> None:
+        """Drop the saved arguments of a call that does not run."""
+        with self.execution_lock:
+            record, _ = self._accepting_tool_step()
+            record.tools[call.id].executed_arguments = None
+
+    def executed_arguments(self, call: ToolCall) -> dict[str, JsonValue] | None:
+        """A copy of the arguments saved for a call of the current step."""
+        with self.execution_lock:
+            execution = self._state.steps[self._progress.step_index].tools.get(call.id)
+            if execution is None or execution.executed_arguments is None:
+                return None
+            return deepcopy(execution.executed_arguments)
+
     def record_tool_results(
         self, result: ToolResult, calls: Sequence[ToolCall]
     ) -> None:
@@ -902,7 +924,6 @@ class Run:
             execution.status = (
                 ExecutionStatus.ERROR if result.is_error else ExecutionStatus.COMPLETE
             )
-            # The recorded copy: the tool still holds `result`.
             self.publish_event(
                 ToolUpdateEvent(
                     **self.event_context,
@@ -919,7 +940,6 @@ class Run:
     def record_pending_tool(
         self, call: ToolCall, pending: PendingToolInput | ChildRunWait | NestedInputWait
     ) -> None:
-        # Events show the run's copy: the tool still holds `pending`.
         pending = pending.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
@@ -932,7 +952,6 @@ class Run:
                 if len(request_ids) != len(pending.requests):
                     raise ValueError("Input request IDs must be unique within a run")
                 for nested in pending.requests:
-                    # A request that the gate opened is already shown.
                     if (
                         self._progress.open_inputs.pop(nested.request.request_id, None)
                         is None
@@ -959,7 +978,6 @@ class Run:
     def open_nested_input(self, request: NestedInputRequest) -> None:
         """Show an open request of a call that a tool makes for the model; see
         NestedCallGate."""
-        # Events show the run's copy: the tool still holds `request`.
         request = request.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
@@ -1454,7 +1472,6 @@ class Run:
         amendments, failure = self._release_amendments(self.config.hooks.on_finish)
         if failure is not None:
             if outcome == RunStatus.CANCELLED:
-                # A Stop or deadline wins: the run stays cancelled.
                 logger.warning(
                     "Run %s was cancelled; its release hook also failed: %s",
                     self.id,
@@ -1595,7 +1612,6 @@ class Run:
                         (None, None),
                     )
                 if message_id is None or call is None:
-                    # _apply_amendments logs and skips it.
                     prepared.append(amendment)
                     continue
                 try:
@@ -1609,7 +1625,6 @@ class Run:
                         )
                     )
                 except AgentCancelled:
-                    # The call gets the amendment as the hook made it.
                     logger.info(
                         "Run %s stopped preparing the amendment of %s",
                         self.id,
@@ -1847,7 +1862,6 @@ def _advance_loop(
                 run.config.hooks,
                 run.config.tools,
                 run.config.tool_phases,
-                # Built from recorded, validated objects: not validated again.
                 StepInput.model_construct(
                     history=tuple(run._history.messages),
                     input_messages=tuple(run._state.input_messages),
@@ -1945,7 +1959,6 @@ def _advance_step(
             or run.config.generation_context.stall_timeout_s,
         }
     )
-    # Compaction tells the task question from later input by this metadata.
     if any(
         not isinstance(message.metadata, InputMessageMetadata)
         and not is_input_context(message)
@@ -2354,7 +2367,6 @@ def _complete_step(run: Run) -> None:
         if (execution := step.tools.get(call.id)) is not None
         and execution.result is not None
     ]
-    # A step whose tool results all set `terminate` ends the run.
     terminated = bool(results) and all(result.terminate for result in results)
     should_continue = (
         after_step(_step_result(run, progress.options, progress.step_index))

@@ -23,7 +23,6 @@ export function OutputImageThumbnail({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (failedSrc === src) return fallback;
   return (
-    // Sandbox images are authenticated data URLs, not public Next.js assets.
     <img
       src={src}
       alt=""
@@ -88,7 +87,6 @@ export function OutputTileFrame({
               <OutputUnseenMarker className="absolute end-2 top-2" />
             )}
             <div className="min-w-0 pe-7">
-              {/* Names can come from the model or the sandbox */}
               <Text
                 dir="auto"
                 font="secondary-body"

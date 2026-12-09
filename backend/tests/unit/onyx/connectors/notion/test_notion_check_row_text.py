@@ -94,9 +94,6 @@ def _titled_gateway(**kwargs: Any) -> MagicMock:
     return gateway
 
 
-# --- Names ---
-
-
 def test_rows_have_the_design_names() -> None:
     names = [check.display_name for check in build_notion_indexing_checks()]
 
@@ -108,9 +105,6 @@ def test_rows_have_the_design_names() -> None:
         "Sample database rows",
         "Read user names",
     ]
-
-
-# --- Sign in to Notion ---
 
 
 def test_sign_in_names_the_bot_and_workspace() -> None:
@@ -239,9 +233,6 @@ def test_an_api_error_carries_the_request_and_body() -> None:
     assert result.error_detail.response_excerpt == '{"code": "internal_server_error"}'
 
 
-# --- Find shared pages ---
-
-
 def test_shared_pages_names_the_page() -> None:
     gateway = _titled_gateway(pages=[_page("Roadmap")])
 
@@ -283,9 +274,6 @@ def test_search_without_read_content_names_the_capability() -> None:
     assert result.summary == "Integration cannot read content"
     assert result.description is not None
     assert "select Read content" in result.description
-
-
-# --- Find root page ---
 
 
 def test_root_page_names_the_page() -> None:
@@ -362,9 +350,6 @@ def test_page_content_runs_after_the_root_page() -> None:
     assert results["notion_user_info"].status == CapabilityCheckStatus.PASSED
 
 
-# --- Sample page content ---
-
-
 def test_page_content_names_the_page() -> None:
     gateway = _titled_gateway(pages=[_page("Roadmap")])
 
@@ -391,9 +376,6 @@ def test_page_content_is_incomplete_when_the_root_page_has_no_blocks() -> None:
     assert result.status == CapabilityCheckStatus.INCOMPLETE
     assert result.error_kind == CheckErrorKind.INCONCLUSIVE
     assert result.summary == "No page content to sample"
-
-
-# --- Sample database rows ---
 
 
 def test_database_rows_names_the_database() -> None:
@@ -424,9 +406,6 @@ def test_database_rows_without_read_content_names_the_capability() -> None:
     result = _run("notion_database_rows", gateway)
 
     assert result.summary == "Integration cannot read database rows"
-
-
-# --- Read user names ---
 
 
 @pytest.mark.parametrize(

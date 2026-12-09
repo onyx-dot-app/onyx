@@ -31,8 +31,6 @@ var harnessMounts = []harnessMount{
 	{"spaces", "spaces_a", "spaces_b"},
 }
 
-// mkfsDir makes an ext4 image at path with one file, marker, holding text,
-// and an executable script run.sh. It returns the image size.
 func mkfsDir(t *testing.T, path, uuid, text string) uint64 {
 	t.Helper()
 	src := t.TempDir()
@@ -53,10 +51,6 @@ func mkfsDir(t *testing.T, path, uuid, text string) uint64 {
 	return uint64(st.Size())
 }
 
-// bootHarnessVM cold boots a VM with the ten drives of template layout 5:
-// rootfs, scratch, managed A, upload A/B, managed B, then the A and B slots
-// of user-uploads and spaces. Slot A of each mount has marker "a-<mount>".
-// The guest mounts neither managed slot.
 func bootHarnessVM(t *testing.T, e env, name string) *vm {
 	t.Helper()
 	dir := prepareDir(t, e, name)
@@ -119,7 +113,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 		if err != nil || r.res.GetExitCode() != 0 || r.stdout != want {
 			t.Fatalf("got %q (%v %v), want %q", r.stdout, err, r.res, want)
 		}
-		// File calls with no session reach any VM path, but not the daemon state.
 		rs, err := c.ReadFile(kctx, &pb.ReadFileRequest{Path: "/tmp/harness"})
 		if err != nil {
 			t.Fatal(err)
@@ -145,7 +138,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 	})
 
 	t.Run("cancel_sigint_process_group", func(t *testing.T) {
-		// Ctrl-C: bash handles it, its foreground child (sleep) dies of it.
 		st, err := c.Start(kctx, &pb.StartRequest{Command: &pb.Command{SessionId: "s1",
 			Argv: []string{"bash", "-c", `trap 'echo shell-int' INT; echo ready; sleep 300; echo "sleep-rc $?"`}}})
 		if err != nil {
@@ -165,7 +157,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 			!strings.Contains(r.stdout, "sleep-rc 130") {
 			t.Fatalf("handled SIGINT: %q %v", r.stdout, r.res)
 		}
-		// Python gets KeyboardInterrupt.
 		st, _ = c.Start(kctx, &pb.StartRequest{Command: &pb.Command{Argv: []string{"python3", "-u", "-c",
 			"import time\nprint('ready')\ntry:\n    time.sleep(300)\nexcept KeyboardInterrupt:\n    print('kbi')\n"}}})
 		id = st.GetStarted().GetExecutionId()
@@ -257,7 +248,6 @@ cd /etc && pwd`}, SessionId: "s1"})
 	})
 }
 
-// reasonOf is the ErrorInfo reason of a daemon error.
 func reasonOf(err error) string {
 	st, _ := status.FromError(err)
 	for _, d := range st.Details() {
@@ -298,7 +288,6 @@ func waitStdout(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, id,
 	}
 }
 
-// streamAll streams execution id from the start to its result.
 func streamAll(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, id string) result {
 	t.Helper()
 	sctx, cancel := context.WithTimeout(keyed(ctx, key), 30*time.Second)

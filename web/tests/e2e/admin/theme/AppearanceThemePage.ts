@@ -33,13 +33,11 @@ const ENTERPRISE_SETTINGS_GET = (r: Response) => {
 export class AppearanceThemePage {
   readonly page: Page;
 
-  // Form inputs
   readonly applicationNameInput: Locator;
   readonly customHelpLinkUrlInput: Locator;
   readonly customHelpLinkLabelInput: Locator;
   readonly saveButton: Locator;
 
-  // Sidebar / popover
   readonly userDropdownTrigger: Locator;
 
   constructor(page: Page) {
@@ -68,10 +66,6 @@ export class AppearanceThemePage {
   customHelpLinkAnchor(url: string): Locator {
     return this.page.locator(`a[href="${url}"]`);
   }
-
-  // ---------------------------------------------------------------------------
-  // Form interactions
-  // ---------------------------------------------------------------------------
 
   async setApplicationName(name: string) {
     await this.applicationNameInput.fill(name);
@@ -124,10 +118,6 @@ export class AppearanceThemePage {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Popover / sidebar
-  // ---------------------------------------------------------------------------
-
   async openUserDropdown() {
     await this.userDropdownTrigger.click();
   }
@@ -161,10 +151,6 @@ export class AppearanceThemePage {
       this.page.getByText("Powered by Onyx", { exact: true })
     ).toBeVisible({ timeout: 5_000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // Validation
-  // ---------------------------------------------------------------------------
 
   async expectValidationMessage(text: string) {
     await expect(this.page.getByText(text)).toBeVisible({ timeout: 5_000 });

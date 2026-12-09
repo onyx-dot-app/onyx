@@ -19,10 +19,6 @@ import {
 } from "@opal/components/inputs/disabled";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Label
-// ---------------------------------------------------------------------------
-
 interface LabelProps extends WithoutStyles<
   Omit<React.LabelHTMLAttributes<HTMLLabelElement>, "htmlFor">
 > {
@@ -45,10 +41,6 @@ function Label({ label, disabled, ref, ...props }: LabelProps) {
     />
   );
 }
-
-// ---------------------------------------------------------------------------
-// InputRow
-// ---------------------------------------------------------------------------
 
 interface InputRowProps {
   withLabel: boolean;
@@ -88,10 +80,6 @@ function InputRow({
     </InputRowProvider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Shared types
-// ---------------------------------------------------------------------------
 
 interface InputLayoutProps {
   /**
@@ -144,10 +132,6 @@ function InputMessage({ error, warning, fieldName }: InputMessageProps) {
   if (warning) return <InputErrorText type="warning">{warning}</InputErrorText>;
   return fieldName ? <FormikInputError name={fieldName} /> : null;
 }
-
-// ---------------------------------------------------------------------------
-// Vertical
-// ---------------------------------------------------------------------------
 
 interface VerticalProps extends InputLayoutProps {
   subDescription?: string | RichStr;
@@ -215,7 +199,6 @@ function Vertical({
       alignItems="start"
       className="opal-input-layout"
       data-disabled={(disabled && !ancestorDims) || undefined}
-      // The row's hover opens the input's tooltip (`disabledTooltip`).
       onPointerEnter={rowHover.onPointerEnter}
       onPointerLeave={rowHover.onPointerLeave}
     >
@@ -244,10 +227,6 @@ function Vertical({
     </InputRow>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Horizontal
-// ---------------------------------------------------------------------------
 
 interface HorizontalProps extends InputLayoutProps {
   /** Align input to the center (middle) of the label/description. */
@@ -298,7 +277,6 @@ function Horizontal({
       alignItems="start"
       className="opal-input-layout"
       data-disabled={(disabled && !ancestorDims) || undefined}
-      // The row's hover opens the input's tooltip (`disabledTooltip`).
       onPointerEnter={rowHover.onPointerEnter}
       onPointerLeave={rowHover.onPointerLeave}
     >
@@ -333,10 +311,6 @@ function Horizontal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// FormikInputError
-// ---------------------------------------------------------------------------
-
 interface FormikInputErrorProps {
   name: string;
 }
@@ -369,10 +343,6 @@ function FormikInputErrorInner({ name }: FormikInputErrorProps) {
   else return null;
 }
 
-// ---------------------------------------------------------------------------
-// InputErrorText
-// ---------------------------------------------------------------------------
-
 type InputErrorType = "error" | "warning";
 
 interface InputErrorTextProps {
@@ -403,17 +373,9 @@ function InputErrorText({
   );
 }
 
-// ---------------------------------------------------------------------------
-// InputDivider
-// ---------------------------------------------------------------------------
-
 function InputDivider() {
   return <Divider paddingParallel={2} paddingPerpendicular={2} />;
 }
-
-// ---------------------------------------------------------------------------
-// InputPadder
-// ---------------------------------------------------------------------------
 
 type InputPadderProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   ref?: React.Ref<HTMLDivElement>;
@@ -422,10 +384,6 @@ type InputPadderProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
 function InputPadder({ ref, ...props }: InputPadderProps) {
   return <div ref={ref} {...props} className="p-2 w-full" />;
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   Label,

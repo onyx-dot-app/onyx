@@ -65,7 +65,6 @@ def test_batch_get_files_by_web_view_link(mock_drive_client: httpx.Client) -> No
             "authentication_method": "uploaded",
         }
     )
-    # Long keys: the client folds a long Content-ID header over two lines.
     file_id_by_link = {
         f"https://drive.google.com/file/d/{file_id}/view?usp=drivesdk": file_id
         for file_id in readable
@@ -78,7 +77,6 @@ def test_batch_get_files_by_web_view_link(mock_drive_client: httpx.Client) -> No
     )
 
     assert result.errors == {}
-    # Each answer belongs to the link that asked for it.
     assert {link: file["id"] for link, file in result.files.items()} == (
         file_id_by_link
     )

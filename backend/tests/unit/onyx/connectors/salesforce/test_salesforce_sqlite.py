@@ -30,9 +30,6 @@ from onyx.connectors.salesforce.utils import (
 )
 from onyx.utils.logger import setup_logger
 
-# from onyx.connectors.salesforce.onyx_salesforce_type import OnyxSalesforceType
-# from onyx.connectors.salesforce.salesforce_calls import get_children_of_sf_type
-
 logger = setup_logger()
 
 
@@ -162,13 +159,11 @@ def _create_csv_file_and_update_db(
     if not records:
         return
 
-    # Get all unique fields from records
     fields: set[str] = set()
     for record in records:
         fields.update(record.keys())
     sorted_fields = sorted(fields)  # Sort for a consistent column order
 
-    # Create CSV file
     with tempfile.TemporaryDirectory() as directory:
         csv_path = os.path.join(directory, filename)
         with open(csv_path, "w", newline="", encoding="utf-8") as f:
@@ -177,7 +172,6 @@ def _create_csv_file_and_update_db(
             for record in records:
                 writer.writerow(record)
 
-        # Update the database with the CSV
         sf_db.update_from_csv(object_type, csv_path)
 
 
@@ -369,7 +363,6 @@ def _create_csv_with_example_data(sf_db: OnyxSalesforceSQLite) -> None:
         ],
     }
 
-    # Create CSV files for each object type
     for object_type, records in example_data.items():
         _create_csv_file_and_update_db(sf_db, object_type, records)
 
@@ -380,7 +373,6 @@ def _test_query(sf_db: OnyxSalesforceSQLite) -> None:
     1. All expected Account IDs are found
     2. Each Account's data matches what was inserted
     """
-    # Expected test data for verification
     expected_accounts: dict[str, dict[str, str | int]] = {
         _VALID_SALESFORCE_IDS[0]: {
             "Name": "Acme Inc.",
@@ -429,10 +421,8 @@ def _test_query(sf_db: OnyxSalesforceSQLite) -> None:
         },
     }
 
-    # Get all Account IDs
     account_ids = sf_db.find_ids_by_type(ACCOUNT_OBJECT_TYPE)
 
-    # Verify we found all expected accounts
     assert len(account_ids) == len(expected_accounts), (
         f"Expected {len(expected_accounts)} accounts, found {len(account_ids)}"
     )
@@ -440,7 +430,6 @@ def _test_query(sf_db: OnyxSalesforceSQLite) -> None:
         "Found account IDs don't match expected IDs"
     )
 
-    # Verify each account's data
     for acc_id in account_ids:
         combined = sf_db.get_record(acc_id)
         assert combined is not None, f"Could not find account {acc_id}"
@@ -464,7 +453,6 @@ def _test_upsert(sf_db: OnyxSalesforceSQLite) -> None:
     2. Creating a new account
     3. Verifying both operations were successful
     """
-    # Create CSV for updating an existing account and adding a new one
     update_data: list[dict[str, str | int]] = [
         {
             "Id": _VALID_SALESFORCE_IDS[0],
@@ -486,7 +474,6 @@ def _test_upsert(sf_db: OnyxSalesforceSQLite) -> None:
         sf_db, ACCOUNT_OBJECT_TYPE, update_data, "update_data.csv"
     )
 
-    # Verify the update worked
     updated_record = sf_db.get_record(_VALID_SALESFORCE_IDS[0])
     assert updated_record is not None, "Updated record not found"
     assert updated_record.data["Name"] == "Acme Inc. Updated", "Name not updated"
@@ -494,7 +481,6 @@ def _test_upsert(sf_db: OnyxSalesforceSQLite) -> None:
         "Description not added"
     )
 
-    # Verify the new record was created
     new_record = sf_db.get_record(_VALID_SALESFORCE_IDS[2])
     assert new_record is not None, "New record not found"
     assert new_record.data["Name"] == "New Company Inc.", "New record name incorrect"
@@ -510,7 +496,6 @@ def _test_relationships(sf_db: OnyxSalesforceSQLite) -> None:
     2. Verifying the relationships are correctly stored
     3. Testing relationship queries
     """
-    # Create test data for each object type
     test_data: dict[str, list[dict[str, str | int]]] = {
         "Case": [
             {
@@ -542,14 +527,11 @@ def _test_relationships(sf_db: OnyxSalesforceSQLite) -> None:
         ],
     }
 
-    # Create and update CSV files for each object type
     for object_type, records in test_data.items():
         _create_csv_file_and_update_db(
             sf_db, object_type, records, "relationship_test.csv"
         )
 
-    # Test relationship queries
-    # All these objects should be children of Acme Inc.
     child_ids = sf_db.get_child_ids(_VALID_SALESFORCE_IDS[0])
     assert len(child_ids) == 4, f"Expected 4 child objects, found {len(child_ids)}"
     assert _VALID_SALESFORCE_IDS[13] in child_ids, "Case 1 not found in relationship"
@@ -580,27 +562,22 @@ def _test_account_with_children(sf_db: OnyxSalesforceSQLite) -> None:
     account_ids = sf_db.find_ids_by_type(ACCOUNT_OBJECT_TYPE)
     assert len(account_ids) > 0, "No accounts found"
 
-    # For each account, get its children and verify the data
     for account_id in account_ids:
         account = sf_db.get_record(account_id)
         assert account is not None, f"Could not find account {account_id}"
 
-        # Get all child objects
         child_ids = sf_db.get_child_ids(account_id)
 
-        # For Acme Inc., verify specific relationships
         if account_id == _VALID_SALESFORCE_IDS[0]:  # Acme Inc.
             assert len(child_ids) == 4, (
                 f"Expected 4 children for Acme Inc., found {len(child_ids)}"
             )
 
-            # Get all child records
             child_records = []
             for child_id in child_ids:
                 child_record = sf_db.get_record(child_id)
                 if child_record is not None:
                     child_records.append(child_record)
-            # Verify Cases
             cases = [r for r in child_records if r.type == "Case"]
             assert len(cases) == 2, (
                 f"Expected 2 cases for Acme Inc., found {len(cases)}"
@@ -609,7 +586,6 @@ def _test_account_with_children(sf_db: OnyxSalesforceSQLite) -> None:
             assert "Test Case 1" in case_subjects, "Test Case 1 not found"
             assert "Test Case 2" in case_subjects, "Test Case 2 not found"
 
-            # Verify Contacts
             contacts = [r for r in child_records if r.type == "Contact"]
             assert len(contacts) == 1, (
                 f"Expected 1 contact for Acme Inc., found {len(contacts)}"
@@ -618,7 +594,6 @@ def _test_account_with_children(sf_db: OnyxSalesforceSQLite) -> None:
             assert contact.data["FirstName"] == "Test", "Contact first name mismatch"
             assert contact.data["LastName"] == "Contact", "Contact last name mismatch"
 
-            # Verify Opportunities
             opportunities = [r for r in child_records if r.type == "Opportunity"]
             assert len(opportunities) == 1, (
                 f"Expected 1 opportunity for Acme Inc., found {len(opportunities)}"
@@ -640,7 +615,6 @@ def _test_relationship_updates(sf_db: OnyxSalesforceSQLite) -> None:
     2. When parent reference is updated, old relationship is removed
     3. New relationship is created correctly
     """
-    # Create initial test data - Contact linked to Acme Inc.
     initial_contact = [
         {
             "Id": _VALID_SALESFORCE_IDS[40],
@@ -653,7 +627,6 @@ def _test_relationship_updates(sf_db: OnyxSalesforceSQLite) -> None:
         sf_db, "Contact", initial_contact, "initial_contact.csv"
     )
 
-    # Verify initial relationship
     acme_children = sf_db.get_child_ids(_VALID_SALESFORCE_IDS[0])
     assert _VALID_SALESFORCE_IDS[40] in acme_children, (
         "Initial relationship not created"
@@ -672,13 +645,11 @@ def _test_relationship_updates(sf_db: OnyxSalesforceSQLite) -> None:
         sf_db, "Contact", updated_contact, "updated_contact.csv"
     )
 
-    # Verify old relationship is removed
     acme_children = sf_db.get_child_ids(_VALID_SALESFORCE_IDS[0])
     assert _VALID_SALESFORCE_IDS[40] not in acme_children, (
         "Old relationship not removed"
     )
 
-    # Verify new relationship is created
     globex_children = sf_db.get_child_ids(_VALID_SALESFORCE_IDS[1])
     assert _VALID_SALESFORCE_IDS[40] in globex_children, "New relationship not created"
 
@@ -692,7 +663,6 @@ def _test_get_affected_parent_ids(sf_db: OnyxSalesforceSQLite) -> None:
     2. IDs that have children in the updated_ids list are included
     3. IDs that are neither of the above are not included
     """
-    # Create test data with relationships
     test_data = {
         ACCOUNT_OBJECT_TYPE: [
             {
@@ -718,11 +688,9 @@ def _test_get_affected_parent_ids(sf_db: OnyxSalesforceSQLite) -> None:
         ],
     }
 
-    # Create and update CSV files for test data
     for object_type, records in test_data.items():
         _create_csv_file_and_update_db(sf_db, object_type, records)
 
-    # Test Case 1: Account directly in updated_ids and parent_types
     updated_ids = [_VALID_SALESFORCE_IDS[1]]  # Parent Account 2
     parent_types = {ACCOUNT_OBJECT_TYPE}
     affected_ids_by_type = defaultdict(set)
@@ -737,7 +705,6 @@ def _test_get_affected_parent_ids(sf_db: OnyxSalesforceSQLite) -> None:
         "Direct parent ID not included"
     )
 
-    # Test Case 2: Account with child in updated_ids
     updated_ids = [_VALID_SALESFORCE_IDS[40]]  # Child Contact
     parent_types = {ACCOUNT_OBJECT_TYPE}
     affected_ids_by_type = defaultdict(set)
@@ -752,7 +719,6 @@ def _test_get_affected_parent_ids(sf_db: OnyxSalesforceSQLite) -> None:
         "Parent of updated child not included"
     )
 
-    # Test Case 3: Both direct and indirect affects
     updated_ids = [_VALID_SALESFORCE_IDS[1], _VALID_SALESFORCE_IDS[40]]  # Both cases
     parent_types = {ACCOUNT_OBJECT_TYPE}
     affected_ids_by_type = defaultdict(set)
@@ -825,7 +791,6 @@ def test_salesforce_bulk_retrieve() -> None:
         domain=None,
     )
 
-    # onyx_sf_type = OnyxSalesforceType("Contact", sf_client)
     sf_object_name = "Contact"
     queryable_fields = sf_client.get_queryable_fields_by_type(sf_object_name)
 
@@ -844,7 +809,6 @@ def test_salesforce_bulk_retrieve() -> None:
 
         assert csv_paths
 
-        # Count rows in the downloaded CSV(s)
         total_data_rows = 0
         csv_files_found = []
         for filename in os.listdir(temp_dir):
@@ -858,7 +822,6 @@ def test_salesforce_bulk_retrieve() -> None:
                         reader = csv.reader(f)
                         try:
                             next(reader)  # Attempt to skip header
-                            # Count data rows
                             num_data_rows = sum(1 for _ in reader)
                             logger.info(
                                 "Counted %s data rows in %s", num_data_rows, filename
@@ -885,29 +848,6 @@ def test_salesforce_bulk_retrieve() -> None:
         )
 
         assert total_data_rows > 1100 and total_data_rows < 1200
-
-
-# def test_salesforce_client_sobjects():
-
-#     username = os.environ["SF_USERNAME"]
-#     password = os.environ["SF_PASSWORD"]
-#     security_token = os.environ["SF_SECURITY_TOKEN"]
-
-#     sf_client = Salesforce(
-#         username=username,
-#         password=password,
-#         security_token=security_token,
-#         domain=None,
-#     )
-
-#     # does exist
-#     record = sf_client.restful("sobjects/005bm000002bBHtAAM")
-
-#     # does exist
-#     record = sf_client.sobjects.get("005bm000002bBHtAAM")
-
-#     # doesn't exist
-#     record = sf_client.sobjects.get("01234567890ABCDEFG")
 
 
 def test_normalize_record() -> None:
@@ -970,12 +910,10 @@ def _get_child_records_by_id_query(
     return query
 
 
-# TODO: move these to daily connector tests
 @pytest.mark.skip(reason="Enable when credentials are available")
 def test_salesforce_connector_single() -> None:
     """Test various manipulations of a single record"""
 
-    # this record has some opportunity child records
     parent_id = "001bm00000BXfhEAAT"
     parent_type = ACCOUNT_OBJECT_TYPE
     parent_types = [parent_type]
@@ -991,8 +929,6 @@ def test_salesforce_connector_single() -> None:
         domain=None,
     )
 
-    # onyx_parent_sf_type = OnyxSalesforceType(parent_type, sf_client)
-
     child_types: set[str] = set()
     parent_to_child_types: dict[str, set[str]] = {}  # map from parent to child types
     parent_to_child_relationships: dict[
@@ -1003,9 +939,6 @@ def test_salesforce_connector_single() -> None:
     ] = {}  # reverse map from child to parent types
     child_relationship_to_queryable_fields: dict[str, set[str]] = {}
 
-    # parent_reference_fields_by_type: dict[str, dict[str, list[str]]] = {}
-
-    # Step 1 - make a list of all the types to download (parent + direct child + USER_OBJECT_TYPE)
     logger.info("Parent object types: num=%s list=%s", len(parent_types), parent_types)
     for parent_type_working in parent_types:
         child_types_working = sf_client.get_children_of_sf_type(parent_type_working)
@@ -1014,19 +947,14 @@ def test_salesforce_connector_single() -> None:
         )
 
         for child_type, child_relationship in child_types_working.items():
-            # onyx_sf_type = OnyxSalesforceType(child_type, sf_client)
-
-            # map parent to child type
             if parent_type_working not in parent_to_child_types:
                 parent_to_child_types[parent_type_working] = set()
             parent_to_child_types[parent_type_working].add(child_type)
 
-            # map parent to child relationship
             if parent_type_working not in parent_to_child_relationships:
                 parent_to_child_relationships[parent_type_working] = set()
             parent_to_child_relationships[parent_type_working].add(child_relationship)
 
-            # reverse map child to parent
             if child_relationship not in child_to_parent_types:
                 child_to_parent_types[child_type] = set()
             child_to_parent_types[child_type].add(parent_type_working)
@@ -1043,10 +971,6 @@ def test_salesforce_connector_single() -> None:
             child_types_working.keys(),
         )
 
-    # queryable_fields_attachment = _get_all_queryable_fields_of_sf_type(sf_client, "Attachment")
-    # queryable_fields_contact_point_email = _get_all_queryable_fields_of_sf_type(sf_client, "ContactPointEmail")
-
-    # queryable_str = ",".join(queryable_fields_contact_point_email)
     sections: list[TextSection] = []
 
     queryable_fields = sf_client.get_queryable_fields_by_type(parent_type)
@@ -1066,16 +990,13 @@ def test_salesforce_connector_single() -> None:
 
     time_start = time.monotonic()
 
-    # hardcoded testing with just one parent id
     MAX_CHILD_TYPES_IN_QUERY = 20
     child_relationships: list[str] = list(parent_to_child_relationships[parent_type])
 
-    # relationship_status - the child object types added to this dict have been queried
     relationship_status: dict[str, bool] = {}
 
     child_relationships_batch = []
     for child_relationship in child_relationships:
-        # this is binary content, skip it
         if child_relationship == "Attachments":
             continue
 
@@ -1111,12 +1032,6 @@ def test_salesforce_connector_single() -> None:
         #     f"SELECT "
         #     f"Id, "
         #     f"(SELECT FIELDS(STANDARD) FROM ContactPointEmails LIMIT 10) "
-        #     f"FROM {sf_type} WHERE Id = '{parent_id}'"
-        # )
-
-        # query = (
-        #     f"SELECT "
-        #     f"{sf_type}.Id "
         #     f"FROM {sf_type} WHERE Id = '{parent_id}'"
         # )
 
@@ -1177,7 +1092,6 @@ def test_salesforce_connector_single() -> None:
         finally:
             child_relationships_batch.clear()
 
-    # get user relationship if present
     primary_owner_list = None
     if parent_last_modified_by_id:
         queryable_user_fields = sf_client.get_queryable_fields_by_type(USER_OBJECT_TYPE)

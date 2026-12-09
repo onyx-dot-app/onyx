@@ -9,7 +9,6 @@ from onyx.file_store.models import StoredFileFacts
 class FilePlanningData(PlanningData):
     # By file id. A file without a record gives no document and is absent.
     files: dict[str, StoredFileFacts]
-    # Metadata entries by file name, as indexing reads them.
     old_metadata: dict[str, Any]
     new_metadata: dict[str, Any]
 

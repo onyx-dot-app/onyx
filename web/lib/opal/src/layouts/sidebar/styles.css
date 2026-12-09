@@ -1,27 +1,9 @@
 @reference "#reference.css";
 
-/*
-  CSS custom properties required by this module — define on :root or an ancestor:
-
-    --sidebar-width-folded    Width when collapsed  (e.g. 4rem)
-    --sidebar-width-expanded  Width when open       (e.g. 15rem)
-*/
-
-/* ---------------------------------------------------------------------------
-   SidebarRoot — inner content wrapper (hosts Header / Body / Footer)
-   --------------------------------------------------------------------------- */
-
 .opal-sidebar-root__inner {
   @apply flex flex-col min-h-0 h-full;
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarRoot — desktop column
-   --------------------------------------------------------------------------- */
-
-/* `h-full`, not `h-screen`: the root frame owns the viewport height, and a
-   column asserting `100vh` on its own is what let a leaf define the app's
-   geometry (and overflow the frame on mobile, where 100vh > 100dvh). */
 .opal-sidebar-root__column {
   @apply h-full min-h-0 flex flex-col bg-background-tint-02 pb-2 shrink-0;
   width: var(--sidebar-width-expanded);
@@ -30,14 +12,6 @@
 .opal-sidebar-root__column[data-folded="true"] {
   width: var(--sidebar-width-folded);
 }
-
-/* ---------------------------------------------------------------------------
-   SidebarRoot — with a rail
-
-   The rail and the panel sit side by side. Unfolded, the root is as wide as
-   both; folded, only the rail shows and the panel is clipped, not shrunk.
-   The rail takes the folded width, so the small-screen spacer reserves it.
-   --------------------------------------------------------------------------- */
 
 .opal-sidebar-root__column[data-railed],
 .opal-sidebar-root__overlay[data-railed] {
@@ -54,7 +28,6 @@
   width: var(--sidebar-width-folded);
 }
 
-/* Folded, the rail is the whole column and needs no edge of its own. */
 [data-railed][data-folded="true"] > .opal-sidebar-root__rail {
   @apply border-transparent;
 }
@@ -64,42 +37,28 @@
   width: var(--sidebar-width-expanded);
 }
 
-/* Folded, the clipped panel also leaves the tab order and the accessibility
-   tree, once the column has finished closing. */
 [data-railed][data-folded="true"]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   visibility: hidden;
   transition: visibility 0s linear var(--duration-sidebar-fold);
 }
 
-/* Peek: folded, a hovered rail tab shows its sidebar as a card beside the
-   rail, over the page. The column keeps the folded width. */
 .opal-sidebar-root__column[data-railed][data-peek] {
   @apply relative z-40 overflow-visible;
 }
 .opal-sidebar-root__column[data-railed][data-peek]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
-  /* The floating surface colour of menus and dialogs, so the card stands
-     out from the page; it fades to the sidebar's colour as it docks. */
   @apply absolute h-auto pb-2 border border-border-01 rounded-12 shadow-box-01 bg-background-tint-00;
   inset-block: 0.5rem;
   inset-inline-start: calc(var(--sidebar-width-folded) + 0.25rem);
   visibility: visible;
-  /* Closing is a transition, not an animation, so a pointer back on the
-     card reverses it instead of replaying the entrance. */
   transition:
     opacity 150ms ease-in,
     transform 150ms ease-in;
   animation: opal-sidebar-peek-in 120ms ease-out;
 }
-/* Docking: clicking a rail tab while peeking opens the sidebar. The card
-   keeps its place over the page and settles into the column (edges, corners
-   and shadow) while the column widens, so the panel never closes and opens
-   again. Then it returns to the column's flow at the same spot. */
 .opal-sidebar-root__column[data-railed][data-docking] {
   @apply relative z-40 overflow-visible;
-  /* A decelerating curve, a little slower than a plain fold: the card and
-     the column settle together. PEEK_DOCK_MS in components.tsx waits for it. */
   --sidebar-dock-duration: 320ms;
   --sidebar-dock-ease: cubic-bezier(0.2, 0, 0, 1);
   transition: width var(--sidebar-dock-duration) var(--sidebar-dock-ease);
@@ -126,20 +85,16 @@
   will-change: inset, border-radius;
 }
 
-/* Closing, the card fades out before its content goes. */
 .opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @apply pointer-events-none;
   opacity: 0;
   transform: translateX(var(--sidebar-peek-shift));
 }
-/* Escape can come during the entrance; a dismissed fade is never reversed,
-   so it stops the entrance and lets the transition run. */
 .opal-sidebar-root__column[data-railed][data-peek][data-peek-closing="dismissed"]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   animation: none;
 }
-/* The card slides toward the rail, which is on the inline start. */
 .opal-sidebar-root__column {
   --sidebar-peek-shift: -0.25rem;
 }
@@ -152,7 +107,6 @@
     transform: translateX(var(--sidebar-peek-shift));
   }
 }
-/* Reduced motion (the OS or the app's setting): no slide, no dock glide. */
 .opal-sidebar-root__column[data-railed][data-peek]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @variant motion-reduce {
@@ -174,10 +128,6 @@
   }
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarRail
-   --------------------------------------------------------------------------- */
-
 .opal-sidebar-rail {
   @apply flex flex-col flex-1 min-h-0 gap-4 pt-3 px-2;
 }
@@ -196,9 +146,6 @@
   transition: opacity var(--duration-sidebar-fold) ease-in-out;
 }
 
-/* Unfolded, the rail shows the fold button alone. Folded, hover or keyboard
-   focus anywhere on the rail, or a peek, shows it in place of the mark. So does a mark that renders nothing (a
-   name-only brand), and a device without hover. */
 .opal-sidebar-rail__logo[data-folded="false"] .opal-sidebar-rail__fold-button,
 .opal-sidebar-rail:is(:hover, :has(:focus-visible))
   .opal-sidebar-rail__fold-button,
@@ -228,11 +175,6 @@
   @apply flex flex-col shrink-0 gap-0;
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarRoot — mobile / small overlays
-   --------------------------------------------------------------------------- */
-
-/* Shared visual column styles for overlaid sidebar */
 .opal-sidebar-root__overlay {
   @apply flex flex-col bg-background-tint-02 pb-2;
   width: var(--sidebar-width-expanded);
@@ -242,16 +184,12 @@
   width: var(--sidebar-width-folded);
 }
 
-/* Mobile: full-height overlay that slides in/out */
 .opal-sidebar-root__overlay[data-variant="mobile"] {
   @apply fixed inset-y-0 start-0 z-50 transition-transform;
   transition-duration: var(--duration-sidebar-fold);
 }
 .opal-sidebar-root__overlay[data-variant="mobile"][data-folded="true"] {
-  /* rtl: the overlay anchors at the inline start, so it hides the other way */
   @apply -translate-x-full rtl:translate-x-full;
-  /* Out of the tab order once it has slid away. A child can set itself
-     visible again, as the desktop app does for the fold button. */
   visibility: hidden;
   transition:
     transform var(--duration-sidebar-fold),
@@ -265,18 +203,15 @@
     visibility 0s;
 }
 
-/* Small: fixed overlay (spacer holds width in the layout flow) */
 .opal-sidebar-root__overlay[data-variant="small"] {
   @apply fixed inset-y-0 start-0 z-50;
 }
 
-/* Spacer that reserves the folded width in the flex row on small screens */
 .opal-sidebar-root__spacer {
   @apply shrink-0;
   width: var(--sidebar-width-folded);
 }
 
-/* Shared backdrop */
 .opal-sidebar-root__backdrop {
   @apply fixed inset-0 z-40 backdrop-blur-03 transition-opacity;
   transition-duration: var(--duration-sidebar-fold);
@@ -291,10 +226,6 @@
   @apply opacity-100 pointer-events-auto;
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarHeader — topbar row (logo + fold button) + optional pinned content
-   --------------------------------------------------------------------------- */
-
 .opal-sidebar-header {
   @apply flex flex-col gap-4;
 }
@@ -307,14 +238,8 @@
   @apply flex flex-row justify-between items-start px-1 w-full;
 }
 
-/* The brand row: the mark and the wordmark in flow, and the fold button
-   anchored to the row's end. As the column narrows, the wordmark fades in
-   place (it has a fixed width, so it never reflows) and the button moves with
-   the column's edge until it sits over the mark. Folded, the button alone
-   returns when the row is hovered or focused from the keyboard. */
 .opal-sidebar-header__brand {
   @apply relative flex flex-row items-start px-1 w-full;
-  /* The gap between mark and wordmark: 5/16 of the logo height (Figma). */
   --sidebar-logo-gap: calc(var(--sidebar-logo-size) * 5 / 16);
   gap: var(--sidebar-logo-gap);
 }
@@ -324,10 +249,8 @@
   transition: opacity var(--duration-sidebar-fold) ease-in-out;
 }
 
-/* The faster fade has it gone before the moving button reaches it. */
 .opal-sidebar-header__wordmark {
   @apply flex shrink-0 min-w-0;
-  /* The expanded row less its padding, the mark, the gap and the button. */
   width: calc(
     var(--sidebar-width-expanded) - 1.5rem - var(--sidebar-logo-size) -
       var(--sidebar-logo-gap) - 2.25rem - var(--sidebar-logo-gap)
@@ -337,7 +260,6 @@
     visibility 0s linear 0s;
 }
 
-/* The button is as tall as the mark, so the row needs no room for it. */
 .opal-sidebar-header__fold-button {
   @apply absolute top-0 z-10 flex;
   inset-inline-end: 0.25rem;
@@ -357,10 +279,6 @@
   opacity: 0;
 }
 
-/* Folded: hovering the row, or focusing it from the keyboard, shows the fold
-   button in place of the mark. So does a row that shows no mark: the caller
-   hides the logo when folded, or the mark renders nothing (a name-only
-   brand). Without these the folded header would show nothing at all. */
 .opal-sidebar-root__inner[data-folded="true"]
   .opal-sidebar-header__brand:is(
     :hover,
@@ -381,8 +299,6 @@
   opacity: 0;
 }
 
-/* A device without hover could never reveal the folded button, so it shows
-   the button in place of the mark at rest. */
 @media (hover: none) {
   .opal-sidebar-root__inner[data-folded="true"]
     .opal-sidebar-header__fold-button {
@@ -397,7 +313,6 @@
   @apply px-2;
 }
 
-/* Under a rail: the full logo, the mark and the name together. */
 .opal-sidebar-header__railed-brand {
   @apply flex flex-row items-start gap-2 px-1 min-w-0;
 }
@@ -411,10 +326,6 @@
   @apply flex flex-1 min-w-0;
 }
 
-/* Folded logo/unfold button: one control, two faces. The logo shows at rest and
-   the fold icon replaces it while the sidebar is hovered or the button holds
-   keyboard focus — pointerless input keeps the logo, which is clickable either
-   way. Sized by the caller so the swap never changes the button's footprint. */
 .opal-sidebar-header__logo-swap {
   @apply flex items-center justify-center;
 }
@@ -439,25 +350,14 @@
   display: flex;
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarFooter
-   --------------------------------------------------------------------------- */
-
 .opal-sidebar-footer {
   @apply pt-4 px-2;
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarBody
-   --------------------------------------------------------------------------- */
-
-/* Applied to the ShadowDiv wrapper, which provides positioning and column flow */
 .opal-sidebar-body {
   @apply flex-1;
 }
 
-/* Applied to the ShadowDiv scroll container, which provides overflow-y-auto.
-   Thin themed scrollbar keeps position/drag affordance without the default bar. */
 .opal-sidebar-body__scroll {
   @apply flex-1 min-h-0 flex flex-col;
   /* Never scrolls sideways: while the column widens, content that cannot
@@ -478,15 +378,10 @@
   min-height: 2rem;
 }
 
-/* ---------------------------------------------------------------------------
-   SidebarSection
-   --------------------------------------------------------------------------- */
-
 .opal-sidebar-section__header {
   @apply pt-3 ps-2 pe-1 flex flex-row justify-between items-center;
 }
 
-/* min-w-0 lets the title shrink so its text can be cut. */
 .opal-sidebar-section__title {
   @apply flex min-w-0 px-0.5 py-1.5;
 }

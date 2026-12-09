@@ -15,16 +15,18 @@ and admins see it disabled with a prompt to set up voice.
 
 <Steps>
   <Step title="Connect a voice provider">
-    Open **Admin Panel → AI Providers**. In the **Voice** section,
-    click **Connect** on a provider and enter its credentials. You can connect more than one voice provider,
-    and more than one of each type.
+    Open **Admin Panel → AI Providers**. Click **Connect** on a provider and enter its credentials.
+    ElevenLabs and Azure Speech are in the **Voice** section. OpenAI and Zoom are in the **Add Provider** section,
+    where one provider holds all of their models. Then select its voice models in the **Models** list.
+    You can connect more than one voice provider, and more than one of each type.
 
     <img className="rounded-image" src="/assets/admins/actions/voice-mode/voice_mode_dashboard.webp" alt="Voice section on the AI Providers page"/>
 
     <Tabs tabs={["OpenAI", "Azure Speech", "ElevenLabs", "Zoom"]}>
       <Tab title="OpenAI">
-        Create an API key in the [OpenAI dashboard](https://platform.openai.com/api-keys),
-        or reuse an OpenAI key you already use for a chat model. Enter it in the **API Key** field.
+        Connect the **OpenAI** card. One OpenAI provider holds its chat, decision and voice models,
+        so you enter the key once. Create an API key in the [OpenAI dashboard](https://platform.openai.com/api-keys)
+        and enter it in the **API Key** field.
 
         OpenAI offers Whisper and GPT Transcribe for speech to text, and **TTS-1** (optimized for speed)
         and **TTS-1 HD** (optimized for quality) for text to speech.
@@ -53,7 +55,7 @@ and admins see it disabled with a prompt to set up voice.
         2. In Onyx, enter the **API Key** and **API Secret**.
         3. Select the **Spoken Language** that Zoom Scribe should transcribe.
 
-        Zoom Decisions is a separate provider in the **Decisions** section. It needs its own connection.
+        The same Zoom provider also lists the Zoom Decisions models.
       </Tab>
     </Tabs>
   </Step>

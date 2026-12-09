@@ -63,9 +63,6 @@ def get_kg_exposed(
     return kg_config_settings.KG_EXPOSED
 
 
-# global resets
-
-
 @admin_router.put("/reset")
 def reset_kg(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
@@ -74,9 +71,6 @@ def reset_kg(
     reset_full_kg_index__commit(db_session)
     populate_missing_default_entity_types__commit(db_session=db_session)
     return get_kg_entity_types(db_session=db_session)
-
-
-# configurations
 
 
 @admin_router.get("/config")
@@ -106,20 +100,16 @@ def enable_or_disable_kg(
         disable_kg()
         return
 
-    # Enable KG
     enable_kg(enable_req=req)
     populate_missing_default_entity_types__commit(db_session=db_session)
 
-    # Get the search and knowledge graph tools
     search_tool = get_builtin_tool(db_session=db_session, tool_type=SearchTool)
     kg_tool = get_builtin_tool(db_session=db_session, tool_type=KnowledgeGraphTool)
 
-    # Check if we have a previously created persona
     kg_config_settings = get_kg_config_settings()
     persona_id = kg_config_settings.KG_BETA_PERSONA_ID
 
     if persona_id is not None:
-        # Try to restore the existing persona
         try:
             persona = get_persona_by_id(
                 persona_id=persona_id,
@@ -139,7 +129,6 @@ def enable_or_disable_kg(
             # If persona doesn't exist or can't be restored, create a new one below
             pass
 
-    # Create KG Beta persona (private to the admin who enabled KG)
     persona_request = PersonaUpsertRequest(
         name=TMP_DRALPHA_PERSONA_NAME,
         description=KG_BETA_ASSISTANT_DESCRIPTION,
@@ -165,12 +154,8 @@ def enable_or_disable_kg(
         user=user,
         db_session=db_session,
     )
-    # Store the persona ID in the KG config
     kg_config_settings.KG_BETA_PERSONA_ID = persona_snapshot.id
     set_kg_config_settings(kg_config_settings)
-
-
-# entity-types
 
 
 @admin_router.get("/entity-types")

@@ -144,7 +144,6 @@ def test_langfuse_requires_both_keys(
     db_session.commit()
     assert resolve_effective_tracing_config().langfuse is None
 
-    # Add the public key -> now enabled.
     upsert_tracing_provider(
         provider_type=TracingProviderType.LANGFUSE,
         api_key=None,

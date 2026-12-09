@@ -194,9 +194,6 @@ class _Liveness:
         if tenant_cache.exists(_STARTING_PREFIX + str(sandbox_id)):
             return True
         record = get_container_record(tenant_cache, sandbox_id)
-        # A record has no TTL and outlives a pod that Kubernetes deleted: it
-        # counts while the container sweep sees its container, or while its
-        # activity is recent.
         if record is not None and (
             self._now - record.last_active < _CONTAINER_RECORD_COUNTS_SECONDS
             or tenant_cache.exists(_CONTAINER_SEEN_PREFIX + str(sandbox_id))
@@ -318,7 +315,6 @@ def _record_start(
     if plan.tier is SandboxTier.NON_PAYING:
         shared_cache.set_add(_NON_PAYING_SET_KEY, member)
     else:
-        # A tenant that started paying: its sandbox leaves the non-paying set.
         shared_cache.set_remove(_NON_PAYING_SET_KEY, member)
 
 

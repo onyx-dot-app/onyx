@@ -607,7 +607,6 @@ def insert_user_group(db_session: Session, user_group: UserGroupCreate) -> UserG
     db_session.add(db_user_group)
     db_session.flush()  # give the group an ID
 
-    # Every group gets the "basic" permission by default
     db_session.add(
         PermissionGrant(
             group_id=db_user_group.id,
@@ -693,7 +692,6 @@ def add_users_to_user_group(
         )
 
     _check_user_group_is_modifiable(db_user_group)
-    # gate here too: the no-op early return below skips update_user_group's copy
     _assert_default_group_update_allowed(user, db_user_group, attaching_cc_pairs=False)
 
     current_user_ids = [user.id for user in db_user_group.users]
@@ -921,7 +919,6 @@ def update_user_group(
         db_user_group,
         attaching_cc_pairs=bool(added_cc_pair_ids),
     )
-    # A newly attached pair gets EDITOR.
     assert_cc_pairs_attachable_to_group(
         db_session,
         user,
@@ -1011,7 +1008,6 @@ def update_user_group(
     if cc_pairs_updated and not DISABLE_VECTOR_DB:
         db_user_group.is_up_to_date = False
 
-    # update "time_updated" to now
     db_user_group.time_last_modified_by_user = func.now()
 
     recompute_user_permissions__no_commit(
@@ -1240,8 +1236,6 @@ def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> 
         db_session=db_session, user_group_id=user_group_id
     )
 
-    # Recompute permissions for affected users now that their
-    # membership in this group has been removed
     recompute_user_permissions__no_commit(affected_user_ids, db_session)
 
     db_user_group.is_up_to_date = False
@@ -1258,7 +1252,6 @@ def delete_user_group(db_session: Session, user_group: UserGroup) -> None:
 
 
 def mark_user_group_as_synced(db_session: Session, user_group: UserGroup) -> None:
-    # cleanup outdated relationships
     _cleanup_user_group__cc_pair_relationships__no_commit(
         db_session=db_session, user_group_id=user_group.id, outdated_only=True
     )
@@ -1340,7 +1333,6 @@ def set_group_permissions_bulk__no_commit(
     added: list[Permission] = []
     removed: list[Permission] = []
 
-    # Enable desired permissions
     for perm in desired_permissions:
         existing = grant_map.get(perm)
         if existing is not None:
@@ -1360,7 +1352,6 @@ def set_group_permissions_bulk__no_commit(
             )
             added.append(perm)
 
-    # Disable toggleable permissions not in the desired set
     for perm, grant in grant_map.items():
         if (
             perm not in desired_permissions

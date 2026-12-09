@@ -161,9 +161,6 @@ def test_authorize_params_of_a_manual_client_are_no_host_values(
     assert preset_host_values(integration, db_session) == {}
 
 
-# A host change through the admin API
-
-
 _HOST_CREDENTIALS = {
     "subdomain": "acme",
     "client_id": "zd-client",

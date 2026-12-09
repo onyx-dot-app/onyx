@@ -158,7 +158,6 @@ class TestIndexingTaskPrerun:
         ):
             task = _make_task("connector_doc_fetching_task")
             kwargs = {"cc_pair_id": 1, "tenant_id": "public"}
-            # Should not raise
             on_indexing_task_prerun("task-1", task, kwargs)
 
 
@@ -167,7 +166,6 @@ class TestIndexingTaskPostrun:
         task = _make_task("some_other_task")
         kwargs = {"cc_pair_id": 1, "tenant_id": "public"}
         on_indexing_task_postrun("task-1", task, kwargs, "SUCCESS")
-        # Should not raise
 
     def test_emits_completed_and_duration(self) -> None:
         _connector_cache[("public", 42)] = ConnectorInfo(
@@ -177,7 +175,6 @@ class TestIndexingTaskPostrun:
         task = _make_task("docprocessing_task")
         kwargs = {"cc_pair_id": 42, "tenant_id": "public"}
 
-        # Simulate prerun
         on_indexing_task_prerun("task-1", task, kwargs)
 
         before_completed = INDEXING_TASK_COMPLETED.labels(
@@ -248,7 +245,6 @@ class TestIndexingTaskPostrun:
         task = _make_task("docprocessing_task")
         kwargs = {"cc_pair_id": 42, "tenant_id": "public"}
 
-        # No prerun — should still emit completed counter, just skip duration
         on_indexing_task_postrun("task-1", task, kwargs, "SUCCESS")
 
 

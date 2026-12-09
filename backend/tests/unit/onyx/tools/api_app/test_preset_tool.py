@@ -119,12 +119,10 @@ def test_sends_the_request_of_its_action_with_the_credential() -> None:
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
-        # The request of a second action names the tool of that action.
         (
             {"method": "POST", "url": "https://api.github.com/repos/o/r/issues"},
             "app__7__github_issues_create",
         ),
-        # A request that is no catalog action goes to the other-request action.
         (
             {"method": "DELETE", "url": "https://api.github.com/repos/o/r"},
             "app__7__request",
@@ -354,9 +352,7 @@ def test_a_timeout_or_lost_connection_is_unreachable(
     ("status", "auth_method", "expected"),
     [
         (401, IntegrationAuthMethod.API_KEY, True),
-        # A missing permission is not a sign-in problem.
         (403, IntegrationAuthMethod.API_KEY, False),
-        # An app with no sign-in has nothing to connect.
         (401, None, False),
     ],
 )

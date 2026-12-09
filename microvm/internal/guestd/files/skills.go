@@ -133,7 +133,6 @@ func ownedByUs(fi fs.FileInfo) bool {
 	return ok && int(st.Uid) == os.Geteuid()
 }
 
-// installedVersion returns the version of the installed skill, or "".
 func installedVersion(root *os.Root, name string) string {
 	f, err := root.OpenFile(name+"/"+SkillVersionFile, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {

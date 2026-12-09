@@ -121,7 +121,6 @@ def test_forked_child_gets_a_free_lock_and_an_empty_buffer(
 ) -> None:
     record_search_sample("hybrid", 0.01, 5, SearchResult.OK)
     inherited_lock = search_samples._buffer.lock
-    # The fork happens while the parent's flusher holds the lock.
     with inherited_lock:
         search_samples._reset_buffer_after_fork()
         assert search_samples._buffer.lock is not inherited_lock
@@ -142,7 +141,6 @@ def test_activity_window_rate_and_percentiles(cache: CacheBackend) -> None:
             # Before the first whole minute: outside the window.
             _sample(first_minute_ms - 1, 5),
             _sample(first_minute_ms, 5),
-            # 20 fast searches two minutes ago, and one slow search now.
             *(_sample(now_ms - 2 * MINUTE_MS + i, 10 + i) for i in range(20)),
             _sample(now_ms - 1, 50_000, SearchResult.TIMEOUT),
         ],
@@ -189,8 +187,6 @@ def test_listed_searches_are_capped(
     assert activity.sampled
     notable = [s for s in activity.samples if s.client_ms > 20]
     assert [s.at_ms for s in notable] == [s.at_ms for s in (slow + failed)[-8:]]
-    # The 500 fast searches of one minute are cut to a random few, the same
-    # few on every read.
     typical = [s.at_ms for s in activity.samples if s.client_ms == 20]
     assert len(typical) == search_samples.MAX_TYPICAL_SAMPLES_PER_MINUTE
     assert typical == sorted(typical)
@@ -219,7 +215,6 @@ def test_a_minute_over_the_batch_cap_is_marked_partial(
 def test_only_main_search_queries_count(cache: CacheBackend) -> None:
     now_ms = 1_800_000_030_000
     minute_ms = now_ms // MINUTE_MS * MINUTE_MS
-    # One user search: the main query, then the cheap fetches that follow it.
     _write(
         cache,
         [

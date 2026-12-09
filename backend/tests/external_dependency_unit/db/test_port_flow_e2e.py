@@ -209,7 +209,6 @@ def test_port_flow_end_to_end(
     present_index_name = f"test_e2e_present_{uuid4().hex[:8]}"
     future_index_name = f"test_e2e_future_{uuid4().hex[:8]}"
 
-    # The dev DB's real current row — restore this in teardown.
     original_present_id = get_current_search_settings(db_session).id
 
     pair: ConnectorCredentialPair | None = None
@@ -220,13 +219,11 @@ def test_port_flow_end_to_end(
     promoted = False
 
     try:
-        # --- SETUP: cc_pair + docs ---
         pair = make_cc_pair(db_session)
         doc_ids = seed_cc_pair_documents(
             db_session, pair, _NUM_DOCS, prefix="e2edoc-", unique=True
         )
 
-        # --- SETUP: SearchSettings (present-like PAST + FUTURE) ---
         present_like = create_search_settings(
             _make_saved_settings(
                 index_name=present_index_name,
@@ -250,7 +247,6 @@ def test_port_flow_end_to_end(
         )
         future_id = future.id
 
-        # --- SETUP: OpenSearch indices + seed PRESENT chunks ---
         present_client = _create_os_index(present_index_name)
         future_client = _create_os_index(future_index_name, future_quantization)
 
@@ -269,7 +265,6 @@ def test_port_flow_end_to_end(
         present_client.bulk_index_documents(documents=chunks, tenant_state=tenant_state)
         present_client.refresh_index()
 
-        # --- KICKOFF: check_for_port scoped to our FUTURE + cc_pair ---
         celery_app = MagicMock()
         with (
             patch.object(
@@ -297,7 +292,6 @@ def test_port_flow_end_to_end(
         ):
             run_port_attempt(attempt_id)
 
-        # --- ASSERT PORT ---
         db_session.expire_all()
         attempt = get_port_attempt(db_session, attempt_id)
         assert attempt is not None
@@ -320,10 +314,8 @@ def test_port_flow_end_to_end(
                 if expect_copy:
                     assert fetched.content_vector == pytest.approx(_PLACEHOLDER_VECTOR)
                 else:
-                    # Re-embedded: the vector is NOT the seeded placeholder.
                     assert fetched.content_vector != _PLACEHOLDER_VECTOR
 
-        # --- SWAP ---
         port_row = get_port_attempt(db_session, attempt_id)
         assert port_row is not None and port_row.time_completed is not None
         # A real (non-seed) FUTURE index attempt landing after the port.
@@ -368,7 +360,6 @@ def test_port_flow_end_to_end(
         assert old_settings is not None
         promoted = True
 
-        # --- ASSERT SWAP ---
         db_session.expire_all()
         future_row = db_session.get(SearchSettings, future_id)
         present_like_row = db_session.get(SearchSettings, present_like_id)

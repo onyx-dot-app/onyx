@@ -24,8 +24,6 @@ const (
 	changedFilesUntaggedSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-// fakeOSV serves canned advisories per action name and records every queried
-// name. Names listed in failing get a 500.
 type fakeOSV struct {
 	t          *testing.T
 	advisories map[string][]osvVuln
@@ -97,7 +95,6 @@ jobs:
       - uses: tj-actions/changed-files@`+changedFilesFixedSHA+`
       - uses: tj-actions/changed-files@`+changedFilesUntaggedSHA+`
 `)
-	// Same ref as ci.yml: collapses into the ci.yml finding.
 	writeFixture(t, root, ".github/workflows/release.yaml", `on: push
 jobs:
   release:

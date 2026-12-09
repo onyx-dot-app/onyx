@@ -1,4 +1,3 @@
-// Vendored RNR `separator`, reconciled to Onyx tokens (`bg-border` → `bg-border-01`).
 import { cn } from "@/lib/utils";
 import * as SeparatorPrimitive from "@rn-primitives/separator";
 

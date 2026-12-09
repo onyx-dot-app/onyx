@@ -74,7 +74,6 @@ func TestProfileListEditsOneEntry(t *testing.T) {
 		{"monitoring,s3-filestore,gpu", "monitoring,gpu", "monitoring,s3-filestore,gpu"},
 		{"monitoring", "monitoring", "monitoring,s3-filestore"},
 		{"", "", "s3-filestore"},
-		// Hand-written values are not always tidy.
 		{" monitoring , s3-filestore ", "monitoring", " monitoring , s3-filestore "},
 		{"monitoring,,gpu", "monitoring,gpu", "monitoring,gpu,s3-filestore"},
 	}

@@ -34,7 +34,6 @@ def decrypt_raw_credential(encrypted_value: str, key: str | None = None) -> None
         key: Legacy encryption key to use. None means use the process keyring
              from the environment, empty string means just decode as UTF-8.
     """
-    # Strip common hex prefixes
     if encrypted_value.startswith("\\x"):
         encrypted_value = encrypted_value[2:]
     elif encrypted_value.startswith("x"):

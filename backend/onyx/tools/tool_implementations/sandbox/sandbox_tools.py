@@ -544,7 +544,6 @@ def _change_file(
             ).encode()
         except PatchError as error:
             raise tool_error(str(error)) from error
-        # A Stop during the checks changes nothing.
         invocation.cancellation.check()
         _write_file(sandbox, ref, path, data, info)
     return ApplyPatchFileChange(path=path, change="add" if created else "update")
@@ -619,7 +618,6 @@ class ApplyPatchTool(_FileTool):
                     if path is not None
                 )
             )
-            # A new file or a link is known by its directory and name.
             checked = list(
                 dict.fromkeys(
                     [*paths, *(posixpath.dirname(path) or "." for path in paths)]
@@ -662,7 +660,6 @@ class ApplyPatchTool(_FileTool):
                             )
                         )
                     elif isinstance(hunk, DeleteFile):
-                        # A link goes, not its target.
                         if not info.is_link:
                             _check_patchable(hunk.path, info)
                             if not info.exists:
@@ -720,7 +717,6 @@ class ApplyPatchTool(_FileTool):
             except PatchError as error:
                 raise _verification_failed(str(error)) from error
 
-            # A Stop during the checks changes nothing.
             invocation.cancellation.check()
             changed: list[str] = []
             for path, change in writes + deletes:
@@ -848,7 +844,6 @@ class _LibraryTool(SandboxTool):
 
     RUNS_AGAIN = True
     CODE_MODE_NAMESPACE = "library"
-    # The group's line in the run tool's description.
     CODE_MODE_NAMESPACE_DESCRIPTION = (
         "Find and read the user's published files, copy them into this chat, "
         "add versions to them, and change or delete them; create a file here "
@@ -876,7 +871,6 @@ class _LibraryTool(SandboxTool):
         )
 
     def tool_definition(self) -> ToolDefinition:
-        # Not strict: the arguments have nested models.
         return tool_definition_from_arguments(
             self.name, self.description, self.arguments
         )
@@ -1101,11 +1095,6 @@ class SandboxToolset(NamedTuple):
     tools: tuple[type[SandboxTool], ...]
 
 
-# The sandbox tools of a chat turn by the tool family of its model. Claude
-# models get the tools they work with: edit and write for files, and the
-# artifact tool for published files. The others get apply_patch and the
-# library tools. No turn gets both sets. The turn builds them, and its prompt
-# and token estimate name them.
 SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {
     ToolFamily.CLAUDE: SandboxToolset(
         shell=SHELL_SHAPES[ToolFamily.CLAUDE],

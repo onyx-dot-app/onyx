@@ -26,7 +26,6 @@ import (
 // goes through logrus so its exit handlers run; tests replace it.
 var exitHook = func(code int) { log.StandardLogger().Exit(code) }
 
-// stackOptions holds the flags shared by the lifecycle subcommands.
 type stackOptions struct {
 	devstack.Options
 	JSON bool
@@ -115,7 +114,6 @@ func newStackLifecycleCommand(name, short string) *cobra.Command {
 				log.Error(err)
 				switch {
 				case errors.Is(err, devstack.ErrLocked):
-					// The printed status is older context, not this run's result.
 					exitHook(3)
 				case status != nil && status.Phase != devstack.PhaseFailed:
 					exitHook(2)
@@ -346,8 +344,6 @@ func runStackLogs(stack *devstack.Stack, services []string, lines int, follow bo
 	return tail.Run()
 }
 
-// stackProvider runs the host-specific steps with the existing ods
-// commands: compose, env and alembic.
 type stackProvider struct {
 	stack *devstack.Stack
 }
@@ -511,7 +507,6 @@ func (b *commandOutputTail) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// lastLines returns the last n lines of text.
 func lastLines(text string, n int) string {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	if len(lines) > n {

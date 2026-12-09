@@ -93,9 +93,6 @@ def test_access_matrix(
     assert_response(resp, method, path, user_kind, expected)
 
 
-# Scope matrix — MANAGE_DOCUMENT_SETS is in SCOPED_MANAGER_PERMISSIONS.
-
-
 class _ScopedDocSet(NamedTuple):
     """Update re-sends groups and cc_pairs, so the id alone isn't enough."""
 

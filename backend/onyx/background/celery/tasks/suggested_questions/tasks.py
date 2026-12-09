@@ -217,7 +217,6 @@ def _run_pool(tenant_id: str, reason: str, requester_id: UUID | None) -> None:
             )
             return
         people = get_recently_active_users(db_session, started)
-        # Each person's private shelf skips the documents already on it.
         private_covered = {
             person.id: fresh_document_ids(
                 load_user_record(person.id, refresh_cache=True).questions, started

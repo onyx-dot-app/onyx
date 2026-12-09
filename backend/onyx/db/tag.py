@@ -37,7 +37,6 @@ def check_tag_validity(tag_key: str, tag_value: str) -> bool:
     return True
 
 
-# (tag_key, tag_value, source, is_list): the unique key of a Tag row.
 _TagKey = tuple[str, str, DocumentSource, bool]
 
 
@@ -90,7 +89,6 @@ def upsert_document_tags_batch(
         return
 
     all_tag_keys: set[_TagKey] = set()
-    # A later entry for the same document wins.
     doc_id_to_tag_keys: dict[str, set[_TagKey]] = {}
     for document in documents:
         tag_keys = _tag_keys_for_metadata(document.source, document.metadata)
@@ -252,7 +250,6 @@ def get_structured_tags_for_document(
     for tag in document.tags:
         if tag.is_list:
             document_metadata.setdefault(tag.tag_key, [])
-            # should always be a list (if tag.is_list is always True for this key), but just in case
             if not isinstance(document_metadata[tag.tag_key], list):
                 logger.warning(
                     "Inconsistent is_list for document %s, tag_key %s",
@@ -266,7 +263,6 @@ def get_structured_tags_for_document(
         # set value (ignore duplicate keys, though there should be none)
         document_metadata.setdefault(tag.tag_key, tag.tag_value)
 
-        # should always be a value, but just in case (treat it as a list in this case)
         if isinstance(document_metadata[tag.tag_key], list):
             logger.warning(
                 "Inconsistent is_list for document %s, tag_key %s",
@@ -335,8 +331,6 @@ def delete_orphan_tags_batched(
     while True:
         num_deleted = _delete_orphan_tags_batch(db_session, batch_size)
         if num_deleted == 0:
-            # nothing to persist, but the probe opened a transaction — end it
-            # rather than leaving the session idle-in-transaction
             db_session.rollback()
             break
         db_session.commit()

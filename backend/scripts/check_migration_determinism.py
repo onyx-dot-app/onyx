@@ -22,7 +22,6 @@ from pathlib import Path
 
 # Head of the chain when the rule landed. Everything at or before it is history.
 _RULE_LANDED_AT = "25053020dd5a"
-# A deliberate exception, such as a value the gate is known to ignore, opts out per statement.
 ALLOW_MARKER = "migration-determinism: allow"
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _VERSIONS_DIR = _BACKEND_DIR / "alembic" / "versions"
@@ -53,10 +52,7 @@ _CLOCKS = {"datetime", "date"}
 _DEFAULT_CALLS = {"now", "gen_random_uuid"}
 _NOT_ROW_CALLS = {"Column", "create_table", "add_column", "alter_column"}
 _SQLALCHEMY_MODULES = {"sa", "sqlalchemy"}
-# Packages whose contents change between releases, unlike a revision file.
 _APP_PACKAGES = {"onyx", "ee", "shared_configs"}
-# Calls whose result holds the members of the iterables they get. Itertools
-# functions count under the names the revision imports them as.
 _ITERABLE_BUILTINS = {
     "dict",
     "enumerate",
@@ -208,7 +204,6 @@ def _is_app_value(
     if isinstance(node, ast.Attribute | ast.Subscript | ast.Starred):
         parts = [node.value]
     elif isinstance(node, ast.Call):
-        # A call over app values in its arguments, or a call of an app value.
         iterable_call = ast.unparse(node.func) in iterable_calls
         unpacked = [k.value for k in node.keywords if k.arg is None]
         parts = [*node.args, *unpacked] if iterable_call else [node.func]

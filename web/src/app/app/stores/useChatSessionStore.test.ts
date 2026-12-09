@@ -151,7 +151,6 @@ describe("the right panel, per chat", () => {
       rightPanelFileTab(FILE_A),
     ]);
 
-    // A closed panel stays closed
     useChatSessionStore.getState().updateCurrentRightPanel({
       type: "closePanel",
     });

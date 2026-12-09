@@ -225,7 +225,6 @@ def test_create_user_default_group_and_account_type(
     assert resp.status_code == 201
     user_id = resp.json()["id"]
 
-    # --- Verify group assignment via SCIM GET ---
     get_resp = ScimClient.get(f"/Users/{user_id}", scim_token)
     assert get_resp.status_code == 200
     groups = get_resp.json().get("groups", [])
@@ -233,7 +232,6 @@ def test_create_user_default_group_and_account_type(
     assert "Basic" in group_names, f"Expected 'Basic' in groups, got {group_names}"
     assert "Admin" not in group_names, "SCIM user should not be in Admin group"
 
-    # --- Verify account_type via admin API ---
     admin = UserManager.login_as_user(
         DATestUser(
             id="",
@@ -377,7 +375,6 @@ def test_patch_deactivate_user(scim_token: str, idp_style: str) -> None:
     assert resp.status_code == 200
     assert resp.json()["active"] is False
 
-    # Confirm via GET
     get_resp = ScimClient.get(f"/Users/{created['id']}", scim_token)
     assert get_resp.json()["active"] is False
 
@@ -391,7 +388,6 @@ def test_patch_reactivate_user(scim_token: str, idp_style: str) -> None:
         idp_style,
     ).json()
 
-    # Deactivate
     deactivate_resp = ScimClient.patch(
         f"/Users/{created['id']}",
         scim_token,
@@ -402,7 +398,6 @@ def test_patch_reactivate_user(scim_token: str, idp_style: str) -> None:
     assert deactivate_resp.status_code == 200
     assert deactivate_resp.json()["active"] is False
 
-    # Reactivate
     resp = ScimClient.patch(
         f"/Users/{created['id']}",
         scim_token,
@@ -429,11 +424,6 @@ def test_delete_user(scim_token: str, idp_style: str) -> None:
     # Second DELETE returns 404 per RFC 7644 §3.6 (mapping removed)
     resp2 = ScimClient.delete(f"/Users/{created['id']}", scim_token)
     assert resp2.status_code == 404
-
-
-# ------------------------------------------------------------------
-# Error cases
-# ------------------------------------------------------------------
 
 
 def test_create_user_missing_external_id(scim_token: str, idp_style: str) -> None:
@@ -550,7 +540,6 @@ def test_reactivate_user_seat_limit(scim_token: str, idp_style: str) -> None:
 
     r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB_NUMBER)
 
-    # Seed license capped at current active users -> reactivation should fail
     _seed_license(r, seats=1)
 
     try:

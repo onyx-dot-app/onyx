@@ -162,7 +162,6 @@ function streamError(error: string, errorCode?: string): StreamEvent {
   return { error, error_code: errorCode ?? null } as unknown as StreamEvent;
 }
 
-// The saved session of one question (10) and its answer (11).
 function savedTurn(packets: unknown[], answer = "") {
   return {
     chat_session_id: "s1",
@@ -196,7 +195,6 @@ function savedTurn(packets: unknown[], answer = "") {
   };
 }
 
-// The requests that the latest response of session s1 shows as waiting.
 function waitingIds(): string[] {
   const tree = useChatSessionStore.getState().sessions.get("s1")?.messageTree;
   const response = tree ? getLatestMessageChain(tree).at(-1) : undefined;
@@ -345,7 +343,6 @@ describe("useChatController", () => {
     await waitFor(() =>
       expect(resumeMock).toHaveBeenCalledWith("s1", 11, 0, expect.anything()),
     );
-    // The card stays reachable: the response is still a live answer, not an error.
     await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
     expect(result.current.messages.map((m) => m.type)).toEqual([
       "user",
@@ -846,7 +843,6 @@ describe("useChatController", () => {
     expect(messages.map((m) => m.type)).toEqual(["user", "error"]);
     expect(messages[1]!.message).toBe("The model exploded.");
     expect(messages[1]!.errorCode).toBe("RATE_LIMIT");
-    // The partial answer stays with the error.
     expect(accumulated(messages[1]!.packets)).toBe("Partial ");
   });
 
@@ -1088,7 +1084,6 @@ describe("useChatController", () => {
       preferred: null,
       internal_search_filters: null,
     });
-    // Null, not omitted: the backend then runs the agent's own default model.
     expect(body.llm_override).toBeNull();
   });
 
@@ -1107,7 +1102,6 @@ describe("useChatController", () => {
         true,
       ),
     );
-    // Settle the fire-and-forget auto-name timer within the test.
     await waitFor(() => expect(renameSessionMock).toHaveBeenCalled());
   });
 
@@ -1119,9 +1113,7 @@ describe("useChatController", () => {
     await act(async () => {
       try {
         await result.current.submit("unsent text", [], onAccepted);
-      } catch {
-        // create rejected; production drops the promise (fire-and-forget)
-      }
+      } catch {}
     });
 
     expect(createSessionMock).toHaveBeenCalledTimes(1);
@@ -1129,7 +1121,6 @@ describe("useChatController", () => {
     expect(streamMock).not.toHaveBeenCalled();
   });
 
-  // The chat surface stays mounted on other screens, where no chat is open.
   it("leaves no chat open when the surface shows no chat", () => {
     const view = renderHook(
       ({ id }: { id: string | null }) => useChatController(id),
@@ -1179,7 +1170,6 @@ describe("useChatController", () => {
     );
   });
 
-  // The server reports "" while the chat has no approval request.
   it("keeps the streamed answer of a new chat with no approval request", async () => {
     createSessionMock.mockResolvedValue("new-session");
     streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
@@ -1273,7 +1263,6 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController(null, 7), {
       wrapper,
     });
-    // No setInput — the text comes from the override argument (a tapped starter).
     await act(async () => {
       await result.current.submit("Summarize my day");
     });
@@ -1830,7 +1819,6 @@ describe("useChatController", () => {
         "s1",
         continuation,
       ]);
-      // The text shows in the response's record, not as a new turn.
       expect(result.current.messages.map((m) => m.message)).toEqual([
         "Question",
         "",

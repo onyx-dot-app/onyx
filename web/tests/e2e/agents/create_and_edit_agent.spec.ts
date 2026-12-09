@@ -8,7 +8,6 @@ import {
   cleanupPermissionGroup,
 } from "@tests/e2e/utils/permissions";
 
-// --- Locator Helper Functions ---
 const getNameInput = (page: Page) => page.locator('input[name="name"]');
 const getDescriptionInput = (page: Page) =>
   page.locator('textarea[name="description"]');
@@ -53,7 +52,6 @@ const getCreateSubmitButton = (page: Page) =>
 const getUpdateSubmitButton = (page: Page) =>
   page.locator('button[type="submit"]:has-text("Save")');
 
-// Helper to navigate to document sets view in the new Knowledge UI
 const navigateToDocumentSetsView = async (page: Page) => {
   // First, check if we need to click "View / Edit" or "Add" button to open the knowledge panel
   const viewEditButton = page.getByLabel("knowledge-view-edit");
@@ -65,12 +63,10 @@ const navigateToDocumentSetsView = async (page: Page) => {
     await addButton.click();
   }
 
-  // Now click on "Document Sets" in the add view or sidebar
   const documentSetsButton = page.getByLabel("knowledge-add-document-sets");
   if (await documentSetsButton.isVisible()) {
     await documentSetsButton.click();
   } else {
-    // Try the sidebar version
     const sidebarDocumentSets = page.getByLabel(
       "knowledge-sidebar-document-sets"
     );
@@ -79,18 +75,15 @@ const navigateToDocumentSetsView = async (page: Page) => {
     }
   }
 
-  // Wait for the document sets table to appear
   await page.waitForTimeout(500);
 };
 
-// Helper to select a document set by ID in the new Knowledge UI
 const selectDocumentSet = async (page: Page, documentSetId: number) => {
   const documentSetRow = page.getByLabel(`document-set-row-${documentSetId}`);
   await expect(documentSetRow).toBeVisible({ timeout: 5000 });
   await documentSetRow.click();
 };
 
-// Helper to navigate to files view in the new Knowledge UI
 const navigateToFilesView = async (page: Page) => {
   // First, check if we need to click "View / Edit" or "Add" button to open the knowledge panel
   const viewEditButton = page.getByLabel("knowledge-view-edit");
@@ -102,24 +95,20 @@ const navigateToFilesView = async (page: Page) => {
     await addButton.click();
   }
 
-  // Now click on "Your Files" in the add view or sidebar
   const filesButton = page.getByLabel("knowledge-add-files");
   if (await filesButton.isVisible()) {
     await filesButton.click();
   } else {
-    // Try the sidebar version
     const sidebarFiles = page.getByLabel("knowledge-sidebar-files");
     if (await sidebarFiles.isVisible()) {
       await sidebarFiles.click();
     }
   }
 
-  // Wait for the files table to appear
   await page.waitForTimeout(500);
 };
 
 test.describe("Assistant Creation and Edit Verification", () => {
-  // Configure this entire suite to run serially
   test.describe.configure({ mode: "serial" });
 
   test.describe("User Files Only", () => {
@@ -158,36 +147,29 @@ test.describe("Assistant Creation and Edit Verification", () => {
 
       await page.goto("/app/agents/create");
 
-      // Fill in basic assistant details
       await getNameInput(page).fill(agentName);
       await getDescriptionInput(page).fill(agentDescription);
       await getInstructionsTextarea(page).fill(assistantInstructions);
 
-      // Enable Knowledge toggle
       const knowledgeToggle = getKnowledgeToggle(page);
       await knowledgeToggle.scrollIntoViewIfNeeded();
       await expect(knowledgeToggle).toHaveAttribute("aria-checked", "false");
       await knowledgeToggle.click();
 
-      // Navigate to files view in the new Knowledge UI
       await navigateToFilesView(page);
 
-      // Verify "Add File" button is visible in the new UI
       const addFileButton = page.getByRole("button", {
         name: /add file/i,
       });
       await expect(addFileButton).toBeVisible();
 
-      // Submit the assistant creation form
       await getCreateSubmitButton(page).click();
 
-      // Verify redirection to chat page with the new assistant
       await page.waitForURL(/.*\/app\?agentId=\d+.*/);
       const url = page.url();
       const agentIdMatch = url.match(/agentId=(\d+)/);
       expect(agentIdMatch).toBeTruthy();
 
-      // Store assistant ID for cleanup
       if (agentIdMatch) {
         userFilesAssistantId = Number(agentIdMatch[1]);
       }
@@ -239,7 +221,6 @@ test.describe("Assistant Creation and Edit Verification", () => {
       await page.context().clearCookies();
       await loginAs(page, "admin");
 
-      // Create a connector and document set to enable the Knowledge toggle
       const onyxApiClient = new OnyxApiClient(page.request);
       ccPairId = await onyxApiClient.createFileConnector("Test Connector");
       documentSetId = await onyxApiClient.createDocumentSet(
@@ -251,64 +232,50 @@ test.describe("Assistant Creation and Edit Verification", () => {
       await page.goto("/app");
       await page.waitForLoadState("networkidle");
 
-      // Now login as a regular user to test the assistant creation
       await page.context().clearCookies();
       await loginAsWorkerUser(page, testInfo.workerIndex);
 
-      // --- Initial Values ---
       const agentName = "Test Assistant 1";
       const agentDescription = "This is a test assistant description.";
       const assistantInstructions = "These are the test instructions.";
       const assistantReminder = "Initial reminder.";
       const assistantStarterMessage = "Initial starter message?";
 
-      // --- Edited Values ---
       const editedAssistantName = "Edited Assistant";
       const editedAssistantDescription = "This is the edited description.";
       const editedAssistantInstructions = "These are the edited instructions.";
       const editedAssistantReminder = "Edited reminder.";
       const editedAssistantStarterMessage = "Edited starter message?";
 
-      // Navigate to the assistant creation page
       await page.goto("/app/agents/create");
 
-      // --- Fill in Initial Assistant Details ---
       await getNameInput(page).fill(agentName);
       await getDescriptionInput(page).fill(agentDescription);
       await getInstructionsTextarea(page).fill(assistantInstructions);
 
-      // Reminder
       await getReminderTextarea(page).fill(assistantReminder);
 
-      // Knowledge Cutoff Date
       await setKnowledgeCutoffDate(page);
 
-      // Enable Knowledge toggle (should now be enabled due to connector)
       const knowledgeToggle = getKnowledgeToggle(page);
       await knowledgeToggle.scrollIntoViewIfNeeded();
 
-      // Verify toggle is NOT disabled
       await expect(knowledgeToggle).not.toBeDisabled();
       await knowledgeToggle.click();
 
-      // Navigate to document sets view and select the document set
       await navigateToDocumentSetsView(page);
       await selectDocumentSet(page, documentSetId);
 
-      // Starter Message
       await getStarterMessageInput(page).fill(assistantStarterMessage);
 
-      // Submit the creation form
       await getCreateSubmitButton(page).click();
 
-      // Verify redirection to chat page with the new assistant ID
       await page.waitForURL(/.*\/app\?agentId=\d+.*/);
       const url = page.url();
       const agentIdMatch = url.match(/agentId=(\d+)/);
       expect(agentIdMatch).toBeTruthy();
       const agentId = agentIdMatch ? agentIdMatch[1] : null;
       expect(agentId).not.toBeNull();
-      // Store assistant ID for cleanup
       knowledgeAssistantId = Number(agentId);
 
       const mainContainer = page.locator("[data-main-container]");
@@ -337,7 +304,6 @@ test.describe("Assistant Creation and Edit Verification", () => {
         name: "welcome-page-with-assistant-agents-sidebar",
       });
 
-      // Verify SearchTool is persisted in the agent's tools via API
       const createdAgent =
         await onyxApiClient.getAssistant(knowledgeAssistantId);
       expect(
@@ -345,38 +311,32 @@ test.describe("Assistant Creation and Edit Verification", () => {
         "Agent created with knowledge enabled should have SearchTool in tools"
       ).toBe(true);
 
-      // Navigate directly to the edit page
       await page.goto(`/app/agents/edit/${agentId}`);
       await page.waitForURL(`**/app/agents/edit/${agentId}`);
 
-      // Verify basic fields
       await expect(getNameInput(page)).toHaveValue(agentName);
       await expect(getDescriptionInput(page)).toHaveValue(agentDescription);
       await expect(getInstructionsTextarea(page)).toHaveValue(
         assistantInstructions
       );
 
-      // Verify advanced fields
       await expect(getReminderTextarea(page)).toHaveValue(assistantReminder);
       // Knowledge toggle should be enabled since we have a connector
       await expect(getKnowledgeToggle(page)).toHaveAttribute(
         "aria-checked",
         "true"
       );
-      // Verify document set is selected by navigating to the document sets view
       await navigateToDocumentSetsView(page);
       const documentSetRow = page.getByLabel(
         `document-set-row-${documentSetId}`
       );
       await expect(documentSetRow).toBeVisible();
-      // The row should have a checked checkbox (data-selected attribute)
       await expect(documentSetRow).toHaveAttribute("data-selected", "true");
 
       await expect(getStarterMessageInput(page)).toHaveValue(
         assistantStarterMessage
       );
 
-      // --- Edit Assistant Details ---
       await getNameInput(page).fill(editedAssistantName);
       await getDescriptionInput(page).fill(editedAssistantDescription);
       await getInstructionsTextarea(page).fill(editedAssistantInstructions);
@@ -384,10 +344,8 @@ test.describe("Assistant Creation and Edit Verification", () => {
       await setKnowledgeCutoffDate(page);
       await getStarterMessageInput(page).fill(editedAssistantStarterMessage);
 
-      // Submit the edit form
       await getUpdateSubmitButton(page).click();
 
-      // Verify redirection back to the chat page
       await page.waitForURL(/.*\/app\?agentId=\d+.*/);
       expect(page.url()).toContain(`agentId=${agentId}`);
 
@@ -400,11 +358,9 @@ test.describe("Assistant Creation and Edit Verification", () => {
         "Agent should still have SearchTool after edit with knowledge enabled"
       ).toBe(true);
 
-      // --- Navigate to Edit Page Again and Verify Edited Values ---
       await page.goto(`/app/agents/edit/${agentId}`);
       await page.waitForURL(`**/app/agents/edit/${agentId}`);
 
-      // Verify basic fields
       await expect(getNameInput(page)).toHaveValue(editedAssistantName);
       await expect(getDescriptionInput(page)).toHaveValue(
         editedAssistantDescription
@@ -413,7 +369,6 @@ test.describe("Assistant Creation and Edit Verification", () => {
         editedAssistantInstructions
       );
 
-      // Verify advanced fields
       await expect(getReminderTextarea(page)).toHaveValue(
         editedAssistantReminder
       );

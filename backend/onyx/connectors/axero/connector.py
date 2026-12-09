@@ -238,7 +238,6 @@ def _translate_forum_to_doc(af: AxeroForum) -> Document:
         source=DocumentSource.AXERO,
         semantic_identifier=af.title,
         doc_updated_at=af.last_update,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=af.created,
         metadata={},
     )
@@ -264,7 +263,6 @@ def _translate_content_to_doc(content: dict) -> Document:
         source=DocumentSource.AXERO,
         semantic_identifier=content["ContentTitle"],
         doc_updated_at=time_str_to_utc(content["DateUpdated"]),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=time_str_to_utc(date_created),
         metadata={"space": content["SpaceName"]},
     )
@@ -275,7 +273,6 @@ def _translate_content_to_doc(content: dict) -> Document:
 class AxeroConnector(PollConnector):
     def __init__(
         self,
-        # Strings of the integer ids of the spaces
         spaces: list[str] | None = None,
         include_article: bool = True,
         include_blog: bool = True,
@@ -295,8 +292,6 @@ class AxeroConnector(PollConnector):
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self.axero_key = credentials["axero_api_token"]
-        # As the API key specifically applies to a particular deployment, this is
-        # included as part of the credential
         base_url = credentials["base_url"]
         if not base_url.endswith("/"):
             base_url += "/"

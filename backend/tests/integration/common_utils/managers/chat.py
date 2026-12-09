@@ -12,10 +12,12 @@ from onyx.llm.override_models import LLMOverride
 from onyx.server.query_and_chat.models import (
     AUTO_PLACE_AFTER_LATEST_MESSAGE,
     ChatSessionCreationRequest,
+    MessageOrigin,
     SendMessageRequest,
 )
 from onyx.server.query_and_chat.streaming_models import StreamingType
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import (
@@ -118,6 +120,8 @@ class ChatSessionManager:
         accepts_follow_ups: bool = False,
         llm_override: LLMOverride | None = None,
         mentions: list[Mention] | None = None,
+        browser: BrowserTarget | None = None,
+        origin: MessageOrigin = MessageOrigin.UNSET,
     ) -> StreamedResponse:
         chat_message_req = SendMessageRequest(
             message=message,
@@ -133,6 +137,8 @@ class ChatSessionManager:
             accepts_follow_ups=accepts_follow_ups,
             llm_override=llm_override,
             mentions=mentions or [],
+            browser=browser,
+            origin=origin,
         )
 
         with client.stream(
@@ -301,7 +307,6 @@ class ChatSessionManager:
                         tool_name=ToolName.IMAGE_GENERATION,
                     )
                 elif packet_type_str == StreamingType.CHAT_HEARTBEAT.value:
-                    # Track heartbeat packets for debugging/testing
                     heartbeat_packets.append(data)
                 elif packet_type_str == StreamingType.IMAGE_GENERATION_FINAL.value:
                     from tests.integration.common_utils.test_models import (
@@ -318,10 +323,8 @@ class ChatSessionManager:
                     docs = []
                     for doc in data_obj.get("documents", []):
                         if "db_doc_id" in doc:
-                            # Already a SavedSearchDoc format
                             docs.append(SavedSearchDoc(**doc))
                         else:
-                            # SearchDoc format - Convert to SavedSearchDoc
                             search_doc = SearchDoc(**doc)
                             docs.append(
                                 SavedSearchDoc.from_search_doc(search_doc, db_doc_id=0)
@@ -337,7 +340,6 @@ class ChatSessionManager:
                             ),
                         )
                     )
-        # If there's an error, assistant_message_id might not be present
         if not assistant_message_id and not error:
             raise ValueError("Assistant message id not found")
         return StreamedResponse(
@@ -466,7 +468,6 @@ class ChatSessionManager:
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
             headers=user_performing_action.headers,
         )
-        # Chat session should return 404 if it doesn't exist or is deleted
         return response.status_code == 404
 
     @staticmethod
@@ -479,14 +480,12 @@ class ChatSessionManager:
 
         Returns True if the chat session is soft deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,
         )
 
         if response.status_code == 200:
-            # Chat exists, check if it's marked as deleted
             chat_data = response.json()
             return chat_data.get("deleted", False) is True
         return False
@@ -501,7 +500,6 @@ class ChatSessionManager:
 
         Returns True if the chat session is hard deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,

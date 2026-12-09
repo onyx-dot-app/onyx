@@ -35,7 +35,6 @@ function credentialWith(json: Record<string, unknown>): Credential<unknown> {
   return { id: 1, credential_json: json } as unknown as Credential<unknown>;
 }
 
-// The form shows the translated config, as the add-connector page does.
 function DriveFields({
   values,
   currentCredential,
@@ -174,10 +173,6 @@ function FileShareFields({
     />
   );
 }
-
-// ---------------------------------------------------------------------------
-// Select options the playground restricts
-// ---------------------------------------------------------------------------
 
 function SourceFields({ source }: { source: ConfigurableSources }) {
   const config = useConnectorConfiguration(source);

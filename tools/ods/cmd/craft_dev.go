@@ -151,9 +151,6 @@ func newCraftDevSkillsCommand(opts *craftDevOptions) *cobra.Command {
 	return cmd
 }
 
-// newCraftDevVMCommand completes a craft_fc_vm.py subcommand. The command path
-// below "craft-dev" becomes the launcher subcommand, and set local flags are
-// forwarded by name.
 func newCraftDevVMCommand(opts *craftDevOptions, cmd *cobra.Command, flags func(*pflag.FlagSet)) *cobra.Command {
 	if flags != nil {
 		flags(cmd.Flags())
@@ -206,8 +203,6 @@ func (o *craftDevOptions) vmArgs() []string {
 	return args
 }
 
-// craftDevSubcommand returns the words between "craft-dev" and the flags, for
-// example "skills push".
 func craftDevSubcommand(c *cobra.Command) string {
 	name := c.Name()
 	for p := c.Parent(); p != nil && p.Name() != craftDevTarget; p = p.Parent() {

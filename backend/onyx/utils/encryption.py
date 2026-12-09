@@ -16,7 +16,6 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 logger = setup_logger()
 
 
-# The MIT edition stores secrets as plain text and ignores every key setting.
 _ENCRYPTION_CONFIGURED = bool(
     ENCRYPTION_KEY_SECRET or ENCRYPTION_KEYS_JSON or ENCRYPTION_WRITE_KEY_ID
 )
@@ -59,7 +58,6 @@ def mask_string(sensitive_str: str) -> str:
     return f"{sensitive_str[:visible_start]}...{sensitive_str[-visible_end:]}"
 
 
-# Exact env-var keys whose values are non-sensitive and worth seeing in logs
 _UNMASKED_ENV_KEYS = {
     "AWS_REGION",
     "AWS_REGION_NAME",
@@ -167,8 +165,6 @@ MASK_CREDENTIALS_WHITELIST = {
     "wiki_base",
     "cloud_name",
     "cloud_id",
-    # Where an account works (its realm): not secrets, and the add-connector
-    # form compares them with the realm typed above the saved accounts.
     "github_base_url",
     "gitlab_url",
     "bookstack_base_url",
@@ -190,8 +186,6 @@ MASK_CREDENTIALS_WHITELIST = {
 def mask_credential_dict(credential_dict: dict[str, Any]) -> dict[str, Any]:
     masked_creds: dict[str, Any] = {}
     for key, val in credential_dict.items():
-        # Whitelisted keys pass through whole (e.g. authentication_method so
-        # the frontend can disambiguate credential kinds) whatever their type.
         if key in MASK_CREDENTIALS_WHITELIST:
             masked_creds[key] = val
         elif isinstance(val, str):

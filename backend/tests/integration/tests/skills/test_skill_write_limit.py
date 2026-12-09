@@ -133,7 +133,6 @@ def test_upload_refused_past_500_mb() -> None:
     assert limit["usage"]["bytes"] > SKILL_WRITE_MAX_BYTES
     assert name not in _custom_names(user)
 
-    # With room, the same upload is allowed.
     _set_size(filler, size=0, files=0)
     response = _upload(user, _bundle(name, extra_bytes=64), name)
     assert response.status_code == 200, response.text

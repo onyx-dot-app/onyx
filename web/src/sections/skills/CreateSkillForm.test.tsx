@@ -295,7 +295,6 @@ describe("CreateSkillForm", () => {
 
     expect(screen.getByRole("button", { name: "Opening…" })).toBeDisabled();
     expect(mockInspectSkillBundle).toHaveBeenCalledTimes(1);
-    // The breadcrumb does not leave the page while the file is read.
     await user.click(screen.getByRole("button", { name: "Back to Skills" }));
     expect(onClose).not.toHaveBeenCalled();
 

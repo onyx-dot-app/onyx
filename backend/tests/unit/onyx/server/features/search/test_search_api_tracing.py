@@ -146,7 +146,5 @@ def test_search_failure_is_recorded_on_the_tool_span(
     error = tool_span.error
     assert error is not None
     assert error["message"] == "RuntimeError: search failed"
-    # The exception text is deliberately left out: nothing redacts credentials
-    # out of a provider error on this path.
     assert "index unreachable" not in error["message"]
     assert error["data"] is None

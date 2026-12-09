@@ -605,7 +605,6 @@ def test_batch_handler_forces_only_the_documents_the_batch_prepared() -> None:
         )
 
     assert result.failures == []
-    # (documents, ignore_time_skip, index_to_secondary, force_update) per call.
     assert [
         ([doc.id for doc in call.args[0]], call.args[3])
         for call in adapter.prepare.call_args_list
@@ -635,10 +634,6 @@ def test_batch_handler_passes_a_clean_batch_through() -> None:
     assert index_doc_batch_mock.call_count == 1
 
 
-# ---------------------------------------------------------------------------
-# _apply_document_ingestion_hook
-# ---------------------------------------------------------------------------
-
 _PATCH_EXECUTE_HOOK = "onyx.indexing.indexing_pipeline.execute_hook"
 _PATCH_GET_SESSION = "onyx.indexing.indexing_pipeline.get_session_with_current_tenant"
 
@@ -658,10 +653,6 @@ def _make_doc(
         metadata={},
     )
 
-
-# ---------------------------------------------------------------------------
-# _maybe_push_documents
-# ---------------------------------------------------------------------------
 
 _PATCH_MULTI_TENANT = "onyx.indexing.indexing_pipeline.MULTI_TENANT"
 _PATCH_GET_CC_PAIR = "onyx.indexing.indexing_pipeline.get_connector_credential_pair"
@@ -762,7 +753,6 @@ def test_document_push_config_sink_skipped_in_multi_tenant_mode() -> None:
     ):
         _maybe_push_documents(_make_adapter(), [doc], _make_insertion_records(["doc1"]))
 
-    # Multi-tenant skips both sinks — even with the env config set.
     mock_config_push.assert_not_called()
     mock_hook.assert_not_called()
 
@@ -850,7 +840,6 @@ def test_document_push_config_wins_and_skips_hook() -> None:
     ):
         _maybe_push_documents(_make_adapter(), [doc], _make_insertion_records(["doc1"]))
 
-    # Either/or: the config-driven sink wins and the hook DB lookup is skipped.
     mock_config_push.assert_called_once()
     assert mock_config_push.call_args.args[0].document_id == "doc1"
     mock_hook.assert_not_called()
@@ -1042,10 +1031,6 @@ def test_document_ingestion_hook_mixed_batch() -> None:
     assert isinstance(rewritten.sections[0], TextSection)
     assert rewritten.sections[0].text == "new text"
 
-
-# ---------------------------------------------------------------------------
-# process_image_sections
-# ---------------------------------------------------------------------------
 
 _PATCH_PREFIX = "onyx.indexing.indexing_pipeline"
 
@@ -1616,14 +1601,8 @@ class TestProcessImageSections:
         sections = result[0].processed_sections
         assert len(sections) == 3
         assert sections[0].text == "summary-of-ok"
-        # allow_failures=True → None result → fallback text
         assert sections[1].text == "[Error processing image]"
         assert sections[2].text == "summary-of-ok2"
-
-
-# ---------------------------------------------------------------------------
-# content_hash
-# ---------------------------------------------------------------------------
 
 
 def _doc_with_text(title: str | None, *texts: str) -> Document:
@@ -1746,11 +1725,6 @@ def test_content_hash_changes_when_image_file_id_changes() -> None:
         )
 
     assert _image_doc("img-v1").content_hash() != _image_doc("img-v2").content_hash()
-
-
-# ---------------------------------------------------------------------------
-# get_docs_to_update — content hash skip
-# ---------------------------------------------------------------------------
 
 
 def _make_db_doc(
@@ -1957,7 +1931,6 @@ def test_get_docs_to_update_new_source_info_bypasses_both_gates_once() -> None:
         )
 
     cases = [
-        # (incoming type, incoming size, stored type, stored size, updates)
         ("application/pdf", 2048, None, None, True),
         ("application/pdf", 2048, "application/pdf", None, True),
         ("application/pdf", 4096, "application/pdf", 2048, True),
@@ -2015,7 +1988,6 @@ def test_get_docs_to_update_secondary_build_ignores_content_hash_gate() -> None:
     present_docs, _ = get_docs_to_update([doc], db_docs=[db_doc])
     assert present_docs == []
 
-    # Secondary/FUTURE write: gate bypassed → doc still indexed into FUTURE.
     future_docs, future_hashes = get_docs_to_update(
         [doc], db_docs=[db_doc], ignore_content_hash_gate=True
     )
@@ -2264,7 +2236,6 @@ def _run_batch_to_stamp(
             stamp_content_hash=stamp_content_hash,
         )
     if stamp_content_hash:
-        # The lock is taken on the settings the batch wrote into, by id.
         lock.assert_called_once()
         assert lock.call_args.args[1] == 7
     return stamp

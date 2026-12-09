@@ -20,10 +20,6 @@ variable "address_space" {
   default     = ["10.0.0.0/16"]
 }
 
-# Azure subnets are named resources, and delegation is a property of the subnet
-# rather than of the database that uses it. A map keyed by purpose therefore
-# replaces the AWS module's public/private CIDR lists. The defaults tile
-# 10.0.0.0/16 and leave 10.0.19.0 onward free.
 variable "subnets" {
   type = map(object({
     address_prefixes  = list(string)
@@ -31,26 +27,18 @@ variable "subnets" {
     # Opt-in. Azure does not allow a NAT gateway on an Application Gateway
     # subnet, and a database subnet has no use for one, so a caller writing
     # their own map has to ask for egress rather than remember to refuse it.
-    nat_gateway = optional(bool, false)
-    # Service name to delegate the subnet to, for example
-    # "Microsoft.DBforPostgreSQL/flexibleServers". Null leaves the subnet
-    # undelegated.
-    delegation         = optional(string)
-    delegation_actions = optional(list(string), ["Microsoft.Network/virtualNetworks/subnets/join/action"])
-    # "Disabled" is required on any subnet that holds a private endpoint.
+    nat_gateway                       = optional(bool, false)
+    delegation                        = optional(string)
+    delegation_actions                = optional(list(string), ["Microsoft.Network/virtualNetworks/subnets/join/action"])
     private_endpoint_network_policies = optional(string, "Disabled")
   }))
   description = "Subnets to create, keyed by purpose. Each key becomes a subnet named \"<name>-<key>\"."
   default = {
-    # Node and pod addressing for AKS. The Microsoft.Storage service endpoint
-    # is what lets the storage account restrict access to this subnet, the way
-    # the S3 gateway endpoint does on AWS.
     aks = {
       address_prefixes  = ["10.0.0.0/20"]
       service_endpoints = ["Microsoft.Storage"]
       nat_gateway       = true
     }
-    # Private endpoints for Redis and Blob storage.
     private_endpoints = {
       address_prefixes = ["10.0.16.0/24"]
     }

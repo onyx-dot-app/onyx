@@ -144,7 +144,6 @@ class Allowance(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # NO_LIMIT for unlimited, 0 for nothing allowed.
     limit: int
     scope: LimitScope = LimitScope.TENANT
     measure: LimitMeasure = LimitMeasure.COUNTER
@@ -166,7 +165,6 @@ class Allowance(BaseModel):
             if self.scope == LimitScope.USER:
                 raise ValueError("A counter counts a whole tenant, not one user")
         if self.measure == LimitMeasure.DERIVED and self.window is not None:
-            # A derived count covers all rows: on the playground, the trial.
             raise ValueError("A derived allowance cannot have a window yet")
         return self
 
@@ -197,5 +195,4 @@ class PlaygroundCaps(BaseModel):
     # Megabytes one file uploaded to a File connector may have.
     connector_file_mb: int | None = None
     mcp_servers: CapUsage | None = None
-    # OpenAPI and GraphQL integrations.
     custom_apis: CapUsage | None = None

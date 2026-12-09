@@ -28,11 +28,9 @@ export interface ToolQuestionEntry {
 export interface ToolQuestion {
   turnIndex: number;
   request: ToolQuestionRequest;
-  // Null while the question waits.
   resolution: QuestionResolution | null;
 }
 
-// A question that no longer waits for an answer from this device (404 or 409).
 export const CLOSED_QUESTION: QuestionResolution = { outcome: "cancelled" };
 
 const OUTCOMES: ReadonlySet<string> = new Set<ToolQuestionResolved["outcome"]>([
@@ -64,8 +62,6 @@ export function readToolQuestions(packets: Packet[]): ToolQuestionEntry[] {
   }));
 }
 
-// The IDs of the questions that the last reply of a message chain shows waiting. A message sent
-// from the composer answers them.
 export function waitingQuestionIds(
   chain: Message[],
   localStatuses: ReadonlyMap<string, QuestionResolution>,

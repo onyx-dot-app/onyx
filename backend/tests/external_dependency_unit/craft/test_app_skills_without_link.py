@@ -78,7 +78,6 @@ def test_custom_app_skill_runs_without_a_connection(session: Session) -> None:
         )
         .values(unpacked_size_bytes=1234, file_count=3)
     )
-    # The toggle is open with no connection.
     assert skill_user_states(user, [skill.id], session)[skill.id].can_toggle
     set_skill_enabled_for_user(
         skill_id=skill.id, enabled=True, user=user, db_session=session

@@ -178,12 +178,10 @@ class _ObservedCache:
     def __init__(self) -> None:
         self._cache = get_cache_backend()
         self.lock_refused = threading.Event()
-        # Set on a refused lock, and by a test when its other writer moves.
         self.other_writer_moved = threading.Event()
         self._renewals_lock = threading.Lock()
         self.concurrent_renewals = 0
         self.max_concurrent_renewals = 0
-        # Set once `renewals_needed` renewals have succeeded.
         self.renewed = threading.Event()
         self.renewals_needed = 1
         self._renewals = 0
@@ -309,7 +307,6 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
     writes: list[tuple[float, float]] = []
     entered: list[float] = []
     writes_lock = threading.Lock()
-    # Set when a batch is refused the shared lock, or enters the write second.
     other_batch_moved = observed_cache.other_writer_moved
 
     def record_write(_ids: set[str]) -> None:
@@ -391,7 +388,6 @@ def test_a_batch_whose_write_locks_expired_commits_nothing(
         (modified_before,) = modified_during_write
         assert modified_before is not None and row.last_modified is not None
         assert row.last_modified > modified_before
-        # The batch leaves the other writer's lock alone.
         assert cache.get(lock_key) == b"another-writer"
     finally:
         cache.delete(lock_key)
@@ -455,7 +451,6 @@ def test_a_lease_lost_while_waiting_for_another_stops_the_batch(
                 _RecordingIndex(writes.append),
             )
         assert writes == []
-        # The batch leaves the other writer's lock alone.
         assert cache.get(first_key) == b"another-writer"
     finally:
         releaser.join(timeout=_WAIT_S)
@@ -557,7 +552,6 @@ def test_cleanup_deletes_a_document_only_after_its_write(
     doc_id = f"write-lock-cleanup-{uuid4().hex[:8]}"
     connector_id, credential_id = pair_ids
     order: list[str] = []
-    # Set when the cleanup is refused the lock, or deletes under the write.
     cleanup_moved = observed_cache.other_writer_moved
     cleanup_results: list[bool] = []
 

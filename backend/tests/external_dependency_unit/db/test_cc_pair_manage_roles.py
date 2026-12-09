@@ -199,7 +199,6 @@ def test_groupless_creator_is_editor(db_session: Session) -> None:
         CCPairAccessLevel.EDIT: True,
     }
 
-    # An Operator row from another group makes the pair managed: the fallback stops.
     db_session.add(
         UserGroup__ConnectorCredentialPair(
             user_group_id=_group(db_session).id,

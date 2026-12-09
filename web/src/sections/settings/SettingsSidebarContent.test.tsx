@@ -47,7 +47,7 @@ describe("settings sidebar, 3rd Party Access tab", () => {
     jest.clearAllMocks();
     mockUseTierAtLeast.mockReturnValue(true);
     mockUseLanguageModels.mockReturnValue({
-      llmProviders: [{ model_configurations: [{ is_visible: false }] }],
+      llmProviders: [{ model_configurations: [{ is_enabled: false }] }],
       isLoading: false,
       error: undefined,
     } as unknown as ReturnType<typeof useLanguageModels>);

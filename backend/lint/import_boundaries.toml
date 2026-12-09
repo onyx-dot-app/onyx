@@ -106,7 +106,6 @@ rule = "onyx and ee must not import a process entry point"
 reason = "An entry point builds its application at import and sits at the top of the graph, so an import of it makes a cycle."
 instead = "Move the shared function into the package that owns it, for example onyx/server or onyx/setup.py, and import it from both places."
 source = ["onyx/", "ee/"]
-# ee/onyx/main.py is the Enterprise entry point. It extends the Community application.
 source_exclude = ["ee/onyx/main.py"]
 forbidden = ["onyx.main", "ee.onyx.main", "onyx.mcp_server_main", "onyx.webhook_server_main"]
 
@@ -197,7 +196,6 @@ rule = "alembic must not import ee"
 reason = "Community Edition runs the same migrations without the ee package."
 instead = "Keep a migration self-contained. Put an Enterprise data change behind fetch_versioned_implementation in onyx/."
 source = ["alembic/", "alembic_tenants/"]
-# The two multi-tenant runners are Enterprise tools, not migrations.
 source_exclude = ["alembic/check_tenant_snapshot.py", "alembic/run_multitenant_migrations.py"]
 forbidden = ["ee"]
 
@@ -209,7 +207,6 @@ instead = "Move the shared code to the helper package for the vendor, or to cros
 type = "independence"
 container = "onyx/connectors"
 shared = ["cross_connector_utils", "google_utils", "microsoft_utils"]
-# capability_checks and edit_plan run every connector through one framework.
 hubs = ["capability_checks", "edit_plan"]
 
 [[contract.exception]]

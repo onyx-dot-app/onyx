@@ -71,7 +71,6 @@ class ConnectorMapping(BaseModel):
     config_class: type[ConnectorConfig]
 
 
-# Mapping of DocumentSource to connector details for lazy loading
 CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
     DocumentSource.WEB: ConnectorMapping(
         module_path="onyx.connectors.web.connector",

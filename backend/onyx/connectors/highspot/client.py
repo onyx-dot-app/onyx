@@ -87,7 +87,6 @@ class HighspotClient:
         session.mount("https://", adapter)
         self.session = connector_http_session(session)
 
-        # Set up authentication
         self._setup_auth()
 
     def _setup_auth(self) -> None:

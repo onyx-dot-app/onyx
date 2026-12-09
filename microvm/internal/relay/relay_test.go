@@ -53,7 +53,6 @@ func loadVectors(t *testing.T) vectorFile {
 	backend := filepath.Join("..", "..", "..", "backend", "tests", "unit", "sandbox_proxy", "signed_identity_vectors.json")
 	switch other, err := os.ReadFile(backend); {
 	case errors.Is(err, os.ErrNotExist):
-		// The proxy file is not in this tree yet.
 	case err != nil:
 		t.Fatalf("read %s: %v", backend, err)
 	case !bytes.Equal(other, raw):
@@ -422,7 +421,6 @@ func TestCloseAll(t *testing.T) {
 		}
 		_ = c.Close()
 	}
-	// The listener stays: a new connection works.
 	c, err := net.Dial("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +471,6 @@ func TestFDsFlatAfterManyConnections(t *testing.T) {
 			}
 			_, _ = io.Copy(io.Discard, resp.Body)
 		} else {
-			// A client that sends a CONNECT and goes away.
 			_, _ = io.WriteString(c, "CONNECT x:443 HTTP/1.1\r\n\r\n")
 		}
 		_ = c.Close()
@@ -563,7 +560,6 @@ func TestRegistrar(t *testing.T) {
 	}
 }
 
-// connect opens a CONNECT tunnel through the relay.
 func connect(t *testing.T, sock string) net.Conn {
 	t.Helper()
 	c, err := net.Dial("unix", sock)
@@ -577,7 +573,6 @@ func connect(t *testing.T, sock string) net.Conn {
 	return c
 }
 
-// closeConn records whether Close was called.
 type closeConn struct {
 	net.Conn
 	closed chan struct{}

@@ -20,12 +20,8 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/question"
 )
 
-// approvalCard is a tool approval request whose outcome the server has not
-// reported yet.
 type approvalCard struct {
-	request models.ToolApprovalRequestEvent
-	// responseID is the response that waits for the request, or 0 when
-	// unknown.
+	request    models.ToolApprovalRequestEvent
 	responseID int
 	selected   int
 	// sending is the decision in flight; empty while the user decides.
@@ -43,7 +39,6 @@ type approvalAction struct {
 	key      string
 }
 
-// approvalActions are the decisions that the request offers.
 func approvalActions(request models.ToolApprovalRequestEvent) []approvalAction {
 	actions := []approvalAction{{models.ApproveOnce, "Approve once", "y"}}
 	if decision, label, ok := approval.WiderApproval(request); ok {
@@ -52,19 +47,15 @@ func approvalActions(request models.ToolApprovalRequestEvent) []approvalAction {
 	return append(actions, approvalAction{models.RejectApproval, "Reject", "n"})
 }
 
-// approvalDecidedMsg carries the server's answer to a decision.
 type approvalDecidedMsg struct {
 	// sessionID is the chat that showed the request, or empty.
 	sessionID  string
 	approvalID string
-	// responseID is the response that waits for the request.
 	responseID int
-	// agent marks a background agent's request.
-	agent bool
-	// streams is the model's stream count when the decision was sent.
-	streams int
-	result  models.ApprovalDecisionResult
-	err     error
+	agent      bool
+	streams    int
+	result     models.ApprovalDecisionResult
+	err        error
 }
 
 // renderApprovalCard renders a request. Only the active card, the oldest
@@ -132,7 +123,6 @@ func renderApprovalCard(card approvalCard, active, stoppable bool, width int) st
 	return strings.Join(lines, "\n")
 }
 
-// approvalRecord is the one-line record of how a request ended.
 func approvalRecord(request models.ToolApprovalRequestEvent, label string) string {
 	return infoStyle.Render("● " + label + ": " + approval.Title(request))
 }
@@ -146,8 +136,6 @@ func (m Model) approvalIndex(approvalID string) int {
 	return -1
 }
 
-// activeApproval is the index of the oldest card that waits for this
-// client's decision, or -1.
 func (m Model) activeApproval() int {
 	for i, card := range m.approvals {
 		if card.decided == "" {
@@ -157,10 +145,8 @@ func (m Model) activeApproval() int {
 	return -1
 }
 
-// renderCards renders the approval and question cards.
 func (m Model) renderCards() {
 	active := m.activeApproval()
-	// Stop ends the chat's running response, not a background agent.
 	running := m.isStreaming && !m.awaitingUser
 	for i, card := range m.approvals {
 		stoppable := running && card.request.AgentName == ""
@@ -169,15 +155,11 @@ func (m Model) renderCards() {
 	m.renderQuestions()
 }
 
-// savedRequests is what the packets of a session load say about its
-// approval requests and questions.
 type savedRequests struct {
 	approvals []approvalCard
-	// outcomes holds the outcome of each ended approval request, by ID.
 	outcomes  map[string]string
 	questions []questionCard
-	// answered holds the resolution of each ended question, by request ID.
-	answered map[string]models.ToolQuestionResolvedEvent
+	answered  map[string]models.ToolQuestionResolvedEvent
 }
 
 // readSavedRequests reads the requests of a session load. The packets hold
@@ -214,10 +196,6 @@ func readSavedRequests(detail *models.ChatSessionDetailResponse) savedRequests {
 	return saved
 }
 
-// showSavedRequests shows the waiting approval requests and questions of a
-// session load, including the requests of background agents, and the
-// outcomes of shown requests. The load's approvals version becomes the
-// version that the cards reflect.
 func (m Model) showSavedRequests(approvalsVersion string, saved savedRequests) Model {
 	m.approvalsVersion = approvalsVersion
 	for _, card := range saved.questions {
@@ -245,8 +223,6 @@ func (m Model) showSavedRequests(approvalsVersion string, saved savedRequests) M
 	return m
 }
 
-// approvalsLoadedMsg carries a session load that shows the session's
-// approval requests.
 type approvalsLoadedMsg struct {
 	detail *models.ChatSessionDetailResponse
 	err    error
@@ -301,8 +277,6 @@ func (m Model) handleApprovalsLoaded(msg approvalsLoadedMsg) (tea.Model, tea.Cmd
 	return m, nil
 }
 
-// continuationMsg carries the stream that continues a decided response, or
-// nil once the session is idle.
 type continuationMsg struct {
 	sessionID string
 	follow    int
@@ -310,8 +284,6 @@ type continuationMsg struct {
 	err       error
 }
 
-// handleContinuation follows the stream that continues a decided response.
-// When none does, the saved session shows how the response went on.
 func (m Model) handleContinuation(msg continuationMsg) (tea.Model, tea.Cmd) {
 	if msg.follow != m.follow || m.chatSessionID == nil || msg.sessionID != *m.chatSessionID || errors.Is(msg.err, context.Canceled) {
 		return m, nil
@@ -324,7 +296,6 @@ func (m Model) handleContinuation(msg continuationMsg) (tea.Model, tea.Cmd) {
 		return m.followContinuation(*msg.stream)
 	}
 	if m.isStreaming {
-		// The idle session ended the stream that this client still reads.
 		m.reloading = true
 		return cmdResume(m, msg.sessionID, m.streamCh)
 	}
@@ -342,8 +313,6 @@ func (m Model) noteApprovalsVersion(status models.ChatSessionStatus) (Model, tea
 	return m, loadApprovals(m.client, *m.chatSessionID)
 }
 
-// approvalsPollMsg carries a status read that follows a background agent's
-// decision.
 type approvalsPollMsg struct {
 	sessionID string
 	poll      int
@@ -361,9 +330,6 @@ func pollApprovals(client api.ClientAPI, sessionID string, poll int, delay time.
 	}
 }
 
-// handleApprovalsPoll loads the session cards when the approvals version
-// changes, and follows a response that runs while no stream does, such as a
-// root turn that agent results start. It reads again while watchesStatus.
 func (m Model) handleApprovalsPoll(msg approvalsPollMsg) (tea.Model, tea.Cmd) {
 	if msg.poll != m.approvalsPoll || m.chatSessionID == nil || msg.sessionID != *m.chatSessionID {
 		return m, nil
@@ -397,9 +363,6 @@ func (m Model) watchesStatus(status models.ChatSessionStatus) bool {
 		(!m.isStreaming && (status.HasStartableInput || status.IsProcessing))
 }
 
-// reloadUnseenResponse loads the saved session when a status read, while no
-// stream runs, names a response that the chat does not show, such as an
-// agent's follow-up reply that ended between reads.
 func (m Model) reloadUnseenResponse(sessionID string, status models.ChatSessionStatus) (Model, tea.Cmd) {
 	latest := status.LatestResponseID
 	if m.isStreaming || latest == nil || *latest == m.reloadedResponseID || *latest == m.reloadingResponseID ||
@@ -410,7 +373,6 @@ func (m Model) reloadUnseenResponse(sessionID string, status models.ChatSessionS
 	return cmdReload(m, sessionReload{sessionID: sessionID, responseID: *latest})
 }
 
-// resolveApproval replaces a card with a one-line record of how it ended.
 func (m Model) resolveApproval(index int, label string) Model {
 	id := m.approvals[index].request.ApprovalID
 	resolved := maps.Clone(m.resolvedRequests)
@@ -446,7 +408,6 @@ func (m Model) decideApproval(index int, decision models.ApprovalDecision) (Mode
 
 func (m Model) handleApprovalDecided(msg approvalDecidedMsg) (tea.Model, tea.Cmd) {
 	noLongerWaiting := api.IsNoLongerWaiting(msg.err)
-	// A card that the stream already resolved is gone.
 	if index := m.approvalIndex(msg.approvalID); index >= 0 {
 		m.approvals[index].sending = ""
 		switch {
@@ -468,12 +429,9 @@ func (m Model) handleApprovalDecided(msg approvalDecidedMsg) (tea.Model, tea.Cmd
 // the stream that the status names.
 func (m Model) continueAfterAnswer(sessionID string, responseID, streams int, agent bool, continuation *models.ChatStream, err error) (Model, tea.Cmd) {
 	if m.chatSessionID == nil || sessionID != *m.chatSessionID {
-		// The user left the chat that showed the request.
 		return m, nil
 	}
 	if streams != m.streams {
-		// A newer stream started, for example the continuation that a status
-		// read followed, or the user's next message.
 		return m, nil
 	}
 	switch {
@@ -491,7 +449,6 @@ func (m Model) continueAfterAnswer(sessionID string, responseID, streams int, ag
 	// another client's answer, or after this answer once the turn that holds
 	// the chat releases it.
 	if m.isStreaming && !m.stopReceived && *m.parentMessageID == responseID {
-		// The stream that this client reads writes the response.
 		return m, nil
 	}
 	return m.followResponse(sessionID, responseID)
@@ -517,11 +474,8 @@ func (m Model) followResponse(sessionID string, responseID int) (Model, tea.Cmd)
 	}
 }
 
-// followContinuation shows the response from the start of the stream that
-// continues it, in place of its earlier display.
 func (m Model) followContinuation(stream models.ChatStream) (Model, tea.Cmd) {
 	if m.isStreaming && m.streamID != nil && *m.streamID == stream.StreamID {
-		// An earlier decision's status read can no longer replace this stream.
 		if m.followCancel != nil {
 			m.followCancel()
 		}

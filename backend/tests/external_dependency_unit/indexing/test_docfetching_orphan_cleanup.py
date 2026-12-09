@@ -53,10 +53,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# ---------------------------------------------------------------------------
-# Mock connector that stages a file, yields a doc, then crashes
-# ---------------------------------------------------------------------------
-
 
 class MockCrashingConnector(LoadConnector):
     """LoadConnector that stages one raw file via `raw_file_callback`,
@@ -82,7 +78,6 @@ class MockCrashingConnector(LoadConnector):
         self.payload = payload
         self.doc_id = doc_id
         self.raise_after_first = raise_after_first
-        # Populated when the generator runs. Tests assert on this.
         self.staged_file_id: str | None = None
 
     def load_credentials(
@@ -113,11 +108,6 @@ class MockCrashingConnector(LoadConnector):
             raise RuntimeError("simulated connector crash mid-batch")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _count_staging_files_for_attempt(attempt_id: int, db_session: Session) -> int:
     db_session.expire_all()
     return (
@@ -128,11 +118,6 @@ def _count_staging_files_for_attempt(attempt_id: int, db_session: Session) -> in
         )
         .count()
     )
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -176,11 +161,6 @@ def file_cleanup(
                 pass
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_run_one_crashes_after_staging_then_run_two_cleans_up(
     db_session: Session,
     tenant_and_cc_pair_ids: tuple[str, int],
@@ -214,15 +194,11 @@ def test_run_one_crashes_after_staging_then_run_two_cleans_up(
     assert connector.staged_file_id is not None
     file_cleanup.append(connector.staged_file_id)
 
-    # Pre-check: the staged file exists with STAGING origin.
     record = get_filerecord_by_file_id_optional(
         file_id=connector.staged_file_id, db_session=db_session
     )
     assert record is not None
     assert record.file_origin == FileOrigin.INDEXING_STAGING
-    # The JSONB metadata carrying attempt_id is verified implicitly by the
-    # sweep below: if it weren't tagged correctly, the metadata-filtered
-    # query inside `reap_prior_attempt_staged_files` wouldn't match.
 
     # === Run 2: start-of-run sweep runs before any fetching ===
     run_2_attempt_id = 1002
@@ -277,8 +253,6 @@ def test_attempt_end_cleanup_wipes_staged_files(
     assert connector.staged_file_id is not None
     file_cleanup.append(connector.staged_file_id)
 
-    # Simulate the completion-path cleanup (what `check_indexing_completion`
-    # calls once every docprocessing batch has finished).
     cleanup_staged_files_for_attempt(index_attempt_id=attempt_id, db_session=db_session)
 
     assert (
@@ -448,8 +422,6 @@ def test_real_factory_path_with_injected_mock_connector(
     connector.doc_id = f"doc-{uuid4().hex[:8]}"
     connector.raise_after_first = True
 
-    # Drive the connector, let it crash, then run the completion-path
-    # cleanup directly.
     with pytest.raises(RuntimeError, match="simulated connector crash"):
         for _ in connector.load_from_state():
             pass
@@ -468,7 +440,6 @@ def test_real_factory_path_with_injected_mock_connector(
         is None
     )
 
-    # Clean up the seeded Credential.
     db_session.delete(credential)
     db_session.commit()
 
@@ -564,8 +535,6 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
                 connector_credential_pair_id=cc_pair.id,
             )
 
-        # The factory created exactly one connector instance and the real
-        # raw_file_callback flowed into it — confirm a file was staged.
         assert len(created_instances) == 1
         staged_file_id = created_instances[0].staged_file_id
         assert staged_file_id is not None, (
@@ -630,7 +599,6 @@ def test_attempt_end_cleanup_leaves_promoted_files_alone(
         tenant_id=tenant_id,
     )
 
-    # File 1: staged but not promoted → should be reaped.
     orphan_id = callback(BytesIO(b"orphan"), "application/octet-stream")
     file_cleanup.append(orphan_id)
 
@@ -653,7 +621,6 @@ def test_attempt_end_cleanup_leaves_promoted_files_alone(
         get_filerecord_by_file_id_optional(file_id=orphan_id, db_session=db_session)
         is None
     )
-    # Promoted file untouched.
     survivor = get_filerecord_by_file_id_optional(
         file_id=promoted_id, db_session=db_session
     )

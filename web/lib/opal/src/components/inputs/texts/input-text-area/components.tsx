@@ -1,7 +1,6 @@
 "use client";
 
 import { InputContainer } from "@opal/components/inputs/container";
-// The field reuses InputTypeIn's .opal-input-field base, color, and placeholder rules.
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-text-area/styles.css";
 import React from "react";
@@ -11,10 +10,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface InputTextAreaProps extends WithoutStyles<
   Omit<
@@ -26,6 +22,11 @@ interface InputTextAreaProps extends WithoutStyles<
 
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /**
    * Grow with content between `rows` and `maxRows`. Disables manual
@@ -48,10 +49,6 @@ interface InputTextAreaProps extends WithoutStyles<
   ref?: React.Ref<HTMLTextAreaElement>;
 }
 
-// ---------------------------------------------------------------------------
-// InputTextArea
-// ---------------------------------------------------------------------------
-
 /**
  * Multiline text field on the `.opal-input` chrome.
  *
@@ -61,6 +58,7 @@ interface InputTextAreaProps extends WithoutStyles<
 function InputTextArea({
   variant: variantProp = "primary",
   tooltip,
+  loading = false,
   rows = 4,
   autoResize = false,
   maxRows,
@@ -106,14 +104,19 @@ function InputTextArea({
     textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
   }, [autoResize, rows, maxRows]);
 
+  // `loading` narrows the field, so wrapping can change.
   React.useEffect(() => {
     adjustHeight();
-  }, [adjustHeight, props.value]);
+  }, [adjustHeight, props.value, loading]);
 
   return (
     <InputTooltip tooltip={tooltip}>
-      <InputContainer className="opal-input-textarea" variant={variant} grows>
-        {/* raw-ok: Opal ships no textarea element, this component IS the library's textarea */}
+      <InputContainer
+        aria-busy={loading || undefined}
+        className="opal-input-textarea"
+        variant={variant}
+        grows
+      >
         <textarea
           ref={mergeRefs(internalRef, ref)}
           dir="auto"
@@ -133,6 +136,8 @@ function InputTextArea({
             props.onInput?.(event);
           }}
         />
+        {/* Before the field's own controls; the field stays usable. */}
+        {loading && <InputLoader />}
         {rightSection && (
           <div className="opal-input-textarea-right">{rightSection}</div>
         )}

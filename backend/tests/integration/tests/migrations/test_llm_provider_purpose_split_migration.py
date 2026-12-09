@@ -41,11 +41,8 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
         ),
-        # No pool, like the `isolated_engine` fixture: no session state from
-        # the migrations reaches a shared connection.
         poolclass=NullPool,
     )
-    # The outer finally restores head even when setup or cleanup fails.
     try:
         downgrade_postgres(
             database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
@@ -66,7 +63,6 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
         try:
             yield engine
         finally:
-            # The rows and roles are restored even when this downgrade fails.
             try:
                 downgrade_postgres(
                     database=POSTGRES_DB,
@@ -223,7 +219,6 @@ def test_mixed_providers_split_by_purpose(engine: Engine, suffix: str) -> None:
             {"name": f"group-{suffix}"},
         ).scalar_one()
 
-        # OpenAI: chat, a chat model with a decision capability, and voice.
         openai_id = _insert_provider(
             conn,
             name=openai,
@@ -263,7 +258,6 @@ def test_mixed_providers_split_by_purpose(engine: Engine, suffix: str) -> None:
         router_id = _insert_provider(conn, name=router, provider="openrouter")
         _insert_model(conn, router_id, "vendor/judge", ["DECISION"], is_visible=False)
 
-        # One Zoom row with decision models and Scribe.
         zoom_id = _insert_provider(
             conn,
             name=zoom,
@@ -340,7 +334,6 @@ def test_mixed_providers_split_by_purpose(engine: Engine, suffix: str) -> None:
                 {"id": row.id},
             ).scalars().all() == [group_id]
 
-        # The voice section: the voice models moved, with their ids and roles.
         voice = rows[f"{openai} (Voice)"]
         assert voice.purpose == "VOICE"
         assert voice.voice_config == {"default_voice": "nova"}

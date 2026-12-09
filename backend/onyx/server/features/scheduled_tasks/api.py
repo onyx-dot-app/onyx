@@ -56,11 +56,9 @@ from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.datetime import datetime_to_utc
 
-# Default and max page sizes for the runs listing endpoint.
 RUNS_DEFAULT_PAGE_SIZE = 50
 RUNS_MAX_PAGE_SIZE = 100
 
-# Max run IDs accepted by one bulk mark-viewed request.
 RUNS_VIEWED_MAX_ENTRIES = 1000
 
 
@@ -106,11 +104,9 @@ class ScheduledTaskCreate(_Forbid):
     prompt: TaskPrompt
     editor_mode: EditorMode
     editor_payload: EditorPayload
-    # The time zone of the schedule's local times.
     timezone: TimezoneName = "UTC"
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
-    # None: each integration of the new-task catalog, with inherited actions.
     integrations: list[IntegrationLinkConfiguration] | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)

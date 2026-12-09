@@ -89,7 +89,6 @@ def cloud_check_alembic() -> bool | None:
     tenant_ids: list[str] | list[None] = []
 
     try:
-        # map tenant_id to revision (or ALEMBIC_NULL_REVISION if the query fails)
         tenant_ids = get_all_tenant_ids()
         for tenant_id in tenant_ids:
             current_time = time.monotonic()
@@ -125,16 +124,13 @@ def cloud_check_alembic() -> bool | None:
                     task_logger.error(f"Tenant {tenant_id} has no revision!")
                     tenant_to_revision[tenant_id] = ALEMBIC_NULL_REVISION
 
-        # get the total count of each revision
         for v in tenant_to_revision.values():
             revision_counts[v] = revision_counts.get(v, 0) + 1
 
-        # error if any null revision tenants are found
         if ALEMBIC_NULL_REVISION in revision_counts:
             num_null_revisions = revision_counts[ALEMBIC_NULL_REVISION]
             raise ValueError(f"No revision was found for {num_null_revisions} tenants!")
 
-        # get the revision with the most counts
         sorted_revision_counts = sorted(
             revision_counts.items(), key=lambda item: item[1], reverse=True
         )
@@ -146,7 +142,6 @@ def cloud_check_alembic() -> bool | None:
 
         top_revision, _ = sorted_revision_counts[0]
 
-        # build a list of out of date tenants
         for k, v in tenant_to_revision.items():
             if v == top_revision:
                 continue
@@ -434,7 +429,6 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
     if MULTI_TENANT:
         return
 
-    # Skip memory monitoring if not in container
     if not is_running_in_container():
         return
 
@@ -465,7 +459,6 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
         if missing_process_types:
             task_logger.error(f"Missing processes: {missing_process_types}")
 
-        # Log memory usage for each process
         for pid, process_type in supervisor_processes.items():
             try:
                 emit_process_memory(pid, process_type, {})
@@ -520,9 +513,6 @@ def cloud_monitor_celery_pidbox(
         )
         num_deleted += 1
 
-    # Enable later in case we want some aggregate metrics
-    # task_logger.info(f"Deleted idle pidbox: pidbox={key_str}")
-
 
 """OpenSearch resource health"""
 
@@ -535,7 +525,6 @@ def cloud_monitor_celery_pidbox(
 def monitor_opensearch_resources(*, tenant_id: str | None = None) -> None:  # noqa: ARG001
     refresh_resource_health()
     try:
-        # EE: tells full admins about critical cluster issues.
         fetch_ee_implementation_or_noop(
             "onyx.utils.opensearch_notifications", "notify_admins_of_cluster_issues"
         )()

@@ -31,7 +31,6 @@ def check_api_key_usage(
     if not is_usage_limits_enabled():
         return
 
-    # Check if request is authenticated via API key or PAT
     is_api_key_request = get_hashed_api_key_from_request(request) is not None
     is_pat_request = get_hashed_pat_from_request(request) is not None
 
@@ -48,7 +47,6 @@ def check_api_key_usage(
         pending_amount=1,
     )
 
-    # Increment usage counter
     record_usage(
         db_session=db_session,
         usage_type=UsageType.API_CALLS,

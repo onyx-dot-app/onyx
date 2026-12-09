@@ -44,7 +44,6 @@ _FLUSH_BATCH_SIZE = 200
 # thread) sheds load instead of growing memory unboundedly. Sized for a large
 # burst; overflow drops the oldest-unqueued sample with a log, never blocks.
 _MAX_QUEUE_SIZE = 100_000
-# Sentinel pushed on shutdown to wake the drain thread immediately.
 _SHUTDOWN = object()
 
 
@@ -353,8 +352,6 @@ class UserUsageTracingProcessor(TracingProcessor):
             attribution=record.system_attribution,
             usage=usage,
         )
-
-    # --- TracingProcessor interface (non-generation events are no-ops) ---
 
     def on_trace_start(self, trace: Trace) -> None:
         pass

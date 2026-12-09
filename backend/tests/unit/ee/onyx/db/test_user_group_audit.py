@@ -118,7 +118,6 @@ def test_update_user_group_cc_pair_only_emits_nothing(
             db_session=db_session,
             user=admin,
             user_group_id=7,
-            # Same members, different cc_pairs -> no membership delta.
             user_group_update=UserGroupUpdate(
                 user_ids=[existing], cc_pair_ids=[10, 11]
             ),

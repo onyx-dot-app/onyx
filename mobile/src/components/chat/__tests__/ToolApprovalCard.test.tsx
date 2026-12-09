@@ -379,7 +379,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       view.getByText("Every day at 9:00 AM · America/New_York"),
     ).toBeTruthy();
     expect(view.queryByText(/Daily digest/)).toBeNull();
-    // The header names the schedule for a screen reader too.
     expect(
       view.getByLabelText(
         "Create scheduled task. Every day at 9:00 AM · America/New_York",
@@ -425,7 +424,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       <ToolApprovalCard
         approval={taskApproval({
           ...task,
-          // A built-in and a custom skill can share a name.
           skills: [
             ...task.skills,
             { ...task.skills[1], id: "x", name: "triage" },
@@ -448,8 +446,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     consoleError.mockRestore();
   });
 
-  // The layouts that the two-line preview and the hidden full copy of the prompt report, for a
-  // prompt of this many 16pt lines.
   function layOutPrompt(view: ReturnType<typeof render>, lineCount: number) {
     const [preview, full] = view.getAllByTestId(/^scheduled-task-prompt/, {
       includeHiddenElements: true,
@@ -476,7 +472,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
 
     expect(prompt.props.numberOfLines).toBeUndefined();
     expect(view.getByText("Show less")).toBeTruthy();
-    // The rest of the card stays as it was.
     expect(view.getByLabelText("3 integrations, 1 need sign-in")).toBeTruthy();
   });
 
@@ -721,7 +716,6 @@ describe("ToolApprovalCard continuation", () => {
     placement: { turn_index: 0 },
     obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
   };
-  // The continuation's stream ID is no message ID.
   const continuation = { stream_id: 40, response_ids: [2] };
 
   function openPausedResponse(requests: ToolApprovalRequest[]) {
@@ -749,7 +743,6 @@ describe("ToolApprovalCard continuation", () => {
     useToolApprovalUi.setState({ localStatuses: new Map(), nudgeSeq: 0 });
   });
 
-  // "Approve for this chat" also approves the waiting sibling on the server.
   it("follows the continuation the decision names while a sibling card still shows", async () => {
     openPausedResponse([request, { ...request, approval_id: "a2" }]);
     postMock.mockResolvedValue({

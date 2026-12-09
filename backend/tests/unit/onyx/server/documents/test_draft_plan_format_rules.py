@@ -103,7 +103,6 @@ def _form_errors(source: DocumentSource, form_values: dict[str, Any]) -> dict[st
             "sites",
             SITE_URL_FORMAT_ERROR,
         ),
-        # Indexing validates every entry, blanks included.
         (
             DocumentSource.SHAREPOINT,
             {"sites": [""]},
@@ -143,7 +142,6 @@ def test_a_value_that_breaks_a_format_rule_is_a_form_error(
     message: str,
 ) -> None:
     assert _form_errors(source, form_values) == {field: message}
-    # Create and edit validate the full config with the same rule.
     with pytest.raises(ValueError, match=re.escape(message)):
         validate_connector_config(source, form_values)
 
@@ -153,7 +151,6 @@ def test_a_value_that_breaks_a_format_rule_is_a_form_error(
     [
         (DocumentSource.CONFLUENCE, {**_CONFLUENCE_FORM, "page_id": " 131368 "}),
         (DocumentSource.CONFLUENCE, {**_CONFLUENCE_FORM, "page_id": ""}),
-        # The words are inside quoted values.
         (
             DocumentSource.CONFLUENCE,
             {**_CONFLUENCE_FORM, "cql_query": "title ~ 'lastModified notes'"},

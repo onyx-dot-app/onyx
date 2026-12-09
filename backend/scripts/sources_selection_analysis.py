@@ -517,7 +517,6 @@ class SelectionAnalysis:
             new_analysisfile_content (list): New content analysis
         """
         for query in self._queries:
-            # Extract data regarding the selected source documents
             prev_querie_content = [
                 x for x in previous_analysisfile_content if x["query"] == query
             ][0]["selected_documents"]
@@ -578,7 +577,6 @@ class SelectionAnalysis:
                 self._analysisfiles[0]
             )
 
-            # Extract the queries
             self._queries = sorted([x["query"] for x in previous_analysisfile_content])
             color_output(
                 f"Extracted queries: {', '.join(self._queries)}", model="debug"

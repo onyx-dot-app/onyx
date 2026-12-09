@@ -18,7 +18,6 @@ import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
 import { CustomizeGroup } from "@/sections/customize/CustomizeList";
 
-// e2e locator, not user copy.
 const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
 
 const AGENT_GROUPS = ["featured", "mine", "others"] as const;
@@ -34,7 +33,6 @@ export default function AgentsCatalogPage() {
   // One viewer for the listing, so the id lives here rather than in whichever
   // row happened to be clicked.
   const [viewedAgentId, setViewedAgentId] = useState<number | null>(null);
-  // The row that opened the viewer: focus goes back to it on close.
   const viewerOpenerRef = useRef<HTMLElement | null>(null);
   function openViewer(agentId: number) {
     const opener = document.activeElement;

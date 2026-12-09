@@ -10,7 +10,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# File type of the stored snapshot archives.
 SNAPSHOT_FILE_TYPE = "application/gzip"
 
 

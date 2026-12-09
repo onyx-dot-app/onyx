@@ -7,10 +7,6 @@ import { Hoverable } from "@opal/core";
 import { clickOnKeyDown, cn } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
-// ---------------------------------------------------------------------------
-// Stats cell — number + label + hover filter icon
-// ---------------------------------------------------------------------------
-
 type StatCellProps = {
   value: number | null;
   label: string;
@@ -76,10 +72,6 @@ function StatCell({ value, label, onFilter }: StatCellProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// SCIM card
-// ---------------------------------------------------------------------------
-
 function ScimCard() {
   const t = useTranslations("admin.users");
   return (
@@ -107,10 +99,6 @@ function ScimCard() {
     </Card>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Stats bar: layout varies by SCIM status
-// ---------------------------------------------------------------------------
 
 type UsersSummaryProps = {
   activeUsers: number | null;

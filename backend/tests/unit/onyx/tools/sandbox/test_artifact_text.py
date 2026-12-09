@@ -56,7 +56,6 @@ def test_a_read_numbers_its_lines_marks_pages_and_cuts_long_lines() -> None:
 def test_a_read_stops_before_the_line_that_passes_its_json_limit() -> None:
     lines = ['say "hi"', "b", "c"]
     first = '     1\tsay "hi"\n'
-    # Quotes, the tab and the newline each take two characters in JSON.
     cost = len(json.dumps(first)) - 2
     assert read_lines(lines, [], 1, 3, cost) == (first, 1)
     assert read_lines(lines, [], 1, 3, cost - 1) == ("", 0)

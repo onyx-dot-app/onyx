@@ -120,9 +120,6 @@ export default function AuthenticationAccountSection({
   // With no saved account there is nothing to fold away, so the section
   // stays expanded whatever folded it (starting the checks does).
   const sectionExpanded: boolean = accountsExpanded || !hasSavedAccounts;
-  // The saved account whose details are open. One card is open at a time:
-  // opening a saved account's details closes the new account's card, and
-  // the reverse.
   const [openDetailId, setOpenDetailId] = useState<number | null>(null);
   /**
    * Folds the section. Every card's details close too, the new account's
@@ -223,8 +220,6 @@ export default function AuthenticationAccountSection({
   }
 
   async function onSwap(selectedCredential: Credential<any>) {
-    // Picking a saved account starts the new account over: its values and
-    // errors clear, and its card closes.
     if (typedSpec) {
       const cleared: NewAccountValues = initialNewAccountValues(typedSpec);
       // A reset, not typing: the pick below must stay.
@@ -266,19 +261,15 @@ export default function AuthenticationAccountSection({
             source={connector}
             spec={typedSpec}
             namePrefix={NEW_ACCOUNT_FIELD}
-            // Sent with the account's other values, as the draft holds it.
             fileValues="base64"
             // Asked for above this section, first.
             exclude={realmKeys}
             authMethod={newAccountMethod}
             renderOwnSetup={() => <OwnAccountSetup source={connector} />}
           />
-          {/* A method that saves the account itself names and shares
-          nothing here. */}
           {!isOwnSetupMethod(typedSpec, newAccountMethod) && (
             <>
               <Divider paddingParallel={0} paddingPerpendicular={0} />
-              {/* Opens once the account's own fields are valid. */}
               <Disabled disabled={!newAccountReady}>
                 <Section alignItems="stretch" gap={4}>
                   <AccountNameField name={newAccountNameField} />
@@ -342,7 +333,6 @@ export default function AuthenticationAccountSection({
     left === CredentialCreationMethod.Manual ? -1 : 1
   );
 
-  // Gets an auth url from the server and sends the user to it in a popup.
   async function handleAuthorize() {
     const error = await authorize(t("add.oauthStartFailed.toast"));
     if (error !== null) {
@@ -386,8 +376,6 @@ export default function AuthenticationAccountSection({
     );
   }
 
-  // The chosen account: the picked saved account, or the new account once it
-  // is usable and no saved account is picked.
   const chosenDraft: DraftCredential | null =
     selectedSavedId === null &&
     checkedCredential !== null &&
@@ -413,7 +401,6 @@ export default function AuthenticationAccountSection({
       // interactive half is focusable, so a role here folds no other
       // control into that name.
       role="button"
-      // Showing a summary, the card is named by it (its visible text).
       aria-label={!isCreating && chosenDraft ? undefined : newAccountLabel}
       aria-expanded={isCreating}
       tabIndex={0}
@@ -424,8 +411,6 @@ export default function AuthenticationAccountSection({
               gap={4}
               value={openMethod ?? defaultMethod}
               onValueChange={(value) => {
-                // Matched against the real methods rather than cast:
-                // the tab strip hands back a plain string.
                 const picked = methods.find((method) => method === value);
                 if (picked) selectMethod(picked);
               }}
@@ -439,8 +424,6 @@ export default function AuthenticationAccountSection({
                   </Tabs.Trigger>
                 ))}
               </Tabs.List>
-              {/* A tab switch keeps what the user typed in the other
-            route. */}
               {orderedMethods.map((method) => (
                 <Tabs.Content key={method} value={method} keepMounted>
                   {renderCredentialForm(method)}
@@ -461,7 +444,6 @@ export default function AuthenticationAccountSection({
         }
       }}
     >
-      {/* Closed, a usable new account shows its summary as the header. */}
       {!isCreating && chosenDraft ? (
         <AccountSummary draft={chosenDraft} sourceName={displayName} />
       ) : (
@@ -506,8 +488,6 @@ export default function AuthenticationAccountSection({
                   width="fit"
                 />
               </Section>
-              {/* Folding hides the saved accounts that are not the pick; with
-              none, it would do nothing, so the button is left out. */}
               {hasSavedAccounts && (
                 <Button
                   icon={accountsExpanded ? SvgFold : SvgExpand}
@@ -529,15 +509,8 @@ export default function AuthenticationAccountSection({
           }
         />
 
-        {/* The page mounts this step only once the credentials have loaded,
-        and shows its own loader and error until then; the guard only keeps
-        the types honest. */}
         {!credentials ? null : (
           <Section gap={6} alignItems="stretch" width="full">
-            {/* One list in a fixed order. Folded, each card that is not the
-            chosen one fades, then its height collapses, so the chosen card
-            moves up on its own. Every item but the first is spaced from the
-            one above inside its fold, so a closed item takes no space. */}
             <div className="flex flex-col">
               {credentials.map((credential, index) => (
                 <Fold
@@ -569,8 +542,6 @@ export default function AuthenticationAccountSection({
                   </div>
                 </Fold>
               )}
-              {/* Shown unless a saved account is the pick. Its own fold (the
-              form) is independent of the section's. */}
               <Fold
                 open={sectionExpanded || selectedSavedId === null}
                 keepMounted
@@ -587,8 +558,6 @@ export default function AuthenticationAccountSection({
           </Section>
         )}
       </Section>
-      {/* A sibling of the section, so it is a child of the form's column and
-      can stay pinned while the rest of the form scrolls by. */}
       {credentials && (
         <CredentialChecksCard
           source={connector}

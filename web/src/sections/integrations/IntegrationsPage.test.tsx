@@ -125,8 +125,6 @@ async function uninstallSelected(user: ReturnType<typeof setupUser>) {
   );
 }
 
-// ── Catalog apps ─────────────────────────────────────────────────────────────
-
 test("the Add menu offers each catalog app that is not added yet", async () => {
   mockList({
     "/api/admin/integrations/presets": [
@@ -167,8 +165,6 @@ test("a link to a catalog app opens its add form", async () => {
     await screen.findByRole("heading", { level: 1, name: "Add Zendesk" })
   ).toBeVisible();
 });
-
-// ── List ─────────────────────────────────────────────────────────────────────
 
 test("shows each integration with its type, sign-in, install setting and status", async () => {
   mockList();
@@ -323,8 +319,6 @@ test("hides Add without manage:actions", async () => {
   ).not.toBeInTheDocument();
 });
 
-// ── Add ──────────────────────────────────────────────────────────────────────
-
 test("the Add menu has MCP server and Custom API", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
@@ -364,7 +358,6 @@ test("lists the servers that organization plugins need", async () => {
   render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 
-  // The Requested servers are a pill of their own, with the same search bar.
   await user.click(
     await screen.findByRole("button", {
       name: `${copy.requested.title} (1)`,

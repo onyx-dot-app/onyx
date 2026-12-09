@@ -12,7 +12,6 @@ export interface ChatFilePreviewState {
   error: Error | undefined;
   // True until the first load ends, and again while a retry runs
   isLoading: boolean;
-  // The raw file, which downloads also when the preview fails
   url: string;
   retry: () => void;
 }
@@ -80,7 +79,6 @@ export function useThumbnailColumn() {
   const [previewWidth, setPreviewWidth] = useState(0);
   const observePreview = useCallback((preview: HTMLDivElement | null) => {
     if (!preview) return;
-    // Untransformed, as the observer's contentRect (the row has no padding)
     const mounted = preview.clientWidth;
     if (mounted > 0) setPreviewWidth(mounted);
     const observer = new ResizeObserver(([entry]) => {

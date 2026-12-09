@@ -123,7 +123,6 @@ export default function IndexingStatusPage() {
   const { isGlobalHolder: canAddConnector } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
-  // One connector's history takes the fleet's place while it is open.
   const [pairHistory, setPairHistory] = useState<IndexingConnectorRow | null>(
     null
   );
@@ -140,7 +139,6 @@ export default function IndexingStatusPage() {
     setPairHistory(null);
     fleetPanel.setOpen(true);
   }
-  // View Logs on the connector whose history is open closes it.
   function togglePairHistory(row: IndexingConnectorRow) {
     adminPicked.current = true;
     setPairHistory((open) =>
@@ -173,7 +171,6 @@ export default function IndexingStatusPage() {
     adminPicked.current = true;
     setPairHistory(row);
   }
-  // A connector's open popover steps the overview back with the other connectors.
   const [listFocused, setListFocused] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   // What the history shows: the fleet over a span, or one connector. A new subject brings the panel into view.
@@ -198,7 +195,6 @@ export default function IndexingStatusPage() {
         actions={
           canAddConnector
             ? [
-                // The catalog page is where a connector is added.
                 <Button
                   key="add"
                   icon={SvgPlus}

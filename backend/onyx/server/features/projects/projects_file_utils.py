@@ -31,7 +31,7 @@ from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-UNKNOWN_FILENAME = "[unknown_file]"  # More descriptive than empty string
+UNKNOWN_FILENAME = "[unknown_file]"
 
 
 def get_safe_filename(upload: UploadFile) -> str:
@@ -75,7 +75,6 @@ def is_upload_too_large(upload: UploadFile, max_bytes: int) -> bool:
     return size_bytes > max_bytes
 
 
-# Guard against extremely large images
 Image.MAX_IMAGE_PIXELS = 12000 * 12000
 
 
@@ -92,7 +91,6 @@ class CategorizedFiles(BaseModel):
     acceptable_token_counts: list[int] = Field(default_factory=list)
     acceptable_skip_indexing: list[bool] = Field(default_factory=list)
 
-    # Allow FastAPI UploadFile instances
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     def accept(
@@ -243,16 +241,12 @@ def categorize_uploaded_files(
     # For upload size: load_settings() resolves 0/None to a positive default.
     # For token threshold: 0 means "no limit" (converted to None below).
     settings = load_settings()
-    max_upload_size_mb = (
-        settings.user_file_max_upload_size_mb
-    )  # always positive after load_settings()
+    max_upload_size_mb = settings.user_file_max_upload_size_mb
     max_upload_size_bytes = (
         max_upload_size_mb * 1024 * 1024 if max_upload_size_mb else None
     )
     token_threshold_k = settings.file_token_count_threshold_k
-    token_threshold = (
-        token_threshold_k * 1000 if token_threshold_k else None
-    )  # 0 → None = no limit
+    token_threshold = token_threshold_k * 1000 if token_threshold_k else None
 
     # Running total of embedded images across PDFs in this batch. Once the
     # aggregate cap is reached, subsequent PDFs in the same upload are
@@ -319,8 +313,6 @@ def categorize_uploaded_files(
                 )
                 continue
 
-            # Handle as text/document: attempt text extraction and count tokens.
-            # Unknown extensions fall back to extract_file_text's text detection.
             else:
                 if is_file_password_protected(
                     file=upload.file,
@@ -440,7 +432,6 @@ def categorize_uploaded_files(
                 else:
                     results.accept(upload, token_count)
 
-                # Reset file pointer for subsequent upload handling
                 try:
                     upload.file.seek(0)
                 except Exception as e:

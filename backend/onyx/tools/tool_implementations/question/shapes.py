@@ -29,14 +29,12 @@ MULTI_SELECT_DESCRIPTION = (
 
 
 class QuestionOptionArgument(ToolQuestionOption):
-    # Keys that the model adds, such as `preview`, are ignored.
     model_config = ConfigDict(extra="ignore")
 
 
 def _unique_labels(
     options: list[QuestionOptionArgument],
 ) -> list[QuestionOptionArgument]:
-    # An answer names its options by label.
     if len({option.label for option in options}) < len(options):
         raise ValueError("Give each option a different label.")
     return options

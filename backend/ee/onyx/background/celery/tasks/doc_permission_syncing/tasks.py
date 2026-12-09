@@ -258,7 +258,6 @@ def is_external_doc_permissions_sync_due(cc_pair: ConnectorCredentialPair) -> bo
 
     source_sync_period *= int(OnyxRuntime.get_doc_permission_sync_multiplier())
 
-    # If the last sync is greater than the full fetch period, we run the sync
     next_sync = last_perm_sync + timedelta(seconds=source_sync_period)
     if datetime.now(timezone.utc) >= next_sync:
         return True
@@ -317,8 +316,6 @@ def check_for_doc_permissions_sync(self: Task, *, tenant_id: str) -> bool | None
 
                 cc_pair_ids_to_sync.append(cc_pair.id)
 
-        # Tenant-work-gating hook: refresh this tenant's active-set membership
-        # whenever doc-permission sync has any due cc_pairs to dispatch.
         if cc_pair_ids_to_sync:
             maybe_mark_tenant_active(tenant_id, caller="doc_permission_sync")
 
@@ -470,7 +467,6 @@ def connector_permission_sync_generator_task(
         try:
             mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
         except (RuntimeError, NoResultFound):
-            # The reaper or a cancel closed the attempt while the task was queued
             task_logger.warning(
                 f"Permission sync attempt is no longer runnable, skipping: "
                 f"cc_pair={cc_pair_id} attempt={attempt_id}"
@@ -531,7 +527,6 @@ def connector_permission_sync_generator_task(
                     enforce_creation=False,
                     trigger=CapabilityCheckTrigger.PERM_SYNC_ATTEMPT,
                     user=None,
-                    # No request waits on this attempt.
                     time_limit_seconds=CAPABILITY_CHECK_TIMEOUT_SECONDS,
                 )
                 if not created:
@@ -542,7 +537,6 @@ def connector_permission_sync_generator_task(
                 task_logger.exception(
                     f"validate_ccpair_permissions_sync exceptioned: cc_pair={cc_pair_id}"
                 )
-                # TODO: add some notification to the admins here
                 raise
 
             source_type = cc_pair.connector.source
@@ -776,7 +770,6 @@ def _write_element_permissions(
         )
         return False
 
-    # Written here rather than through a task: permissions can be too large for the wire
     try:
         element_update_permissions(
             tenant_id,
@@ -839,7 +832,6 @@ def update_element_permissions_batch(
     )
 
 
-# NOTE(rkuo): this should probably move to the db layer
 @retry(
     retry=retry_if_exception(is_retryable_sqlalchemy_error),
     wait=wait_random_exponential(
@@ -859,7 +851,6 @@ def element_update_permissions(
     start = time.monotonic()
     external_access = permissions.external_access
 
-    # Determine element type and identifier for logging
     if isinstance(permissions, DocExternalAccess):
         element_id = permissions.doc_id
         element_type = "doc"
@@ -880,7 +871,6 @@ def element_update_permissions(
             lock_doc_permission_sync_attempt_if_owned(attempt_id, db_session)
 
             if isinstance(permissions, DocExternalAccess):
-                # Document permission update
                 created_new_doc = upsert_document_external_perms(
                     db_session=db_session,
                     doc_id=permissions.doc_id,
@@ -889,7 +879,6 @@ def element_update_permissions(
                 )
 
                 if created_new_doc:
-                    # If a new document was created, we associate it with the cc_pair
                     upsert_document_by_connector_credential_pair(
                         db_session=db_session,
                         connector_id=connector_id,
@@ -897,7 +886,6 @@ def element_update_permissions(
                         document_ids=[permissions.doc_id],
                     )
             else:
-                # Hierarchy node permission update
                 db_update_hierarchy_node_permissions(
                     db_session=db_session,
                     raw_node_id=permissions.raw_node_id,

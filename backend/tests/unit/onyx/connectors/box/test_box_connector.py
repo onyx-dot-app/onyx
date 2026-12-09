@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
+from io import BytesIO
 from typing import cast
 from unittest.mock import MagicMock
+from zipfile import ZipFile
 
 import pytest
 from box_sdk_gen import BoxCCGAuth, BoxClient
@@ -17,6 +19,8 @@ from box_sdk_gen.schemas.web_link import (
     WebLinkSharedLinkEffectivePermissionField,
     WebLinkSharedLinkField,
 )
+from openpyxl import Workbook
+from openpyxl.xml.constants import XLSM, XLSX
 
 from onyx.access.models import ExternalAccess
 from onyx.connectors.box.connector import BoxConnector, parse_box_folder_id
@@ -202,6 +206,59 @@ def test_full_traversal_documents_and_hierarchy() -> None:
     assert root_node.raw_parent_id is None
     assert root_node.display_name == "Root"
     assert sub_node.raw_parent_id == "100"
+
+
+@pytest.mark.parametrize("extension", [".xlsx", ".xlsm", ".XLSM"])
+def test_workbook_cell_text_reaches_document(
+    extension: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workbook = Workbook(write_only=True)
+    worksheet = workbook.create_sheet("Inventory")
+    worksheet.append(["Product", "Quantity"])
+    worksheet.append(["Synthetic Widget", 42])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    workbook.close()
+
+    if extension.lower() == ".xlsm":
+        macro_buffer = BytesIO()
+        # XLSM files can have no VBA. Set the workbook's actual content type.
+        with ZipFile(buffer) as source, ZipFile(macro_buffer, "w") as target:
+            for item in source.infolist():
+                content = source.read(item.filename)
+                if item.filename == "[Content_Types].xml":
+                    assert XLSX.encode() in content
+                    content = content.replace(XLSX.encode(), XLSM.encode())
+                target.writestr(item, content)
+        buffer = macro_buffer
+
+    content = buffer.getvalue()
+    file = _file(
+        "1",
+        f"inventory{extension}",
+        datetime(2024, 6, 1, tzinfo=timezone.utc),
+        size=len(content),
+    )
+    client = FakeBoxClient(
+        folders_by_id={"100": FolderFull(id="100", name="Root")},
+        pages={("100", None): Items(entries=[file], next_marker=None)},
+        file_contents={"1": content},
+    )
+    monkeypatch.setattr(
+        "onyx.file_processing.extract_file_text.get_image_extraction_and_analysis_enabled",
+        lambda: False,
+    )
+
+    outputs = _run_to_completion(_make_connector(client))
+
+    assert not any(isinstance(item, ConnectorFailure) for item in outputs)
+    documents = [item for item in outputs if isinstance(item, Document)]
+    assert len(documents) == 1
+    assert documents[0].id == "box-file-1"
+    sections = documents[0].sections
+    assert len(sections) == 1
+    assert isinstance(sections[0], TextSection)
+    assert sections[0].text == "Product,Quantity\nSynthetic Widget,42"
 
 
 def test_poll_window_excludes_out_of_range_files() -> None:

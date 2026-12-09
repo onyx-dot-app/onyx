@@ -31,7 +31,6 @@ IMAGES_NOT_INDEXED = "images_not_indexed"
 # so a document stops well past what a working conversation holds.
 MAX_IMAGES_PER_DOCUMENT = 100
 
-# The images of one message within a budget, and the downloads charged to it.
 MessageImages = Callable[[Message, int], "ImageHarvest"]
 
 

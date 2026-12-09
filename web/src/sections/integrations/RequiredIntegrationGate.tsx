@@ -78,7 +78,6 @@ function GateForUser({ userId }: { userId: string }) {
   const { data } = useMemberIntegrations();
   const [trackedIds, setTrackedIds] = useState<number[]>([]);
   const [dismissed, setDismissed] = useState(() => readDismissed(userId));
-  // A sign-in that left this tab and did not connect counts as failed.
   const [failedId, setFailedId] = useState(() => readAttempt(userId));
 
   const blockingIds = useMemo(

@@ -113,7 +113,6 @@ export const MessageTextRenderer: MessageRenderer<
 
   // The last content that voice sync showed. It only grows while synced.
   const [lastStableSyncedContent, setLastStableSyncedContent] = useState("");
-  // The content at the user's cancel, which stays frozen.
   const [cancelledContent, setCancelledContent] = useState<string | null>(null);
 
   // Timeout guard: if TTS doesn't start within 5s of voice sync
@@ -206,7 +205,6 @@ export const MessageTextRenderer: MessageRenderer<
 
   const wasUserCancelled = stopReason === StopReason.USER_CANCELLED;
 
-  // Monotonic guard for voice sync.
   const getSyncedContent = () => {
     if (!shouldUseAutoPlaybackSync) {
       return computedContent;
@@ -229,7 +227,6 @@ export const MessageTextRenderer: MessageRenderer<
   };
   const syncedContent = getSyncedContent();
 
-  // Freeze on user cancel.
   const isFrozen = wasUserCancelled && animate;
   if (isFrozen && cancelledContent === null) {
     setCancelledContent(syncedContent);

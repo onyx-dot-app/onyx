@@ -63,7 +63,6 @@ from .stats import Stats
 LatencyClass = Literal["metadata", "list", "content", "docs_api"]
 
 _LIST_CACHE_ENTRIES = 512
-# Stands in for orderBy when the ignore_order_by fault is on.
 _ARBITRARY_ORDER = "mock-arbitrary-order"
 _DEFAULT_FILE_FIELDS = "kind,id,name,mimeType"
 _DEFAULT_FILE_LIST_FIELDS = (
@@ -86,7 +85,6 @@ class ApiRequest(BaseModel):
     # Without the leading slash or the query string.
     path: str
     query: dict[str, str]
-    # Lower-case names.
     headers: dict[str, str]
 
 

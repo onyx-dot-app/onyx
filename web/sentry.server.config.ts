@@ -9,7 +9,6 @@ if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
     dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     release: process.env.SENTRY_RELEASE,
 
-    // Setting this option to true will print useful information to the console while you're setting up Sentry.
     debug: false,
 
     // Disable performance monitoring and only capture errors

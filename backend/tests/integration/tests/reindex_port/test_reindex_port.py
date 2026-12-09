@@ -205,8 +205,6 @@ def test_reindex_port_multiple_connectors(
     ]
     ReindexPortManager.start_reindex(admin_user)
 
-    # The progress total counts every portable cc_pair, including the default
-    # ingestion pair alongside the N we just created.
     initial = ReindexPortManager.get_progress(admin_user)
     assert initial.total >= num_connectors
 

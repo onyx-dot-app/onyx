@@ -31,7 +31,6 @@ function readGithubAlert(node: MarkdownAstNode): void {
   if (!match || !kind) return;
 
   const remainder = text.value.slice(match[0].length);
-  // A marker with more inline content on its line, like "[!NOTE] **x**", is text.
   const markerEndsItsLine = match[0].endsWith("\n");
   if (remainder.length > 0) {
     text.value = remainder;

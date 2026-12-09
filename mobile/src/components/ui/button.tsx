@@ -1,4 +1,3 @@
-// Spacing uses margins, not `gap-*` (unreliable in RN/NativeWind).
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { router, type Href } from "expo-router";
 import { cssInterop } from "nativewind";

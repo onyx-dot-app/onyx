@@ -114,7 +114,6 @@ def test_outage_keeps_the_batch_and_backs_off(clock: list[float]) -> None:
     broken = Mock(side_effect=ConnectionError("PRIVATE endpoint"))
     assert not sender.flush_once(broken)
     event_id: str = sender._pending[0]["event_id"]
-    # During the backoff, the sender does not call the endpoint.
     assert not sender.flush_once(broken)
     assert broken.call_count == 1
     for _ in range(10):
@@ -263,7 +262,6 @@ def test_reply_settles_the_batch_and_sends_only_retries_again(
     assert not sender.flush_once(first)
     assert (sender.sent, sender.rejected, sender.dropped) == (1, 1, 1)
     retry_id: str = posted_events(first.call_args.kwargs)[2]["event_id"]
-    # The sender waits, then sends the same event with the same ID.
     transport = RecordingTransport()
     assert not sender.flush_once(transport)
     clock[0] += 2
@@ -296,7 +294,6 @@ def test_a_discarded_batch_leaves_the_next_batch_its_retries(
     for _ in range(fleet._MAX_RETRIES):
         assert not sender.flush_once(always_retry)
         clock[0] += 300
-    # The service refuses the retried batch as a whole.
     assert not sender.flush_once(Mock(return_value=Response({}, status=422)))
     assert not sender._pending
     clock[0] += 300
@@ -326,7 +323,6 @@ def test_stage_counters_are_summed_per_window(clock: list[float]) -> None:
         "counters": {"embed_chunks": 30, "embed_errors": 1},
     }
     assert sender.emit("attempt", failed)
-    # The sums wait for the end of the window.
     assert sender._sum_stages(sender._take_batch()) == []
     clock[0] += fleet._STAGE_WINDOW_SECONDS
     summed = sender._sum_stages([])
@@ -427,7 +423,6 @@ def test_final_flush_sends_every_batch_of_stage_counters(
                 "counters": {stages[stage]: 1},
             },
         )
-    # Three batches are queued when the sender stops.
     sender.close()
     started = time.monotonic()
     sender._run()
@@ -635,11 +630,9 @@ def test_failed_tool_call_does_not_fail_the_query(query_sink: Mock) -> None:
 @pytest.mark.parametrize(
     "code, is_retryable, details, category",
     [
-        # A query-processing hook refused the query.
         ("QUERY_REJECTED", False, None, None),
         # Any other 4xx OnyxError, e.g. a persona that the user cannot see.
         ("PERSONA_NOT_FOUND", False, None, None),
-        # LLM errors carry details, also when an OnyxError has the same code.
         ("NOT_FOUND", False, {"model": "PRIVATE"}, "internal"),
         ("AUTH_ERROR", False, {"model": "PRIVATE"}, "auth"),
         ("RATE_LIMIT", True, {"model": "PRIVATE"}, "rate_limit"),
@@ -665,7 +658,6 @@ def test_a_chat_error_packet_reports_only_its_category(
     ]
     assert list(query.observe_chat_packets(iter(packets), channel="web")) == packets
     if category is None:
-        # A rejected request is not a query.
         query_sink.assert_not_called()
         return
     record = _query_record(query_sink)

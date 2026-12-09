@@ -107,7 +107,6 @@ def chat(
     user = make_test_user("chat_command_approvals")
     app = make_external_app(db_session, auth_template={})
     integration_id = app_integration_id(db_session, app)
-    # The default agent uses each integration the user runs.
     integration = db_session.get(Integration, integration_id)
     assert integration is not None
     give_access(
@@ -121,7 +120,6 @@ def chat(
     except Exception:
         delete_integrations(db_session, [integration_id])
         raise
-    # Every call that a test begins ends here, also when the test fails.
     started: list[CommandApprovals] = []
     begin = CommandApprovals.begin
 
@@ -149,7 +147,6 @@ def chat(
             if not approvals._stop.is_set():
                 approvals.end(cancelled=False)
         cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA)
-        # Every proxy wait that a test starts ends here, and leaves no wake.
         unwoken: list[UUID] = []
         for request in held:
             if request.decision is None:
@@ -300,7 +297,6 @@ def _command(chat: _Chat) -> tuple[UUID, _Reports, CommandApprovals]:
     ("choice", "expected", "outcome"),
     [
         (ApprovalChoice.APPROVE_ONCE, ApprovalDecision.APPROVED, "approved"),
-        # Clients that know no command scope offer a chat approval.
         (ApprovalChoice.APPROVE_SESSION, ApprovalDecision.APPROVED, "approved"),
         (ApprovalChoice.REJECT, ApprovalDecision.REJECTED, "rejected"),
     ],
@@ -361,7 +357,6 @@ def test_approve_for_the_command_covers_the_same_action_until_the_command_exits(
             == ApprovalDecidedVia.COMMAND_GRANT
         )
 
-        # The grant also approved the request that waited with it.
         assert first.result() == ApprovalDecision.APPROVED
         assert second.result() == ApprovalDecision.APPROVED
         reports.wait_for(lambda: len(reports.outcomes()) == 2)
@@ -457,7 +452,6 @@ def test_the_end_of_a_call_ends_the_announcement_wait_of_its_watcher(
 ) -> None:
     """The call's result does not wait for the watcher's poll timeout."""
     waiting = threading.Event()
-    # Each wait's BLPOP result: None for a wait that timed out.
     results: list[tuple[bytes, bytes] | None] = []
 
     def recording_pop(
@@ -527,7 +521,6 @@ def test_a_call_that_begins_during_the_cleanup_marks_after_it(
 
     def paused_end_command(self: CommandApprovals, *args: Any, **kwargs: Any) -> Any:
         cleaning.set()
-        # A begin that does not wait for the cleanup marks within this time.
         marked.wait(timeout=2)
         ended = end_command(self, *args, **kwargs)
         log.append("cleaned")

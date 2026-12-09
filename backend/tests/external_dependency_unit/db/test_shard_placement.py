@@ -64,7 +64,6 @@ def placement_on_second_shard(
     monkeypatch.setattr(shard_registry, "ONYX_DB_DEFAULT_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_CATALOG_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_NEW_TENANT_SHARD", SECOND_SHARD)
-    # Routing short-circuits to the default shard outside multi-tenant mode.
     monkeypatch.setattr(shard_routing, "MULTI_TENANT", True)
     monkeypatch.setattr(shard_routing, "ONYX_DB_SHARD_OVERRIDES_JSON", "")
 

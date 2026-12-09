@@ -30,7 +30,6 @@ function describeRateLimitReset(
   const hours = Math.ceil(remainingMs / 3_600_000);
   const days = Math.ceil(remainingMs / 86_400_000);
   const resetDate = new Date(resetMs);
-  // For multi-day resets a date is clearer than just a clock time.
   const at =
     days >= 2
       ? resetDate.toLocaleDateString(undefined, {

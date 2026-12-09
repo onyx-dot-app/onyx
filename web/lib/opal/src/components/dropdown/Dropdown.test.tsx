@@ -12,13 +12,11 @@ import type {
   DropdownView,
 } from "@opal/components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const ITEMS: DropdownItem[] = [
@@ -166,8 +164,6 @@ describe("Dropdown picker", () => {
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual(["Apple"]);
 
-    // Banana is disabled: the next stop is the folded Citrus title, which
-    // is a button, not an option.
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual([]);
     expect(screen.getByRole("button", { name: /Citrus/ })).toHaveAttribute(
@@ -222,7 +218,6 @@ describe("Dropdown picker", () => {
       await user.keyboard("{Escape}");
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       expect(dialogEscape).not.toHaveBeenCalled();
-      // Closed, the key is the dialog's.
       await user.keyboard("{Escape}");
       expect(dialogEscape).toHaveBeenCalledTimes(1);
     } finally {
@@ -250,7 +245,6 @@ describe("Dropdown picker", () => {
     await user.keyboard("{ArrowDown}{ArrowRight}");
     expect(onSecondary).toHaveBeenCalledTimes(1);
 
-    // Text behind the caret: ArrowRight is the caret's.
     await user.type(field, "ab");
     (field as HTMLInputElement).setSelectionRange(1, 1);
     await user.keyboard("{ArrowRight}");
@@ -272,7 +266,6 @@ describe("Dropdown picker", () => {
     render(<Harness onSelect={onSelect} />);
     const trigger = screen.getByRole("combobox", { name: "Fruit" });
     await user.click(trigger);
-    // Apple, past disabled Banana to the Citrus title, unfold, Lemon, Lime.
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}{ArrowDown}{ArrowDown}");
     expect(highlighted()).toEqual(["Lime"]);
 
@@ -370,7 +363,6 @@ function ButtonPickerHarness() {
   return (
     <Dropdown>
       <Dropdown.Trigger asChild>
-        {/* A combobox takes no name from its content. */}
         <button type="button" aria-label="Fruit">
           Fruit
         </button>
@@ -420,7 +412,6 @@ describe("Dropdown triggers", () => {
     await user.click(left);
     expect(left).toHaveAttribute("aria-expanded", "true");
 
-    // Inside, not outside: the second trigger closes the open list.
     await user.click(right);
     expect(right).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -458,7 +449,6 @@ describe("Dropdown groups", () => {
     const user = setupUser();
     render(<ButtonPickerHarness />);
     await user.click(screen.getByRole("button", { name: "Fruit" }));
-    // Apple, then (Banana is disabled) the folded Citrus title.
     await user.keyboard("{ArrowDown}{ArrowDown}");
     const title = screen.getByRole("button", { name: /Citrus/ });
     expect(title).toHaveAttribute("aria-expanded", "false");
@@ -477,7 +467,6 @@ describe("Dropdown groups", () => {
     render(<Harness />);
     const trigger = screen.getByRole("combobox", { name: "Fruit" });
     await user.type(trigger, "lem");
-    // The Citrus title (open while searching) stays a plain stop.
     await user.keyboard("{ArrowDown}");
     const title = screen.getByRole("button", { name: /Citrus/ });
     expect(title).toHaveAttribute("data-interaction", "hover");
@@ -585,10 +574,6 @@ describe("Dropdown menu", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Views
-// ---------------------------------------------------------------------------
-
 interface ViewsHarnessProps {
   onRun: (id: string) => void;
   /** The Apps row pushes only when this is set, else it runs `auth`. */
@@ -671,8 +656,6 @@ function ViewsHarness({
       onSelect: () => onRun("rename"),
     },
     {
-      // A row that leads to a page is the caller's: it pushes on Enter and
-      // on ArrowRight, and renders its own chevron.
       kind: "custom",
       id: "skills",
       keywords: ["Skills"],
@@ -732,7 +715,6 @@ describe("Dropdown views", () => {
     render(<ViewsHarness onRun={jest.fn()} />);
     const trigger = screen.getByRole("button", { name: "Actions" });
     await user.click(trigger);
-    // Rename, then Skills.
     await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(menuItem("Skills")).toHaveAttribute("data-interaction", "hover");
 
@@ -744,7 +726,6 @@ describe("Dropdown views", () => {
     ).toHaveFocus();
 
     await user.keyboard("{Escape}");
-    // Back at the root, on the row that led in, with focus on the trigger.
     expect(menuItem("Skills")).toHaveAttribute("data-interaction", "hover");
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -915,7 +896,6 @@ describe("scrollWithinList", () => {
   test("center puts the row in the middle of the view", () => {
     const { scroller, row } = listGeometry({ rowTop: 260 });
     scrollWithinList(row, "center");
-    // Content top 210, centred in 200px: 210 - (200 - 40) / 2.
     expect(scroller.scrollTop).toBe(130);
   });
 
@@ -926,17 +906,14 @@ describe("scrollWithinList", () => {
   });
 
   test("nearest keeps a row's scroll margin clear of the bottom edge", () => {
-    // Fully in view, but its margin reaches under the bottom fade.
     const { scroller, row } = listGeometry({ rowTop: 250, margin: 12 });
     scrollWithinList(row, "nearest");
-    // Content top 200: 200 + 40 + 12 - 200.
     expect(scroller.scrollTop).toBe(52);
   });
 
   test("nearest keeps a row's scroll margin clear of the top edge", () => {
     const { scroller, row } = listGeometry({ rowTop: 90, margin: 12 });
     scrollWithinList(row, "nearest");
-    // Content top 40: 40 - 12.
     expect(scroller.scrollTop).toBe(28);
   });
 });
@@ -950,7 +927,6 @@ describe("Dropdown scrolling", () => {
     render(<ButtonPickerHarness />);
     await user.click(screen.getByRole("button", { name: "Fruit" }));
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}");
-    // scrollIntoView scrolls every ancestor of the portal, the page too.
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 });

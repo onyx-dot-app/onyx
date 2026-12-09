@@ -18,7 +18,6 @@ import { toast } from "@/hooks/useToast";
 import { useProjectFiles } from "@/hooks/useProjectFiles";
 import { useUserFileStore } from "@/state/userFileStore";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 const mockSettingsRef = { maxMb: null as number | null };
 let mockTransportResult: Promise<CategorizedFiles>;
 
@@ -244,7 +243,6 @@ describe("useProjectFiles", () => {
     });
 
     it("renders a just-committed upload once and clears its optimistic task", async () => {
-      // A project upload reconciled to server id "new" (its temp-keyed record + task linger).
       useUserFileStore
         .getState()
         .beginUpload({ kind: "project", projectId: PROJECT_ID }, [
@@ -264,7 +262,6 @@ describe("useProjectFiles", () => {
         }),
       ]);
 
-      // Project-details refetch brings the same file back keyed by its server id "new".
       const { result } = setup([
         committedFile({ id: "new", status: UserFileStatus.INDEXING }),
       ]);

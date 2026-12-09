@@ -87,7 +87,6 @@ jobs:
           echo "::error::bun install failed after 3 attempts"
           exit 1
 
-      # Use every core: the default 50% leaves half of the runner idle.
       - name: Run Jest tests
         working-directory: ./web
         run: bun run test -- --ci --coverage --maxWorkers=100%

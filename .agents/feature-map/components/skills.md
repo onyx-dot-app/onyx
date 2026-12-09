@@ -309,11 +309,10 @@ When it fails:
   `metadata`, `allowed-tools`) with a value it cannot read is kept as written
   and does not block the skill. Messages name the field in plain words.
 - When two skills still share a name after the source prefix, for example
-  the same repository added as a personal and a company marketplace, chat
-  gets the first (Architecture, Skill names). The plugin of the other
-  stays on and shows "Not loaded" with the name, and the plugin and source
-  that use it (`SkillResponse.name_in_use`, filled by
-  `db/skill.py:skill_user_states`).
+  the same repository added as a personal and a company marketplace, the
+  first keeps it (Architecture, Skill names) and each other one loads with
+  `-` and 6 hex characters of SHA-256 of its plugin id and skill path
+  (`skills/naming.py:name_custom_skills`). No skill is left out for its name.
 - A required skill rejects a toggle.
 
 ---
@@ -408,9 +407,11 @@ the marketplace name or the sharer's email. A source prefix that would be
 `-user` (`skills/naming.py:name_segment`). A name that
 still clashes goes to the first in one order (`name_custom_skills`: a published
 plugin, of the Organization library or a company marketplace, before
-others, then the older plugin); the others are
-skipped, leave the catalog and the chat VM, and do not count for the write
-limit when no skill of the plugin loads. Only the word `onyx` is reserved, for
+others, then the older plugin, then the skill path); each other one gets `-`
+and the first 6 hex characters of SHA-256 of `<plugin id>/<skill path>` on its
+last segment (more characters if that name is taken too). Every runnable
+skill loads, so the suffix depends only on the skill and stays the same when
+other plugins come and go. Only the word `onyx` is reserved, for
 plugin and standalone skill names; `skills/naming.py:name_error` is the one check of
 that and of the name grammar for uploads, the editor, plugin.json and
 marketplace entries. The chat VM folder is the name with `:` replaced by
@@ -960,7 +961,31 @@ the app from the same rule
     folder; skills in `skills/<name>/SKILL.md` and in the folders that
     `skills` in plugin.json names (`declared_skill_folders`; for
     compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
-    `mcpServers`. It refuses a plugin with no skill and no MCP server. A zip
+    `mcpServers`. Each `commands/**/<name>.md` becomes a skill
+    (`skills/plugin_commands.py`): the stored bundle gets a generated
+    `onyx-commands/<name>/SKILL.md`, rebuilt on every read so a restored
+    version reads the same (a second command file of one name gets a folder
+    suffix). A command whose name a skill also has still loads:
+    `skills/naming.py` orders a plugin's own skills first, so the skill keeps
+    the name and the command gets a suffix. The hook config
+    (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
+    read by `skills/plugin_hooks.py:read_plugin_hooks` into
+    `plugin_version.hooks`: every entry, with `unsupported_reason` for one
+    Onyx does not run (an event outside `SUPPORTED_HOOK_EVENTS`, a type other
+    than `command`). `skills/hook_runtime.py` runs them:
+    `active_plugin_hooks` takes the supported hooks of the plugins that are
+    on for the user, at the version the user runs (turning a plugin on runs
+    all its hooks, as in Claude Code), narrowed by the admin
+    `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
+    Installed by default, OFF; set on the admin skills page's
+    `SkillPublishingCard`). Under OPEN publishing,
+    `publish_or_request_review__no_commit` still sends a version to review
+    when it or the published version has a supported hook, because a hook
+    runs any file of its plugin. `run_plugin_hooks` installs each
+    plugin's files read-only as the `plugin.<id>.<version>` skill folder
+    (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
+    `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,
+    command, supported hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
     Each viewer sees that URL, so a URL with a credential (user info, or a
@@ -998,10 +1023,7 @@ the app from the same rule
     two uploads of one new name make one plugin with two versions. A new version
     keeps shares, publishing and user choices. An upload with the files and
     skill folders of the current version adds no version and returns
-    `unchanged`. A new upload is saved on. A plugin that is on but one of
-    whose skills does not load, because a skill of another plugin keeps the
-    name, gets `name_in_use` (the name, that plugin and its source label,
-    `db/skill.py:skill_user_states`).
+    `unchanged`. A new upload is saved on.
     `GET /plugins/{id}/skill?path=` returns one skill's SKILL.md
     instructions in the version the user runs. `GET /plugins` marks each custom
     skill `member_visible`: false for one a global `MANAGE_PLUGINS` user sees
@@ -1018,8 +1040,8 @@ the app from the same rule
     reloads the user's Craft sessions when one changed. Bulk enable does this
     one time for all the enabled plugins. An integration that the user lost
     access to after the read is skipped, so the enable does not fail.
-    The on/off switch stays per plugin; a name clash skips only the skills
-    that clash.
+    The on/off switch stays per plugin; a name clash only adds a suffix to
+    the skills that clash.
 21. `write-skill-limit` **A user's own write, other than a turn-off, never
     moves that user past 500 MB or 5,000 files of skills.** Limits are `skills/limits.py` constants. A
     user's total is the recorded size (`plugin_version.unpacked_size_bytes`,
@@ -1037,10 +1059,9 @@ the app from the same rule
     (settings, shares, Default access, publish, approve, transfer), app connect
     and group membership are never checked: the run-time rule and the admin
     banner handle a user they put past the limit. A user already over is not
-    refused. A turn-off is never refused, even when it lets a larger
-    same-name plugin win the name and moves the user past the limit
-    (`db/skill.py:set_skill_enabled_for_user`). Usage counts only plugins
-    that win their skill names, so `check_skill_limit` compares whole totals.
+    refused. A turn-off is never refused
+    (`db/skill.py:set_skill_enabled_for_user`). Usage counts every runnable
+    plugin with a skill, so `check_skill_limit` compares whole totals.
 22. `runtime-skill-limit` **A chat VM loads a custom skill only when it fits in
     900 MB and 10,000 files.** `skills/skill_files.py:build_chat_skill_files` builds
     the files of one custom skill through `skills/skill_files.py:_assemble_skills`,
@@ -1122,7 +1143,7 @@ the app from the same rule
     entries than `_ARCHIVE_MAX_MEMBERS`, so link fan-out and long link
     chains cannot grow the work. An `mcpServers` path that leaves the plugin
     is skipped with a warning. `read_plugin_bundle` raises `NoSkillOrMcpServerError` for a
-    bundle with no skill and no MCP server, which `build_entry_bundle` reports
+    bundle with no skill, command, supported hook or MCP server, which `build_entry_bundle` reports
     as blocked or not supported. `skills/marketplace/compare.py:needs_version` decides whether an
     entry needs a stored bundle, and `plan_marketplace_sync` decides the writes.
     A synced plugin has the name of its entry, and the plan matches plugins
@@ -1172,8 +1193,12 @@ the app from the same rule
     a chain moves on. `plan_marketplace_sync` takes that
     `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
     whose plugin is gone needs a bundle that the run did not store.
-    `request_marketplace_sync` (add, Sync now, login replacement) queues a
-    `full` run, which makes every entry eligible for the read within
+    The beat entry `sync-due-marketplaces` (hourly,
+    `enqueue_due_marketplace_syncs`) queues a run that is not `full` for each
+    GitHub marketplace whose last sync is older than
+    `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
+    has no worker for it. `request_marketplace_sync` (add, Sync now, login
+    replacement) queues a `full` run, which makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
     compares again under the marketplace row lock and writes all in one
@@ -1235,7 +1260,7 @@ the app from the same rule
     gives the rate-limit error at once; TLS failures and other 4xx answers
     are not retried. A failed anonymous request goes to the logged-in request
     at once when a login exists. A plugin
-    with only commands, agents, hooks or other parts Onyx does not run, as
+    with only agents, unsupported hooks or other parts Onyx does not run, as
     files or as plugin.json or entry keys (`skills/plugin_bundle.py:unused_parts`),
     is not supported with `SKILLS_AND_MCP_ONLY` and its `unused_parts`, which
     the preview and the stored sync results carry and the web names. The web translates `reason_code` and keeps
@@ -1345,8 +1370,8 @@ the app from the same rule
 - `investigate-skill-missing` **Investigate "my skill is not in the sandbox".** Check the inputs of
   `list_runtime_skills_for_user` one at a time for that user: visibility,
   `load_user_plugin_states` (setting and choice), the skill names
-  (`skills/naming.py:name_custom_skills`: another skill may keep the name;
-  the plugin then shows `name_in_use`), `plugin_version.is_valid` of the
+  (`skills/naming.py:name_custom_skills`: another skill may keep the name,
+  so this one has a 6-character suffix), `plugin_version.is_valid` of the
   version the user runs (`version_user_runs`), and built-in availability.
   For a built-in app skill, check `db/app_skill.py:built_in_app_skills`. Then
   check that `skills/skill_files.py:build_chat_skill_files` returns files for

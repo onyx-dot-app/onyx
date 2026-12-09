@@ -14,7 +14,6 @@ pub fn register(app: &AppHandle, accelerator: &str) -> Result<(), String> {
             }
         })
         .map_err(|e| {
-            // The library's message is for the log, not the settings window.
             log::warn!("could not register {accelerator}: {e}");
             "That shortcut is not available. Try a different one.".to_string()
         })

@@ -365,7 +365,6 @@ describe("ConnectorRow expanded", () => {
     const logs = screen.getAllByRole("button", {
       name: copy(`${RUNS}.actions.logs`),
     });
-    // The header's View Logs is the one outside the run lines.
     const headerLogs = logs.filter(
       (button) => button.closest('[data-testid="run-row"]') === null
     );

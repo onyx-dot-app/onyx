@@ -151,7 +151,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     rm -rf /root/.npm; \
     fi
 
-# Reconcile UID/GID 1000 with whatever the base image already ships with.
 RUN EXISTING_USER=$(id -nu 1000 2>/dev/null || echo ""); \
     EXISTING_GROUP=$(getent group 1000 | cut -d: -f1 2>/dev/null || echo ""); \
     if [ -n "$EXISTING_GROUP" ] && [ "$EXISTING_GROUP" != "sandbox" ]; then \
@@ -220,7 +219,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     curl -fsSL -o /tmp/opencode-install.sh https://opencode.ai/install && \
     bash /tmp/opencode-install.sh --version "${OPENCODE_VERSION}" --no-modify-path && \
     rm /tmp/opencode-install.sh
-# OpenCode installs this SDK in each config directory during cold initialization.
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     if [ -f /run/secrets/build_ca_bundle ]; then \
         export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle; \
@@ -264,7 +262,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
 COPY entrypoint.sh /workspace/entrypoint.sh
 COPY sidecar-entrypoint.sh /workspace/sidecar-entrypoint.sh
 
-# Egress proxy bootstrap, run as the initContainer command / compose entrypoint.
 COPY firewall-init.sh /workspace/firewall-init.sh
 RUN chmod +x /workspace/firewall-init.sh
 
@@ -282,7 +279,6 @@ RUN chown -R sandbox:sandbox /workspace
 USER sandbox
 WORKDIR /workspace
 
-# 3000: Next.js dev server, 4096: opencode serve, 8731: push daemon
 EXPOSE 3000 4096 8731
 
 ENTRYPOINT ["/workspace/entrypoint.sh"]

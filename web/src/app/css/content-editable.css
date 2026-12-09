@@ -1,4 +1,3 @@
-/* contentEditable placeholder */
 [data-placeholder][data-empty] {
   position: relative;
 }
@@ -12,9 +11,6 @@
   padding: inherit;
 }
 
-/* Rich Input Tile — created as raw DOM in richInputTile.ts. Fill/text colors
-   come from the Opal Tag tints (TAG_COLORS), applied as classes there. Only
-   layout lives here. */
 .rich-input-tile {
   display: inline-flex;
   align-items: baseline;
@@ -39,7 +35,6 @@
   flex-shrink: 0;
 }
 
-/* Keep icon + remove button centered while the label sets the baseline. */
 .rich-input-tile-icon,
 .rich-input-tile-remove {
   align-self: center;
@@ -57,7 +52,6 @@
   flex-shrink: 0;
 }
 
-/* Stays neutral regardless of the tile's tag tint. */
 .rich-input-tile-remove {
   cursor: pointer;
   color: var(--text-03);

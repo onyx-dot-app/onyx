@@ -48,11 +48,10 @@ func (u *UpstreamTLS) load() (*tls.Config, error) {
 		return nil, fmt.Errorf("proxy CA: %w", err)
 	}
 	return &tls.Config{
-		RootCAs:      pool,
-		Certificates: []tls.Certificate{cert},
-		ServerName:   u.ServerName,
-		MinVersion:   tls.VersionTLS13,
-		// One full handshake per VM connection is costly for the proxy.
+		RootCAs:            pool,
+		Certificates:       []tls.Certificate{cert},
+		ServerName:         u.ServerName,
+		MinVersion:         tls.VersionTLS13,
 		ClientSessionCache: tls.NewLRUClientSessionCache(256),
 	}, nil
 }

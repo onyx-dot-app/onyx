@@ -340,7 +340,6 @@ def run_capability_checks_task(
                 ),
                 run_id=parsed_run_id,
             )
-            # The accessors leave the transaction to the caller.
             db_session.commit()
         if completed_row is None:
             task_logger.info(
@@ -557,7 +556,6 @@ def run_draft_capability_checks_task(
         save_draft_run(run)
         raise
     finally:
-        # A check the run did not finish is not coming.
         for result_key in pending_result_keys:
             clear_draft_result_in_flight(result_key)
 
@@ -587,7 +585,6 @@ def check_for_stale_capability_runs(
                     f"Retired {retired} stale capability run(s) for source "
                     f"{source.value} to FAILED_TO_RUN (tenant {tenant_id})."
                 )
-        # The accessors leave the transaction to the caller.
         db_session.commit()
 
 
@@ -650,9 +647,7 @@ def check_for_scheduled_capability_checks(
                 )
 
 
-# Far longer than any form session: a draft is changed on every edit.
 DRAFT_CREDENTIAL_MAX_AGE = timedelta(days=7)
-# How long a finished connector check run stays in the run history.
 CHECK_RUN_RETENTION = timedelta(days=90)
 
 

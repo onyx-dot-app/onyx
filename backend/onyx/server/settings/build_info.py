@@ -7,7 +7,6 @@ from pathlib import Path
 
 from onyx.server.settings.models import BuildInfo
 
-# Release images get these env vars at build time.
 _ENV_COMMIT = os.environ.get("ONYX_COMMIT_SHA") or None
 _ENV_BUILD_INFO = (
     BuildInfo(
@@ -40,7 +39,6 @@ def _git_ref() -> str | None:
     if tag:
         return tag
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
-    # A detached checkout reports "HEAD", which names no ref.
     return branch if branch != "HEAD" else None
 
 

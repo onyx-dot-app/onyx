@@ -73,7 +73,7 @@ def _create_provider(
             model_configurations=[
                 ModelConfigurationUpsertRequest(
                     name="claude-3-5-sonnet-20240620",
-                    is_visible=True,
+                    is_enabled=True,
                 ),
             ],
         ),
@@ -152,7 +152,6 @@ def test_user_sends_message_to_private_provider(
     """Test that messages sent to a private provider use get_llm instead of get_default_llm."""
     admin_user = _create_admin(db_session)
 
-    # Create providers
     public_provider_id = _create_provider(
         db_session, LlmProviderNames.ANTHROPIC, "public-provider", True
     )
@@ -166,7 +165,6 @@ def test_user_sends_message_to_private_provider(
     )
 
     try:
-        # Create chat session
         chat_session = create_new_chat_session(
             ChatSessionCreationRequest(),
             user=admin_user,

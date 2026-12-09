@@ -107,10 +107,8 @@ def test_organization_library_default_not_available(
     assert skill.id in visible_skill_ids(group_member)
     assert skill.id not in visible_skill_ids(other)
     member_view = SkillManager.get_for_user(skill.id, group_member)
-    # Installed by default: on, and the member can turn it off.
     assert member_view.enabled and member_view.can_toggle
 
-    # A company setting reaches everyone.
     share_skill(
         admin_user, skill.id, {"installation_policy": "DEFAULT"}
     ).raise_for_status()
@@ -130,7 +128,6 @@ def test_not_available_company_setting(admin_user: DATestUser) -> None:
     shown = SkillResponse.model_validate(response.json())
     assert shown.installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
     assert skill.id not in visible_skill_ids(other)
-    # The author still sees it and can turn it on.
     assert skill.id in visible_skill_ids(author)
     assert SkillManager.get_for_user(skill.id, author).can_toggle
 

@@ -394,7 +394,6 @@ fn can_write_in(dir: &std::path::Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    // `create_new` does not follow a file or link that is already there.
     let probe = dir.join(format!(".probe-{}", std::process::id()));
     let created = std::fs::OpenOptions::new()
         .write(true)
@@ -438,7 +437,6 @@ pub fn handle(app: &AppHandle, id: &str) {
             };
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                // A sign-out between the menu click and this task wins.
                 if app.state::<AppState>().epoch() != epoch {
                     return;
                 }
@@ -531,14 +529,12 @@ mod tray_dir_tests {
         let cache = PathBuf::from("/home/a/.cache/app");
         let expected = Some(cache.join("tray-icon"));
         assert_eq!(tray_icon_dir(None, Some(cache.clone())), expected);
-        // dirs::runtime_dir ignores a relative XDG_RUNTIME_DIR.
         assert_eq!(tray_icon_dir(Some(Path::new("run")), Some(cache)), expected);
     }
 
     #[test]
     fn tray_icon_dir_is_per_user_when_the_runtime_dir_is_unusable() {
         let base = temp_dir("unusable");
-        // A file where the directory should be: no directory can be made under it.
         let not_a_dir = base.join("runtime");
         std::fs::write(&not_a_dir, b"").unwrap();
         let cache = base.join("cache");
@@ -631,7 +627,6 @@ mod tests {
 
     #[test]
     fn other_keys_reach_the_page() {
-        // Ctrl+K and plain typing are the page's.
         assert_eq!(key_action(u32::from(b'K'), ctrl()), None);
         assert_eq!(key_action(u32::from(b'N'), Modifiers::default()), None);
         assert_eq!(key_action(0x25, Modifiers::default()), None);

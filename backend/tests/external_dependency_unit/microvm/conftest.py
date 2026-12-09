@@ -29,7 +29,6 @@ def forget_sandbox_keys(tenant_cache: CacheBackend, sandbox_id: UUID) -> None:
 @pytest.fixture
 def shared_cache() -> Generator[CacheBackend, None, None]:
     cache = get_shared_cache_backend()
-    # The node directory is cluster-wide: start every test with no nodes.
     cache.delete(registry._NODES_KEY)
     yield cache
     cache.delete(registry._NODES_KEY)

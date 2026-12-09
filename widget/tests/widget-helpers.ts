@@ -51,7 +51,6 @@ export function bindings(value: unknown): { name: string; value: unknown }[] {
   if (Array.isArray(value)) return value.flatMap(bindings);
   if (typeof value !== "object" || value === null || !("values" in value))
     return [];
-  // A directive result, such as keyed(), holds its arguments in `values`.
   if (!("strings" in value))
     return bindings((value as { values: unknown[] }).values);
   const { strings, values } = value as {

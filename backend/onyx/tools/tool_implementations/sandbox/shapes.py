@@ -60,7 +60,6 @@ class ExecRequest(NamedTuple):
 
     cmd: str
     workdir: str | None
-    # None: the sandbox's default wait.
     yield_time_ms: int | None
     max_chars: int
 
@@ -208,7 +207,6 @@ SHELL_SHAPES: Mapping[ToolFamily, ShellShape] = {
         workdir_argument="workdir",
         write_stdin_arguments=WriteStdinArguments,
     ),
-    # The shape Claude models are trained on.
     ToolFamily.CLAUDE: ShellShape(
         name=BASH_TOOL_NAME,
         arguments=BashArguments,
@@ -217,15 +215,12 @@ SHELL_SHAPES: Mapping[ToolFamily, ShellShape] = {
         write_stdin_arguments=BashWriteStdinArguments,
     ),
 }
-# Each shape by its command tool's name: a chat's history can hold calls of
-# every shape.
 SHELL_SHAPES_BY_NAME: Mapping[str, ShellShape] = {
     shape.name: shape for shape in SHELL_SHAPES.values()
 }
 SHELL_TOOL_NAMES = frozenset(SHELL_SHAPES_BY_NAME)
 
 
-# The arguments that each action of the artifact tool takes.
 ArtifactAction = Literal["publish", "list", "read", "delete", "rename", "restore"]
 ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     "publish": frozenset(
@@ -461,7 +456,6 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     f"read shows the text of at most {ARTIFACT_TEXT_MAX_ITEMS} "
                     "files; pass fewer paths, or copy them with out_dir",
                 )
-            # The ranges of the read's or the find's own arguments.
             if self.query is None:
                 lowest_offset, most = 1, READ_MAX_LINES
             else:

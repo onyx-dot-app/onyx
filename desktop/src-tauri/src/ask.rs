@@ -274,7 +274,6 @@ pub async fn run(
     token: &str,
     question: &Question<'_>,
     channel: &Channel<AskEvent>,
-    // False once the session that started this answer has ended.
     is_current: &(dyn Fn() -> bool + Sync),
 ) -> Result<Answered, String> {
     let follow_up_of = question.follow_up_of;

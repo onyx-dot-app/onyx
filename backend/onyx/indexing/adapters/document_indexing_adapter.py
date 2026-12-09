@@ -346,7 +346,6 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             db_session=db_session,
         )
 
-        # save the chunk boost components to postgres
         update_chunk_boost_components__no_commit(
             chunk_data=updatable_chunk_data, db_session=db_session
         )

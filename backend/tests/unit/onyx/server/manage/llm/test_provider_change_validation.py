@@ -79,7 +79,6 @@ def test_api_base_change_still_rejected() -> None:
 
 
 def test_single_tenant_skips_validation() -> None:
-    # MULTI_TENANT is False in unit tests: everything passes.
     _validate(None, {"anything": "goes"})
 
 

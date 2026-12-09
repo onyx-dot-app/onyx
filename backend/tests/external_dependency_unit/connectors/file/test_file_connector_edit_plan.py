@@ -104,7 +104,6 @@ def test_metadata_change_reindexes_only_the_changed_files(
             "b.txt": {"filename": "b.txt", "title": "B"},
         },
     )
-    # The zip holds a.txt again (same bytes) with a new title.
     staged = file_pair.stage(
         db_session,
         [zip_upload({"a.txt": _A}, [{"filename": "a.txt", "title": "A2"}])],

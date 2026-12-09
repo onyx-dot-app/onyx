@@ -129,9 +129,6 @@ class MCPReauthenticationRequired(OAuthFlowError):
 
     def __init__(self) -> None:
         super().__init__("Please reconnect to the server through Onyx.")
-        # The fingerprint of the stored access token when the server answered
-        # 401 to it. A failed refresh or a 403 insufficient_scope leaves it
-        # None: the stored sign-in can still work.
         self.rejected_token_fingerprint: str | None = None
 
 
@@ -756,7 +753,6 @@ class IntegrationTokenStorage(TokenStorage):
             connection = get_connection(db_session, self.integration_id, self.user_id)
             record = read_connection(connection) if connection is not None else None
             if self._oauth_context is not None:
-                # The buffer makes the SDK refresh a token that is about to expire.
                 self._oauth_context.token_expiry_time = (
                     record.expires_at.timestamp() - TOKEN_EXPIRY_BUFFER_SECONDS
                     if record is not None and record.expires_at is not None
@@ -945,7 +941,6 @@ class IntegrationTokenStorage(TokenStorage):
             ):
                 return None
             return client_info
-        # A client the admin entered has no registration document.
         client_id = credentials.client_id
         if not client_id:
             return None

@@ -69,7 +69,6 @@ def get_last_attempt_for_cc_pair(
     )
     if ignore_targeted_reindex:
         query = query.filter(IndexAttempt.targeted_reindex_job_id.is_(None))
-    # A backfill does not move the pair's refresh schedule.
     query = query.filter(IndexAttempt.is_backfill.is_(False))
     return query.order_by(IndexAttempt.time_created.desc()).first()
 
@@ -967,7 +966,6 @@ def count_index_attempts_for_cc_pair(
         stmt = stmt.join(SearchSettings).where(
             SearchSettings.status == IndexModelStatus.PRESENT
         )
-    # Count total items for pagination
     count_stmt = stmt.with_only_columns(func.count()).order_by(None)
     total_count = db_session.execute(count_stmt).scalar_one()
     return total_count
@@ -992,7 +990,6 @@ def get_error_counts_for_index_attempts(
 
 
 class OpenErrorCounts(NamedTuple):
-    # Whole entities (a drive, a channel) included.
     total: int = 0
     # Only these can be re-fetched by a targeted reindex.
     docs: int = 0
@@ -1055,7 +1052,6 @@ def get_paginated_index_attempts_for_cc_pair_id(
 
     stmt = stmt.order_by(IndexAttempt.time_started.desc())
 
-    # Apply pagination
     stmt = stmt.offset(page * page_size).limit(page_size)
 
     return list(db_session.execute(stmt).scalars().unique().all())
@@ -1317,7 +1313,6 @@ def _lock_document_errors(
     same document at once, and unserialized both close-older updates can run
     before either insert, leaving both new errors open."""
     key = f"{_DOCUMENT_ERROR_LOCK_NAMESPACE}:{get_current_tenant_id()}:{cc_pair_id}:{document_id}"
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     lock_id = struct.unpack("q", hashlib.sha256(key.encode()).digest()[:8])[0]
     db_session.execute(select(func.pg_advisory_xact_lock(lock_id)))
 

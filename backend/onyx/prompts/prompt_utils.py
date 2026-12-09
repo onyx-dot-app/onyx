@@ -90,7 +90,6 @@ def replace_citation_guidance_tag(
     placeholder_was_present = CITATION_GUIDANCE_REPLACEMENT_PAT in prompt_str
 
     if not placeholder_was_present:
-        # Placeholder not present - caller should append if citations are needed
         should_append = (
             append_citation_if_missing
             and (should_cite_documents or include_all_guidance)
@@ -152,7 +151,6 @@ def apply_prompt_placeholders(
         include_day_of_week=True,
         timezone=timezone,
     )
-    # If no datetime tag was present (string unchanged), optionally append the date.
     if prompt_str == original_prompt and append_datetime_if_aware and datetime_aware:
         prompt_str = prompt_str + ADDITIONAL_INFO.format(
             datetime_info=_BASIC_TIME_STR.format(
@@ -168,9 +166,6 @@ def apply_prompt_placeholders(
     )
 
 
-# Basic identity placeholder keys, sourced from the user record rather than the
-# IdP directory profile. Combined with the IdP-derived keys to form the full
-# catalog of author-usable `{{user.<key>}}` placeholders.
 _IDENTITY_PLACEHOLDER_KEYS: frozenset[str] = frozenset({"email", "name", "role"})
 
 # Full allow-list of recognized `{{user.<key>}}` placeholder keys. A key in this
@@ -230,8 +225,6 @@ def get_company_context() -> str | None:
         return None
 
 
-# Maps connector enum string to a more natural language representation for the LLM
-# If not on the list, uses the original but slightly cleaned up, see below
 CONNECTOR_NAME_MAP = {
     "web": "Website",
     "github": "GitHub",
@@ -332,7 +325,6 @@ def drop_messages_history_overflow(
     else:
         final_msgs = [final_msg]
 
-    # Start dropping from the history if necessary
     ind_prev_msg_start = find_last_index(
         token_counts, max_prompt_tokens=max_allowed_tokens
     )

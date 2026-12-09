@@ -49,7 +49,6 @@ export default function KickoffCSVExport({
   };
 
   const startExport = async () => {
-    // If the button is pressed again while we're spinning, then we reset and cancel the request.
     if (spinnerStatus === "spinning") {
       reset();
       return;

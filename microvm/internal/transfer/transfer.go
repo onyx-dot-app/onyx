@@ -115,7 +115,6 @@ func (c *Client) build(ctx context.Context, r Request, method string, body io.Re
 	for k, v := range r.Headers {
 		switch http.CanonicalHeaderKey(k) {
 		case "Content-Length":
-			// Go sets it from ContentLength.
 		case "Host":
 			req.Host = v
 		default:
@@ -312,7 +311,6 @@ func (c *Client) getRange(ctx context.Context, r sizedRequest, from, to int64) (
 		return nil, fmt.Errorf("%w: GET %s range %d-%d: status %d: %s", ErrFailed, Redacted(r.URL), from, to,
 			resp.StatusCode, snippet(resp.Body))
 	}
-	// Content-Range: bytes <from>-<to>/<object size>.
 	if cr := resp.Header.Get("Content-Range"); !strings.HasSuffix(cr, fmt.Sprintf("/%d", r.size)) ||
 		!strings.HasPrefix(cr, fmt.Sprintf("bytes %d-%d/", from, to)) {
 		return nil, fmt.Errorf("%w: GET %s: Content-Range %q, want bytes %d-%d/%d", ErrMismatch, Redacted(r.URL), cr, from, to, r.size)

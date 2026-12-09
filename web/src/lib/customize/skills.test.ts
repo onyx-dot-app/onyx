@@ -126,6 +126,7 @@ test("an installed plugin's skills are From plugins; an uninstalled one's are wi
       plugin: {
         manifest: null,
         needs: [],
+        hooks: [],
         skills: [
           { path: "skills/plan", name: "plan", description: "Plan." },
           { path: "skills/review", name: "review", description: "Review." },

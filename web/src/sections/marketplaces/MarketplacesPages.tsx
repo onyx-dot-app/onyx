@@ -255,7 +255,6 @@ function MarketplaceDetailView({
             >
               {t("sync.now")}
             </Button>
-            {/* Wider than other menus: an item has a description. */}
             <MoreMenu
               header
               width={60}

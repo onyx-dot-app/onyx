@@ -108,7 +108,6 @@ def test_load_from_checkpoint_happy_path(
     create_mock_issue: RawIssueFactory,
 ) -> None:
     """Test loading from checkpoint - happy path"""
-    # Set up mocked issues
     mock_issue1 = create_mock_issue(key="TEST-1", summary="Issue 1")
     mock_issue2 = create_mock_issue(key="TEST-2", summary="Issue 2")
     mock_issue3 = create_mock_issue(key="TEST-3", summary="Issue 3")
@@ -121,11 +120,9 @@ def test_load_from_checkpoint_happy_path(
         [],
     ]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(jira_connector, 0, end_time)
 
-    # Check that the documents were returned
     assert len(outputs) == 2
 
     checkpoint_output1 = outputs[0]
@@ -153,7 +150,6 @@ def test_load_from_checkpoint_happy_path(
         seen_hierarchy_node_ids=["TEST"],
     )
 
-    # Check that search_issues was called with the right parameters
     assert search_issues_mock.call_count == 2
     args, kwargs = search_issues_mock.call_args_list[0]
     assert kwargs["start_at"] == 0
@@ -173,11 +169,9 @@ def test_load_from_checkpoint_with_issue_processing_error(
     # Set up mocked issues for first batch
     mock_issue1 = create_mock_issue(key="TEST-1", summary="Issue 1")
     mock_issue2 = create_mock_issue(key="TEST-2", summary="Issue 2")
-    # Set up mocked issues for second batch
     mock_issue3 = create_mock_issue(key="TEST-3", summary="Issue 3")
     mock_issue4 = create_mock_issue(key="TEST-4", summary="Issue 4")
 
-    # Mock search_issues to return our mock issues in batches
     search_issues_mock = mock_source_operations.search_issues
     search_issues_mock.side_effect = [
         [mock_issue1, mock_issue2],  # First batch
@@ -185,7 +179,6 @@ def test_load_from_checkpoint_with_issue_processing_error(
         [],  # Empty batch to indicate end
     ]
 
-    # Mock process_jira_issue to succeed for some issues and fail for others
     def mock_process_side_effect(
         jira_base_url: str,  # noqa: ARG001
         issue: dict[str, Any],
@@ -208,7 +201,6 @@ def test_load_from_checkpoint_with_issue_processing_error(
     with patch("onyx.connectors.jira.connector.process_jira_issue") as mock_process:
         mock_process.side_effect = mock_process_side_effect
 
-        # Call load_from_checkpoint
         end_time = time.time()
         outputs = load_everything_from_checkpoint_connector(jira_connector, 0, end_time)
 
@@ -220,7 +212,6 @@ def test_load_from_checkpoint_with_issue_processing_error(
         # First item should be successful
         assert isinstance(first_batch.items[0], Document)
         assert first_batch.items[0].id == "https://jira.example.com/browse/TEST-1"
-        # Second item should be a failure
         assert isinstance(first_batch.items[1], ConnectorFailure)
         assert first_batch.items[1].failed_document is not None
         # Must match the Document.id shape the success path emits above, since
@@ -230,17 +221,14 @@ def test_load_from_checkpoint_with_issue_processing_error(
             == "https://jira.example.com/browse/TEST-2"
         )
         assert "Failed to process Jira issue" in first_batch.items[1].failure_message
-        # Check checkpoint indicates more items (full batch)
         assert first_batch.next_checkpoint.has_more is True
         assert first_batch.next_checkpoint.offset == 2
 
-        # Check second batch
         second_batch = outputs[1]
         assert len(second_batch.items) == 2
         # First item should be successful
         assert isinstance(second_batch.items[0], Document)
         assert second_batch.items[0].id == "https://jira.example.com/browse/TEST-3"
-        # Second item should be a failure
         assert isinstance(second_batch.items[1], ConnectorFailure)
         assert second_batch.items[1].failed_document is not None
         assert (
@@ -248,7 +236,6 @@ def test_load_from_checkpoint_with_issue_processing_error(
             == "https://jira.example.com/browse/TEST-4"
         )
         assert "Failed to process Jira issue" in second_batch.items[1].failure_message
-        # Check checkpoint indicates more items
         assert second_batch.next_checkpoint.has_more is True
         assert second_batch.next_checkpoint.offset == 4
 
@@ -277,13 +264,11 @@ def test_load_from_checkpoint_with_skipped_issue(
     search_issues_mock = mock_source_operations.search_issues
     search_issues_mock.return_value = [mock_issue]
 
-    # Call load_from_checkpoint
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(jira_connector, 0, end_time)
 
     assert len(outputs) == 1
     checkpoint_output = outputs[0]
-    # Check that no documents were returned
     assert len(checkpoint_output.items) == 0
 
 
@@ -293,26 +278,21 @@ def test_retrieve_all_slim_docs_perm_sync(
     create_mock_issue: RawIssueFactory,
 ) -> None:
     """Test retrieving all slim documents"""
-    # Set up mocked issues with proper project fields
     mock_issue1 = create_mock_issue(key="TEST-1", project_key="TEST")
     mock_issue2 = create_mock_issue(key="TEST-2", project_key="TEST")
 
-    # Mock search_issues to return our mock issues
     search_issues_mock = mock_source_operations.search_issues
     search_issues_mock.return_value = [mock_issue1, mock_issue2]
 
-    # Call retrieve_all_slim_docs_perm_sync
     batches = list(jira_connector.retrieve_all_slim_docs_perm_sync(0, 100))
 
     # Check that a batch was returned (may include hierarchy nodes + slim docs)
     assert len(batches) == 1
-    # Filter to just slim documents for checking
     slim_docs = [item for item in batches[0] if isinstance(item, SlimDocument)]
     assert len(slim_docs) == 2
     assert slim_docs[0].id == "https://jira.example.com/browse/TEST-1"
     assert slim_docs[1].id == "https://jira.example.com/browse/TEST-2"
 
-    # Check that search_issues was called
     search_issues_mock.assert_called_once()
 
 
@@ -330,10 +310,6 @@ def test_retrieve_all_slim_docs_perm_sync(
             "Your Jira token does not have sufficient permissions",
         ),
         (
-            # This test used to check for 404 project not found, but the jira validation logic for 404
-            # now returns an UnexpectedValidationError when no error text is provided.
-            # There's no point in passing the expected message and asserting it exists in the raised error
-            # If tested in the UI, wrong project key will still produce the expected error.
             404,
             UnexpectedValidationError,
             "Unexpected Jira error during validation",

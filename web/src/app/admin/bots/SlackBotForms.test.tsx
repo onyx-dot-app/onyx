@@ -59,7 +59,6 @@ async function fillAndSubmitNewBot() {
 }
 
 test("shows an error toast when the error response is not JSON", async () => {
-  // POST /api/manage/admin/slack-app/bots answered by a proxy HTML page
   fetchSpy.mockResolvedValueOnce(
     mockResponse({
       ok: false,
@@ -82,7 +81,6 @@ test("shows an error toast when the error response is not JSON", async () => {
 });
 
 test("shows a generic error when the body has no detail and no status text", async () => {
-  // POST /api/manage/admin/slack-app/bots over HTTP/2 (no status text)
   fetchSpy.mockResolvedValueOnce(
     mockResponse({
       ok: false,
@@ -102,7 +100,6 @@ test("shows a generic error when the body has no detail and no status text", asy
 });
 
 test("maps an invalid bot token detail to the translated message", async () => {
-  // POST /api/manage/admin/slack-app/bots rejected by token validation
   fetchSpy.mockResolvedValueOnce(
     mockResponse({
       ok: false,
@@ -122,7 +119,6 @@ test("maps an invalid bot token detail to the translated message", async () => {
 });
 
 test("goes to the new bot page after a create", async () => {
-  // POST /api/manage/admin/slack-app/bots returns the new bot
   fetchSpy.mockResolvedValueOnce(
     mockResponse({
       ok: true,

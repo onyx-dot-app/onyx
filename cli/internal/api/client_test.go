@@ -163,7 +163,6 @@ func TestAnswerQuestionsSendsTheAnswers(t *testing.T) {
 	if gotPath != "/api/chat/question-requests/q1/answers" {
 		t.Fatalf("path = %s", gotPath)
 	}
-	// Exactly one of answers and message is sent.
 	if want := map[string]any{"answers": []any{map[string]any{"question_id": "scope", "option_labels": []any{"Team"}}}}; !reflect.DeepEqual(gotBody, want) {
 		t.Fatalf("body = %v, want %v", gotBody, want)
 	}

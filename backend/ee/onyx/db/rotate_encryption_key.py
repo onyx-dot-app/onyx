@@ -76,13 +76,10 @@ class RotationMode(str, Enum):
 class ValueOutcome(str, Enum):
     CURRENT = "current"
     CONVERTED = "converted"
-    # Readable but not under the write key. Converted in execute mode.
     STALE = "stale"
-    # Changed or deleted between the read and the swap, in every revisit pass.
     CONFLICTED = "conflicted"
     # Failed the header, the authentication tag, UTF-8, or the JSON structure.
     UNREADABLE = "unreadable"
-    # An envelope under a version or key id this keyring does not have.
     UNSUPPORTED = "unsupported"
 
 
@@ -109,8 +106,6 @@ class SchemaReport(BaseModel):
     shard_name: str
     schema_name: str
     columns: list[ColumnReport] = []
-    # Encrypted columns this schema does not have: no table or no column, as in
-    # a schema whose provisioning or migration stopped early. They hold nothing.
     absent_columns: list[str] = []
     # The exception type when the schema could not be processed. Never a message:
     # a database error can quote the statement and its bound ciphertext.
@@ -222,7 +217,6 @@ def classify_value(
 
 
 def _raw_values_select(encrypted: EncryptedColumn) -> Any:
-    # The cast reads the stored bytes past the type decorator.
     return (
         select(encrypted.primary_key, encrypted.column.cast(LargeBinary))
         .where(encrypted.column.is_not(None))
@@ -376,8 +370,6 @@ def rotate_sandbox_daemon_keys(
             ):
                 counts[ValueOutcome.CONVERTED] += 1
             else:
-                # The sandbox claimed or replaced its key meanwhile, under the write
-                # key. The next run confirms it.
                 counts[ValueOutcome.CONFLICTED] += 1
         last = sandbox_ids[-1]
     return ColumnReport(name=SANDBOX_DAEMON_KEY_COLUMN, counts=dict(counts))

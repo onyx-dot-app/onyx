@@ -45,20 +45,10 @@ def _text_file(content: str, filename: str = "test.txt") -> InMemoryChatFile:
     )
 
 
-# ------------------------------------------------------------------
-# Tool metadata
-# ------------------------------------------------------------------
-
-
 class TestToolMetadata:
     def test_tool_name(self) -> None:
         tool = _make_tool()
         assert tool.name == "read_file"
-
-
-# ------------------------------------------------------------------
-# File ID validation
-# ------------------------------------------------------------------
 
 
 class TestFileIdValidation:
@@ -82,11 +72,6 @@ class TestFileIdValidation:
         cid = uuid4()
         tool = _make_tool(chat_file_ids=[cid])
         assert tool._validate_file_id(str(cid)) == cid
-
-
-# ------------------------------------------------------------------
-# run() — character range extraction
-# ------------------------------------------------------------------
 
 
 class TestRun:
@@ -236,11 +221,6 @@ class TestRun:
                 ),
                 context=ToolContext(),
             )
-
-
-# ------------------------------------------------------------------
-# is_available()
-# ------------------------------------------------------------------
 
 
 class TestIsAvailable:

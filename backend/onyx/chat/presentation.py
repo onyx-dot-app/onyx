@@ -27,6 +27,7 @@ from onyx.agents.models import (
     RunFailureKind,
     RunState,
     RunStatus,
+    ToolExecutionRecord,
 )
 from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
 from onyx.chat.emitter import Emitter
@@ -84,6 +85,7 @@ from onyx.tools.models import (
     LlmPythonExecutionResult,
     ToolCallInfo,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
 from onyx.tools.tool_implementations.sandbox.models import PublishedFiles
 from onyx.tools.tool_implementations.subagents.shapes import (
@@ -141,7 +143,7 @@ def _collect_tool_history(
                     tool_ids[call.name],
                     message,
                     result,
-                    call,
+                    executed_call(call, execution),
                     snapshot,
                     step_index,
                     index,
@@ -165,6 +167,20 @@ def _collect_tool_history(
     )
 
 
+def executed_call(call: ToolCall, execution: ToolExecutionRecord | None) -> ToolCall:
+    """The call as it ran, for the user's display: with the arguments after a
+    plugin hook changed them. The model's history keeps ``call``."""
+    if execution is None or execution.executed_arguments is None:
+        return call
+    return call.model_copy(
+        update={
+            "arguments": execution.executed_arguments,
+            "raw_arguments": None,
+            "arguments_complete": True,
+        }
+    )
+
+
 def _tool_record(
     tool_id: int | None,
     output: AssistantMessage,
@@ -178,7 +194,6 @@ def _tool_record(
 ) -> ToolCallInfo:
     data = tool_response.details if tool_response else None
     sources = tool_result_sources(data)
-    # Artifacts of nested calls belong to the call that made them.
     parts = (
         [part.details for part in tool_result_parts(tool_response)]
         if tool_response
@@ -196,7 +211,6 @@ def _tool_record(
         if isinstance(part, LlmPythonExecutionResult)
         for file in part.generated_files
     ] or None
-    # Custom tools save image/CSV blobs and return their ids.
     generated_file_ids = [
         file_id
         for part in parts
@@ -513,8 +527,6 @@ class ResponsePresenter:
             tool = self.tools.get(key)
             amended = isinstance(event, ToolResultAmendedEvent)
             if tool is None:
-                # A call that this stream did not draw gets an open card, which
-                # later events of the call reuse. An amended result completes it.
                 renderer = self.renderers.get(event.run_id)
                 tool = self.tools[key] = tool_renderer(
                     event.tool_call,
@@ -526,7 +538,6 @@ class ResponsePresenter:
                 )
             output = tool.amend(event.result) if amended else tool.consume(event)
         elif isinstance(event, AgentEndEvent):
-            # The response owner reports classified failures separately.
             for key in tuple(self.tools):
                 if key[0] == event.run_id:
                     output.extend(self.tools.pop(key).complete(None))
@@ -555,6 +566,26 @@ def overall_stop(status: RunStatus, failure: RunFailure | None) -> OverallStop:
     if failure is not None and failure.kind == RunFailureKind.APPROVAL_EXPIRED:
         return OverallStop(stop_reason=APPROVAL_EXPIRED)
     return OverallStop(stop_reason="user_cancelled")
+
+
+def _program_calls_by_approval(response: ResponseRecord) -> dict[str, int]:
+    """The index of each code mode program call that asked for approval, by
+    its request's ID. A program that a wait call continued reports its later
+    calls in the wait call's result, while their requests can belong to the
+    call that started the program, so every observation of the response
+    counts."""
+    asking: dict[str, int] = {}
+    for step in response.steps:
+        for execution in step.tools.values():
+            result = execution.result
+            details = result.details if result is not None else None
+            if not isinstance(details, CodeModeExecutionResult):
+                continue
+            closing = details.closing.calls if details.closing is not None else []
+            for program_call in (*details.calls, *closing):
+                if program_call.approval_id is not None:
+                    asking[program_call.approval_id] = program_call.index
+    return asking
 
 
 def replay_response(
@@ -594,6 +625,7 @@ def replay_response(
     layout = layout or ResponseLayout()
     packets: list[Packet] = []
     documents_so_far = RunDocuments()
+    asking_calls = _program_calls_by_approval(response)
     for step in response.steps:
         packets.extend(user_message_packets(step.input_messages, layout, parent))
         message = step.message
@@ -618,7 +650,6 @@ def replay_response(
                 and isinstance(details, SearchDocsResponse)
                 and record is not None
             ):
-                # Saved document IDs support citation and source-card links.
                 search = details.model_copy(update={"search_docs": record.search_docs})
                 result = result.model_copy(update={"details": search})
             elif result is not None and details is not None:
@@ -634,7 +665,7 @@ def replay_response(
                 )
                 result = result.model_copy(update={"details": restored})
             renderer_of_call = tool_renderer(
-                call,
+                executed_call(call, execution),
                 tool_placement,
                 record.tool_id if record is not None else None,
                 execution.display_name if execution is not None else None,
@@ -650,20 +681,35 @@ def replay_response(
             ]
             for approval, agent_name in shown:
                 approval_id = str(approval.id)
+                # A background agent's request shows on the call that started
+                # the agent.
+                call_index = (
+                    asking_calls.get(approval_id) if agent_name is None else None
+                )
+                approval_placement = (
+                    tool_placement
+                    if call_index is None
+                    else tool_placement.model_copy(
+                        update={"sub_turn_index": call_index}
+                    )
+                )
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=approval_placement,
                         obj=ToolApprovalRequest(
                             approval_id=approval_id,
                             tool_call_id=call.id,
                             tool_name=approval.tool_name,
                             display_name=approval.display_name,
                             arguments=approval.arguments,
-                            can_approve_for_chat=not always_asks(
+                            # A hook's ask is for this call only.
+                            can_approve_for_chat=approval.reason is None
+                            and not always_asks(
                                 approval.integration_kind, approval.action_id
                             ),
                             agent_name=agent_name,
                             app_name=approval.app_name,
+                            reason=approval.reason,
                         ),
                     )
                 )
@@ -671,7 +717,7 @@ def replay_response(
                     continue
                 packets.append(
                     Packet(
-                        placement=tool_placement,
+                        placement=approval_placement,
                         obj=renderer_of_call.approval_resolved(
                             approval_id, approval_outcome(ended_answer(approval))
                         ),
@@ -700,7 +746,6 @@ def replay_response(
                         )
                     )
             for child in response.child_runs:
-                # Agent tools start background runs, whose output arrives separately.
                 if (
                     call.name in AGENT_START_TOOL_NAMES
                     or child.parent_message_id != message_id

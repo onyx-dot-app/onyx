@@ -345,8 +345,6 @@ class TabularRechunkTarget(NamedTuple):
     document: DbDocument
     connector_id: int
     credential_id: int
-    # MIME type of the stored raw file. Names the format when the document's
-    # own name carries no extension, as Drive-sourced spreadsheets often do.
     file_type: str | None
 
 
@@ -407,7 +405,6 @@ def get_oversized_tabular_documents(
         )
         .select_from(DbDocument)
         .outerjoin(FileRecord, FileRecord.file_id == DbDocument.file_id)
-        # Inner: a document whose cc-pairs are all DELETING yields no row.
         .join(cc_pair, true())
         .where(
             DbDocument.chunk_count > chunk_count_above,
@@ -636,7 +633,6 @@ def _apply_last_updated_cursor_filter(
     if not cursor_last_modified or not cursor_document_id:
         return stmt
 
-    # Pick comparison operators based on sort direction
     if is_ascending:
         modified_cmp = DbDocument.last_modified > cursor_last_modified
         synced_cmp = DbDocument.last_synced > cursor_last_synced
@@ -735,13 +731,10 @@ def get_accessible_documents_for_hierarchy_node_paginated(
     external_group_ids: list[str],
     user_id: UUID | None,
     limit: int,
-    # Sort options
     sort_by_name: bool = False,
     sort_ascending: bool = False,
-    # Cursor fields for last_updated sorting
     cursor_last_modified: datetime | None = None,
     cursor_last_synced: datetime | None = None,
-    # Cursor field for name sorting
     cursor_name: str | None = None,
     # Document ID for tie-breaking (used by both sort types)
     cursor_document_id: str | None = None,
@@ -753,7 +746,6 @@ def get_accessible_documents_for_hierarchy_node_paginated(
         db_session, stmt, user_email, external_group_ids, user_id=user_id
     )
 
-    # Apply cursor filter based on sort type and direction
     if sort_by_name:
         if sort_ascending:
             stmt = _apply_name_cursor_filter_asc(stmt, cursor_name, cursor_document_id)
@@ -762,7 +754,6 @@ def get_accessible_documents_for_hierarchy_node_paginated(
             stmt = _apply_name_cursor_filter_desc(stmt, cursor_name, cursor_document_id)
             stmt = stmt.order_by(DbDocument.semantic_id.desc(), DbDocument.id.desc())
     else:
-        # Sort by last_updated
         if sort_ascending:
             stmt = _apply_last_updated_cursor_filter(
                 stmt,
@@ -909,7 +900,6 @@ def get_document_counts_for_cc_pairs(
     if not cc_pairs:
         return []
 
-    # Prepare a list of (connector_id, credential_id) tuples
     cc_ids = [(x.connector_id, x.credential_id) for x in cc_pairs]
 
     # Batch to avoid generating extremely large IN clauses that can blow Postgres stack depth
@@ -943,7 +933,6 @@ def get_document_counts_for_cc_pairs(
         for connector_id, credential_id, cnt in db_session.execute(stmt).all():
             aggregated_counts[(connector_id, credential_id)] = cnt
 
-    # Convert aggregated results back to the expected sequence of tuples
     return [
         (connector_id, credential_id, cnt)
         for (connector_id, credential_id), cnt in aggregated_counts.items()
@@ -1151,8 +1140,6 @@ def get_access_info_for_documents(
         .outerjoin(
             User,
             and_(
-                # A PERSONAL pair on an ownerless credential (a source with no
-                # credential form) is read by its creator.
                 case(
                     (
                         ConnectorCredentialPair.access_type == AccessType.PERSONAL,
@@ -1429,7 +1416,6 @@ def upsert_document_by_connector_credential_pair(
     )
     inserted_document_ids = list(db_session.scalars(on_conflict_stmt))
     if inserted_document_ids:
-        # Relationship changes use metadata sync for chunks that already exist.
         db_session.execute(
             update(DbDocument)
             .where(
@@ -1826,7 +1812,6 @@ def mark_document_as_synced(
     if doc is None:
         raise ValueError(f"No document with ID: {document_id}")
 
-    # update last_synced
     doc.last_synced = (
         synced_as_of if synced_as_of is not None else datetime.now(timezone.utc)
     )
@@ -1986,8 +1971,6 @@ def delete_documents_complete__no_commit(
 ) -> None:
     """This completely deletes the documents from the db, including all foreign key relationships"""
 
-    # Start with the kg references
-
     delete_from_kg_relationships__no_commit(
         db_session=db_session,
         document_ids=document_ids,
@@ -2008,7 +1991,6 @@ def delete_documents_complete__no_commit(
         document_ids=document_ids,
     )
 
-    # Continue with deleting the chunk stats for the documents
     delete_chunk_stats_by_connector_credential_pair__no_commit(
         db_session=db_session,
         document_ids=document_ids,
@@ -2062,7 +2044,6 @@ def delete_all_documents_for_connector_credential_pair(
     start_time = time.monotonic()
 
     while True:
-        # Get document IDs in batches
         stmt = (
             select(DocumentByConnectorCredentialPair.id)
             .where(
@@ -2087,7 +2068,6 @@ def delete_all_documents_for_connector_credential_pair(
 def get_ingestion_documents(
     db_session: Session,
 ) -> list[DbDocument]:
-    # TODO add the option to filter by DocumentSource
     stmt = select(DbDocument).where(DbDocument.from_ingestion_api.is_(True))
     documents = db_session.execute(stmt).scalars().all()
     return list(documents)
@@ -2263,12 +2243,8 @@ def fetch_chunk_counts_for_documents(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of document_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [(doc_id, chunk_counts.get(doc_id, 0)) for doc_id in document_ids]
 
 
@@ -2301,8 +2277,6 @@ def reset_all_document_kg_stages(db_session: Session) -> int:
     )
     result = db_session.execute(stmt)
 
-    # The hasattr check is needed for type checking, even though rowcount
-    # is guaranteed to exist at runtime for UPDATE operations
     return (
         result.rowcount  # ty: ignore[invalid-return-type]
         if hasattr(result, "rowcount")

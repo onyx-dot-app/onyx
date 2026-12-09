@@ -27,21 +27,18 @@ def test_soft_delete_chat_session(
     Test soft deletion of a chat session.
     Soft delete should mark the chat as deleted but keep it in the database.
     """
-    # Create a chat session
     test_chat_session = ChatSessionManager.create(
         persona_id=0,  # Use default persona
         description="Test chat session for soft deletion",
         user_performing_action=basic_user,
     )
 
-    # Send a message to create some data
     response = ChatSessionManager.send_message(
         chat_session_id=test_chat_session.id,
         message=MESSAGE,
         user_performing_action=basic_user,
     )
 
-    # Verify that the message was processed successfully
     assert response.error is None, "Chat response should not have an error"
     assert len(response.full_message) > 0, "Chat response should not be empty"
 
@@ -52,16 +49,13 @@ def test_soft_delete_chat_session(
     )
     assert len(chat_history) > 0, "Chat session should have messages"
 
-    # Test soft deletion of the chat session
     deletion_success = ChatSessionManager.soft_delete(
         chat_session=test_chat_session,
         user_performing_action=basic_user,
     )
 
-    # Verify that the deletion was successful
     assert deletion_success, "Chat session soft deletion should succeed"
 
-    # Verify that the chat session is soft deleted (marked as deleted but still in DB)
     assert ChatSessionManager.verify_soft_deleted(
         chat_session=test_chat_session,
         user_performing_action=basic_user,
@@ -82,21 +76,18 @@ def test_hard_delete_chat_session(
     Test hard deletion of a chat session.
     Hard delete should completely remove the chat from the database.
     """
-    # Create a chat session
     test_chat_session = ChatSessionManager.create(
         persona_id=0,  # Use default persona
         description="Test chat session for hard deletion",
         user_performing_action=basic_user,
     )
 
-    # Send a message to create some data
     response = ChatSessionManager.send_message(
         chat_session_id=test_chat_session.id,
         message=MESSAGE,
         user_performing_action=basic_user,
     )
 
-    # Verify that the message was processed successfully
     assert response.error is None, "Chat response should not have an error"
     assert len(response.full_message) > 0, "Chat response should not be empty"
 
@@ -107,22 +98,18 @@ def test_hard_delete_chat_session(
     )
     assert len(chat_history) > 0, "Chat session should have messages"
 
-    # Test hard deletion of the chat session
     deletion_success = ChatSessionManager.hard_delete(
         chat_session=test_chat_session,
         user_performing_action=basic_user,
     )
 
-    # Verify that the deletion was successful
     assert deletion_success, "Chat session hard deletion should succeed"
 
-    # Verify that the chat session is hard deleted (completely removed from DB)
     assert ChatSessionManager.verify_hard_deleted(
         chat_session=test_chat_session,
         user_performing_action=basic_user,
     ), "Chat session should be hard deleted"
 
-    # Verify that the chat session is not accessible at all
     assert ChatSessionManager.verify_deleted(
         chat_session=test_chat_session,
         user_performing_action=basic_user,
@@ -145,7 +132,6 @@ def test_multiple_soft_deletions(
     """
     chat_sessions = []
 
-    # Create multiple chat sessions with potential agent behavior
     for i in range(3):
         chat_session = ChatSessionManager.create(
             persona_id=0,
@@ -153,7 +139,6 @@ def test_multiple_soft_deletions(
             user_performing_action=basic_user,
         )
 
-        # Send a message to create some data
         ChatSessionManager.send_message(
             chat_session_id=chat_session.id,
             message=f"Tell me about topic {i} with detailed analysis",
@@ -170,7 +155,6 @@ def test_multiple_soft_deletions(
         )
         assert deletion_success, f"Failed to soft delete chat {chat_session.id}"
 
-    # Verify all chat sessions are soft deleted
     for chat_session in chat_sessions:
         assert ChatSessionManager.verify_soft_deleted(
             chat_session=chat_session,
@@ -193,7 +177,6 @@ def test_multiple_hard_deletions_with_agent_data(
     """
     chat_sessions = []
 
-    # Create multiple chat sessions with potential agent behavior
     for i in range(3):
         chat_session = ChatSessionManager.create(
             persona_id=0,
@@ -201,7 +184,6 @@ def test_multiple_hard_deletions_with_agent_data(
             user_performing_action=basic_user,
         )
 
-        # Send a message to create some data
         ChatSessionManager.send_message(
             chat_session_id=chat_session.id,
             message=f"Tell me about topic {i} with detailed analysis",
@@ -218,7 +200,6 @@ def test_multiple_hard_deletions_with_agent_data(
         )
         assert deletion_success, f"Failed to hard delete chat {chat_session.id}"
 
-    # Verify all chat sessions are hard deleted
     for chat_session in chat_sessions:
         assert ChatSessionManager.verify_hard_deleted(
             chat_session=chat_session,
@@ -281,7 +262,6 @@ def test_soft_vs_hard_delete_edge_cases(
         user_performing_action=basic_user,
     )
 
-    # Send multiple messages to create more complex data
     for i in range(3):
         ChatSessionManager.send_message(
             chat_session_id=multi_message_chat_soft.id,
@@ -289,7 +269,6 @@ def test_soft_vs_hard_delete_edge_cases(
             user_performing_action=basic_user,
         )
 
-    # Verify messages exist
     chat_history = ChatSessionManager.get_chat_history(
         chat_session=multi_message_chat_soft,
         user_performing_action=basic_user,
@@ -314,7 +293,6 @@ def test_soft_vs_hard_delete_edge_cases(
         user_performing_action=basic_user,
     )
 
-    # Send multiple messages to create more complex data
     for i in range(3):
         ChatSessionManager.send_message(
             chat_session_id=multi_message_chat_hard.id,
@@ -322,7 +300,6 @@ def test_soft_vs_hard_delete_edge_cases(
             user_performing_action=basic_user,
         )
 
-    # Verify messages exist
     chat_history = ChatSessionManager.get_chat_history(
         chat_session=multi_message_chat_hard,
         user_performing_action=basic_user,

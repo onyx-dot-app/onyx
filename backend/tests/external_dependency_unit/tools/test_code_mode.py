@@ -187,7 +187,6 @@ def mcp_server_url() -> Generator[str, None, None]:
     sock.close()
 
 
-# Code mode includes the integration ID in each MCP function namespace.
 MCP_SERVER = "acme"
 
 
@@ -204,7 +203,6 @@ def _persona_with_mcp_tool(
         name=MCP_SERVER,
         tools=tool_names,
         description="Say hi.",
-        # FastMCP wraps a str result as {"result": str}.
         output_schema=output_schema
         or {
             "type": "object",
@@ -341,7 +339,6 @@ def test_code_mode_program_calls_mcp_tool_in_parallel(
     assert final_answer(parts) == "Both greetings worked."
     _assert_code_mode_block(parts, program)
 
-    # The second model step receives the program output as the tool result.
     assert len(llm.requests) == 2
     assert PRINTED in last_tool_text(llm, "code")
 
@@ -490,7 +487,6 @@ def test_stop_keeps_the_calls_a_program_made(
     )
 
     def stop_when_slow_starts() -> None:
-        # The user presses Stop while the program waits on its second call.
         assert signals.slow_started.wait(30)
         _press_stop(chat_session.id)
 
@@ -517,7 +513,6 @@ def test_stop_keeps_the_calls_a_program_made(
         for part in parts
     )
 
-    # A reload shows the same cancelled step with the call that ran.
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
@@ -526,7 +521,6 @@ def test_stop_keeps_the_calls_a_program_made(
     assert (final.status, final.tool_call_count) == ("cancelled", 2)
     assert any("Hello, alpha!" in data for data in _nested_hello_data(replayed))
 
-    # The next turn's model learns which calls ran.
     follow_up = ChatLLM([Delta(content="Alpha was greeted.")])
     assert final_answer(send(chat_session.id, user, follow_up, "What ran?")) == (
         "Alpha was greeted."
@@ -558,7 +552,6 @@ def test_stop_during_computation_saves_the_cancelled_program(
         ]
     )
     started = time.monotonic()
-    # The live output shows the program in its busy loop on a sandbox worker.
     parts = send(
         chat_session.id,
         user,
@@ -587,14 +580,12 @@ def test_stop_during_computation_saves_the_cancelled_program(
         (f"{namespace}__hello", "ok")
     ]
 
-    # A reload shows the cancelled step.
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
     [replayed] = chat_detail.packets
     assert final_deltas(replayed)[0].status == "cancelled"
 
-    # The sandbox replaced the killed worker: the next program runs.
     follow_up = ChatLLM(
         [code_step(OPENAI_CODE_MODE, "next", "print(6 * 7)\n"), Delta(content="42.")]
     )
@@ -903,7 +894,6 @@ def test_stop_during_wait_stops_the_cell(
     assert waited.result.is_error
     assert waited.result.text.startswith("Execution was cancelled in cell 1 after ")
 
-    # A later turn reads the end of the cell with the calls of all its observations.
     follow_up = ChatLLM([Delta(content="It was stopped.")])
     assert final_answer(send(chat_session.id, user, follow_up, "What ran?")) == (
         "It was stopped."
@@ -1001,7 +991,6 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
         user=user,
         db_session=db_session,
     )
-    # A program can catch the error and sees the server's text.
     program = ChatLLM(
         [
             code_step(
@@ -1020,9 +1009,6 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
     )
     assert f"Output:\ncaught {DENIED} for onyx" in last_tool_text(program, "code")
 
-    # A direct call returns the same text as an error result. The refusal is the
-    # tool's result, not a credentials failure. A direct call that succeeds reads
-    # the server's text, not its structured content.
     direct = ChatLLM(
         [
             Delta(
@@ -1175,7 +1161,6 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
 
     text = last_tool_text(llm, "find")
     assert f"Output:\n{namespace}__hello\n" in text
-    # The stub types the result from the server's output schema.
     assert f"-> Mcp{namespace.split('__')[1]}AcmeHelloResult" in text
     assert text.rstrip().endswith("Hello, alpha!")
 
@@ -1249,14 +1234,12 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
             tool_step(f"{namespace}__slow", "waited", {"name": "alpha"}),
             Delta(content="Done."),
         ]
-    # The step whose tool is running when the input arrives, and the next one.
     running_step = len(steps) - 2
     incoming = "Use the newer source"
 
     def arrive_while_the_tool_runs() -> None:
         def arrive() -> None:
             assert signals.slow_started.wait(30)
-            # The user sends to the running response, which reads it later.
             with Session(db_session.get_bind()) as session:
                 submit_human_message__no_commit(
                     session,

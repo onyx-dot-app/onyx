@@ -102,7 +102,6 @@ def test_saved_program_results_restore_the_documents_their_searches_showed() -> 
     restored = restored_result_details(
         saved, {doc.document_id: doc for doc in (DOC_A, DOC_B, DOC_C)}
     )
-    # A search that selected nothing showed all its documents, cited or not.
     assert [
         call.details.displayed_docs
         for call in restored.calls

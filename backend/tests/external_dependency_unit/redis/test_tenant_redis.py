@@ -59,11 +59,6 @@ def raw_redis() -> Redis:
     return get_raw_redis_client()
 
 
-# ------------------------------------------------------------------------------
-# Writes land under the prefixed key
-# ------------------------------------------------------------------------------
-
-
 class TestPrefixingOnWrite:
     def test_set_writes_to_prefixed_key(
         self,
@@ -73,9 +68,7 @@ class TestPrefixingOnWrite:
     ) -> None:
         key = _unique_key()
         tenant_redis.set(key, "value")
-        # Raw client sees the prefixed key.
         assert raw_redis.get(f"{tenant_id}:{key}") == b"value"
-        # And nothing under the bare key.
         assert raw_redis.get(key) is None
 
     def test_hset_writes_to_prefixed_key(
@@ -109,11 +102,6 @@ class TestPrefixingOnWrite:
         tenant_redis.rpush(key, "a")
         tenant_redis.rpush(key, "b")
         assert raw_redis.lrange(f"{tenant_id}:{key}", 0, -1) == [b"a", b"b"]
-
-
-# ------------------------------------------------------------------------------
-# Write/read pairs target the same key
-# ------------------------------------------------------------------------------
 
 
 class TestRoundTrip:
@@ -161,11 +149,6 @@ class TestRoundTrip:
         assert tenant_redis.get(key) == b"3"
 
 
-# ------------------------------------------------------------------------------
-# Tenant isolation
-# ------------------------------------------------------------------------------
-
-
 class TestTenantIsolation:
     def test_other_tenant_cannot_read_my_key(
         self, tenant_redis: TenantRedisClient
@@ -198,11 +181,6 @@ class TestTenantIsolation:
                 raw.delete(k)
 
 
-# ------------------------------------------------------------------------------
-# Idempotent prefixing
-# ------------------------------------------------------------------------------
-
-
 class TestIdempotentPrefix:
     def test_set_with_already_prefixed_key_does_not_double_prefix(
         self,
@@ -212,9 +190,7 @@ class TestIdempotentPrefix:
     ) -> None:
         key = _unique_key()
         tenant_redis.set(f"{tenant_id}:{key}", "value")
-        # Single prefix in storage.
         assert raw_redis.get(f"{tenant_id}:{key}") == b"value"
-        # No double-prefixed key was created.
         assert raw_redis.get(f"{tenant_id}:{tenant_id}:{key}") is None
 
 
@@ -238,17 +214,11 @@ class TestTTLFamily:
         assert 0 < ttl <= 60
 
     def test_setex_then_ttl(self, tenant_redis: TenantRedisClient) -> None:
-        # Sanity precondition: key doesn't exist yet (TTL = -2).
         key = _unique_key()
         assert tenant_redis.ttl(key) == -2
         tenant_redis.setex(key, 60, "value")
         ttl = tenant_redis.ttl(key)
         assert 0 < ttl <= 60
-
-
-# ------------------------------------------------------------------------------
-# scan_iter strips returned prefix
-# ------------------------------------------------------------------------------
 
 
 class TestScanIter:
@@ -286,24 +256,17 @@ class TestScanIter:
                 k.decode() if isinstance(k, bytes) else k
                 for k in tenant_redis.scan_iter()
             }
-            # We see our own key, unprefixed.
             assert my_key in returned
             # We do not see the other tenant's key in any form — neither under
             # its bare name nor with the foreign tenant prefix bolted on (the
             # pre-fix leak shape).
             assert other_key not in returned
             assert f"{other_tenant}:{other_key}" not in returned
-            # And nothing in our result still wears the other tenant's prefix.
             assert not any(k.startswith(f"{other_tenant}:") for k in returned)
         finally:
             raw = get_raw_redis_client()
             for k in raw.scan_iter(match=f"{other_tenant}:*"):
                 raw.delete(k)
-
-
-# ------------------------------------------------------------------------------
-# BLPOP — input prefixing, return-key un-prefixing, multi-key, isolation
-# ------------------------------------------------------------------------------
 
 
 class TestBlpop:
@@ -406,11 +369,6 @@ class TestEval:
         sentinel = "argv_value_not_a_key"
         result = tenant_redis.eval("return ARGV[1]", keys=[], args=[sentinel])
         assert result == sentinel.encode()
-
-
-# ------------------------------------------------------------------------------
-# Pipeline
-# ------------------------------------------------------------------------------
 
 
 class TestPipeline:

@@ -183,7 +183,6 @@ def resolve_destination(
 
     if not params.allow_private_network:
         return None
-    # Validate the same answers that will be pinned, including embedded IPv4.
     for target in (host, *(str(_embedded_address(ip)) for ip in addresses)):
         authority = f"[{target}]" if ":" in target else target
         try:

@@ -150,7 +150,6 @@ export function useContentEditable({
     };
   }, []);
 
-  // Track text selection to highlight tiles within the selection range.
   useEffect(() => {
     if (!pasteTilesEnabled) return;
 
@@ -213,7 +212,6 @@ export function useContentEditable({
     );
   }, []);
 
-  // The tile reads and serializes as the `@name` it stands for.
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
       const text = `${MENTION_TRIGGER}${mention.name}`;
@@ -381,8 +379,6 @@ export function useContentEditable({
     disabledRef.current = disabled;
   }, [disabled]);
 
-  // Undo/redo entry points and typed-edit tracking, as native listeners so
-  // every consumer of the hook is covered.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -524,7 +520,6 @@ export function useContentEditable({
   const clearMessage = useCallback(() => {
     if (!ref.current) return;
 
-    // Submit/reset starts fresh history — a sent message is not undoable.
     clearUndoHistory();
     clearTileSelection();
     setTilePopover(null);
@@ -845,7 +840,6 @@ export function useContentEditable({
 
       setTilePopover(null);
 
-      // If a tile is already selected, handle second press
       if (selectedTileRef.current) {
         const selected = selectedTileRef.current;
 
@@ -871,7 +865,6 @@ export function useContentEditable({
         return false;
       }
 
-      // No tile selected — check if cursor is adjacent to a tile
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) {
         return false;
@@ -892,7 +885,6 @@ export function useContentEditable({
         const before = document.createRange();
         before.selectNodeContents(el);
         before.setEnd(range.startContainer, range.startOffset);
-        // Collapsed ⇒ nothing precedes the caret.
         if (before.collapsed) {
           event.preventDefault();
           return true;

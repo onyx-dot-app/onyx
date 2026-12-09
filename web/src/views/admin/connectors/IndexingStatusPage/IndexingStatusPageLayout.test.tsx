@@ -46,7 +46,6 @@ import {
   throughputFixture,
 } from "@tests/setup/throughputChartTestUtils";
 
-// A global connector manager, who is offered Add Connector.
 jest.mock("@/lib/permissions/hooks", () => ({
   ...jest.requireActual("@/lib/permissions/hooks"),
   usePermissionAuthority: () => ({
@@ -73,7 +72,6 @@ const SPAN: SliceRange = {
   until: "2026-11-02T11:00:00.000Z",
 };
 
-// A button beside the real chart stands in for a drag across the bars, whichever chart export the page renders.
 jest.mock(
   "@/views/admin/connectors/ConnectorDetailPage/ThroughputChart",
   () => {
@@ -228,7 +226,6 @@ afterEach(() => {
 async function renderPage(pool: FeedRun[] = [FAILED_RUN], withPaused = true) {
   const feed = stubApi(pool, withPaused);
   render(<IndexingStatusPage />);
-  // The list and the overview's figures.
   await screen.findByTestId(`indexing-connector-${SALES_DRIVE.id}`);
   await screen.findByText("214,316");
   return feed;
@@ -356,7 +353,6 @@ describe("page header", () => {
     const add = screen.getByRole("link", { name: "Add Connector" });
     expect(add).toHaveAttribute("href", "/admin/connectors");
     expect(holdsIcon(add, referencePaths(SvgPlus))).toBe(true);
-    // In the header, not the body.
     expect(bodyRow()).not.toContainElement(add);
   });
 
@@ -386,7 +382,6 @@ describe("counts card", () => {
     expect(within(b).getByText("214,316")).toBeInTheDocument();
     expect(within(c).getByText("2")).toBeInTheDocument();
     expect(holdsIcon(d, referencePaths(SvgPanelRight))).toBe(true);
-    // The graph card's stats are not on this line.
     expect(root).not.toHaveTextContent("Indexing connectors");
   });
 
@@ -439,7 +434,6 @@ describe("graph card", () => {
     expect(
       root.compareDocumentPosition(bars[0]!) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    // The counts card sits above the graph card.
     const counts = lineOf("Active connectors").root;
     expect(
       counts.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -453,7 +447,6 @@ describe("graph card", () => {
     const pick = (
       await screen.findAllByRole("button", { name: "pick span" })
     )[0]!;
-    // The brushed chart is the graph card's, not another surface's.
     let card: HTMLElement = pick;
     while (!card.contains(screen.getByText("Indexing connectors"))) {
       card = card.parentElement!;

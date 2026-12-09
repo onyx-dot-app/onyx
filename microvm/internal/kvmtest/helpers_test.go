@@ -27,7 +27,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/tplbuild"
 )
 
-// env holds the test host paths. Override them with environment variables.
 type env struct {
 	DataDir      string // KVM_DATA_DIR: XFS reflink data dir
 	ImgDir       string // KVM_IMG_DIR: vmlinux, rootfs.ext4, scratch-empty.ext4
@@ -86,17 +85,11 @@ func newCommand(t *testing.T, e env) jailer.Command {
 	}
 }
 
-// buildTemplate builds the template from the kit rootfs (prototype guest
-// agent) with the agent's template pipeline (internal/tplbuild) and sets
-// e.Template to its version.
 func buildTemplate(t *testing.T, e *env, cmd jailer.Command) {
 	t.Helper()
 	buildTemplateWith(t, e, cmd, bootArgs, waitPing)
 }
 
-// buildTemplateWith is buildTemplate with other boot args and another check
-// that the guest is ready for the snapshot. If KVM_IMG_DIR has a
-// build-rootfs.sh manifest.json, the build uses it (and its boot args).
 func buildTemplateWith(t *testing.T, e *env, cmd jailer.Command, args string, ready func(ctx context.Context, vsockPath string) error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -124,7 +117,6 @@ func buildTemplateWith(t *testing.T, e *env, cmd jailer.Command, args string, re
 	t.Logf("template %s (built %v, %d ms)", e.Template, res.Built, res.BuildMS)
 }
 
-// kitRootfs describes a root drive that has no build-rootfs.sh manifest.
 func kitRootfs(t *testing.T, imgDir, args string) *tplbuild.Rootfs {
 	t.Helper()
 	path := filepath.Join(imgDir, "rootfs.ext4")
@@ -146,7 +138,6 @@ func (kvmSlots) BuildSlot(string, uint32) (uint32, func(bool), error) {
 }
 func (kvmSlots) TemplatesInUse() map[string]bool { return nil }
 
-// kernelPath installs the guest kernel of the artifacts dir like the agent.
 func kernelPath(t *testing.T, e env) string {
 	t.Helper()
 	k, err := binaries.InstallKernel(filepath.Join(e.ArtifactsDir, "vmlinux"), filepath.Join(e.DataDir, "kernel"))
@@ -169,7 +160,6 @@ func kvmVersions(t *testing.T, e env) agent.Versions {
 	}
 }
 
-// guestCmd sends one prototype guest agent command and returns the reply.
 func guestCmd(ctx context.Context, vsockPath, line string) (string, error) {
 	c, err := fcvm.DialVsock(ctx, vsockPath, agentPort)
 	if err != nil {
@@ -223,9 +213,6 @@ func scopeActive(cmd jailer.Command, id string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// vsockProbePorts are the guest → host vsock ports that the deny-list checks
-// try: common service ports, the daemon port, the Dial default, the ports
-// next to the relay port, and the relay port itself.
 var vsockProbePorts = []int{1, 22, 52, 80, 443, 1024, 3010, 3127, 3128, 3129, 8080, 10250, 65535}
 
 // vsockProbe connects from the guest (as root) to each port on the host
@@ -284,8 +271,6 @@ EOF`)
 	return accepted, out, err
 }
 
-// hostVsockListeners returns the guest-reachable vsock ports of a VM: the
-// <v.sock>_<port> sockets in its chroot.
 func hostVsockListeners(t *testing.T, vsockPath string) []string {
 	t.Helper()
 	m, err := filepath.Glob(vsockPath + "_*")
@@ -298,7 +283,6 @@ func hostVsockListeners(t *testing.T, vsockPath string) []string {
 	return m
 }
 
-// netnsOf returns the network namespace of pid and its interface names.
 func netnsOf(t *testing.T, pid int) (string, []string) {
 	t.Helper()
 	ns, err := os.Readlink(fmt.Sprintf("/proc/%d/ns/net", pid))

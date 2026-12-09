@@ -152,7 +152,6 @@ def test_the_latest_run_reads_as_its_recorded_status_and_result(
 def test_a_task_with_no_run_has_no_run_details() -> None:
     view = task_view(_task(None), SCHEDULE_SHAPES[ToolFamily.CLAUDE])
     assert view["run_details"] is None
-    # The Claude shape gives the cron, the OpenAI shape the rule.
     assert view["schedule"] == "0 9 * * *"
     assert task_view(_task(None), SCHEDULE_SHAPES[ToolFamily.OPENAI])["schedule"] == (
         "DTSTART:20261201T090000\nRRULE:FREQ=DAILY"

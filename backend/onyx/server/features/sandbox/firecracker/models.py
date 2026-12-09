@@ -14,7 +14,6 @@ class ExecSessionRecord(BaseModel):
     # The ID that the command's app requests carry to the egress proxy.
     # None for a record cached before commands had one.
     command_id: UUID | None = None
-    # The VM instance that runs the command.
     attempt: int
     generation: int
     stdout_offset: int = 0
@@ -27,14 +26,10 @@ class ExecSessionTable(BaseModel):
 
 
 class HarnessActivity(BaseModel):
-    # Mark name ("turn:<chat session>", "approval:<chat session>") → Unix
-    # seconds when it expires.
     marks: dict[str, float] = {}
 
 
 class SessionInstanceTable(BaseModel):
-    # Chat session ID → (attempt, generation) of the VM instance it is set
-    # up on (directory made, last save restored).
     sessions: dict[str, tuple[int, int]] = {}
 
 
@@ -43,11 +38,9 @@ class SessionSave(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # None: the session had nothing to save.
     file_id: str | None
     size_bytes: int
     sha256: str
-    # Top-level directories in the archive (what a restore replaces).
     roots: list[str]
     saved_at: float
 
@@ -58,7 +51,6 @@ class CapturedArchive(BaseModel):
     file_id: str
     size_bytes: int
     sha256: str
-    # Top-level directories and files in the archive.
     roots: list[str]
 
 

@@ -41,7 +41,14 @@ import os
 import posixpath
 import string
 import unicodedata
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from typing import IO, Protocol
 from uuid import UUID
 
@@ -59,6 +66,7 @@ from onyx.server.features.sandbox.models import (
     ExecEvent,
     FileSet,
     HarnessSandboxRef,
+    HookCommandResult,
     RenderedPreview,
     RenderFileBytes,
     RenderSessionFile,
@@ -66,23 +74,18 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 
-# The directory of the chat's files in its session directory: copies of file
-# store files (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_DIR = "attachments"
 # Uploads for the chat browser's file chooser, in the session directory.
 BROWSER_UPLOADS_DIR = "browser-uploads"
-# The chat's project files and its agent's files, in CHAT_FILES_DIR.
 PROJECT_FILES_DIR = f"{CHAT_FILES_DIR}/project"
 AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
 # Published files that the model copied from the user's chats
 # (library_prepare_materialize), in CHAT_FILES_DIR. The chat file copies never
 # clean it up.
 ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
-# The original files of the chat's search results, in CHAT_FILES_DIR.
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
-# The longest file name, in characters.
 _MAX_NAME_CHARS = 200
 # Characters that chat file names never keep: the ones that a shell reads,
 # also inside double quotes (the tools tell the model to use the paths in
@@ -104,14 +107,9 @@ TOOL_RESULTS_ROOT = f"{ONYX_VM_FILES_ROOT}/tool-results"
 # page, and the root of each render's own scratch directory.
 RENDER_PREVIEW_SIZE_PX = 640
 RENDER_PREVIEW_ROOT = f"{ONYX_VM_FILES_ROOT}/renders"
-# The Office types that LibreOffice converts to a PDF, which the render
-# returns. The web's list is OFFICE_MIME_TYPES in
-# web/src/lib/filePreview/format.ts.
 RENDER_PREVIEW_PDF_MIME_TYPES = frozenset(
     {PRESENTATION_MIME_TYPE, WORD_PROCESSING_MIME_TYPE}
 )
-# The suffixes it draws: a PDF directly, the Office types above through
-# LibreOffice.
 RENDER_PREVIEW_SUFFIXES = frozenset(
     {
         ".pdf",
@@ -397,6 +395,26 @@ class HarnessSandbox(abc.ABC):
         folder `chat_skill_folder(name)`, unless the VM already has
         `version`. `name` is the skill's folder (``onyx.skills.naming``).
         True when it copied."""
+
+    @abc.abstractmethod
+    def run_hook_command(
+        self,
+        ref: HarnessSandboxRef,
+        command: str,
+        *,
+        stdin: bytes,
+        env: Mapping[str, str],
+        timeout_seconds: float,
+        max_output_bytes: int,
+    ) -> HookCommandResult:
+        """Run a plugin hook's command (``bash -c``) in the session's
+        workspace, write `stdin` and close it, and wait for the end or
+        `timeout_seconds`. `env` is added to the sandbox's environment.
+
+        An internal run: no exec record, not in the chat's timeline, and no
+        chat on the egress proxy user, so the proxy adds no app credential.
+        Starts the sandbox and sets up the session when needed. A cancel of
+        the current signal kills the command and raises AgentCancelled."""
 
     @abc.abstractmethod
     def exec_command(

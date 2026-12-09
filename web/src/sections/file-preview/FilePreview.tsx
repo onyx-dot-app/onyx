@@ -126,7 +126,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
     const textActions = (text: string, rendered = false) => (
       <Section flexDirection="row" width="fit" gap={0}>
         {rendered && (
-          // Names the view it switches to: the source, or back to the preview
           <Button
             icon={showSource ? SvgEye : SvgCode}
             prominence="tertiary"
@@ -190,7 +189,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         break;
       }
       case "markdown": {
-        // Long markdown shows as source, which renders in linear time
         const tooLong = data.text.length > MAX_RENDERED_MARKDOWN_CHARACTERS;
         const source = tooLong || showSource;
         content = source ? (

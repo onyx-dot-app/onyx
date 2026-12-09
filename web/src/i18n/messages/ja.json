@@ -221,7 +221,7 @@
         "label": "ファイルリーダー"
       },
       "addMemory": {
-        "label": "メモリに追加"
+        "label": "メモリ"
       }
     },
     "toolsPopover": {
@@ -1282,8 +1282,8 @@
         "title": "チャット命名モデル"
       },
       "searchDecisionModel": {
-        "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。",
-        "title": "検索選択モデル"
+        "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。判定モデルは低コストで、ここでの使用をおすすめします。",
+        "title": "検索判定モデル"
       },
       "taskModels": {
         "loadFailed": "タスクモデルを読み込めませんでした",
@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "設定の更新に失敗しました",
         "systemPromptUpdateFailed": "システムプロンプトの更新に失敗しました",
         "toolsUpdateFailed": "ツールの更新に失敗しました",
-        "unknownError": "不明なエラーが発生しました"
+        "unknownError": "不明なエラーが発生しました",
+        "memoryDreamingModelUpdateFailed": "メモリモデルを更新できませんでした"
       },
       "tools": {
         "description": "チャットで使用できるツールと機能です。エージェントには適用されません。",
@@ -1445,7 +1446,19 @@
       },
       "browser": {
         "title": "ブラウザー",
-        "description": "エージェントがサンドボックス内でウェブブラウザーを使えるようにします。ユーザーはチャットパネルでその様子を見たり、操作を引き継いだりできます。"
+        "description": "エージェントがウェブブラウザーを使えるようにします。ユーザーはサンドボックスのブラウザーをチャットパネルで見られます。"
+      },
+      "chromeBrowser": {
+        "title": "ユーザーの Chrome を使用",
+        "description": "Onyx 拡張機能を通じて、チャットでユーザー自身の Chrome を使えるようにします。Onyx はサイトを使う前にユーザーに確認します。ページのテキスト、ページの URL、フォームの値は Onyx とモデルのプロバイダーに送られます。エージェントがクリックしたリンクにより、ユーザーが承認していないサイトが開くことがあります。エージェントがそのサイトを使えるのは承認後だけです。"
+      },
+      "memory": {
+        "title": "メモリ",
+        "description": "エージェントがチャットをまたいで各ユーザーの情報を記憶します。1 日に 1 回、チャットした各ユーザーのメモリを整理します。抜けている情報を追加し、重複をまとめ、古いメモを削除します。ユーザーは設定で自分のメモリを確認できます。"
+      },
+      "memoryDreamingModel": {
+        "description": "1 日に 1 回、各ユーザーのメモリを整理します。Claude Haiku や GPT-6 Luna などの小さなモデルを使ってください。最先端モデルは 40〜80 倍のコストがかかります。",
+        "title": "メモリモデル"
       }
     },
     "connector": {
@@ -4178,7 +4191,9 @@
           "serviceAccount": "サービスアカウント",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth クライアント",
+          "apiToken": "API トークン"
         },
         "descriptions": {
           "sharepointClientSecret": "このモードでは、SharePoint コネクタはクライアントシークレットで認証します。クライアント ID とクライアントシークレットを入力してください。",
@@ -4190,7 +4205,9 @@
           "azureDatalakeClientSecret": "コネクターはアプリ登録のクライアントシークレットでサインインします。クライアント ID、ディレクトリ ID、シークレットを入力してください。コンテナーでアプリに Storage Blob Data Reader ロールを付与してください。",
           "azureDatalakeCertificate": "コネクターはアプリ登録にアップロードされた証明書でサインインします。クライアント ID、ディレクトリ ID、PFX バンドルとそのパスワードを入力してください。コンテナーでアプリに Storage Blob Data Reader ロールを付与してください。",
           "azureDatalakeAccountKey": "コネクターはストレージアカウントのキーで各リクエストに署名します。アカウント名とアクセスキーの 1 つを入力してください。",
-          "s3AssumeRole": "このモードでは、Amazon EC2 インスタンスが既存のロールを引き受けて S3 にアクセスします。追加の認証情報は不要です。"
+          "s3AssumeRole": "このモードでは、Amazon EC2 インスタンスが既存のロールを引き受けて S3 にアクセスします。追加の認証情報は不要です。",
+          "zendeskOAuthClient": "コネクタは Zendesk 管理センターの OAuth クライアントでサインインします。クライアントの種類を「機密」に設定し、クライアント ID とシークレットを入力してください。",
+          "zendeskApiToken": "コネクタはエージェントのメールアドレスと API トークンでサインインします。Zendesk は 2027 年 4 月 30 日に API トークンの受け付けを終了します。新しいコネクタには OAuth クライアントを使用してください。"
         }
       },
       "oauth": {
@@ -6170,9 +6187,6 @@
         "selfHosted": {
           "title": "セルフホストとカスタム"
         },
-        "decisions": {
-          "title": "判断"
-        },
         "voice": {
           "title": "音声"
         }
@@ -6232,6 +6246,10 @@
           },
           "validation": {
             "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL"
+          },
+          "imageDeployment": {
+            "title": "画像デプロイ",
+            "description": "ターゲット URI は画像モデルのデプロイを指します。このプロバイダーの画像モデルはこのデプロイを使用します。"
           }
         },
         "bedrock": {
@@ -6658,8 +6676,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} を編集"
-        },
-        "defaultsFor": "次のデフォルトプロバイダー:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "プロバイダーを削除できませんでした：{message}",
@@ -6723,7 +6740,7 @@
             "lost": "ほかに選択されたチャットモデルがありません。チャットは無効になります。"
           },
           "imageGeneration": {
-            "lost": "ほかに接続されている画像モデルがありません。画像生成はオフになります。"
+            "lost": "他の画像モデルが選択されていません。画像生成はオフになります。"
           },
           "imageProcessing": {
             "lost": "ほかに選択されているビジョンモデルがありません。画像キャプションはオフになります。"
@@ -6743,6 +6760,9 @@
         "chat": {
           "empty": "チャットモデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
           "title": "チャット"
+        },
+        "decisions": {
+          "title": "判定"
         },
         "imageGeneration": {
           "empty": "画像モデルが見つかりません。続行する前に、[AI プロバイダー]({url}) ページで設定してください。",
@@ -10497,6 +10517,21 @@
       "sharing": {
         "title": "共有",
         "description": "メンバーはスキルをユーザーやグループと共有できます。スキル管理者は常に共有できます。"
+      },
+      "hooks": {
+        "title": "プラグインフック",
+        "ALL": {
+          "label": "すべてのプラグイン",
+          "description": "ユーザーに対してオンになっているすべてのプラグインのフックが実行されます。"
+        },
+        "ORG_INSTALLED": {
+          "label": "組織のプラグインのみ",
+          "description": "必須またはデフォルトでインストールされる公開済みプラグインのフックのみが実行されます。"
+        },
+        "OFF": {
+          "label": "オフ",
+          "description": "プラグインフックは実行されません。"
+        }
       }
     }
   },
@@ -10553,6 +10588,37 @@
           "title": "リマインダー"
         },
         "title": "詳細オプション"
+      },
+      "argumentOverrides": {
+        "title": "ツール引数の上書き",
+        "description": "エージェント用に引数を設定します。モデルからは見えません。{example} を使うと、チャットリクエストのヘッダーから値を入れます。",
+        "add": {
+          "label": "上書きを追加",
+          "disabledTooltip": "先に、引数を受け取るアクションを持つ連携をエージェントに追加してください。"
+        },
+        "tool": {
+          "placeholder": "ツールを選択",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "引数を選択"
+        },
+        "value": {
+          "ariaLabel": "値",
+          "placeholder": "42 または {example}"
+        },
+        "remove": {
+          "ariaLabel": "上書きを削除"
+        },
+        "error": {
+          "argumentRequired": "引数を選択してください。",
+          "invalidPlaceholder": "使用できるプレースホルダーは {example} のみです。"
+        },
+        "warning": {
+          "actionUnavailable": "このアクションは連携に含まれなくなりました。",
+          "argumentUnavailable": "このアクションにはこの引数がなくなりました。"
+        },
+        "invalid": "ツール引数の上書きを修正してください。"
       },
       "avatar": {
         "edit": {
@@ -12234,6 +12300,9 @@
           "thinking": {
             "label": "思考中..."
           },
+          "readingMemory": {
+            "label": "メモリを読み込み中..."
+          },
           "updatingMemory": {
             "label": "メモリを更新中..."
           },
@@ -12266,6 +12335,9 @@
           },
           "browsing": {
             "label": "ウェブページを閲覧中..."
+          },
+          "searchingChats": {
+            "label": "過去のチャットを検索中..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12367,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "メモリ"
+          "checking": {
+            "status": "メモリを確認中"
           },
-          "disabled": {
-            "text": "メモリツールは無効です"
+          "checked": {
+            "status": "メモリを確認しました"
+          },
+          "checkFailed": {
+            "status": "メモリを確認できませんでした"
           },
           "updating": {
-            "status": "メモリを更新中..."
+            "status": "メモリを更新中"
           },
           "updated": {
             "status": "メモリを更新しました"
           },
-          "viewMemoriesButton": {
-            "tooltip": "メモリを表示"
-          },
           "failed": {
-            "status": "メモリを更新できませんでした"
+            "status": "メモリは保存されませんでした"
           },
-          "notUpdated": {
-            "status": "メモリは更新されていません"
+          "disabled": {
+            "text": "メモリツールは無効です"
+          },
+          "searching": {
+            "status": "過去のチャットで「{query}」を検索中"
+          },
+          "searched": {
+            "status": "過去のチャットで「{query}」を検索しました"
+          },
+          "searchFailed": {
+            "status": "過去のチャットを検索できませんでした"
+          },
+          "view": {
+            "tooltip": "メモリを表示"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "メモリに追加しました"
-          },
           "updated": {
-            "label": "メモリを更新しました"
+            "label": "{count, plural, =1 {メモリを更新しました} other {メモリを更新しました (#)}}"
+          },
+          "view": {
+            "tooltip": "メモリを表示"
           }
         },
         "postgres": {
@@ -12440,6 +12524,7 @@
         "runSummary": {
           "webSearch": "ウェブを検索",
           "search": "ドキュメントを検索",
+          "query": "ナレッジベースを照会",
           "read": "ウェブページを閲覧",
           "browser": "ブラウザを使用",
           "command": "{count, plural, other {コマンドを#件実行}}",
@@ -12580,7 +12665,7 @@
                 "status": "{phase, select, running {要素をクリックしています} failed {要素をクリックできませんでした} canceled {キャンセルしました} other {要素をクリックしました}}"
               },
               "type": {
-                "status": "{phase, select, running {「{text}」を入力しています} failed {「{text}」を入力できませんでした} canceled {キャンセルしました} other {「{text}」を入力しました}}"
+                "status": "{phase, select, running {「{text}」を入力しています} failed {テキストを入力できませんでした} canceled {キャンセルしました} other {「{text}」を入力しました}}"
               },
               "hover": {
                 "status": "{phase, select, running {要素にカーソルを合わせています} failed {要素にカーソルを合わせられませんでした} canceled {キャンセルしました} other {要素にカーソルを合わせました}}"
@@ -13502,6 +13587,23 @@
       },
       "files": {
         "title": "ファイル"
+      },
+      "chrome": {
+        "title": "あなたの Chrome",
+        "ready": "エージェントが使用できます",
+        "hidden": "エージェントのタブ",
+        "where": "{host} · お使いのコンピューターの Chrome",
+        "whereOnly": "お使いのコンピューターの Chrome",
+        "show": "Chrome で表示",
+        "showError": "タブを表示できませんでした。Chrome を開いてもう一度お試しください。",
+        "stop": "Chrome の使用を停止",
+        "stopError": "停止できませんでした。もう一度お試しください。",
+        "missing": {
+          "title": "あなたの Chrome は接続されていません",
+          "description": "Chrome で Onyx 拡張機能をオンにし、そこで Onyx にサインインしてください。",
+          "turnOff": "オフにする",
+          "error": "あなたの Chrome をオフにできませんでした。もう一度お試しください。"
+        }
       }
     },
     "find": {
@@ -13633,6 +13735,16 @@
         "error": "ファイルをアップロードできませんでした。もう一度お試しください。"
       },
       "answerError": "ページに応答できませんでした。もう一度お試しください。"
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "あなたの Chrome",
+        "description": "ログイン状態のまま使用",
+        "notConnected": "未接続",
+        "getExtension": "Chrome 拡張機能を入手",
+        "label": "このチャットであなたの Chrome を使う",
+        "error": "あなたの Chrome を変更できませんでした。もう一度お試しください。"
+      }
     },
     "toolCards": {
       "read": {
@@ -14122,6 +14234,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "この機能に対応するモデルはありません。",
       "placeholder": "モデルを選択",
       "globalDefault": {
         "label": "グローバルデフォルト"
@@ -14299,8 +14412,9 @@
         "imageGeneration": "デフォルトの画像",
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
-        "searchSelection": "デフォルトの検索選択",
+        "searchSelection": "デフォルトの検索判定",
         "stt": "デフォルトの STT",
+        "memoryDreaming": "デフォルトのメモリ",
         "tts": "デフォルトの TTS"
       },
       "capabilities": {
@@ -15006,6 +15120,12 @@
         "searchOption": "検索",
         "title": "デフォルトのアプリモード"
       },
+      "defaultBrowser": {
+        "chromeOption": "あなたの Chrome",
+        "description": "新しいチャットの開始時に使うブラウザです。各チャットは独自の「あなたの Chrome」スイッチを保持します。サイドパネルのチャットは、接続されているときにあなたの Chrome を使います。あなたの Chrome には Onyx 拡張機能が必要です。その他のチャットでは、Chrome が接続されていない場合、エージェントが接続を求めます。マルチモデルと Deep Research の応答はブラウザを使いません。",
+        "sandboxOption": "サンドボックスブラウザー",
+        "title": "既定のブラウザー"
+      },
       "defaultModel": {
         "description": "{appName} はチャットでこのモデルをデフォルトで使用します。",
         "title": "デフォルトのモデル"
@@ -15135,34 +15255,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "行を追加",
-        "maxReached": "メモリの上限（{count}件）に達しました"
+      "editInput": {
+        "placeholder": "変更内容を {appName} に伝えてください"
       },
+      "editPrompt": "メモリを更新してください: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "メモリを追加"
-        },
-        "description": "{appName} に覚えておいてほしい個人的なメモやメモリを追加します。",
-        "getStarted": "まだメモリがありません。「行を追加」をクリックして始めてください。",
-        "noMatches": "検索に一致するメモリはありません。"
-      },
-      "item": {
-        "placeholder": "個人的なメモやメモリを入力または貼り付けてください"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {行} other {行}}"
+        "description": "{appName} にはまだメモリがありません。チャット中にあなたの好みや訂正を保存します。",
+        "title": "メモリはまだありません"
       },
       "modal": {
-        "description": "保存されたメモやメモリをチャットで{appName}に参照させます。",
-        "searchPlaceholder": "検索..."
+        "description": "{appName} があなたについて覚えている内容です。変更するには、チャットで {appName} に依頼してください。",
+        "updated": "{date} に更新",
+        "missing": {
+          "description": "後の変更で削除されました。",
+          "title": "{path} はもう存在しません"
+        },
+        "resize": "ファイル一覧のサイズを変更",
+        "loadFailed": {
+          "title": "メモリを読み込めませんでした",
+          "description": "このウィンドウを閉じて、もう一度お試しください。"
+        }
       },
       "referenceStoredMemories": {
         "description": "チャットで保存済みのメモリを {appName} が参照できるようにします。",
         "title": "保存済みメモリを参照"
       },
-      "removeLineButton": {
-        "label": "行を削除"
+      "searchPastChats": {
+        "description": "過去のチャットについて尋ねたときに、{appName} がそれを検索できるようにします。",
+        "title": "過去のチャットを検索"
       },
       "title": "メモリ",
       "toasts": {
@@ -15170,12 +15290,17 @@
         "saved": "設定を保存しました"
       },
       "updateMemories": {
-        "description": "{appName} が保存済みのメモリを生成・更新できるようにします。",
+        "description": "チャット中に {appName} がメモリを保存・更新できるようにします。",
         "title": "メモリを更新"
       },
       "viewAll": {
-        "description": "すべてのメモリ",
-        "title": "表示・追加"
+        "label": "すべて表示 ({count})"
+      },
+      "sources": {
+        "label": "ソース",
+        "added": "{date} に追加",
+        "untitled": "無題のチャット",
+        "dream": "毎日の整理で更新"
       }
     },
     "personalPreferences": {
@@ -16295,7 +16420,9 @@
           "author": "作成者",
           "homepage": "ホームページ",
           "license": "ライセンス",
-          "notUsed": "Onyx では使用しない部分"
+          "notUsed": "Onyx では使用しない部分",
+          "localServers": "ローカル MCP サーバー ({count})",
+          "skippedHooks": "Onyx がスキップするフック ({count})"
         },
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
@@ -16439,7 +16566,7 @@
       "note": {
         "askAdmin": "管理者に依頼してください"
       },
-      "localServer": "ローカルサーバー",
+      "localServer": "ローカルサーバー。Onyx はローカル (stdio) MCP サーバーを実行しません。",
       "noUrl": "サーバー URL なし",
       "turnOn": {
         "label": "オンにする",
@@ -16491,7 +16618,8 @@
         "skills": "スキル · {count}",
         "integrations": "連携 · {count}",
         "unused": "Onyx では使用しない部分",
-        "warnings": "警告"
+        "warnings": "警告",
+        "hooks": "フック · {count}"
       },
       "integrationsNote": "保存すると、すでに利用できる連携がオンになります。プラグインが連携へのアクセス権を与えることはありません。",
       "integrationsNoteOff": "保存後もプラグインはオフのため、インテグレーションはオンになりません。",
@@ -16595,7 +16723,8 @@
           "personal": "このマーケットプレイスはすでに追加されています。",
           "company": "組織はすでにこのマーケットプレイスを利用しています。"
         },
-        "advanced": "詳細設定"
+        "advanced": "詳細設定",
+        "official": "Anthropic の公式マーケットプレイスを使う"
       },
       "sync": {
         "now": "今すぐ同期",
@@ -16706,6 +16835,22 @@
       "apply": "{count, plural, one {# 件のプラグインに適用} other {# 件のプラグインに適用}}",
       "publishWarning": {
         "description": "適用すると、組織内の全員が選択したプラグインを使用できます。公開したプラグインを非公開に戻すことはできません。削除できるのは組織全体のスキル管理者のみです。"
+      }
+    },
+    "hooks": {
+      "label": "フック",
+      "intro": "プラグインが有効な間、フックはサンドボックスでコマンドを実行するか、ツールの引数を設定します。Onyx は「実行」と表示されたフックを実行し、それ以外はスキップします。",
+      "columns": {
+        "event": "イベント",
+        "command": "コマンド",
+        "status": "状態"
+      },
+      "allTools": "すべてのツール",
+      "typeOnly": "{type} フック",
+      "presetArgument": "{name} を {value} に設定",
+      "state": {
+        "runs": "実行",
+        "skipped": "スキップ"
       }
     }
   },
@@ -16861,7 +17006,8 @@
       "available": {
         "none": "使用できるスキルはすべてインストール済みです。"
       },
-      "adminSettings": "組織のスキルを管理"
+      "adminSettings": "組織のスキルを管理",
+      "partlySupported": "一部対応"
     },
     "integrations": {
       "title": "インテグレーション",
@@ -16935,8 +17081,7 @@
         "none": "使用できるプラグインはすべてインストール済みです。"
       },
       "manageMarketplaces": "マーケットプレイスを管理",
-      "adminSettings": "組織のプラグインを管理",
-      "nameInUse": "未読み込み: {name} は {plugin}（{source}）がすでに使用しています"
+      "adminSettings": "組織のプラグインを管理"
     },
     "skillPage": {
       "title": "スキル",
@@ -17011,7 +17156,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "スキル · {count}",
-        "integrations": "連携 · {count}"
+        "integrations": "連携 · {count}",
+        "hooks": "フック · {count}"
       }
     },
     "search": "検索",

@@ -275,8 +275,6 @@ func libNeedsBuild(pkgDir string) (bool, string) {
 	return false, ""
 }
 
-// newestMtime returns the newest modification time under root, skipping
-// directories named in excludeDirs and hidden entries.
 func newestMtime(root string, excludeDirs map[string]bool) (time.Time, error) {
 	var newest time.Time
 	// fastwalk runs the callback on several goroutines, so guard the running max.

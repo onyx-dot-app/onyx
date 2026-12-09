@@ -38,7 +38,6 @@ export const ModalProvider: React.FC<{
     null
   );
 
-  // Sync modal states with user info — clear when backend no longer has the data
   useEffect(() => {
     if (user?.tenant_info?.new_tenant) {
       setNewTenantInfo(user.tenant_info.new_tenant);
@@ -52,30 +51,24 @@ export const ModalProvider: React.FC<{
     }
   }, [user?.tenant_info]);
 
-  // Render all application-wide modals
   const renderModals = () => {
     if (!user || !NEXT_PUBLIC_CLOUD_ENABLED) return <></>;
 
     return (
       <>
-        {/* Modal for users to request to join an existing team */}
         <NewTeamModal />
 
-        {/* Modal for users who've been accepted to a new team */}
         {newTenantInfo && (
           <NewTenantModal
             tenantInfo={newTenantInfo}
-            // Close function to clear the modal state
             onClose={() => setNewTenantInfo(null)}
           />
         )}
 
-        {/* Modal for users who've been invited to join a team */}
         {invitationInfo && (
           <NewTenantModal
             isInvite={true}
             tenantInfo={invitationInfo}
-            // Close function to clear the modal state
             onClose={() => setInvitationInfo(null)}
           />
         )}

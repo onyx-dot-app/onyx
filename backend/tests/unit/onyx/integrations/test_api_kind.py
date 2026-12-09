@@ -147,9 +147,6 @@ def _request(method: str, url: str, body: Any = None) -> ProxiedRequest:
     )
 
 
-# OpenAPI
-
-
 def test_openapi_config(monkeypatch: pytest.MonkeyPatch) -> None:
     integration, target = _use_openapi_tool(monkeypatch)
     config = HANDLER.load_config(integration, DB)
@@ -203,7 +200,6 @@ def test_openapi_operation_cannot_take_a_builtin_action_key(
         ("post", "https://api.orders.example.com/v1/orders/", ["createOrder"]),
         ("GET", "https://api.orders.example.com/v1/orders/42?x=1", ["getOrder"]),
         ("DELETE", "https://api.orders.example.com/v1/orders/42", ["deleteOrder"]),
-        # On the server, but no operation: the other-request action, which asks.
         ("PUT", "https://api.orders.example.com/v1/orders/42", ["unspecified"]),
         ("GET", "https://api.orders.example.com/v1/orders/42/x", ["unspecified"]),
     ],
@@ -278,7 +274,6 @@ FILES_SPEC: dict[str, Any] = {
     [
         ("/files/42.json", ["downloadFile"]),
         ("/files/v2-42", ["getVersion"]),
-        # A concrete path wins over a templated one.
         ("/files/mine", ["listMyFiles"]),
         ("/files/42", ["getFile"]),
         ("/files/.json", ["getFile"]),
@@ -416,7 +411,6 @@ def test_openapi_build_chat_tools_keeps_names_placeholders_and_approval(
     assert by_key["createOrder"].approval is None
     assert get_order.description == "Get one order for pat@example.com"
     assert isinstance(get_order, RestTool)
-    # The credential wins over a request header of the same name.
     assert get_order.headers == {"X-Key": "secret", "X-Trace": "1"}
     assert get_order.id is None
     assert get_order.bind(MagicMock()).approval_required == frozenset({get_order.name})
@@ -476,9 +470,6 @@ def _credentials(headers: dict[str, str]) -> CallCredentials:
         connection_user_id=None,
         headers=headers,
     )
-
-
-# Presets
 
 
 def test_preset_match_graphql(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -544,7 +535,6 @@ def test_preset_build_chat_tools_gives_one_tool_for_each_action(
     actions = [
         IntegrationAction(key="github.user.read", display_name="Read the user"),
         IntegrationAction(key="unspecified", display_name="Any other request"),
-        # The catalog no longer has this action.
         IntegrationAction(key="github.removed", display_name="Removed"),
     ]
 
@@ -582,9 +572,6 @@ def test_preset_discovers_the_action_for_each_other_request(
     assert specs[-1].key == "unspecified"
     assert specs[-1].default_policy is IntegrationActionPolicyValue.ASK
     assert "linear.issues.create" in {spec.key for spec in specs}
-
-
-# Custom apps
 
 
 def test_custom_match_whole_domain(monkeypatch: pytest.MonkeyPatch) -> None:

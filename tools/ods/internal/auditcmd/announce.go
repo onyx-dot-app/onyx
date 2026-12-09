@@ -25,7 +25,6 @@ type AuditAnnounceOptions struct {
 	Expires   string
 }
 
-// newAuditAnnounceCommand creates the `ods audit announce` subcommand.
 func newAuditAnnounceCommand() *cobra.Command {
 	opts := &AuditAnnounceOptions{}
 

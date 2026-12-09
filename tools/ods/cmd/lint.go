@@ -60,8 +60,6 @@ Examples:
 	}
 }
 
-// runLintTerraform writes any findings to stderr and reports whether there
-// were none.
 func runLintTerraform(args []string, stderr io.Writer) (bool, error) {
 	// The repository root only shortens paths and supplies the default target,
 	// so explicit arguments still work outside a checkout.
@@ -104,8 +102,6 @@ func runLintTerraform(args []string, stderr io.Writer) (bool, error) {
 	return false, nil
 }
 
-// relativeTo shortens a path for display, and falls back to the path itself
-// when it sits outside the repository.
 func relativeTo(root, path string) string {
 	abs, err := filepath.Abs(path)
 	if err != nil {

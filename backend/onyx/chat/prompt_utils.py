@@ -80,7 +80,8 @@ from onyx.prompts.user_info import (
     USER_INFORMATION_FRAMING,
     USER_INFORMATION_HEADER,
     USER_LANGUAGE_PROMPT,
-    USER_MEMORIES_PROMPT,
+    USER_MEMORY_FILES_PROMPT,
+    USER_MEMORY_PROMPT,
     USER_PREFERENCES_PROMPT,
     USER_ROLE_PROMPT,
 )
@@ -98,13 +99,15 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
+from onyx.tools.tool_implementations.memory.shapes import MEMORY_SHAPES
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
 )
 from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
-from onyx.tools.tool_implementations.sandbox.browser_tools import with_browser_tools
+from onyx.tools.tool_implementations.sandbox.browser_tools import browser_tools_for
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
     ExecCommandTool,
@@ -173,7 +176,6 @@ def combine_chat_instructions(
     replace_base_system_prompt: bool,
 ) -> str | None:
     if replace_base_system_prompt:
-        # The agent instructions already appear in the system message.
         return project_instructions or None
     if project_instructions and agent_instructions:
         return (
@@ -202,12 +204,15 @@ def build_chat_prompt(
     called_name: Callable[[str], str] = str,
     code_mode_run_name: str | None = None,
     timezone: str = "UTC",
+    tool_family: ToolFamily,
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
     mode run tool when code mode applies. The date is on the clock of
-    `timezone`, the user's."""
+    `timezone`, the user's. Claude models (`tool_family`) get the user details
+    and memory as a user message after the system prompt, as Claude Code
+    gives CLAUDE.md and MEMORY.md; other models get a system message."""
     values = memory.user_info.placeholder_values if memory else {}
 
     def substitute(text: str | None) -> str | None:
@@ -298,7 +303,13 @@ def build_chat_prompt(
         reminder = "\n\n".join(part for part in (reminder, preference) if part)
     return ChatPrompt(
         system_prompt=SystemMessage(content=system) if system else None,
-        user_info_prompt=SystemMessage(content=user_info) if user_info else None,
+        user_info_prompt=(
+            None
+            if not user_info
+            else UserMessage(content=user_info)
+            if tool_family is ToolFamily.CLAUDE
+            else SystemMessage(content=user_info)
+        ),
         custom_prompt=UserMessage(content=custom) if custom else None,
         reminder=UserMessage(
             content=reminder, metadata=PromptMetadata(is_reminder=True)
@@ -325,7 +336,7 @@ def calculate_reserved_tokens(
     token_counter: Callable[[str], int],
     tool_family: ToolFamily,
     sandbox_tools: bool,
-    browser_tools: bool,
+    browser_target: BrowserTarget | None,
     files: list[FileDescriptor] | None = None,
     user_memory_context: UserMemoryContext | None = None,
 ) -> int:
@@ -335,7 +346,7 @@ def calculate_reserved_tokens(
     This is used for token estimation purposes to reserve space for:
     - The system prompt (base + custom agent prompt + all guidance)
     - The descriptions of the built-in tools and, with `sandbox_tools`, the
-      family's sandbox tools and, with `browser_tools`, the browser tools,
+      family's sandbox tools and, with `browser_target`, the browser tools,
       which carry their usage guidance
     - User files attached to the message
 
@@ -345,7 +356,7 @@ def calculate_reserved_tokens(
         token_counter: Function that counts tokens in text
         tool_family: The tool family whose tool names the estimate uses
         sandbox_tools: Whether the turn gets the family's sandbox tools
-        browser_tools: Whether the turn also gets the browser tools
+        browser_target: The browser that the turn's browser tools drive, if any
         files: List of file descriptors from the chat message (optional)
         user_memory_context: User memory context (optional)
 
@@ -374,21 +385,28 @@ def calculate_reserved_tokens(
         OpenURLTool.DESCRIPTION_NO_WEB_FETCH,
         PostgresTool.DESCRIPTION,
         ImageGenerationTool.DESCRIPTION,
-        MemoryTool.DESCRIPTION,
+        MEMORY_SHAPES[tool_family].description,
+        SearchChatsTool.description,
         *(
             tool.describe_in(sandbox.shell, str)
-            for tool in with_browser_tools(sandbox.tools, browser=browser_tools)
+            for tool in sandbox.tools
             if sandbox_tools
+        ),
+        *(
+            ()
+            if browser_target is None
+            else (
+                tool.describe_for(browser_target)
+                for tool in browser_tools_for(browser_target)
+            )
         ),
     )
     reserved_token_count = token_counter(
         " ".join([custom_agent_prompt, fake_system_prompt, *guided_tool_descriptions])
     )
 
-    # Calculate total token count for files in the last message
     file_token_count = 0
     if files:
-        # Extract user_file_id from each file descriptor
         user_file_ids: list[UUID] = []
         for file in files:
             uid = file.get("user_file_id")
@@ -397,7 +415,6 @@ def calculate_reserved_tokens(
             try:
                 user_file_ids.append(UUID(uid))
             except (TypeError, ValueError, AttributeError):
-                # Skip invalid user_file_id values
                 continue
         if user_file_ids:
             file_token_count = calculate_user_files_token_count(
@@ -521,10 +538,17 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                 USER_PREFERENCES_PROMPT.format(user_preferences=ctx.user_preferences)
             )
 
-        if ctx.memories:
-            formatted_memories = "\n".join(f"- {memory}" for memory in ctx.memories)
+        if ctx.memory_index is not None:
             sections.append(
-                USER_MEMORIES_PROMPT.format(user_memories=formatted_memories)
+                USER_MEMORY_PROMPT.format(
+                    memory_index=ctx.memory_index or "(MEMORY.md is empty.)"
+                )
+            )
+        if ctx.memory_files:
+            sections.append(
+                USER_MEMORY_FILES_PROMPT.format(
+                    memory_files=", ".join(ctx.memory_files)
+                )
             )
 
     return "\n".join(sections)
@@ -601,17 +625,14 @@ def build_system_prompt(
         ]
         if all_guidance_sandbox:
             sandbox = SANDBOX_TOOLS[all_guidance_family]
-            # Program function names, the longer ones.
             edit_names = [
                 f"`{TOOLS_NAMESPACE}.{tool.tool_name(sandbox.shell)}`"
                 for tool in sandbox.tools
                 if tool.rank is ToolRank.FILE_EDIT
             ]
             shell_name = f"`{TOOLS_NAMESPACE}.{sandbox.shell.name}`"
-            # A working directory as long as every chat's.
             workdir = session_workspace(UUID(int=0))
     elif tools:
-        # Inner tools are functions of a code mode program, not direct tools.
         tools = callable_tools(tools)
         if any(isinstance(tool, (SearchTool, WebSearchTool)) for tool in tools):
             leading.append(TOOL_DESCRIPTION_SEARCH_GUIDANCE)
@@ -640,7 +661,6 @@ def build_system_prompt(
             ),
             None,
         )
-        # The sandbox tools of an agent share one turn.
         if sandbox_tools:
             workdir = sandbox_tools[0].turn.workdir
     if edit_names:
@@ -685,7 +705,6 @@ def _deduplicated_contents(results: list[ToolResultMessage]) -> tuple[str, ...]:
         try:
             passages = SearchPassages.model_validate_json(message.content)
         except ValidationError:
-            # Search metadata can accompany unstructured or historical tool output.
             logger.debug(
                 "Search result has no structured passages: %s", message.tool_call_id
             )
@@ -748,6 +767,7 @@ def prepare_prompt(
     search_passage_cache: SearchPassageCache,
     user_info_prompt: Message | None = None,
     skills_catalog_message: Message | None = None,
+    session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
     all_injected_file_metadata: dict[str, FileToolMetadata] | None = None,
@@ -778,6 +798,9 @@ def prepare_prompt(
     if agent_instructions is not None:
         # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
         result.append(SystemMessage(content=agent_instructions))
+    if session_files_message is not None:
+        # After the instructions, so a new file leaves their cache prefix intact.
+        result.append(session_files_message.model_copy())
     if context_files and (context_files.file_texts or context_files.image_files):
         result.append(
             _create_context_files_message(context_files, context_file_citations)
@@ -887,7 +910,6 @@ def _create_file_tool_metadata_message(
             lines.extend(_entries(searchable))
 
     if remaining and offered & SHELL_TOOL_NAMES:
-        # A sandbox chat copies its uploads, project and agent files into the VM.
         lines.append(
             "These files are attached but too large to include in full. They "
             f"are in the sandbox under {CHAT_FILES_DIR}/ (the file name has a "

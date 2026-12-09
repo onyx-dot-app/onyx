@@ -24,6 +24,5 @@ class WikipediaConnectorConfig(ConnectorConfig):
             scope=ScopeOrdered(widens_when_larger=True, unbounded=(-1,)),
         ),
     ]
-    # Document ids contain the page URL, which the language subdomain selects.
     language_code: Annotated[str, FieldPolicy(FieldClass.IDENTITY)] = "en"
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE

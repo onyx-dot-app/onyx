@@ -15,7 +15,7 @@ const PROVIDER_API_KEY =
 type AdminModelConfiguration = {
   name: string;
   display_name: string | null;
-  custom_display_name: string | null;
+  starter_display_name?: string | null;
 };
 
 type AdminLLMProvider = {
@@ -32,7 +32,7 @@ type DefaultModelInfo = {
 
 type ProviderModelConfig = {
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
 };
 
 function uniqueName(prefix: string): string {
@@ -101,7 +101,7 @@ async function getModelDisplayName(
     (mc) => mc.name === modelName
   );
   expect(model).toBeTruthy();
-  return model!.custom_display_name || model!.display_name || modelName;
+  return model!.display_name || model!.starter_display_name || modelName;
 }
 
 async function getDefaultTextModel(page: Page): Promise<DefaultModelInfo> {
@@ -115,7 +115,7 @@ async function createPublicProvider(
   modelName: string = CI_OPENAI_MODEL
 ): Promise<number> {
   return createPublicProviderWithModels(page, providerName, [
-    { name: modelName, is_visible: true },
+    { name: modelName, is_enabled: true },
   ]);
 }
 
@@ -168,13 +168,13 @@ async function isModelVisibleInChatProviders(
 
   const data = (await response.json()) as {
     providers: {
-      model_configurations: { name: string; is_visible: boolean }[];
+      model_configurations: { name: string; is_enabled: boolean }[];
     }[];
   };
 
   return data.providers.some((provider) =>
     provider.model_configurations.some(
-      (model) => model.name === modelName && model.is_visible
+      (model) => model.name === modelName && model.is_enabled
     )
   );
 }
@@ -393,7 +393,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
     try {
       await apiClient.setProviderAsDefault(firstProviderId, firstModelName);
 
-      // The default model select lives on Default Models, not AI Providers.
       await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
       await page.waitForLoadState("networkidle");
 
@@ -430,7 +429,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
         .click();
       await defaultResponsePromise;
 
-      // Verify the default switched to the second provider
       await expect
         .poll(async () => {
           const defaultText = await getDefaultTextModel(page);
@@ -471,8 +469,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
       page,
       providerName,
       [
-        { name: alwaysVisibleModel, is_visible: true },
-        { name: modelToEnable, is_visible: false },
+        { name: alwaysVisibleModel, is_enabled: true },
+        { name: modelToEnable, is_enabled: false },
       ]
     );
     providersToCleanup.push(providerId);
@@ -539,8 +537,8 @@ test.describe("LLM Provider Setup @exclusive", () => {
       page,
       providerName,
       [
-        { name: alwaysVisibleModel, is_visible: true },
-        { name: modelToDisable, is_visible: true },
+        { name: alwaysVisibleModel, is_enabled: true },
+        { name: modelToDisable, is_enabled: true },
       ]
     );
     providersToCleanup.push(providerId);

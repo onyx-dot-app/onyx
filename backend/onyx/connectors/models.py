@@ -183,7 +183,6 @@ class BasicExpertInfo(BaseModel):
         email = cast(str, model_dict.get("Email"))
         display_name = cast(str, model_dict.get("Name"))
 
-        # Check if all fields are None
         if (
             first_name is None
             and last_name is None
@@ -219,15 +218,11 @@ class DocumentBase(BaseModel):
             for key, val in v.items()
         }
 
-    # UTC time
     doc_updated_at: datetime | None = None
-    # UTC source creation time.
     doc_created_at: datetime | None = None
     chunk_count: int | None = None
 
-    # Owner, creator, etc.
     primary_owners: list[BasicExpertInfo] | None = None
-    # Assignee, space owner, etc.
     secondary_owners: list[BasicExpertInfo] | None = None
     # title is used for search whereas semantic_identifier is used for displaying in the UI
     # different because Slack message may display as #general but general should not be part
@@ -243,8 +238,6 @@ class DocumentBase(BaseModel):
     external_access: ExternalAccess | None = None
     doc_metadata: dict[str, Any] | None = None
 
-    # Parent hierarchy node raw ID - the folder/space/page containing this document
-    # If None, document's hierarchy position is unknown or connector doesn't support hierarchy
     parent_hierarchy_raw_node_id: str | None = None
 
     # Resolved database ID of the parent hierarchy node
@@ -253,7 +246,6 @@ class DocumentBase(BaseModel):
 
     file_id: str | None = None
 
-    # The file's type and size as the source reports them, for the admin breakdown.
     source_mime_type: str | None = None
     # Bounded to what the BigInteger column holds.
     source_size_bytes: int | None = Field(default=None, ge=0, le=2**63 - 1)
@@ -274,7 +266,6 @@ class DocumentBase(BaseModel):
     def get_metadata_str_attributes(self) -> list[str] | None:
         if not self.metadata:
             return None
-        # Combined string for the key/value for easy filtering
         return convert_metadata_dict_to_list_of_strings(self.metadata)
 
     def __sizeof__(self) -> int:
@@ -472,7 +463,6 @@ class SlimDocument(BaseModel):
     id: str
     external_access: ExternalAccess | None = None
     parent_hierarchy_raw_node_id: str | None = None
-    # UTC source creation time.
     doc_created_at: datetime | None = None
 
 
@@ -505,10 +495,8 @@ class SlimDocumentStub(SlimDocument):
     later step needs to decide if the document changed and to fetch it.
     Pruning and permission sync read only the ``SlimDocument`` fields."""
 
-    # UTC source modification time.
     doc_updated_at: datetime | None = None
     mime_type: str | None = None
-    # None when the source lists no size.
     size_bytes: int | None = None
     listing_payload: SerializeAsAny[ListingPayload] | None = None
 
@@ -522,20 +510,14 @@ class HierarchyNode(BaseModel):
     layer converts this to the DB model when persisting to Postgres.
     """
 
-    # Raw identifier from the source system
-    # e.g., "1h7uWUR2BYZjtMfEXFt43tauj-Gp36DTPtwnsNuA665I" for Google Drive
     raw_node_id: str
 
-    # Raw ID of parent node, or None for SOURCE-level children (direct children of the source root)
     raw_parent_id: str | None = None
 
-    # Human-readable name for display
     display_name: str
 
-    # Link to view this node in the source system
     link: str | None = None
 
-    # What kind of structural node this is (folder, space, page, etc.)
     node_type: HierarchyNodeType
 
     # If this hierarchy node represents a document (e.g., Confluence page),
@@ -544,7 +526,6 @@ class HierarchyNode(BaseModel):
     # so, we don't allow connectors to specify this as it would be unused
     # document_id: str | None = None
 
-    # External access information for the node
     external_access: ExternalAccess | None = None
 
 
@@ -555,7 +536,6 @@ class IndexAttemptMetadata(BaseModel):
     attempt_id: int | None = None
     request_id: str | None = None
 
-    # Work in progress: will likely contain metadata about cc pair / index attempt
     structured_id: str | None = None
 
 
@@ -583,7 +563,6 @@ class ListingCounts(BaseModel):
 
 
 class ConnectorCheckpoint(BaseModel):
-    # TODO: maybe move this to something disk-based to handle extremely large checkpoints?
     has_more: bool
 
     def __str__(self) -> str:
@@ -673,7 +652,6 @@ class DocIndexingContext(BaseModel):
     total_chunks: int
 
 
-# A check row's summary is this many characters or fewer.
 MAX_ROW_SUMMARY_LENGTH: int = 40
 
 

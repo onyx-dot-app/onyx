@@ -46,7 +46,7 @@ def test_persona_restricted_provider_requires_persona_access(
             personas=[persona.id],
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="claude-haiku-4-5", is_visible=True
+                    name="claude-haiku-4-5", is_enabled=True
                 )
             ],
         ),

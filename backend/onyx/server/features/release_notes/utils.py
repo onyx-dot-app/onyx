@@ -27,11 +27,6 @@ from shared_configs.configs import ONYX_AIRGAPPED
 logger = setup_logger()
 
 
-# ============================================================================
-# Version Utilities
-# ============================================================================
-
-
 def is_valid_version(version: str) -> bool:
     """Check if version matches vX.Y.Z or vX.Y.Z-suffix.N pattern exactly."""
     return bool(re.match(r"^v\d+\.\d+\.\d+(-[a-zA-Z]+\.\d+)?$", version))
@@ -52,11 +47,6 @@ def parse_version_tuple(version: str) -> tuple[int, int, int]:
 def is_version_gte(v1: str, v2: str) -> bool:
     """Check if v1 >= v2. Strips suffixes like -cloud.X or -beta.X."""
     return parse_version_tuple(v1) >= parse_version_tuple(v2)
-
-
-# ============================================================================
-# MDX Parsing
-# ============================================================================
 
 
 def parse_mdx_to_release_note_entries(mdx_content: str) -> list[ReleaseNoteEntry]:
@@ -92,19 +82,15 @@ def parse_mdx_to_release_note_entries(mdx_content: str) -> list[ReleaseNoteEntry
             all_entries, key=lambda x: parse_version_tuple(x.version), reverse=True
         )[:1]
 
-    # Filter to valid versions >= __version__
     if __version__ and is_valid_version(__version__):
         entries = [
             entry for entry in all_entries if is_version_gte(entry.version, __version__)
         ]
     elif "nightly" in __version__:
-        # Just show the latest entry for nightly versions
         entries = sorted(
             all_entries, key=lambda x: parse_version_tuple(x.version), reverse=True
         )[:1]
     else:
-        # If not recognized version
-        # likely `development` and we should show all entries
         entries = all_entries
 
     return entries
@@ -163,11 +149,6 @@ def is_cache_stale() -> bool:
     return age.total_seconds() > AUTO_REFRESH_THRESHOLD_SECONDS
 
 
-# ============================================================================
-# Main Function
-# ============================================================================
-
-
 def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
     """
     Check for new release notes and create notifications if needed.
@@ -196,7 +177,6 @@ def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
     try:
         logger.debug("Checking GitHub for release notes updates.")
 
-        # Use ETag for conditional request
         headers: dict[str, str] = {}
         etag = get_cached_etag()
         if etag:
@@ -211,14 +191,12 @@ def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
             )
 
             if response.status_code == 304:
-                # Content unchanged, just update timestamp
                 logger.debug("Release notes unchanged (304).")
                 save_fetch_metadata(etag)
                 return
 
             response.raise_for_status()
 
-            # Parse and create notifications
             entries = parse_mdx_to_release_note_entries(response.text)
             new_etag = response.headers.get("ETag")
             save_fetch_metadata(new_etag)
@@ -233,6 +211,5 @@ def ensure_release_notes_fresh_and_notify(db_session: Session) -> None:
             # We don't save etag on failure to allow retry with conditional request
             save_fetch_metadata(None)
     finally:
-        # Always release the lock
         if lock.owned():
             lock.release()

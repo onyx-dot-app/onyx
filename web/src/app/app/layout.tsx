@@ -25,9 +25,6 @@ export default async function Layout({ children }: LayoutProps) {
 
   return (
     <ProjectsProvider>
-      {/* VoiceModeProvider wraps the full app layout so TTS playback state
-          persists across page navigations (e.g., sidebar clicks during playback).
-          It only activates WebSocket connections when TTS is actually triggered. */}
       <VoiceModeProvider>
         <RootLayout.Root>
           <AppSidebar />

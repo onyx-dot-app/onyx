@@ -541,7 +541,9 @@ Community downgrade clears it ([[billing]]).
    (`db/chat.py:not_a_scheduled_run_chat`, [[craft-scheduled-tasks#run-link-hides-chat]]). A new list,
    search or export query that omits one of these leaks rows. Search applies
    the incognito filter to both halves of its union
-   (`db/chat_search.py:search_chat_sessions`). Usage exports keep child
+   (`db/chat_search.py:search_chat_sessions`). The `search_chats` tool
+   (`db/chat_search.py:search_past_messages`) shares those filters through
+   `_searchable_sessions`. Usage exports keep child
    sessions on purpose, because sub-agents spend tokens.
 6. `summary-rows-not-messages` **Summary rows sit in the tree but are not
    messages.** `db/chat_response.py:_ResponseWriter.store` adds a `SUMMARY` row

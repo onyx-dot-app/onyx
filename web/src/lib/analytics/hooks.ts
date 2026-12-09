@@ -16,8 +16,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { EE_ENABLED } from "@/lib/constants";
 
-// ─── Feature Flag Registry ─────────────────────────────────────────────────
-
 /**
  * Centralized PostHog feature flag key registry.
  *
@@ -51,8 +49,6 @@ const PHFeatureFlagDefaults: Record<PHFeatureFlag, boolean> = {
   [PHFeatureFlag.LANGUAGE_MODEL_CONFIGURATION_DISABLED]: false,
   [PHFeatureFlag.SIGNUP_DISABLED]: false,
 };
-
-// ─── Hooks ─────────────────────────────────────────────────────────────────
 
 /**
  * Read a PostHog feature flag value on the client.

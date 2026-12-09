@@ -124,7 +124,6 @@ def _open_billing_circuit() -> None:
             "1",
             ex=BILLING_CIRCUIT_BREAKER_TTL_SECONDS,
         )
-        # Verify it was set
         exists = cache.exists(BILLING_CIRCUIT_BREAKER_KEY)
         logger.warning(
             "Billing circuit breaker opened (TTL=%ss, verified=%s). Stripe billing requests are disabled until manually reset.",
@@ -189,7 +188,6 @@ async def create_checkout_session(
     seats = request.seats if request else None
     email = request.email if request else None
 
-    # Validate that requested seats is not less than current used seats
     if seats is not None:
         used_seats = get_used_seats(tenant_id)
         if seats < used_seats:
@@ -376,7 +374,6 @@ async def update_seats(
     if not MULTI_TENANT and not license_data:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "No license found")
 
-    # Validate that new seat count is not less than current used seats
     used_seats = get_used_seats(tenant_id)
     if request.new_seat_count < used_seats:
         raise OnyxError(
@@ -468,7 +465,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
             _stripe_publishable_key_cache = key
             return StripePublishableKeyResponse(publishable_key=key)
 
-        # Fall back to S3 bucket
         if not STRIPE_PUBLISHABLE_KEY_URL:
             raise OnyxError(
                 OnyxErrorCode.INTERNAL_ERROR,
@@ -481,7 +477,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
                 response.raise_for_status()
                 key = response.text.strip()
 
-                # Validate key format
                 if not key.startswith("pk_"):
                     raise OnyxError(
                         OnyxErrorCode.INTERNAL_ERROR,

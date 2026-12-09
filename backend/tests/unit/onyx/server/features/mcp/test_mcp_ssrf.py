@@ -277,7 +277,6 @@ def test_oauth_endpoint_rejects_http_at_store_time() -> None:
         )
     detail = exc_info.value.detail
     assert "https" in detail.lower()
-    # Scheme failure shouldn't tack on the private-network hint.
     assert "SSRF Protection" not in detail
 
 

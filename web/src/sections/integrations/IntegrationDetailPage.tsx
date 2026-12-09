@@ -119,8 +119,6 @@ export default function IntegrationDetailPage({
         status && (
           <>
             {status.color !== "success" && <Badge size={6} {...status} />}
-            {/* Shares need a private integration; the settings need an
-                organization-wide manager. */}
             {data.can_manage &&
               (data.installation_policy === "NOT_AVAILABLE" ||
                 isGlobalHolder) && (

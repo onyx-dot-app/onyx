@@ -12,8 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/state"
 )
 
-// proxyRunningHandler reports a running sandbox-proxy container in the
-// project, as the removed Craft overlay (or the sandbox overlay) leaves it.
 func proxyRunningHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	if a := argv(c); strings.Contains(a, " ps ") && strings.Contains(a, "{{.Names}}") {
 		return dockercmd.Result{Stdout: "onyx-sandbox-proxy-1\tabc\n"}, nil

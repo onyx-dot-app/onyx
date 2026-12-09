@@ -213,7 +213,6 @@ class SecuritySettingsOverrides(BaseModel):
     track_external_idp_expiry: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
-    # Relink window for an IdP client change. KV-backed, see KV_BACKED_OVERRIDE_KEYS.
     allow_same_provider_subject_relink: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
@@ -370,7 +369,6 @@ class SecuritySettings(BaseModel):
     password_require_digit: bool
     password_require_special_char: bool
     password_auth_enabled: bool
-    # None disables JWT bearer auth / the corresponding claim check entirely.
     jwt_public_key_url: str | None
     jwt_expected_audience: str | None
     jwt_expected_issuer: str | None

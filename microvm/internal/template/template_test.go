@@ -201,7 +201,6 @@ func TestVerifyDetectsTampering(t *testing.T) {
 	if err := s.Verify(get()); err != nil {
 		t.Fatalf("restored file: %v", err)
 	}
-	// A replaced file (new inode, same content) is hashed again and passes.
 	if err := os.Remove(vm); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +282,6 @@ func TestGCKeepsNewestAndInUse(t *testing.T) {
 	fake(t, dir, "v2", now.Add(-3*time.Hour))
 	fake(t, dir, "v3", now.Add(-2*time.Hour))
 	fake(t, dir, "v4", now.Add(-1*time.Hour))
-	// An older layout and a build in progress.
 	if err := os.MkdirAll(filepath.Join(dir, "old-layout"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +305,6 @@ func TestGCKeepsNewestAndInUse(t *testing.T) {
 			t.Errorf("%s removed: %v", d, err)
 		}
 	}
-	// v1 is no longer in use: the next GC removes it.
 	removed, err = s.GC(2, noneInUse)
 	if err != nil || strings.Join(removed, ",") != "v1" {
 		t.Fatalf("second GC removed %v %v", removed, err)
@@ -334,7 +331,6 @@ func TestPinKeepsTemplateFromGCAndRemove(t *testing.T) {
 	if ok, err := s.RemoveUnused("v1", noneInUse); ok || err != nil {
 		t.Fatalf("RemoveUnused of a pinned template: %v %v", ok, err)
 	}
-	// A second unpin call does nothing.
 	unpin()
 	unpin()
 	removed, err = s.GC(1, noneInUse)

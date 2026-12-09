@@ -6,7 +6,6 @@ import {
   DEBUG_FORCE_ONBOARDING,
   STEP_CONFIG,
   onboardingSteps,
-  prevStepIn,
 } from "@/lib/onboarding/constants";
 import {
   OnboardingActions,
@@ -57,17 +56,13 @@ function readOnboardingProgress(userId: string): OnboardingStep | null {
 function writeOnboardingProgress(userId: string, step: OnboardingStep): void {
   try {
     localStorage.setItem(getOnboardingProgressKey(userId), step);
-  } catch {
-    // Storage can be unavailable; the step just is not resumed later.
-  }
+  } catch {}
 }
 
 function clearOnboardingProgress(userId: string): void {
   try {
     localStorage.removeItem(getOnboardingProgressKey(userId));
-  } catch {
-    // Storage can be unavailable; nothing to clear then.
-  }
+  } catch {}
 }
 
 function useOnboardingState(activeAgent?: MinimalAgent): {
@@ -122,7 +117,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     hasInitializedForUserRef.current = user.id;
     const steps = onboardingSteps(isAdmin);
 
-    // Pre-populate state with existing data
     if (userName) {
       dispatch({
         type: OnboardingActionType.UPDATE_DATA,
@@ -134,71 +128,16 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       payload: { llmProviders: (llmProviders ?? []).map((p) => p.provider) },
     });
 
-    // Resume where the user left off, as long as every earlier step is still
-    // done.
+    // No step blocks Next, so the flow resumes at any saved step.
     const savedStep = readOnboardingProgress(user.id);
-    const furthestReachable = !userName
-      ? OnboardingStep.Name
-      : !hasLlmProviders
-        ? OnboardingStep.LlmSetup
-        : OnboardingStep.PostStep;
-    if (
-      savedStep !== null &&
-      steps.includes(savedStep) &&
-      STEP_CONFIG[savedStep].index <= STEP_CONFIG[furthestReachable].index
-    ) {
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive:
-          savedStep === OnboardingStep.Name
-            ? !!userName
-            : savedStep === OnboardingStep.LlmSetup
-              ? hasLlmProviders
-              : true,
-      });
+    if (savedStep !== null && steps.includes(savedStep)) {
       dispatch({ type: OnboardingActionType.GO_TO_STEP, step: savedStep });
     }
     // Otherwise the flow starts at its first step: no step is skipped, even
     // one that is already done.
-  }, [
-    llmProviders,
-    isLoadingProviders,
-    userName,
-    hasLlmProviders,
-    user,
-    isAdmin,
-  ]);
+  }, [llmProviders, isLoadingProviders, userName, user, isAdmin]);
 
   const nextStep = useCallback(() => {
-    dispatch({
-      type: OnboardingActionType.SET_BUTTON_ACTIVE,
-      isButtonActive: false,
-    });
-
-    // A name already filled in (saved earlier or typed before) lets the
-    // Name step continue without another keystroke.
-    if (state.currentStep === OnboardingStep.PreStep) {
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: !!state.data.userName?.trim(),
-      });
-    }
-
-    if (state.currentStep === OnboardingStep.Name) {
-      const hasProviders = (state.data.llmProviders?.length ?? 0) > 0;
-      if (hasProviders) {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: true,
-        });
-      } else {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: false,
-        });
-      }
-    }
-
     if (state.currentStep === OnboardingStep.LlmSetup) {
       refreshProviderInfo();
       if (activeAgent) {
@@ -209,41 +148,12 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   }, [state, refreshProviderInfo, refreshPersonaProviders, activeAgent]);
 
   const prevStep = useCallback(() => {
-    // The step landed on decides whether Next can be pressed there.
-    const target = prevStepIn(state.steps, state.currentStep);
-    if (target !== undefined) {
-      const isActive =
-        target === OnboardingStep.Name
-          ? !!state.data.userName?.trim()
-          : target === OnboardingStep.LlmSetup
-            ? (state.data.llmProviders?.length ?? 0) > 0
-            : true;
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: isActive,
-      });
-    }
     dispatch({ type: OnboardingActionType.PREV_STEP });
-  }, [state]);
+  }, []);
 
-  const goToStep = useCallback(
-    (step: OnboardingStep) => {
-      const hasProviders = (state.data.llmProviders?.length ?? 0) > 0;
-      if (step === OnboardingStep.LlmSetup && hasProviders) {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: true,
-        });
-      } else if (step === OnboardingStep.LlmSetup) {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: false,
-        });
-      }
-      dispatch({ type: OnboardingActionType.GO_TO_STEP, step });
-    },
-    [state]
-  );
+  const goToStep = useCallback((step: OnboardingStep) => {
+    dispatch({ type: OnboardingActionType.GO_TO_STEP, step });
+  }, []);
 
   const updateData = useCallback((data: Partial<OnboardingData>) => {
     dispatch({ type: OnboardingActionType.UPDATE_DATA, payload: data });
@@ -251,13 +161,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   const setLoading = useCallback((isLoading: boolean) => {
     dispatch({ type: OnboardingActionType.SET_LOADING, isLoading });
-  }, []);
-
-  const setButtonActive = useCallback((active: boolean) => {
-    dispatch({
-      type: OnboardingActionType.SET_BUTTON_ACTIVE,
-      isButtonActive: active,
-    });
   }, []);
 
   const setError = useCallback((error: string | undefined) => {
@@ -274,7 +177,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       nextStep,
       prevStep,
       goToStep,
-      setButtonActive,
       updateData,
       setLoading,
       setError,
@@ -318,14 +220,12 @@ export function useShowOnboarding({
   // sequence (members see only the name step).
   const needsName = !!user && !getUserAddressedName(user);
 
-  // Read localStorage once userId is available to check if onboarding was dismissed
   useEffect(() => {
     if (userId !== undefined && readOnboardingCompleted(userId)) {
       setDismissedUserId(userId);
     }
   }, [userId]);
 
-  // Initialize onboarding state — single source of truth for provider data
   const {
     state: onboardingState,
     actions: onboardingActions,
@@ -345,7 +245,6 @@ export function useShowOnboarding({
   useEffect(() => {
     if (userId === undefined) return;
 
-    // Debugging: show it once per user, whatever the user has done.
     if (DEBUG_FORCE_ONBOARDING) {
       if (isLoadingProviders || isLoadingChatSessions) return;
       if (hasCheckedOnboardingForUserId.current !== userId) {
@@ -365,12 +264,10 @@ export function useShowOnboarding({
       return;
     }
 
-    // Wait for data to load
     if (isLoadingProviders || isLoadingChatSessions) {
       return;
     }
 
-    // Onboarding left mid-way comes back, even once a provider exists.
     const hasSavedProgress = readOnboardingProgress(userId) !== null;
 
     // Only check once per user — but allow self-correction from true→false
@@ -395,13 +292,11 @@ export function useShowOnboarding({
       return;
     }
 
-    // Skip onboarding if user has any chat sessions
     if (chatSessionsCount > 0) {
       setShowOnboarding(false);
       return;
     }
 
-    // Show onboarding if no LLM providers are configured.
     setShowOnboarding(isAdmin && hasAnyProvider === false);
   }, [
     needsName,
@@ -448,9 +343,7 @@ export function useShowOnboarding({
     clearOnboardingProgress(userId);
     try {
       localStorage.setItem(getOnboardingCompletedKey(userId), "true");
-    } catch {
-      // Storage can be unavailable; onboarding stays dismissed for this visit.
-    }
+    } catch {}
   }, [userId]);
 
   const hideOnboarding = dismissOnboarding;
@@ -462,9 +355,6 @@ export function useShowOnboarding({
     onboardingState,
     onboardingActions,
     isLoadingOnboarding,
-    // The onboarding decision for the current user is final: the user is
-    // known, and either onboarding was dismissed or the provider and chat
-    // session requests have settled.
     isOnboardingResolved: userId !== undefined && resolvedUserId === userId,
     hideOnboarding,
     finishOnboarding,

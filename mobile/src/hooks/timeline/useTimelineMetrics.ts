@@ -1,5 +1,3 @@
-// Derived timeline metrics (step count + last-step flags). Pure port of web's useTimelineMetrics.
-
 import { useMemo } from "react";
 
 import {

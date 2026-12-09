@@ -59,7 +59,6 @@ function documentSetSearchText(documentSet: DocumentSetSummary): string {
   ].join("\n");
 }
 
-// Component to display federated connectors with consistent styling
 const FederatedConnectorTitle = ({
   federatedConnector,
   showMetadata = true,
@@ -223,7 +222,6 @@ const DocumentSetTable = ({
                   </TableCell>
                   <TableCell>
                     <div>
-                      {/* Regular Connectors */}
                       {documentSet.cc_pair_summaries.map(
                         (ccPairSummary, ind) => {
                           return (
@@ -250,7 +248,6 @@ const DocumentSetTable = ({
                         }
                       )}
 
-                      {/* Federated Connectors */}
                       {documentSet.federated_connector_summaries &&
                         documentSet.federated_connector_summaries.length >
                           0 && (

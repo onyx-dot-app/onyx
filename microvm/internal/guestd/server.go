@@ -217,8 +217,6 @@ func (s *Server) Init(_ context.Context, r *pb.InitRequest) (*pb.InitResponse, e
 	s.initMu.Lock()
 	defer s.initMu.Unlock()
 
-	// A container shares the host's clock and CRNG: it has no SetClock or
-	// AddEntropy, and the step stays 0.
 	var step time.Duration
 	if s.sys.SetClock != nil {
 		host := r.GetHostTime().AsTime()
@@ -335,8 +333,6 @@ func (s *Server) spec(c *pb.Command) (execs.Spec, error) {
 	}, nil
 }
 
-// commandEnv is the env of a command: BaseEnv, the command defaults, the
-// Init env, then extra.
 func (s *Server) commandEnv(extra map[string]string) []string {
 	env := maps.Clone(s.cfg.BaseEnv)
 	maps.Copy(env, CommandEnvDefaults)
@@ -351,10 +347,6 @@ func (s *Server) commandEnv(extra map[string]string) []string {
 	return list
 }
 
-// commandDir is the working directory of a command. With a session, the
-// default is the session directory (made if missing) and a relative cwd is
-// below it. Any absolute cwd is allowed: commands are not confined to the
-// session.
 func (s *Server) commandDir(sessionID, cwd string) (string, error) {
 	if sessionID == "" {
 		return cwd, nil

@@ -33,7 +33,6 @@ from onyx.tools.tool_implementations.subagents.shapes import (
     AgentShape,
 )
 
-# An agent name is a path segment shown in agent lists and the UI.
 MAX_AGENT_NAME_BYTES = 256
 
 
@@ -260,7 +259,6 @@ class WaitAgentTool(_SubagentTool):
         if shape.wait_name is None:
             raise ValueError("The agent shape has no wait tool.")
         self._name = shape.wait_name
-        # The code mode wait tool's name while a code cell is open, else None.
         self.open_cell_wait_name = open_cell_wait_name
 
     @property
@@ -291,7 +289,6 @@ class WaitAgentTool(_SubagentTool):
                 f"You did not start these agents: {', '.join(unknown)}. "
                 "Use list_agents to find the agents that you started.",
             )
-        # No targets means all of the caller's agents.
         agent_ids = [agent.id for agent in selected] or None
         running = sorted(
             children[agent_id].path

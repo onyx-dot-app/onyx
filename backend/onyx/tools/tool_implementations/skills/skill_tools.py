@@ -82,10 +82,8 @@ class SkillReadShape(NamedTuple):
 
 SKILL_READ_SHAPES: Mapping[ToolFamily, SkillReadShape] = {
     ToolFamily.OPENAI: SkillReadShape(SKILLS_READ_TOOL_NAME, SkillsReadArguments),
-    # The shape Claude models are trained on.
     ToolFamily.CLAUDE: SkillReadShape(SKILL_TOOL_NAME, SkillArguments),
 }
-# The read tool's names across the shapes and saved chats.
 SKILLS_READ_TOOL_NAMES = frozenset(shape.name for shape in SKILL_READ_SHAPES.values())
 SKILL_TOOL_NAMES = SKILLS_READ_TOOL_NAMES | {SKILLS_LIST_TOOL_NAME}
 
@@ -103,7 +101,6 @@ class _SkillTool(Tool):
     ) -> None:
         self.user = user
         self.with_sandbox = with_sandbox
-        # The skill read tool of the model's tool family, which the tools name.
         self.read_shape = read_shape
 
     def tool_definition(self) -> ToolDefinition:

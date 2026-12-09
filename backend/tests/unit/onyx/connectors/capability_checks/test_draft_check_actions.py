@@ -617,7 +617,6 @@ def test_a_skip_makes_a_cached_dependent_not_run(harness: _Harness) -> None:
     assert dependent.not_run_reason == CheckNotRunReason.DEPENDENCY_SKIPPED
     assert dependent.blocked_by == _LIST
     assert dependent.from_cache is False
-    # The shared pass stays for a run that does not skip the dependency.
     run = load_draft_run(snapshot.run_id)
     assert run is not None
     assert get_cached_draft_result(run.result_cache_keys[_READ]) is not None
@@ -652,7 +651,6 @@ def test_an_any_of_dependent_waits_for_every_member_to_settle(
     one_skipped = harness.run(DraftCheckActions(skip_check_ids=[_LIST]))
     assert _state(one_skipped, _READ).state == DraftCheckStateKind.PASSED
 
-    # The pending member decides the group once it settles.
     harness.check(_EXTRA).error = ConnectorValidationError("no access")
     started = harness.start(
         DraftCheckActions(check_ids=[_EXTRA], skip_check_ids=[_LIST])

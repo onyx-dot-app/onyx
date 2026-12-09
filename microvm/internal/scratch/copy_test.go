@@ -63,7 +63,6 @@ func TestCopyFileSparseFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Data, a 3 MiB hole, data, and a short tail.
 	if _, err := f.Write(bytes.Repeat([]byte{1}, copyChunk)); err != nil {
 		t.Fatal(err)
 	}

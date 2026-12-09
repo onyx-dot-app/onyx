@@ -37,7 +37,6 @@ export const LogoIcon = ({
   );
 };
 
-// Helper to create simple icon components from react-icon libraries
 export function createIcon(
   IconComponent: React.ComponentType<{ size?: number; className?: string }>
 ) {
@@ -130,9 +129,6 @@ const createLogoIcon = (
   return LogoIconWrapper;
 };
 
-// ============================================================================
-// GENERIC SVG COMPONENTS (sorted alphabetically)
-// ============================================================================
 export const MacIcon = ({
   size = 16,
   className = "my-auto flex shrink-0 ",

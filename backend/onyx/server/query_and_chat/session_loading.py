@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -54,12 +54,20 @@ from onyx.server.query_and_chat.streaming_models import (
     SearchToolStart,
     SectionEnd,
 )
-from onyx.tools.models import CustomToolErrorInfo, GeneratedImage
+from onyx.tools.models import (
+    CustomToolErrorInfo,
+    GeneratedImage,
+    LegacyMemoryResult,
+    MemoryResult,
+)
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryTool,
+    memory_step,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
@@ -115,7 +123,6 @@ def create_message_packets(
 def create_citation_packets(
     citation_info_list: list[CitationInfo], turn_index: int
 ) -> list[Packet]:
-    # Emit each citation as a separate CitationInfo packet
     packets: list[Packet] = [
         Packet(
             placement=Placement(turn_index=turn_index),
@@ -266,7 +273,6 @@ def create_file_reader_packets(
             )
         )
     except (json.JSONDecodeError, KeyError):
-        # Gracefully degrade for old data that wasn't saved as JSON summary
         pass
 
     packets.append(Packet(placement=placement, obj=SectionEnd()))
@@ -288,7 +294,6 @@ def create_research_agent_packets(
     """
     packets: list[Packet] = []
 
-    # Emit research agent start
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -296,7 +301,6 @@ def create_research_agent_packets(
         )
     )
 
-    # Emit report content if available
     if report_content:
         # Emit IntermediateReportStart before delta
         packets.append(
@@ -313,7 +317,6 @@ def create_research_agent_packets(
             )
         )
 
-    # Emit section end
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -331,21 +334,18 @@ def create_fetch_packets(
     tab_index: int = 0,
 ) -> list[Packet]:
     packets: list[Packet] = []
-    # Emit start packet
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
             obj=OpenUrlStart(),
         )
     )
-    # Emit URLs packet
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
             obj=OpenUrlUrls(urls=urls),
         )
     )
-    # Emit documents packet
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -363,42 +363,36 @@ def create_fetch_packets(
     return packets
 
 
+def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
+    """The step's change: the saved result's details, else rebuilt from the
+    call's arguments. None for a failed call. Calls saved before memory files
+    carry a single `memory` and added it to MEMORY.md."""
+    args = tool_call.tool_call_arguments or {}
+    failed = tool_call.result.is_error if tool_call.result else False
+    if failed or tool_call.tool_call_response.startswith("Error:"):
+        return None
+    details = tool_call.result.details if tool_call.result else None
+    if isinstance(details, (MemoryResult, LegacyMemoryResult)):
+        return MemoryToolDelta.from_details(details)
+    if isinstance(args.get("memory"), str):
+        return MemoryToolDelta(command="append", path="MEMORY.md")
+    step = memory_step(args)
+    return None if step is None else MemoryToolDelta(command=step[0], path=step[1])
+
+
 def create_memory_packets(
-    memory_text: str,
-    operation: Literal["add", "update"],
-    memory_id: int | None,
+    delta: MemoryToolDelta | None,
     turn_index: int,
     tab_index: int = 0,
-    index: int | None = None,
 ) -> list[Packet]:
-    packets: list[Packet] = []
-
-    packets.append(
-        Packet(
-            placement=Placement(turn_index=turn_index, tab_index=tab_index),
-            obj=MemoryToolStart(),
-        )
+    placement = Placement(turn_index=turn_index, tab_index=tab_index)
+    start = MemoryToolStart(
+        command=delta.command if delta else None, path=delta.path if delta else None
     )
-
-    packets.append(
-        Packet(
-            placement=Placement(turn_index=turn_index, tab_index=tab_index),
-            obj=MemoryToolDelta(
-                memory_text=memory_text,
-                operation=operation,
-                memory_id=memory_id,
-                index=index,
-            ),
-        ),
-    )
-
-    packets.append(
-        Packet(
-            placement=Placement(turn_index=turn_index, tab_index=tab_index),
-            obj=SectionEnd(),
-        )
-    )
-
+    packets = [Packet(placement=placement, obj=start)]
+    if delta is not None:
+        packets.append(Packet(placement=placement, obj=delta))
+    packets.append(Packet(placement=placement, obj=SectionEnd()))
     return packets
 
 
@@ -433,7 +427,6 @@ def create_python_tool_packets(
                 stdout=str(response["stdout"]),
                 stderr=str(response["stderr"]),
                 file_ids=file_ids,
-                # A bool is an int in Python, and is not an exit code.
                 exit_code=exit_code if type(exit_code) is int else None,
             ),
         ),
@@ -459,7 +452,6 @@ def create_search_packets(
         )
     )
 
-    # Emit queries if present
     if search_queries:
         packets.append(
             Packet(
@@ -468,7 +460,6 @@ def create_search_packets(
             ),
         )
 
-    # Emit documents if present
     if search_docs:
         sorted_search_docs = sorted(
             search_docs, key=lambda x: x.score or 0.0, reverse=True
@@ -547,7 +538,6 @@ def translate_assistant_message_to_packets(
         raise ValueError(f"Chat message {chat_message.id} is not an assistant message")
 
     if chat_message.tool_calls:
-        # Group tool calls by turn_number
         tool_calls_by_turn: dict[int, list] = {}
         for tool_call in chat_message.tool_calls:
             turn_num = tool_call.turn_number
@@ -560,7 +550,6 @@ def translate_assistant_message_to_packets(
         for turn_num in sorted(tool_calls_by_turn.keys()):
             tool_calls_in_turn = tool_calls_by_turn[turn_num]
 
-            # Insert pre-tool reasoning once per turn (if available)
             turn_reasoning = next(
                 (
                     tool_call.reasoning_tokens
@@ -581,7 +570,6 @@ def translate_assistant_message_to_packets(
                     )
                 )
 
-            # Process each tool call in this turn (single pass).
             turn_tool_packets: list[Packet] = []
             for tool_call in tool_calls_in_turn:
                 try:
@@ -598,7 +586,6 @@ def translate_assistant_message_to_packets(
                             turn_tool_packets.extend(python_packets)
                         continue
 
-                    # Handle different tool types
                     if tool.in_code_tool_id in [
                         SearchTool.__name__,
                         WebSearchTool.__name__,
@@ -626,7 +613,6 @@ def translate_assistant_message_to_packets(
                             translate_db_search_doc_to_saved_search_doc(doc)
                             for doc in tool_call.search_docs
                         ]
-                        # Get URLs from tool_call_arguments
                         urls = cast(
                             list[str], tool_call.tool_call_arguments.get("urls", [])
                         )
@@ -677,25 +663,15 @@ def translate_assistant_message_to_packets(
                         )
 
                     elif tool.in_code_tool_id == MemoryTool.__name__:
-                        if tool_call.tool_call_response:
-                            memory_data = json.loads(tool_call.tool_call_response)
-                            turn_tool_packets.extend(
-                                create_memory_packets(
-                                    memory_text=memory_data["memory_text"],
-                                    operation=cast(
-                                        Literal["add", "update"],
-                                        memory_data["operation"],
-                                    ),
-                                    memory_id=memory_data.get("memory_id"),
-                                    turn_index=turn_num,
-                                    tab_index=tool_call.tab_index,
-                                    index=memory_data.get("index"),
-                                )
+                        turn_tool_packets.extend(
+                            create_memory_packets(
+                                delta=_saved_memory_delta(tool_call),
+                                turn_index=turn_num,
+                                tab_index=tool_call.tab_index,
                             )
+                        )
 
                     else:
-                        # Custom tool or unknown tool
-                        # Try to parse as structured CustomToolCallSummary JSON
                         custom_data: dict | list | str | int | float | bool | None = (
                             tool_call.tool_call_response
                         )
@@ -819,7 +795,6 @@ def translate_assistant_message_to_packets(
             create_citation_packets(citation_info_list, citation_turn_index)
         )
 
-    # Return the highest turn_index used
     final_turn_index = 0
     if chat_message.message_type == MessageType.ASSISTANT:
         max_tool_turn = 0
@@ -834,13 +809,11 @@ def translate_assistant_message_to_packets(
         if citation_info_list:
             final_turn_index = max(final_turn_index, citation_turn_index)
 
-    # Determine stop reason - check if message indicates user cancelled
     stop_reason: str | None = None
     if chat_message.message:
         if "generation was stopped" in chat_message.message.lower():
             stop_reason = "user_cancelled"
 
-    # Add overall stop packet at the end
     packet_list.append(
         Packet(
             placement=Placement(turn_index=final_turn_index),

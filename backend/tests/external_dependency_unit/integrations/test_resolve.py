@@ -221,10 +221,8 @@ def test_onyx_login_uses_and_refreshes_login_token(
         assert render_headers(integration.header_template, resolved.secret) == {
             "Authorization": "Bearer login-token"
         }
-        # No row: onyx_login stores nothing.
         assert get_connection(db_session, integration.id, user.id) is None
 
-        # Near expiry: refreshed with no web request.
         account.expires_at = now + 10
         db_session.commit()
         name = integration.name
@@ -258,7 +256,6 @@ def test_onyx_login_uses_and_refreshes_login_token(
         assert refresh_call.await_count == 1
         assert resolved.secret is not None
         assert resolved.secret.access_token == "refreshed-login"
-        # The refresh does not commit the work of the caller.
         db_session.rollback()
         assert integration.name == name
         db_session.refresh(account)

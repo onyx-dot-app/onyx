@@ -47,22 +47,17 @@ export interface AgentTimelineProps {
   chatState: FullChatState;
   stopPacketSeen?: boolean;
   stopReason?: StopReason;
-  // Gates the trailing connector and the Done step.
   finalAnswerComing?: boolean;
   hasDisplayContent?: boolean;
   collapsible?: boolean;
   buttonTitle?: string;
-  // Backend duration for a hydrated (already finished) turn.
   processingDurationSeconds?: number;
   generatedImageCount?: number;
   // Backend `pre_answer_processing_seconds`; freezes the live timer once present.
   toolProcessingDuration?: number;
-  // Epoch ms this node's stream started. Absent on history, where the timer falls back to the
-  // backend duration.
   streamingStartTime?: number;
   // A code mode program works between tool calls; it has no step.
   codeModeWorking?: boolean;
-  // A tool call waits for the user's decision or answers.
   awaitingUser?: AwaitingUser | null;
 }
 

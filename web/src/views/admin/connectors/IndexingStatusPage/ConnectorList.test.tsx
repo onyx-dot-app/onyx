@@ -162,7 +162,6 @@ describe("ConnectorList", () => {
     const counts = pills.map((pill) =>
       Number((pill.textContent ?? "").replace(/[^\d]/g, ""))
     );
-    // running (indexing + syncing), failed, (deleting has none), scheduled, indexed, paused
     expect(counts).toEqual([9, 1, 3, 5, 4]);
   });
 

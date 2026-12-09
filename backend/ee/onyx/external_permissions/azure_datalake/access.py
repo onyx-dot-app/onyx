@@ -57,7 +57,6 @@ from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
-# The container's root directory, as the listing names paths.
 ROOT = ""
 
 
@@ -138,11 +137,8 @@ class AzureDataLakeAccessResolver(AzureDataLakeAccessWalker):
     ) -> ExternalAccess:
         if self._is_public():
             return ExternalAccess.public()
-        # Outside the fallback below: RBAC is read once, and an error in it
-        # fails the sync rather than every document.
         rbac: RbacReaders = self._rbac_readers()
         try:
-            # A deny assignment also overrides ACL access.
             acl: PrincipalSet = apply_denies(
                 acl_readers(), rbac.read_denies, self._directory
             )

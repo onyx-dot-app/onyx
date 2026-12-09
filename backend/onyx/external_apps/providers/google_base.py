@@ -12,7 +12,6 @@ from onyx.external_apps.providers.base import (
     OrgCredentialField,
 )
 
-# Google's OAuth 2.0 endpoints are shared across all Google APIs.
 _AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 _TOKEN_URL = "https://oauth2.googleapis.com/token"
 
@@ -22,7 +21,6 @@ _TOKEN_URL = "https://oauth2.googleapis.com/token"
 # a restricted-free scope there and marks the actions it can't cover
 # `requires_self_hosted_scope`.
 
-# Every Google provider authenticates with the same Cloud Console OAuth client.
 _CLIENT_CREDENTIAL_FIELDS = [
     OrgCredentialField(
         key="client_id",

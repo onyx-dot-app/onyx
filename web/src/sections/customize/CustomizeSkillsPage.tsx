@@ -22,7 +22,6 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import {
   useChatBuiltInSkillIds,
-  useNameInUseCopy,
   usePluginEnablement,
   useRefreshPluginLists,
 } from "@/lib/skills/hooks";
@@ -63,7 +62,6 @@ export default function CustomizeSkillsPage() {
   const creating = pathname.endsWith("/new");
   const { user, isAdmin } = useUser();
   const revalidate = useRefreshPluginLists();
-  const nameInUseCopy = useNameInUseCopy();
   const { isGlobalHolder: canManageOrgSkills } = usePermissionAuthority(
     Permission.MANAGE_PLUGINS
   );
@@ -94,11 +92,9 @@ export default function CustomizeSkillsPage() {
       id: skill.id,
       icon: skillIcon(skill),
       title: skill.name,
-      // A skill that does not load says which skill keeps its name; two
-      // marketplaces can hold a skill of one name.
-      description: skill.name_in_use
-        ? nameInUseCopy(skill.name_in_use)
-        : group === "marketplace"
+      // Two marketplaces can hold a skill of one name.
+      description:
+        group === "marketplace"
           ? t("subtitle", {
               source: skill.marketplace
                 ? t("source.marketplace", {
@@ -121,7 +117,6 @@ export default function CustomizeSkillsPage() {
       id: `${item.plugin.id}/${item.entry.path}`,
       icon: skillIcon({ id: item.entry.path, ...item.entry }),
       title: item.entry.name,
-      // In the catalog, the card names the plugin that Install adds.
       description: withPlugin
         ? t("subtitle", {
             source: t("source.plugin", { name: item.plugin.name }),
@@ -151,7 +146,6 @@ export default function CustomizeSkillsPage() {
     )
       .flatMap((group) => notInstalled?.[group] ?? [])
       .map((item): CatalogCard => {
-        // A plugin's skill installs the whole plugin.
         const target = item.type === "skill" ? item.skill : item.plugin;
         return {
           ...(item.type === "skill"
@@ -197,8 +191,6 @@ export default function CustomizeSkillsPage() {
     </>
   );
 
-  // A skill, a plugin's skill, the create pages and the installed list are
-  // subpages in place of the catalog.
   if (creating) return <SkillCreatePages onImported={revalidate} />;
   if (openId && openKind === "plugin")
     return (
@@ -208,7 +200,6 @@ export default function CustomizeSkillsPage() {
         basePath={skillHref(openId)}
       />
     );
-  // The skill page also shows the loading and not-found states.
   if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
 
   // The installed skills are in the sidebar and one click away; the page is

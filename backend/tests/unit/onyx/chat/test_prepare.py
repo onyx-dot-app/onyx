@@ -49,6 +49,7 @@ from onyx.db.models import (
     ChatSession,
     Persona,
     User,
+    UserFile,
     UserPreferences,
     UserProject,
 )
@@ -57,12 +58,15 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import (
     ChatFileInput,
+    ChatFileType,
     ChatLoadedFile,
     ExtractedContextFiles,
+    FileDescriptor,
     UserFileMetadata,
 )
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
 from onyx.hooks.points.query_processing import QueryProcessingResponse
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     ReasoningEffort,
@@ -215,6 +219,68 @@ def test_preparation_combines_project_and_agent_instructions(
     setup.admission.release()
 
 
+@pytest.mark.parametrize("max_listed_files", [200, 2])
+def test_preparation_lists_the_chats_files_with_the_session_id(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    max_listed_files: int,
+) -> None:
+    attachment_user_file_id = uuid4()
+    project_file = UserFile(id=uuid4(), name="plan.pdf")
+    agent_file = UserFile(id=uuid4(), name="style\nguide.md")
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message",
+        lambda **_kwargs: ChatMessage(
+            id=2,
+            message_type=MessageType.USER,
+            files=[
+                FileDescriptor(
+                    id="stored-attachment",
+                    type=ChatFileType.DOC,
+                    name="notes.txt",
+                    user_file_id=str(attachment_user_file_id),
+                ),
+                FileDescriptor(id="stored-image", type=ChatFileType.IMAGE),
+            ],
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.resolve_context_user_files",
+        lambda *_args: ContextUserFiles(
+            # A file of the project and of the agent is listed once.
+            project=[project_file, agent_file],
+            agent=[agent_file],
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.capture_user_file_metadata", lambda _files: []
+    )
+    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", max_listed_files)
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    setup.admission.release()
+
+    prompt = setup.session_files_prompt
+    assert prompt is not None
+    assert f"Chat session ID: {chat_session.id}" in prompt
+    lines = [
+        f"- {attachment_user_file_id}: notes.txt (chat)",
+        "- stored-image: stored-image (chat)",
+        f"- {project_file.id}: plan.pdf (project)",
+        f"- {agent_file.id}: style guide.md (project)",
+    ]
+    if max_listed_files >= len(lines):
+        assert prompt.endswith("\n".join(lines))
+    else:
+        assert "This chat has 4 files, too many to list here." in prompt
+        assert "Use the list_files tool" in prompt
+        assert not any(line in prompt for line in lines)
+
+
 @pytest.fixture
 def chat_session() -> ChatSession:
     return ChatSession(
@@ -280,7 +346,10 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.fetch_user_preferences",
         lambda user, _db_session: UserPreferences(
-            user_id=user.id, use_memories=True, enable_memory_tool=True
+            user_id=user.id,
+            use_memories=True,
+            enable_memory_tool=True,
+            search_past_chats=True,
         ),
     )
     monkeypatch.setattr(
@@ -291,12 +360,24 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
     )
+    # The chat's memory snapshot lives in the cache; a unit test has none.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.keep_chat_memory_prompt",
+        lambda _chat_session_id, memory: memory,
+    )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_default_base_system_prompt",
         lambda *_args: "System",
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.list_chat_skills", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.turn_argument_headers__no_commit",
+        lambda *_args, **_kwargs: {},
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.queued_argument_headers", lambda *_args: None
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.calculate_reserved_tokens", lambda **_kwargs: 100
@@ -583,7 +664,6 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
     assert raised.value.detail == detail
     create_message.assert_not_called()
-    # A rejected question reads no skills.
     accept_picks.assert_not_called()
 
 
@@ -993,7 +1073,6 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
         return created[-1]
 
     monkeypatch.setattr("onyx.chat.process_message.create_new_chat_message", create)
-    # History is read from the saved rows.
     monkeypatch.setattr(
         "onyx.chat.process_message.capture_chat_history", capture_chat_history
     )
@@ -1035,8 +1114,6 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
         [] if record_mode is not None else picks.skill_messages
     )
     assert setup.mentions == picks.mentions
-    # The skill message follows the question, and the reservation holds it
-    # with the system prompt.
     assert [(message.id, message.text) for message in setup.input_messages][1:] == [
         (
             f"chat:2:skill:{picks.mentions[0].version_id}:",
@@ -1538,6 +1615,7 @@ def test_project_instructions_supplement_agent_prompt(
         results=[],
         previous_results=[],
         is_last_step=False,
+        tool_family=ToolFamily.OPENAI,
     )
     history = prepare_prompt(
         [UserMessage(content="Question")],

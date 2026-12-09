@@ -247,7 +247,6 @@ export default function ConnectorRow({
             data-testid={`indexing-connector-${row.cc_pair_id}`}
           >
             <Section alignItems="stretch" gap={0} height="fit">
-              {/* Expanded, the run filters close the bottom of this region, 4 px under the line. */}
               <Section
                 alignItems="stretch"
                 width="auto"

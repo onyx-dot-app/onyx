@@ -51,7 +51,6 @@ class QuestionTool(Tool):
         return self._shape.description
 
     def tool_definition(self) -> ToolDefinition:
-        # Not strict: the nested question models are `$defs` references.
         return tool_definition_from_arguments(
             self.name, self.description, self._shape.arguments
         )

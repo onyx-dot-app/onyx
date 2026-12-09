@@ -92,8 +92,6 @@ func checkBrowserOutlivesCommands(ctx context.Context, t *testing.T, c pb.Sandbo
 	}
 }
 
-// checkBrowserServiceStatus sends a framed status call to the service
-// through the relay port and wants {"ok":true,"result":{"tabs":[...]}}.
 func checkBrowserServiceStatus(ctx context.Context, t *testing.T, v *vm) {
 	t.Helper()
 	conn, err := dialVsock(ctx, v.vsock(), browser.RelayPort)
