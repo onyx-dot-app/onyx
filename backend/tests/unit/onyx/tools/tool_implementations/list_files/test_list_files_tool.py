@@ -6,7 +6,7 @@ import pytest
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
-from onyx.chat.models import SessionFile, SessionFileSource
+from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.llm.cancellation import CancellationSignal
 from onyx.tools.models import ToolContext
 from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool

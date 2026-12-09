@@ -7,7 +7,7 @@ from typing import Final
 from uuid import UUID
 
 from onyx.agents.tools import ToolInvocation
-from onyx.chat.models import SessionFile, SessionFileSource
+from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.tools.constants import LIST_FILES_TOOL_NAME
 from onyx.tools.interface import (

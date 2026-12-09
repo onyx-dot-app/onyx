@@ -85,6 +85,7 @@ class McpServerConfig(BaseModel):
     mcp_server_id: int
     server_url: str
     transport: MCPTransport | None
+    sends_chat_file_ids: bool = False
 
 
 class ApiShape(str, Enum):

@@ -128,6 +128,7 @@ def _integration_tools(
         user_email=acting_user.email if acting_user else None,
         chat_session_id=request.chat_session_id,
         message_id=request.message_id,
+        session_files=request.session_files,
         credentials=credentials,
         config=config,
         additional_headers=request.additional_headers,

@@ -33,7 +33,6 @@ from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import Mentions, PickedSkillMessage, RecordedMention
-from onyx.configs.chat_configs import SESSION_FILE_NAME_MAX_CHARS
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -52,6 +51,7 @@ from onyx.file_store.models import (
     ExtractedContextFiles,
     FileDescriptor,
     FileToolMetadata,
+    SessionFile,
 )
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.interfaces import LLM, LLMUserIdentity
@@ -64,7 +64,6 @@ from onyx.llm.models import (
 )
 from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
-from onyx.prompts.chat_prompts import SESSION_FILE_LINE
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
@@ -896,33 +895,6 @@ class AvailableFiles(BaseModel):
 
     user_file_ids: list[UUID] = []
     chat_file_ids: list[UUID] = []
-
-
-class SessionFileSource(str, Enum):
-    CHAT = "chat"
-    PROJECT = "project"
-    AGENT = "agent"
-
-
-class SessionFile(BaseModel):
-    """A file that a chat's agent can use. `file_id` is the ID that
-    `GET /chat/file/{file_id}` accepts: the user file's ID, or the stored
-    file's ID for a chat attachment without a user file."""
-
-    model_config = ConfigDict(frozen=True)
-
-    file_id: str
-    filename: str
-    source: SessionFileSource
-
-    def prompt_line(self) -> str:
-        # A name with line breaks would break the one-line format.
-        filename = " ".join(self.filename.split())
-        if len(filename) > SESSION_FILE_NAME_MAX_CHARS:
-            filename = filename[: SESSION_FILE_NAME_MAX_CHARS - 1] + "…"
-        return SESSION_FILE_LINE.format(
-            file_id=self.file_id, filename=filename, source=self.source.value
-        )
 
 
 class ChatReminderContext(BaseModel):
