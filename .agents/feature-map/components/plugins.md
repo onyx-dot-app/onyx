@@ -371,11 +371,10 @@ extension new tab and side panel), covers the page while any integration's `inte
 Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
 stays after it connects (`status.state` is `connected`), and a count shows how many
 rows are connected. A row that stops being required with no connection leaves the
-gate. Continue opens when no row needs a sign-in. An admin can continue at once; the
-choice is kept only in memory (`lib/integrations/requiredGate.ts:useRequiredGateBypass`), for that user and
-those integration ids. A reload, a sign out (`lib/users/svc.ts:logout`) or a blocking integration outside
-those ids shows the gate again, and an id that stops blocking leaves the choice. A member has no way past the
-gate: a failed or cancelled connect attempt leaves it in place. The gate renders nothing for
+gate. Continue opens when no row needs a sign-in. No user has a way past the
+gate, an admin included: a failed or cancelled connect attempt leaves it in place. An admin
+gets a link to `/admin/integrations`; the admin layout does not mount the gate, so an admin
+can always change the setting. The gate renders nothing for
 an anonymous user, until the first `GET /integrations` succeeds (a failed refresh
 keeps the last list), and on an OAuth callback path
 (`lib/oauth/desktopCallback.ts:isOAuthCallbackPath`), so a sign-in can finish.

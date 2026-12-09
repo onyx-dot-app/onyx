@@ -16890,7 +16890,8 @@
     "requiredGate": {
       "title": "Conecta tus herramientas de trabajo",
       "description": "Tu administrador requiere estas integraciones. Conecta cada una para continuar.",
-      "adminDescription": "Los miembros deben conectar estas integraciones antes de usar Onyx. Puedes continuar sin ellas porque eres administrador.",
+      "adminDescription": "Debes conectar estas integraciones antes de usar Onyx. Para cambiar cuáles son obligatorias, abre el panel de administración.",
+      "adminPanel": "Abrir panel de administración",
       "connected": "Conectada",
       "progress": "{connected} de {total} conectadas",
       "continue": "Continuar",

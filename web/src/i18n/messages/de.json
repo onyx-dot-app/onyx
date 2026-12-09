@@ -16890,7 +16890,8 @@
     "requiredGate": {
       "title": "Verbinden Sie Ihre Arbeitstools",
       "description": "Ihr Administrator verlangt diese Integrationen. Verbinden Sie jede, um fortzufahren.",
-      "adminDescription": "Mitglieder müssen diese Integrationen verbinden, bevor sie Onyx nutzen können. Als Admin können Sie ohne sie fortfahren.",
+      "adminDescription": "Sie müssen diese Integrationen verbinden, bevor Sie Onyx nutzen können. Um zu ändern, welche erforderlich sind, öffnen Sie das Admin-Panel.",
+      "adminPanel": "Admin-Panel öffnen",
       "connected": "Verbunden",
       "progress": "{connected} von {total} verbunden",
       "continue": "Weiter",
