@@ -36,8 +36,6 @@ export const ExpandedTimelineContent = memo(function ExpandedTimelineContent({
 }: ExpandedTimelineContentProps) {
   return (
     <View className="w-full">
-      {/* One flat list keyed by step: code mode can insert a step before others, and position keys
-          would remount the later steps. */}
       {turnGroups.flatMap((turnGroup, turnIdx) => {
         if (turnGroup.isParallel) {
           return (

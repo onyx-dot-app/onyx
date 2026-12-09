@@ -35,7 +35,6 @@ const stripQuotes = (
   return { depth, rest };
 };
 
-// Column width with CommonMark tab stops (multiples of 4).
 const widthOf = (text: string): number => {
   let column = 0;
   for (const char of text) {
@@ -52,7 +51,6 @@ type FenceRole = "open" | "close" | "code" | "text";
 interface OpenFence {
   fence: string;
   quoteDepth: number;
-  // Content column of the enclosing list item (0 outside lists).
   base: number;
 }
 
@@ -175,12 +173,10 @@ export const preprocessLaTeX = (content: string) => {
   const codeProtected = withCodeBlocksReplaced.replace(
     /\b(\w+(?:\s*-\w+)*\s*(?:'[^']*')?)\s*\{[^}]*?\$\d+[^}]*?\}/g,
     (match) => {
-      // Replace $ with a temporary placeholder in code contexts
       return match.replace(/\$/g, "___DOLLAR_PLACEHOLDER___");
     }
   );
 
-  // Also protect common shell variable patterns like $1, $2, etc.
   const shellProtected = codeProtected.replace(
     /\b(?:print|echo|awk|sed|grep)\s+.*?\$\d+/g,
     (match) => match.replace(/\$/g, "___DOLLAR_PLACEHOLDER___")
@@ -191,8 +187,6 @@ export const preprocessLaTeX = (content: string) => {
     return match.replace(/\$/g, "___DOLLAR_PLACEHOLDER___");
   });
 
-  // Process LaTeX expressions now that code is protected
-  // Valid LaTeX should have matching dollar signs with non-space chars surrounding content
   const processedForLatex = inlineCodeProtected.replace(
     /\$([^\s$][^$]*?[^\s$])\$/g,
     (_, equation) => `$${equation}$`
@@ -210,14 +204,11 @@ export const preprocessLaTeX = (content: string) => {
     (_, equation) => `$$${equation}$$`
   );
 
-  // Replace inline LaTeX delimiters \( \) with inline $$ $$, which renders
-  // whether or not single-dollar math is on.
   const inlineProcessed = blockProcessed.replace(
     /\\\(([\s\S]*?)\\\)/g,
     (_, equation) => `$$${equation}$$`
   );
 
-  // Restore original dollar signs in code contexts
   const restoredDollars = inlineProcessed.replace(
     /___DOLLAR_PLACEHOLDER___/g,
     "$"

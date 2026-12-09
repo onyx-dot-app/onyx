@@ -136,7 +136,6 @@ def test_deny_removes_a_user_and_a_group() -> None:
         ],
     )
 
-    # Raunak and the admin are in group B.
     assert readers.principals == frozenset()
 
 

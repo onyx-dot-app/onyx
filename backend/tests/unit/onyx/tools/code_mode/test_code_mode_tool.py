@@ -185,7 +185,6 @@ def test_parallel_searches_get_separate_citation_blocks_and_merge() -> None:
         7 + CITATIONS_PER_TOOL_CALL,
         8 + CITATIONS_PER_TOOL_CALL,
     ]
-    # Each call streams its start, its progress and its saved record.
     assert sorted(
         e.call.index for e in events if isinstance(e, CodeModeCallStarted)
     ) == [0, 1]
@@ -365,13 +364,11 @@ def test_cancellation_stops_calls_and_raises() -> None:
     finished = finished_calls()
     assert {event.call.state for event in finished} == {"unfinished"}
     assert {event.call.content for event in finished} == {UNFINISHED_CALL_MESSAGE}
-    # Clients show an unfinished call as failed.
     assert {
         event.call.details.message
         for event in finished
         if isinstance(event.call.details, ToolExecutionError)
     } == {UNFINISHED_CALL_MESSAGE}
-    # Nothing is sent once the execution has closed.
     assert isinstance(invocation.events[-1], CodeModeCallFinished)
 
 
@@ -444,7 +441,6 @@ def _window_content(
 @pytest.mark.parametrize(
     ("window", "status", "max_chars"),
     [
-        # The notes of a running cell use the whole budget and it has no output.
         (CellWindow(), "running", 100),
         # The cut drops only heading text and keeps the output whole.
         (CellWindow(stdout="ab"), "completed", 24),
@@ -515,6 +511,32 @@ def test_cell_and_nested_tool_spans_carry_code_mode_attributes() -> None:
         }
         for index in (0, 1)
     ]
+
+
+def test_failed_cell_marks_its_span_and_the_tool_span_as_errors() -> None:
+    capture = CaptureProcessor()
+    set_trace_processors([capture])
+    try:
+        with trace("code_mode"):
+            tool = _make_tool()
+            result, _, _ = _run(tool, "raise ValueError('boom')\n")
+            until(
+                lambda: any(
+                    s.span_data.name == CELL_SPAN_NAME for s in capture.ended_spans
+                )
+            )
+    finally:
+        set_trace_processors([])
+    assert result.is_error
+    errors = {
+        s.span_data.name: s.error
+        for s in capture.ended_spans
+        if isinstance(s.span_data, FunctionSpanData)
+    }
+    cell_error = errors[CELL_SPAN_NAME]
+    assert cell_error is not None and "boom" in cell_error["message"]
+    tool_error = errors[tool.name]
+    assert tool_error is not None and "boom" in tool_error["message"]
 
 
 def test_description_lists_stubs() -> None:
@@ -755,7 +777,6 @@ def test_built_in_namespaces_come_first_and_keep_their_descriptions() -> None:
     lines = _deferred_lines(
         FakeMCPTool("hello", echo, {"type": "object"}, server_description="m" * 200),
         _deferred("f", "zeta", "z" * 200, built_in=True),
-        # Bare names that leave room for about one description.
         *(_deferred("f", f"group_{n:03}_{'n' * 4}", built_in=True) for n in range(197)),
     )
     assert lines[1] == "  - group_000_nnnn"
@@ -866,7 +887,6 @@ def test_saved_calls_are_bounded_per_call_and_per_execution(
         "    total += len(r['text'])\n"
         "print(total)\n",
     )
-    # The program receives every full result.
     assert "60000" in result.content
     assert len(details.calls) == 6
     for call in details.calls:
@@ -1005,7 +1025,6 @@ def test_unawaited_calls_are_cancelled_and_reported() -> None:
 
 
 def test_failed_program_shows_type_checker_notes() -> None:
-    # A type error outside tool calls does not stop the program.
     result, details, _ = _run(_make_tool(), "x: int = 'a'\n1 / 0\n")
     assert details.status == "failed"
     assert "ZeroDivisionError" in result.content

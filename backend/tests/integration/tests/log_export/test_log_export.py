@@ -22,7 +22,6 @@ ASYNC_EXPORT_READY_TIMEOUT_SECONDS = 120
 )
 class TestLogExport:
     def test_async_export_flow(self, admin_user: DATestUser) -> None:
-        # Start an export.
         response = client.post(
             f"{API_SERVER_URL}/admin/log-export",
             headers=admin_user.headers,
@@ -30,7 +29,6 @@ class TestLogExport:
         assert response.status_code == 200
         export_id = response.json()["export_id"]
 
-        # A second export while one is collecting is rejected.
         conflict = client.post(
             f"{API_SERVER_URL}/admin/log-export",
             headers=admin_user.headers,
@@ -59,7 +57,6 @@ class TestLogExport:
         reported = {receipt["worker_name"] for receipt in body["receipts"]}
         assert "api_server" in reported
 
-        # The downloaded bundle parses and describes itself.
         download = client.get(
             f"{API_SERVER_URL}/admin/log-export/{export_id}/download",
             headers=admin_user.headers,

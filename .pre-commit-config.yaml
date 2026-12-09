@@ -172,7 +172,6 @@ repos:
         args: ["--frozen", "--only-group", "ruff", "ruff", "check", "--fix"]
         pass_filenames: true
         types_or: [python]
-        # protoc output (backend/onyx/microvm/generated/regenerate.sh).
         exclude: ^backend/onyx/microvm/generated/
       - id: ruff-format
         name: ruff format
@@ -181,7 +180,6 @@ repos:
         args: ["--frozen", "--only-group", "ruff", "ruff", "format"]
         pass_filenames: true
         types_or: [python]
-        # protoc output (backend/onyx/microvm/generated/regenerate.sh).
         exclude: ^backend/onyx/microvm/generated/
       - id: terraform-fmt
         name: terraform fmt
@@ -217,8 +215,6 @@ repos:
         # Raise the floors with `ods type-coverage typescript --update`.
         args: ["--frozen", "--only-group", "ods", "ods", "type-coverage", "typescript", "--check"]
         pass_filenames: false
-        # The i18n catalogs are part of the type graph: keyParity.ts turns a
-        # missing or extra locale key into a compile error.
         files: ^web/(.*\.(ts|tsx)|src/i18n/messages/.*\.json|package\.json|bun\.lock|tsconfig.*\.json|\.type-coverage-baseline\.yaml)$
       - id: zizmor
         name: zizmor
@@ -253,8 +249,6 @@ repos:
     rev: a443f344ff32813837fa49f7aa6cbc478d770e62 # frozen: v1.7.9
     hooks:
       - id: actionlint
-        # Also lint workflows that ship inside a subdirectory to run in another
-        # repository, such as terraform-provider-onyx/.github/workflows/.
         files: (^|/)\.github/workflows/.+\.ya?ml$
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
@@ -403,7 +397,6 @@ repos:
         # Deleted task files must also trigger the check.
         always_run: true
         stages: [pre-commit]
-      # Rewrite the Helm -Q lists with `check_celery_queue_consumers.py --fix`.
       - id: celery-queue-consumers
         name: every Celery queue has exactly one worker
         description: "Fail when a queue is not in exactly one worker of CELERY_WORKER_QUEUES, a Helm -Q list differs from it, or a launcher passes -Q"
@@ -413,7 +406,6 @@ repos:
         # A deleted worker or template must also run the check.
         always_run: true
         stages: [pre-commit]
-      # Lower the baseline with `check_no_http_exception.py --write-baseline`.
       - id: no-http-exception
         name: OnyxError, not HTTPException
         description: "Fail when a backend file gains an HTTPException or a fastapi/starlette status constant"
@@ -460,7 +452,6 @@ repos:
         # A commit that only deletes a baselined file must run the check too.
         always_run: true
         stages: [pre-commit]
-      # Contracts and exceptions: backend/lint/import_boundaries.toml.
       - id: import-boundaries
         name: backend import boundaries
         description: "Fail on an import that crosses a boundary in backend/lint/import_boundaries.toml"
@@ -481,7 +472,6 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
-      # Regenerate the baseline with `env_inventory.py --write-baseline`.
       - id: env-drift-baseline
         name: env drift baseline
         description: "Fail on new undocumented operator-facing env vars (drift gate)"
@@ -610,7 +600,6 @@ repos:
         pass_filenames: false
         files: ^desktop/src-tauri/src/.*\.rs$
 
-      # tauri::generate_context! reads desktop/dist, which a Vite build makes.
       - id: desktop-rust-clippy
         name: desktop cargo clippy
         entry: bash -c 'mkdir -p desktop/dist && cd desktop/src-tauri && cargo clippy --all-targets -- -D warnings'

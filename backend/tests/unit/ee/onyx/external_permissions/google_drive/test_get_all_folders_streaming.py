@@ -75,7 +75,6 @@ def test_get_all_folders_streams_without_materializing(
     assert first.id == "a1"
     assert mock_get_modified_folders.call_count == 1
 
-    # Draining the rest reaches the remaining users.
     remaining = [folder.id for folder in generator]
     assert remaining == ["a2", "b1", "c1"]
     assert mock_get_modified_folders.call_count == 3

@@ -92,7 +92,6 @@ step_apply_iptables() {
     fi
     log "resolved proxy ip=$PROXY_IP table=$PROXY_TABLE"
 
-    # Both families stay locked down, including the unused family.
     local table
     for table in iptables ip6tables; do
         "$table" -F OUTPUT

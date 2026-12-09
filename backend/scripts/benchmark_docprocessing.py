@@ -80,7 +80,6 @@ _LATENCY_PROFILES: dict[str, dict[str, float | int]] = {
     },
 }
 
-# Service names of the docker compose stack.
 _DEFAULT_CONTAINER_ENV = {
     "POSTGRES_HOST": "relational_db",
     "REDIS_HOST": "cache",
@@ -89,7 +88,6 @@ _DEFAULT_CONTAINER_ENV = {
 }
 
 _PASS_REVISION = {"first": 0, "unchanged": 0, "updated": 1}
-# SIGKILL: what the kernel OOM killer sends. 137 is the same from a container.
 _KILLED_CODES = (-9, 137)
 
 
@@ -184,7 +182,6 @@ class ContainerLimits(BaseModel):
     network: str
     memory: str
     cpus: float
-    # Addresses of the services as the container sees them.
     env: dict[str, str]
 
 
@@ -599,8 +596,6 @@ def main() -> None:
     golden = _load_golden()
     print(f"Corpus {spec.corpus_id}, {args.threads} threads, logs in {log_dir}")
 
-    # A container reaches the mock through the docker host gateway, which on
-    # Linux is not the loopback interface.
     mock = start_mock_model_server(
         mock_port,
         "0.0.0.0" if limits else "127.0.0.1",  # noqa: S104
@@ -645,7 +640,6 @@ def main() -> None:
             if args.cprofile:
                 _PROFILE_DIR.mkdir(exist_ok=True)
                 profile_path = _PROFILE_DIR / f"{pass_name}.prof"
-                # Relative to backend/, which is also /app in a container.
                 profile_args = [
                     "--cprofile-out",
                     str(profile_path.relative_to(_BACKEND_DIR)),

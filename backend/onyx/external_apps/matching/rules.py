@@ -59,7 +59,6 @@ class GraphQLOpMatcher(RuleMatcher[GraphQLOp]):
         )
 
 
-# Registry: rule kind -> the (stateless) strategy that evaluates it.
 _MATCHERS: dict[type, RuleMatcher[Any]] = {
     RestRoute: RestRouteMatcher(),
     GraphQLOp: GraphQLOpMatcher(),

@@ -32,7 +32,6 @@ def _matching_actions(method: str, path: str, body: bytes | None = None) -> set[
 @pytest.mark.parametrize(
     "method, path, expected",
     [
-        # Users — /users/me and /users/{id} both resolve to USERS_READ.
         ("GET", "/v1/users", {NotionAction.USERS_READ}),
         ("GET", "/v1/users/me", {NotionAction.USERS_READ}),
         (
@@ -40,10 +39,8 @@ def _matching_actions(method: str, path: str, body: bytes | None = None) -> set[
             "/v1/users/1234abcd-1234-1234-1234-1234567890ab",
             {NotionAction.USERS_READ},
         ),
-        # Search + data-source query are reads even though POSTs.
         ("POST", "/v1/search", {NotionAction.SEARCH}),
         ("POST", "/v1/data_sources/ds123/query", {NotionAction.DATA_SOURCES_QUERY}),
-        # Pages.
         ("GET", "/v1/pages/page123", {NotionAction.PAGES_READ}),
         (
             "GET",
@@ -53,11 +50,9 @@ def _matching_actions(method: str, path: str, body: bytes | None = None) -> set[
         # Blocks — a bare block vs its children are distinct actions.
         ("GET", "/v1/blocks/block123", {NotionAction.BLOCKS_READ}),
         ("GET", "/v1/blocks/block123/children", {NotionAction.BLOCKS_READ}),
-        # Databases (containers) vs data sources (schemas) are distinct reads.
         ("GET", "/v1/databases/db123", {NotionAction.DATABASES_READ}),
         ("GET", "/v1/data_sources/ds123", {NotionAction.DATA_SOURCES_READ}),
         ("GET", "/v1/comments", {NotionAction.COMMENTS_READ}),
-        # Writes.
         ("POST", "/v1/pages", {NotionAction.PAGES_CREATE}),
         ("PATCH", "/v1/pages/page123", {NotionAction.PAGES_UPDATE}),
         (
@@ -101,7 +96,6 @@ def test_page_update_and_block_children_do_not_collide() -> None:
         (NotionAction.DATA_SOURCES_READ, ActionPolicy.ALWAYS),
         (NotionAction.DATA_SOURCES_QUERY, ActionPolicy.ALWAYS),
         (NotionAction.COMMENTS_READ, ActionPolicy.ALWAYS),
-        # Writes require approval out of the box.
         (NotionAction.PAGES_CREATE, ActionPolicy.ASK),
         (NotionAction.PAGES_UPDATE, ActionPolicy.ASK),
         (NotionAction.BLOCKS_APPEND, ActionPolicy.ASK),

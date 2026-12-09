@@ -73,8 +73,6 @@ def _retrieve_chunks_for_user(
     )
 
 
-# Have to use a query parameter as FastAPI is interpreting the URL type document_ids
-# as a different path
 @router.get("/document-size-info", dependencies=[Depends(require_vector_db)])
 def get_document_info(
     document_id: str = Query(...),
@@ -96,7 +94,6 @@ def get_document_info(
 
     combined_contents = "\n".join(contents)
 
-    # get actual document context used for LLM
     first_chunk = inference_chunks[0]
     tokenizer_encode = get_tokenizer(
         provider_type=search_settings.provider_type,

@@ -139,7 +139,6 @@ def test_non_paying_tenant_cap_and_stop_frees_a_slot(
     _start(tenant)
     with pytest.raises(SandboxBusyError) as refused:
         _start(tenant)
-    # The sandbox tools turn it into a tool error with this message.
     assert isinstance(refused.value, HarnessSandboxError)
     assert str(refused.value).startswith(
         "Sandboxes are busy. Your trial plan allows 2 running sandboxes at once"
@@ -286,7 +285,6 @@ def test_non_paying_cluster_share(
 ) -> None:
     monkeypatch.setattr(fair_use, "SANDBOX_NON_PAYING_CLUSTER_SHARE_PERCENT", 30.0)
     _full_node(add_node, shared_cache, monkeypatch)
-    # 30% of 10 VM slots: three non-paying sandboxes in the cluster.
     trials = [new_tenant() for _ in range(4)]
     for tenant in trials:
         plans(tenant, NON_PAYING)
@@ -298,7 +296,6 @@ def test_non_paying_cluster_share(
     assert str(refused.value) == (
         "Sandboxes are busy right now. Try again in a few minutes."
     )
-    # Paying tenants are not in the share.
     _start(new_tenant())
     _stop(trials[0], first)
     _start(trials[3])
@@ -323,7 +320,6 @@ def test_the_share_drops_another_tenants_member_only_under_its_lock(
     _stop(restarting, stopped)
     member = f"{restarting}/{stopped}"
 
-    # The restarting tenant's start holds its lock while it records the start.
     held = get_cache_backend(tenant_id=restarting).lock(
         fair_use._TENANT_LOCK, timeout=30
     )
@@ -440,7 +436,6 @@ def test_idle_timeout_by_tier_reads_no_billing(
         assert is_idle_for_tenant(trial, trial_sandbox, 600, 900)
         assert not is_idle_for_tenant(paying, paying_sandbox, 600, 900)
         assert is_idle_for_tenant(paying, paying_sandbox, 900, 900)
-    # The trial converts: the next start of its sandbox records it as paying.
     plans(trial, TenantSandboxPlan(tier=SandboxTier.PAYING))
     _stop(trial, trial_sandbox)
     with sandbox_start_admission(
@@ -475,7 +470,6 @@ def test_firecracker_refuses_new_vm_at_the_limit_but_keeps_running_ones(
 
         with pytest.raises(SandboxBusyError):
             sandbox.ensure_running(second)
-        # No Create reached the node.
         assert str(second.sandbox_id) not in node.agent.vms
 
         # Lower the limit below what runs: the running VM keeps serving.

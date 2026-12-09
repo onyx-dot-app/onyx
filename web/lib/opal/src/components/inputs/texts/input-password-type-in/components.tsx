@@ -13,8 +13,7 @@ import { useOpalStrings } from "@opal/strings";
 import type { IconFunctionComponent } from "@opal/types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
 
-// Backend placeholder pattern - indicates a stored value that can't be revealed
-const BACKEND_PLACEHOLDER_PATTERN = /^•+$/; // All bullet characters (U+2022)
+const BACKEND_PLACEHOLDER_PATTERN = /^•+$/;
 
 /**
  * Detects the backend's fully-masked stored-secret placeholder (all U+2022
@@ -143,11 +142,7 @@ function InputPasswordTypeIn({
   );
 
   return (
-    <div
-      // ph-no-capture is posthog-js's native replay blockClass, so revealed
-      // secrets stay out of session replay without server-side config.
-      className="contents ph-no-capture"
-    >
+    <div className="contents ph-no-capture">
       <InputTypeIn
         ref={ref}
         type={isHidden ? "password" : "text"}

@@ -29,7 +29,6 @@ class BraintrustConfig(BaseModel):
 
     api_key: SkipValidation[str]
     project: SkipValidation[str]
-    # Optional custom API URL for self-hosted / non-default Braintrust deployments.
     api_url: SkipValidation[str | None] = None
 
 

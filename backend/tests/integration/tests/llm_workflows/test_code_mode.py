@@ -52,7 +52,6 @@ def _program(call_id: str, code: str) -> Reply:
                 arguments={"code": code, "yield_time_ms": 120_000},
             )
         ],
-        # The search is a function of programs, not a tool of its own.
         conditions=RequestConditions(
             offers=["execute_code"], does_not_offer=["internal_search"]
         ),
@@ -116,7 +115,6 @@ def test_program_runs_nested_search_and_keeps_its_store_across_messages(
         "internal_search",
         {"queries": ["alpha"]},
     )
-    # The nested search streams as a search step of its own.
     assert [tool.tool_name for tool in first.used_tools] == [ToolName.INTERNAL_SEARCH]
     program_request, answer_request = mock_llm.requests_in("chat")
     assert "tools.internal_search (a function in `execute_code` programs)" in str(
@@ -124,7 +122,6 @@ def test_program_runs_nested_search_and_keeps_its_store_across_messages(
     )
     assert "searched" in (answer_request.tool_result(_SEARCH_PROGRAM_ID) or "")
 
-    # A reload replays the nested search from the saved program result.
     response = client.get(
         f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
         headers=admin_user.headers,
@@ -222,7 +219,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         link_persona(persona.id, integration_id, {})
         mock_llm.conversation(
             nonce,
-            # The other shape starts cell 1 and leaves it running.
             Reply(
                 tool_calls=[
                     ToolCall(
@@ -338,10 +334,8 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         }
         assert "await search_tools(query)" in definitions["execute_code"]["description"]
         assert "await describe_tool(name)" in definitions["execute_code"]["description"]
-        # The question tool has the name Claude models are trained on.
         assert "ask_user_question" in definitions
         assert "request_user_input" not in definitions
-        # A poll observes the cell that the other shape started.
         assert (
             "Cell 1 stopped when the response ended. Start a new execute_code call."
             in (requests[3].tool_result("poll-old") or "")
@@ -359,7 +353,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         assert "Execution terminated in cell 3" in stopped
         assert "late" not in stopped
 
-        # A reload renders the calls of both shapes as code cells.
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{session.id}",
             headers=admin_user.headers,

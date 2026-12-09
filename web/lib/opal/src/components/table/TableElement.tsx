@@ -9,10 +9,6 @@ import {
 import type { WithoutStyles } from "@opal/types";
 import type { ExtremaSizeVariants } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type SelectionBehavior = "no-select" | "single-select" | "multi-select";
 
 interface TableProps extends WithoutStyles<
@@ -29,10 +25,6 @@ interface TableProps extends WithoutStyles<
    *  redistributing extra space across columns on resize. */
   width?: number;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 function Table({
   ref,

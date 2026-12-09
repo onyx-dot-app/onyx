@@ -32,7 +32,7 @@ interface StepContentProps {
 function StepContent({ step, state, actions }: StepContentProps) {
   switch (step) {
     case OnboardingStep.Name:
-      return <NameStep state={state} actions={actions} />;
+      return <NameStep />;
     case OnboardingStep.LlmSetup:
       return <LLMStep state={state} actions={actions} />;
     case OnboardingStep.OptionalSetup:
@@ -78,8 +78,6 @@ const OnboardingFlowInner = ({
         handleHideOnboarding={handleHideOnboarding}
         handleFinishOnboarding={handleFinishOnboarding}
       />
-      {/* Mounted from Welcome on (with no content), so the first step
-          also opens its height and fades in. */}
       <Presence.Swap
         swapKey={onboardingState.currentStep}
         direction={direction}

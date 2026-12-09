@@ -55,7 +55,6 @@ export const resolveInChat = async (root: string, chat: string, relative: string
   const base = chatDir(root, chat);
   const full = NodePath.resolve(base, relative);
   if (!full.startsWith(base + NodePath.sep)) throw outside(relative);
-  // Nothing can be a symlink inside a chat dir that does not exist yet.
   const realBase = await NodeFSP.realpath(base).catch((error: unknown) => {
     if (isMissing(error)) return null;
     throw error;

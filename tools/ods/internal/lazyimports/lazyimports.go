@@ -43,18 +43,13 @@ var ignoreDirectories = map[string]struct{}{
 	"scripts":     {},
 }
 
-// modulePatterns holds pre-compiled regex patterns for a module.
 type modulePatterns struct {
-	moduleName string
-	// Pattern 1: import module
-	importPattern *regexp.Regexp
-	// Pattern 2: from module import ...
-	fromPattern *regexp.Regexp
-	// Pattern 3: from ... import module
+	moduleName        string
+	importPattern     *regexp.Regexp
+	fromPattern       *regexp.Regexp
 	fromImportPattern *regexp.Regexp
 }
 
-// compileModulePatterns pre-compiles regex patterns for a module.
 func compileModulePatterns(module string) modulePatterns {
 	escaped := regexp.QuoteMeta(module)
 	return modulePatterns{
@@ -119,7 +114,6 @@ type FileViolation struct {
 	ViolatedModules map[string]struct{}
 }
 
-// findEagerImports finds eager imports of protected modules in a given file.
 func findEagerImports(filePath string, patterns []modulePatterns) (EagerImportResult, error) {
 	result := EagerImportResult{
 		ViolationLines:  []ViolationLine{},
@@ -161,7 +155,6 @@ func findEagerImports(filePath string, patterns []modulePatterns) (EagerImportRe
 			continue
 		}
 
-		// Check for eager imports of protected modules using pre-compiled patterns
 		for _, mp := range patterns {
 			if mp.importPattern.MatchString(stripped) ||
 				mp.fromPattern.MatchString(stripped) ||
@@ -184,7 +177,6 @@ func findEagerImports(filePath string, patterns []modulePatterns) (EagerImportRe
 	return result, nil
 }
 
-// isValidPythonFile applies shared filtering rules.
 func isValidPythonFile(filePath string) bool {
 	if !strings.HasSuffix(filePath, ".py") {
 		return false
@@ -192,7 +184,6 @@ func isValidPythonFile(filePath string) bool {
 
 	parts := strings.Split(filePath, string(os.PathSeparator))
 
-	// Exclude tests
 	for _, part := range parts {
 		if part == "tests" {
 			return false
@@ -204,7 +195,6 @@ func isValidPythonFile(filePath string) bool {
 		return false
 	}
 
-	// Exclude ignored directories
 	for _, part := range parts {
 		if _, ignored := ignoreDirectories[part]; ignored {
 			return false
@@ -265,7 +255,6 @@ func FindPythonFiles(backendDir string) ([]string, error) {
 	return collectPythonFiles([]string{backendDir}, backendDir)
 }
 
-// shouldCheckFileForModule checks if a file should be checked for a specific module's imports.
 func shouldCheckFileForModule(filePath, backendDir string, settings LazyImportSettings) bool {
 	if len(settings.IgnoreFiles) == 0 {
 		return true
@@ -276,7 +265,6 @@ func shouldCheckFileForModule(filePath, backendDir string, settings LazyImportSe
 		return true
 	}
 
-	// Normalize to forward slashes for comparison
 	relPathNorm := filepath.ToSlash(relPath)
 
 	_, ignored := settings.IgnoreFiles[relPathNorm]
@@ -293,13 +281,11 @@ func CheckLazyImports(modulesToLazyImport map[string]LazyImportSettings, provide
 
 	log.Infof("Checking for direct imports of lazy modules: %s", formatModuleList(modulesToLazyImport))
 
-	// Pre-compile all regex patterns once
 	allPatterns := make(map[string]modulePatterns, len(modulesToLazyImport))
 	for moduleName := range modulesToLazyImport {
 		allPatterns[moduleName] = compileModulePatterns(moduleName)
 	}
 
-	// Determine Python files to check
 	var targetFiles []string
 	if len(providedPaths) > 0 {
 		targetFiles, err = collectPythonFiles(providedPaths, backendDir)
@@ -320,9 +306,7 @@ func CheckLazyImports(modulesToLazyImport map[string]LazyImportSettings, provide
 	var violations []FileViolation
 	allViolatedModules := make(map[string]struct{})
 
-	// Check each Python file for each module with its specific ignore settings
 	for _, filePath := range targetFiles {
-		// Determine which modules should be checked for this file
 		var patternsToCheck []modulePatterns
 		for moduleName, settings := range modulesToLazyImport {
 			if shouldCheckFileForModule(filePath, backendDir, settings) {
@@ -360,7 +344,6 @@ func CheckLazyImports(modulesToLazyImport map[string]LazyImportSettings, provide
 	return violations, allViolatedModules, nil
 }
 
-// formatModuleList formats the module names for display.
 func formatModuleList(modules map[string]LazyImportSettings) string {
 	names := make([]string, 0, len(modules))
 	for name := range modules {

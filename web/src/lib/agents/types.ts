@@ -4,8 +4,6 @@ import { DocumentSetSummary, MinimalUserSnapshot } from "@/lib/types";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
 import type { LinkValue } from "@/lib/integrations/types";
 
-// ── Domain / application types ────────────────────────────────────────────────
-
 export interface AgentHierarchyNode {
   id: number;
   raw_node_id: string;
@@ -61,6 +59,10 @@ export interface PersonaOwnerGroup {
 export interface AgentActionSettings {
   default?: LinkValue;
   actions?: Record<string, LinkValue>;
+  /** Per action key: argument name to value template. The model does not see
+   * these arguments. A template is literal text with `{{header.Name}}`
+   * placeholders, filled from the chat request headers. */
+  argument_overrides?: Record<string, Record<string, string>>;
 }
 
 export interface AgentIntegrationInput {
@@ -95,7 +97,6 @@ export interface MinimalAgent {
   // per-action affordance map stamped by the list endpoints; empty/absent → fail-closed
   permissions?: PermissionsOf<"Agent">;
   owner_group: PersonaOwnerGroup | null;
-  // Requesting user's computed access, set by the list/detail endpoints
   user_permission: PersonaAccessLevel | null;
 }
 
@@ -124,8 +125,6 @@ export interface FullAgent extends Agent {
   integrations: AgentIntegrationLink[];
 }
 
-// ── Upsert / API parameter types ──────────────────────────────────────────────
-
 export interface AgentUpsertParameters {
   name: string;
   description: string;
@@ -134,8 +133,6 @@ export interface AgentUpsertParameters {
   task_prompt: string;
   datetime_aware: boolean;
   document_set_ids: number[];
-  // Sharing fields: omit on update — the share dialog owns sharing for
-  // saved agents and the backend treats absent as "leave unchanged"
   is_public?: boolean;
   default_model_configuration_id?: number | null;
   starter_messages: AgentStarterMessage[] | null;

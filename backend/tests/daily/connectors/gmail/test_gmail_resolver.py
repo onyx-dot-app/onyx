@@ -22,7 +22,6 @@ from tests.utils.secret_names import TestSecret
 _THREAD_1_START_TIME = 1730568700
 _THREAD_1_END_TIME = 1730569000
 _ADMIN_EMAIL = "admin@onyx-test.com"
-# Well formed, but no mailbox has it.
 _BOGUS_THREAD_ID = "ffffffffffffffff"
 
 

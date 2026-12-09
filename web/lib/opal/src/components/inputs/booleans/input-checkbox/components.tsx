@@ -9,16 +9,9 @@ import {
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
 import { useAncestorDims } from "@opal/core/disabled/context";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { InputLoader } from "@opal/components/inputs/loading";
 
 type CheckboxState = "unchecked" | "checked" | "indeterminate";
-
-// ---------------------------------------------------------------------------
-// InputCheckbox
-// ---------------------------------------------------------------------------
 
 /**
  * Custom checkbox built on a dual-element pattern:
@@ -42,6 +35,12 @@ type InputCheckboxProps = WithoutStyles<
   indeterminate?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the control is running, such as saving its value. A spinner
+   * shows on its start side; the control stays fully usable and keeps its
+   * normal look.
+   */
+  loading?: boolean;
   /** Ref to the hidden `<input>`. */
   ref?: React.Ref<HTMLInputElement>;
 };
@@ -52,6 +51,7 @@ function InputCheckbox({
   indeterminate = false,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   onChange,
   id,
   name,
@@ -68,7 +68,6 @@ function InputCheckbox({
   );
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Merge refs
   useEffect(() => {
     if (ref) {
       if (typeof ref === "function") {
@@ -78,7 +77,6 @@ function InputCheckbox({
       }
     }
 
-    // Cleanup: clear ref on unmount
     return () => {
       if (ref) {
         if (typeof ref === "function") {
@@ -93,7 +91,6 @@ function InputCheckbox({
   const isControlled = controlledChecked !== undefined;
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
 
-  // Set indeterminate state on the DOM element
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.indeterminate = indeterminate;
@@ -118,7 +115,9 @@ function InputCheckbox({
 
   return (
     <InputTooltip tooltip={tooltip}>
-      <div className="opal-checkbox">
+      <div className="opal-checkbox" aria-busy={loading || undefined}>
+        {/* On the start side: at the end of a row, the checkbox does not move. */}
+        {loading && <InputLoader />}
         <input
           ref={inputRef}
           id={id}

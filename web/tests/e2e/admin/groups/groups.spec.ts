@@ -12,10 +12,6 @@ import { Permission } from "@/lib/types";
 import type { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import type { Browser } from "@playwright/test";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function uniqueGroupName(prefix: string): string {
   return `e2e-${prefix}-${Date.now()}`;
 }
@@ -43,10 +39,6 @@ async function withApiContext(
     await context.close();
   }
 }
-
-// ---------------------------------------------------------------------------
-// List page
-// ---------------------------------------------------------------------------
 
 test.describe("Groups page: layout", () => {
   let basicGroupId: number;
@@ -144,10 +136,6 @@ test.describe("Groups page: layout", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Create flow
-// ---------------------------------------------------------------------------
-
 test.describe("Groups page: create", () => {
   test("navigates to create page via New Group button", async ({
     groupsPage,
@@ -171,7 +159,6 @@ test.describe("Groups page: create", () => {
       await groupsPage.expectToast(`Group "${name}" created`);
       await groupsPage.expectOnListPage();
 
-      // Find the group ID for cleanup via the authenticated page context
       const res = await groupsPage.page.request.get(
         "/api/manage/admin/user-group"
       );
@@ -195,10 +182,6 @@ test.describe("Groups page: create", () => {
     await groupsPage.expectOnListPage();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Edit flow
-// ---------------------------------------------------------------------------
 
 test.describe("Groups page: edit @exclusive", () => {
   let groupId: number;
@@ -253,10 +236,6 @@ test.describe("Groups page: edit @exclusive", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Permissions
-// ---------------------------------------------------------------------------
-
 test.describe("Groups page: permissions", () => {
   test("connectors and document sets toggle separately", async ({
     groupsPage,
@@ -289,7 +268,6 @@ test.describe("Groups page: permissions", () => {
       await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "true");
       await expect(connectorsSwitch).toHaveAttribute("aria-checked", "false");
 
-      // The same holds the other way: Manage Connectors alone.
       await groupsPage.togglePermission("Manage Document Sets");
       await groupsPage.togglePermission("Manage Connectors");
       await expect(documentSetsSwitch).toHaveAttribute("aria-checked", "false");
@@ -323,7 +301,6 @@ test.describe("Groups page: delete", () => {
     await groupsPage.gotoEdit(groupId);
     await groupsPage.clickDeleteGroup();
 
-    // Modal should show the group name
     await expect(groupsPage.deleteModal).toBeVisible();
     await expect(groupsPage.deleteModal.getByText(name)).toBeVisible();
 
@@ -332,10 +309,6 @@ test.describe("Groups page: delete", () => {
     await groupsPage.expectOnListPage();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Sync status (No Vector DB)
-// ---------------------------------------------------------------------------
 
 test.describe("Groups page: sync @lite", () => {
   test.beforeAll(async ({ browser }) => {
@@ -360,7 +333,6 @@ test.describe("Groups page: sync @lite", () => {
     let groupId: number | undefined;
 
     try {
-      // Create via API and verify sync completes
       groupId = await api.createUserGroup(name);
       await api.waitForGroupSync(groupId);
 

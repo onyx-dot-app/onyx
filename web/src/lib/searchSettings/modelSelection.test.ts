@@ -107,7 +107,6 @@ describe("comparing one selection to another", () => {
   );
 
   it("treats a rebuilt but identical selection as unchanged", () => {
-    // The settings query revalidates and the memo hands back a fresh object.
     const rebuilt = savedModelSelection(
       deployment("my-deployment"),
       EmbeddingProviderName.AZURE

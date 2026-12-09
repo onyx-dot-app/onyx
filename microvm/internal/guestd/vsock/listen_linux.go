@@ -63,8 +63,6 @@ func (l *listener) Accept() (net.Conn, error) {
 		return !errors.Is(aerr, unix.EAGAIN)
 	})
 	if err != nil {
-		// RawConn.Read returns the poller's own "use of closed file" error,
-		// not os.ErrClosed.
 		if l.closed.Load() || errors.Is(err, os.ErrClosed) {
 			return nil, net.ErrClosed
 		}
@@ -86,7 +84,6 @@ func (l *listener) Close() error {
 }
 func (l *listener) Addr() net.Addr { return l.addr }
 
-// conn is a vsock stream. os.File gives poller-backed reads and deadlines.
 type conn struct {
 	*os.File
 	local, remote Addr
@@ -113,7 +110,6 @@ func Dial(ctx context.Context, cid, port uint32) (net.Conn, error) {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = f.SetWriteDeadline(dl)
 	}
-	// Cancel ends the wait for the connect through an expired write deadline.
 	cbDone := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		_ = f.SetWriteDeadline(time.Unix(1, 0))

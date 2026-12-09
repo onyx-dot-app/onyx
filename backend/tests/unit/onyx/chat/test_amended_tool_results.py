@@ -91,7 +91,6 @@ def _results(card: list[CustomToolStart | CustomToolDelta | SectionEnd]) -> list
 def test_an_ended_card_keeps_its_result_and_replay_shows_the_amended_one() -> None:
     live, run = _stream(_agent("lookup"))
 
-    # The card starts and ends once with the result it completed with.
     card = _card(live)
     assert isinstance(card[0], CustomToolStart)
     assert isinstance(card[-1], SectionEnd)

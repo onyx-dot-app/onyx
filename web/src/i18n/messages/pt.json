@@ -221,7 +221,7 @@
         "label": "Leitor de arquivos"
       },
       "addMemory": {
-        "label": "Adicionar à memória"
+        "label": "Memória"
       }
     },
     "toolsPopover": {
@@ -1282,8 +1282,8 @@
         "title": "Modelo de nomeação de chats"
       },
       "searchDecisionModel": {
-        "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar.",
-        "title": "Modelo de seleção de pesquisa"
+        "description": "Seleciona os documentos recuperados que uma resposta usa e quanto contexto adicionar. Um modelo de decisão é econômico e é recomendado aqui.",
+        "title": "Modelo de decisão de pesquisa"
       },
       "taskModels": {
         "loadFailed": "Não foi possível carregar os modelos de tarefas",
@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "Falha ao atualizar as configurações",
         "systemPromptUpdateFailed": "Falha ao atualizar o prompt de sistema",
         "toolsUpdateFailed": "Falha ao atualizar as ferramentas",
-        "unknownError": "Ocorreu um erro desconhecido"
+        "unknownError": "Ocorreu um erro desconhecido",
+        "memoryDreamingModelUpdateFailed": "Falha ao atualizar o modelo de memória"
       },
       "tools": {
         "description": "Ferramentas e recursos disponíveis para o chat usar. Isso não se aplica aos agentes.",
@@ -1445,7 +1446,19 @@
       },
       "browser": {
         "title": "Navegador",
-        "description": "Permite que o agente use um navegador web na sandbox. Os usuários podem acompanhar e assumir o controle no painel do chat."
+        "description": "Permite que o agente use um navegador web. Os usuários podem acompanhar o navegador do sandbox no painel do chat."
+      },
+      "chromeBrowser": {
+        "title": "Usar o Chrome do usuário",
+        "description": "Permite que os chats usem o próprio Chrome do usuário por meio da extensão do Onyx. O Onyx pergunta ao usuário antes de usar cada site. O texto das páginas, as URLs das páginas e os valores dos formulários vão para o Onyx e para o provedor do modelo. Um link em que o agente clica pode abrir um site que o usuário não aprovou; o agente só pode usar esse site após a aprovação."
+      },
+      "memory": {
+        "title": "Memória",
+        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Uma vez por dia, ele organiza a memória de cada usuário que conversou: adiciona fatos que faltam, junta duplicatas e remove notas desatualizadas. Os usuários podem ver sua memória nas configurações."
+      },
+      "memoryDreamingModel": {
+        "description": "Organiza a memória de cada usuário uma vez por dia. Use um modelo pequeno, como Claude Haiku ou GPT-6 Luna. Um modelo de ponta custa de 40 a 80 vezes mais.",
+        "title": "Modelo de memória"
       }
     },
     "connector": {
@@ -4178,7 +4191,9 @@
           "serviceAccount": "Conta de serviço",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "Cliente OAuth",
+          "apiToken": "Token de API"
         },
         "descriptions": {
           "sharepointClientSecret": "Neste modo, o conector do SharePoint usa um segredo do cliente para se autenticar. Você precisa informar o ID do cliente e o segredo do cliente.",
@@ -4190,7 +4205,9 @@
           "azureDatalakeClientSecret": "O conector entra com um segredo do cliente do registro de aplicativo. Informe o ID do cliente, o ID do diretório e o segredo. Atribua ao aplicativo a função Storage Blob Data Reader no contêiner.",
           "azureDatalakeCertificate": "O conector entra com um certificado enviado ao registro de aplicativo. Informe o ID do cliente, o ID do diretório, o pacote PFX e sua senha. Atribua ao aplicativo a função Storage Blob Data Reader no contêiner.",
           "azureDatalakeAccountKey": "O conector assina cada solicitação com uma chave da conta de armazenamento. Informe o nome da conta e uma de suas chaves de acesso.",
-          "s3AssumeRole": "Neste modo, a instância do Amazon EC2 assume a função que já tem para acessar o S3. Nenhuma outra credencial é necessária."
+          "s3AssumeRole": "Neste modo, a instância do Amazon EC2 assume a função que já tem para acessar o S3. Nenhuma outra credencial é necessária.",
+          "zendeskOAuthClient": "O conector entra com um cliente OAuth da Central de administração do Zendesk. Defina o tipo de cliente como Confidencial. Informe o ID e o segredo do cliente.",
+          "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores."
         }
       },
       "oauth": {
@@ -6170,9 +6187,6 @@
         "selfHosted": {
           "title": "Auto-hospedados e personalizados"
         },
-        "decisions": {
-          "title": "Decisões"
-        },
         "voice": {
           "title": "Voz"
         }
@@ -6232,6 +6246,10 @@
           },
           "validation": {
             "targetUriInvalid": "O URI de destino deve ser uma URL válida: uma URL /openai/v1/ ou uma URL com o parâmetro de consulta api-version e um nome de implantação no caminho ou /openai/responses"
+          },
+          "imageDeployment": {
+            "title": "Implantação de imagens",
+            "description": "O URI de destino aponta para uma implantação de modelo de imagem. Os modelos de imagem deste provedor a usam."
           }
         },
         "bedrock": {
@@ -6658,8 +6676,7 @@
         },
         "editButton": {
           "ariaLabel": "Editar {provider}"
-        },
-        "defaultsFor": "Provedor padrão de:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Falha ao excluir o provedor: {message}",
@@ -6723,7 +6740,7 @@
             "lost": "Nenhum outro modelo de chat está selecionado. O chat é desativado."
           },
           "imageGeneration": {
-            "lost": "Nenhum outro modelo de imagem está conectado. A geração de imagens é desativada."
+            "lost": "Nenhum outro modelo de imagem está selecionado. A geração de imagens é desativada."
           },
           "imageProcessing": {
             "lost": "Nenhum outro modelo de visão está selecionado. A legenda de imagens é desativada."
@@ -6743,6 +6760,9 @@
         "chat": {
           "empty": "Nenhum modelo de chat encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Decisões"
         },
         "imageGeneration": {
           "empty": "Nenhum modelo de imagem encontrado. Configure um na página [Provedores de IA]({url}) antes de continuar.",
@@ -10497,6 +10517,21 @@
       "sharing": {
         "title": "Compartilhamento",
         "description": "Os membros podem compartilhar skills com pessoas e grupos. Os gerenciadores de skills sempre podem compartilhar."
+      },
+      "hooks": {
+        "title": "Hooks de plugins",
+        "ALL": {
+          "label": "Todos os plugins",
+          "description": "Os hooks são executados a partir de cada plugin ativado para um usuário."
+        },
+        "ORG_INSTALLED": {
+          "label": "Somente plugins da organização",
+          "description": "Os hooks são executados apenas a partir de plugins publicados que são obrigatórios ou instalados por padrão."
+        },
+        "OFF": {
+          "label": "Desativado",
+          "description": "Nenhum hook de plugin é executado."
+        }
       }
     }
   },
@@ -10553,6 +10588,37 @@
           "title": "Lembretes"
         },
         "title": "Opções avançadas"
+      },
+      "argumentOverrides": {
+        "title": "Substituições de argumentos de ferramentas",
+        "description": "Defina um argumento para o agente. O modelo não o vê. Use {example} para preenchê-lo a partir de um cabeçalho da solicitação do chat.",
+        "add": {
+          "label": "Adicionar substituição",
+          "disabledTooltip": "Primeiro adicione ao agente uma integração com ações que aceitem argumentos."
+        },
+        "tool": {
+          "placeholder": "Selecione uma ferramenta",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Selecione um argumento"
+        },
+        "value": {
+          "ariaLabel": "Valor",
+          "placeholder": "42 ou {example}"
+        },
+        "remove": {
+          "ariaLabel": "Remover substituição"
+        },
+        "error": {
+          "argumentRequired": "Selecione um argumento.",
+          "invalidPlaceholder": "Apenas marcadores {example} são permitidos."
+        },
+        "warning": {
+          "actionUnavailable": "Esta ação não está mais na integração.",
+          "argumentUnavailable": "Esta ação não tem mais este argumento."
+        },
+        "invalid": "Corrija as substituições de argumentos de ferramentas."
       },
       "avatar": {
         "edit": {
@@ -12234,6 +12300,9 @@
           "thinking": {
             "label": "Pensando..."
           },
+          "readingMemory": {
+            "label": "Lendo memória..."
+          },
           "updatingMemory": {
             "label": "Atualizando memória..."
           },
@@ -12266,6 +12335,9 @@
           },
           "browsing": {
             "label": "Navegando em páginas web..."
+          },
+          "searchingChats": {
+            "label": "Pesquisando chats anteriores..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12367,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Memória"
+          "checking": {
+            "status": "Verificando memória"
           },
-          "disabled": {
-            "text": "Ferramenta de memória desativada"
+          "checked": {
+            "status": "Memória verificada"
+          },
+          "checkFailed": {
+            "status": "Não foi possível consultar a memória"
           },
           "updating": {
-            "status": "Atualizando memória..."
+            "status": "Atualizando memória"
           },
           "updated": {
             "status": "Memória atualizada"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Ver memórias"
-          },
           "failed": {
-            "status": "Não foi possível atualizar a memória"
+            "status": "Memória não salva"
           },
-          "notUpdated": {
-            "status": "Memória não atualizada"
+          "disabled": {
+            "text": "Ferramenta de memória desativada"
+          },
+          "searching": {
+            "status": "Pesquisando “{query}” em chats anteriores"
+          },
+          "searched": {
+            "status": "Pesquisou “{query}” em chats anteriores"
+          },
+          "searchFailed": {
+            "status": "Não foi possível pesquisar chats anteriores"
+          },
+          "view": {
+            "tooltip": "Ver memória"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Adicionado às memórias"
-          },
           "updated": {
-            "label": "Memória atualizada"
+            "label": "{count, plural, one {Memória atualizada} other {Memória atualizada (#)}}"
+          },
+          "view": {
+            "tooltip": "Ver memória"
           }
         },
         "postgres": {
@@ -12440,6 +12524,7 @@
         "runSummary": {
           "webSearch": "pesquisou na web",
           "search": "pesquisou nos seus documentos",
+          "query": "consultou a base de conhecimento",
           "read": "leu páginas web",
           "browser": "usou o navegador",
           "command": "{count, plural, one {executou um comando} other {executou # comandos}}",
@@ -12580,7 +12665,7 @@
                 "status": "{phase, select, running {Clicando em um elemento} failed {Não foi possível clicar no elemento} canceled {Cancelado} other {Clicou em um elemento}}"
               },
               "type": {
-                "status": "{phase, select, running {Digitando “{text}”} failed {Não foi possível digitar “{text}”} canceled {Cancelado} other {Digitou “{text}”}}"
+                "status": "{phase, select, running {Digitando “{text}”} failed {Não foi possível digitar o texto} canceled {Cancelado} other {Digitou “{text}”}}"
               },
               "hover": {
                 "status": "{phase, select, running {Passando o cursor sobre um elemento} failed {Não foi possível passar o cursor sobre o elemento} canceled {Cancelado} other {Passou o cursor sobre um elemento}}"
@@ -13502,6 +13587,23 @@
       },
       "files": {
         "title": "Arquivos"
+      },
+      "chrome": {
+        "title": "Seu Chrome",
+        "ready": "Pronto para o agente",
+        "hidden": "A aba do agente",
+        "where": "{host} · Chrome no seu computador",
+        "whereOnly": "Chrome no seu computador",
+        "show": "Mostrar no Chrome",
+        "showError": "Não foi possível mostrar a aba. Abra o Chrome e tente novamente.",
+        "stop": "Parar de usar seu Chrome",
+        "stopError": "Não foi possível parar. Tente novamente.",
+        "missing": {
+          "title": "Seu Chrome não está conectado",
+          "description": "Ative a extensão do Onyx no Chrome e entre no Onyx por lá.",
+          "turnOff": "Desativar",
+          "error": "Não foi possível desativar Seu Chrome. Tente novamente."
+        }
       }
     },
     "find": {
@@ -13633,6 +13735,16 @@
         "error": "Não foi possível enviar os arquivos. Tente novamente."
       },
       "answerError": "Não foi possível responder à página. Tente novamente."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "Seu Chrome",
+        "description": "Com seus logins",
+        "notConnected": "Não conectado",
+        "getExtension": "Obter a extensão do Chrome",
+        "label": "Usar seu Chrome neste chat",
+        "error": "Não foi possível alterar Seu Chrome. Tente novamente."
+      }
     },
     "toolCards": {
       "read": {
@@ -14122,6 +14234,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "Nenhum modelo oferece suporte a este recurso.",
       "placeholder": "Selecionar modelo",
       "globalDefault": {
         "label": "Padrão global"
@@ -14299,8 +14412,9 @@
         "imageGeneration": "Imagem padrão",
         "imageProcessing": "Processamento de imagens padrão",
         "chatNaming": "Nomeação de chats padrão",
-        "searchSelection": "Seleção de pesquisa padrão",
+        "searchSelection": "Decisão de pesquisa padrão",
         "stt": "STT padrão",
+        "memoryDreaming": "Memória padrão",
         "tts": "TTS padrão"
       },
       "capabilities": {
@@ -15006,6 +15120,12 @@
         "searchOption": "Pesquisa",
         "title": "Modo padrão do aplicativo"
       },
+      "defaultBrowser": {
+        "chromeOption": "Seu Chrome",
+        "description": "O navegador com que os novos chats começam; cada chat mantém o seu próprio interruptor Seu Chrome. Os chats do painel lateral usam seu Chrome quando ele está conectado. Seu Chrome precisa da extensão Onyx. Nos outros chats, se o Chrome não estiver conectado, o agente pede que você o conecte. As respostas multimodelo e de Deep Research não usam navegador.",
+        "sandboxOption": "Navegador da sandbox",
+        "title": "Navegador padrão"
+      },
       "defaultModel": {
         "description": "Este modelo será usado pelo {appName} por padrão nos seus chats.",
         "title": "Modelo padrão"
@@ -15135,34 +15255,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Adicionar linha",
-        "maxReached": "Máximo de {count} memórias atingido"
+      "editInput": {
+        "placeholder": "Diga ao {appName} o que mudar"
       },
+      "editPrompt": "Atualize minha memória: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "Adicionar memória"
-        },
-        "description": "Adicione uma nota pessoal ou memória que o {appName} deve lembrar.",
-        "getStarted": "Ainda não há memórias. Clique em \"Adicionar linha\" para começar.",
-        "noMatches": "Nenhuma memória corresponde à sua pesquisa."
-      },
-      "item": {
-        "placeholder": "Digite ou cole uma nota ou memória pessoal"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Linha} other {Linhas}}"
+        "description": "O {appName} ainda não tem memórias. Ele salva suas preferências e correções enquanto você conversa.",
+        "title": "Nenhuma memória ainda"
       },
       "modal": {
-        "description": "Permita que o {appName} faça referência a estas notas e memórias armazenadas nos chats.",
-        "searchPlaceholder": "Pesquisar..."
+        "description": "O que o {appName} lembra sobre você. Para alterar, peça ao {appName} em um chat.",
+        "updated": "Atualizado em {date}",
+        "missing": {
+          "description": "Uma alteração posterior o excluiu.",
+          "title": "{path} não existe mais"
+        },
+        "resize": "Redimensionar a lista de arquivos",
+        "loadFailed": {
+          "title": "Não foi possível carregar sua memória",
+          "description": "Feche esta janela e tente novamente."
+        }
       },
       "referenceStoredMemories": {
         "description": "Permita que o {appName} faça referência a memórias armazenadas nos chats.",
         "title": "Referenciar memórias armazenadas"
       },
-      "removeLineButton": {
-        "label": "Remover linha"
+      "searchPastChats": {
+        "description": "Permita que o {appName} pesquise seus chats anteriores quando você perguntar sobre eles.",
+        "title": "Pesquisar chats anteriores"
       },
       "title": "Memória",
       "toasts": {
@@ -15170,12 +15290,17 @@
         "saved": "Preferências salvas"
       },
       "updateMemories": {
-        "description": "Permita que o {appName} gere e atualize memórias armazenadas.",
+        "description": "Permita que o {appName} salve e atualize memórias enquanto você conversa.",
         "title": "Atualizar memórias"
       },
       "viewAll": {
-        "description": "Todas as memórias",
-        "title": "Ver/Adicionar"
+        "label": "Ver tudo ({count})"
+      },
+      "sources": {
+        "label": "Fontes",
+        "added": "Adicionado em {date}",
+        "untitled": "Conversa sem título",
+        "dream": "Atualizado pela organização diária"
       }
     },
     "personalPreferences": {
@@ -16295,7 +16420,9 @@
           "author": "Autor",
           "homepage": "Página inicial",
           "license": "Licença",
-          "notUsed": "Não usado no Onyx"
+          "notUsed": "Não usado no Onyx",
+          "localServers": "Servidores MCP locais ({count})",
+          "skippedHooks": "Hooks que o Onyx ignora ({count})"
         },
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
@@ -16439,7 +16566,7 @@
       "note": {
         "askAdmin": "Peça a um admin"
       },
-      "localServer": "Servidor local",
+      "localServer": "Servidor local. O Onyx não executa servidores MCP locais (stdio).",
       "noUrl": "Sem URL de servidor",
       "turnOn": {
         "label": "Ativar",
@@ -16491,7 +16618,8 @@
         "skills": "Skills · {count}",
         "integrations": "Integrações · {count}",
         "unused": "Não usado no Onyx",
-        "warnings": "Avisos"
+        "warnings": "Avisos",
+        "hooks": "Hooks · {count}"
       },
       "integrationsNote": "Salvar ativa as integrações que você já pode usar. Um plugin nunca dá acesso a uma integração.",
       "integrationsNoteOff": "O plugin fica desativado após salvar, então nenhuma integração é ativada.",
@@ -16595,7 +16723,8 @@
           "personal": "Você já adicionou este marketplace.",
           "company": "Sua organização já recebe este marketplace."
         },
-        "advanced": "Avançado"
+        "advanced": "Avançado",
+        "official": "Usar o marketplace oficial da Anthropic"
       },
       "sync": {
         "now": "Sincronizar agora",
@@ -16706,6 +16835,22 @@
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
         "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los."
+      }
+    },
+    "hooks": {
+      "label": "Hooks",
+      "intro": "Os hooks executam comandos na sua sandbox, ou definem argumentos de ferramentas, enquanto o plugin está ativo. O Onyx executa os hooks marcados como Executa e ignora os outros.",
+      "columns": {
+        "event": "Evento",
+        "command": "Comando",
+        "status": "Status"
+      },
+      "allTools": "Todas as ferramentas",
+      "typeOnly": "Um hook do tipo {type}",
+      "presetArgument": "Define {name} como {value}",
+      "state": {
+        "runs": "Executa",
+        "skipped": "Ignorado"
       }
     }
   },
@@ -16861,7 +17006,8 @@
       "available": {
         "none": "Você instalou todas as habilidades que pode usar."
       },
-      "adminSettings": "Gerenciar habilidades da sua organização"
+      "adminSettings": "Gerenciar habilidades da sua organização",
+      "partlySupported": "Compatível em parte"
     },
     "integrations": {
       "title": "Integrações",
@@ -16935,8 +17081,7 @@
         "none": "Você instalou todos os plugins que pode usar."
       },
       "manageMarketplaces": "Gerenciar marketplaces",
-      "adminSettings": "Gerenciar plugins da sua organização",
-      "nameInUse": "Não carregada: {name} já é usado por {plugin} ({source})"
+      "adminSettings": "Gerenciar plugins da sua organização"
     },
     "skillPage": {
       "title": "Habilidade",
@@ -17011,7 +17156,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "Habilidades · {count}",
-        "integrations": "Integrações · {count}"
+        "integrations": "Integrações · {count}",
+        "hooks": "Hooks · {count}"
       }
     },
     "search": "Pesquisar",

@@ -256,7 +256,6 @@ def history_boundaries(
             index + 1 < len(messages) and is_input_context(messages[index + 1])
         ):
             boundaries.append(index + 1)
-    # Files and request context can precede the question as separate user messages.
     if unanswered_input_start is not None:
         return [end for end in boundaries if end <= unanswered_input_start]
     return boundaries
@@ -380,7 +379,6 @@ def _summarize_from_step_request(
         last_output is None
         or prefix_output is None
         or len(prefix) - prefix_output < len(summarized) - last_output
-        # A required or named tool, or a response format, leaves no text answer.
         or step_request.options.tool_choice
         not in (ToolChoiceOptions.AUTO, ToolChoiceOptions.NONE)
         or step_request.options.structured_response_format is not None

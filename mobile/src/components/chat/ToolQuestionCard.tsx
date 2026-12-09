@@ -44,7 +44,6 @@ const OTHER = { label: "Other", description: "Type your own answer." };
 
 const SUBMIT_FAILED = "Could not submit your answers. Try again.";
 
-// The chosen options, and whether "Other" is chosen.
 type Choice = { labels: readonly string[]; other: boolean };
 
 const NO_CHOICE: Choice = { labels: [], other: false };
@@ -200,7 +199,6 @@ function QuestionRecord({
           ))}
         </View>
       </View>
-      {/* What the user typed in the chat shows as the user's message. */}
       {showsTypedAnswer && resolution.message ? (
         <View className="items-end">
           <UserMessageBubble text={resolution.message} />

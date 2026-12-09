@@ -289,7 +289,6 @@ test("a member who cannot connect can skip the gate for the browser session", as
   );
   unmount();
   render(<RequiredIntegrationGate />);
-  // Let the integrations read settle
   await act(async () => {});
   expect(
     screen.queryByRole("dialog", { name: copy.title })

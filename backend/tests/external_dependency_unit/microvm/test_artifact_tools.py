@@ -363,11 +363,8 @@ def test_a_copy_lands_in_the_calling_chats_attachments_and_is_then_cached(
         }
     ]
     assert _vm_file(node, ref, path) == data
-    # Nothing lands in the chat that published the file.
     assert _vm_file(node, _ref(db_session, user, source), path) is None
 
-    # A regular file of the record's size is in place: nothing is written,
-    # under every policy.
     for policy in ("dedupe", "overwrite", "error"):
         [item] = _items(
             _copy(tool, [{"file_id": file_id}], {"conflict_policy": policy})
@@ -375,7 +372,6 @@ def test_a_copy_lands_in_the_calling_chats_attachments_and_is_then_cached(
         assert (item["status"], item["path"]) == ("cached", path)
     assert node.agent.write_paths.count(path) == 1
 
-    # A file of another size at the file's own name is written over.
     _put_vm_file(node, ref, path, b"x")
     [item] = _items(_copy(tool, [{"file_id": file_id}], {"conflict_policy": "error"}))
     assert item["status"] == "written"
@@ -405,7 +401,6 @@ def test_a_library_file_id_copies_its_newest_version_and_a_file_id_its_own(
     assert _vm_file(node, ref, _landed(second, "notes.md")) == b"second version"
     assert _vm_file(node, ref, _landed(first, "notes.md")) == b"first"
 
-    # An item gives exactly one of them.
     for item in ({}, {"file_id": first, "library_file_id": str(artifact_id)}):
         result = _copy(tool, [item])
         assert result.is_error
@@ -473,11 +468,9 @@ def test_each_conflict_policy_outside_the_default_names(
     )
     assert named["path"] == "a/b/Q3 _report.csv"
     assert _vm_file(node, ref, "a/b/Q3 _report.csv") == b"new"
-    # A subdirectory of the default directory is not the default naming.
     [nested] = _items(_copy(tool, [{"file_id": file_id, "relative_directory": "x"}]))
     assert nested["path"] == f"{ARTIFACT_FILES_DIR}/x/report.csv"
 
-    # An absolute directory in the working directory is that directory.
     [absolute] = _items(
         _copy(
             tool,
@@ -713,7 +706,6 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
         assert result.content.startswith(f"{directory!r} "), result.content
         assert refusal in result.content
 
-    # In the working directory, attachments/ is refused below it too.
     inside = _copy(
         tool,
         [{"file_id": file_id, "relative_directory": "attachments/project"}],
@@ -1242,7 +1234,6 @@ def test_a_queued_copy_waits_for_its_slot_until_pod_shutdown(
             "No file was copied:\n- The copy stopped: the server is shutting "
             "down; try again"
         )
-        # The held copies stop on the shutdown while their reads still wait.
         _wait_until(lambda: all(file_id in results for file_id in held))
         assert [results[file_id].content for file_id in held] == [
             results[dropped].content
@@ -1270,7 +1261,6 @@ def test_the_chat_file_copies_leave_copied_artifacts_alone(
         [{"file_id": file_id}],
     )
     ref = _ref(db_session, user, calling)
-    # A project file that left the chat, which the cleanup deletes.
     _put_vm_file(node, ref, "attachments/project/x.txt", b"left")
 
     store = get_default_file_store()
@@ -1286,9 +1276,6 @@ def test_the_chat_file_copies_leave_copied_artifacts_alone(
     assert _vm_file(node, ref, "attachments/project/x.txt") is None
     assert _vm_file(node, ref, _landed(file_id, "kept.txt")) == b"kept"
     assert store.read_file(file_id).read() == b"kept"
-
-
-# The chat flow
 
 
 def _card_packets(parts: Sequence[object]) -> list[packets.PacketObj]:
@@ -1355,7 +1342,6 @@ def test_a_chat_lists_and_copies_files_published_in_other_chats(
     )
     sandbox.write_file(chat_b.ref(db_session), "report-notes.md", b"# Notes\n")
 
-    # A subagent of chat B publishes the notes.
     def generate(
         request: GenerationRequest, _signal: CancellationSignal
     ) -> AssistantMessage:
@@ -2102,7 +2088,6 @@ def test_a_publish_gives_the_same_card_rows_and_message_files_in_both_families(
         assert file.artifact_id is not None and file.version is not None
         artifact = db_session.get_one(ChatArtifact, file.artifact_id)
         assert artifact.chat_session_id == chat.chat_session_id
-        # Each result links the version that it published.
         assert artifact_url(file.artifact_id, file.version) in last_tool_text(
             llm, call_id
         )
@@ -2344,7 +2329,6 @@ def test_a_claude_program_finds_the_artifact_tool_and_publishes_with_it(
     text = last_tool_text(llm, "code")
     assert "'artifact__artifact'" in text
     assert artifact_url(artifact.id, 1) in text
-    # The program's publish shows the publish card.
     assert any(
         isinstance(part, packets.Packet)
         and isinstance(part.obj, packets.PublishFilesEnd)
@@ -2395,7 +2379,6 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     )
     assert isinstance(end, packets.PublishFilesEnd) and end.error is None
     [second] = end.files
-    # The live packet names the owning chat, A, not the calling chat.
     assert (
         second.artifact_id,
         second.version,
@@ -2484,7 +2467,6 @@ def test_a_stale_replace_writes_nothing_and_force_adds_the_version(
     )
     parts = chat.send(llm)
 
-    # Each family words a conflict one way, for replace and manage alike.
     assert last_tool_text(llm, "stale") == (
         _LIBRARY_CONFLICT if isinstance(family, _Library) else _ARTIFACT_CONFLICT
     )
@@ -2561,7 +2543,6 @@ def test_a_replace_of_a_file_that_is_not_yours_never_starts_the_vm(
         assert result.is_error
         assert result.content == f"No published file {artifact_id} in your chats"
 
-    # A file of another type is refused too, in both families.
     mine = _publish(_chat(db_session, user), "report.md", b"v1")
     refusal = (
         "draft.txt is not a file of the type of report.md; a new version keeps "
@@ -3543,7 +3524,6 @@ def test_a_rename_names_the_file_everywhere_and_later_publishes_keep_it(
     assert '"file_name":"a-summary.md"' in last_tool_text(llm, "rename")
     listed = ArtifactList.model_validate_json(last_tool_text(llm, "list")).files
     assert [entry.file_name for entry in listed] == ["a-summary.md", "b.md"]
-    # A rename bumps the artifact's modified_at, as a publish does.
     assert listed[0].modified_at > published_at
     [copied] = MaterializedItems.model_validate_json(last_tool_text(llm, "read")).items
     assert copied.path == "work/a-summary.md"
@@ -4219,9 +4199,6 @@ def test_read_and_find_results_stay_within_their_limit_at_worst_case_sizes(
     )
 
 
-# Searching published files
-
-
 Index = Callable[[Sequence[str]], list[UUID]]
 
 
@@ -4368,7 +4345,6 @@ def test_content_matches_need_the_index_and_names_match_without_it(
     word = f"wombat{uuid4().hex[:8]}"
     survey = _publish(source, "survey.md", f"Counting {word} at dusk.".encode())
     index([survey])
-    # Published, and not indexed yet.
     plan = f"{word}-plan.md"
     _publish(source, plan, b"Nothing to see.")
 
@@ -4629,7 +4605,6 @@ def test_each_sort_orders_the_matches_and_pages_never_overlap(
     for sort, order in product(expected, ("asc", "desc")):
         seen: list[str] = []
         cursor: str | None = None
-        # Five files, two a page.
         for _ in range(3):
             page = _search(
                 user,

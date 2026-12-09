@@ -44,11 +44,6 @@ interface PopoverTriggerProps {
   accessibilityLabel?: string;
 }
 
-/*
- * Pass presentational children only. The trigger is itself the pressable, so handing it another
- * one (a Button, a SelectButton) means the inner control swallows the press and the panel never
- * opens. It also has to stay a real pressable for the primitive to measure it and anchor to it.
- */
 function PopoverTrigger({
   children,
   className,
@@ -92,8 +87,6 @@ function PopoverContent({
 
   return (
     <PopoverPrimitive.Portal>
-      {/* The overlay has to be absolutely positioned: the portal host sits in the root layout, so
-          a flex-sized one would take real space there and squeeze the screen underneath it. */}
       <PopoverPrimitive.Overlay style={StyleSheet.absoluteFill}>
         <PopoverPrimitive.Content
           side={side}

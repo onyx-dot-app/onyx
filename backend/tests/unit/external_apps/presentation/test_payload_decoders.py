@@ -126,7 +126,6 @@ def test_malformed_base64_fails_open_to_raw() -> None:
 
 
 def test_decodes_nested_draft_message() -> None:
-    # Draft create/update wrap the MIME under `message`.
     payload = {"message": _raw(_message(to="alice@example.com", subject="Draft"))}
 
     decoded = GmailRawMimeDecoder(wrapper_key="message").decode(payload)

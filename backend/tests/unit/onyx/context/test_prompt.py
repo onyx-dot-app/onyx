@@ -95,6 +95,43 @@ def test_stable_preamble_precedes_history_and_dynamic_reminders() -> None:
     assert prompt_metadata(result[0]).should_cache
 
 
+def test_session_files_follow_the_instructions_and_precede_context_files() -> None:
+    context = ExtractedContextFiles(
+        file_texts=["Project evidence"],
+        image_files=[],
+        use_as_search_filter=False,
+        total_token_count=16,
+        uncapped_token_count=16,
+        file_metadata=[
+            ContextFileMetadata(
+                file_id="project",
+                filename="project.txt",
+                file_content="Project evidence",
+            )
+        ],
+    )
+    result = prepare_prompt(
+        system_prompt=SystemMessage(content="System instructions"),
+        custom_agent_prompt=UserMessage(content="Task instructions"),
+        agent_instructions="Agent role",
+        session_files_message=UserMessage(content="Files in this chat"),
+        messages=[UserMessage(content="Question")],
+        reminder_message=None,
+        context_files=context,
+        token_counter=len,
+        search_passage_cache={},
+    )
+    assert [message.text for message in result[:4]] == [
+        "System instructions",
+        "Task instructions",
+        "Agent role",
+        "Files in this chat",
+    ]
+    assert '"title": "project.txt"' in result[4].text
+    assert result[5].text == "Question"
+    assert all(prompt_metadata(message).should_cache for message in result[:5])
+
+
 def test_project_image_is_in_preamble_without_changing_user_history() -> None:
     image = ChatLoadedFile(
         file_id="image",

@@ -28,8 +28,8 @@ test("a new account gets the realm, and the connector config does not", () => {
     content_type: "articles",
     [NEW_ACCOUNT_FIELD]: {
       ...initialNewAccountValues(spec),
-      zendesk_email: "admin@acme.com",
-      zendesk_token: "token",
+      zendesk_client_id: "onyx_indexer",
+      zendesk_client_secret: "secret",
     },
   };
 
@@ -40,8 +40,9 @@ test("a new account gets the realm, and the connector config does not", () => {
   );
 
   expect(draft?.credential_json).toEqual({
-    zendesk_email: "admin@acme.com",
-    zendesk_token: "token",
+    authentication_method: "oauth_client",
+    zendesk_client_id: "onyx_indexer",
+    zendesk_client_secret: "secret",
     zendesk_subdomain: "acme",
   });
   expect(

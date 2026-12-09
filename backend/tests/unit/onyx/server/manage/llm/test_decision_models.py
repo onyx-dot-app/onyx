@@ -241,7 +241,7 @@ def test_persona_model_options_exclude_decision_only_siblings() -> None:
             ModelConfiguration(
                 id=model_id,
                 name=name,
-                is_visible=visible,
+                is_enabled=visible,
                 llm_model_flows=[
                     LLMModelFlow(llm_model_flow_type=flow) for flow in flows
                 ],

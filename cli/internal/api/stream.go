@@ -100,7 +100,6 @@ func (c *Client) stream(
 		cancellationDone := make(chan struct{})
 		defer func() {
 			close(done)
-			// The one-shot CLI can exit as soon as its event channel closes.
 			<-cancellationDone
 		}()
 		type identity struct {
@@ -250,7 +249,6 @@ func (c *Client) stream(
 			case models.MessageIDEvent:
 				acknowledgedStream = e.ReservedAgentMessageID
 			case models.StreamCursorEvent:
-				// A replay from a cursor has no message ID line.
 				acknowledgedStream = e.StreamID
 			}
 			if acknowledgedStream != 0 && sessionID != "" {

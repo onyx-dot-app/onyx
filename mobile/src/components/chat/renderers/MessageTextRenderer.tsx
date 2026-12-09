@@ -1,5 +1,3 @@
-// The final-answer renderer: reveals concatenated stream content via useTypewriter, then hands the
-// markdown to `children`. 9a inline citations ride along as `[[n]](url)` markers opened by openUrl.
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {

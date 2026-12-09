@@ -18,6 +18,7 @@ from onyx.context.search.models import (
     BaseFilters,
     ChunkSearchRequest,
     InferenceChunk,
+    InferenceSection,
     UserAccessFilters,
 )
 from onyx.context.search.pipeline import merge_individual_chunks, search_pipeline
@@ -35,9 +36,17 @@ from onyx.federated_connectors.federated_retrieval import (
     FederatedRetrievalInfo,
     get_federated_retrieval_functions,
 )
-from onyx.llm.factory import get_default_llm, get_search_selection_llm
+from onyx.llm.factory import (
+    get_default_llm,
+    get_search_selection_decision_client,
+    get_search_selection_llm,
+)
 from onyx.llm.interfaces import LLM
 from onyx.natural_language_processing.search_nlp_models import EmbeddingModel
+from onyx.secondary_llm_flows.decision_rerank_expansion import (
+    MAX_DECISION_QUESTIONS,
+    rank_sections_listwise,
+)
 from onyx.secondary_llm_flows.document_filter import select_sections_for_expansion
 from onyx.tools.tool_implementations.search.search_utils import (
     weighted_reciprocal_rank_fusion,
@@ -98,6 +107,27 @@ def _run_single_search(
     )
 
 
+def _select_with_decision_model(
+    sections: list[InferenceSection], user_query: str
+) -> list[InferenceSection] | None:
+    """The top sections by the decision-only Search Selection model's ranking,
+    or None when that model is unset, can chat, or fails."""
+    try:
+        client = get_search_selection_decision_client()
+        if client is None:
+            return None
+        pool = sections[:MAX_DECISION_QUESTIONS]
+        scores = rank_sections_listwise(pool, user_query, client)
+    except Exception:
+        logger.warning(
+            "Decision-model selection failed, using LLM selection", exc_info=True
+        )
+        return None
+    # A stable sort keeps retrieval order among equal probabilities.
+    ranked = sorted(zip(pool, scores, strict=True), key=lambda item: -item[1])
+    return [section for section, _ in ranked[:TARGET_NUM_SECTIONS_FOR_LLM_SELECTION]]
+
+
 @telemetry_query(mode=QueryMode.SEARCH)
 def stream_search_query(
     request: SendSearchQueryRequest,
@@ -146,7 +176,6 @@ def stream_search_query(
             document_set_names=filters.document_set if filters else None,
         )
 
-    # Determine queries to execute
     original_query = request.search_query
     keyword_expansions: list[str] = []
 
@@ -167,7 +196,6 @@ def stream_search_query(
             logger.warning("Query expansion failed: %s; using original query only.", e)
             keyword_expansions = []
 
-    # Build list of all executed queries for tracking
     all_executed_queries = [original_query] + keyword_expansions
 
     if not user.is_anonymous:
@@ -179,7 +207,6 @@ def stream_search_query(
                 query_expansions=keyword_expansions or None,
             )
 
-    # Execute search(es)
     if not keyword_expansions:
         # Single query (original only) - no threading needed
         chunks = _run_single_search(
@@ -216,7 +243,6 @@ def stream_search_query(
             for query in all_executed_queries
         ]
 
-        # Run all searches in parallel
         all_search_results: list[list[InferenceChunk]] = (
             run_functions_tuples_in_parallel(
                 search_functions,
@@ -230,9 +256,6 @@ def stream_search_query(
         original_result = all_search_results[0] if all_search_results else []
         keyword_results = all_search_results[1:] if len(all_search_results) > 1 else []
 
-        # Build valid results and weights
-        # Original query (semantic): weight 2.0
-        # Keyword expansions: weight 1.0 each
         valid_results: list[list[InferenceChunk]] = []
         weights: list[float] = []
 
@@ -255,10 +278,8 @@ def stream_search_query(
                 id_extractor=lambda chunk: f"{chunk.document_id}_{chunk.chunk_id}",
             )
 
-    # Merge chunks into sections
     sections = merge_individual_chunks(chunks)
 
-    # Truncate to the requested number of hits
     sections = sections[: request.num_hits]
     with get_session_with_current_tenant() as db_session:
         populate_file_ids_on_sections(sections, db_session)
@@ -278,22 +299,29 @@ def stream_search_query(
     llm_selection_failed = False
     if run_llm_selection and sections:
         try:
-            if primary_llm is None:
-                primary_llm = get_default_llm()
-            selection_llm = (
-                selection_llm_factory()
-                if selection_llm_factory is not None
-                else get_search_selection_llm(fallback=primary_llm)
-            )
             sections_to_evaluate = sections[: request.num_docs_fed_to_llm_selection]
-            selected_sections, _ = select_sections_for_expansion(
-                sections=sections_to_evaluate,
-                user_query=original_query,
-                llm=selection_llm,
-                max_sections=TARGET_NUM_SECTIONS_FOR_LLM_SELECTION,
-                try_to_fill_to_max=True,
-                enforce_llm_input_budget=selection_llm is not primary_llm,
+            # A decision-only Search Selection model ranks the sections. Only
+            # when there is none, or it fails, is the selection LLM resolved
+            # (with its budget check) to select instead.
+            selected_sections = _select_with_decision_model(
+                sections_to_evaluate, original_query
             )
+            if selected_sections is None:
+                if primary_llm is None:
+                    primary_llm = get_default_llm()
+                selection_llm = (
+                    selection_llm_factory()
+                    if selection_llm_factory is not None
+                    else get_search_selection_llm(fallback=primary_llm)
+                )
+                selected_sections, _ = select_sections_for_expansion(
+                    sections=sections_to_evaluate,
+                    user_query=original_query,
+                    llm=selection_llm,
+                    max_sections=TARGET_NUM_SECTIONS_FOR_LLM_SELECTION,
+                    try_to_fill_to_max=True,
+                    enforce_llm_input_budget=selection_llm is not primary_llm,
+                )
             # Extract unique document IDs from selected sections (may be empty)
             llm_selected_doc_ids = list(
                 dict.fromkeys(
@@ -307,14 +335,11 @@ def stream_search_query(
                 llm_selected_doc_ids,
             )
         except Exception as e:
-            # Allowing a blanket exception here as this step is not critical and the rest of the results are still valid
             logger.warning("LLM document selection failed: %s", e)
             llm_selection_failed = True
     elif run_llm_selection and not sections:
-        # LLM selection requested but no sections to evaluate
         llm_selected_doc_ids = []
 
-    # Convert to SearchDocWithContent list, optionally including content
     search_docs = SearchDocWithContent.from_inference_sections(
         sections,
         include_content=request.include_content,
@@ -340,10 +365,8 @@ def stream_search_query(
         query_text=original_query,
     )
 
-    # Yield queries packet
     yield SearchQueriesPacket(all_executed_queries=all_executed_queries)
 
-    # Yield docs packet
     yield SearchDocsPacket(search_docs=search_docs)
 
     # Yield LLM selected docs packet if LLM selection was requested

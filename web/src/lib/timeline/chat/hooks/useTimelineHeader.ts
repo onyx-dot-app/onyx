@@ -98,6 +98,12 @@ function stepHeaderText(
         : t("header.executingTool.label");
     }
     case PacketType.MEMORY_TOOL_START:
+      if (obj.command === "search_chats") {
+        return t("header.searchingChats.label");
+      }
+      return obj.command === "view"
+        ? t("header.readingMemory.label")
+        : t("header.updatingMemory.label");
     case PacketType.MEMORY_TOOL_NO_ACCESS:
       return t("header.updatingMemory.label");
     case PacketType.POSTGRES_TOOL_START:

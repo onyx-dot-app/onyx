@@ -15,6 +15,7 @@ from onyx.auth.permissions import (
     IMPLIED_PERMISSIONS,
     NON_TOGGLEABLE_PERMISSIONS,
     get_effective_permissions,
+    has_explicit_permission,
     has_global_permission,
     has_permission,
     require_permission,
@@ -38,11 +39,6 @@ def _request(token_scopes: list[Permission] | None = None) -> Request:
     if token_scopes is not None:
         state.token_scopes = token_scopes
     return cast(Request, SimpleNamespace(state=state))
-
-
-# ---------------------------------------------------------------------------
-# resolve_effective_permissions
-# ---------------------------------------------------------------------------
 
 
 class TestResolveEffectivePermissions:
@@ -194,11 +190,6 @@ class TestResolveEffectivePermissions:
         assert "basic" not in result
 
 
-# ---------------------------------------------------------------------------
-# get_effective_permissions (expands implied at read time)
-# ---------------------------------------------------------------------------
-
-
 class TestGetEffectivePermissions:
     def setup_method(self) -> None:
         """Ensure EE mode is set so CE ungating does not interfere."""
@@ -288,11 +279,6 @@ class TestCEUngatedPermissions:
 
     def test_ce_ungated_set_contains_add_agents(self) -> None:
         assert Permission.ADD_AGENTS in CE_UNGATED_PERMISSIONS
-
-
-# ---------------------------------------------------------------------------
-# require_permission (FastAPI dependency)
-# ---------------------------------------------------------------------------
 
 
 class TestRequirePermission:
@@ -559,7 +545,6 @@ class TestHasPermissionAuthority:
         )
 
     def test_global_outranks_scoped(self) -> None:
-        # holds the token globally AND is a manager → GLOBAL wins
         user = self._user(["manage:document_sets"], is_manager=True)
         assert (
             has_permission(user, Permission.MANAGE_DOCUMENT_SETS)
@@ -569,10 +554,8 @@ class TestHasPermissionAuthority:
     def test_has_global_permission_true_only_for_global(self) -> None:
         holder = self._user(["manage:document_sets"])
         assert has_global_permission(holder, Permission.MANAGE_DOCUMENT_SETS) is True
-        # SCOPED manager → not global
         manager = self._user(["basic"], is_manager=True)
         assert has_global_permission(manager, Permission.MANAGE_DOCUMENT_SETS) is False
-        # NONE → not global
         plain = self._user(["basic"])
         assert has_global_permission(plain, Permission.MANAGE_DOCUMENT_SETS) is False
 
@@ -580,6 +563,27 @@ class TestHasPermissionAuthority:
 # ---------------------------------------------------------------------------
 # API-surface scope registration (pins the spec, not the impl)
 # ---------------------------------------------------------------------------
+
+
+class TestHasExplicitPermission:
+    """has_explicit_permission counts a grant of the permission itself, never
+    admin rights."""
+
+    def _user(self, perms: list[str]) -> MagicMock:
+        user = MagicMock()
+        user.effective_permissions = perms
+        return user
+
+    def test_true_when_granted(self) -> None:
+        user = self._user(["basic", "read:mcp_chat_files"])
+        assert has_explicit_permission(user, Permission.READ_MCP_CHAT_FILES)
+
+    @pytest.mark.parametrize("perms", [["admin"], ["basic"], []])
+    def test_false_without_the_grant_even_for_admin(self, perms: list[str]) -> None:
+        user = self._user(perms)
+        assert not has_explicit_permission(user, Permission.READ_MCP_CHAT_FILES)
+        if perms == ["admin"]:
+            assert has_global_permission(user, Permission.READ_MCP_CHAT_FILES)
 
 
 class TestApiSurfaceScopeRegistration:
@@ -643,7 +647,6 @@ class TestLegacyManageSkillsAlias:
             '{"permissions": ["manage:skills"]}'
         )
         assert request.permissions == [Permission.MANAGE_PLUGINS]
-        # Still refused by the toggle endpoint, as the old value was.
         assert Permission.MANAGE_PLUGINS in NON_TOGGLEABLE_PERMISSIONS
 
     def test_user_with_old_value_keeps_access(self) -> None:
@@ -659,7 +662,6 @@ class TestLegacyManageSkillsAlias:
     async def test_token_with_old_scope_keeps_access(self) -> None:
         user = MagicMock()
         user.effective_permissions = ["admin"]
-        # As resolve_pat parses a stored scopes list.
         token_scopes = parse_permission_values(["manage:skills"])
 
         dep = require_permission(Permission.MANAGE_PLUGINS)

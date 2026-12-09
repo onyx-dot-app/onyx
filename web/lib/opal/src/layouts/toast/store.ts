@@ -6,10 +6,6 @@ import { SvgRefreshCw } from "@opal/icons";
 import { useNavigation } from "@opal/navigation/hooks";
 import type { IconFunctionComponent } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type ToastLevel = "success" | "error" | "warning" | "info" | "default";
 
 /**
@@ -63,10 +59,6 @@ export interface Toast extends ToastOptions {
   leavingFromPile?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 export const MAX_VISIBLE_TOASTS = 3;
 // Matches opal-toast-leave in styles.css: a 200ms slide and fade, then a
 // 300ms collapse in step with the pile's transitions.
@@ -83,10 +75,6 @@ const TOAST_CONSOLE_METHOD: Record<
   success: "log",
   default: "log",
 };
-
-// ---------------------------------------------------------------------------
-// Module-level store (external to React)
-// ---------------------------------------------------------------------------
 
 let toasts: Toast[] = [];
 const subscribers = new Set<() => void>();
@@ -212,8 +200,6 @@ function closeToast(id: string): void {
   let entry = toasts.find((t) => t.id === id);
   setTimeout(() => {
     if (toasts.find((t) => t.id === id) !== entry) return;
-    // Slid away: its space closes, and the next toast rises out of the pile
-    // into the freed slot. That toast's timer starts now.
     toasts = toasts.map((t) => (t.id === id ? { ...t, collapsing: true } : t));
     entry = toasts.find((t) => t.id === id);
     notify();
@@ -257,10 +243,6 @@ function subscribe(cb: () => void): () => void {
 function getSnapshot(): Toast[] {
   return toasts;
 }
-
-// ---------------------------------------------------------------------------
-// Imperative API (works anywhere: components, hooks, plain .ts files)
-// ---------------------------------------------------------------------------
 
 interface ToastFn {
   (options: ToastOptions): string;
@@ -328,10 +310,6 @@ export const toast: ToastFn = Object.assign(toastBase, {
     ids.forEach((id) => setAutoDismiss(id, Infinity));
   },
 });
-
-// ---------------------------------------------------------------------------
-// React hooks
-// ---------------------------------------------------------------------------
 
 export interface UseErrorToastOptions {
   /** The toast's id: callers sharing an id share one toast. */
@@ -423,13 +401,8 @@ export function useToastFromQuery(messages: ToastFromQueryMessages) {
         });
       }
     }
-    // Fires once on mount by design, the query param is consumed and removed.
   }, []);
 }
-
-// ---------------------------------------------------------------------------
-// Store accessors
-// ---------------------------------------------------------------------------
 
 export const toastStore = {
   subscribe,

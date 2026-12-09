@@ -70,7 +70,6 @@ test("a long patch is cut, the panels stay bounded, and the totals keep every li
 });
 
 test("a diff counts only the lines that changed", () => {
-  // An inserted line that repeats later is still one addition.
   expect(
     countDiffLines(computeDiff("a\nb\nc\nb\n", "a\nb\nx\nc\nb\n"))
   ).toEqual({ added: 1, removed: 0 });

@@ -14,9 +14,6 @@ test("opening a chat loads its history once and writes nothing", async ({
   });
 
   try {
-    // The open is settled once the chat's history and the session list are
-    // loaded and its model resolved: every request the open makes follows
-    // from these.
     const historyLoaded = chatPage.page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname ===

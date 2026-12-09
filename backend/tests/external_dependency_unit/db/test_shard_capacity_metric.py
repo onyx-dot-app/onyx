@@ -50,7 +50,6 @@ def two_shards(
     monkeypatch.setattr(shard_registry, "ONYX_DB_CATALOG_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_routing, "MULTI_TENANT", True)
     monkeypatch.setattr(shard_capacity, "MULTI_TENANT", True)
-    # Enumeration short-circuits to a single fake tenant outside multi-tenant mode.
     monkeypatch.setattr(tenant_utils, "MULTI_TENANT", True)
 
     shard_registry.reset_shard_specs()
@@ -149,7 +148,6 @@ def test_concurrent_scrapes_refresh_once(
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda _: _counts(collector), range(4)))
 
-    # Two shards, scanned once each — not once per concurrent scrape.
     assert scans == 2
     assert all(r == results[0] for r in results)
 

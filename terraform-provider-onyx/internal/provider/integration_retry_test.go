@@ -14,8 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// fakeIntegrationServer is an Onyx with one shared-key MCP integration. A new
-// server URL leaves the connection needing reconnect, as in Onyx.
 type fakeIntegrationServer struct {
 	mu          sync.Mutex
 	integration map[string]any

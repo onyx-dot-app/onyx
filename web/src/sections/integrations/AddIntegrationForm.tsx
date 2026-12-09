@@ -189,7 +189,6 @@ export default function AddIntegrationForm({
     (flow === "mcp_server" && capReached(caps.mcp_servers)) ||
     (flow === "api" && capReached(caps.custom_apis));
 
-  // A link with a bad URL opens the form with the URL error.
   const badPrefillUrl = prefill !== null && !normalizedUrl(prefill.serverUrl);
   const [step, setStep] = useState<Step>(
     flow === "preset"
@@ -254,7 +253,6 @@ export default function AddIntegrationForm({
       // the setup after this cleanup, and the replay must check again.
       prefillChecked.current = false;
     };
-    // Runs once: the preset is where this form starts.
   }, []);
 
   const shape: Exclude<IntegrationShape, "custom"> =

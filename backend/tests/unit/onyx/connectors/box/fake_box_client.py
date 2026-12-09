@@ -40,7 +40,6 @@ class FakeFoldersManager:
     def __init__(
         self,
         folders_by_id: dict[str, FolderFull],
-        # (folder_id, marker) -> page of items
         pages: dict[tuple[str, str | None], Items],
         fail_listing_folder_ids: set[str],
     ) -> None:
@@ -120,7 +119,6 @@ class FakeListCollaborationsManager:
         marker: str | None = None,  # noqa: ARG002
     ) -> Collaborations:
         self.folder_collaboration_calls.append(folder_id)
-        # Box rejects collaboration queries on the root folder with HTTP 400.
         if folder_id == "0":
             raise make_box_api_error(400)
         return Collaborations(
@@ -149,7 +147,6 @@ class FakeUsersManager:
         fail_status: int | None,
         page_size: int,
     ) -> None:
-        # login -> user id
         self._users_by_login = users_by_login
         self._fail_status = fail_status
         self._page_size = page_size

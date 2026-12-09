@@ -48,20 +48,20 @@ def _query_counts(
             provider="openai",
             api_key="test",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="gpt-factory", is_visible=True),
+                ModelConfigurationUpsertRequest(name="gpt-factory", is_enabled=True),
                 ModelConfigurationUpsertRequest(
                     name=_CHOSEN,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=_CHOSEN_MAX_INPUT_TOKENS,
                 ),
                 ModelConfigurationUpsertRequest(
                     name=_DATED,
-                    is_visible=True,
+                    is_enabled=True,
                     max_input_tokens=_DATED_MAX_INPUT_TOKENS,
                 ),
                 *(
                     ModelConfigurationUpsertRequest(
-                        name=f"gpt-factory-filler-{index}", is_visible=True
+                        name=f"gpt-factory-filler-{index}", is_enabled=True
                     )
                     for index in range(filler_model_count)
                 ),

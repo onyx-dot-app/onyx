@@ -17,7 +17,7 @@ test.describe("ToolsPopover Tool Toggles", () => {
 
   let ccPairId: number | null = null;
   let webSearchProviderId: number | null = null;
-  let imageGenConfigId: string | null = null;
+  let imageGenProviderId: number | null = null;
 
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: "admin_auth.json" });
@@ -32,7 +32,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       `actions-popover-test-${Date.now()}`
     );
 
-    // Create providers for web search and image generation (best-effort)
     try {
       webSearchProviderId = await apiClient.createWebSearchProvider(
         "exa",
@@ -43,11 +42,11 @@ test.describe("ToolsPopover Tool Toggles", () => {
     }
 
     try {
-      imageGenConfigId = await apiClient.createImageGenerationConfig(
+      imageGenProviderId = await apiClient.createImageGenerationModel(
         `actions-popover-image-gen-${Date.now()}`
       );
     } catch (error) {
-      console.warn(`Failed to create image gen config: ${error}`);
+      console.warn(`Failed to create image gen model: ${error}`);
     }
 
     // Ensure all tools are enabled on the default agent
@@ -91,11 +90,11 @@ test.describe("ToolsPopover Tool Toggles", () => {
         console.warn(`Cleanup: failed to delete web search provider: ${error}`);
       }
     }
-    if (imageGenConfigId !== null) {
+    if (imageGenProviderId !== null) {
       try {
-        await apiClient.deleteImageGenerationConfig(imageGenConfigId);
+        await apiClient.deleteImageGenerationModel(imageGenProviderId);
       } catch (error) {
-        console.warn(`Cleanup: failed to delete image gen config: ${error}`);
+        console.warn(`Cleanup: failed to delete image gen model: ${error}`);
       }
     }
 
@@ -122,7 +121,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       timeout: 10000,
     });
 
-    // Soft-check other tools (depend on provider setup success)
     const webVisible = await toolOption(page, TOOL_NAMES.webSearch)
       .isVisible()
       .catch(() => false);
@@ -201,8 +199,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await page.locator('button[aria-label="Back"]').click();
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible();
 
-    // The tool state and the source selection are separate axes: switching
-    // the tool off neither clears the sources nor parks them for later.
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
     await openSourceManagement(page);
     expect(await countEnabledSources(page)).toBe(enabledBefore);
@@ -213,8 +209,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     expect(await countEnabledSources(page)).toBe(enabledBefore);
   });
 
-  // Internal search: the connector from `beforeAll` guarantees it is offered.
-  // The other tools depend on best-effort provider setup.
   const CONFIGURED_TOOL = TOOL_NAMES.internalSearch;
 
   /** The slash button reads "Disable" while the tool is on, "Enable" once off. */

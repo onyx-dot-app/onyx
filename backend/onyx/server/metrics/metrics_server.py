@@ -111,8 +111,6 @@ def _start_wsgi_server(addr: str, port: int) -> WSGIServer:
         addr, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
     )
     if not infos:
-        # Every failure in here has to surface as OSError, or the caller skips
-        # its fallback to the next candidate.
         raise OSError(f"getaddrinfo returned no results for {addr!r}")
     family, _, _, _, sockaddr = infos[0]
 

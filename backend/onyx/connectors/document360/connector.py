@@ -166,7 +166,6 @@ class Document360Connector(LoadConnector, PollConnector):
                 source=DocumentSource.DOCUMENT360,
                 semantic_identifier=article_details["title"],
                 doc_updated_at=updated_at,
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=created_at,
                 primary_owners=authors,
                 metadata={

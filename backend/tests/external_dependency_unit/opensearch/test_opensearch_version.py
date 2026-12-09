@@ -43,8 +43,6 @@ def test_compatibility_mode_reads_the_version_from_the_nodes(
     client: OpenSearchClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     real: tuple[int, int] = _real_version(client)
-    # An AWS domain with override_main_response_version on answers as
-    # Elasticsearch 7.10.2, with no OpenSearch distribution.
     _main_response(client, monkeypatch, {"number": "7.10.2"})
     assert client.get_opensearch_version() == real
 
@@ -78,7 +76,6 @@ def test_compatibility_mode_takes_the_oldest_node(
 def test_compatibility_mode_with_a_failed_node_reports_no_version(
     client: OpenSearchClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The node that did not answer can be the oldest one.
     _main_response(client, monkeypatch, {"number": "7.10.2"})
     _node_response(
         client,
@@ -105,7 +102,6 @@ def test_elasticsearch_7_10_2_reports_no_version(
 def test_another_cluster_reports_no_version(
     client: OpenSearchClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A real Elasticsearch cluster is not read as OpenSearch.
     _main_response(
         client,
         monkeypatch,

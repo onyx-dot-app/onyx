@@ -70,7 +70,6 @@ def _rotate_llm_providers(
     counts: dict[str, int] = {}
 
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        # --- llm_provider ---
         llm_rows = db_session.execute(select(LLMProvider)).scalars().all()
         rotated = 0
         for row in llm_rows:
@@ -98,7 +97,6 @@ def _rotate_llm_providers(
         if rotated:
             counts["llm_provider"] = rotated
 
-        # --- embedding_provider ---
         if include_embedding:
             emb_rows = (
                 db_session.execute(select(CloudEmbeddingProvider)).scalars().all()

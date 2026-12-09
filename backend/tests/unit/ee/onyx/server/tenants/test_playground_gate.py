@@ -46,7 +46,6 @@ def test_cloud_mounts_everything() -> None:
 
 
 def test_cloud_by_default() -> None:
-    # The module-level router is built from the real env, where the flag is off.
     assert BILLING_PATHS <= _paths(api.router)
 
 

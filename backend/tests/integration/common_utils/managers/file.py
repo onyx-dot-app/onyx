@@ -45,7 +45,6 @@ class FileManager:
             )
 
         response_json = response.json()
-        # Convert UserFileSnapshot to FileDescriptor format
         file_descriptors: List[FileDescriptor] = [
             {
                 "id": user_file["file_id"],

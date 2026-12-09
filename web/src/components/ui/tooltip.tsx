@@ -4,7 +4,6 @@ import * as React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { cn } from "@opal/utils";
 
-// Default the provider delay to a snappier, consistent value
 const TooltipProvider: React.FC<
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Provider>
 > = ({ delayDuration = 400, skipDelayDuration = 200, ...props }) => (

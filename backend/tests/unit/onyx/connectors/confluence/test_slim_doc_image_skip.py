@@ -117,7 +117,6 @@ def test_slim_docs_skip_images_when_allow_images_false(
     ids = _collect_slim_doc_ids(confluence_connector)
 
     assert not any("viewpageattachments" in doc_id for doc_id in ids)
-    # the supported (non-image) attachment is still emitted
     assert any("spec.pdf" in doc_id for doc_id in ids)
 
 

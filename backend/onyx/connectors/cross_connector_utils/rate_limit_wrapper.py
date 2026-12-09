@@ -53,7 +53,6 @@ class _RateLimitDecorator:
         def wrapped_func(*args: list, **kwargs: dict[str, Any]) -> Any:
             # A waiting caller holds the lock, so the others queue behind it.
             with self._lock:
-                # cleanup calls which are no longer relevant
                 self._cleanup()
 
                 # check if we've exceeded the rate limit
@@ -74,7 +73,6 @@ class _RateLimitDecorator:
 
                     self._cleanup()
 
-                # add the current call to the call history
                 self.call_history.append(time.monotonic())
             return func(*args, **kwargs)
 

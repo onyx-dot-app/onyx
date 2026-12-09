@@ -24,7 +24,6 @@ def _digest(spec: CorpusSpec, revision: int) -> str:
 def test_corpus_bytes_are_pinned() -> None:
     spec = CorpusSpec(profile=CorpusProfile.SMALL, docs=20)
     assert _digest(spec, 0) == _digest(spec, 0)
-    # A change to this value changes every golden digest: update golden.json too.
     assert (
         _digest(spec, 0)
         == "787a1be74bf4d9d5a4b237615fffc17b51d9e7905dbeedbeb88066c750c9eec2"

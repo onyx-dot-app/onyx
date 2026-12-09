@@ -62,7 +62,6 @@ export default function SharedChatDisplay({
     rightPanelReducer,
     INITIAL_RIGHT_PANEL
   );
-  // A cited or attached document opens in the right panel
   const presentDocument = useCallback(
     (document: MinimalOnyxDocument) =>
       dispatchRightPanel({ type: "openDocument", document }),
@@ -103,7 +102,6 @@ export default function SharedChatDisplay({
   const sessionId = chatSession?.chat_session_id ?? null;
   const reloadFiles = useCallback(async () => {
     if (sessionId === null) return;
-    // No live publish adds packet files to a shared chat
     const chatLoad = startChatLoad(undefined);
     const page = await fetchSettledChatSession(sessionId, { shared: true });
     // A reload that started earlier and ended later keeps the newer list
@@ -119,7 +117,6 @@ export default function SharedChatDisplay({
       dispatchRightPanel(openCardFileAction(file, publishedFiles, pinVersion)),
     [publishedFiles]
   );
-  // The server loaded the chat with the page
   useOpenArtifactFromUrl(sessionId, openFile);
 
   const isMounted = useOnMount();
@@ -185,8 +182,6 @@ export default function SharedChatDisplay({
   return (
     <ToolRequestDeciderContext.Provider value={false}>
       <PublishedFilesPanelContext.Provider value={filesPanel}>
-        {/* Always mounted, so a reply card opens its file whatever the Files
-          list holds. A shared chat has no Sources view. */}
         <RootLayout.RightPanel>
           <ChatRightPanel
             sessionId={chatSession.chat_session_id}
@@ -278,8 +273,6 @@ export default function SharedChatDisplay({
                             nodeId={message.nodeId}
                           />
                         </div>
-                        {/* Multi-model turns render every response side-by-side,
-                          full width, mirroring the author's comparison. */}
                         {multiModelResponses && (
                           <div className="w-full px-4 pt-12">
                             <MultiModelResponseView
@@ -304,9 +297,6 @@ export default function SharedChatDisplay({
                   // The follow-up continues the turn, as T3 Code shows it
                   if (message.type === "agent_results") return null;
 
-                  // Non-user (assistant or error): skip the single child the
-                  // chain surfaced when its parent is a multi-model turn. The
-                  // panels already render every response, including failures.
                   const previousMessage = i !== 0 ? messages[i - 1] : null;
                   if (
                     previousMessage?.type === "user" &&
@@ -351,7 +341,6 @@ export default function SharedChatDisplay({
                             llmManager={null}
                             otherMessagesCanSwitchTo={undefined}
                             onMessageSelection={undefined}
-                            // A turn's actions show once, under its last answer
                             hideFooter={
                               message.type === "error" ||
                               messages[i + 1]?.type === "agent_results"

@@ -88,10 +88,8 @@ function useTurnCursor(
 
     let frame: number | null = null;
     let shown = false;
-    // Where the cursor rests: its last marker's place, and the marker's kind.
     let target: Point | null = null;
     let targetKind: string | null = null;
-    // Where the cursor is drawn.
     let drawn: Point = { x: 0, y: 0 };
     // A glide eases from where it started to the target, so it lands smoothly
     // also on a marker that moves, such as one under a run card that opens.
@@ -104,7 +102,6 @@ function useTurnCursor(
         if (progress >= 1) {
           glide = null;
         } else {
-          // Ease out (cubic).
           const eased = 1 - (1 - progress) ** 3;
           drawn = {
             x: glide.from.x + (to.x - glide.from.x) * eased,
@@ -150,15 +147,12 @@ function useTurnCursor(
       }
       const reduced = prefersReducedMotion();
       if (reduced || !shown) {
-        // Reduced motion (also turned on mid-glide), or a cursor that
-        // appears: it goes straight to its marker.
         glide = null;
       } else if (kind !== targetKind) {
         glide = { from: drawn, start: now };
       }
       const rootRect = root.getBoundingClientRect();
       const anchorRect = anchor.getBoundingClientRect();
-      // Physical offsets: the cursor sits at `left-0`, in any direction.
       target = {
         x: anchorRect.left - rootRect.left,
         y: anchorRect.top - rootRect.top,
@@ -231,8 +225,6 @@ export function ResponseCursorScope({
         data-cursor-hidden={hidden || undefined}
       >
         {children}
-        {/* The outer element places and fades the cursor; the inner one
-            pulses. A pulse animates opacity, which would override the fade. */}
         <span
           ref={cursorRef}
           data-testid="response-cursor"
@@ -322,8 +314,6 @@ export function Response({ items, working = false }: ResponseProps) {
               )}
             >
               <Presence appear={appear} grow>
-                {/* Every item but a run card punches in to the run card's
-                    content. */}
                 <ResponseInset flush={item.flush}>{item.node}</ResponseInset>
               </Presence>
             </div>

@@ -164,7 +164,6 @@ def search_chunks(
     return top_chunks
 
 
-# TODO: This is unused code.
 def inference_sections_from_ids(
     doc_identifiers: list[tuple[str, int]],
     document_index: DocumentIndex,
@@ -187,7 +186,6 @@ def inference_sections_from_ids(
     if not retrieved_chunks:
         return []
 
-    # Group chunks by document ID
     chunks_by_doc_id: dict[str, list[InferenceChunk]] = {}
     for chunk in retrieved_chunks:
         chunks_by_doc_id.setdefault(chunk.document_id, []).append(chunk)

@@ -78,10 +78,8 @@ type StackRow struct {
 	Next   string   `json:"next,omitempty"`
 	Errors []string `json:"errors"`
 
-	state      *State
-	containers int
-	// volumesUnknown is set when Docker could not list the volumes, so
-	// Volumes == 0 does not prove that none are left.
+	state          *State
+	containers     int
 	volumesUnknown bool
 }
 
@@ -298,7 +296,6 @@ func stateDirCandidates(common string) []string {
 	return dirs
 }
 
-// composeRoot is the checkout of a Compose working directory.
 func composeRoot(workingDir string) string {
 	clean := filepath.Clean(workingDir)
 	suffix := filepath.FromSlash(composeWorkingSuffix)
@@ -337,7 +334,6 @@ func inspectCheckout(root string) checkoutInfo {
 	return checkoutInfo{Worktree: true, Branch: branch}
 }
 
-// isOnyxProject recognizes an Onyx Compose project by its services.
 func isOnyxProject(containers []docker.ComposeContainer) bool {
 	services := map[string]bool{}
 	for _, c := range containers {
@@ -597,9 +593,6 @@ func (r *StackRow) attachContainers(containers []docker.ComposeContainer) {
 	r.containers = len(containers)
 }
 
-// leaseOwner finds the stack whose leases are keyed by root: an isolated
-// stack leases under its checkout, a shared or frontend stack under its
-// state directory.
 func leaseOwner(rows []*StackRow, root string) *StackRow {
 	for _, row := range rows {
 		if row.StateDir == root && row.Mode != Isolated {
@@ -619,7 +612,6 @@ func leaseOwner(rows []*StackRow, root string) *StackRow {
 	return nil
 }
 
-// nextCommand is the command that stops row's stack.
 func nextCommand(row *StackRow) string {
 	inRoot := func(args string) string {
 		return "cd " + shellQuote(row.Root) + " && ods " + args

@@ -94,7 +94,6 @@ def test_append_flush_and_cursor_read_roundtrip() -> None:
     assert not read.done
     assert not read.gap
 
-    # Cursor skips already-replayed chunks.
     later = read_stream_chunks(cache, session_id, _STREAM_ID, cursor=1)
     assert later is not None
     assert "".join(later.blocks) == '{"c": 3}\n'

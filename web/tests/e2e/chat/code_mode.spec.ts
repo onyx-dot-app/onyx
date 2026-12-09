@@ -41,7 +41,6 @@ test.describe("Code mode", () => {
 
       await sendMessage(page, "How many orders are open?");
       await expect(chatPage.aiMessage()).toContainText(MESSAGE);
-      // The one call is a step of its own.
       await expect(chatPage.aiMessage()).toContainText(`Executed ${TOOL}`);
       // The call completes only in the wait observation or in the closing
       // record that follows the answer.

@@ -155,7 +155,6 @@ describe("ToolQuestionCard", () => {
     ).toBe(true);
     expect(view.queryByLabelText("Submit your answers")).toBeNull();
 
-    // Picking an option does not move to the next page.
     fireEvent.press(view.getByText("Large"));
     expect(view.getByText("Which scope?")).toBeTruthy();
 
@@ -560,7 +559,6 @@ describe("MessageRow questions", () => {
     expect(view.getByText("No longer waiting")).toBeTruthy();
   });
 
-  // One typed message answers both questions that a turn asked at once.
   it("shows one typed answer once for the questions it answered", () => {
     const typed = {
       outcome: "answered",

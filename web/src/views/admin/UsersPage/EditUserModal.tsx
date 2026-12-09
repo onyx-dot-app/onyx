@@ -16,19 +16,11 @@ import { addUserToGroup, removeUserFromGroup } from "./svc";
 import type { UserRow } from "./types";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface EditUserModalProps {
   user: UserRow & { id: string };
   onClose: () => void;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function EditUserModal({
   user,
@@ -54,7 +46,6 @@ export default function EditUserModal({
     () => new Set(initialMemberGroupIds)
   );
 
-  // Dropdown shows all groups filtered by search term
   const dropdownGroups = useMemo(() => {
     if (!allGroups) return [];
     if (searchTerm.length === 0) return allGroups;
@@ -62,7 +53,6 @@ export default function EditUserModal({
     return allGroups.filter((g) => g.name.toLowerCase().includes(lower));
   }, [allGroups, searchTerm]);
 
-  // Joined groups shown in the modal body
   const joinedGroups = useMemo(() => {
     if (!allGroups) return [];
     return allGroups.filter((g) => memberGroupIds.has(g.id));
@@ -123,7 +113,6 @@ export default function EditUserModal({
       toast.success(t("editModal.toasts.updated"));
       onClose();
     } catch (err) {
-      // refresh to show partially-applied state
       onMutate();
       refreshGroups();
       toast.error(
@@ -168,7 +157,6 @@ export default function EditUserModal({
                     value={searchTerm}
                     onChange={(e) => {
                       setSearchTerm(e.target.value);
-                      // Typing opens the list, as a type-in does.
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}

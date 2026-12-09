@@ -39,7 +39,6 @@ def _graphql(query: str) -> bytes:
 @pytest.mark.parametrize(
     "method, path, expected",
     [
-        # REST routes resolve unchanged.
         ("GET", "/user", {GitHubAction.USER_READ}),
         ("GET", "/user/repos", {GitHubAction.REPOS_READ}),
         ("GET", "/repos/onyx/onyx", {GitHubAction.REPOS_READ}),
@@ -53,9 +52,7 @@ def _graphql(query: str) -> bytes:
             "/repos/onyx/onyx/issues/12/comments",
             {GitHubAction.COMMENTS_CREATE},
         ),
-        # Git data + repo content surface (the gh / API-driven workflows).
         ("GET", "/repos/onyx/onyx/branches", {GitHubAction.REFS_READ}),
-        # Slash-bearing ref / branch names via the trailing wildcard.
         ("GET", "/repos/onyx/onyx/branches/feature/x", {GitHubAction.REFS_READ}),
         ("GET", "/repos/onyx/onyx/git/ref/heads/main", {GitHubAction.REFS_READ}),
         (
@@ -68,7 +65,6 @@ def _graphql(query: str) -> bytes:
         ("GET", "/repos/onyx/onyx/commits/abc123", {GitHubAction.GIT_DATA_READ}),
         ("GET", "/repos/onyx/onyx/releases", {GitHubAction.RELEASES_READ}),
         ("GET", "/repos/onyx/onyx/releases/latest", {GitHubAction.RELEASES_READ}),
-        # Writes.
         (
             "PUT",
             "/repos/onyx/onyx/contents/backend/onyx/main.py",
@@ -92,7 +88,6 @@ def test_rest_route_resolves_to_exactly_one_action(
 @pytest.mark.parametrize(
     "query, expected",
     [
-        # gh resolves the current user via `viewer`.
         ("query { viewer { login } }", {GitHubAction.USER_READ}),
         # gh repo/pr/issue view+list all read through the `repository` root field.
         (
@@ -105,7 +100,6 @@ def test_rest_route_resolves_to_exactly_one_action(
             " { issue(number:12) { title } } }",
             {GitHubAction.REPO_GRAPHQL_READ},
         ),
-        # GraphQL search backs `gh search` / status views.
         (
             'query { search(query:"x", type:ISSUE, first:5) { issueCount } }',
             {GitHubAction.SEARCH_READ},
@@ -121,7 +115,6 @@ def test_rest_route_resolves_to_exactly_one_action(
             " { clientMutationId } }",
             {GitHubAction.COMMENTS_CREATE},
         ),
-        # `gh repo list OWNER` reads via `repositoryOwner`.
         (
             'query { repositoryOwner(login:"onyx") { login } }',
             {GitHubAction.REPO_GRAPHQL_READ},
@@ -164,7 +157,6 @@ def test_rest_request_does_not_trigger_graphql_match() -> None:
         (GitHubAction.CONTENTS_READ, ActionPolicy.ALWAYS),
         (GitHubAction.GIT_DATA_READ, ActionPolicy.ALWAYS),
         (GitHubAction.RELEASES_READ, ActionPolicy.ALWAYS),
-        # Writes require approval out of the box.
         (GitHubAction.ISSUES_CREATE, ActionPolicy.ASK),
         (GitHubAction.COMMENTS_CREATE, ActionPolicy.ASK),
         (GitHubAction.CONTENTS_WRITE, ActionPolicy.ASK),

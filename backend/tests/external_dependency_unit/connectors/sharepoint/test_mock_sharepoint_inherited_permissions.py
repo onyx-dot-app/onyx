@@ -42,9 +42,6 @@ from tests.external_dependency_unit.connectors.sharepoint.conftest import (
 
 pytestmark = pytest.mark.usefixtures("ee_permission_sync")
 
-# A corpus where a part of the files and folders have role assignments of
-# their own. Some of the files with their own have less access than their
-# folder.
 _CORPUS = {
     "num_sites": 2,
     "libraries_per_site": 1,
@@ -118,7 +115,6 @@ def test_an_inherited_file_gets_the_access_of_a_read_of_its_own(
     mock.set_permissions(drive_id=mock.drive_ids()[0], grants=grants)
     mock.set_permissions(item_id=mock.summary()["folder_ids"][0], grants=grants)
     end = time.time()
-    # Today's reads: one for each file, on the fetching path.
     fetched = {
         document.id: document.external_access
         for document in load_all_from_connector(
@@ -139,7 +135,6 @@ def test_an_inherited_file_gets_the_access_of_a_read_of_its_own(
         if p.inherited_access_from is not None
     }
     inherits = set(sources)
-    # The listing names a source for exactly the files with none of their own.
     assert inherits == set(payloads) - unique
     assert inherits and set(payloads) & unique
     kinds = {source.kind for source in sources.values()}
@@ -442,7 +437,6 @@ def test_a_library_is_read_one_page_at_a_time(
     item_reads = mock.op_count("rest.list.items")
     assert item_reads > 2 * len(mock.drive_ids())
     assert len(page_reads) == item_reads
-    # Each library's pages ask for ever higher ids.
     after_ids = [int(page_filter.split()[-1]) for page_filter in page_reads]
     starts = [i for i, after_id in enumerate(after_ids) if after_id == 0]
     assert len(starts) == len(mock.drive_ids())

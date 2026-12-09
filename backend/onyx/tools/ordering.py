@@ -29,14 +29,13 @@ class ToolRank(IntEnum):
     WEB_SEARCH = auto()
     OPEN_URL = auto()
     READ_FILE = auto()
+    LIST_FILES = auto()
     POSTGRES_QUERY = auto()
     IMAGE_GENERATION = auto()
     MEMORY = auto()
     KNOWLEDGE_GRAPH = auto()
     SKILLS_LIST = auto()
     SKILLS_READ = auto()
-    # Copies a skill's files into the sandbox: a skill operation, though it
-    # runs in the VM.
     SKILLS_LOAD = auto()
     SPAWN_AGENT = auto()
     LIST_AGENTS = auto()
@@ -45,7 +44,6 @@ class ToolRank(IntEnum):
     WAIT_AGENT = auto()
     QUESTION = auto()
     SCHEDULED_TASKS = auto()
-    # MCP, OpenAPI and custom tools.
     INTEGRATION = auto()
 
 

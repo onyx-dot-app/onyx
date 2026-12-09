@@ -78,7 +78,8 @@ def test_reads_a_wrapped_claude_plugin() -> None:
         author=PluginAuthor(name="Ana", email="ana@example.com"),
         repository="https://git.test/r",
         keywords=["review"],
-        unused_parts=[PluginUnusedPart.COMMANDS, PluginUnusedPart.HOOKS],
+        # The command loads as a skill; the named hook file is missing.
+        unused_parts=[PluginUnusedPart.HOOKS],
     )
     assert [
         (skill.content.path, skill.content.name, skill.warnings)
@@ -93,6 +94,7 @@ def test_reads_a_wrapped_claude_plugin() -> None:
             ],
         ),
         ("skills/review", "review", []),
+        ("onyx-commands/go", "go", []),
     ]
     assert [need.model_dump() for need in bundle.needs] == [
         {
@@ -128,11 +130,15 @@ def test_reads_a_wrapped_claude_plugin() -> None:
             "url_problem": None,
         },
     ]
-    assert bundle.warnings == []
+    assert bundle.warnings == [
+        ".claude-plugin/plugin.json names the hook file ./hooks/hooks.json, "
+        "which is missing."
+    ]
     assert _paths(bundle.content) == [
         ".claude-plugin/plugin.json",
         ".mcp.json",
         "commands/go.md",
+        "onyx-commands/go/SKILL.md",
         "skills/lint/SKILL.md",
         "skills/review/SKILL.md",
         "skills/review/ref.md",

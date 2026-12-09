@@ -95,7 +95,6 @@ export default function AdminChrome({
   }, [denied, navigation, adminCapabilities]);
 
   let content = children;
-  // While the URL's page renders, the page being left stays as it is.
   if (!routeRendering && isVectorDbRequiredRoute(pathname)) {
     if (isLoading) {
       content = (
@@ -128,17 +127,14 @@ export default function AdminChrome({
       <AdminSidebar />
 
       <RootLayout.App data-main-container>
-        {/* On mobile every sidebar is an off-screen overlay, so the main
-              column always needs a control to bring it back. */}
         {isMobile && (
           <RootLayout.Header>
             <Section
               flexDirection="row"
               justifyContent="start"
               gap={1}
-              padding={2}
               width="auto"
-              className="mx-2"
+              padding={[2, 4]}
             >
               <Button
                 prominence="internal"

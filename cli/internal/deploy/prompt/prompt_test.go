@@ -8,7 +8,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/iostreams"
 )
 
-// interactiveIOS builds an IOStreams that reads input and claims to be a TTY.
 func interactiveIOS(input string) (*iostreams.IOStreams, *bytes.Buffer) {
 	out := &bytes.Buffer{}
 	return &iostreams.IOStreams{

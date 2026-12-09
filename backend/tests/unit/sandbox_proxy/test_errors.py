@@ -25,7 +25,6 @@ def test_http_403_carries_code_and_prose(code: SandboxProxyError) -> None:
     assert body["error"] == code.value
     message = body["message"]
     assert isinstance(message, str)
-    # Prose, not the bare slug restated.
     assert len(message) > 40
     assert message != code.value
 

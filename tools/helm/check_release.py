@@ -25,7 +25,6 @@ def git(*args: str) -> str:
 def target_branch() -> str:
     if base_ref := os.environ.get("GITHUB_BASE_REF"):
         return base_ref
-    # Merge queue refs look like gh-readonly-queue/<target>/pr-<n>-<sha>.
     ref: str = os.environ.get("GITHUB_REF", "")
     if ref.startswith(MERGE_QUEUE_REF_PREFIX):
         return ref.removeprefix(MERGE_QUEUE_REF_PREFIX)
@@ -34,7 +33,6 @@ def target_branch() -> str:
 
 def chart_changed(base: str) -> bool:
     ancestor: str = git("merge-base", base, "HEAD")
-    # Include deleted files and untracked files used by agent stop hooks.
     return bool(
         git("diff", "--name-only", ancestor, "--", *CHART_DIRS)
         or git("ls-files", "--others", "--exclude-standard", "--", *CHART_DIRS)

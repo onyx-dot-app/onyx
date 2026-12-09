@@ -320,8 +320,6 @@ def test_a_multi_select_answer_gives_the_model_every_chosen_option(
             assert [option.label for option in asked.questions[0].options] == _CHANNELS
             url = f"/chat/question-requests/{asked.question_request_id}/answers"
 
-            # Two options for a single-select question, a repeated option, and
-            # an option that the question does not list are refused.
             for channel_labels, scope_labels in (
                 (["Email"], ["Company", "Team (Recommended)"]),
                 (["Email", "Email"], ["Company"]),
@@ -434,7 +432,6 @@ def test_a_typed_message_answers_every_waiting_question(
         answered.raise_for_status()
         continued = _follow(http, session.id, answered.json()["continuation"])
         assert _stops(continued)[-1] == AWAITING_USER
-        # The replayed prefix and the live call each report how it ended.
         resolved = {
             packet.question_request_id: packet
             for packet in _of_type(continued, ToolQuestionResolved)

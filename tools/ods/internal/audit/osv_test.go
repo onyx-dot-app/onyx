@@ -98,7 +98,6 @@ func TestFindingsFromResults(t *testing.T) {
 					{
 						Package: models.PackageInfo{Name: "torch", Version: "2.9.1", Ecosystem: "PyPI"},
 						Groups: []models.GroupInfo{
-							// No CVSS score -> fall back to database_specific.severity.
 							{IDs: []string{"PYSEC-2026-1"}, Aliases: []string{"PYSEC-2026-1"}, MaxSeverity: ""},
 						},
 						Vulnerabilities: []*osvschema.Vulnerability{
@@ -165,7 +164,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 			Package: &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 			Ranges:  []*osvschema.Range{{Type: osvschema.Range_ECOSYSTEM, Events: []*osvschema.Event{{Introduced: "0"}, {Fixed: "3.5.0"}}}},
 		}}},
-		// An interval closed by last_affected below the install.
 		{Id: "GHSA-3", Affected: []*osvschema.Affected{{
 			Package: &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 			Ranges:  []*osvschema.Range{{Type: osvschema.Range_ECOSYSTEM, Events: []*osvschema.Event{{Introduced: "0.5.0"}, {LastAffected: "0.9.0"}}}},
@@ -178,7 +176,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 	if got := fixedFor(vulns, []string{"GHSA-1", "GHSA-2", "GHSA-3"}, models.PackageInfo{Name: "pkg", Version: "1.0.0", Ecosystem: "Nope"}); got != "" {
 		t.Fatalf("fixedFor = %q, want none for an ecosystem the comparator cannot place", got)
 	}
-	// A record that lists 4.0.0 among its affected versions rules it out too.
 	vulns = append(vulns, &osvschema.Vulnerability{Id: "GHSA-5", Affected: []*osvschema.Affected{{
 		Package:  &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 		Versions: []string{"1.0.0", "4.0.0"},
@@ -248,7 +245,6 @@ func TestFixedFor_keepsDistributionReleasesApart(t *testing.T) {
 }
 
 func TestSeverityForGroupPrefersCVSS(t *testing.T) {
-	// CVSS present -> used even when database_specific differs.
 	pkg := models.PackageVulns{
 		Vulnerabilities: []*osvschema.Vulnerability{
 			{Id: "GHSA-x", DatabaseSpecific: dbSpecificSeverity(t, "LOW")},

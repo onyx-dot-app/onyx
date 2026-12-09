@@ -85,10 +85,8 @@ def cleanup_content_for_chunks(
         )
 
     def _remove_contextual_rag(chunk: InferenceChunkUncleaned) -> str:
-        # remove document summary
         if chunk.doc_summary and chunk.content.startswith(chunk.doc_summary):
             chunk.content = chunk.content[len(chunk.doc_summary) :].lstrip()
-        # remove chunk context
         if chunk.chunk_context and chunk.content.endswith(chunk.chunk_context):
             chunk.content = chunk.content[
                 : len(chunk.content) - len(chunk.chunk_context)

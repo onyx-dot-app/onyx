@@ -41,7 +41,6 @@ test.describe("Connector status page: visual @exclusive", () => {
     const idToDelete = ccPairId;
     ccPairId = null;
 
-    // The next theme reuses the connector name.
     await apiClient.deleteCCPair(idToDelete, {
       waitForConnectorDeletion: true,
     });

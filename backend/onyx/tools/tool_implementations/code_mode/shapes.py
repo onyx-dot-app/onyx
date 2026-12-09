@@ -196,8 +196,6 @@ class CodeModeShape(NamedTuple):
     # name of its argument that bounds the number of matches.
     search_name: str
     search_limit_argument: str
-    # The program function that describes one function by name, when the
-    # shape has one.
     describe: ProgramFunction | None
 
     @property
@@ -226,7 +224,6 @@ OPENAI_CODE_MODE = CodeModeShape(
     search_limit_argument="limit",
     describe=None,
 )
-# The shape Claude models are trained on.
 CLAUDE_CODE_MODE = CodeModeShape(
     run_name=EXECUTE_CODE_TOOL_NAME,
     wait_name=POLL_TOOL_NAME,
@@ -249,12 +246,9 @@ CODE_MODE_SHAPES: Mapping[ToolFamily, CodeModeShape] = {
     ToolFamily.CLAUDE: CLAUDE_CODE_MODE,
 }
 
-# The names of each operation across the shapes: a chat's history can hold
-# calls of every shape.
 RUN_TOOL_NAMES = frozenset(shape.run_name for shape in CODE_MODE_SHAPES.values())
 WAIT_TOOL_NAMES = frozenset(shape.wait_name for shape in CODE_MODE_SHAPES.values())
 CODE_MODE_TOOL_NAMES = RUN_TOOL_NAMES | WAIT_TOOL_NAMES
-# Globals that the search and describe functions give programs.
 PROGRAM_SEARCH_NAMES = frozenset(
     {
         TOOL_MATCH_TYPE,

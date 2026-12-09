@@ -5,7 +5,6 @@ import sys
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-# makes it so `PYTHONPATH=.` is not required when running this script
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(parent_dir)
 
@@ -61,7 +60,6 @@ def main() -> None:
             # Delete chunks from the document index first
             print("Deleting orphaned document chunks from the document index")
             successfully_index_deleted_doc_ids: list[str] = []
-            # Process documents in parallel using ThreadPoolExecutor
             with concurrent.futures.ThreadPoolExecutor(max_workers=100) as executor:
 
                 def process_doc(
@@ -90,7 +88,6 @@ def main() -> None:
                         )
                         return None
 
-                # Submit all tasks and gather results
                 futures = [
                     executor.submit(process_doc, doc_id) for doc_id in orphaned_ids
                 ]

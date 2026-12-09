@@ -7,7 +7,8 @@ Create Date: 2026-04-01 10:47:12.593950
 """
 
 from alembic import op
-import sqlalchemy as sa
+
+from onyx.db.engine.migration_catalog import check_constraint_definitions
 
 # revision identifiers, used by Alembic.
 revision = "d8cdfee5df80"
@@ -33,12 +34,10 @@ NEW_VALUES = (
 
 
 def _drop_status_check_constraint() -> None:
-    inspector = sa.inspect(op.get_bind())
-    for constraint in inspector.get_check_constraints(TABLE):
-        if COLUMN in constraint.get("sqltext", ""):
-            constraint_name = constraint["name"]
-            if constraint_name is not None:
-                op.drop_constraint(constraint_name, TABLE, type_="check")
+    definitions = check_constraint_definitions(op.get_bind(), TABLE)
+    for constraint_name, definition in definitions.items():
+        if COLUMN in definition:
+            op.drop_constraint(constraint_name, TABLE, type_="check")
 
 
 def upgrade() -> None:

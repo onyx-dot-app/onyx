@@ -39,6 +39,7 @@ def create_approval_request__no_commit(
     tool_name: str,
     display_name: str,
     arguments: dict[str, JsonValue],
+    reason: str | None = None,
 ) -> UUID:
     return db_session.execute(
         insert(ApprovalRequest)
@@ -53,6 +54,7 @@ def create_approval_request__no_commit(
             # surrogate characters.
             display_name=sanitize_string(display_name),
             arguments=sanitize_json_like(arguments),
+            reason=sanitize_string(reason) if reason is not None else None,
         )
         .returning(ApprovalRequest.id)
     ).scalar_one()
@@ -89,6 +91,25 @@ def approved_call_request(
         .order_by(ApprovalRequest.created_at.desc())
         .limit(1)
     ).first()
+
+
+def approved_card_in_chat(
+    db_session: Session, chat_session_id: UUID, tool_call_id: str, action_id: str
+) -> JsonValue | None:
+    """The card the user approved for a call in the chat; None when the call
+    has no approved request. A tool that does not know its response finds the
+    call by its ID, which the model makes unique."""
+    return db_session.scalar(
+        select(ApprovalRequest.arguments)
+        .where(
+            ApprovalRequest.chat_session_id == chat_session_id,
+            ApprovalRequest.tool_call_id == tool_call_id,
+            ApprovalRequest.action_id == action_id,
+            ApprovalRequest.decision == ApprovalDecision.APPROVED,
+        )
+        .order_by(ApprovalRequest.created_at.desc())
+        .limit(1)
+    )
 
 
 def record_approval_decision__no_commit(

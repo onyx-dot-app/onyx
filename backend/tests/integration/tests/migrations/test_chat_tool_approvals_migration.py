@@ -90,7 +90,6 @@ def craft_history(
         database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
     )
     with engine.begin() as conn:
-        # Cascades to the servers' tools, app identities and policies.
         conn.execute(text("DELETE FROM mcp_server"))
         conn.execute(text("DELETE FROM build_session"))
 

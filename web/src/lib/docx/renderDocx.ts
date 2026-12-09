@@ -18,7 +18,6 @@ export async function renderDocx(buffer: ArrayBuffer) {
     renderFootnotes: true,
     renderEndnotes: true,
   });
-  // Allow document links and embedded images, but not executable URLs.
   body.innerHTML = DOMPurify.sanitize(body.innerHTML, {
     ALLOWED_URI_REGEXP: /^(?:https?|mailto):/i,
   });

@@ -25,7 +25,6 @@ HUNK_HEADER_MARKERS = (ADD_FILE_MARKER, DELETE_FILE_MARKER, UPDATE_FILE_MARKER)
 _HEREDOC_OPENERS = ("<<EOF", "<<'EOF'", '<<"EOF"')
 _SOURCE_LINE_ENDING = re.compile(r"\r\n|\r|\n")
 _DEFAULT_LINE_ENDING = "\n"
-# Typographic punctuation folded to ASCII in the most lenient seek pass.
 _PUNCTUATION_TO_ASCII = str.maketrans(
     {
         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
@@ -47,18 +46,15 @@ _SEEK_PASSES: tuple[Callable[[str], str], ...] = (
 # Largest input of a file tool call (a patch, the strings of an edit, or the
 # contents of a write), in UTF-8 bytes.
 FILE_TOOL_MAX_INPUT_BYTES = 1 << 20
-# Largest file that the file tools read to update it, and that an edit makes.
 FILE_TOOL_MAX_FILE_BYTES = 10 << 20
 # Largest total of updated file contents that one patch holds before it
 # writes: the server keeps them in memory.
 APPLY_PATCH_MAX_STAGED_BYTES = 32 << 20
-# Most lines of a file that an update reads.
 MAX_UPDATE_LINES = 500_000
 # Most source lines that the searches of one patch read (all hunks, all
 # passes): a patch of many hunks must not hold an API thread.
 MAX_SEEK_LINES = 50_000_000
 
-# (start index in the source lines, number of source lines replaced, new lines)
 Replacement = tuple[int, int, list[str]]
 
 
@@ -293,7 +289,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
     )
     error = _envelope_error(lines)
     if error is not None:
-        # Lenient: a heredoc wrapper around the envelope.
         if not (
             len(lines) >= 4
             and lines[0] in _HEREDOC_OPENERS
@@ -304,7 +299,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
         inner_error = _envelope_error(lines)
         if inner_error is not None:
             raise inner_error
-    # lines[0] is `*** Begin Patch` and lines[-1] is `*** End Patch`.
     end_index = len(lines) - 1
     hunks: list[PatchHunk] = []
     index = 1
@@ -378,8 +372,6 @@ def _seek_sequence(
     for normalize in _SEEK_PASSES:
         budget.spend(len(lines) - search_start)
         wanted = [normalize(line) for line in pattern]
-        # fallback[i]: the longest proper prefix of wanted[: i + 1] that is
-        # also its suffix.
         fallback = [0] * len(wanted)
         matched = 0
         for index in range(1, len(wanted)):
@@ -594,7 +586,6 @@ def edit_text(original: str | None, old: str, new: str, replace_all: bool) -> st
 
     def matches() -> Iterator[tuple[int, int]]:
         """The span in `original` of each match, left to right, without overlaps."""
-        # The index in `text` of each CRLF.
         crlf_indexes = (
             crlf.start() - crlfs_before
             for crlfs_before, crlf in enumerate(re.finditer("\r\n", original))

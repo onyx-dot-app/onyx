@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 class SlackEntities(BaseModel):
     """Pydantic model for Slack federated search entities."""
 
-    # Channel filtering
     search_all_channels: bool = Field(
         default=True,
         description="Search all accessible channels. If not set, must specify channels below.",
@@ -20,7 +19,6 @@ class SlackEntities(BaseModel):
         description="List of channel names or patterns to exclude e.g. 'private-*, customer-*, secure-channel'.",
     )
 
-    # Direct message filtering
     include_dm: bool = Field(
         default=True,
         description="Include user direct messages in search results",
@@ -30,19 +28,16 @@ class SlackEntities(BaseModel):
         description="Include group direct messages (multi-person DMs) in search results",
     )
 
-    # Private channel filtering
     include_private_channels: bool = Field(
         default=True,
         description="Include private channels in search results (user must have access)",
     )
 
-    # Date range filtering
     default_search_days: int = Field(
         default=30,
         description="Maximum number of days to search back. Increasing this value degrades answer quality.",
     )
 
-    # Message count per slack request
     max_messages_per_query: int = Field(
         default=10,
         description=(
@@ -159,7 +154,6 @@ class SlackSearchResult(BaseModel):
     )
     score: Optional[float] = Field(default=None, description="Search relevance score")
 
-    # Additional context
     thread_ts: Optional[str] = Field(
         default=None, description="Thread timestamp if in a thread"
     )
@@ -178,7 +172,6 @@ class SlackSearchResponse(BaseModel):
         default=None, description="Cursor for pagination"
     )
 
-    # Metadata
     channels_searched: Optional[list[str]] = Field(
         default=None, description="Channels that were searched"
     )

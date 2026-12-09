@@ -158,7 +158,6 @@ async def test_refresh_after_revoke_does_not_revive_session(
     try:
         token = await strategy.write_token(user)
         written_tokens.append(token)
-        # The refresh route authenticated the request while the session was live.
         assert await _read_user_id(token) == str(user.id)
 
         await strategy.revoke_user_sessions(str(user.id))

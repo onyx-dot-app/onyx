@@ -7,7 +7,6 @@ export const setupGoogleDriveOAuth = async ({
 }: {
   isAdmin: boolean;
   name: string;
-  // OAuth app ({"web": {...}}) to store on the credential.
   appCredential: Record<string, unknown>;
 }): Promise<[string | null, string]> => {
   const credentialCreationResponse = await fetch("/api/manage/credential", {

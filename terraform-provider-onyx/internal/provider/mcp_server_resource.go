@@ -262,8 +262,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 	if config.AuthType.IsUnknown() {
 		return
 	}
-	// Null when the configuration leaves it out: the schema default applies to
-	// the plan, not to the configuration this reads.
 	authType := config.AuthType.ValueString()
 	if authType == "" {
 		authType = client.MCPAuthNone
@@ -350,8 +348,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 
-	// PER_USER: the template names the fields, and the applying admin supplies
-	// their own values for them.
 	if headersKnown && !headersSet {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("auth_template_headers"),
@@ -377,8 +373,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 }
 
-// attributeIsSet reports whether an optional attribute carries a value, and
-// whether that is knowable while the plan is built.
 func attributeIsSet(value interface {
 	IsNull() bool
 	IsUnknown() bool

@@ -489,7 +489,6 @@ class CCPairManager:
         response.raise_for_status()
         response_str = response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(response_str, str):
             return None
 
@@ -567,7 +566,6 @@ class CCPairManager:
         doc_sync_response.raise_for_status()
         doc_sync_response_str = doc_sync_response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(doc_sync_response_str, str):
             return None
 
@@ -588,7 +586,6 @@ class CCPairManager:
         group_sync_response.raise_for_status()
         group_sync_response_str = group_sync_response.json()
 
-        # If the response itself is a datetime string, parse it
         if not isinstance(group_sync_response_str, str):
             return None
 
@@ -634,9 +631,7 @@ class CCPairManager:
         user_performing_action: DATestUser,
         timeout: float = MAX_DELAY,
         number_of_updated_docs: int = 0,
-        # Sometimes waiting for a group sync is not necessary
         should_wait_for_group_sync: bool = True,
-        # Sometimes waiting for a document index sync is not necessary
         should_wait_for_index_sync: bool = True,
         # Docs whose permission change must reach the index before this returns
         doc_ids: Collection[str] | None = None,
@@ -653,7 +648,6 @@ class CCPairManager:
         group_start = group_sync_after or after
         start = time.monotonic()
         while True:
-            # We are treating both syncs as part of one larger permission sync job
             doc_last_synced = CCPairManager.get_doc_sync_task(
                 cc_pair, user_performing_action
             )
@@ -691,16 +685,12 @@ class CCPairManager:
             )
             time.sleep(1)
 
-        # TODO: remove this sleep,
-        # this shouldnt be necessary but something is off with the timing for the sync jobs
         time.sleep(1)
 
         if not should_wait_for_index_sync:
             return
 
         print("waiting for document index sync")
-        # wait for the document index sync to complete once the permission sync is
-        # complete
         start = time.monotonic()
         while True:
             doc_sync_statuses = CCPairManager.get_doc_sync_statuses(

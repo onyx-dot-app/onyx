@@ -130,9 +130,18 @@ candidate sections together, so it can compare across documents. `RerankingModel
 `natural_language_processing/search_nlp_models.py`, but only the unused
 `warm_up_cross_encoder` builds one.
 
-**No decision model.** Search does not use the DECISION model. No role selects
-one ([[llm-providers]]), so selection and expansion use `selection_llm`, with the
-primary model as fallback (see below).
+**Decision-model selection.** When the SEARCH_SELECTION default is a
+decision-only model, `SearchTool._resolve_decision_client` builds a
+`DecisionClient` (`llm/factory.py:get_search_selection_decision_client`), and
+`selection_llm` falls back to the primary model. `_select_with_decision_model`
+ranks up to `RERANK_POOL_SIZE` fused sections in one decision call
+(`backend/onyx/secondary_llm_flows/decision_rerank_expansion.py`, flow
+`SEARCH_SECTION_RERANK`) and expands the top fused sections speculatively
+meanwhile. `search_utils.expand_section_with_context` asks the decision model
+for the expansion level (`SEARCH_CONTEXT_EXPANSION_DECISION`) and falls back to
+`selection_llm` when that call fails. A failed ranking call uses LLM selection.
+Turns that must not persist content (incognito) skip the decision client,
+which has no request policy. A chat model as the default uses LLM selection.
 
 **Three model clients.** Query expansion, scope and time decisions, and Slack
 query processing use the agent's primary model. LLM selection and relevance

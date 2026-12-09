@@ -643,7 +643,6 @@ def test_private_mcp_keepalive_rechecks_actual_peer(
 
                     for index in range(3):
                         if index == 1:
-                            # DNS changes, but the existing socket remains private.
                             dns_answers = ("8.8.8.8",)
                         elif index == 2:
                             mcp_ssrf_settings.ssrf_protection_level = (

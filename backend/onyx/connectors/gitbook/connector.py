@@ -259,8 +259,6 @@ def _render_table_cell(
         col_type = str(col_def.get("type", ""))
         if col_type == "select":
             return _escape_table_cell(_table_select_label(value, col_def))
-        # an unresolved string in a fragment-backed table (or a text column)
-        # is an opaque fragment id, not content
         if fragments_by_id or col_type == "text":
             return ""
         return _escape_table_cell(value)
@@ -287,7 +285,6 @@ def _render_table(node: dict[str, Any]) -> str:
         if isinstance(col, str)
     ]
     if not columns or not isinstance(records, dict):
-        # unrecognized table shape: surface all cell fragments as plain text
         return _render_fragments(node, 0)
 
     fragments_by_id: dict[str, dict[str, Any]] = {}
@@ -488,7 +485,6 @@ class GitbookConnector(LoadConnector, PollConnector):
             while pages:
                 page = pages.pop(0)
 
-                # always traverse children, even if this page falls outside the window
                 pages.extend(page.get("pages", []))
 
                 last_modified = _page_last_modified(page)

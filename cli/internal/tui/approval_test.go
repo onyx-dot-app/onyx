@@ -21,8 +21,7 @@ type decidingClient struct {
 	decisions []models.ApprovalDecision
 	answers   []models.QuestionAnswers
 	// The decision the server saves; by default, the one sent.
-	result *models.ApprovalDecisionResult
-	// The continuation that the default result names.
+	result       *models.ApprovalDecisionResult
 	continuation *models.ChatStream
 	err          error
 }
@@ -82,7 +81,6 @@ func approvalEntry(t *testing.T, m Model, id string) string {
 	return ""
 }
 
-// decide runs the decision command and feeds its result back to the model.
 func decide(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
 	if cmd == nil {
@@ -129,7 +127,6 @@ func TestApprovalShortcutsDecide(t *testing.T) {
 			if !m.isStreaming || m.activeApproval() >= 0 {
 				t.Fatal("decision must close the card for input and keep the stream")
 			}
-			// The server's resolved packet repeats the outcome and ends the card.
 			m = receive(t, m, ch, models.ToolApprovalResolvedEvent{ApprovalID: "a1", Outcome: tt.outcome})
 			if got := approvalEntry(t, m, "a1"); got != "● "+tt.record || len(m.approvals) != 0 {
 				t.Fatalf("resolved packet changed the record: %q", got)
@@ -281,7 +278,6 @@ func TestApprovalQueueActivatesInOrder(t *testing.T) {
 
 func TestStopLeavesTheOutcomeToTheServer(t *testing.T) {
 	saved := waitingSession(t)
-	// The Stop rejected the request.
 	saved.Packets[0] = append(saved.Packets[0][:2], savedPacket(t, map[string]any{"type": "tool_approval_resolved", "approval_id": "a1", "outcome": "rejected"}))
 	saved.ApprovalsVersion = "v2"
 	client := &resumingClient{saved: saved}
@@ -324,7 +320,6 @@ func TestStopLeavesTheOutcomeToTheServer(t *testing.T) {
 
 func TestReloadAfterStopShowsTheSavedOutcomeOfTheCard(t *testing.T) {
 	saved := waitingSession(t)
-	// The Stop rejected the request.
 	saved.Packets[0] = append(saved.Packets[0][:2], savedPacket(t, map[string]any{"type": "tool_approval_resolved", "approval_id": "a1", "outcome": "rejected"}))
 	client := &resumingClient{saved: saved}
 	m, ch := streamingModel(client)
@@ -391,7 +386,6 @@ func TestEscAfterTheStopForDecisionsDoesNothing(t *testing.T) {
 	m = receive(t, m, ch, approvalRequest("a1"))
 	reason := models.StopReasonAwaitingUser
 	m = receive(t, m, ch, models.StopEvent{StopReason: &reason})
-	// The stream has not closed yet.
 	for _, key := range []tea.KeyPressMsg{{Code: tea.KeyEscape}, {Code: 'c', Mod: tea.ModCtrl}} {
 		m.streamCancel = func() { t.Fatalf("%s cut the stream of a response that waits", key.String()) }
 		m, _ = press(t, m, key)
@@ -430,23 +424,16 @@ func TestApprovalCardStripsHostileContent(t *testing.T) {
 	}
 }
 
-// resumingClient serves a session's running response.
 type resumingClient struct {
 	decidingClient
-	running chan models.StreamEvent
-	resumed []string
-	// requests records the stream and cursor of each resume.
-	requests []resumeRequest
-	// sent answers SendMessageStream.
-	sent chan models.StreamEvent
-	// saved answers GetChatSession.
-	saved *models.ChatSessionDetailResponse
-	// status answers ChatSessionStatus when set.
-	status *models.ChatSessionStatus
-	// statusErr fails ChatSessionStatus.
+	running   chan models.StreamEvent
+	resumed   []string
+	requests  []resumeRequest
+	sent      chan models.StreamEvent
+	saved     *models.ChatSessionDetailResponse
+	status    *models.ChatSessionStatus
 	statusErr error
-	// stops receives the stream ID of each Stop.
-	stops chan int
+	stops     chan int
 }
 
 func (c *resumingClient) SendMessageStream(context.Context, string, *string, int, *int, []models.FileDescriptorPayload, *models.LLMOverride) <-chan models.StreamEvent {
@@ -474,7 +461,6 @@ func savedPacket(t *testing.T, obj map[string]any) json.RawMessage {
 	return line
 }
 
-// messages runs cmd, and each command of a batch, and returns their messages.
 func messages(t *testing.T, cmd tea.Cmd) []tea.Msg {
 	t.Helper()
 	if cmd == nil {
@@ -492,7 +478,6 @@ func messages(t *testing.T, cmd tea.Cmd) []tea.Msg {
 	return all
 }
 
-// waitingSession is a saved session whose response 2 waits for a1.
 func waitingSession(t *testing.T) *models.ChatSessionDetailResponse {
 	t.Helper()
 	packet := func(obj map[string]any) json.RawMessage { return savedPacket(t, obj) }
@@ -510,7 +495,6 @@ func waitingSession(t *testing.T) *models.ChatSessionDetailResponse {
 	}
 }
 
-// run runs cmd and feeds its message back to the model.
 func run(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	t.Helper()
 	if cmd == nil {
@@ -531,8 +515,6 @@ func TestApprovalPendingErrorShowsTheWaitingRequestAndKeepsDraft(t *testing.T) {
 	}
 }
 
-// approvalPendingShowsTheWaitingRequest sends a message that rejection
-// rejects, and checks that the draft and the waiting request show.
 func approvalPendingShowsTheWaitingRequest(t *testing.T, rejection models.StreamEvent) {
 	t.Helper()
 	client := &resumingClient{sent: make(chan models.StreamEvent, 1), saved: waitingSession(t)}
@@ -562,7 +544,6 @@ func approvalPendingShowsTheWaitingRequest(t *testing.T, rejection models.Stream
 		t.Fatalf("message = %q", warning)
 	}
 
-	// The session load shows the request that waits.
 	close(client.sent)
 	for _, msg := range messages(t, cmd) {
 		updated, _ = m.Update(msg)
@@ -592,8 +573,6 @@ func approvalPendingShowsTheWaitingRequest(t *testing.T, rejection models.Stream
 	}
 }
 
-// stoppedForDecisions is a chat whose response 2 stopped its stream to wait
-// for a1 and a2.
 func stoppedForDecisions(t *testing.T, client api.ClientAPI) Model {
 	t.Helper()
 	m, ch := streamingModel(client)
@@ -640,8 +619,6 @@ func TestDecisionsFollowTheContinuationThatTheServerNames(t *testing.T) {
 	if len(client.requests) != 1 || *client.requests[0].streamID != 3 || client.requests[0].cursor != 0 || m.streamCh != client.running {
 		t.Fatalf("requests = %+v, want stream 3 from cursor 0", client.requests)
 	}
-	// The continuation replays the response with the saved outcomes, then
-	// sends the same outcomes again live.
 	for _, event := range []models.StreamEvent{
 		models.StreamCursorEvent{StreamID: 3},
 		models.MessageIDEvent{ReservedAgentMessageID: 2},
@@ -689,9 +666,7 @@ func TestRootDecisionWithoutContinuationFollowsTheResponseAfterTheTurnThatHoldsT
 	client := &pollingClient{
 		resumingClient: &resumingClient{running: make(chan models.StreamEvent, 8)},
 		statuses: []models.ChatSessionStatus{
-			// Another model's resume holds the chat when the decisions land.
 			{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: 4, ResponseIDs: []int{5}}},
-			// Its release hands the chat to this response's resume.
 			{IsProcessing: true},
 			{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: 6, ResponseIDs: []int{2}}},
 		},
@@ -773,7 +748,6 @@ func TestResumingARunningSessionShowsItsWaitingRequest(t *testing.T) {
 	if len(client.resumed) != 1 || client.resumed[0] != "session-1" || !m.isStreaming {
 		t.Fatalf("did not follow the running response: resumed=%v", client.resumed)
 	}
-	// The replay of the response replaces its saved copy.
 	m = receive(t, m, client.running, models.MessageIDEvent{ReservedAgentMessageID: 2})
 	for _, e := range m.viewport.entries {
 		if strings.Contains(e.content, "partial") {
@@ -794,7 +768,6 @@ func (c *resumingClient) ChatSessionStatus(context.Context, string) (models.Chat
 	if c.status != nil {
 		return *c.status, nil
 	}
-	// Like the API client, a failed query reports a running session.
 	return models.ChatSessionStatus{IsProcessing: c.statusErr != nil}, c.statusErr
 }
 
@@ -837,7 +810,6 @@ func TestResumeKeepsTheSavedResponseWhenReplayIsUnavailable(t *testing.T) {
 		t.Fatal("input was released before the session loaded again")
 	}
 
-	// The session loads again with the finished response.
 	if cmd == nil {
 		t.Fatal("the session was not loaded again")
 	}
@@ -911,7 +883,6 @@ func TestApprovalCardShowsAllArgumentsOnRequest(t *testing.T) {
 		t.Fatalf("the card keeps escape sequences: %q", full)
 	}
 	plain := stripANSI(full)
-	// Wrapped rows hold the whole value: joined, they contain it.
 	joined := strings.Join(strings.Fields(plain), " ")
 	if !strings.Contains(joined, "k10: "+strings.TrimSpace(long)) || !strings.Contains(plain, "    see this") {
 		t.Fatalf("the card does not show every argument in full:\n%s", plain)
@@ -1047,8 +1018,6 @@ func TestFailedApprovalsLoadIsRetried(t *testing.T) {
 	}
 }
 
-// feedApprovalLoads feeds cmd's messages to m, and the session loads that
-// they start, but not the status reads that follow them.
 func feedApprovalLoads(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
 	for _, msg := range messages(t, cmd) {
@@ -1067,8 +1036,6 @@ func feedApprovalLoads(t *testing.T, m Model, cmd tea.Cmd) Model {
 	return m
 }
 
-// agentWaitingClient reports a background agent whose request waits in
-// approvals version v2.
 func agentWaitingClient(t *testing.T) *resumingClient {
 	t.Helper()
 	saved := waitingSession(t)
@@ -1155,7 +1122,6 @@ func TestRootTurnThatAgentResultsStartIsFollowed(t *testing.T) {
 	client := &pollingClient{
 		resumingClient: &resumingClient{running: make(chan models.StreamEvent, 8)},
 		statuses: []models.ChatSessionStatus{
-			// The root's turn for the agent's result prepares, then streams.
 			{IsProcessing: true},
 			{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: 7, ResponseIDs: []int{9}}},
 		},
@@ -1206,8 +1172,6 @@ func finishedReplyClient(t *testing.T) *pollingClient {
 	}
 }
 
-// answerEnds ends an answer, confirms it with status, and returns the
-// commands that follow.
 func answerEnds(t *testing.T, client api.ClientAPI, status models.ChatSessionStatus) (Model, tea.Cmd) {
 	t.Helper()
 	m, ch := streamingModel(client)
@@ -1363,7 +1327,6 @@ func TestAgentsFirstRequestFoundBetweenReadsKeepsTheWatch(t *testing.T) {
 			{ApprovalsVersion: "v1", HasActiveSubagents: true},
 			// The agent parks at its first request: a waiting agent is not active.
 			{ApprovalsVersion: "v2"},
-			// Another client approves it.
 			{ApprovalsVersion: "v3"},
 		},
 		sessions: map[string]*models.ChatSessionDetailResponse{
@@ -1500,10 +1463,8 @@ func TestAgentDecisionPollsWhileTheAgentRuns(t *testing.T) {
 		statuses: []models.ChatSessionStatus{
 			// The decided agent counts as active before its host starts.
 			{ApprovalsVersion: "v2", HasActiveSubagents: true},
-			// The resumed agent asks again, then waits for that decision.
 			{ApprovalsVersion: "v3", HasActiveSubagents: true},
 			{ApprovalsVersion: "v3"},
-			// Another client rejects the later request.
 			{ApprovalsVersion: "v4"},
 		},
 		sessions: map[string]*models.ChatSessionDetailResponse{
@@ -1526,9 +1487,6 @@ func TestAgentDecisionPollsWhileTheAgentRuns(t *testing.T) {
 	}
 }
 
-// rootDecidedElsewhere answers status reads as if another client decided
-// a1 and a2 of response 2, which prepares its continuation and then
-// continues on stream 3.
 func rootDecidedElsewhere(t *testing.T) *pollingClient {
 	t.Helper()
 	decided := waitingSession(t)

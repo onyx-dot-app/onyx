@@ -75,7 +75,6 @@ _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.CHAT_COMPACTION: "chat_compaction",
 }
 
-# Queues where prefetched (unacked) task counts are meaningful
 _UNACKED_QUEUES: list[str] = [
     OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,
     OnyxCeleryQueues.DOCCONVERSION,
@@ -150,7 +149,6 @@ class _CachedCollector(Collector):
                 type(self).__name__,
                 self._collect_timeout,
             )
-            # This line opens the throttle window for the stall warnings.
             with self._lock:
                 self._last_stall_log = time.monotonic()
             return self._cached_or_empty()
@@ -258,7 +256,6 @@ class QueueDepthCollector(_CachedCollector):
             length = celery_get_queue_length(queue_name, redis_client)
             depth.add_metric([label], length)
 
-            # Peek at the oldest message to get its age
             if length > 0:
                 age = self._get_oldest_message_age(redis_client, queue_name, now)
                 if age is not None:
@@ -371,7 +368,6 @@ class WorkerHeartbeatMonitor:
     Runs in a daemon thread started once during worker setup.
     """
 
-    # Consider a worker down if no heartbeat received for this long.
     _HEARTBEAT_TIMEOUT_SECONDS = 120.0
 
     def __init__(self, celery_app: Any) -> None:

@@ -222,7 +222,6 @@ def test_share_gives_at_least_available(
 
     state = _state(db_session, hidden, shared.id)
     assert state is not None and state.installation_policy == AVAILABLE
-    # The floor does not lower a more open setting.
     state = _state(db_session, required, shared.id)
     assert state is not None and state.installation_policy == REQUIRED
 

@@ -25,17 +25,11 @@ const saved: PluginUploadResult = {
     id: "kit",
     name: "review-kit",
     kind: "plugin",
-    name_in_use: {
-      name: "uploads:review-kit:review",
-      used_by_plugin: "review-kit",
-      used_by_source: "My uploads",
-    },
   }),
   enabled: true,
   unchanged: false,
 };
 
-// Saves the upload from one button.
 jest.mock("@/sections/plugins/UploadPluginForm", () => ({
   __esModule: true,
   UploadPluginForm: ({
@@ -51,7 +45,7 @@ jest.mock("@/sections/plugins/UploadPluginForm", () => ({
 
 afterEach(() => jest.restoreAllMocks());
 
-test("a saved plugin with a skill that does not load says why", async () => {
+test("a saved plugin says that Onyx added it", async () => {
   const warning = jest.spyOn(toast, "warning");
   const success = jest.spyOn(toast, "success");
   render(
@@ -63,10 +57,8 @@ test("a saved plugin with a skill that does not load says why", async () => {
 
   await setupUser().click(screen.getByRole("button", { name: "Save" }));
 
-  expect(warning).toHaveBeenCalledWith(
-    "Not loaded: uploads:review-kit:review is already used by review-kit (My uploads)"
-  );
-  expect(success).not.toHaveBeenCalled();
+  expect(success).toHaveBeenCalledTimes(1);
+  expect(warning).not.toHaveBeenCalled();
 });
 
 test("a save replaces the upload page, so Back does not reopen it", async () => {

@@ -7,10 +7,6 @@ import { guardPortalClick } from "@opal/core/interactive/utils";
 import type { ButtonType, WithoutStyles } from "@opal/types";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type InteractiveStatefulVariant =
   | "select-light"
   | "select-heavy"
@@ -118,10 +114,6 @@ interface InteractiveStatefulProps extends WithoutStyles<
    */
   disabled?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// InteractiveStateful
-// ---------------------------------------------------------------------------
 
 /**
  * Stateful interactive surface primitive.

@@ -59,8 +59,6 @@ Examples:
 	return cmd
 }
 
-// runFmtTerraform writes unparseable and changed files to stderr and reports
-// whether every file was already formatted.
 func runFmtTerraform(args []string, check bool, stderr io.Writer) (bool, error) {
 	// The repository root only shortens paths and supplies the default target,
 	// so explicit arguments still work outside a checkout.

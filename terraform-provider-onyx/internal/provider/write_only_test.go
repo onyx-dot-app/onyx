@@ -126,8 +126,6 @@ func TestEitherAttributeIsSet(t *testing.T) {
 	}
 }
 
-// fakePrivateState stands in for the framework's private-state type, which
-// lives in an internal package.
 type fakePrivateState struct {
 	values map[string][]byte
 }

@@ -14,6 +14,7 @@ from sqlalchemy.dialects import postgresql as psql
 import logging
 
 from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import foreign_keys
 
 logger = logging.getLogger("alembic.runtime.migration")
 
@@ -28,7 +29,6 @@ def upgrade() -> None:
     """Swap user_file primary key from integer to UUID."""
 
     bind = op.get_bind()
-    inspector = sa.inspect(bind)
 
     # Verify we're in the expected state
     user_file_columns = column_names(bind, "user_file")
@@ -130,11 +130,10 @@ def upgrade() -> None:
     )
 
     # Add foreign keys for project__user_file
-    existing_fks = inspector.get_foreign_keys("project__user_file")
+    existing_fks = foreign_keys(bind, "project__user_file")
 
     has_user_file_fk = any(
-        fk.get("referred_table") == "user_file"
-        and fk.get("constrained_columns") == ["user_file_id"]
+        fk.referred_table == "user_file" and fk.constrained_columns == ["user_file_id"]
         for fk in existing_fks
     )
 
@@ -149,8 +148,7 @@ def upgrade() -> None:
         logger.info("Added project__user_file -> user_file foreign key")
 
     has_project_fk = any(
-        fk.get("referred_table") == "user_project"
-        and fk.get("constrained_columns") == ["project_id"]
+        fk.referred_table == "user_project" and fk.constrained_columns == ["project_id"]
         for fk in existing_fks
     )
 

@@ -32,7 +32,6 @@ function GroupsList({ groups, searchQuery }: GroupsListProps) {
     );
   }
 
-  // Basic leads the built-in groups, above Admin.
   const builtInGroups = filtered
     .filter(isBuiltInGroup)
     .sort((a, b) => Number(b.name === "Basic") - Number(a.name === "Basic"));

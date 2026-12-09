@@ -132,7 +132,6 @@ def test_entering_and_leaving_perm_sync_changes_visibility(
         lambda: not _can_find(text, basic_user), "the document to close", MAX_DELAY
     )
 
-    # SYNC -> PUBLIC.
     public = ConnectorEditManager.current_proposal(cc_pair.id, admin_user)
     public.access_type = AccessType.PUBLIC
     plan = ConnectorEditManager.plan(cc_pair.id, public, admin_user)

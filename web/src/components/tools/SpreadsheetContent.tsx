@@ -174,16 +174,12 @@ function SpreadsheetContent({
 
         let fetchedSheets: SpreadsheetSheet[];
         if (contentType.toLowerCase().includes("application/json")) {
-          // Backend-parsed spreadsheet payload
           const preview = parseSpreadsheetPreview(await response.text());
           if (!preview) {
             throw new Error("Failed to parse spreadsheet preview");
           }
           fetchedSheets = preview.sheets;
         } else {
-          // `parsed=true` is a passthrough for non-spreadsheet files (e.g. a
-          // CSV whose display name is missing or renamed) — the body is plain
-          // CSV text, rendered as a single sheet.
           const contentLength = response.headers.get("Content-Length");
           const fileSizeInMB = contentLength
             ? parseInt(contentLength) / (1024 * 1024)

@@ -117,9 +117,7 @@ class TestGetLimitForUsageType:
             "fetch_versioned_implementation",
             return_value=lambda _tenant_id: overrides,
         ):
-            # Trial field set: the override is the new total, not an addition.
             assert get_limit_for_usage_type(UsageType.LLM_COST, True, _TENANT) == 5000
-            # Paid field unset: the paid policy still applies.
             assert (
                 get_limit_for_usage_type(UsageType.LLM_COST, False, _TENANT)
                 == CLOUD_PAID.allowances[UsageType.LLM_COST].limit
@@ -367,8 +365,6 @@ class TestIsOnyxManagedProvider:
                 {"vertex_credentials": _ONYX_SERVICE_ACCOUNT},
                 False,
             ),
-            # The tenant's own service account, or another provider carrying
-            # the same string, is not Onyx's Vertex.
             (
                 True,
                 _VERTEX,

@@ -57,8 +57,6 @@ func gitrelFakeGH(t *testing.T, caseArms string) func() [][]string {
 	}
 }
 
-// gitrelCallsWithPrefix returns the recorded calls whose argv starts with
-// prefix.
 func gitrelCallsWithPrefix(calls [][]string, prefix ...string) [][]string {
 	matched := [][]string{}
 	for _, call := range calls {
@@ -77,8 +75,6 @@ func gitrelAssertArgs(t *testing.T, got, want []string) {
 	}
 }
 
-// gitrelCommit writes content to filename and commits it with msg in dir,
-// returning the commit SHA.
 func gitrelCommit(t *testing.T, dir, filename, content, msg string) string {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0o644); err != nil {
@@ -89,14 +85,12 @@ func gitrelCommit(t *testing.T, dir, filename, content, msg string) string {
 	return gittest.Git(t, dir, "rev-parse", "HEAD")
 }
 
-// gitrelRefExists reports whether ref resolves in the repository at dir.
 func gitrelRefExists(dir, ref string) bool {
 	cmd := exec.Command("git", "rev-parse", "-q", "--verify", ref)
 	cmd.Dir = dir
 	return cmd.Run() == nil
 }
 
-// gitrelReadFile returns the content of a file in dir.
 func gitrelReadFile(t *testing.T, dir, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, name))

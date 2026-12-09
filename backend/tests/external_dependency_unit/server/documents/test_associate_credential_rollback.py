@@ -30,7 +30,6 @@ def test_validation_failure_leaves_a_connector_this_flow_did_not_create(
     caller = create_test_user(db_session, "associate_caller", is_admin=True)
 
     suffix = uuid4().hex[:8]
-    # standalone, no cc_pair — the state POST /admin/connector leaves behind
     connector = Connector(
         name=f"orphan-connector-{suffix}",
         source=DocumentSource.MOCK_CONNECTOR,

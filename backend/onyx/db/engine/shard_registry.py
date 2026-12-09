@@ -325,7 +325,6 @@ class ShardRegistry:
 
     @classmethod
     def get_engine(cls, shard_name: str) -> Engine:
-        # Imported here: sql_engine imports this module for pool sizing.
         from onyx.db.engine.sql_engine import SqlEngine
 
         if is_default_shard(shard_name):
@@ -380,7 +379,6 @@ class ShardRegistry:
         )
 
         engine_kwargs: dict[str, Any] = dict(profile.engine_kwargs)
-        # NullPool deployments carry no pool sizing to override.
         if "pool_size" in engine_kwargs:
             (
                 engine_kwargs["pool_size"],

@@ -40,7 +40,6 @@ const DEFAULT_API_MODE: PortkeyApiMode = "chat_completions";
 const PORTKEY_API_MODE_KEY = "portkey_api_mode";
 const DEFAULT_DISPLAY_NAME = "Portkey Gateway";
 
-// Switching modes replaces these, but leaves a self-hosted base alone.
 const KNOWN_DEFAULT_BASES = new Set<string>([
   DEFAULT_API_BASE_OPENAI,
   DEFAULT_API_BASE_ANTHROPIC,

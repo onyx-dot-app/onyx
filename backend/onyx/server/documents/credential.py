@@ -301,7 +301,6 @@ def swap_credentials_for_connector(
 ) -> StatusResponse:
     new_credential_id = credential_swap_req.new_credential_id
 
-    # GATE 2 on the connector: swapping its credential is an Editor action.
     if not verify_user_can_edit_connector(
         credential_swap_req.connector_id, db_session, user
     ):

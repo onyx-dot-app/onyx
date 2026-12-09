@@ -19,7 +19,6 @@ from onyx.connectors.models import ConnectorFailure, Document
 
 _LISTER = "lister@example.com"
 _OWNER = "owner@example.com"
-# A type with no branch of its own, read by its extension.
 _MARKDOWN_FILE = {
     "id": "file_1",
     "name": "notes.md",

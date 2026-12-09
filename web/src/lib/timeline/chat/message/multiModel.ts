@@ -44,7 +44,6 @@ export function getMultiModelLabel(
   };
 }
 
-// Group a user message's sibling responses into multi-model panels.
 export function getMultiModelResponses(
   userMessage: Message,
   messageTree: Map<number, Message>,

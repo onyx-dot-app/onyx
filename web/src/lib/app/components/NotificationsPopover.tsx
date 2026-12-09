@@ -44,10 +44,6 @@ import { SvgEmpty } from "@opal/illustrations";
 import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
 
-// ---------------------------------------------------------------------------
-// NotificationItem
-// ---------------------------------------------------------------------------
-
 type NotificationState = "new" | "older";
 
 interface NotificationItemProps {
@@ -113,10 +109,6 @@ function NotificationItem({
     </Hoverable.Root>
   );
 }
-
-// ---------------------------------------------------------------------------
-// NotificationsPopover
-// ---------------------------------------------------------------------------
 
 interface NotificationsPopoverProps {
   onClose: () => void;

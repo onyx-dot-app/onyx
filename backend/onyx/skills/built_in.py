@@ -166,7 +166,6 @@ class ExternalAppBuiltInProvider(BuiltInProvider):
 
     @model_validator(mode="after")
     def _reject_custom(self) -> "ExternalAppBuiltInProvider":
-        # CUSTOM apps ship no bundled content — they stay bundle-backed rows.
         if self.app_type == ExternalAppType.CUSTOM:
             raise ValueError("CUSTOM apps have no bundled built-in skill content")
         return self
@@ -222,7 +221,6 @@ class BuiltInSkillRegistry:
         return self._external_app_skill_ids
 
 
-# Single source of truth.
 _REGISTRY: Final = BuiltInSkillRegistry(
     providers=(
         SeededBuiltInProvider(skill_id="pptx"),
@@ -291,7 +289,6 @@ def built_in_skills_usage() -> SkillUsage:
     )
 
 
-# Built-ins that left the registry. Their skill rows stay stored and are hidden.
 RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentation"})
 
 

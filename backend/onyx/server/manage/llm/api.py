@@ -17,6 +17,7 @@ from onyx.auth.users import current_chat_accessible_user, scope_exempt
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole, Permission
 from onyx.db.llm import (
+    VOICE_FLOW_TYPES,
     ModelConfigurationWindow,
     apply_default_changes__no_commit,
     can_user_access_llm_provider,
@@ -30,10 +31,11 @@ from onyx.db.llm import (
     fetch_persona_with_groups,
     fetch_role_model,
     fetch_user_group_ids,
-    mark_model_configuration_visible,
+    mark_model_configuration_enabled,
     remove_llm_provider,
     require_router_model_configuration,
     resolve_upsert_purpose,
+    row_flow_types,
     set_role_model,
     sync_model_configurations,
     update_default_vision_provider,
@@ -868,7 +870,6 @@ def list_llm_providers(
     providers = fetch_existing_llm_providers(
         db_session=db_session,
         flow_type_filter=[],
-        exclude_image_generation_providers=not include_image_gen,
         include_model_configurations=not page_models,
         include_voice_only=True,
     )
@@ -880,6 +881,12 @@ def list_llm_providers(
     )
     default_stt_model = fetch_role_model(db_session, ModelRole.STT)
     default_tts_model = fetch_role_model(db_session, ModelRole.TTS)
+    default_memory_dreaming_model = fetch_role_model(
+        db_session, ModelRole.MEMORY_DREAMING
+    )
+    default_image_generation_model = fetch_role_model(
+        db_session, ModelRole.IMAGE_GENERATION
+    )
     # page_models is opt-in: the admin UI takes one page per provider plus the
     # defaults, callers that omit it still get every model.
     windows = (
@@ -893,6 +900,8 @@ def list_llm_providers(
                 default_search_selection_model,
                 default_stt_model,
                 default_tts_model,
+                default_memory_dreaming_model,
+                default_image_generation_model if include_image_gen else None,
             ],
         )
         if page_models
@@ -943,6 +952,12 @@ def list_llm_providers(
         ),
         default_stt=DefaultModel.from_model_config(default_stt_model),
         default_tts=DefaultModel.from_model_config(default_tts_model),
+        default_memory_dreaming=DefaultModel.from_model_config(
+            default_memory_dreaming_model
+        ),
+        default_image_generation=DefaultModel.from_model_config(
+            default_image_generation_model
+        ),
     )
 
 
@@ -1012,7 +1027,7 @@ def list_router_model_providers(
 ) -> list[LLMProviderView]:
     """Every router model configuration, grouped under its provider. Unlike
     the paged listings this never truncates: pickers offering a routing
-    target must see hidden routers too, so no visibility or page filter."""
+    target must see disabled routers too, so no is_enabled or page filter."""
     views: list[LLMProviderView] = [
         LLMProviderView.from_model(
             provider,
@@ -1045,16 +1060,21 @@ def update_model_routing(
                 routing_model: ModelConfiguration = require_router_model_configuration(
                     db_session, routing_id
                 )
-                # Hidden routers don't reach the picker's provider payload.
-                if mark_model_configuration_visible(db_session, routing_model):
+                # Disabled routers don't reach the picker's provider payload.
+                if mark_model_configuration_enabled(db_session, routing_model):
                     invalidate_provider_listing_cache()
         store_settings(settings)
     return settings
 
 
 def _resolve_decision_connection(
-    request: DecisionProviderConnection, db_session: Session
+    request: DecisionProviderConnection,
+    db_session: Session,
+    allow_merged_row: bool = False,
 ) -> None:
+    """Fills a saved provider's credentials into the request. Only a decision
+    row qualifies, or, with `allow_merged_row` (a connection test), a type's
+    merged row that holds decision models."""
     if request.provider not in DecisionProvider:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "Unsupported decision provider")
     existing = (
@@ -1064,7 +1084,15 @@ def _resolve_decision_connection(
     )
     if request.id is not None and existing is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Decision provider not found")
-    if existing and existing.purpose != LLMProviderPurpose.DECISION:
+    if (
+        existing
+        and existing.purpose != LLMProviderPurpose.DECISION
+        and not (
+            allow_merged_row
+            and LLMModelFlowType.DECISION
+            in row_flow_types(existing.provider, existing.purpose)
+        )
+    ):
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "This provider is not a decision provider",
@@ -1120,8 +1148,10 @@ def _resolve_decision_connection(
 
 
 def _decision_provider_catalog(
-    request: DecisionProviderConnection,
+    request: DecisionProviderConnection | LLMProviderUpsertRequest,
 ) -> dict[str, bool] | None:
+    """The decision models the provider's live catalog lists, by model name,
+    or None for a type whose bundled catalog is the source."""
     if request.provider == LlmProviderNames.VERCEL_AI_GATEWAY:
         payload = _get_openai_compatible_server_response(
             request.api_base or VERCEL_AI_GATEWAY_DEFAULT_API_BASE,
@@ -1196,7 +1226,7 @@ def test_decision_provider(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    _resolve_decision_connection(request, db_session)
+    _resolve_decision_connection(request, db_session, allow_merged_row=True)
     catalog = _decision_provider_catalog(request)
     if not (
         request.model in catalog
@@ -1244,10 +1274,50 @@ def _initial_auto_update_models(
         catalog = fetch_models_for_provider(provider_name)
     # A chat provider holds no voice models.
     return [
-        ModelConfigurationUpsertRequest(name=name, is_visible=name in recommended)
+        ModelConfigurationUpsertRequest(name=name, is_enabled=name in recommended)
         for name in catalog + [name for name in recommended if name not in catalog]
         if voice_catalog_model(provider_name, name) is None
     ]
+
+
+def _keeps_voice_models(
+    request: LLMProviderUpsertRequest, existing_provider: LLMProviderModel | None
+) -> bool:
+    """Whether a save that keeps unsent models keeps a selected voice model."""
+    if existing_provider is None or not request.keep_existing_models:
+        return False
+    sent = {model.name for model in request.model_configurations}
+    return any(
+        model.is_enabled
+        and model.name not in sent
+        and set(model.llm_model_flow_types) & set(VOICE_FLOW_TYPES)
+        for model in existing_provider.model_configurations
+    )
+
+
+def _holds_voice_default_after_save(
+    request: LLMProviderUpsertRequest,
+    existing_provider: LLMProviderModel | None,
+    db_session: Session,
+) -> bool:
+    """Whether the provider holds the STT or TTS default once the save
+    applies: one the save assigns to it, or one it holds and keeps."""
+    sent = {model.name for model in request.model_configurations}
+    for role in (ModelRole.STT, ModelRole.TTS):
+        if role in request.default_changes:
+            change = request.default_changes[role]
+            if change is not None and change.provider_id in (None, request.id):
+                return True
+            continue
+        holder = fetch_role_model(db_session, role)
+        if (
+            existing_provider is not None
+            and holder is not None
+            and holder.llm_provider_id == existing_provider.id
+            and (request.keep_existing_models or holder.name in sent)
+        ):
+            return True
+    return False
 
 
 @admin_router.put("/provider")
@@ -1316,10 +1386,28 @@ def put_llm_provider(
             )
         llm_provider_upsert_request.personas = list(dict.fromkeys(persona_ids))
         # Voice runs outside agents, so an agent restriction would turn voice
-        # off for everyone. The purpose the save writes, inferred if omitted.
+        # off for everyone. The purpose the save writes, inferred if omitted;
+        # a provider that also holds selected voice models or a voice default
+        # after the save counts too.
         if (
             resolve_upsert_purpose(llm_provider_upsert_request, existing_provider)
             == LLMProviderPurpose.VOICE
+            or any(
+                model.is_enabled
+                and (
+                    model.supports_stt
+                    or model.supports_tts
+                    or voice_catalog_model(
+                        llm_provider_upsert_request.provider, model.name
+                    )
+                    is not None
+                )
+                for model in llm_provider_upsert_request.model_configurations
+            )
+            or _keeps_voice_models(llm_provider_upsert_request, existing_provider)
+            or _holds_voice_default_after_save(
+                llm_provider_upsert_request, existing_provider, db_session
+            )
         ):
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
@@ -1409,10 +1497,22 @@ def put_llm_provider(
     if enabling_auto_update and existing_provider:
         reset_seen_catalog(existing_provider.id)
 
+    # A model sent as a decision model is checked against the live catalog,
+    # as a decision provider's save checks it.
+    decision_models = (
+        _decision_provider_catalog(llm_provider_upsert_request)
+        if any(
+            model.supports_decisions
+            for model in llm_provider_upsert_request.model_configurations
+        )
+        else None
+    )
+
     try:
         result = upsert_llm_provider(
             llm_provider_upsert_request=llm_provider_upsert_request,
             db_session=db_session,
+            decision_models=decision_models,
         )
 
         _mask_provider_credentials(result)
@@ -1571,6 +1671,34 @@ def clear_default_search_selection(
     db_session: Session = Depends(get_session),
 ) -> None:
     clear_role(db_session, ModelRole.SEARCH_SELECTION)
+    invalidate_provider_listing_cache()
+
+
+@admin_router.post("/default-memory-dreaming")
+def set_default_memory_dreaming_model(
+    default_model: DefaultModel,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    try:
+        set_role_model(
+            db_session,
+            ModelRole.MEMORY_DREAMING,
+            default_model.provider_id,
+            default_model.model_name,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    invalidate_provider_listing_cache()
+
+
+@admin_router.delete("/default-memory-dreaming")
+def clear_default_memory_dreaming(
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Clear the override; dreaming uses the default chat model."""
+    clear_role(db_session, ModelRole.MEMORY_DREAMING)
     invalidate_provider_listing_cache()
 
 
@@ -1785,8 +1913,11 @@ def list_llm_provider_basics(
     if cache_lookup.response is not None:
         return cache_lookup.response
 
+    # Providers that only serve image models have nothing to chat with.
     all_providers = fetch_existing_llm_providers(
-        db_session, [], include_model_configurations=False
+        db_session,
+        [LLMModelFlowType.CHAT, LLMModelFlowType.VISION],
+        include_model_configurations=False,
     )
     default_text_model = fetch_role_model(db_session, ModelRole.CHAT)
     default_vision_model = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
@@ -1868,7 +1999,7 @@ def get_valid_model_names_for_persona(
             valid_models.extend(
                 model_config.name
                 for model_config in llm_provider_model.model_configurations
-                if model_config.is_visible
+                if model_config.is_enabled
                 and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
             )
 
@@ -1900,7 +2031,7 @@ def get_valid_model_configuration_ids_for_persona(
         ):
             for model_config in llm_provider_model.model_configurations:
                 if (
-                    model_config.is_visible
+                    model_config.is_enabled
                     and model_config.id is not None
                     and LLMModelFlowType.CHAT in model_config.llm_model_flow_types
                 ):

@@ -27,7 +27,6 @@ def create_question_request__no_commit(
             chat_session_id=chat_session_id,
             chat_message_id=chat_message_id,
             tool_call_id=tool_call_id,
-            # PostgreSQL stores no NUL or surrogate characters.
             questions=sanitize_json_like(questions),
         )
     )

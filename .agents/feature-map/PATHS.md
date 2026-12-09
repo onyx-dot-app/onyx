@@ -38,6 +38,7 @@ covers new files that match it.
 | `backend/onyx/chat/COMPRESSION.md`, `backend/onyx/chat/prompt_utils.py`, `backend/onyx/chat/prompt_formatting.py`, `backend/onyx/llm/token_budget.py` | context-assembly |
 | `backend/onyx/chat/chat_utils.py` | context-assembly, chat-persistence |
 | `backend/onyx/chat/cache_expiry.py`, `backend/onyx/background/celery/tasks/chat_compaction/` | context-assembly, background-jobs |
+| `backend/onyx/background/celery/tasks/memory_dreaming/`, `backend/onyx/secondary_llm_flows/memory_dreaming.py`, `backend/onyx/secondary_llm_flows/models.py`, `backend/onyx/prompts/memory_dreaming.py` | chat-preferences, background-jobs |
 | `backend/onyx/chat/process_message.py`, `backend/onyx/chat/chat_processing_checker.py`, `backend/onyx/chat/stop_signal_checker.py` | core-chat-loop |
 | `backend/onyx/deep_research/` | core-chat-loop, tools-framework |
 | `backend/onyx/chat/emitter.py`, `backend/onyx/chat/stream_buffer.py`, `backend/onyx/chat/agent_stream.py` | core-chat-loop, streaming-protocol |
@@ -55,9 +56,9 @@ covers new files that match it.
 | `backend/onyx/server/query_and_chat/token_limit.py` | rate-and-usage-limits |
 | `backend/onyx/server/query_and_chat/chat_browser.py` | craft-sandboxes, code-execution |
 | `backend/onyx/server/query_and_chat/command_approvals.py` | craft-external-apps |
+| `backend/onyx/server/query_and_chat/chrome_browser.py`, `backend/onyx/browser_extension/` | code-execution, desktop-widget-extensions |
 | `backend/onyx/secondary_llm_flows/chat_session_naming.py` | chat-persistence |
 | `backend/onyx/chat/session_naming.py` | chat-persistence, core-chat-loop |
-| `backend/onyx/secondary_llm_flows/memory_update.py` | chat-preferences |
 
 ## Backend: tools
 
@@ -65,6 +66,7 @@ covers new files that match it.
 |---|---|
 | `backend/onyx/tools/` | tools-framework |
 | `backend/onyx/tools/tool_implementations/search/`, `backend/onyx/tools/tool_implementations/search_like_tool_utils.py` | internal-search |
+| `backend/onyx/tools/tool_implementations/postgres/`, `backend/onyx/db/postgres_tool.py` | internal-search |
 | `backend/onyx/tools/tool_implementations/web_search/`, `backend/onyx/tools/tool_implementations/open_url/` | web-search |
 | `backend/onyx/tools/tool_implementations/images/` | image-generation |
 | `backend/onyx/tools/tool_implementations/code_mode/` | code-execution |
@@ -72,6 +74,7 @@ covers new files that match it.
 | `backend/onyx/tools/tool_implementations/mcp/`, `backend/onyx/tools/tool_implementations/api_app/` | mcp-and-custom-tools |
 | `backend/onyx/tools/tool_implementations/memory/`, `backend/onyx/db/memory.py`, `backend/onyx/context/models.py` | chat-preferences |
 | `backend/onyx/tools/tool_implementations/file_reader/` | file-store-and-user-files |
+| `backend/onyx/tools/tool_implementations/list_files/` | context-assembly, file-store-and-user-files |
 | `backend/onyx/tools/file_snapshot.py` | file-store-and-user-files, chat-persistence |
 
 ## Backend: search and index
@@ -172,7 +175,7 @@ covers new files that match it.
 | `backend/onyx/server/auth_check.py`, `backend/ee/onyx/server/auth_check.py` | authorization |
 | `backend/onyx/server/pat/models.py` | authorization |
 | `backend/onyx/db/tenant_shard.py`, `backend/onyx/db/engine/` | multi-tenancy |
-| `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/` | multi-tenancy |
+| `backend/ee/onyx/server/tenants/`, `backend/ee/onyx/db/user_tenant_mapping.py`, `backend/ee/onyx/db/tenant_snapshot.py`, `backend/ee/onyx/db/tenant_provisioning.py`, `backend/ee/onyx/db/tenant_catalog.py`, `backend/ee/onyx/background/celery/tasks/tenant_provisioning/`, `backend/ee/onyx/background/celery/tasks/tenant_delete/`, `backend/ee/onyx/db/tenant_decommission.py`, `backend/ee/onyx/background/celery/tasks/tenant_decommission/`, `backend/ee/onyx/server/metrics/tenant_decommission_metrics.py`, `backend/scripts/tenant_cleanup/` | multi-tenancy |
 | `backend/shared_configs/contextvars.py`, `backend/alembic/run_multitenant_migrations.py`, `backend/alembic/env.py`, `backend/alembic_tenants/`, `backend/onyx/redis/tenant_redis_client.py`, `backend/onyx/redis/redis_pool.py` | multi-tenancy |
 | `backend/onyx/utils/threadpool_concurrency.py`, `backend/onyx/utils/middleware.py` | multi-tenancy |
 | `backend/ee/onyx/server/middleware/tenant_tracking.py` | multi-tenancy, billing |
@@ -290,7 +293,7 @@ covers new files that match it.
 | `web/src/views/settings/`, `web/src/app/app/settings/account/`, `web/src/app/app/settings/appearance/`, `web/src/app/app/settings/chat-preferences/`, `web/src/app/app/settings/layout.tsx`, `web/src/sections/settings/SettingsSidebarContent.tsx`, `web/src/providers/WideChatProvider.tsx`, `web/src/providers/AppearancePreferencesProvider.tsx`, `web/src/lib/appearance/` | chat-preferences |
 | `web/src/views/settings/ThirdPartyAccessSettings.tsx`, `web/src/views/settings/PATModal.tsx`, `web/src/app/app/settings/third-party-access/` | auth-and-identity, federated-search |
 | `web/src/views/settings/LLMGatewaySection.tsx` | llm-gateway |
-| `web/src/hooks/useUserPersonalization.ts`, `web/src/hooks/usePromptShortcuts.ts`, `web/src/hooks/useMemoryManager.ts`, `web/src/sections/settings/Memories.tsx`, `web/src/refresh-components/modals/MemoriesModal.tsx` | chat-preferences |
+| `web/src/hooks/useUserPersonalization.ts`, `web/src/hooks/usePromptShortcuts.ts`, `web/src/sections/settings/Memories.tsx`, `web/src/sections/settings/MemoryFileLines.tsx`, `web/src/sections/settings/MemoryFileTree.tsx`, `web/src/sections/settings/MemoryEditInput.tsx`, `web/src/refresh-components/modals/MemoriesModal.tsx` | chat-preferences |
 | `web/src/lib/settings/`, `web/src/providers/SettingsProvider.tsx` | chat-preferences, whitelabelling-and-theme |
 | `web/src/providers/VoiceModeProvider.tsx`, `web/src/hooks/useVoiceRecorder.ts`, `web/src/hooks/useVoicePlayback.ts`, `web/src/hooks/useVoiceStatus.ts`, `web/src/lib/streamingTTS.ts`, `web/src/sections/input/MicrophoneButton.tsx`, `web/src/components/voice/` | voice |
 | `web/src/lib/projects/` | projects |

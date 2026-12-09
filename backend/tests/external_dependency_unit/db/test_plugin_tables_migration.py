@@ -407,8 +407,6 @@ def test_backfill_maps_each_custom_skill_to_one_plugin(
         deploy_oldest = _add_skill(db_session, name=deploy, minutes=1, author=alice)
         deploy_newer = _add_skill(db_session, name=deploy, minutes=3, author=alice)
         deploy_2 = _add_skill(db_session, name=f"{deploy}-2", minutes=4, author=alice)
-        # Two public skills named deploy from two users, the newer one with
-        # organization-wide edit: both go to the Organization library.
         public_deploy_bob = _add_skill(
             db_session,
             name=deploy,

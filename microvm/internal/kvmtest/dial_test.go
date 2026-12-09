@@ -129,8 +129,6 @@ func TestDialKVM(t *testing.T) {
 		t.Fatalf("dial %d: want PORT_NOT_ALLOWED, got %v", server.DefaultDaemonPort, err)
 	}
 
-	// Preview port 3010: a web server in the guest, through the prototype
-	// agent's vsock 3010 → 127.0.0.1:3010 forward.
 	v := cmd.Layout.HostPath(vm.GetSandboxId(), template.VsockUDS)
 	if out, err := guestRun(ctx, v, "run", `mkdir -p /tmp/www && echo preview-ok > /tmp/www/index.html &&
 (setsid nohup python3 -m http.server 3010 --bind 127.0.0.1 --directory /tmp/www >/dev/null 2>&1 </dev/null &) ; echo STARTED`); err != nil || !strings.Contains(out, "STARTED") {
@@ -160,7 +158,6 @@ func TestDialKVM(t *testing.T) {
 	}
 	t.Logf("BENCH dial_get_ms p50=%.2f p95=%.2f max=%.2f (20 calls)", pct(lat, 0.5), pct(lat, 0.95), pct(lat, 1))
 
-	// Refused: a client cert from another CA, and a client with no cert.
 	for name, c := range map[string]pb.HostAgentClient{
 		"other CA": mtlsClient(t, addr, certs, certs.BadCert, certs.BadKey),
 		"no cert":  mtlsClient(t, addr, certs, "", ""),
@@ -174,7 +171,6 @@ func TestDialKVM(t *testing.T) {
 			t.Errorf("%s: List succeeded", name)
 		}
 	}
-	// An allowed port that nothing in the guest serves, and a port off the list.
 	if _, err := dialOnce(ctx, good, vm.GetSandboxId(), 22, ""); err == nil {
 		t.Error("port 22 was allowed")
 	}

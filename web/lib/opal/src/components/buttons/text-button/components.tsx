@@ -6,10 +6,6 @@ import { Interactive, type InteractiveStatelessProps } from "@opal/core";
 import type { RichNodes, RichStr, WithoutStyles } from "@opal/types";
 import { Text, type TextFont } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
   WithoutStyles<Omit<HTMLAttributes<HTMLElement>, "color" | "children">> & {
     /** Font preset. Default: `"main-ui-body"`. */
@@ -30,10 +26,6 @@ type TextButtonProps = Pick<InteractiveStatelessProps, "passive"> &
     /** Plain string, `markdown()` for inline markdown, or `richNodes()`. */
     children: string | RichStr | RichNodes;
   };
-
-// ---------------------------------------------------------------------------
-// TextButton
-// ---------------------------------------------------------------------------
 
 /**
  * A clickable `Text` — same hover/active color animation as `Button` (driven

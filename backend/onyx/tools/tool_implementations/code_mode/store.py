@@ -53,14 +53,12 @@ MAX_LOST_KEYS_CHARS = 400
 # replaces values below 200 levels with a placeholder string, so a lower limit
 # rejects them instead.
 MAX_VALUE_DEPTH = 100
-# Characters of each dict key that an error message shows in a value's path.
 MAX_PATH_KEY_CHARS = 40
 
 JSON_TYPES_TEXT = "str, int, float, bool, None, list, or dict with str keys"
 
 
 def _type_name(value: object) -> str:
-    # Instances of classes that the program defines arrive as proxies.
     return value.name if isinstance(value, MontyClassProxy) else type(value).__name__
 
 
@@ -387,7 +385,6 @@ class ProgramStore:
         }
         self._total = sum(self._sizes.values())
         self._writes: dict[str, JsonValue] = {}
-        # Bytes of each changed value that the commit stores, and their sum.
         self._write_sizes: dict[str, int] = {}
         self._write_total = 0
 

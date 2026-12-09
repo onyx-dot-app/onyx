@@ -19,7 +19,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _PAGE_SIZE = 1000
-# Box's offset-paginated list endpoints reject offsets past ~10k with HTTP 400.
 _MAX_OFFSET = 10_000
 
 
@@ -102,7 +101,6 @@ def box_group_sync(
     else:
         raise RuntimeError("Box group pagination did not terminate")
 
-    # Backs "company"-scope shared links: every logged-in enterprise user.
     yield ExternalUserGroup(
         id=box_all_enterprise_users_group_id(enterprise_id),
         user_emails=list(

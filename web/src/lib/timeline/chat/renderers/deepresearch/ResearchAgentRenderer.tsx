@@ -33,7 +33,6 @@ import {
   renderMarkdown,
 } from "@/lib/timeline/chat/message/messageComponents/markdownUtils";
 
-// A nested call has no nested calls of its own.
 const CALLS_OF_A_NESTED_CALL: NestedCall[] = [];
 
 /**
@@ -67,7 +66,6 @@ export const ResearchAgentRenderer: MessageRenderer<
 }) => {
   const t = useTranslations("chat.messages.timeline");
 
-  // Extract the research task from the start packet
   const startPacket = packets.find(
     (p) => p.obj.type === PacketType.RESEARCH_AGENT_START
   );
@@ -91,11 +89,8 @@ export const ResearchAgentRenderer: MessageRenderer<
 
   const isComplete = packets.some(isGroupEndPacket);
   const userStopped = stopReason === StopReason.USER_CANCELLED;
-  // The step has no row of its own: its task row says that it failed or was
-  // stopped, and the rows under it show that it still runs.
   const stepStatus = runStatus(packets, stopPacketSeen, userStopped);
 
-  // Determine if report is actively streaming
   const isReportStreaming = !isComplete && !stopPacketSeen;
 
   // Build report content from parent packets. Each report start begins the
@@ -118,7 +113,6 @@ export const ResearchAgentRenderer: MessageRenderer<
   const isCompact = renderType === RenderType.COMPACT;
   const isHighlight = renderType === RenderType.HIGHLIGHT;
   const isCondensedMode = isCompact || isHighlight;
-  // Report takes priority if it has content (means tools are done, report is streaming)
   const showOnlyReport =
     isCondensedMode && fullReportContent && visibleNestedToolGroups.length > 0;
   const showOnlyTools =
@@ -129,7 +123,6 @@ export const ResearchAgentRenderer: MessageRenderer<
     [fullReportContent]
   );
 
-  // Get markdown components for rendering (stable across renders)
   const markdownComponents = useMarkdownComponents(
     state,
     "main-ui-body",
@@ -152,7 +145,6 @@ export const ResearchAgentRenderer: MessageRenderer<
     [processedReportContent, markdownComponents]
   );
 
-  // HIGHLIGHT mode: return raw content with header embedded in content
   if (isHighlight) {
     if (showOnlyReport) {
       return children([
@@ -219,7 +211,6 @@ export const ResearchAgentRenderer: MessageRenderer<
       }
     }
 
-    // Fallback: research task with header embedded
     if (researchTask) {
       return children([
         {
@@ -254,7 +245,6 @@ export const ResearchAgentRenderer: MessageRenderer<
 
   const researchAgentContent = (
     <div className="flex flex-col">
-      {/* Research Task - hidden in compact mode when tools/report are active */}
       {researchTask && !showOnlyReport && !showOnlyTools && (
         <RunStep
           status={stepStatus === "streaming" ? "done" : stepStatus}
@@ -269,7 +259,6 @@ export const ResearchAgentRenderer: MessageRenderer<
         />
       )}
 
-      {/* Nested tool calls - hidden when report is streaming in compact mode */}
       {!showOnlyReport &&
         visibleNestedToolGroups.map((group, index) => {
           const isLastNestedStep =
@@ -293,7 +282,6 @@ export const ResearchAgentRenderer: MessageRenderer<
               {(results: TimelineRendererOutput) => (
                 <TimelineStepComposer
                   results={results}
-                  // A call the agent left open ended with the agent.
                   status={runStatus(
                     group.packets,
                     stopPacketSeen || isComplete,
@@ -305,7 +293,6 @@ export const ResearchAgentRenderer: MessageRenderer<
           );
         })}
 
-      {/* Intermediate report - hidden when tools are active in compact mode */}
       {fullReportContent && !showOnlyTools && (
         <RunStep
           status={isReportStreaming ? "streaming" : "done"}
@@ -325,7 +312,6 @@ export const ResearchAgentRenderer: MessageRenderer<
     </div>
   );
 
-  // Return simplified result (no icon, no status)
   return children([
     {
       icon: null,

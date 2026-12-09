@@ -55,13 +55,16 @@ QUERY_LANGUAGE_PROMPT = """
 Reply in the language the user writes in.
 """.lstrip()
 
-# User memories should look something like:
-# - Memory 1
-# - Memory 2
-# - Memory 3
-USER_MEMORIES_PROMPT = """
-## User Memories
-{user_memories}
+# The user's MEMORY.md, then the paths of their other memory files.
+USER_MEMORY_PROMPT = """
+## Memory
+What you remember about the user from earlier chats (their MEMORY.md). It can be out of date; the user's words in this chat win.
+
+{memory_index}
+""".lstrip()
+
+USER_MEMORY_FILES_PROMPT = """
+Other memory files, read with the memory tool when a task needs them: {memory_files}
 """.lstrip()
 
 # ruff: noqa: E501, W605 end

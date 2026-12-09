@@ -131,7 +131,6 @@ func TestCached(t *testing.T) {
 	c := &Cached{Src: ConfigMap{Getter: g, Namespace: "onyx-sandboxes", Name: "sandbox-proxy-ca-bundle", Key: "ca.crt"},
 		TTL: 30 * time.Second, Now: func() time.Time { return now }}
 	ctx := context.Background()
-	// No CA yet and the read fails: an error.
 	if _, _, err := c.Get(ctx); err == nil {
 		t.Fatal("no error without a CA")
 	}
@@ -145,7 +144,6 @@ func TestCached(t *testing.T) {
 	if err != nil || refreshErr != nil || string(got.PEM) != string(ca1.PEM) {
 		t.Fatalf("first read: %v %v", refreshErr, err)
 	}
-	// Within the TTL: no read.
 	g.data = map[string]string{"ca.crt": string(ca2.PEM)}
 	n := g.n
 	if got, _, _ = c.Get(ctx); string(got.PEM) != string(ca1.PEM) || g.n != n {
@@ -180,13 +178,11 @@ func TestCachedMaxAge(t *testing.T) {
 	if got, refreshErr, err := c.Get(ctx); err != nil || refreshErr == nil || got == nil {
 		t.Fatalf("within MaxAge: %v %v", refreshErr, err)
 	}
-	// Past MaxAge the last CA is not used.
 	now = now.Add(2 * time.Minute)
 	n := g.n
 	if _, _, err := c.Get(ctx); err == nil || !strings.Contains(err.Error(), "API down") || g.n != n+1 {
 		t.Fatalf("past MaxAge: %v, %d reads", err, g.n-n)
 	}
-	// The backoff still applies.
 	if _, _, err := c.Get(ctx); err == nil || g.n != n+1 {
 		t.Fatalf("past MaxAge, before RetryAfter: %v, %d reads", err, g.n-n)
 	}
@@ -228,8 +224,6 @@ func TestCachedSlowSource(t *testing.T) {
 		t.Fatalf("slow read: %v", err)
 	}
 	<-src.started
-	// A caller that cancels stops waiting for a read that another caller
-	// started, and the read goes on.
 	c.ReadTimeout = time.Minute
 	mu.Lock()
 	now = now.Add(DefaultRetryAfter)

@@ -56,10 +56,8 @@ def _run(error: Exception | None, form_run: bool = False) -> CapabilityCheckResu
 
 
 def test_pass_shows_connected() -> None:
-    # Under test.
     result = _run(None)
 
-    # Postcondition.
     assert result.display_name == "Test connection"
     assert result.status == CapabilityCheckStatus.PASSED
     assert result.summary == "Connected"
@@ -140,25 +138,20 @@ def test_failure_gets_its_typed_row(
     error_type: str,
     summary: str,
 ) -> None:
-    # Under test.
     result = _run(error)
 
-    # Postcondition.
     assert result.status == status
     assert result.error_kind == kind
     assert result.error_type == error_type
     assert result.summary == summary
     assert result.description is not None
     assert len(result.description.splitlines()) <= 3
-    # The probe's own text stays the message, for Error Details.
     assert result.message == str(error)
 
 
 def test_description_names_the_http_status() -> None:
-    # Under test.
     result = _run(_http_error(401))
 
-    # Postcondition.
     assert result.description is not None
     assert result.description.splitlines()[0].endswith("(HTTP 401)")
     assert result.error_detail is not None
@@ -174,10 +167,8 @@ def test_a_narrowed_error_keeps_its_stack_trace() -> None:
     except ConnectorValidationError as e:
         error = e
 
-    # Under test.
     result = _run(error)
 
-    # Postcondition.
     assert result.error_kind == CheckErrorKind.REJECTED
     assert result.error_detail is not None
     assert result.error_detail.stack_trace is not None
@@ -186,15 +177,12 @@ def test_a_narrowed_error_keeps_its_stack_trace() -> None:
 
 
 def test_error_with_its_own_row_keeps_it() -> None:
-    # Precondition.
     error = UnexpectedValidationError(
         "Box API is down", summary="Box is down", description="Try later."
     )
 
-    # Under test.
     result = _run(error)
 
-    # Postcondition.
     assert result.summary == "Box is down"
     assert result.description == "Try later."
 
@@ -207,15 +195,12 @@ def _wrapped(error: Exception, cause: Exception) -> Exception:
 @pytest.mark.parametrize(
     ("error", "status", "error_type", "summary"),
     [
-        # A settings probe that wraps a 429 still rejects the settings, as
-        # blocking validation does with the same error.
         (
             _wrapped(ConnectorValidationError("bad settings"), _http_error(429)),
             CapabilityCheckStatus.FAILED,
             "ConnectorValidationError",
             "Settings not accepted",
         ),
-        # A status narrows a typed error to a subclass of its own class.
         (
             _wrapped(ConnectorValidationError("bad token"), _http_error(401)),
             CapabilityCheckStatus.FAILED,
@@ -233,10 +218,8 @@ def _wrapped(error: Exception, cause: Exception) -> Exception:
 def test_typed_error_keeps_its_class_over_its_http_status(
     error: Exception, status: CapabilityCheckStatus, error_type: str, summary: str
 ) -> None:
-    # Under test.
     result = _run(error)
 
-    # Postcondition.
     assert result.status == status
     assert result.error_type == error_type
     assert result.summary == summary
@@ -253,7 +236,6 @@ def _suppressed(error: Exception, context: Exception) -> Exception:
     [
         # A source error without response data passes to the error it wraps.
         (_wrapped(SourceApiError("wrapped", status_code=None), _http_error(401)), 401),
-        # A source error with response data stops the walk, as Error Details does.
         (
             _wrapped(
                 SourceApiError(
@@ -270,10 +252,8 @@ def _suppressed(error: Exception, context: Exception) -> Exception:
 def test_row_status_is_the_error_details_status(
     error: Exception, http_status: int | None
 ) -> None:
-    # Under test.
     result = _run(error)
 
-    # Postcondition.
     detail_status = result.error_detail.status_code if result.error_detail else None
     assert detail_status == http_status
     assert result.description is not None
@@ -281,29 +261,24 @@ def test_row_status_is_the_error_details_status(
 
 
 def test_unreachable_source_fails_on_a_form_run_only() -> None:
-    # Under test and postcondition.
     error = requests.ConnectionError("connection refused")
     assert _run(error, form_run=True).status == CapabilityCheckStatus.FAILED
     assert _run(error).status == CapabilityCheckStatus.INCOMPLETE
 
 
 def test_rate_limit_from_a_typed_error() -> None:
-    # Under test.
     result = _run(RateLimitedValidationError())
 
-    # Postcondition.
     assert result.error_kind == CheckErrorKind.RATE_LIMITED
     assert result.summary == "Rate limited by the source"
 
 
 def test_recorded_outcome_is_the_generic_row() -> None:
-    # Under test.
     passed = _synthesize_results(_SOURCE, {CredentialCapability.INDEXING}, None, False)
     failed = _synthesize_results(
         _SOURCE, {CredentialCapability.INDEXING}, _http_error(403), False
     )
 
-    # Postcondition.
     (passed_row,) = passed
     assert passed_row.display_name == "Test connection"
     assert passed_row.summary == "Connected"
@@ -311,14 +286,12 @@ def test_recorded_outcome_is_the_generic_row() -> None:
     assert failed_row.status == CapabilityCheckStatus.FAILED
     assert failed_row.error_kind == CheckErrorKind.PERMISSION
     assert failed_row.summary == "No permission for the connector"
-    # The original class, for support.
     assert failed_row.error_type == "HTTPError"
 
 
 def test_recorded_pass_without_a_settings_probe_has_no_row() -> None:
     """A source whose connector keeps the no-op probe tested nothing, so its
     pass records no row; a failure, e.g. at construction, still does."""
-    # Under test and postcondition.
     indexing = {CredentialCapability.INDEXING}
     assert _synthesize_results(DocumentSource.GITLAB, indexing, None, False) == []
     (row,) = _synthesize_results(

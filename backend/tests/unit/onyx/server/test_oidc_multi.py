@@ -108,7 +108,6 @@ def test_resolve_fail_closed_saml_type(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_resolve_fail_closed_incomplete_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    # An OIDC row missing openid_config_url fails model validation -> fail closed.
     provider = _provider(
         config=make_mock_sensitive_value({"client_id": "c", "client_secret": "s"})
     )
@@ -358,7 +357,6 @@ def test_validate_config_accepts_legacy_callback_for_oauth_types() -> None:
         SSOProviderType.GOOGLE_OAUTH, {**_GOOGLE_CONFIG, "legacy_callback": True}
     )
     assert google["legacy_callback"] is True
-    # Omitting the flag stays valid and defaults off.
     assert (
         validate_sso_config(SSOProviderType.OIDC, dict(_OIDC_CONFIG))["legacy_callback"]
         is False
@@ -372,7 +370,6 @@ def test_validate_config_require_verified_email_is_oidc_only() -> None:
         SSOProviderType.OIDC, {**_OIDC_CONFIG, "require_verified_email": True}
     )
     assert oidc["require_verified_email"] is True
-    # Omitting the flag stays valid and defaults off.
     assert (
         validate_sso_config(SSOProviderType.OIDC, dict(_OIDC_CONFIG))[
             "require_verified_email"
@@ -515,7 +512,6 @@ def test_pkce_row_true_sufficient_env_can_force_on(
     assert oidc_multi._pkce_enabled({"pkce_enabled": True}) is True
     assert oidc_multi._pkce_enabled({"pkce_enabled": False}) is False
     assert oidc_multi._pkce_enabled({}) is False
-    # The deployment-wide env flag still forces PKCE on while it exists.
     monkeypatch.setattr(oidc_multi, "OIDC_PKCE_ENABLED", True)
     assert oidc_multi._pkce_enabled({"pkce_enabled": False}) is True
 
@@ -537,7 +533,6 @@ def test_build_client_scopes_row_over_env(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(oidc_multi, "VerifiedEmailOpenID", _fake_openid)
     monkeypatch.setattr(oidc_multi, "OIDC_SCOPE_OVERRIDE", ["env-scope"])
 
-    # Row scopes win over the env override.
     oidc_multi._build_client(
         _provider(), {**_OIDC_CONFIG, "scopes": ["openid", "profile"]}
     )

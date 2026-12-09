@@ -74,7 +74,6 @@ var (
 
 const stdinWriteTimeout = 30 * time.Second
 
-// kill reasons
 const (
 	killNone int32 = iota
 	killCancel
@@ -92,9 +91,7 @@ type Execution struct {
 	StartedAt  time.Time
 	DeadlineAt time.Time
 
-	ready bool // guarded by Manager.mu: started, visible to Get
-	// evicting is guarded by Manager.mu: a Start drops this ended record once
-	// its own command has started.
+	ready    bool // guarded by Manager.mu: started, visible to Get
 	evicting bool
 	cmd      *exec.Cmd
 	group    Group
@@ -102,11 +99,9 @@ type Execution struct {
 	// softSignals has bit 1<<sig set for each SIGINT or SIGTERM that Signal
 	// sent.
 	softSignals atomic.Uint32
-	// lastUsed is the UnixNano of the start or of the last Get.
-	lastUsed atomic.Int64
-	done     chan struct{}
-	// acct reports changes of the output memory to the Manager.
-	acct func(delta int64)
+	lastUsed    atomic.Int64
+	done        chan struct{}
+	acct        func(delta int64)
 
 	stdinMu sync.Mutex
 	stdin   *os.File

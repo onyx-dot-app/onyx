@@ -111,7 +111,6 @@ class TestLinkedRecords:
         )
 
         ops.read_associations.assert_not_called()
-        # A contact linked to both tickets is read once.
         ops.read_records.assert_called_once()
         assert ops.read_records.call_args.kwargs["variant"] == "contacts"
         assert ops.read_records.call_args.kwargs["ids"] == ["11", "22"]
@@ -216,13 +215,11 @@ def test_a_poll_reads_links_per_batch_not_per_record() -> None:
     ]
 
     assert len(documents) == 150
-    # Two batches times three linked types plus notes.
     assert ops.read_associations.call_count == 8
     assert ops.read_records.call_count == 8
     first = documents[0]
     assert isinstance(first, Document)
     assert first.metadata["associated_contact_ids"] == ["9"]
-    # The record section, three linked records and one note.
     assert len(first.sections) == 5
 
 

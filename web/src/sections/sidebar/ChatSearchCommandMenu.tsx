@@ -49,7 +49,6 @@ function DynamicFooter() {
   const t = useTranslations("sidebar");
   const { highlightedItemType } = useCommandMenuContext();
 
-  // "Show all" for filters, "Open" for everything else (items, actions, or no highlight)
   const actionLabel =
     highlightedItemType === "filter"
       ? t("chatSearch.footer.showAllAction.label")
@@ -123,11 +122,9 @@ export default function ChatSearchCommandMenu({
   // Constants for preview limits
   const PREVIEW_CHATS_LIMIT = 4;
 
-  // Determine if we should enable optimistic search (when searching or viewing chats filter)
   const shouldUseOptimisticSearch =
     searchValue.trim().length > 0 || activeFilter === "chats";
 
-  // Use optimistic search hook for chat sessions
   const {
     results: filteredChats,
     isSearching,
@@ -139,7 +136,6 @@ export default function ChatSearchCommandMenu({
     enabled: shouldUseOptimisticSearch,
   });
 
-  // Compute displayed items based on filter state
   const displayedChats = useMemo(() => {
     if (activeFilter === "all" && !searchValue.trim()) {
       return filteredChats.slice(0, PREVIEW_CHATS_LIMIT);
@@ -147,7 +143,6 @@ export default function ChatSearchCommandMenu({
     return filteredChats;
   }, [filteredChats, activeFilter, searchValue]);
 
-  // Header filters for showing active filter as a chip
   const headerFilters = useMemo(() => {
     if (activeFilter === "chats") {
       return [{ id: "chats", label: t("chatSearch.sessionsFilter.label") }];
@@ -185,10 +180,8 @@ export default function ChatSearchCommandMenu({
 
   const handleEmptyBackspace = useCallback(() => {
     if (activeFilter !== "all") {
-      // Remove active filter, return to root menu
       setActiveFilter("all");
     } else {
-      // No filter active, close the menu
       handleOpenChange(false);
     }
   }, [activeFilter, handleOpenChange]);
@@ -368,7 +361,6 @@ export default function ChatSearchCommandMenu({
                     {highlightMatch(chat.label, searchValue)}
                   </CommandMenu.Item>
                 ))}
-                {/* Infinite scroll sentinel and loading indicator for chats */}
                 {activeFilter === "chats" && hasMore && (
                   <div ref={sentinelRef} className="h-1" aria-hidden="true" />
                 )}

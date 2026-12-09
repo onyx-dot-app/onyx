@@ -34,7 +34,6 @@ def _delete_created_tasks(_db_access: None) -> Generator[None, None, None]:  # n
         yield
     finally:
         if _created_task_ids:
-            # Runs and integration links cascade with their task.
             with get_session_with_current_tenant() as db_session:
                 db_session.execute(
                     delete(ScheduledTask).where(ScheduledTask.id.in_(_created_task_ids))
@@ -186,8 +185,6 @@ def test_a_schedule_runs_at_local_times_of_its_timezone(
     assert len(local_runs) == 3
     assert all((run.hour, run.minute) == (9, 0) for run in local_runs)
     assert all(run.isoweekday() <= 5 for run in local_runs)
-    # The next run is the schedule time, not the dispatch time with the
-    # task's offset, in the detail and in the list.
     assert datetime.fromisoformat(body["next_run_at"]) == datetime.fromisoformat(
         body["next_runs"][0]
     )
@@ -355,7 +352,7 @@ def test_a_new_task_uses_each_available_integration(
     )
     catalog.raise_for_status()
     view = next(row for row in catalog.json() if row["id"] == task_integration)
-    inherit = {"default": "inherit", "actions": {}}
+    inherit = {"default": "inherit", "actions": {}, "argument_overrides": {}}
     assert view["enabled"] is True
     assert view["action_settings"] == inherit
 
@@ -382,7 +379,11 @@ def test_create_and_patch_task_integrations(
 ) -> None:
     link = {
         "integration_id": task_integration,
-        "action_settings": {"default": "inherit", "actions": {"send_report": "allow"}},
+        "action_settings": {
+            "default": "inherit",
+            "actions": {"send_report": "allow"},
+            "argument_overrides": {},
+        },
     }
     response = _create_task(admin_user, integrations=[link])
     response.raise_for_status()

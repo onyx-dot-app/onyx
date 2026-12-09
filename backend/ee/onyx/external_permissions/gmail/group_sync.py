@@ -44,15 +44,12 @@ from onyx.utils.threadpool_concurrency import BoundedParallelRunner
 
 logger = setup_logger()
 
-# The most users the Admin SDK returns in one users.list page.
 _MAX_USERS_PER_PAGE = 500
 # Upper bound on the account's user addresses held for one sync. An address
 # measures about 125 bytes in the set, so this holds it near 60 MB.
 _MAX_ACCOUNT_USERS = 500_000
 _OWNERS = frozenset({GroupRole.OWNER})
 _OWNERS_AND_MANAGERS = frozenset({GroupRole.OWNER, GroupRole.MANAGER})
-# Groups read at one time. A group costs about two Directory reads, and the
-# Directory API allows 2,400 reads a minute by default.
 _GROUP_SYNC_WORKERS = 8
 
 
@@ -224,7 +221,6 @@ def _get_reader_emails(
         case None:
             return frozenset()
         case GroupViewSetting.ALL_OWNERS_CAN_VIEW:
-            # Members of a nested group that holds the role are left out.
             return _with_account_users(
                 get_group_members(
                     admin_service,
@@ -250,8 +246,6 @@ def _get_reader_emails(
             return _get_member_reader_emails(
                 admin_service, group_email, account_users, check_deadline
             )
-        # A group open to the web gets the readers of an account-wide one, not
-        # public access in Onyx.
         case GroupViewSetting.ALL_IN_DOMAIN_CAN_VIEW | GroupViewSetting.ANYONE_CAN_VIEW:
             return account_users.get_emails()
 

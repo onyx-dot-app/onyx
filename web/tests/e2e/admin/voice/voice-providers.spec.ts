@@ -10,7 +10,6 @@ import {
   type RequestBody,
 } from "@tests/e2e/admin/voice/voiceMocks";
 
-// OpenAI's voice provider: a row apart from its chat provider.
 const OPENAI_PROVIDER: MockProvider = {
   id: 5,
   name: "OpenAI (Voice)",
@@ -23,21 +22,21 @@ const OPENAI_PROVIDER: MockProvider = {
       id: 52,
       name: "whisper-1",
       display_name: "Whisper v1",
-      is_visible: true,
+      is_enabled: true,
       supports_stt: true,
     },
     {
       id: 53,
       name: "tts-1",
       display_name: "TTS-1",
-      is_visible: true,
+      is_enabled: true,
       supports_tts: true,
     },
     {
       id: 54,
       name: "tts-1-hd",
       display_name: "TTS-1 HD",
-      is_visible: false,
+      is_enabled: false,
       supports_tts: true,
     },
   ],
@@ -55,7 +54,7 @@ const ELEVENLABS_PROVIDER: MockProvider = {
       id: 61,
       name: "eleven_multilingual_v2",
       display_name: "Multilingual v2",
-      is_visible: true,
+      is_enabled: true,
       supports_tts: true,
     },
   ],
@@ -132,11 +131,10 @@ test.describe("Voice providers", () => {
 
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    // The provider card lists the capabilities it holds defaults for.
+    // The provider card shows a badge for each default it holds.
     const card = voicePage.providerCard("OpenAI (Voice)");
-    await expect(card).toContainText("Default provider for:");
-    await expect(card).toContainText("Speech to Text");
-    await expect(card).toContainText("Text to Speech");
+    await expect(card).toContainText("Default STT");
+    await expect(card).toContainText("Default TTS");
 
     // The voice row opens the voice modal: voice models only.
     await voicePage.openEditModal("OpenAI (Voice)");
@@ -150,12 +148,11 @@ test.describe("Voice providers", () => {
     const models = savedModels(saves[0]);
     expect(models).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: "tts-1", is_visible: true }),
-        expect.objectContaining({ name: "tts-1-hd", is_visible: true }),
-        expect.objectContaining({ name: "whisper-1", is_visible: true }),
+        expect.objectContaining({ name: "tts-1", is_enabled: true }),
+        expect.objectContaining({ name: "tts-1-hd", is_enabled: true }),
+        expect.objectContaining({ name: "whisper-1", is_enabled: true }),
       ])
     );
-    // A voice row holds no chat models.
     expect(
       models.every((model) => model.supports_stt || model.supports_tts)
     ).toBe(true);

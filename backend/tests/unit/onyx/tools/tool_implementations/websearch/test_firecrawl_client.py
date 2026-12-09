@@ -270,7 +270,6 @@ def test_search_retries_non_json_body_then_fails(
     def _mock_post(*args: Any, **kwargs: Any) -> DummyResponse:  # noqa: ARG001
         nonlocal calls
         calls += 1
-        # payload=None makes DummyResponse.json() raise, like a proxy HTML page.
         return DummyResponse(status_code=200, payload=None, text="<html>502</html>")
 
     _patch_session_post(monkeypatch, _mock_post)

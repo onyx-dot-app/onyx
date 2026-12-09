@@ -164,7 +164,6 @@ def test_documents_are_dealt_out_to_calls_that_run_at_once(
         ["doc-2", "doc-5"],
         ["doc-3", "doc-6"],
     ]
-    # Each call asks for its share of the run's questions.
     share = -(-sq.SQ_QUESTIONS_PER_RUN // 3)
     for call in llm.invoke.call_args_list:
         assert f"Write up to {share} questions." in call.args[0].messages[0].text
@@ -180,7 +179,6 @@ def test_each_call_keeps_at_most_its_share(monkeypatch: pytest.MonkeyPatch) -> N
 
     drafts = sq.write_questions(passages, [_asks_about_every_passage()], None, [])
 
-    # Two per call: neither call can fill the run alone.
     assert sorted(d.chunk.document_id for d in drafts) == [
         "doc-1",
         "doc-2",
@@ -292,7 +290,6 @@ def test_best_for_never_fails_the_output(best_for: Any, expected: Any) -> None:
     llm = _llm(
         [
             {"passage": 1, "question": "Who approves leave?", "best_for": best_for},
-            # No best_for at all.
             {"passage": 2, "question": "How long is parental leave?"},
         ]
     )

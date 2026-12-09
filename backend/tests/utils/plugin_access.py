@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 
-# (user id or group id, permission or enabled flag)
 AccessRow = tuple[UUID | int, str | bool]
 
 

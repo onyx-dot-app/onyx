@@ -75,7 +75,6 @@ function useReducedMotion(): boolean {
 function Aonyx() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const images = useRef<Partial<Record<Anim, HTMLImageElement>>>({});
-  // The resting animation: idle, or thinking while an answer streams.
   const base = useRef<Anim>("idle");
   const [play, setPlay] = useState<Play>({ anim: "spin", loops: 1 });
   const [shown, setShown] = useState(false);
@@ -113,7 +112,6 @@ function Aonyx() {
     };
   }, []);
 
-  // Now and then, while resting, a small flourish.
   useEffect(() => {
     if (reducedMotion || play.anim !== "idle") return;
     const delay = 25_000 + Math.random() * 20_000;

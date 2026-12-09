@@ -29,7 +29,6 @@ function resolveColors(
       icon: "text-text-02",
     };
   }
-  // sidebar-heavy
   if (selected) {
     return {
       bg: "bg-background-tint-00",

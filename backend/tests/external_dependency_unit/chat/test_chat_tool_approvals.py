@@ -50,6 +50,7 @@ from onyx.chat.models import (
     ResponseRecord,
 )
 from onyx.chat.presentation import ResponsePresenter, replay_response
+from onyx.chat.response import response_record
 from onyx.chat.run_store import (
     RESUME_FAILED_MESSAGE,
     RESUME_UPDATED_MESSAGE,
@@ -136,6 +137,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
@@ -281,7 +283,6 @@ def chat(
         name=f"approvals_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    # The default agent uses each plugin the user runs.
     give_access(
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
     )
@@ -570,10 +571,11 @@ def test_a_waiting_direct_call_hands_off_and_another_process_resumes_it(
     )
 
     _hand_off(owned)
-    # The card shows the call's own arguments, so the request keeps no copy.
+    # The request keeps the arguments that the card shows: the call's, after
+    # its tool prepared them.
     progress = owned.run.snapshot().progress
     assert progress is not None
-    assert [request.display_arguments for request in progress.input_requests] == [None]
+    assert [request.display_arguments for request in progress.input_requests] == [{}]
 
     db_session.expire_all()
     response = db_session.get(ChatMessage, chat.response_id)
@@ -648,7 +650,6 @@ def test_a_session_grant_decides_every_request_and_the_run_resumes_once(
         gated=[tool],
     )
     assert resumed is not None
-    # Another pod that also tries finds the run claimed.
     assert (
         _resume(
             chat,
@@ -691,7 +692,6 @@ def test_a_decision_and_a_stop_of_the_live_turn_keep_the_first(
 
     if first == "decision":
         chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
-    # Saves the rejection, gives it to the run, and cancels the run.
     owned.owner.reject_waiting_inputs()
     assert owned.run.wait_for_idle(10)
     assert owned.run.status == RunStatus.CANCELLED
@@ -875,7 +875,7 @@ def test_a_call_whose_integration_was_deleted_is_disabled(
     assert resumed is not None
     assert resumed.run.result(timeout=10).output.text == "done"
     assert resumed.first_result("send") == (
-        f"The {tool.name} tool is disabled, so this call did not run."
+        '"Send email" is blocked, so this call did not run.'
     )
     assert sent == []
 
@@ -994,8 +994,6 @@ def _foreground_agent(
 
 # These reads use their own sessions: expiring the test's session would
 # reload the chat's user while runs read it on their threads.
-
-
 def _status(response_id: int) -> RunStatus | None:
     with get_session_with_tenant(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -1132,7 +1130,6 @@ def test_a_stop_rejects_the_requests_of_a_foreground_agent_that_parked(
         assert row.decided_via == ApprovalDecidedVia.USER
     finally:
         release.set()
-    # The cancelled root ends once its other call returns.
     until(lambda: _poll(owned) and not owned.owner.has_owned_work)
 
 
@@ -1924,7 +1921,7 @@ def test_a_builtin_call_that_asks_waits_with_its_tools_card(
     else:
         assert ran == []
         assert resumed.first_result("report") == (
-            "The user rejected this library call, so it did not run."
+            'The user rejected "Delete report.pdf", so it did not run.'
         )
 
 
@@ -2070,12 +2067,42 @@ def test_a_builtin_program_call_asks_the_same_way(
     )
     [card] = _approval_requests(live)
     assert (card.display_name, card.arguments) == (row.display_name, row.arguments)
+    [card_packet] = [
+        packet for packet in live if isinstance(packet.obj, ToolApprovalRequest)
+    ]
+    # The program's second call waits, and its card shows on that call.
+    assert card_packet.placement.sub_turn_index == 1
 
     chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
     owned.owner.poll_control()
 
     assert owned.run.result(timeout=20).output.text == "done"
     assert ran == ["list notes.pdf", "delete report.pdf"]
+    # The saved call keeps its request's ID, so a reload shows the request
+    # on the call too.
+    snapshot = owned.run.snapshot()
+    details = snapshot.steps[0].tools["program"].result
+    assert details is not None and isinstance(details.details, CodeModeExecutionResult)
+    assert [
+        (program_call.index, program_call.approval_id)
+        for program_call in details.details.calls
+    ] == [(0, None), (1, str(row.id))]
+    response = response_record(snapshot)
+    requests = load_chat_approvals(
+        db_session, chat.chat_session_id, [chat.response_id]
+    ).requests[chat.response_id]
+    replayed = [
+        packet
+        for packet in replay_response(
+            response,
+            {},
+            {},
+            {},
+            approvals={(response.run_id, "program"): requests},
+        )
+        if isinstance(packet.obj, (ToolApprovalRequest, ToolApprovalResolved))
+    ]
+    assert [packet.placement.sub_turn_index for packet in replayed] == [1, 1]
 
 
 def test_a_resumed_run_ends_the_requests_an_earlier_process_opened(

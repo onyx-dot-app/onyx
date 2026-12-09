@@ -59,7 +59,6 @@ def test_fireflies_connector_basic(fireflies_connector: FirefliesConnector) -> N
     )
     assert target_doc.metadata == test_data["metadata"]
 
-    # Check that the test data and the connector data contain the same section data
     assert {section.text for section in target_doc.sections} == {
         section["text"] for section in test_data["sections"]
     }

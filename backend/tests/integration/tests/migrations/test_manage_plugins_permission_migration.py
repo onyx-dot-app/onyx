@@ -185,7 +185,6 @@ def test_upgrade_renames_and_keeps_access(engine: Engine, seeded: _Seeded) -> No
     _migrate("upgrade", RENAME_REVISION)
 
     assert _grants(engine, seeded.groups["old_only"]) == [(NEW_VALUE, False)]
-    # The active old grant wins over the deleted new one.
     assert _grants(engine, seeded.groups["both"]) == [(NEW_VALUE, False)]
     assert _grants(engine, seeded.groups["deleted_old"]) == [(NEW_VALUE, True)]
 

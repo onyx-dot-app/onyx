@@ -231,22 +231,16 @@ class ImapConnector(
 
         return checkpoint
 
-    # impls for BaseConnector
-
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         raise NotImplementedError("Use `set_credentials_provider` instead")
 
     def validate_connector_settings(self) -> None:
         self._get_mail_client()
 
-    # impls for CredentialsConnector
-
     def set_credentials_provider(
         self, credentials_provider: CredentialsProviderInterface
     ) -> None:
         self._credentials = credentials_provider.get_credentials()
-
-    # impls for CheckpointedConnector
 
     def load_from_checkpoint(
         self,
@@ -263,8 +257,6 @@ class ImapConnector(
 
     def validate_checkpoint_json(self, checkpoint_json: str) -> ImapCheckpoint:
         return ImapCheckpoint.model_validate_json(json_data=checkpoint_json)
-
-    # impls for CheckpointedConnectorWithPermSync
 
     def load_from_checkpoint_with_perm_sync(
         self,

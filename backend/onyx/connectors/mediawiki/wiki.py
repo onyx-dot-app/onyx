@@ -141,8 +141,6 @@ class MediaWikiConnector(LoadConnector, PollConnector):
             raise ConnectorValidationError(
                 f"Invalid MediaWiki URL '{hostname}': {e}"
             ) from e
-        # pywikibot sends every request, the site detection of
-        # family_class_dispatch included, through one module-level session.
         connector_http_session(pywikibot_http.session)
 
         # short names can only have ascii letters and digits
@@ -202,7 +200,6 @@ class MediaWikiConnector(LoadConnector, PollConnector):
                     pagegenerators.CategorizedPageGenerator(
                         category, recurse=self.recurse_depth
                     ),
-                    # Pywikibot compares against naive UTC revision timestamps.
                     last_edit_start=(
                         datetime.datetime.fromtimestamp(start, tz=datetime.UTC).replace(
                             tzinfo=None

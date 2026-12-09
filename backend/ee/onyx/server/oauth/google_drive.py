@@ -129,7 +129,6 @@ def handle_google_drive_oauth_callback(
 
     cache = get_cache_backend(tenant_id=tenant_id)
 
-    # recover the state
     padded_state = state + "=" * (
         -len(state) % 4
     )  # Add padding back (Base64 decoding requires padding)
@@ -137,7 +136,6 @@ def handle_google_drive_oauth_callback(
         padded_state
     )  # Decode the Base64 string back to bytes
 
-    # Convert bytes back to a UUID
     oauth_uuid = uuid.UUID(bytes=uuid_bytes)
     oauth_uuid_str = str(oauth_uuid)
 
@@ -165,7 +163,6 @@ def handle_google_drive_oauth_callback(
         else:
             redirect_uri = GoogleDriveOAuth.DEV_REDIRECT_URI
 
-        # Exchange the authorization code for an access token
         response = requests.post(
             GoogleDriveOAuth.TOKEN_URL,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -199,7 +196,6 @@ def handle_google_drive_oauth_callback(
         if not oauth_creds:
             raise RuntimeError("get_google_oauth_creds returned None.")
 
-        # save off the credentials
         oauth_creds_sanitized_json_str = sanitize_oauth_credentials(oauth_creds)
 
         credential_dict: dict[str, str] = {}
@@ -228,7 +224,6 @@ def handle_google_drive_oauth_callback(
     finally:
         cache.delete(r_key)
 
-    # return the result
     return JSONResponse(
         content={
             "success": True,

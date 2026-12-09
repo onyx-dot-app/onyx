@@ -41,16 +41,13 @@ def _load_slack_domain() -> str:
     return hostname
 
 
-# The Slack cloud domain: "slack.com" or "slack-gov.com".
 SLACK_DOMAIN = _load_slack_domain()
 # Web API base, for example https://slack-gov.com/api/. Socket Mode follows it,
 # because the SDK opens the socket with apps.connections.open on this base.
 SLACK_API_URL = f"https://{SLACK_DOMAIN}/api/"
 SLACK_OAUTH_AUTHORIZE_URL = f"https://{SLACK_DOMAIN}/oauth/v2/authorize"
 SLACK_OAUTH_ACCESS_URL = f"{SLACK_API_URL}oauth.v2.access"
-# Host for the pre-signed URLs from files.getUploadURLExternal.
 SLACK_FILES_HOST = f"files.{SLACK_DOMAIN}"
-# Where admins create the Slack app.
 SLACK_APPS_URL = f"https://api.{SLACK_DOMAIN}/apps"
 
 _ESCAPED_DOMAIN = re.escape(SLACK_DOMAIN)

@@ -135,15 +135,12 @@ def test_drive_skill_warns_about_per_file_grant_on_cloud() -> None:
 def test_gmail_skill_is_send_and_draft_create_on_cloud() -> None:
     rendered = _render_skill(ExternalAppType.GMAIL)
     assert "gmail.send" in rendered
-    # Withheld actions are fenced off in the unavailable list...
     assert "- Read messages" in rendered
     assert "- Update a draft" in rendered
-    # ...and their usage docs are not rendered at all.
     assert "### Send a message (write)" in rendered
     assert "### List / search messages" not in rendered
     assert "draft-update" not in rendered
     assert "### Download an attachment" not in rendered
-    # Surviving actions are not fenced, and draft-create is documented.
     assert "- Send a message" not in rendered
     assert "- Create a draft" not in rendered
     assert "### Create a draft (write, not sent)" in rendered

@@ -85,8 +85,6 @@ target "runtime" {
   }
 }
 
-# The runtime plus the guest daemon and the egress lockdown, for one sandbox
-# per container where there is no KVM.
 target "container" {
   inherits = ["runtime"]
   target   = "container"

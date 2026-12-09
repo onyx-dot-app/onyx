@@ -15,8 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// ccPairConfig builds an onyx_cc_pair configuration with every attribute
-// null except access_type and data_access_group_ids.
 func ccPairConfig(t *testing.T, accessType *string, dataAccess []int64) tfsdk.Config {
 	t.Helper()
 	ctx := context.Background()

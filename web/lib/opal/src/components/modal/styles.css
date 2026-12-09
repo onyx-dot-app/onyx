@@ -1,21 +1,5 @@
 @reference "#reference.css";
 
-/* ---------------------------------------------------------------------------
-   Modal
-
-   Three layers share the chrome:
-   - .opal-modal-overlay: the scrim behind the card (fade in/out).
-   - .opal-modal-positioner: the fixed, top-aligned frame that carries width
-     and the viewport clamp. It animates in and out (see Motion below). When a
-     [data-main-container] center is in effect, the owner supplies left inline
-     and omits [data-viewport-centered].
-   - .opal-modal-card: the bordered card that carries background and height.
-
-   The positioner is the dialog element: a .opal-modal-stack column of the
-   card and the optional bottom slot. Popups inside the modal portal into it,
-   so the card's overflow does not clip them.
-   --------------------------------------------------------------------------- */
-
 .opal-modal-overlay {
   @apply fixed inset-0 bg-mask-03 backdrop-blur-03 pointer-events-none;
   z-index: var(--z-modal-overlay);
@@ -27,12 +11,9 @@
   @apply animate-out fade-out-0;
 }
 
-/* Every modal is top-aligned: its top edge stays put and a height change
-   grows or shrinks it downward, so the card never jumps. */
 .opal-modal-positioner {
   @apply fixed -translate-x-1/2;
   @apply max-w-[calc(100dvw-2rem)];
-  /* The bottom gap is never less than the top one. */
   --opal-modal-gap: max(2rem, 12dvh);
   --opal-modal-top: var(--opal-modal-gap);
   --opal-modal-available-height: calc(
@@ -42,7 +23,6 @@
   max-height: var(--opal-modal-available-height);
   z-index: var(--z-modal);
 }
-/* A modal opened from inside another sits above it, on the same backdrop. */
 .opal-modal-positioner[data-nested] {
   z-index: calc(var(--z-modal) + var(--opal-modal-depth));
 }
@@ -50,10 +30,6 @@
   @apply left-1/2;
 }
 
-/* Motion. The card fades and scales in from its top edge, and fades out on
-   close; Radix keeps it mounted until the exit animation ends. Only
-   transform and opacity move, so the `translate` that centres the card
-   stays put. */
 .opal-modal-positioner {
   transform-origin: top center;
 }
@@ -76,9 +52,6 @@
   }
 }
 
-/* Stacking, as dropdown views do: a nested modal slides in from the end
-   side while the modal below slides out to the start side and fades; Back
-   reverses both. The cards travel one card width and a gap apart. */
 .opal-modal-positioner {
   transition:
     transform 200ms ease-in-out,
@@ -163,8 +136,6 @@
   @apply w-full shrink-0;
 }
 
-/* Header: the close button overlaps the content's top-right per the Figma
-   mocks, so the description keeps the full width. */
 .opal-modal-header-content {
   @apply relative w-full;
 }

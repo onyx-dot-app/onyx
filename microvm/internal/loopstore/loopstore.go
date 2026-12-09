@@ -104,7 +104,6 @@ func AutoSize(free, total uint64) (uint64, error) {
 	return size, nil
 }
 
-// imageSize is the size of a new image: sizeGiB if set, else AutoSize.
 func imageSize(sizeGiB, free, total uint64) (uint64, error) {
 	if sizeGiB == 0 {
 		return AutoSize(free, total)
@@ -118,7 +117,6 @@ func imageSize(sizeGiB, free, total uint64) (uint64, error) {
 	return 0, fmt.Errorf("--loop-store-gib %d is less than %d", sizeGiB, MinBytes>>30)
 }
 
-// parseDevNumber parses a sysfs "dev" file ("7:3\n").
 func parseDevNumber(s string) (major, minor uint32, err error) {
 	a, b, ok := strings.Cut(strings.TrimSpace(s), ":")
 	if !ok {
@@ -164,7 +162,6 @@ func syncRootfs(lowerRoot, upperRoot, rel string) (bool, error) {
 			return false, nil
 		}
 	}
-	// Like install-rootfs.sh: build next to it, then one rename.
 	tmp, old := dst+".new", dst+".old"
 	if err := os.RemoveAll(tmp); err != nil {
 		return false, err
@@ -211,7 +208,6 @@ func writeSynced(path string, data []byte) error {
 	return f.Close()
 }
 
-// rootfsRel is RootfsDir relative to DataDir, or "" if it is not inside.
 func rootfsRel(dataDir, rootfsDir string) string {
 	if rootfsDir == "" {
 		return ""

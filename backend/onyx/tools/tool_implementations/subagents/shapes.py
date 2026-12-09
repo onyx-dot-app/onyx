@@ -26,7 +26,6 @@ from onyx.tools.tool_implementations.subagents.models import (
 class SpawnRequest(NamedTuple):
     """A call of the spawn operation: start an agent on a task."""
 
-    # The agent's name, the last segment of its path.
     name: str
     # The task, the agent's first message.
     instruction: str
@@ -47,7 +46,6 @@ class AgentArguments(ToolArguments[SpawnRequest]):
     prompt: str = Field(min_length=1, description="The task for the agent to perform")
 
     def request(self) -> SpawnRequest:
-        # The description names the agent's path segment, which has no slash.
         return SpawnRequest(
             name=self.description.replace("/", "-"), instruction=self.prompt
         )
@@ -91,8 +89,6 @@ class AgentShape(NamedTuple):
 
     spawn_name: str
     spawn_arguments: type[ToolArguments[SpawnRequest]]
-    # The spawn arguments that hold the agent's name and its task, which
-    # errors name.
     spawn_name_argument: str
     spawn_task_argument: str
     send_arguments: type[ToolArguments[SendRequest]]
@@ -100,7 +96,6 @@ class AgentShape(NamedTuple):
     # (db/chat_inputs.py:agent_waits). None: the shape has none, and each
     # result reaches the root as its agent finishes.
     wait_name: str | None
-    # The root instructions' line on how the root waits for its agents.
     wait_line: str
 
 
@@ -114,7 +109,6 @@ AGENT_SHAPES: Mapping[ToolFamily, AgentShape] = {
         wait_name=WAIT_AGENT_TOOL_NAME,
         wait_line=f"Call `{WAIT_AGENT_TOOL_NAME}` to wait for them.",
     ),
-    # The shape Claude models are trained on.
     ToolFamily.CLAUDE: AgentShape(
         spawn_name=AGENT_TOOL_NAME,
         spawn_arguments=AgentArguments,
@@ -126,9 +120,6 @@ AGENT_SHAPES: Mapping[ToolFamily, AgentShape] = {
         "response.",
     ),
 }
-# The names across the shapes and saved chats: the spawn tool, and the
-# tools whose calls start background agents, whose runs show apart from the
-# call.
 SPAWN_TOOL_NAMES = frozenset(shape.spawn_name for shape in AGENT_SHAPES.values())
 AGENT_START_TOOL_NAMES = SPAWN_TOOL_NAMES | {SEND_MESSAGE_TOOL_NAME}
 WAIT_AGENT_TOOL_NAMES = frozenset(

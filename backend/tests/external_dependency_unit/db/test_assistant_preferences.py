@@ -55,7 +55,6 @@ def test_a_write_keeps_each_list_that_it_leaves_out(
         )
         assert saved_lists() == ([8], [])
 
-        # The released mobile app writes and reads the ids as text.
         update_assistant_preferences_for_user_api(
             DEFAULT_PERSONA_ID,
             UserSpecificAssistantPreference.model_validate(

@@ -18,10 +18,6 @@ import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { can } from "@/lib/permissions/resource-actions";
 
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
-
 /** Typographic placeholder for a blank cell. */
 const BLANK_CELL = "—";
 
@@ -59,10 +55,6 @@ function buildDisplayPriorityMap(
   });
   return changed;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function AgentsTable() {
   const t = useTranslations("admin.agents");

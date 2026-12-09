@@ -202,7 +202,6 @@ def test_a_connector_with_a_value_stays_under_it(
     fast_limiter: str,  # noqa: ARG001
 ) -> None:
     mock = own_mock_sharepoint
-    # The server allows far more than the admin's value.
     value = 200
     mock.patch_config(
         {
@@ -228,5 +227,4 @@ def test_a_connector_with_a_value_stays_under_it(
     summary = (throttled, accepted_ru, value * settled_minutes)
     assert throttled == 0, summary
     assert accepted_ru <= value * settled_minutes * 1.05, summary
-    # The value applies from the start: the connector uses most of it.
     assert accepted_ru >= value * settled_minutes * 0.7, summary

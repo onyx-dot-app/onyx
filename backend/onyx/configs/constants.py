@@ -585,6 +585,8 @@ class OnyxCeleryQueues:
     # Post-reindex old-index deletion (bounded delete_by_query drains; kept off the
     # shared cleanup lanes so a whale drain can't starve connector deletions)
     INDEX_RECLAIM = "index_reclaim"
+    # Deletes a playground tenant's data at the end of its trial.
+    TENANT_DELETE = "tenant_delete"
     # Heavy queue
     CONNECTOR_PRUNING = "connector_pruning"
     CONNECTOR_DOC_PERMISSIONS_SYNC = "connector_doc_permissions_sync"
@@ -640,6 +642,10 @@ class OnyxCeleryQueues:
     # entry expires, so it does not wait behind document sync.
     CHAT_COMPACTION = "chat_compaction"
 
+    # The daily memory consolidation of each user who chatted that day,
+    # consumed by the light worker. Each run is one model call.
+    MEMORY_DREAMING = "memory_dreaming"
+
 
 class OnyxCeleryWorker(StrEnum):
     """A Celery worker, named after its onyx.background.celery.versioned_apps
@@ -669,10 +675,12 @@ CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
         OnyxCeleryQueues.CHECKPOINT_CLEANUP,
         OnyxCeleryQueues.INDEX_ATTEMPT_CLEANUP,
         OnyxCeleryQueues.INDEX_RECLAIM,
+        OnyxCeleryQueues.TENANT_DELETE,
         OnyxCeleryQueues.CHAT_TTL_DELETION,
         OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
         OnyxCeleryQueues.SUGGESTED_QUESTIONS,
         OnyxCeleryQueues.CHAT_COMPACTION,
+        OnyxCeleryQueues.MEMORY_DREAMING,
     ),
     OnyxCeleryWorker.HEAVY: (
         OnyxCeleryQueues.CONNECTOR_PRUNING,
@@ -712,6 +720,9 @@ class OnyxRedisLocks:
     CHECK_INDEX_ATTEMPT_CLEANUP_BEAT_LOCK = "da_lock:check_index_attempt_cleanup_beat"
     CHECK_OLD_INDEX_RECLAIM_BEAT_LOCK = "da_lock:check_old_index_reclaim_beat"
     OLD_INDEX_RECLAIM_LOCK_PREFIX = "da_lock:old_index_reclaim"
+    # Both live in the cloud namespace: the delete empties the tenant's own.
+    TENANT_DELETE_LOCK_PREFIX = "da_lock:tenant_delete"
+    TENANT_SCHEMA_DROP_LOCK = "da_lock:tenant_schema_drop"
     CHECK_CONNECTOR_DOC_PERMISSIONS_SYNC_BEAT_LOCK = (
         "da_lock:check_connector_doc_permissions_sync_beat"
     )
@@ -817,6 +828,7 @@ class OnyxCeleryTask:
     CLOUD_CHECK_AVAILABLE_TENANTS = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_check_available_tenants"
     )
+    CLOUD_DECOMMISSION_TENANT = f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_decommission_tenant"
     CLOUD_MONITOR_CELERY_PIDBOX = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor_celery_pidbox"
     )
@@ -841,6 +853,10 @@ class OnyxCeleryTask:
 
     # Chat compaction before the prompt cache expires
     COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
+
+    # Daily memory consolidation ("dreaming")
+    CHECK_FOR_MEMORY_DREAMING = "check_for_memory_dreaming"
+    DREAM_USER_MEMORY = "dream_user_memory"
 
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
@@ -873,6 +889,7 @@ class OnyxCeleryTask:
     # Old-index reclamation (post-reindex deletion of the now-PAST index)
     CHECK_FOR_OLD_INDEX_RECLAIM = "check_for_old_index_reclaim"
     RUN_OLD_INDEX_RECLAIM = "run_old_index_reclaim"
+    DELETE_TENANT_DATA = "delete_tenant_data"
 
     MONITOR_CELERY_QUEUES = "monitor_celery_queues"
     MONITOR_OPENSEARCH_RESOURCES = "monitor_opensearch_resources"
@@ -946,6 +963,7 @@ class OnyxCeleryTask:
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
+    SYNC_DUE_MARKETPLACES = "sync_due_marketplaces"
 
     # Scheduled tasks (Craft)
     SCHEDULED_TASKS_DISPATCH_DUE = "scheduled_tasks_dispatch_due"

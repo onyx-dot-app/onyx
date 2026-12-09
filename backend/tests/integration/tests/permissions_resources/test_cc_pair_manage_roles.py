@@ -151,7 +151,6 @@ _EDITOR_ACTIONS: dict[str, _Action] = {
         f"/manage/admin/connector/{pair.connector_id}",
         _connector_body(pair),
     ),
-    # an unknown credential gets past the Editor gate and then 404s
     "swap_credential": lambda user, pair: _call(
         user,
         "PUT",
@@ -458,7 +457,6 @@ def test_editor_changes_only_groups_they_can_see(env: _RolesEnv) -> None:
         env.operator_group.id: ConnectorManageRole.OPERATOR,
     }, "a refused write changed the rows"
 
-    # their own group, with the other row echoed: allowed, and it takes effect now
     resp = put(
         {
             env.editor_group.id: ConnectorManageRole.OPERATOR,

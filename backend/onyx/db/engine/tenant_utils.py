@@ -17,11 +17,6 @@ from shared_configs.configs import (
     TENANT_TEMPLATE_SCHEMA,
 )
 
-# Regex pattern for valid tenant IDs:
-# - UUID format: tenant_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-# - AWS instance ID format: tenant_i-xxxxxxxxxxxxxxxxx
-# - Staff dev tenant: tenant_dev
-# Also useful for not accidentally dropping `public` schema.
 TENANT_ID_PATTERN = re.compile(
     rf"^{re.escape(TENANT_ID_PREFIX)}("
     r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"  # UUID
@@ -184,6 +179,40 @@ def get_tenant_ids_by_shard() -> dict[str, list[str]]:
     }
 
 
+def get_shards_holding_schema(tenant_id: str) -> list[str]:
+    """Shards whose database has this tenant's schema, read from each database
+    rather than from `tenant_shard`. Normally one; two during a shard move."""
+    if not validate_tenant_id(tenant_id):
+        raise ValueError(f"Invalid tenant_id format: {tenant_id}")
+
+    shards: list[str] = []
+    for shard_name in sorted(get_shard_specs()):
+        with get_engine_for_shard(shard_name).connect() as connection:
+            found = connection.execute(
+                text("SELECT 1 FROM pg_namespace WHERE nspname = :schema_name"),
+                {"schema_name": tenant_id},
+            ).first()
+        if found is not None:
+            shards.append(shard_name)
+    return shards
+
+
+def drop_schema_on_every_shard(tenant_id: str) -> list[str]:
+    """Drop the tenant's schema from every shard whose database has it, and
+    return those shards. The id is validated first, since a schema name cannot
+    be a SQL parameter."""
+    shards = get_shards_holding_schema(tenant_id)
+    for shard_name in shards:
+        with get_engine_for_shard(shard_name).connect() as connection:
+            with connection.begin():
+                # A session that holds a lock on a tenant table would otherwise
+                # keep the drop waiting with no end.
+                connection.execute(text("SET LOCAL lock_timeout = '30s'"))
+                connection.execute(text("SET LOCAL statement_timeout = '2min'"))
+                connection.execute(text(f'DROP SCHEMA IF EXISTS "{tenant_id}" CASCADE'))
+    return shards
+
+
 def get_all_tenant_ids() -> list[str]:
     """Every tenant, across every shard.
 
@@ -194,9 +223,6 @@ def get_all_tenant_ids() -> list[str]:
     if not MULTI_TENANT:
         return [POSTGRES_DEFAULT_SCHEMA]
 
-    # Deduped: a tenant mid-copy exists on two shards but is still one tenant.
-    # The template and the parity scratch schemas are nobody's workspace, so
-    # no scheduled work runs against them.
     return sorted(
         {
             tenant_id

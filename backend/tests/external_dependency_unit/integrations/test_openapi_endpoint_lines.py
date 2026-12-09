@@ -230,9 +230,7 @@ def test_a_line_edit_keeps_the_rest_of_an_imported_yaml_spec(
                 endpoints=[
                     # Kept as it was.
                     "POST /tickets Create a ticket",
-                    # Renamed.
                     "GET /tickets/{id} Show one ticket",
-                    # The method changed: a new operation.
                     "PATCH /tickets/{id} Update a ticket",
                     # New. The removed lines are GET /tickets and DELETE.
                     "GET /users List users",

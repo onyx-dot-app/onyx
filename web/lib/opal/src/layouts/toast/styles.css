@@ -1,24 +1,13 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   Toast — a stack like a phone's notifications. The newest slides in at the
-   top and pushes the others down; past three, the oldest tuck into a pile
-   below. A leaving toast slides off toward the end side and fades, then its
-   space closes so the toasts below move up.
-   ============================================================================ */
-
 .opal-toast-stack {
   display: flex;
   width: 100%;
   flex-direction: column;
 }
 
-/* The lift matches a pinned StickyBox: a drop-shadow follows the card's
-   rounded shape. The grid row is the toast's space in the stack. */
 .opal-toast {
   display: grid;
-  /* A modal dialog sets pointer-events: none on <body>; a toast stays
-     usable above it. */
   pointer-events: auto;
   /* minmax(0, 1fr): the column must not grow to fit a long title, or the
      title's one-line clamp would never cut it off. */
@@ -27,13 +16,11 @@
   width: 100%;
   filter: drop-shadow(0px 2px 12px var(--shadow-02));
   animation: opal-toast-open 200ms ease-out;
-  /* Moving into or out of the pile. */
   transition:
     grid-template-rows 300ms ease,
     padding 300ms ease,
     margin 300ms ease,
     opacity 300ms ease;
-  /* The end side: right in LTR, left in RTL. */
   --opal-toast-exit-x: 100%;
 }
 
@@ -41,10 +28,6 @@
   --opal-toast-exit-x: -100%;
 }
 
-/* In the pile: the toast's row closes and its card slides up behind the
-   toast above, so only its bottom edge shows, 0.375rem below the one above.
-   Each layer down is narrower. Piling and rising are the same motion, so a
-   toast is one element throughout. */
 .opal-toast[data-pile] {
   grid-template-rows: 0fr;
   padding-bottom: 0.375rem;
@@ -56,8 +39,6 @@
   scale: 0.96;
 }
 
-/* The first layer takes the gap under the last toast, so its edge hangs
-   from that toast. */
 .opal-toast[data-pile="1"] {
   margin-top: -0.5rem;
 }
@@ -66,7 +47,6 @@
   scale: 0.92;
 }
 
-/* Deeper layers wait out of sight behind the second. */
 .opal-toast[data-pile="deep"] {
   padding-bottom: 0;
   opacity: 0;
@@ -76,9 +56,6 @@
   scale: 0.88;
 }
 
-/* Leaving: slide off toward the end side and fade at full height (200ms),
-   then close the now-empty space (300ms), in step with the pile's 300ms
-   transitions, so a toast rising out of the pile fills it exactly. */
 .opal-toast[data-leaving] {
   grid-template-rows: 0fr;
   opacity: 0;
@@ -90,23 +67,16 @@
   animation: opal-toast-slide-out 500ms ease;
 }
 
-/* Closed while in the pile: it is already out of sight, so it plays no exit
-   (the exit's first frame would show it at full height). */
 .opal-toast[data-leaving][data-pile],
 .opal-toast[data-leaving][data-pile] .opal-toast-spacer {
   animation: none;
 }
 
-/* No clipping: min-height 0 lets the row reach 0, and min-width 0 keeps a
-   long title from widening the toast. */
 .opal-toast-body {
   min-width: 0;
   min-height: 0;
 }
 
-/* The space between toasts lives here, not in a container gap, so it closes
-   with the toast that leaves. It slides down in step with the opening row,
-   so its bottom edge stays on the row's: the card comes in from the top. */
 .opal-toast-spacer {
   padding-bottom: 0.5rem;
   transform-origin: bottom center;
@@ -162,18 +132,12 @@
   }
 }
 
-/* The pile: the edges of the tucked toasts peek out under the stack, layered
-   like cards, with the count below. */
-/* The pile's count, a Tag under its edges, and the Close all button,
-   lifted so they read over the page. */
 .opal-toast-pile-count {
-  /* Usable above a modal dialog, like a toast. */
   pointer-events: auto;
   margin-top: 0.5rem;
   filter: drop-shadow(0px 2px 6px var(--shadow-02));
 }
 
-/* The expand toggle's chevron points right, and turns down while open. */
 .opal-toast-chevron {
   transition: rotate 200ms ease;
 }

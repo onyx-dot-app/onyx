@@ -1,5 +1,3 @@
-// What approval and question cards share: how a kind of card reads its requests from a response's
-// packets, and where the cards sit among the response's display groups.
 import { Packet } from "@/chat/streamingModels";
 
 // How one kind of card reads its requests from a response's packets, and the statuses that this
@@ -7,7 +5,6 @@ import { Packet } from "@/chat/streamingModels";
 export interface ToolCardSpec<Entry, Local, Card> {
   read: (packets: Packet[]) => Entry[];
   id: (entry: Entry) => string;
-  // The server's resolution arrived.
   resolved: (entry: Entry) => boolean;
   useLocalStatuses: <U>(
     selector: (state: { localStatuses: ReadonlyMap<string, Local> }) => U,

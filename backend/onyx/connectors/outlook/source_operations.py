@@ -95,7 +95,6 @@ FOLDERS_PAGE_SIZE = 250
 MESSAGES_PAGE_SIZE = 100
 # The calendar view delta takes no $select, so every row carries a full body.
 EVENTS_PAGE_SIZE = 50
-# Enough to tell one group with a display name from several.
 GROUP_NAME_MATCH_LIMIT = 2
 
 MAILBOX_SELECT = "id,mail,userPrincipalName,displayName,proxyAddresses"
@@ -305,8 +304,6 @@ def _recurrence_summary(raw: dict[str, Any] | None) -> str | None:
     unit = _RECURRENCE_UNITS.get(kind, "time")
     parts = [f"every {unit}" if interval == 1 else f"every {interval} {unit}s"]
     days = ", ".join(pattern.get("daysOfWeek") or [])
-    # Relative patterns pick a weekday by its place in the month ("the last
-    # friday"), absolute ones a day number.
     if days and kind.startswith("relative"):
         parts.append(f"on the {pattern.get('index') or 'first'} {days}")
     elif days:
@@ -326,8 +323,6 @@ def _recurrence_summary(raw: dict[str, Any] | None) -> str | None:
 
 
 def _parse_event(raw: dict[str, Any]) -> OutlookEvent:
-    # Event times arrive as a naive clock in the zone every request asks for,
-    # UTC, and the shared parser reads a naive value as UTC.
     return OutlookEvent(
         id=raw["id"],
         subject=raw.get("subject"),

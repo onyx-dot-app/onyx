@@ -15,6 +15,7 @@ import logging
 
 from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_catalog import column_types
+from onyx.db.engine.migration_catalog import index_names
 from onyx.db.engine.migration_catalog import table_exists
 
 logger = logging.getLogger("alembic.runtime.migration")
@@ -181,10 +182,7 @@ def upgrade() -> None:
         logger.info("Created project__user_file table")
 
     # Only create the index if it doesn't exist
-    inspector = sa.inspect(bind)
-    existing_indexes = [
-        ix["name"] for ix in inspector.get_indexes("project__user_file")
-    ]
+    existing_indexes = index_names(bind, "project__user_file")
     if "idx_project__user_file_user_file_id" not in existing_indexes:
         op.create_index(
             "idx_project__user_file_user_file_id",

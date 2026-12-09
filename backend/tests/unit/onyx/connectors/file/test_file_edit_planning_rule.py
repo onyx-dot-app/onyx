@@ -22,7 +22,6 @@ _FILES = {
     "f1": _facts("a.txt", "sha-a"),
     "f2": _facts("b.txt", "sha-b"),
     "f3": _facts("c.txt", "sha-c"),
-    # Same bytes and name as f1, uploaded again.
     "f1-again": _facts("a.txt", "sha-a"),
     # Uploaded before hashes were recorded.
     "legacy": _facts("d.txt", None),

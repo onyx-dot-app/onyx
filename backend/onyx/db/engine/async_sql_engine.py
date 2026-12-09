@@ -38,8 +38,6 @@ from onyx.error_handling.exceptions import OnyxError
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import get_current_tenant_id
 
-# One async engine per shard, created lazily. With no sharding configured this holds
-# exactly one entry and behaves as the previous process-global singleton did.
 _ASYNC_ENGINES: dict[str, AsyncEngine] = {}
 _ASYNC_ENGINES_LOCK = threading.Lock()
 
@@ -197,8 +195,6 @@ async def get_async_session(
     if not is_valid_schema_name(tenant_id):
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
 
-    # Routes to the tenant's shard, not just its schema. With one shard configured
-    # this is the same engine the process has always used.
     engine = await get_async_engine_for_tenant(tenant_id)
 
     # no need to use the schema translation map for self-hosted + default schema

@@ -36,7 +36,6 @@ func TestParseCommandUser(t *testing.T) {
 		t.Fatalf("env %v, want %v", id.env, want)
 	}
 
-	// No passwd entry: fallbacks and no supplementary groups.
 	id, err = parseCommandUser("1000:1000", unknown)
 	if err != nil {
 		t.Fatal(err)

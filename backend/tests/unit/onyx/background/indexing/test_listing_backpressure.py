@@ -78,7 +78,6 @@ def counters(monkeypatch: pytest.MonkeyPatch) -> _FakeCounters:
     fake = _FakeCounters()
     monkeypatch.setattr(backpressure_module, "_read_stub_batch_progress", fake.read)
     monkeypatch.setattr(backpressure_module, "INDEX_BATCH_SIZE", _BATCH_SIZE)
-    # The process-wide pause counters stay unchanged.
     monkeypatch.setattr(backpressure_module, "record_listing_pause", fake.record_pause)
     monkeypatch.setattr(
         backpressure_module,
@@ -160,7 +159,6 @@ def test_no_pause_below_the_minimum_drain_rate(
 ) -> None:
     """Slow conversion gets no pause, whatever the backlog."""
     backpressure = _warmed(clock, counters, stored=10_000)
-    # 2 batches per minute: 32 documents per minute.
     counters.converted += 20
     assert 2 * _BATCH_SIZE < LISTING_BACKPRESSURE_MIN_DRAIN_DOCS_PER_MINUTE
 
@@ -179,8 +177,6 @@ def test_no_pause_below_the_minimum_rate_of_documents(
     assert backpressure.maybe_pause(_no_stop) == 0
     counters.converted = _WARMUP
     assert _check_after(clock, backpressure, 1) == 0
-    # 10 batches per minute and 400 waiting: 40 minutes to drain. One
-    # document in each batch: 10 documents per minute.
     counters.converted += 100
     counters.stored = int(counters.converted) + 400
     counters.stored_documents = counters.stored
@@ -215,7 +211,6 @@ def test_the_pause_is_capped_at_twenty_minutes(
     clock: _FakeClock, counters: _FakeCounters
 ) -> None:
     backpressure = _warmed(clock, counters, stored=10_000)
-    # 10 batches per minute and about 9,900 waiting: about 16 hours.
     counters.converted += 50
     counters.drain_per_minute = 10
 
@@ -230,7 +225,6 @@ def test_no_pause_when_conversion_drains_fast(
     clock: _FakeClock, counters: _FakeCounters
 ) -> None:
     backpressure = _warmed(clock, counters, stored=_WARMUP)
-    # 20 batches per minute and 200 waiting: 10 minutes to drain.
     counters.converted += 100
     counters.stored = int(counters.converted) + 200
 
@@ -280,8 +274,6 @@ def test_a_check_after_a_long_step_still_has_a_rate(
     """A check more than one rate window after the last one measures the
     rate from that check."""
     backpressure = _warmed(clock, counters, stored=_WARMUP)
-    # 10 batches per minute over 15 minutes, and 450 waiting: 45 minutes
-    # to drain.
     counters.converted += 150
     counters.stored = int(counters.converted) + 450
     counters.drain_per_minute = 10
@@ -309,8 +301,6 @@ def test_a_resumed_attempt_measures_its_batches_from_the_first_check(
     counters.stored = 10_000 + _WARMUP
     counters.stored_documents = _WARMUP * _BATCH_SIZE
     assert _check_after(clock, backpressure, 1) == 0
-    # 100 converted in 10 minutes and 400 waiting: 40 minutes to drain at
-    # 160 documents per minute.
     counters.converted += 100
     counters.stored = int(counters.converted) + 400
     counters.stored_documents = (counters.stored - 10_000) * _BATCH_SIZE

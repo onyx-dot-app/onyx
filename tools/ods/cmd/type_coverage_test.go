@@ -10,13 +10,8 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/coverage"
 )
 
-// gateTypeMeasurement is a measurement with src/app at 50%.
 const gateTypeMeasurement = `{"files":[{"file":"src/app/a.ts","correct":1,"total":2}]}`
 
-// gateWebRepo creates a repository whose web/ has installed node_modules, and
-// a bun on PATH that records its arguments in record. `bun run types:check`
-// writes gateTypeMeasurement to its --output when measure is set, then exits
-// with exitCode. It returns the web directory.
 func gateWebRepo(t *testing.T, record string, measure bool, exitCode int) string {
 	t.Helper()
 	web := filepath.Join(gateRepo(t), "web")
@@ -81,7 +76,6 @@ func TestRunTypeCoverage_checksAgainstTheFloors(t *testing.T) {
 			if got := gateReadFile(t, markdown); !strings.Contains(got, "web") {
 				t.Fatalf("expected the markdown to name web, got %q", got)
 			}
-			// The measurement went to a temporary directory that is gone.
 			if entries, err := os.ReadDir(tmp); err != nil || len(entries) != 0 {
 				t.Fatalf("expected no temporary files left, got %v (%v)", entries, err)
 			}

@@ -2,10 +2,11 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
+import { Button, Text, type ButtonProps } from "@opal/components";
 import { toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { SvgKey } from "@opal/icons";
+import type { ContainerSizeVariants } from "@opal/types";
 import { useSWRConfig } from "swr";
 import {
   connectAction,
@@ -32,6 +33,12 @@ interface IntegrationConnectButtonProps {
   /** Called before a blocked popup moves the sign-in to this tab. */
   onRedirect?: () => void;
   label?: { text: string; ariaLabel: string };
+  /** Size of Connect and Reconnect. Default: the page buttons' size with a
+   * `label`, else "md". */
+  size?: ContainerSizeVariants;
+  /** Prominence of Connect and Reconnect. Default: "primary" with a `label`
+   * or for Reconnect, else "secondary". */
+  prominence?: ButtonProps["prominence"];
   onBeforeConnect?: () => Promise<void>;
 }
 
@@ -45,6 +52,8 @@ export default function IntegrationConnectButton({
   onConnectFailed,
   onRedirect,
   label,
+  size = label ? "lg" : "md",
+  prominence,
   onBeforeConnect,
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
@@ -55,7 +64,6 @@ export default function IntegrationConnectButton({
   const { state } = integration.status;
   const action = allowConnect ? connectAction(integration) : null;
   const askAdmin = !action && allowConnect && needsAdmin(integration);
-  // A broken connection offers Disconnect beside Reconnect.
   const canDisconnect =
     !askAdmin &&
     (state === "connected" || state === "needs_reconnect") &&
@@ -138,10 +146,10 @@ export default function IntegrationConnectButton({
         <span ref={connectRef} className="contents">
           <Button
             key="connect"
-            // As the Install button of a page it has the page buttons' size.
-            size={label ? undefined : "md"}
+            size={size}
             prominence={
-              label || action === "reconnect" ? "primary" : "secondary"
+              prominence ??
+              (label || action === "reconnect" ? "primary" : "secondary")
             }
             icon={busy ? IconLoader : label ? undefined : SvgKey}
             disabled={busy}
@@ -180,7 +188,6 @@ export default function IntegrationConnectButton({
           onClose={() => {
             setCredentialsOpen(false);
             setBusy(true);
-            // Focus returns once the button is enabled again.
             void Promise.resolve(onConnectFailed?.()).finally(() => {
               setBusy(false);
               window.requestAnimationFrame(() =>

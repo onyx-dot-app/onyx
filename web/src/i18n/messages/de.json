@@ -221,7 +221,7 @@
         "label": "Dateileser"
       },
       "addMemory": {
-        "label": "Erinnerung hinzufügen"
+        "label": "Erinnerungen"
       }
     },
     "toolsPopover": {
@@ -1282,8 +1282,8 @@
         "title": "Modell für Chat-Benennung"
       },
       "searchDecisionModel": {
-        "description": "Wählt die abgerufenen Dokumente aus, die eine Antwort verwendet, und wie viel Kontext hinzukommt.",
-        "title": "Suchauswahlmodell"
+        "description": "Wählt die abgerufenen Dokumente aus, die eine Antwort verwendet, und wie viel Kontext hinzukommt. Ein Entscheidungsmodell ist kostengünstig und wird hier empfohlen.",
+        "title": "Suchentscheidungsmodell"
       },
       "taskModels": {
         "loadFailed": "Aufgabenmodelle konnten nicht geladen werden",
@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden",
         "systemPromptUpdateFailed": "Der System-Prompt konnte nicht aktualisiert werden",
         "toolsUpdateFailed": "Die Tools konnten nicht aktualisiert werden",
-        "unknownError": "Ein unbekannter Fehler ist aufgetreten"
+        "unknownError": "Ein unbekannter Fehler ist aufgetreten",
+        "memoryDreamingModelUpdateFailed": "Gedächtnismodell konnte nicht aktualisiert werden"
       },
       "tools": {
         "description": "Tools und Funktionen, die der Chat verwenden kann. Dies gilt nicht für Agenten.",
@@ -1445,7 +1446,19 @@
       },
       "browser": {
         "title": "Browser",
-        "description": "Erlauben Sie dem Agenten, in seiner Sandbox einen Webbrowser zu verwenden. Benutzer können ihn im Chatbereich beobachten und die Steuerung übernehmen."
+        "description": "Erlauben Sie dem Agenten, einen Webbrowser zu verwenden. Benutzer können den Sandbox-Browser im Chatbereich beobachten."
+      },
+      "chromeBrowser": {
+        "title": "Chrome des Benutzers verwenden",
+        "description": "Chats dürfen das eigene Chrome des Benutzers über die Onyx-Erweiterung verwenden. Onyx fragt den Benutzer, bevor es eine Website verwendet. Seitentext, Seiten-URLs und Formularwerte gehen an Onyx und den Modellanbieter. Ein Link, den der Agent anklickt, kann eine Website öffnen, die der Benutzer nicht genehmigt hat; der Agent kann diese Website erst nach der Genehmigung verwenden."
+      },
+      "memory": {
+        "title": "Gedächtnis",
+        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
+      },
+      "memoryDreamingModel": {
+        "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Claude Haiku oder GPT-6 Luna. Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
+        "title": "Gedächtnismodell"
       }
     },
     "connector": {
@@ -4178,7 +4191,9 @@
           "serviceAccount": "Dienstkonto",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth-Client",
+          "apiToken": "API-Token"
         },
         "descriptions": {
           "sharepointClientSecret": "In diesem Modus authentifiziert sich der SharePoint-Konnektor mit einem Client-Secret. Geben Sie die Client-ID und das Client-Secret an.",
@@ -4190,7 +4205,9 @@
           "azureDatalakeClientSecret": "Der Connector meldet sich mit einem geheimen Clientschlüssel der App-Registrierung an. Geben Sie die Client-ID, die Verzeichnis-ID und den Schlüssel an. Weisen Sie der App die Rolle Storage Blob Data Reader für den Container zu.",
           "azureDatalakeCertificate": "Der Connector meldet sich mit einem Zertifikat an, das in die App-Registrierung hochgeladen wurde. Geben Sie die Client-ID, die Verzeichnis-ID, die PFX-Datei und ihr Kennwort an. Weisen Sie der App die Rolle Storage Blob Data Reader für den Container zu.",
           "azureDatalakeAccountKey": "Der Connector signiert jede Anfrage mit einem Schlüssel des Speicherkontos. Geben Sie den Kontonamen und einen seiner Zugriffsschlüssel an.",
-          "s3AssumeRole": "In diesem Modus übernimmt die Amazon-EC2-Instanz ihre vorhandene Rolle, um auf S3 zuzugreifen. Es sind keine weiteren Anmeldedaten erforderlich."
+          "s3AssumeRole": "In diesem Modus übernimmt die Amazon-EC2-Instanz ihre vorhandene Rolle, um auf S3 zuzugreifen. Es sind keine weiteren Anmeldedaten erforderlich.",
+          "zendeskOAuthClient": "Der Connector meldet sich mit einem OAuth-Client aus dem Zendesk Admin Center an. Legen Sie als Client-Art „Vertraulich“ fest. Geben Sie die Client-ID und das Client-Secret an.",
+          "zendeskApiToken": "Der Connector meldet sich mit der E-Mail-Adresse und dem API-Token eines Agenten an. Zendesk akzeptiert ab dem 30. April 2027 keine API-Tokens mehr. Verwenden Sie für neue Connectoren einen OAuth-Client."
         }
       },
       "oauth": {
@@ -6170,9 +6187,6 @@
         "selfHosted": {
           "title": "Selbst gehostet & Benutzerdefiniert"
         },
-        "decisions": {
-          "title": "Entscheidungen"
-        },
         "voice": {
           "title": "Sprache"
         }
@@ -6232,6 +6246,10 @@
           },
           "validation": {
             "targetUriInvalid": "Die Ziel-URI muss eine gültige URL sein: eine /openai/v1/-URL oder eine URL mit dem Abfrageparameter api-version und entweder einem Bereitstellungsnamen im Pfad oder /openai/responses"
+          },
+          "imageDeployment": {
+            "title": "Bild-Deployment",
+            "description": "Der Ziel-URI verweist auf ein Deployment eines Bildmodells. Die Bildmodelle dieses Anbieters verwenden es."
           }
         },
         "bedrock": {
@@ -6658,8 +6676,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} bearbeiten"
-        },
-        "defaultsFor": "Standardanbieter für:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Der Anbieter konnte nicht gelöscht werden: {message}",
@@ -6723,7 +6740,7 @@
             "lost": "Kein anderes Chatmodell ist ausgewählt. Der Chat wird deaktiviert."
           },
           "imageGeneration": {
-            "lost": "Kein anderes Bildmodell ist verbunden. Die Bildgenerierung wird deaktiviert."
+            "lost": "Kein anderes Bildmodell ist ausgewählt. Die Bildgenerierung wird deaktiviert."
           },
           "imageProcessing": {
             "lost": "Kein anderes Vision-Modell ist ausgewählt. Die Bildbeschreibung wird deaktiviert."
@@ -6743,6 +6760,9 @@
         "chat": {
           "empty": "Keine Chat-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
           "title": "Chat"
+        },
+        "decisions": {
+          "title": "Entscheidungen"
         },
         "imageGeneration": {
           "empty": "Keine Bild-Modelle gefunden. Richten Sie zuerst eines auf der Seite [KI-Anbieter]({url}) ein, bevor Sie fortfahren.",
@@ -10497,6 +10517,21 @@
       "sharing": {
         "title": "Teilen",
         "description": "Mitglieder können Skills mit Personen und Gruppen teilen. Skill-Manager können immer teilen."
+      },
+      "hooks": {
+        "title": "Plugin-Hooks",
+        "ALL": {
+          "label": "Alle Plugins",
+          "description": "Hooks laufen aus jedem Plugin, das für einen Nutzer aktiv ist."
+        },
+        "ORG_INSTALLED": {
+          "label": "Nur Organisations-Plugins",
+          "description": "Hooks laufen nur aus veröffentlichten Plugins, die erforderlich oder standardmäßig installiert sind."
+        },
+        "OFF": {
+          "label": "Aus",
+          "description": "Kein Plugin-Hook läuft."
+        }
       }
     }
   },
@@ -10553,6 +10588,37 @@
           "title": "Erinnerungen"
         },
         "title": "Erweiterte Optionen"
+      },
+      "argumentOverrides": {
+        "title": "Überschreibungen von Tool-Argumenten",
+        "description": "Legen Sie ein Argument für den Agenten fest. Das Modell sieht es nicht. Verwenden Sie {example}, um es aus einem Header der Chat-Anfrage zu füllen.",
+        "add": {
+          "label": "Überschreibung hinzufügen",
+          "disabledTooltip": "Fügen Sie dem Agenten zuerst eine Integration mit Aktionen hinzu, die Argumente annehmen."
+        },
+        "tool": {
+          "placeholder": "Tool auswählen",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "Argument auswählen"
+        },
+        "value": {
+          "ariaLabel": "Wert",
+          "placeholder": "42 oder {example}"
+        },
+        "remove": {
+          "ariaLabel": "Überschreibung entfernen"
+        },
+        "error": {
+          "argumentRequired": "Wählen Sie ein Argument aus.",
+          "invalidPlaceholder": "Nur Platzhalter der Form {example} sind erlaubt."
+        },
+        "warning": {
+          "actionUnavailable": "Diese Aktion ist nicht mehr in der Integration.",
+          "argumentUnavailable": "Diese Aktion hat dieses Argument nicht mehr."
+        },
+        "invalid": "Korrigieren Sie die Überschreibungen der Tool-Argumente."
       },
       "avatar": {
         "edit": {
@@ -12234,6 +12300,9 @@
           "thinking": {
             "label": "Denkt nach..."
           },
+          "readingMemory": {
+            "label": "Liest Erinnerungen..."
+          },
           "updatingMemory": {
             "label": "Aktualisiert Erinnerung..."
           },
@@ -12266,6 +12335,9 @@
           },
           "browsing": {
             "label": "Webseiten werden aufgerufen..."
+          },
+          "searchingChats": {
+            "label": "Durchsucht frühere Chats..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12367,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "Erinnerung"
+          "checking": {
+            "status": "Erinnerungen werden geprüft"
           },
-          "disabled": {
-            "text": "Erinnerungswerkzeug deaktiviert"
+          "checked": {
+            "status": "Erinnerungen geprüft"
+          },
+          "checkFailed": {
+            "status": "Erinnerungen konnten nicht geprüft werden"
           },
           "updating": {
-            "status": "Aktualisiert Erinnerung..."
+            "status": "Erinnerung wird aktualisiert"
           },
           "updated": {
             "status": "Erinnerung aktualisiert"
           },
-          "viewMemoriesButton": {
-            "tooltip": "Erinnerungen ansehen"
-          },
           "failed": {
-            "status": "Erinnerung konnte nicht aktualisiert werden"
+            "status": "Erinnerung nicht gespeichert"
           },
-          "notUpdated": {
-            "status": "Erinnerung nicht aktualisiert"
+          "disabled": {
+            "text": "Erinnerungswerkzeug deaktiviert"
+          },
+          "searching": {
+            "status": "Durchsucht frühere Chats nach „{query}“"
+          },
+          "searched": {
+            "status": "Frühere Chats nach „{query}“ durchsucht"
+          },
+          "searchFailed": {
+            "status": "Frühere Chats konnten nicht durchsucht werden"
+          },
+          "view": {
+            "tooltip": "Erinnerungen ansehen"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "Zu den Erinnerungen hinzugefügt"
-          },
           "updated": {
-            "label": "Erinnerung aktualisiert"
+            "label": "{count, plural, one {Erinnerung aktualisiert} other {Erinnerung aktualisiert (#)}}"
+          },
+          "view": {
+            "tooltip": "Erinnerungen ansehen"
           }
         },
         "postgres": {
@@ -12440,6 +12524,7 @@
         "runSummary": {
           "webSearch": "im Web gesucht",
           "search": "Dokumente durchsucht",
+          "query": "Wissensdatenbank abgefragt",
           "read": "Webseiten gelesen",
           "browser": "Browser verwendet",
           "command": "{count, plural, one {einen Befehl ausgeführt} other {# Befehle ausgeführt}}",
@@ -12580,7 +12665,7 @@
                 "status": "{phase, select, running {Element wird angeklickt} failed {Element konnte nicht angeklickt werden} canceled {Abgebrochen} other {Element angeklickt}}"
               },
               "type": {
-                "status": "{phase, select, running {„{text}“ wird eingegeben} failed {„{text}“ konnte nicht eingegeben werden} canceled {Abgebrochen} other {„{text}“ eingegeben}}"
+                "status": "{phase, select, running {„{text}“ wird eingegeben} failed {Text konnte nicht eingegeben werden} canceled {Abgebrochen} other {„{text}“ eingegeben}}"
               },
               "hover": {
                 "status": "{phase, select, running {Zeiger über Element} failed {Zeiger konnte nicht über das Element bewegt werden} canceled {Abgebrochen} other {Zeiger über Element bewegt}}"
@@ -13502,6 +13587,23 @@
       },
       "files": {
         "title": "Dateien"
+      },
+      "chrome": {
+        "title": "Ihr Chrome",
+        "ready": "Bereit für den Agenten",
+        "hidden": "Der Tab des Agenten",
+        "where": "{host} · Chrome auf Ihrem Computer",
+        "whereOnly": "Chrome auf Ihrem Computer",
+        "show": "In Chrome anzeigen",
+        "showError": "Der Tab konnte nicht angezeigt werden. Öffnen Sie Chrome und versuchen Sie es erneut.",
+        "stop": "Ihr Chrome nicht mehr verwenden",
+        "stopError": "Konnte nicht beenden. Versuchen Sie es erneut.",
+        "missing": {
+          "title": "Ihr Chrome ist nicht verbunden",
+          "description": "Schalten Sie die Onyx-Erweiterung in Chrome ein und melden Sie sich dort bei Onyx an.",
+          "turnOff": "Ausschalten",
+          "error": "Ihr Chrome konnte nicht ausgeschaltet werden. Versuchen Sie es erneut."
+        }
       }
     },
     "find": {
@@ -13633,6 +13735,16 @@
         "error": "Die Dateien konnten nicht hochgeladen werden. Versuchen Sie es erneut."
       },
       "answerError": "Die Antwort an die Seite ist fehlgeschlagen. Versuchen Sie es erneut."
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "Ihr Chrome",
+        "description": "Mit Ihren Anmeldungen",
+        "notConnected": "Nicht verbunden",
+        "getExtension": "Chrome-Erweiterung holen",
+        "label": "Ihr Chrome in diesem Chat verwenden",
+        "error": "Ihr Chrome konnte nicht geändert werden. Versuchen Sie es erneut."
+      }
     },
     "toolCards": {
       "read": {
@@ -14122,6 +14234,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "Keine Modelle unterstützen diese Funktion.",
       "placeholder": "Modell auswählen",
       "globalDefault": {
         "label": "Globaler Standard"
@@ -14299,8 +14412,9 @@
         "imageGeneration": "Standardbild",
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
-        "searchSelection": "Standard-Suchauswahl",
+        "searchSelection": "Standard-Suchentscheidung",
         "stt": "Standard-STT",
+        "memoryDreaming": "Standard-Gedächtnis",
         "tts": "Standard-TTS"
       },
       "capabilities": {
@@ -15006,6 +15120,12 @@
         "searchOption": "Suche",
         "title": "Standard-App-Modus"
       },
+      "defaultBrowser": {
+        "chromeOption": "Ihr Chrome",
+        "description": "Der Browser, mit dem neue Chats beginnen; jeder Chat behält seinen eigenen Schalter „Ihr Chrome“. Chats im Seitenbereich verwenden Ihr Chrome, wenn es verbunden ist. Ihr Chrome benötigt die Onyx-Erweiterung. Wenn Chrome in anderen Chats nicht verbunden ist, bittet der Agent Sie, es zu verbinden. Multi-Modell- und Deep-Research-Antworten verwenden keinen Browser.",
+        "sandboxOption": "Sandbox-Browser",
+        "title": "Standardbrowser"
+      },
       "defaultModel": {
         "description": "Dieses Modell wird von {appName} standardmäßig in Ihren Chats verwendet.",
         "title": "Standardmodell"
@@ -15135,34 +15255,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "Zeile hinzufügen",
-        "maxReached": "Maximum von {count} Erinnerungen erreicht"
+      "editInput": {
+        "placeholder": "Sag {appName}, was geändert werden soll"
       },
+      "editPrompt": "Aktualisiere meine Erinnerungen: ",
       "empty": {
-        "addButton": {
-          "ariaLabel": "Erinnerung hinzufügen"
-        },
-        "description": "Fügen Sie eine persönliche Notiz oder Erinnerung hinzu, die sich {appName} merken soll.",
-        "getStarted": "Noch keine Erinnerungen. Klicken Sie auf „Zeile hinzufügen“, um zu beginnen.",
-        "noMatches": "Keine Erinnerungen entsprechen Ihrer Suche."
-      },
-      "item": {
-        "placeholder": "Geben Sie eine persönliche Notiz oder Erinnerung ein oder fügen Sie sie ein"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {Zeile} other {Zeilen}}"
+        "description": "{appName} hat noch keine Erinnerungen. Es speichert Ihre Vorlieben und Korrekturen, während Sie chatten.",
+        "title": "Noch keine Erinnerungen"
       },
       "modal": {
-        "description": "Lassen Sie {appName} diese gespeicherten Notizen und Erinnerungen in Chats verwenden.",
-        "searchPlaceholder": "Suchen..."
+        "description": "Was sich {appName} über Sie merkt. Um es zu ändern, bitten Sie {appName} in einem Chat darum.",
+        "updated": "Aktualisiert am {date}",
+        "missing": {
+          "description": "Eine spätere Änderung hat sie gelöscht.",
+          "title": "{path} existiert nicht mehr"
+        },
+        "resize": "Dateiliste in der Größe ändern",
+        "loadFailed": {
+          "title": "Ihr Gedächtnis konnte nicht geladen werden",
+          "description": "Schließen Sie dieses Fenster und versuchen Sie es erneut."
+        }
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",
         "title": "Gespeicherte Erinnerungen verwenden"
       },
-      "removeLineButton": {
-        "label": "Zeile entfernen"
+      "searchPastChats": {
+        "description": "Lassen Sie {appName} Ihre früheren Chats durchsuchen, wenn Sie danach fragen.",
+        "title": "Frühere Chats durchsuchen"
       },
       "title": "Erinnerungen",
       "toasts": {
@@ -15170,12 +15290,17 @@
         "saved": "Einstellungen gespeichert"
       },
       "updateMemories": {
-        "description": "Lassen Sie {appName} gespeicherte Erinnerungen erstellen und aktualisieren.",
+        "description": "Lassen Sie {appName} Erinnerungen speichern und aktualisieren, während Sie chatten.",
         "title": "Erinnerungen aktualisieren"
       },
       "viewAll": {
-        "description": "Alle Erinnerungen",
-        "title": "Ansehen/Hinzufügen"
+        "label": "Alle anzeigen ({count})"
+      },
+      "sources": {
+        "label": "Quellen",
+        "added": "Hinzugefügt am {date}",
+        "untitled": "Unbenannter Chat",
+        "dream": "Von der täglichen Aufräumrunde aktualisiert"
       }
     },
     "personalPreferences": {
@@ -16295,7 +16420,9 @@
           "author": "Autor",
           "homepage": "Homepage",
           "license": "Lizenz",
-          "notUsed": "Nicht in Onyx verwendet"
+          "notUsed": "Nicht in Onyx verwendet",
+          "localServers": "Lokale MCP-Server ({count})",
+          "skippedHooks": "Von Onyx übersprungene Hooks ({count})"
         },
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",
@@ -16439,7 +16566,7 @@
       "note": {
         "askAdmin": "Fragen Sie einen Admin"
       },
-      "localServer": "Lokaler Server",
+      "localServer": "Lokaler Server. Onyx führt keine lokalen (stdio-)MCP-Server aus.",
       "noUrl": "Keine Server-URL",
       "turnOn": {
         "label": "Aktivieren",
@@ -16491,7 +16618,8 @@
         "skills": "Skills · {count}",
         "integrations": "Integrationen · {count}",
         "unused": "Nicht in Onyx verwendet",
-        "warnings": "Warnungen"
+        "warnings": "Warnungen",
+        "hooks": "Hooks · {count}"
       },
       "integrationsNote": "Beim Speichern werden die Integrationen aktiviert, die Sie bereits verwenden können. Ein Plugin gibt nie Zugriff auf eine Integration.",
       "integrationsNoteOff": "Das Plugin ist nach dem Speichern deaktiviert, daher werden keine Integrationen aktiviert.",
@@ -16595,7 +16723,8 @@
           "personal": "Sie haben diesen Marketplace bereits hinzugefügt.",
           "company": "Ihre Organisation erhält diesen Marketplace bereits."
         },
-        "advanced": "Erweitert"
+        "advanced": "Erweitert",
+        "official": "Offiziellen Marktplatz von Anthropic verwenden"
       },
       "sync": {
         "now": "Jetzt synchronisieren",
@@ -16706,6 +16835,22 @@
       "apply": "{count, plural, one {Auf # Plugin anwenden} other {Auf # Plugins anwenden}}",
       "publishWarning": {
         "description": "Nach dem Anwenden kann jeder in der Organisation die ausgewählten Plugins verwenden. Veröffentlichte Plugins können nicht wieder privat gemacht werden. Nur ein organisationsweiter Skill-Manager kann sie löschen."
+      }
+    },
+    "hooks": {
+      "label": "Hooks",
+      "intro": "Hooks führen Befehle in Ihrer Sandbox aus oder setzen Tool-Argumente, solange das Plugin aktiv ist. Onyx führt die mit „Läuft“ markierten Hooks aus und überspringt die anderen.",
+      "columns": {
+        "event": "Ereignis",
+        "command": "Befehl",
+        "status": "Status"
+      },
+      "allTools": "Alle Tools",
+      "typeOnly": "Ein {type}-Hook",
+      "presetArgument": "Setzt {name} auf {value}",
+      "state": {
+        "runs": "Läuft",
+        "skipped": "Übersprungen"
       }
     }
   },
@@ -16861,7 +17006,8 @@
       "available": {
         "none": "Sie haben jeden Skill installiert, den Sie verwenden können."
       },
-      "adminSettings": "Skills für Ihre Organisation verwalten"
+      "adminSettings": "Skills für Ihre Organisation verwalten",
+      "partlySupported": "Teilweise unterstützt"
     },
     "integrations": {
       "title": "Integrationen",
@@ -16935,8 +17081,7 @@
         "none": "Sie haben jedes Plugin installiert, das Sie verwenden können."
       },
       "manageMarketplaces": "Marktplätze verwalten",
-      "adminSettings": "Plugins für Ihre Organisation verwalten",
-      "nameInUse": "Nicht geladen: {name} wird bereits von {plugin} ({source}) verwendet"
+      "adminSettings": "Plugins für Ihre Organisation verwalten"
     },
     "skillPage": {
       "title": "Skill",
@@ -17011,7 +17156,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "Skills · {count}",
-        "integrations": "Integrationen · {count}"
+        "integrations": "Integrationen · {count}",
+        "hooks": "Hooks · {count}"
       }
     },
     "search": "Suchen",

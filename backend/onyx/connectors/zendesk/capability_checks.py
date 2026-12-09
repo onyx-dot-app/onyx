@@ -1,6 +1,6 @@
 """Named indexing checks for Zendesk, composed from the gateway's operations.
 
-Indexing needs a token Zendesk accepts, then readable Help Center articles or
+Indexing needs a credential Zendesk accepts, then readable Help Center articles or
 readable tickets and comments, depending on the configured content type.
 """
 
@@ -22,7 +22,6 @@ from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 T = TypeVar("T")
 
 PROBE_PAGE_SIZE: int = 1
-# Enough tickets that one is likely live when the oldest were deleted.
 _TICKET_SAMPLE_SIZE: int = 10
 
 
@@ -50,12 +49,14 @@ class _TokenCheck(CapabilityCheck[ZendeskConnectorConfig]):
         super().__init__(
             capability=CredentialCapability.INDEXING,
             check_id="zendesk_token",
-            display_name="Zendesk accepts the subdomain, email and token",
+            display_name="Zendesk accepts the subdomain and credential",
             requires_connector_instance=False,
             validates_binding=True,
             remediation=(
-                "Check the subdomain, the email of the user the token belongs to, "
-                "and that the API token is active."
+                "Check the subdomain. For an OAuth client, check its ID and "
+                "secret, that its kind is Confidential, and that its allowed "
+                "scopes include read. For an API token, check the email of the "
+                "user it belongs to, and that the token is active."
             ),
         )
 
@@ -76,7 +77,8 @@ class _ArticlesCheck(CapabilityCheck[ZendeskConnectorConfig]):
             # content it will not index.
             requires_connector_config=True,
             remediation=(
-                "Use a token of a Guide admin or an agent who can read the Help Center."
+                "Use the credential of a Guide admin or an agent who can read the Help "
+                "Center."
             ),
         )
 
@@ -99,7 +101,7 @@ class _ArticlesCheck(CapabilityCheck[ZendeskConnectorConfig]):
                 return (
                     "The sampled article's author could not be read, so that "
                     "document will have no owner. If many documents show no owner, "
-                    "check that the token can read users."
+                    "check that the credential can read users."
                 )
             return None
 
@@ -122,7 +124,7 @@ class _TicketsCheck(CapabilityCheck[ZendeskConnectorConfig]):
             requires_connector_instance=False,
             requires_connector_config=True,
             remediation=(
-                "Use a token of an admin. The ticket export needs admin access, and "
+                "Use the credential of an admin. The ticket export needs admin access, and "
                 "the account needs an active Support product."
             ),
         )

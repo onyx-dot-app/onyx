@@ -213,7 +213,6 @@ test("the next run shows in the task's time zone and names it", () => {
     })
   );
 
-  // 09:00 UTC is 18:00 in Tokyo.
   const description = screen.getByText(/Every day at 9:00 AM \(Tokyo digest\)/);
   expect(description).toHaveTextContent(/(6:00\s?PM|18:00)/);
   expect(description).toHaveTextContent("Asia/Tokyo");
@@ -276,7 +275,6 @@ test.each(["rejected", "disabled", "cancelled"])(
 );
 
 test("a call that a Stop ended before its result was canceled", () => {
-  // A Stop adds a section end to a call with no result.
   renderStep([
     ...call("automations_update", null),
     { placement, obj: { type: PacketType.SECTION_END } },

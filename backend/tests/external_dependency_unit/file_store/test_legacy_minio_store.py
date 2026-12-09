@@ -203,7 +203,6 @@ def test_a_retired_store_stops_dual_writes_without_a_restart(
 
     key = new_release.read_file_record(file_id).object_key
     assert not object_exists(old_release._get_s3_client(), key)
-    # Reads still fall back while MinIO answers.
     assert new_release.read_file(late).read() == b"written by an older release"
 
 
@@ -220,7 +219,6 @@ def test_a_miss_reads_as_missing_only_once_minio_is_retired(
     down = EndpointConnectionError(endpoint_url="http://minio:9000")
 
     with patch.object(legacy, "get_object", side_effect=down):
-        # During the move a MinIO outage is an outage, not a missing file.
         with pytest.raises(EndpointConnectionError):
             new_release.read_file(file_id)
         new_release._get_s3_client().put_object(

@@ -93,9 +93,7 @@ def test_ticket_access_of() -> None:
     assert ticket_access_of(PUBLIC_AGENT, ROLES) == (
         ZendeskTicketAccess.GROUPS_AND_PUBLIC_GROUPS
     )
-    # Unknown values and missing roles grant nothing.
     assert ticket_access_of(ODD_AGENT, ROLES) is None
-    # A plan that lists no custom roles falls back to the user's restriction.
     assert ticket_access_of(GROUP_AGENT, None) == ZendeskTicketAccess.GROUPS
     # A listed plan without the agent's role grants nothing, whatever the
     # restriction says.
@@ -131,7 +129,6 @@ def test_is_guide_manager() -> None:
 @pytest.mark.parametrize(
     "user, organizations, organization_tags, groups, members",
     [
-        # Tags and organizations combine with AND.
         (VIP, {30}, {"partner"}, set(), {50, 51}),
         (VIP, set(), set(), set(), set()),
         # Organization tags count for end users; added users skip the filters.

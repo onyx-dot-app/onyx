@@ -34,26 +34,18 @@ def _found(body: str, signature: str = "def f(db_session: Session) -> None:") ->
     return len(lines)
 
 
-# Shapes taken from application files outside the db directories.
 @pytest.mark.parametrize(
     "body",
     [
-        # onyx/access/access.py
         "db_session.query(User).filter(User.id == user_id).scalar()",
-        # onyx/llm/utils.py
         "db_session.scalar(stmt)",
-        # onyx/redis/redis_connector_delete.py
         "db_session.scalars(stmt).all()",
-        # onyx/background/celery/tasks/user_file_processing/tasks.py
         "uf = db_session.get(User, user_id)",
         "db_session.add(uf)",
-        # onyx/background/celery/tasks/connector_deletion/tasks.py
         "db_session.delete(connector)",
-        # onyx/background/task_utils.py
         "stmt = update(User).where(User.id == user_id).values(is_active=False)",
         "stmt = delete(User).where(User.id == user_id)",
         "stmt = sa.select(User)",
-        # onyx/server/features/build/db/artifact.py
         "stmt = pg_insert(User).values(id=user_id).on_conflict_do_nothing()",
     ],
 )
@@ -68,20 +60,16 @@ def test_execute_of_a_built_statement_is_one_line_per_call() -> None:
 @pytest.mark.parametrize(
     ("signature", "body"),
     [
-        # onyx/server/features/mcp/api.py
         ("def f(db: Session) -> None:", "db.execute(stmt)"),
         ("def f(db: Session | None = None) -> None:", "db.execute(stmt)"),
-        # onyx/auth/users.py
         (
             "async def f(async_db_session: AsyncSession) -> None:",
             "user = await async_db_session.get(User, user_uuid)",
         ),
-        # ee/onyx/server/tenants/schema_management.py
         (
             "def f(connection: Connection) -> None:",
             "connection.execute(stmt)",
         ),
-        # onyx/background/celery/tasks/monitoring/tasks.py
         (
             "def f() -> None:",
             "with get_session_with_current_tenant() as session:\n"
@@ -107,7 +95,6 @@ def test_execute_of_a_built_statement_is_one_line_per_call() -> None:
             "def __init__(self, db: Session) -> None:",
             "self._db = db\nself._db.add(obj)",
         ),
-        # The conventional name counts where a nested function has no annotation.
         ("def f(db_session) -> None:", "db_session.execute(stmt)"),
     ],
 )
@@ -118,28 +105,20 @@ def test_sessions_are_found_by_type_factory_and_name(signature: str, body: str) 
 @pytest.mark.parametrize(
     "body",
     [
-        # The caller that owns the transaction controls it.
         "db_session.commit()",
         "db_session.flush()",
         "db_session.rollback()",
         "db_session.refresh(user)",
         "db_session.expire(user)",
-        # A session passed to a db function.
         "user = fetch_user_by_id(db_session, user_id)",
-        # onyx/auth/signup_rate_limit.py: a Redis pipeline.
         "pipe.execute()",
-        # onyx/connectors/salesforce/sqlite_functions.py: a SQLite cursor.
         'cursor.execute("SELECT id FROM salesforce_objects")',
-        # onyx/connectors/google_drive/source_operations.py: a Google API request.
         "service.files().get(fileId=file_id).execute()",
-        # onyx/connectors/salesforce/salesforce_calls.py
         "sf_client.query(soql)",
-        # HTTP sessions and plain containers share these method names.
         "session.get(url)",
         "seen_session_ids.add(ancestor)",
         "row.update({'name': name})",
         "settings.get('key')",
-        # onyx/server/metrics/postgres_connection_pool.py: a dict of engines.
         "_registered: dict[str, Engine] = {}\n_registered.get(label)",
     ],
 )
@@ -252,7 +231,6 @@ def test_allow_marker_inside_a_string_does_not_count() -> None:
         "rows = db_session.execute(\n"
         "    select(User)  # db-ops-outside-db: allow built for a db function\n"
         ").all()",
-        # Both calls end on the marked line.
         "rows = db_session.execute(\n"
         "    select(  # db-ops-outside-db: allow built for a db function\n"
         "        User\n"

@@ -12,7 +12,6 @@ from onyx.llm.model_request import UserMessage
 from onyx.llm.models import ReasoningEffort
 from onyx.llm.multi_llm import LitellmLLM
 
-# OpenCode's bash tool, as Zod v4 emits it for z.number().int().positive().
 _BASH_PARAMETERS: dict[str, JsonValue] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

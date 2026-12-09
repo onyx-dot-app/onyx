@@ -86,8 +86,6 @@ every prompt, including Lite mode).`,
 	return cmd
 }
 
-// newInstallOnyxCmd is the documented curl|bash entrypoint: a top-level alias
-// for `deploy install`.
 func newInstallOnyxCmd(ios *iostreams.IOStreams) *cobra.Command {
 	cmd := newDeployInstallCmd(ios)
 	cmd.Use = "install-onyx"

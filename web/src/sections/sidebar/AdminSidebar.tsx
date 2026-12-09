@@ -63,8 +63,6 @@ export default function AdminSidebar() {
           licenseData?.has_license
         );
 
-  // Tier is not folded in here: ENTERPRISE is declared as the route's `requiredTier`, so
-  // a lower tier renders the entry disabled with an upsell rather than hiding it.
   const flags: FeatureFlags = {
     vectorDbEnabled: settings?.vectorDbEnabled !== false,
     enableCloud: NEXT_PUBLIC_CLOUD_ENABLED,
@@ -110,7 +108,6 @@ export default function AdminSidebar() {
       <Badge {...betaTag} />
     ) : undefined;
 
-  // Search the labels the user reads, not the underlying ids.
   const itemExtractor = useCallback(
     (item: SidebarItemEntry) => navLabels[item.nameId],
     [navLabels]
@@ -184,8 +181,6 @@ export default function AdminSidebar() {
             disabled
             // One tooltip over a tall block: it stays level with the pointer.
             tooltipAlign="follow"
-            // The plan tooltips link to billing, which the playground does not
-            // have. There, the reason is the playground itself.
             tooltip={
               flags.isPlayground
                 ? playgroundT("restricted.tooltip")

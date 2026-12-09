@@ -16,13 +16,10 @@ export type ReasoningEffortOverride =
   | "high"
   | "xhigh";
 
-/** A model name whose text the frontend owns, because it is translated. */
-export type ModelDisplayNameCode = "openai_decisions";
-
 export interface ModelConfiguration {
   id?: number;
   name: string;
-  is_visible: boolean;
+  is_enabled: boolean;
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
@@ -56,24 +53,15 @@ export interface ModelConfiguration {
   /** Virtual entry that delegates model selection to a routing layer
    *  (openrouter/auto, a Portkey config) rather than naming a model. */
   is_router?: boolean;
-  display_name?: string;
-  /** Admin-set override that takes precedence over display_name everywhere in the UI. */
-  custom_display_name?: string | null;
-  /** Set by the API for a model with a translated name, such as the OpenAI
-   *  decision model. Wins over display_name, not over custom_display_name. */
-  display_name_code?: ModelDisplayNameCode | null;
-  provider_display_name?: string;
+  /** The admin's name for the model; null shows its suggested name. Render a
+   *  model's title with `modelTitle`. */
+  display_name?: string | null;
+  /** The suggested name (curated, else built from the id), shown while
+   *  `display_name` is null. The API computes it; it is never saved. */
+  starter_display_name?: string | null;
   vendor?: string;
   version?: string;
   region?: string;
-  /**
-   * Frontend-derived. Always populated by the SWR hooks before data reaches
-   * any consumer. Resolution order: custom_display_name → display_name_code
-   * label → display_name → name (`resolveModelDisplayName`).
-   * Use this field everywhere a model name is rendered — never read
-   * custom_display_name / display_name / name directly for display purposes.
-   */
-  effectiveDisplayName: string;
 }
 
 export enum LLMProviderName {
@@ -154,6 +142,8 @@ export interface LLMProviderView {
   groups: number[];
   personas: number[];
   deployment_name: string | null;
+  /** The deployment is an image model's, so image calls use it. */
+  deployment_serves_images?: boolean;
   model_configurations: ModelConfiguration[];
   /** Set when the listing was asked to page models: the first unloaded
    *  offset, or null when every model is included. */
@@ -247,6 +237,9 @@ export interface LLMProviderResponse<T> {
   default_chat_naming: DefaultModel | null;
   default_stt?: DefaultModel | null;
   default_tts?: DefaultModel | null;
+  default_memory_dreaming: DefaultModel | null;
+  /** Sent by the admin listing with `include_image_gen`. */
+  default_image_generation?: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";
@@ -408,10 +401,6 @@ export type FetchModelsParams =
   | VertexAIFetchParams
   | LMStudioFetchParams;
 
-// ---------------------------------------------------------------------------
-// Option, hook and registry shapes
-// ---------------------------------------------------------------------------
-
 export type ModelOptionProvider = Pick<
   LLMProviderDescriptor,
   "id" | "name" | "provider" | "model_configurations"
@@ -481,9 +470,9 @@ export interface DefaultLlmReference {
 export interface LlmDefaults {
   /** Raw provider list, passed through from `useLanguageModels`. */
   llmProviders: LLMProviderDescriptor[] | undefined;
-  /** True iff any provider exposes at least one visible model. */
+  /** True iff any provider exposes at least one enabled model. */
   hasAnyLlm: boolean;
-  /** True iff any provider exposes a visible model with `supports_image_input`. */
+  /** True iff any provider exposes an enabled model with `supports_image_input`. */
   hasAnyVisionLlm: boolean;
   /**
    * The admin-configured default text model as `{ providerId, modelName }`.
@@ -562,6 +551,10 @@ export interface ProviderEntry {
   copyKey?: ProviderCopyKey;
   /** Links and options for the provider's voice settings. */
   voice?: VoiceSettingsEntry;
+  /** The section of the type's one provider that holds all of its models
+   *  (chat, decision and voice), for a type that serves several. Its Modal
+   *  lists them all. Mirrors the backend's `_MERGED_HOME_PURPOSE`. */
+  mergedPurpose?: LLMProviderPurpose;
   /** The modal of the type's main section: chat, or its only section. */
   Modal: React.ComponentType<LLMProviderFormProps>;
   /** The modal of a decision row, when the type serves decisions besides

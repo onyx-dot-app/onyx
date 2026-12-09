@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// livePGroup starts a process in its own group that holds no port.
 func livePGroup(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command("sleep", "300")
@@ -28,8 +27,6 @@ func fakeContainersRunning(t *testing.T, running bool) {
 	t.Cleanup(func() { projectContainersRunning = original })
 }
 
-// foreignOwner writes a lease for another stack whose state has phase and
-// services.
 func foreignOwner(t *testing.T, registry *Registry, name string, port int, phase string, services []ServiceRecord) (root, stateDir string) {
 	t.Helper()
 	root = t.TempDir()

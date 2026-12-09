@@ -26,7 +26,6 @@ _AGENTS = [
     ("caller_id", "target", "found_id"),
     [
         ("writer-id", "..", "root-id"),
-        # Older chats show agent IDs in their history.
         ("root-id", "research-id", "research-id"),
     ],
 )

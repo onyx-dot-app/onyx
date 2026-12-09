@@ -54,7 +54,6 @@ func Var(content, key string) string {
 // deployment mode (s3-filestore, which runs the bundled stores). The rest are the user's,
 // so mode changes add and drop that one entry instead of rewriting the value.
 
-// hasProfile reports whether a COMPOSE_PROFILES value activates profile.
 func hasProfile(list, profile string) bool {
 	return slices.Contains(profileList(list), profile)
 }
@@ -65,7 +64,6 @@ func withoutProfile(list, profile string) string {
 	return strings.Join(kept, ",")
 }
 
-// withProfile appends profile, leaving a list that already has it untouched.
 func withProfile(list, profile string) string {
 	if hasProfile(list, profile) {
 		return list
@@ -92,7 +90,6 @@ func matchesKey(line, key string, matchCommented bool) bool {
 	if !matchCommented {
 		return false
 	}
-	// `^#* *KEY=`: any number of #, then spaces, then the assignment.
 	rest := strings.TrimLeft(line, "#")
 	rest = strings.TrimLeft(rest, " ")
 	return rest != line && strings.HasPrefix(rest, key+"=")

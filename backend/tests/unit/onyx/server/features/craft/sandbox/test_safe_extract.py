@@ -55,7 +55,6 @@ def test_happy_path(tmp_path: Path) -> None:
 
     safe_extract_then_atomic_swap(tar_gz, mount_path)
 
-    # mount_path should be a symlink now
     assert os.path.islink(mount_path)
     resolved = Path(os.readlink(mount_path))
     if not resolved.is_absolute():
@@ -79,13 +78,11 @@ def test_atomic_swap_replaces_previous(tmp_path: Path) -> None:
     tar2 = _build_tar_gz({"v2.txt": b"version2"})
     safe_extract_then_atomic_swap(tar2, mount_path)
 
-    # Should now point to a different version directory
     second_target = os.readlink(mount_path)
     if not os.path.isabs(second_target):
         second_target = str(Path(mount_path).parent / second_target)
     assert first_target != second_target
 
-    # New content should be available
     resolved = Path(second_target)
     assert (resolved / "v2.txt").read_bytes() == b"version2"
     assert not (resolved / "v1.txt").exists()
@@ -165,7 +162,6 @@ def test_oversized_bundle_rejected(
         100,
     )
 
-    # Two files that together exceed 100 bytes
     tar_gz = _build_tar_gz({"a.bin": b"x" * 60, "b.bin": b"y" * 60})
 
     with pytest.raises(ValueError, match="[Tt]otal.*size"):
@@ -195,7 +191,6 @@ def test_special_file_rejected(tmp_path: Path) -> None:
 
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        # Create a FIFO entry
         info = tarfile.TarInfo(name="myfifo")
         info.type = tarfile.FIFOTYPE
         info.size = 0
@@ -229,7 +224,6 @@ def test_setuid_and_world_write_bits_stripped(tmp_path: Path) -> None:
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         info = tarfile.TarInfo(name="dangerous.bin")
         info.size = 4
-        # setuid (4000) + setgid (2000) + sticky (1000) + group/other write (022)
         info.mode = 0o7777
         tar.addfile(info, io.BytesIO(b"data"))
     tar_gz = buf.getvalue()

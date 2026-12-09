@@ -20,7 +20,8 @@ import {
 } from "@/lib/types";
 import { hasAnyAdminPermission } from "@/lib/permissions/utils";
 import { usePostHog } from "posthog-js/react";
-import { isAuthStatusError } from "@/lib/fetcher";
+import { errorHandlingFetcher, isAuthStatusError } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { useSettings } from "@/lib/settings/hooks";
 import { useCurrentUser } from "@/lib/users/hooks";
 import { useAuthTypeMetadata, useTokenRefresh } from "@/lib/auth/hooks";
@@ -62,7 +63,8 @@ export interface UserContextType {
   adminCapabilities: string[];
   // True only while /api/me is in flight. `user === null` won't do: it also means signed out.
   isUserLoading: boolean;
-  refreshUser: () => Promise<void>;
+  /** Refetches /api/me; resolves to whether it answered. */
+  refreshUser: () => Promise<boolean>;
   isCloudSuperuser: boolean;
   authTypeMetadata: AuthTypeMetadata | undefined;
   /**
@@ -84,6 +86,8 @@ export interface UserContextType {
   updateUserLanguage: (language: Locale | null) => Promise<void>;
 }
 
+// A preference save that takes longer fails, and the next one starts.
+const PREFERENCE_SAVE_TIMEOUT_MS = 15_000;
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
@@ -184,13 +188,11 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }
   }, [posthog, fetchedUser]);
 
-  // Use the custom token refresh hook — on refresh failure, revalidate via SWR
   const onRefreshFail = useCallback(async () => {
     await mutateUser();
   }, [mutateUser]);
   useTokenRefresh(user, authTypeMetadataLoading, onRefreshFail);
 
-  // Sync user's theme preference from DB to next-themes on load
   const { setTheme, theme } = useTheme();
   const hasSyncedThemeRef = useRef(false);
 
@@ -198,17 +200,14 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     // Only sync once per session
     if (hasSyncedThemeRef.current) return;
 
-    // Wait for next-themes to initialize
     if (!theme) return;
 
-    // Wait for user data to load
     if (!user?.id) return;
 
     // Only sync if user has a saved preference
     const savedTheme = user?.preferences?.theme_preference;
     if (!savedTheme) return;
 
-    // Sync DB theme to localStorage
     setTheme(savedTheme);
     hasSyncedThemeRef.current = true;
   }, [user?.id, user?.preferences?.theme_preference, theme, setTheme]);
@@ -233,11 +232,12 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     mutateUser()
       .then(() => navigation.refresh())
       .catch((error: unknown) => {
-        // The next successful /me resolves the drift.
         console.error("Error reconciling the UI language:", error);
       });
   }, [user?.id, effectiveLanguage, navigation, mutateUser]);
 
+  // Each endpoint's saves run one at a time, so the last change wins
+  const preferenceSaves = useRef(new Map<string, Promise<void>>());
   const updatePreferences = useCallback(
     async (
       patch: Partial<UserPreferences>,
@@ -245,6 +245,9 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       body: PreferenceRequestBody = patch
     ): Promise<boolean> => {
       if (!fetchedUser) return false;
+      // One queue per preference: a query string that carries the value
+      // must not split saves of one setting into separate queues
+      const queueKey = new URL(endpoint, window.location.origin).pathname;
       const withPatch = (current: User | null | undefined): User | null =>
         current
           ? { ...current, preferences: { ...current.preferences, ...patch } }
@@ -255,14 +258,30 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       try {
         await mutateUser(
           async () => {
-            const response = await fetch(endpoint, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            });
-            if (!response.ok) {
-              throw new Error(`PATCH ${endpoint} failed: ${response.status}`);
-            }
+            const save = (
+              preferenceSaves.current.get(queueKey) ?? Promise.resolve()
+            )
+              .then(() =>
+                fetch(endpoint, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(body),
+                  // A save that hangs fails, so the later ones still go out
+                  signal: AbortSignal.timeout(PREFERENCE_SAVE_TIMEOUT_MS),
+                })
+              )
+              .then((response) => {
+                if (!response.ok) {
+                  throw new Error(
+                    `PATCH ${endpoint} failed: ${response.status}`
+                  );
+                }
+              });
+            preferenceSaves.current.set(
+              queueKey,
+              save.catch(() => {})
+            );
+            await save;
             return undefined;
           },
           {
@@ -295,7 +314,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           return undefined;
         },
         {
-          // Built on the displayed user, like updatePreferences.
           optimisticData: (_committed, displayed) =>
             displayed?.personalization
               ? {
@@ -304,8 +322,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
                 }
               : (displayed ?? null),
           rollbackOnError: false,
-          // The refetch, also after a failure, returns the server's state,
-          // including the ids of new memories.
+          // The refetch, also after a failure, returns the server's state.
           populateCache: false,
           revalidate: true,
         }
@@ -338,8 +355,17 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     [mutateUser]
   );
 
-  const refreshUser = async () => {
-    await mutateUser();
+  // A revalidation that fails still resolves, with the error kept in SWR's
+  // state, so fetch here to learn whether it worked.
+  const refreshUser = async (): Promise<boolean> => {
+    try {
+      await mutateUser(errorHandlingFetcher<User | null>(SWR_KEYS.me), {
+        revalidate: false,
+      });
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   return (

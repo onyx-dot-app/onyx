@@ -182,6 +182,26 @@ def list_github_marketplaces(
     )
 
 
+def list_marketplaces_due_for_sync(
+    synced_before: datetime, db_session: Session
+) -> list[UUID]:
+    """The GitHub marketplaces that never synced or last synced before
+    ``synced_before``."""
+    return list(
+        db_session.scalars(
+            select(Marketplace.id)
+            .where(
+                Marketplace.kind == MarketplaceKind.GITHUB,
+                or_(
+                    Marketplace.last_synced_at.is_(None),
+                    Marketplace.last_synced_at < synced_before,
+                ),
+            )
+            .order_by(Marketplace.id)
+        ).all()
+    )
+
+
 def synced_plugin_ids(marketplace_id: UUID, db_session: Session) -> dict[str, UUID]:
     """The marketplace's plugins by name, without their file lists."""
     return dict(

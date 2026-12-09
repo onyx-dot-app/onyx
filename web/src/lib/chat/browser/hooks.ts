@@ -9,17 +9,22 @@ import {
   useRef,
   useState,
 } from "react";
+import useSWR, { type SWRResponse } from "swr";
 import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
 import { SvgDownload } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { browserDownloadUrl } from "@/lib/chat/browser/api";
+import { useNewChatChrome } from "@/lib/chat/browser/chromeChoice";
 import {
   RIGHT_PANEL_BROWSER_TAB,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
 import { downloadFile } from "@/lib/download";
+import { errorHandlingFetcher, type FetchError } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { fetchWebSocketToken, pageIsFramed } from "@/lib/websocketToken";
 import {
   browserPageTitle,
@@ -32,6 +37,7 @@ import {
 } from "@/lib/chat/browser/stream";
 import type {
   BrowserConnectionState,
+  ChromeBrowserState,
   BrowserDownload,
   BrowserFileChooser,
   BrowserPointer,
@@ -51,7 +57,6 @@ interface BrowserViewState {
   // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
   fileChooser: BrowserFileChooser | null;
-  // The agent's last cursor, on the tab that was selected when it came
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
 
@@ -69,9 +74,7 @@ type BrowserViewAction =
   | { type: "socket"; state: BrowserSocketState }
   | { type: "message"; message: BrowserServerMessage }
   | { type: "answeredFileChooser"; id: string }
-  // The viewer closed its connection, to open a new one
   | { type: "reset" }
-  // The viewer moved to another chat
   | { type: "clear" };
 
 /** The view's state after a socket change or a message. */
@@ -91,7 +94,6 @@ function browserViewReducer(
         case "disabled":
         case "unreachable":
         case "error":
-          // The service releases a closed viewer's control and file chooser
           return {
             ...state,
             connection: action.state,
@@ -124,7 +126,6 @@ function browserViewReducer(
             connection: "live",
             tabs: message.tabs,
             selectedTabId: message.selected,
-            // The service offers the newly selected tab's chooser again
             fileChooser:
               message.selected === state.selectedTabId
                 ? state.fileChooser
@@ -188,9 +189,7 @@ interface UseBrowserStreamOptions {
 
 export interface BrowserStream {
   state: BrowserViewState;
-  // The canvas that the frames paint on
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  // Whether the canvas holds a frame of this connection
   hasFrame: boolean;
   send: (message: BrowserViewerMessage) => boolean;
   // Connects again after the connection stopped
@@ -218,7 +217,6 @@ export function useBrowserStream({
     INITIAL_BROWSER_VIEW
   );
   const [hasFrame, setHasFrame] = useState(false);
-  // Another chat's tabs are not this chat's
   const [viewedSessionId, setViewedSessionId] = useState(sessionId);
   if (viewedSessionId !== sessionId) {
     setViewedSessionId(sessionId);
@@ -327,9 +325,7 @@ function browserPageTab(pageId: string): string {
 }
 
 interface UseChatBrowserTabsOptions {
-  // The chat whose panel this is
   sessionId: string | null;
-  // The panel is open
   open: boolean;
   // The user may use the chat's browser
   available: boolean;
@@ -344,7 +340,6 @@ export interface ChatBrowserTab {
   // The page's title or host. Null for a page with neither, and for the tab
   // that stands for the browser until the stream lists its pages.
   title: string | null;
-  // The agent drives the page
   agent: boolean;
 }
 
@@ -548,4 +543,63 @@ export function useChatBrowserTabs({
     closeTab,
     openPage,
   };
+}
+
+const CHROME_POLL_MS = 2_000;
+
+/**
+ * The chat's use of the user's own Chrome; no fetch for a null chat. It polls
+ * while `polling` or while the chat has access, as access changes in Chrome.
+ */
+export function useChromeBrowserState(
+  sessionId: string | null,
+  polling: boolean
+): SWRResponse<ChromeBrowserState, FetchError> {
+  // Stable across renders: SWR restarts its timer when this changes, and a
+  // streaming reply renders often. A switch that waits for a Chrome to
+  // connect polls too.
+  const refreshInterval = useCallback(
+    (data: ChromeBrowserState | undefined) =>
+      polling ||
+      data?.grant ||
+      (data?.use_chrome && data.installations.length === 0)
+        ? CHROME_POLL_MS
+        : 0,
+    [polling]
+  );
+  return useSWR<ChromeBrowserState, FetchError>(
+    sessionId === null ? null : SWR_KEYS.chatChromeBrowser(sessionId),
+    errorHandlingFetcher,
+    { refreshInterval, errorRetryInterval: CHROME_POLL_MS }
+  );
+}
+
+const installationsInterval = (data: unknown[] | undefined) =>
+  data?.length === 0 ? CHROME_POLL_MS : 0;
+
+/** The user's Chrome installations that are connected now. Polls while there
+ * is none, so the switch turns on as soon as the extension connects. */
+export function useChromeInstallations(
+  enabled: boolean
+): SWRResponse<unknown[], FetchError> {
+  return useSWR<unknown[], FetchError>(
+    enabled ? SWR_KEYS.chromeInstallations : null,
+    errorHandlingFetcher,
+    {
+      refreshInterval: installationsInterval,
+      errorRetryInterval: CHROME_POLL_MS,
+    }
+  );
+}
+
+/**
+ * Drops the new chat's "Your Chrome" choice when an existing chat opens, so a
+ * later new chat starts from the default browser again. The first message
+ * takes the choice before its chat opens.
+ */
+export function useDropNewChatChromeOnOpen(): void {
+  const sessionId = useChatSessionStore((state) => state.currentSessionId);
+  useEffect(() => {
+    if (sessionId !== null) useNewChatChrome.setState({ on: undefined });
+  }, [sessionId]);
 }

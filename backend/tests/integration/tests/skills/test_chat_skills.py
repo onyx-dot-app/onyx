@@ -113,10 +113,8 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Notes grouped by area."
     _, answer_request = mock_llm.requests_in("chat")
-    # `skills_read` returns the whole SKILL.md, as Codex reads the file.
     assert _as_read(skill_md) in (answer_request.tool_result("call_read") or "")
     if CODE_MODE_ENABLED:
-        # A program's calls render inside its code cell.
         return
     tool_packets = [
         packet["obj"]
@@ -211,14 +209,12 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         )
 
         unknown = f"No skill is named '{name}'"
-        # In code mode, the failed call also fails the program's cell.
         assert response.error is None or (
             CODE_MODE_ENABLED and unknown in response.error.error
         ), f"Unexpected stream error: {response.error}"
         assert response.full_message == "Bugs triaged."
         _, _, answer_request = mock_llm.requests_in("chat")
         assert unknown in (answer_request.tool_result("call_bare") or "")
-        # The read gives the SKILL.md with the skill's name in its frontmatter.
         read = answer_request.tool_result("call_read") or ""
         assert full_name in read
         assert skill_md.split("---", 2)[2].strip().splitlines()[-1] in read
@@ -304,7 +300,6 @@ def test_picked_skill_pins_its_version_to_its_question(
     assert _texts_after(second_request, second_question) == [
         _injected(skill.name, edited)
     ]
-    # `skills_read` reads the version the user runs now.
     assert _as_read(edited) in (read_result.tool_result(read.id) or "")
     user_messages = [
         message
@@ -496,7 +491,6 @@ def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
     )
     mock_llm.conversation(
         "clarification",
-        # Config can turn clarification off.
         Reply(
             tool_calls=[ToolCall(id="call_plan", name=GENERATE_PLAN_TOOL_NAME)],
             required=False,
@@ -561,7 +555,6 @@ def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Final report."
     first_step, next_step = mock_llm.requests_in("orchestrator")
-    # The question shows the start of the skill and where the rest begins.
     assert (
         f'Read the rest of skill "{skill.name}" from '
         f"start_char={MAX_SKILL_PROMPT_BYTES}." in first_step.prompt_text
@@ -813,7 +806,6 @@ def test_message_sent_into_a_running_response_gets_its_picked_skill(
     assert [(m["type"], m["name"]) for m in accepted["mentions"]] == [
         ("skill", skill.name)
     ]
-    # Clients get the record of the pick.
     assert set(accepted["mentions"][0]) == {"type", "name", "version_id", "path"}
     _, next_step, later_request = mock_llm.requests_in("chat")
     for request in (next_step, later_request):
@@ -1061,7 +1053,6 @@ def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
 def test_user_without_custom_skills_gets_no_skills_tools(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    # The admin's skills from other tests are not visible to this user.
     _create_skill(admin_user)
     user = UserManager.create(name=f"no-skills-{uuid4().hex[:8]}")
     chat_session_id = ChatSessionManager.create(user_performing_action=user).id
@@ -1083,6 +1074,5 @@ def test_user_without_custom_skills_gets_no_skills_tools(
     assert response.full_message == "Plain answer."
     (request,) = mock_llm.requests_in("chat")
     assert "<skills_instructions>" not in request.prompt_text
-    # Code mode declares program functions inside `execute_code`.
     declared_tools = json.dumps(request.body.get("tools", []))
     assert not [name for name in _SKILLS_TOOLS if name in declared_tools]

@@ -81,7 +81,6 @@ _DRAFT_RUN_KEY_PREFIX = "capability_check_draft_run"
 _DRAFT_LATEST_RUN_KEY_PREFIX = "capability_check_draft_latest_run"
 _DRAFT_RESULT_KEY_PREFIX = "capability_check_draft_result"
 _DRAFT_USER_CHOICE_KEY_PREFIX = "capability_check_draft_user_choice"
-# Set on a result key while a draft run is still to write it.
 _IN_FLIGHT_SUFFIX = ":in_flight"
 _DRAFT_RESULT_POLL_SECONDS = 0.2
 _DRAFT_START_LOCK_PREFIX = "capability_check_draft_start"
@@ -137,7 +136,6 @@ def _result_status(state: DraftCheckStateKind) -> CapabilityCheckStatus:
 class DraftRunStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
-    # A newer run for the same draft key replaced this one.
     SUPERSEDED = "superseded"
     FAILED_TO_RUN = "failed_to_run"
 
@@ -157,7 +155,6 @@ class DraftCheckRunSnapshot(BaseModel):
     credential_id: int
     access_type: AccessType | None
     status: DraftRunStatus
-    # Field name to error message, for the form.
     form_errors: dict[str, str]
     unknown_fields: list[str]
     checks: list[DraftCheckState]

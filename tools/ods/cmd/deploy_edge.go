@@ -19,7 +19,6 @@ import (
 const (
 	edgeTagName = "edge"
 
-	// Deploys are much shorter than the builds they follow.
 	deployPollTimeout = 30 * time.Minute
 
 	// devBuildSlugMaxLen keeps derived tags well under Docker's 128-character
@@ -31,9 +30,7 @@ var (
 	devBuildSlugInvalidRe = regexp.MustCompile(`[^a-z0-9-]+`)
 	devBuildSlugDashesRe  = regexp.MustCompile(`-{2,}`)
 	fullCommitSHARe       = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	// dockerTagRe is Docker's tag grammar with room for the -dev suffix that
-	// deployment.yml appends.
-	dockerTagRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,123}$`)
+	dockerTagRe           = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,123}$`)
 )
 
 // DeployEdgeOptions holds options for the deploy edge command.
@@ -178,7 +175,6 @@ func deployEdge(opts *DeployEdgeOptions, polling runPolling) error {
 		return fatalErrorf("Failed to push edge tag: %w", err)
 	}
 
-	// Find the new build run, then poll it to completion.
 	log.Info("Waiting for build workflow to start...")
 	buildRun, err := waitForNewRun(polling, onyxRepo, deploymentWorkflowFile, "push", edgeTagName, priorBuildRunID)
 	if err != nil {
@@ -227,8 +223,6 @@ func dispatchEdgeDeploy(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 	return nil
 }
 
-// deployBranchToEdge builds opts.Ref under an immutable dev-build tag and
-// deploys it.
 func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo, deployWorkflow string) error {
 	sha, err := resolveOriginCommit(opts.Ref)
 	if err != nil {
@@ -318,8 +312,6 @@ func resolveOriginCommit(ref string) (string, error) {
 	return git.ResolveCommit("FETCH_HEAD")
 }
 
-// remoteTagCommit returns the commit that tag points at on origin, or "" when
-// origin has no such tag.
 func remoteTagCommit(tag string) (string, error) {
 	ref := "refs/tags/" + tag
 	output, err := exec.Command("git", "ls-remote", "origin", ref, ref+"^{}").Output()
@@ -400,7 +392,6 @@ func validateDevBuildTag(tag string) error {
 	return nil
 }
 
-// shortSHA truncates a commit SHA to the 7 characters used in image tags.
 func shortSHA(sha string) string {
 	if len(sha) > 7 {
 		return sha[:7]

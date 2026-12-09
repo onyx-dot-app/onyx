@@ -23,7 +23,6 @@ func FindPostgresContainer(projectName string) (string, error) {
 	return "", fmt.Errorf("no running PostgreSQL container found for project %q; try: ods compose dev", projectName)
 }
 
-// isContainerRunning checks if a container with the given name is running.
 func isContainerRunning(name string) bool {
 	cmd := exec.Command("docker", "inspect", "-f", "{{.State.Running}}", name)
 	output, err := cmd.Output()
@@ -93,8 +92,6 @@ func CopyToContainer(container, src, dst string) error {
 // GetContainerIP returns the IP address of a container. It returns the first
 // available network IP if the container has multiple networks.
 func GetContainerIP(container string) (string, error) {
-	// Get IPs from the container's network settings (space-separated if
-	// multiple).
 	cmd := exec.Command("docker", "inspect", "-f",
 		"{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", container)
 	output, err := cmd.Output()

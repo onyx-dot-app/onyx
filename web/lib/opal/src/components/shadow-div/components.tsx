@@ -100,12 +100,10 @@ function ShadowDiv({
     const container = (scrollContainerRef || internalRef).current;
     if (!container) return;
 
-    // Show top shadow if scrolled down
     if (showTop) {
       setShowTopShadow(container.scrollTop > 1);
     }
 
-    // Show bottom shadow if there's more content to scroll down
     if (showBottom) {
       const hasMoreBelow =
         container.scrollHeight - container.scrollTop - container.clientHeight >
@@ -118,7 +116,6 @@ function ShadowDiv({
     const container = containerRef.current;
     if (!container) return;
 
-    // Check initial state
     checkScroll();
 
     container.addEventListener("scroll", checkScroll);
@@ -169,7 +166,6 @@ function ShadowDiv({
         {children}
       </div>
 
-      {/* Top scroll shadow indicator */}
       {topVariant === "shadow" && showTop && (
         <div
           className={cn(
@@ -183,7 +179,6 @@ function ShadowDiv({
         />
       )}
 
-      {/* Bottom scroll shadow indicator */}
       {bottomVariant === "shadow" && showBottom && (
         <div
           className={cn(

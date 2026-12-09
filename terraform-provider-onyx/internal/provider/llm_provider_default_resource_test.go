@@ -87,8 +87,6 @@ resource "onyx_llm_provider_default" "test" {
 	})
 }
 
-// testAccCheckServerDefaultModel asserts the deployment default points at the
-// given resource's provider id and model name.
 func testAccCheckServerDefaultModel(t *testing.T, providerResourceName, wantModel string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[providerResourceName]

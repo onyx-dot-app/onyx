@@ -22,7 +22,6 @@ jest.mock("react-markdown", () => ({
 }));
 
 function ZoomForm() {
-  // The form shows the translated config, as the add-connector page does.
   const config = useConnectorConfiguration(ValidSources.Zoom);
   return (
     <Formik
@@ -68,7 +67,6 @@ test("meetings and webinars are both included until the admin unticks one", () =
 });
 
 test("link access counts as public until the admin unticks it", () => {
-  // Off leaves nearly every transcript readable by its owner alone.
   const values = createConnectorInitialValues(ValidSources.Zoom);
 
   expect(values.treat_link_access_as_public).toBe(true);
@@ -109,7 +107,6 @@ test("the rate limit share is an advanced number field", () => {
 });
 
 test("the plan has to be chosen", async () => {
-  // The form validates with the translated config, as the page does.
   const englishZoom = translateConfiguration(connectorConfigs.zoom, (key) => {
     const text = key
       .split(".")

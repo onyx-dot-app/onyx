@@ -19,9 +19,7 @@ test("hovering an inline citation shows its details card", async () => {
     />
   );
 
-  // A real pointer lands on the Badge's title, inside its own tooltips.
   await user.hover(screen.getByText("Jira"));
 
-  // Radix also renders a hidden copy of the card for screen readers.
   expect((await screen.findAllByText(source.title)).length).toBeGreaterThan(0);
 });

@@ -345,16 +345,29 @@ export interface FileReaderResult extends BaseObj {
   preview_end: string;
 }
 // Memory Tool Packets
+export type MemoryCommand =
+  | "view"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "insert"
+  | "delete"
+  | "rename"
+  | "search_chats";
+
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
+  command?: MemoryCommand | null;
+  path?: string | null;
+  query?: string | null;
 }
 
+/** A finished memory call; failed calls send none. */
 export interface MemoryToolDelta extends BaseObj {
   type: "memory_tool_delta";
-  memory_text: string;
-  operation: "add" | "update";
-  memory_id: number | null;
-  index: number | null;
+  command: MemoryCommand;
+  path: string | null;
+  query?: string | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {
@@ -791,6 +804,8 @@ export interface ToolApprovalRequest extends BaseObj {
   app_name?: string | null;
   /** When a command's request expires. */
   expires_at?: string | null;
+  /** Why a plugin hook asked to confirm the call. */
+  reason?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {

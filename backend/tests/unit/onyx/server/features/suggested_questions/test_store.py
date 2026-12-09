@@ -237,7 +237,6 @@ def test_private_shelf_keeps_the_newest_and_drops_used_old_and_deleted(
     )
 
     assert [q.document_id for q in after_first.questions] == ["new-2", "new-1", "kept"]
-    # Full: the newer question pushes out the oldest.
     assert [q.document_id for q in _stored_record(kv, user_id).questions] == [
         "newest",
         "new-2",

@@ -77,8 +77,6 @@ test("a failed list read leaves the agent's integrations unknown", async () => {
 });
 
 test("refresh reads the agent's integrations again", async () => {
-  // The user turns on Reports API in another tab: the default agent now
-  // uses it.
   let agentIds = [1];
   mockFetch({
     "/api/integrations": [linear, reports],
@@ -160,7 +158,6 @@ test("a failed write is read back before the next write is built", async () => {
     await second;
   });
 
-  // The second body starts from the saved list, not from the failed change.
   expect(patches).toEqual([
     { disabled_integration_ids: [5, 1] },
     { disabled_integration_ids: [5, 2] },

@@ -64,6 +64,7 @@ from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.memory import list_memory_files, list_memory_line_sources
 from onyx.db.models import User
 from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.pinned_personas import set_pinned_personas
@@ -76,8 +77,6 @@ from onyx.db.user_preferences import (
     fetch_user_preferences,
     get_all_user_assistant_specific_configs,
     get_latest_access_token_for_user,
-    get_memories_for_user,
-    replace_user_memories__no_commit,
     update_assistant_preferences,
     upsert_user_preferences__no_commit,
 )
@@ -125,9 +124,10 @@ from onyx.server.manage.models import (
     BulkInviteResponse,
     ChatBackgroundRequest,
     DefaultAppModeRequest,
+    DefaultBrowserRequest,
     EmailInviteStatus,
     LanguageRequest,
-    MemoryItem,
+    MemoryFile,
     PersonalizationUpdateRequest,
     TenantInfo,
     TenantSnapshot,
@@ -297,7 +297,6 @@ def list_accepted_users(
     groups_by_user = batch_get_user_groups(db_session, user_ids, include_default=True)
     last_active_by_user = batch_get_last_active(db_session, user_ids)
 
-    # Batch-fetch SCIM mappings to mark synced users
     scim_synced_ids: set[UUID] = set()
     try:
         scim_synced_ids = fetch_scim_synced_user_ids(db_session, user_ids)
@@ -341,7 +340,6 @@ def list_all_accepted_users(
     groups_by_user = batch_get_user_groups(db_session, user_ids, include_default=True)
     last_active_by_user = batch_get_last_active(db_session, user_ids)
 
-    # Batch-fetch SCIM mappings to mark synced users
     scim_synced_ids: set[UUID] = set()
     try:
         scim_synced_ids = fetch_scim_synced_user_ids(db_session, user_ids)
@@ -381,7 +379,6 @@ def list_invited_users(
 ) -> list[InvitedUserSnapshot]:
     invited_emails = get_invited_users()
 
-    # Filter out users who are already active in the system
     active_user_emails = {user.email for user in get_all_users(db_session)}
     filtered_invited_emails = [
         email for email in invited_emails if email not in active_user_emails
@@ -456,7 +453,6 @@ def list_all_users(
         else:
             accepted_users.append(user)
 
-    # Filter out users who are already active (either accepted or slack users)
     all_active_emails = {user.email for user in users}
     invited_emails = (
         [email for email in get_invited_users() if email not in all_active_emails]
@@ -475,7 +471,6 @@ def list_all_users(
     slack_users_count = len(slack_users)
     invited_count = len(invited_emails)
 
-    # If any of q, accepted_page, or invited_page is None, return all users
     if accepted_page is None or invited_page is None or slack_users_page is None:
         accepted_snapshots, slack_snapshots = _snapshots_with_groups(
             db_session, accepted_users, slack_users, visible_group_ids
@@ -523,14 +518,11 @@ def download_users_csv(
     db_session: Session = Depends(get_session),
 ) -> StreamingResponse:
     """Download all users as a CSV file."""
-    # Get all users from the database
     users = get_all_users(db_session)
 
-    # Create CSV content in memory
     output = io.StringIO()
     writer = csv.writer(output)
 
-    # Write CSV header
     writer.writerow(["Email", "Role", "Status"])
 
     # Write user data. Emails are user-supplied (a local part can legally
@@ -545,7 +537,6 @@ def download_users_csv(
             ]
         )
 
-    # Prepare the CSV content for download
     csv_content = output.getvalue()
     output.close()
 
@@ -692,7 +683,6 @@ def bulk_invite_users(
             email_invite_status = EmailInviteStatus.SEND_FAILED
 
     if MULTI_TENANT and not DEV_MODE:
-        # for billing purposes, write to the control plane about the number of new users
         try:
             logger.info("Registering tenant users")
             fetch_ee_implementation_or_noop(
@@ -848,7 +838,6 @@ async def delete_user(
     deleted_user_id = str(user_to_delete.id)
     deleted_user_email = user_to_delete.email
 
-    # Detach the user from the current session
     db_session.expunge(user_to_delete)
 
     try:
@@ -1009,7 +998,6 @@ def get_current_auth_token_expiry_redis(
             return None
 
         if result.issued_at is None:
-            # Pre-upgrade value: its physical TTL is its logical expiry.
             ttl = cast(int, redis.ttl(redis_key))
             if ttl <= 0:
                 return None
@@ -1101,7 +1089,6 @@ def verify_user_logged_in(
     # User can be None if not authenticated.
     # We use optional_user to allow unverified users to access this endpoint.
     if user is None:
-        # If anonymous access is enabled, return anonymous user info
         if anonymous_user_enabled(tenant_id=tenant_id):
             store = get_kv_store()
             # A browser that still carries a signed-out user's cookie follows
@@ -1175,9 +1162,15 @@ def verify_user_logged_in(
             [],
         ),
     )
+    sources = list_memory_line_sources(user.id, db_session)
     memories = [
-        MemoryItem(id=memory.id, content=memory.memory_text)
-        for memory in get_memories_for_user(user.id, db_session)
+        MemoryFile(
+            path=f.path,
+            content=f.memory_text,
+            updated_at=f.updated_at,
+            sources=sources.get(f.path, []),
+        )
+        for f in list_memory_files(user.id, db_session)
     ]
 
     preferences = fetch_user_preferences(user, db_session)
@@ -1246,7 +1239,6 @@ class ReasoningEffortDefaultRequest(BaseModel):
     @field_validator("reasoning_effort_default", mode="before")
     @classmethod
     def _validate_reasoning_effort(cls, value: Any) -> Any:
-        # AUTO has no rank and an unset column already means it.
         if value is None:
             return value
         try:
@@ -1437,6 +1429,18 @@ def update_user_default_app_mode_api(
     db_session.commit()
 
 
+@router.patch("/user/default-browser")
+def update_user_default_browser_api(
+    request: DefaultBrowserRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    upsert_user_preferences__no_commit(
+        db_session, user.id, default_browser=request.default_browser
+    )
+    db_session.commit()
+
+
 @router.patch("/user/default-model")
 def update_user_default_model_api(
     request: ChosenDefaultModelRequest,
@@ -1465,14 +1469,17 @@ def update_user_personalization_api(
         db_session,
         user.id,
         **request.model_dump(
-            include={"use_memories", "enable_memory_tool", "user_preferences"},
+            include={
+                "use_memories",
+                "enable_memory_tool",
+                "search_past_chats",
+                "user_preferences",
+            },
             by_alias=True,
             exclude_none=True,
         ),
     )
     update_user_profile__no_commit(db_session, user.id, **profile)
-    if request.memories is not None:
-        replace_user_memories__no_commit(db_session, user.id, request.memories)
     db_session.commit()
 
 

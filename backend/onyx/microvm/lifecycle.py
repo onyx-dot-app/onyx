@@ -116,7 +116,6 @@ class VmStopOutcome(str, Enum):
     KEPT_NO_CHECKPOINT = "kept_no_checkpoint"
     # The node did not answer; nothing changed.
     NODE_UNREACHABLE = "node_unreachable"
-    # Another placement, stop or reconcile holds the sandbox lock.
     LOCKED = "locked"
 
 
@@ -273,7 +272,6 @@ def stop_sandbox_vm(
                 renew_lease=renew_lease,
             ):
                 return VmStopOutcome.KEPT_NO_CHECKPOINT
-            # The checkpoint can take a while: check liveness again.
             lock.extend(60)
             vm = _live_instance(
                 client_factory, node.address, sandbox_id, placement.generation

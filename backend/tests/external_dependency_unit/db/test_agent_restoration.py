@@ -114,7 +114,6 @@ def test_research_restores_across_request_contexts(db_session: Session) -> None:
     )
     db_session.add(response)
     db_session.flush()
-    # The later response is the selected one.
     question.latest_child_message_id = previous.id
     previous.latest_child_message_id = next_question.id
     next_question.latest_child_message_id = response.id

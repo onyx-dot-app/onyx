@@ -55,8 +55,6 @@ import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatew
 import TrueFoundryModal from "@/sections/modals/languageModels/TrueFoundryModal";
 import type { ProviderEntry } from "@/lib/languageModels/types";
 
-// ─── Text (LLM) providers ────────────────────────────────────────────────────
-
 export const PROVIDERS: Record<string, ProviderEntry> = {
   [LLMProviderName.TYPESAFE]: {
     decisionOnly: true,
@@ -91,6 +89,9 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
         "pt-PT",
       ],
     },
+    // Zoom's one provider is a voice row: a decision row saves only its
+    // decision models.
+    mergedPurpose: "voice",
     Modal: ZoomModal,
     DecisionModal: ZoomDecisionModal,
     VoiceModal: ZoomModal,
@@ -144,6 +145,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
         label: "OpenAI",
       },
     },
+    mergedPurpose: "chat",
     Modal: OpenAIModal,
     DecisionModal: OpenAIDecisionModal,
     VoiceModal: OpenAIVoiceModal,
@@ -195,6 +197,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "OpenRouter",
     companyName: "OpenRouter",
     decisionProductName: "OpenRouter Decisions",
+    mergedPurpose: "chat",
     Modal: OpenRouterModal,
     DecisionModal: OpenRouterDecisionModal,
   },
@@ -234,6 +237,7 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "Vercel AI Gateway",
     companyName: "Vercel",
     decisionProductName: "Vercel AI Gateway Decisions",
+    mergedPurpose: "chat",
     Modal: VercelAIGatewayModal,
     DecisionModal: VercelAIGatewayDecisionModal,
   },
@@ -287,8 +291,6 @@ export const AGGREGATOR_PROVIDERS = new Set([
   LLMProviderName.TRUEFOUNDRY,
   LLMProviderName.VERTEX_AI,
 ]);
-
-// ─── Model icons ─────────────────────────────────────────────────────────────
 
 export const MODEL_ICON_MAP: Record<string, IconFunctionComponent> = {
   [LLMProviderName.TYPESAFE]: SvgTypeSafe,

@@ -106,10 +106,8 @@ def clear_claim_cooldown() -> None:
 _LICENSE_RECLAIM_BLOCKED_KEY = "license_reclaim_blocked"
 _LICENSE_RECLAIM_BLOCKED_TTL_SEC = 24 * 60 * 60
 
-# Statuses meaning the stored license itself was refused, not a transient fault.
 _AUTH_REJECTED_STATUSES = frozenset({401, 403})
 
-# Path to the license public key file
 _LICENSE_PUBLIC_KEY_PATH = (
     Path(__file__).parent.parent.parent.parent / "keys" / "license_public_key.pem"
 )
@@ -215,7 +213,6 @@ def verify_license_signature(license_data: str) -> LicensePayload:
         payload_json = json.dumps(original_payload, sort_keys=True)
         signature_bytes = base64.b64decode(license_obj.signature)
 
-        # Verify signature using PSS padding (modern standard)
         _verify_against_trust_set(signature_bytes, payload_json.encode())
 
         return license_obj.payload
@@ -271,7 +268,6 @@ def publish_license_cache(db_session: Session) -> None:
     Namespaces off the ambient tenant, which is what readers resolve. On
     failure the entry is dropped rather than left to serve its TTL.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import invalidate_license_cache, publish_license_metadata
 
     try:
@@ -315,7 +311,6 @@ def verify_and_store_license(
 
     Returns the incoming payload even when it was discarded as older.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import (
         acquire_license_store_lock,
         get_license,
@@ -384,7 +379,6 @@ def load_verified_license(db_session: Session) -> StoredLicense | None:
     Raises ValueError on a stored blob that does not verify. Callers must
     decide whether that is terminal, since retrying cannot fix it.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import get_license
 
     license_row = get_license(db_session)
@@ -429,7 +423,6 @@ def reclaim_license_from_control_plane(db_session: Session) -> LicensePayload:
     Reads and sets the reclaim block itself, so callers must not
     re-implement it.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import get_license
 
     stored = load_verified_license(db_session)
@@ -535,7 +528,6 @@ def maybe_schedule_license_reclaim(expires_at: datetime, tenant_id: str) -> None
     if CACHE_BACKEND != CacheBackendType.REDIS:
         return
 
-    # A served request is the earliest chance to fetch a replacement.
     debounce_ttl = (
         int(LICENSE_RECLAIM_URGENT_INTERVAL.total_seconds())
         if is_license_reclaim_urgent(expires_at)
@@ -588,17 +580,14 @@ def get_license_status(
     """
     now = now or datetime.now(timezone.utc)
 
-    # Check if grace period has expired
     if grace_period_end and now > grace_period_end:
         return ApplicationStatus.GATED_ACCESS
 
-    # Check if license has expired
     if now > payload.expires_at:
         if grace_period_end and now <= grace_period_end:
             return ApplicationStatus.GRACE_PERIOD
         return ApplicationStatus.GATED_ACCESS
 
-    # License is valid
     return ApplicationStatus.ACTIVE
 
 

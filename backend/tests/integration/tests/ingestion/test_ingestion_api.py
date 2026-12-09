@@ -30,7 +30,6 @@ def test_ingestion_api_crud(
     api_key = APIKeyManager.create(user_performing_action=admin_user)
     api_key.headers.update(admin_user.headers)
 
-    # CREATE
     doc = IngestionManager.seed_doc_with_content(
         cc_pair=cc_pair,
         content="Test document",
@@ -46,7 +45,6 @@ def test_ingestion_api_crud(
     chunks = document_index_client.get_chunks_by_document_id([doc.id])
     assert len(chunks) == 1
 
-    # LIST
     docs_list = IngestionManager.list_all_ingestion_docs(api_key=api_key)
     assert any(d["document_id"] == doc.id for d in docs_list)
 

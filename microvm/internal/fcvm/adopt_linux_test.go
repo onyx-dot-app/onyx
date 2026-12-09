@@ -135,10 +135,7 @@ func TestScanInPrivateCgroupNamespace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(l.ProcFS, "4242", "stat"), []byte(stat), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The host form, as seen from a private namespace, is a cgroup inside the pod.
 	fakeProcEntry(t, l, 4343, "22222222-2222-4222-8222-222222222222", 1000008, false)
-	// The same VM ID and pod view, but the host scope does not list the PID:
-	// Scan reaches the cgroup.procs check and skips it.
 	fakeProcEntry(t, l, 4444, testID, 1000009, false)
 	if err := os.WriteFile(filepath.Join(l.ProcFS, "4444", "cgroup"), []byte(podView), 0o644); err != nil {
 		t.Fatal(err)

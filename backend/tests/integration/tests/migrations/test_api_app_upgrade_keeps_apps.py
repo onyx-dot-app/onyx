@@ -94,17 +94,19 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
     "integration_action_policy": ("id", []),
     "persona__integration": ("integration_id", []),
     "tool": ("id", []),
-    "mcp_server": ("id", []),
+    "mcp_server": ("id", ["sends_chat_file_ids"]),
     "external_app": ("id", []),
-    "approval_request": ("id", []),
+    "approval_request": ("id", ["reason"]),
     "action_approval": ("approval_id", ["chat_session_id", "command_id"]),
-    "chat_session": ("id", []),
+    "chat_session": ("id", ["use_chrome", "tool_argument_headers"]),
     "oauth_account": ("id", []),
 }
 # Rows a later migration deletes on purpose; the comparison skips them.
 SNAPSHOT_EXCLUDED_ROWS: dict[str, str] = {
-    # 78c400af5cba retires the Python tool with the Code Interpreter.
-    "tool": "in_code_tool_id IS DISTINCT FROM 'PythonTool'",
+    # 78c400af5cba retires the Python tool with the Code Interpreter, and
+    # 6f3e2a9c1b7d renames the memory tool.
+    "tool": "in_code_tool_id IS NULL OR in_code_tool_id NOT IN "
+    "('PythonTool', 'MemoryTool')",
 }
 
 

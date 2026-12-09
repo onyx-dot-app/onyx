@@ -55,8 +55,6 @@ _CLOUD_DESCRIPTION_RE = re.compile(
 )
 _DESCRIPTION_RE = re.compile(r"^description:[^\n]*\n", re.MULTILINE)
 
-# Claude Code replaces this in a skill's text with the skill's folder. Chat
-# replaces it in the files that it sends to a sandbox.
 CLAUDE_SKILL_DIR_PLACEHOLDER = "${CLAUDE_SKILL_DIR}"
 
 
@@ -170,7 +168,6 @@ def render_external_app_skill(
         # the surrounding sections stay flush.
         rendered = template.replace(f"{ACTION_AVAILABILITY_PLACEHOLDER}\n\n", "")
     if "{{" in rendered:
-        # Fail loudly rather than ship unresolved markup to the agent.
         offending = next(line for line in rendered.splitlines() if "{{" in line)
         raise ValueError(f"Unresolved skill-template markup: {offending!r}")
     return rendered

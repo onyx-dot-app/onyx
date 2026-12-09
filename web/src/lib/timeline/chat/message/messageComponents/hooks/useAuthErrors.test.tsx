@@ -130,7 +130,6 @@ describe("useAuthErrors", () => {
     const { result, rerender } = renderHook(() => useAuthErrors(packets));
     expect(result.current).toHaveLength(1);
 
-    // Streams append to the array they already passed.
     packets.push(
       {
         placement: { turn_index: 1 },

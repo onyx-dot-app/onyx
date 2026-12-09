@@ -343,30 +343,12 @@ def test_anthropic_prompt_caching_reduces_costs(
     )
 
 
-@pytest.mark.secrets(TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON)
-def test_vertex_claude_prompt_caching_reads_cache(
-    test_secrets: dict[TestSecret, str],
-) -> None:
-    """Claude on Vertex AI writes the shared system prompt to the cache on the
-    first call and reads it on a second call with a different question."""
+def _assert_second_call_reads_cached_system_prompt(llm: LitellmLLM) -> None:
+    """The first call writes the shared system prompt to the cache, and a second
+    call with a different question reads it."""
     import random
     import string
 
-    model_name = os.environ.get(VERTEX_CLAUDE_MODEL_ENV, DEFAULT_VERTEX_CLAUDE_MODEL)
-    llm = LitellmLLM(
-        api_key=None,
-        model_provider="vertex_ai",
-        model_name=model_name,
-        max_input_tokens=200_000,
-        custom_config={
-            "vertex_credentials": test_secrets[
-                TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON
-            ],
-            "vertex_location": os.environ.get(
-                VERTEX_CLAUDE_LOCATION_ENV, DEFAULT_VERTEX_CLAUDE_LOCATION
-            ),
-        },
-    )
     # The random salt keeps earlier runs' cache entries from matching.
     salt = "".join(random.choices(string.ascii_lowercase, k=32))
     system_prompt = f"{salt} You answer questions about this document.\n" + " ".join(
@@ -393,13 +375,13 @@ def test_vertex_claude_prompt_caching_reads_cache(
             if exc.error_code != "NOT_FOUND":
                 raise
             pytest.fail(
-                f"Vertex AI cannot reach {model_name!r}. Set "
-                f"{VERTEX_CLAUDE_MODEL_ENV} to a Claude model that the "
-                f"project can use. Original error: {exc}"
+                f"{llm.config.model_provider} cannot reach "
+                f"{llm.config.model_name!r}. Set the model environment variable "
+                f"to a Claude model that the account can use. Original error: {exc}"
             )
         if response.usage is None:
-            pytest.fail(f"No usage reported for {model_name!r}")
-        print(f"Vertex Claude usage: {response.usage}")
+            pytest.fail(f"No usage reported for {llm.config.model_name!r}")
+        print(f"{llm.config.model_provider} usage: {response.usage}")
         usages.append(response.usage)
 
     first, second = usages
@@ -408,6 +390,39 @@ def test_vertex_claude_prompt_caching_reads_cache(
         first,
         second,
     )
+
+
+@pytest.mark.secrets(TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON)
+def test_vertex_claude_prompt_caching_reads_cache(
+    test_secrets: dict[TestSecret, str],
+) -> None:
+    _assert_second_call_reads_cached_system_prompt(
+        LitellmLLM(
+            api_key=None,
+            model_provider="vertex_ai",
+            model_name=os.environ.get(
+                VERTEX_CLAUDE_MODEL_ENV, DEFAULT_VERTEX_CLAUDE_MODEL
+            ),
+            max_input_tokens=200_000,
+            custom_config={
+                "vertex_credentials": test_secrets[
+                    TestSecret.VERTEX_AI_SERVICE_ACCOUNT_JSON
+                ],
+                "vertex_location": os.environ.get(
+                    VERTEX_CLAUDE_LOCATION_ENV, DEFAULT_VERTEX_CLAUDE_LOCATION
+                ),
+            },
+        )
+    )
+
+
+@pytest.mark.secrets(
+    TestSecret.AZURE_AI_CLAUDE_API_KEY, TestSecret.AZURE_AI_CLAUDE_API_BASE
+)
+def test_azure_ai_claude_prompt_caching_reads_cache(
+    azure_ai_claude_llm: LitellmLLM,
+) -> None:
+    _assert_second_call_reads_cached_system_prompt(azure_ai_claude_llm)
 
 
 @pytest.mark.secrets(TestSecret.OPENAI_API_KEY)

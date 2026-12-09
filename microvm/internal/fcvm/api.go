@@ -90,7 +90,6 @@ func State(ctx context.Context, c *operations.Client) (string, error) {
 	return *r.Payload.State, nil
 }
 
-// apiErr adds the Firecracker fault message to an API error.
 func apiErr(op string, err error) error {
 	if err == nil {
 		return nil

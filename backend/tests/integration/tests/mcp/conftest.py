@@ -40,7 +40,6 @@ def release_hold(key: str) -> None:
 
 class ConnectedMCPServer(BaseModel):
     name: str
-    # The integration of the server.
     integration_id: int
 
     def callable_name(self, tool_name: str) -> str:

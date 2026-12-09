@@ -18,7 +18,6 @@ Usage, from the repo root:
     python3 backend/lint/check_no_direct_redis.py --write-baseline # after a migration
 """
 
-# The hook runs the system python3, which can be older than the backend's.
 from __future__ import annotations
 
 import argparse
@@ -40,9 +39,7 @@ SCANNED_DIRS = (
     "backend/shared_configs",
 )
 
-# Path prefixes where Redis code is correct, each with its reason.
 ALLOWED_LOCATIONS = {
-    # The Redis client, the connection pool and the Redis-backed objects.
     "backend/onyx/redis/": "the Redis package",
     # The CacheBackend interface and its Redis implementation.
     "backend/onyx/cache/": "the CacheBackend implementations",
@@ -72,12 +69,8 @@ _CLIENT_ACCESSORS = frozenset(
         "redis_shared_lock",
     }
 )
-# Modules that hold the accessors. `import onyx.redis.redis_pool as pool`
-# reaches every one of them through an attribute.
 _CLIENT_MODULES = frozenset({"redis_pool", "tenant_redis_client", "lock_context"})
 _LUA_METHODS = frozenset({"register_script", "script_load", "evalsha"})
-# `eval(script, numkeys, ...)` in redis-py, `eval(script, keys=, args=)` on
-# TenantRedisClient. Any other call shape is another library's `eval`.
 _LUA_EVAL_MIN_ARGS = 2
 _LUA_EVAL_KEYWORDS = frozenset({"keys", "args", "numkeys"})
 _SOURCE_TOKENS = ("redis", "Redis", "eval", "script")
@@ -203,7 +196,6 @@ def allowed_reason(relative_path: str) -> str | None:
 
 
 class Scan(NamedTuple):
-    # Direct uses by repo-relative path, for every file that has one.
     found: dict[str, list[Use]]
     # Files this interpreter cannot parse, such as new syntax on an old python3.
     unparsed: list[str]
