@@ -1,8 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Collapsible, MessageCard, Text } from "@opal/components";
-import { SvgLock } from "@opal/icons";
+import { Collapsible, Text } from "@opal/components";
 import { Disabled } from "@opal/core";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
@@ -22,6 +21,7 @@ import {
 import { withCardModels } from "@/views/admin/SpendingLimitsPage/modelOptions";
 import { usePlaygroundRestriction } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+import { PlaygroundRestrictedNotice } from "@/sections/admin/PlaygroundRestrictedPage";
 
 interface GroupSpendingLimitsSectionProps {
   groupId: number;
@@ -43,26 +43,30 @@ export default function GroupSpendingLimitsSection({
     Permission.FULL_ADMIN_PANEL_ACCESS
   );
   // On the playground Onyx sets the limits, so the budgets give way to why.
+  // Nothing loads until the settings say whether that applies.
   const restriction = usePlaygroundRestriction(
     PlaygroundRestrictedFeature.SPENDING_LIMITS
   );
-  const locked = disabled || restriction.restricted;
-  const { data, error, mutate } = useGroupSpendingLimits(
-    locked ? null : groupId
-  );
+  const live = !disabled && restriction.known && !restriction.restricted;
+  const { data, error, mutate } = useGroupSpendingLimits(live ? groupId : null);
   const baseModelOptions = useModelOptions();
 
-  function body() {
-    if (restriction.restricted) {
-      return (
-        <MessageCard
-          icon={SvgLock}
+  if (restriction.restricted) {
+    return (
+      <Collapsible
+        title={t("groupPage.title")}
+        description={t("groupPage.description")}
+      >
+        <PlaygroundRestrictedNotice
           title={restriction.title}
           description={restriction.description}
         />
-      );
-    }
-    if (disabled) return null;
+      </Collapsible>
+    );
+  }
+
+  function body() {
+    if (!live) return null;
     if (error) {
       return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
     }
@@ -99,19 +103,11 @@ export default function GroupSpendingLimitsSection({
     <Collapsible
       title={t("groupPage.title")}
       description={t("groupPage.description")}
-      tag={
-        disabled && !restriction.restricted
-          ? plans[Tier.ENTERPRISE].tag
-          : undefined
-      }
+      tag={disabled ? plans[Tier.ENTERPRISE].tag : undefined}
     >
-      {restriction.restricted ? (
-        body()
-      ) : (
-        <Disabled disabled={disabled} tooltip={disabledTooltip}>
-          <div>{body()}</div>
-        </Disabled>
-      )}
+      <Disabled disabled={disabled} tooltip={disabledTooltip}>
+        <div>{body()}</div>
+      </Disabled>
     </Collapsible>
   );
 }

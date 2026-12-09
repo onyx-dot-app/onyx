@@ -14356,6 +14356,9 @@
         "enterprise": {
           "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
         },
+        "ownBudgets": {
+          "description": "Onyx sets the playground's limits. On your own Onyx you set budgets for the workspace, groups and people here. [Talk to sales]({salesUrl})"
+        },
         "ownKeys": {
           "description": "We set up our own model keys so you can try the features. Your own Onyx runs on your keys. [Talk to sales]({salesUrl})"
         },
@@ -14363,10 +14366,7 @@
           "description": "This feature is switched off on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
         },
         "title": "Playground Limit",
-        "tooltip": "Not available on the playground. Your own Onyx has it.",
-        "ownBudgets": {
-          "description": "Onyx sets the playground's limits. On your own Onyx you set budgets for the workspace, groups and people here. [Talk to sales]({salesUrl})"
-        }
+        "tooltip": "Not available on the playground. Your own Onyx has it."
       }
     },
     "placeholders": {
