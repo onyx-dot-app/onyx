@@ -24,8 +24,8 @@ or coding tool to use organization-approved models without storing a separate pr
 - A `GET /models` endpoint that lists the models your Onyx identity can access.
 
 The gateway does not replace your model-provider configuration.
-An administrator still configures providers and decides which models are visible in **Admin Panel →** [Language
-Models](/admins/ai_models/overview).
+An administrator still configures providers and decides which models are visible in **Admin Panel →** [AI
+Providers](/admins/ai_models/overview).
 
 <img className="rounded-image" src="/assets/developers/llm_gateway_add_provider.webp" alt="Onyx Admin Panel showing available language-model providers"/>
 
@@ -241,8 +241,8 @@ The `@ai-sdk/openai-compatible` provider uses the gateway's Chat Completions end
 Gateway requests use the calling user's Onyx permissions. If the user loses access to a model,
 the gateway no longer exposes or accepts that model for the user.
 
-Administrators can review token use and estimated model cost in **Admin Panel → Usage → Analytics**.
-On the **Enterprise** plan (and Onyx Cloud), administrators set global, user,
+Administrators can review token use and estimated model cost in **Admin Panel → Usage → Usage**
+(`/admin/performance/usage`). On the **Enterprise** plan (and Onyx Cloud), administrators set global, user,
 or group spending guardrails in **Admin Panel → Usage → Spending Limits** (`/admin/spending-limits`).
 Those limits apply before the gateway sends a generation request to a model provider.
 The token-count endpoint does not generate anything, so it is not metered and not limited.
@@ -272,7 +272,7 @@ Both default to on.
 | `FEATURE_DISABLED` | An administrator turned the gateway off in **Admin Panel → LLM Gateway**. |
 | Model not found (`404`) | Copy the model ID again from **Settings → 3rd Party Access → LLM Gateway**. The provider ID is part of the identifier. |
 | Rate limited (`429`) | Ask an administrator to review the user, group, or workspace spending limit in **Admin Panel → Usage → Spending Limits**. |
-| Model unavailable | Ask an administrator to configure the provider or make the model visible in **Language Models**. |
+| Model unavailable | Ask an administrator to configure the provider or make the model visible in **Admin Panel → AI Providers**. |
 | Wrong token counts | `count_tokens` falls back to a rough local estimate when the provider cannot be reached. |
 
 ## Next steps

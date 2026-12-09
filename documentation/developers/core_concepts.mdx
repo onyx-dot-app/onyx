@@ -18,13 +18,14 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     <BuiltInActionsTable />
 
     Custom Actions let an agent call your own systems.
-    Admins add custom Actions in **Admin Panel → Integrations** from an [MCP server](/admins/plugins/mcp)
-    or an [OpenAPI schema](/admins/plugins/openapi). Each MCP tool or OpenAPI operation becomes one Action.
-    The [Actions](/developers/api_reference/actions/list_tools) endpoints list and manage them.
+    Admins add custom Actions in **Admin Panel → Agents & Plugins → Integrations** from an [MCP
+    server](/admins/plugins/mcp) or an [OpenAPI schema](/admins/plugins/openapi).
+    Each MCP tool or OpenAPI operation becomes one Action. The [Actions](/developers/api_reference/actions/list_tools)
+    endpoints list and manage them.
   </Accordion>
 
   <Accordion title="Integrations" icon="puzzle-piece">
-    Integrations are everything an admin connects to Onyx under **Admin Panel → Integrations**:
+    Integrations are everything an admin connects to Onyx under **Admin Panel → Agents & Plugins → Integrations**:
     - **MCP servers**: Each tool the server exposes becomes an Action.
     - **OpenAPI Actions**: Each operation in the schema becomes an Action.
     - **Apps**: External apps that agents can act in as each user. See [Apps](/admins/plugins/apps).
@@ -245,7 +246,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
   <Accordion title="ConnectorCredentialPairs" icon="link">
     Behind the scenes, `Connectors` and `Credentials` are combined into a `ConnectorCredentialPair` (CC-pair).
     A CC-pair is an active connection that can sync data from your external sources into Onyx.
-    CC-pairs are what you see and manage on the Admin Panel **Connectors** page.
+    CC-pairs are what you see and manage in **Admin Panel → Documents & Knowledge → Connectors**.
 
     <Warning>
 
