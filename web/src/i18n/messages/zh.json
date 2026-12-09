@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, other {已卸载 # 个集成}}",
         "deleteFailure": "{count, plural, other {# 个集成无法卸载}}"
       },
-      "select": "选择 {name}"
+      "select": "选择 {name}",
+      "selectReason": {
+        "notManaged": "你只能删除自己的私有集成。",
+        "onyxProvided": "此应用由 Onyx 提供，因此无法删除。"
+      }
     },
     "plugins": {
       "title": "插件",
@@ -16386,6 +16390,10 @@
       "share": "共享",
       "delete": "删除",
       "select": "选择 {name}",
+      "selectReason": {
+        "pluginSkill": "属于 {plugin} 插件。请在“插件”页面选择该插件。",
+        "noEditAccess": "{kind, select, plugin {你只能更改你拥有或可编辑的插件。} other {你只能更改你拥有或可编辑的技能。}}"
+      },
       "viewDetails": "查看详情"
     },
     "takenName": {

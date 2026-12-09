@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, other {통합 #개를 제거했습니다}}",
         "deleteFailure": "{count, plural, other {통합 #개를 제거하지 못했습니다}}"
       },
-      "select": "{name} 선택"
+      "select": "{name} 선택",
+      "selectReason": {
+        "notManaged": "본인의 비공개 연동만 삭제할 수 있습니다.",
+        "onyxProvided": "Onyx에서 제공하는 앱이므로 삭제할 수 없습니다."
+      }
     },
     "plugins": {
       "title": "플러그인",
@@ -16386,6 +16390,10 @@
       "share": "공유",
       "delete": "삭제",
       "select": "{name} 선택",
+      "selectReason": {
+        "pluginSkill": "{plugin} 플러그인의 일부입니다. 플러그인 페이지에서 플러그인을 선택하세요.",
+        "noEditAccess": "{kind, select, plugin {소유하거나 편집할 수 있는 플러그인만 변경할 수 있습니다.} other {소유하거나 편집할 수 있는 스킬만 변경할 수 있습니다.}}"
+      },
       "viewDetails": "세부 정보 보기"
     },
     "takenName": {

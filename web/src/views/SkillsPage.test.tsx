@@ -109,7 +109,8 @@ function customSkill(id: string, name: string): CustomSkill {
     user_shares: [],
     group_shares: [],
     public_permission: "VIEWER",
-    user_permission: "VIEWER",
+    // The backend gives an organization-wide skill manager edit access.
+    user_permission: "EDITOR",
     member_visible: true,
     current_version_id: null,
     current_version_number: null,
@@ -222,6 +223,57 @@ describe("admin SkillsPage", () => {
       expect(window.location.pathname + window.location.search).toBe(
         "/admin/plugins/kit-id?skill=skills%2Freview"
       )
+    );
+  });
+
+  it("says why a plugin's skill or a skill the user cannot edit cannot be selected", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("kit-id", "agent-teams"),
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            {
+              path: "skills/review",
+              name: "review-patterns",
+              description: "Review code.",
+            },
+          ],
+        },
+      },
+      {
+        ...customSkill("viewed-id", "viewed-skill"),
+        user_permission: "VIEWER",
+      },
+      customSkill("edited-id", "edited-skill"),
+    ];
+    render(<SkillsPage />);
+    const user = setupUser();
+
+    const pluginSkill = screen.getByRole("checkbox", {
+      name: "Select review-patterns",
+    });
+    expect(pluginSkill).toHaveAttribute("aria-disabled", "true");
+    expect(pluginSkill).toHaveAccessibleDescription(
+      "Part of the agent-teams plugin. Select the plugin on the Plugins page."
+    );
+    const viewed = screen.getByRole("checkbox", {
+      name: "Select viewed-skill",
+    });
+    expect(viewed).toHaveAttribute("aria-disabled", "true");
+    expect(viewed).toHaveAccessibleDescription(
+      "You can only change skills you own or can edit."
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Select edited-skill" })
+    ).not.toHaveAttribute("aria-disabled");
+
+    await user.hover(viewed);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "You can only change skills you own or can edit."
     );
   });
 

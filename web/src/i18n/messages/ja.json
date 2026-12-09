@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, other {# 件の連携をアンインストールしました}}",
         "deleteFailure": "{count, plural, other {# 件の連携をアンインストールできませんでした}}"
       },
-      "select": "{name} を選択"
+      "select": "{name} を選択",
+      "selectReason": {
+        "notManaged": "削除できるのは、自分の非公開の連携だけです。",
+        "onyxProvided": "このアプリは Onyx が提供しているため、削除できません。"
+      }
     },
     "plugins": {
       "title": "プラグイン",
@@ -16386,6 +16390,10 @@
       "share": "共有",
       "delete": "削除",
       "select": "{name} を選択",
+      "selectReason": {
+        "pluginSkill": "{plugin} プラグインの一部です。プラグインページでプラグインを選択してください。",
+        "noEditAccess": "{kind, select, plugin {変更できるのは、自分が所有しているか編集できるプラグインだけです。} other {変更できるのは、自分が所有しているか編集できるスキルだけです。}}"
+      },
       "viewDetails": "詳細を表示"
     },
     "takenName": {

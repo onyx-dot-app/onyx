@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, one {# integration uninstalled} other {# integrations uninstalled}}",
         "deleteFailure": "{count, plural, one {# integration could not be uninstalled} other {# integrations could not be uninstalled}}"
       },
-      "select": "Select {name}"
+      "select": "Select {name}",
+      "selectReason": {
+        "notManaged": "You can only delete your own private integrations.",
+        "onyxProvided": "Onyx provides this app, so you cannot delete it."
+      }
     },
     "plugins": {
       "title": "Plugins",
@@ -16386,6 +16390,10 @@
       "share": "Share",
       "delete": "Delete",
       "select": "Select {name}",
+      "selectReason": {
+        "pluginSkill": "Part of the {plugin} plugin. Select the plugin on the Plugins page.",
+        "noEditAccess": "{kind, select, plugin {You can only change plugins you own or can edit.} other {You can only change skills you own or can edit.}}"
+      },
       "viewDetails": "View details"
     },
     "takenName": {
