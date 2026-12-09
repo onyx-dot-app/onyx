@@ -1,4 +1,8 @@
-import { connectAction, requiredSignIns } from "@/lib/integrations/connect";
+import {
+  connectAction,
+  needsAdmin,
+  requiredSignIns,
+} from "@/lib/integrations/connect";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -62,4 +66,12 @@ test("only a Required integration the user can sign in to blocks", () => {
     ]).map((integration) => integration.id)
   ).toEqual([1, 6]);
   expect(requiredSignIns([])).toEqual([]);
+});
+
+test("an integration that an admin turned off asks for nothing", () => {
+  const turnedOff = makeMemberIntegration({
+    access: makeAccess({ state: "turned_off" }),
+  });
+  expect(connectAction(turnedOff)).toBeNull();
+  expect(needsAdmin(turnedOff)).toBe(false);
 });

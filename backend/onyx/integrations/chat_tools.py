@@ -167,8 +167,7 @@ def build_integration_chat_tools(
     selected = {
         integration_id: agent_integration
         for integration_id, agent_integration in held.items()
-        if agent_integration.integration.enabled
-        and not (
+        if not (
             user.is_anonymous
             and agent_integration.integration.auth_mode
             is IntegrationAuthMode.INDIVIDUAL

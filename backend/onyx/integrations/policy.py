@@ -305,13 +305,15 @@ def linked_integrations(
 ) -> dict[int, AgentIntegration]:
     """``all_turned_on``: each integration the user turned on, with the
     settings of its link. Otherwise each linked integration the user has
-    access to, turned on or not."""
+    access to, turned on or not. An integration that an admin turned off
+    is never one of them, so no client offers it or asks the user to
+    connect it."""
     states = {
         state.integration_id: state
         for state in load_user_integration_states(
             [user_id], db_session, None if all_turned_on else list(links)
         )
-        if (state.turned_on or not all_turned_on)
+        if (state.on if all_turned_on else state.integration_enabled)
         and (state.for_everyone or not for_everyone_only)
     }
     return {
