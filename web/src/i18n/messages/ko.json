@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "{path}에서 이동됨"
+            },
+            "skill": {
+              "status": "{change, select, created {스킬 {name} 만듦} unchanged {스킬 {name} 변경 없음} other {스킬 {name} 업데이트함}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {변경한 스킬 없음} one {스킬 #개 변경함} other {스킬 #개 변경함}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {새 스킬, 나만 사용하며 채팅에서 켜져 있음} unchanged {저장할 변경 사항 없음} other {새 버전을 저장함}}",
+              "open": "열기"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "스킬 목록 조회 중",
             "done": "스킬 목록 조회함",
             "failed": "스킬 목록을 조회할 수 없음"
+          },
+          "files": {
+            "running": "{name} 읽는 중",
+            "done": "{name} 읽음",
+            "failed": "{name}을(를) 읽을 수 없음",
+            "runningUnnamed": "편집 가능한 스킬 목록 조회 중",
+            "doneUnnamed": "편집 가능한 스킬 목록 조회함",
+            "failedUnnamed": "편집 가능한 스킬 목록을 조회할 수 없음"
           }
         },
         "agentTool": {

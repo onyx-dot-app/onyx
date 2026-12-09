@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "{path} から移動"
+            },
+            "skill": {
+              "status": "{change, select, created {スキル {name} を作成しました} unchanged {スキル {name} に変更はありません} other {スキル {name} を更新しました}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {変更したスキルはありません} one {# 個のスキルを変更しました} other {# 個のスキルを変更しました}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {新しいスキル。あなた専用で、チャットで有効です} unchanged {保存する変更はありません} other {新しいバージョンを保存しました}}",
+              "open": "開く"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "スキルを一覧表示中",
             "done": "スキルを一覧表示しました",
             "failed": "スキルを一覧表示できませんでした"
+          },
+          "files": {
+            "running": "{name} を読み込み中",
+            "done": "{name} を読みました",
+            "failed": "{name} を読めませんでした",
+            "runningUnnamed": "編集できるスキルを一覧表示中",
+            "doneUnnamed": "編集できるスキルを一覧表示しました",
+            "failedUnnamed": "編集できるスキルを一覧表示できませんでした"
           }
         },
         "agentTool": {

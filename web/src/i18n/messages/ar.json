@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "نُقل من {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {تم إنشاء المهارة {name}} unchanged {لم تتغير المهارة {name}} other {تم تحديث المهارة {name}}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {لم يتم تغيير أي مهارة} zero {لم يتم تغيير أي مهارة} one {تم تغيير مهارة واحدة} two {تم تغيير مهارتين} few {تم تغيير # مهارات} many {تم تغيير # مهارة} other {تم تغيير # مهارة}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {مهارة جديدة، خاصة بك ومفعّلة في محادثاتك} unchanged {لا جديد للحفظ} other {تم حفظ إصدار جديد}}",
+              "open": "فتح"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "جارٍ عرض قائمة المهارات",
             "done": "تم عرض قائمة المهارات",
             "failed": "تعذّر عرض قائمة المهارات"
+          },
+          "files": {
+            "running": "جارٍ قراءة {name}",
+            "done": "تمت قراءة {name}",
+            "failed": "تعذّرت قراءة {name}",
+            "runningUnnamed": "جارٍ عرض المهارات القابلة للتعديل",
+            "doneUnnamed": "تم عرض المهارات القابلة للتعديل",
+            "failedUnnamed": "تعذّر عرض المهارات القابلة للتعديل"
           }
         },
         "agentTool": {

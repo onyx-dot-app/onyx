@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "Movido de {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {Habilidade {name} criada} unchanged {A habilidade {name} não mudou} other {Habilidade {name} atualizada}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {Nenhuma habilidade alterada} one {# habilidade alterada} other {# habilidades alteradas}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {Nova habilidade, privada e ativa nos seus chats} unchanged {Nada novo para salvar} other {Nova versão salva}}",
+              "open": "Abrir"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "Listando as habilidades",
             "done": "Habilidades listadas",
             "failed": "Não foi possível listar as habilidades"
+          },
+          "files": {
+            "running": "Lendo {name}",
+            "done": "{name} lido",
+            "failed": "Não foi possível ler {name}",
+            "runningUnnamed": "Listando as habilidades editáveis",
+            "doneUnnamed": "Habilidades editáveis listadas",
+            "failedUnnamed": "Não foi possível listar as habilidades editáveis"
           }
         },
         "agentTool": {

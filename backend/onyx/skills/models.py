@@ -506,3 +506,41 @@ class ChatSkillFiles(BaseModel):
     folder: str
     version: str
     files: dict[str, bytes]
+
+
+class EditableSkill(BaseModel):
+    """A skill that the user may edit, as the chat skill authoring tools
+    list it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: UUID
+    name: str
+    folder: str
+    description: str
+    version_id: UUID
+    # None: the user is the author.
+    shared_by: str | None
+
+
+class EditableSkillPage(BaseModel):
+    skills: list[EditableSkill]
+    total: int
+
+
+class SkillFile(BaseModel):
+    """One file of a skill's current version."""
+
+    path: str
+    size: int
+
+
+class SavedSkill(BaseModel):
+    """A skill that a chat skill authoring save created or changed."""
+
+    id: UUID
+    name: str
+    folder: str
+    created: bool
+    # None: the files equal the current version, so no version was added.
+    version_id: UUID | None

@@ -81,6 +81,10 @@ export interface ProcessorState {
   // order and unique by file_id
   publishedFiles: PlacedPublishedFile[];
 
+  // The skills that each skill file tool call saved, nested calls included,
+  // in arrival order. A skill saved twice is listed twice.
+  savedSkillIds: string[];
+
   finalAnswerComing: boolean;
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
@@ -125,6 +129,7 @@ export function createInitialState(nodeId: number): ProcessorState {
     displayGroupKeys: new Set(),
     generatedImages: [],
     publishedFiles: [],
+    savedSkillIds: [],
     finalAnswerComing: false,
     stopPacketSeen: false,
     stopReason: undefined,
@@ -333,6 +338,19 @@ function handlePublishedFilesPacket(
   }
 }
 
+function handleSavedSkillsPacket(state: ProcessorState, packet: Packet): void {
+  if (packet.obj.type !== PacketType.APPLY_PATCH_END || packet.obj.error) {
+    return;
+  }
+  const saved = (packet.obj.skills ?? [])
+    .filter((skill) => skill.changed)
+    .map((skill) => skill.id);
+  if (saved.length > 0) {
+    // A new array, so memoized consumers see the change
+    state.savedSkillIds = [...state.savedSkillIds, ...saved];
+  }
+}
+
 function handleStreamingStatusPacket(
   state: ProcessorState,
   packet: Packet
@@ -496,6 +514,7 @@ function processPacket(state: ProcessorState, packet: Packet): void {
 
   handleImagePacket(state, packet);
   handlePublishedFilesPacket(state, packet);
+  handleSavedSkillsPacket(state, packet);
   handleCitationPacket(state, packet);
   handleDocumentPacket(state, packet);
   handleStreamingStatusPacket(state, packet);

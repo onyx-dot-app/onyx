@@ -8,7 +8,7 @@ import stat
 import sys
 import zipfile
 import zlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import ExitStack
 from copy import copy
 from itertools import pairwise
@@ -960,6 +960,73 @@ def update_custom_bundle_files(
         total_max_bytes=total_max_bytes,
         allow_reserved_root_file=True,
     ).content
+
+
+def bundle_path(path: str) -> str:
+    """``path`` as a bundle path, or INVALID_INPUT for an empty path or one
+    that leaves the bundle."""
+    return _validated_bundle_path(zipfile.ZipInfo(path))
+
+
+def write_custom_bundle_files(
+    base_zip_bytes: bytes | None,
+    writes: Mapping[str, bytes],
+    deletes: Collection[str] = (),
+) -> bytes:
+    """A normalized custom bundle: the files of ``base_zip_bytes`` (none when
+    it is None), with ``writes`` added or replaced and ``deletes`` removed.
+
+    Each path is a bundle path (``bundle_path``). A replaced file keeps its
+    mode. A write of a file other than SKILL.md keeps the upload limits, as an
+    editor upload does; a SKILL.md rewrite or a removal keeps the stored
+    limits, so a saved bundle over the ZIP limit stays editable.
+    """
+    for path in (*writes, *deletes):
+        if bundle_path(path) != path:
+            raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"invalid path '{path}'")
+    if SKILL_MD_NAME in deletes:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "SKILL.md cannot be removed")
+    for path in writes:
+        if is_dropped_bundle_path(path):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                f"a skill cannot hold '{path}': templates, Python caches and "
+                "system files are not kept",
+            )
+
+    output = io.BytesIO()
+    with ExitStack() as archives:
+        target_zip = archives.enter_context(
+            zipfile.ZipFile(output, mode="w", compression=zipfile.ZIP_DEFLATED)
+        )
+        modes: dict[str, int] = {}
+        if base_zip_bytes is not None:
+            try:
+                source_zip = archives.enter_context(open_bundle_zip(base_zip_bytes))
+            except zipfile.BadZipFile as exc:
+                raise OnyxError(
+                    OnyxErrorCode.INTERNAL_ERROR,
+                    "Stored skill bundle is not a valid zip.",
+                ) from exc
+            for info in source_zip.infolist():
+                path = _validated_bundle_path(info)
+                if info.is_dir() or is_ignored_bundle_path(path) or path in deletes:
+                    continue
+                if path in writes:
+                    modes[path] = info.external_attr
+                    continue
+                target_info = copy(info)
+                target_info.compress_type = zipfile.ZIP_DEFLATED
+                target_zip.writestr(target_info, source_zip.read(info))
+        for path, data in writes.items():
+            info = zipfile.ZipInfo(filename=path)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = modes.get(path, info.external_attr)
+            target_zip.writestr(info, data)
+
+    if any(path != SKILL_MD_NAME for path in writes):
+        return normalize_custom_bundle(output.getvalue()).content
+    return normalize_stored_bundle(output.getvalue()).content
 
 
 def compute_bundle_sha256(zip_bytes: bytes) -> str:

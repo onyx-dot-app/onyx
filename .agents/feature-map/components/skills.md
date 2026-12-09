@@ -59,6 +59,16 @@
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
   only.
+- **In chat**, the agent creates a skill and changes the skills that the user
+  may edit (Architecture: Chat authoring). Each change shows as a file card
+  (`web/src/lib/timeline/chat/renderers/sandbox/ApplyPatchToolRenderer.tsx`)
+  that names the skill and links to its page. The message refreshes the
+  skill lists (`lib/skills/hooks.ts:useRefreshSavedSkills`, fed by the packet
+  processor's `savedSkillIds`), also while the run card folds the step
+  away. A skill list or read, and a
+  `skill_files` call, streams its result text, and its step
+  (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`) opens
+  to what it listed or the file it read. A failed call opens to nothing.
 - **Built-in skills** are always on. A built-in that depends on an unavailable
   service, such as image generation with no provider or the browser with
   `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
@@ -570,6 +580,44 @@ characters that a `start_char` offset continues. The catalog is a snapshot:
 each agent loads the user's chat skills once, when it is built
 (`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`), and renders it for its own
 model's window, so the catalog stays the same across the agent's steps.
+
+### Chat authoring
+
+`chat/execution.py:construct_chat_tools` adds the skill authoring tools
+(`tools/tool_implementations/skills/authoring_tools.py`) when
+`ChatTurnSetup.skill_authoring` is set: the owner's own turn (`owned_turn`,
+as for the sandbox tools: no incognito, bot, multi-model, deep research or
+other user's chat), not the chat of a scheduled run, and a user with
+`BASIC_ACCESS`, which the skill editor needs (chat needs only `WRITE_CHAT`).
+`skill_files` lists
+the skills the user may edit, a skill's files, or a file's text, in one
+shape for every family; the file tools take the family's file tool shape
+(`SKILL_AUTHORING_SHAPES`: `skill_apply_patch`, or `skill_edit` and
+`skill_write`), as the sandbox file tools do. A `skill_apply_patch` hunk
+must match one place after the hunk before it
+(`update_contents(unique=True)`), as a `skill_edit` `old_string` must; the
+sandbox `apply_patch` keeps Codex's first match. Paths are
+`<folder>/<file>`, where the folder is the skill's name, or its id when two
+editable skills share the name or the name looks like an id
+(`find_editable_skill` tries the id first). Every tool goes through
+`skills/authoring.py`: the editable skills are standalone custom skills that
+`plugin_editable_by_user` allows and that no GitHub marketplace syncs
+(`db/skill.py:_chat_editable_skill_filter`); a call's changes build each skill's bundle
+(`skills/bundle.py:write_custom_bundle_files`), and `SkillDrafts.save`
+creates a skill in the user's uploads, on for the user
+(`create_custom_skill__no_commit`, `enable_new_skill__no_commit`), or adds
+one version (`replace_skill_bundle` with the base version, so a concurrent
+save is `PLUGIN_VERSION_STALE`), all in one transaction. A name folder and
+an id folder of one skill share one draft. The save stores every bundle
+first, then locks the changed skills in id order
+(`db/skill.py:lock_skills_for_save`), so two editors who change the same
+skills cannot deadlock; a failed save deletes every bundle that it stored.
+One call holds at most `STAGED_BUNDLES_MAX_BYTES` of current bundles when it
+changes several skills. The end packet
+(`ApplyPatchEnd.skills`) names the saved skills. The tools have no approval:
+the model can change any skill the user may edit, including one shared with
+others; a published skill keeps its published version until the author
+publishes.
 
 The library preview of a built-in app skill calls the same renderer, with
 the app from the same rule

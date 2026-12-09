@@ -57,6 +57,7 @@ import { RendererComponent } from "@/lib/timeline/chat/message/messageComponents
 import { GeneratedImageGrid } from "@/lib/timeline/chat/message/messageComponents/renderers/ImageToolRenderer";
 import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
+import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 import { LlmManager } from "@/lib/hooks";
@@ -198,12 +199,15 @@ const AgentMessage = React.memo(function AgentMessage({
     stopReason,
     generatedImages,
     publishedFiles,
+    savedSkillIds,
     isComplete,
     onRenderComplete,
     finalAnswerComing,
     toolProcessingDuration,
     acceptedPacketCount,
   } = usePacketProcessor(rawPackets, nodeId);
+  // A saved skill shows in the skill lists, the `@` menu and its page.
+  useRefreshSavedSkills(savedSkillIds);
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);

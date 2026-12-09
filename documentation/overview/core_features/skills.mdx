@@ -97,8 +97,10 @@ Open **Customize → Skills**, click **Add**, then choose how you want to begin:
 | --- | --- | --- |
 | You want to write the Skill in Onyx | **Create a skill** | The Skill editor opens on its own page so you can write the details and instructions, then add supporting files. |
 | You already have a Skill | **Upload skill** | The upload form opens on its own page. Upload `SKILL.md`, a ZIP, or a Skill folder. Onyx reads the instructions and creates the Skill for you. |
+| You want the agent to write the Skill | Ask in a chat | The agent writes `SKILL.md` and any supporting files, and Onyx saves the Skill. See [Create or edit a Skill in chat](#create-or-edit-a-skill-in-chat). |
 
-Every new Skill is personal and private. After you create it, Onyx opens its page, where you can share it.
+Every new Skill is personal and private. When you create a Skill in the editor or upload it, Onyx opens its page,
+where you can share it. A Skill that the agent creates stays in the chat until you select **Open** on its card.
 
 ### Start from scratch
 
@@ -131,6 +133,25 @@ The creation page has the same editor as the **Contents** tab of a Skill: the fi
   Onyx fills in `SKILL.md` and the file list from it. If you have already entered content,
   Onyx asks before it replaces it.
 </Info>
+
+### Create or edit a Skill in chat
+
+Describe the Skill you want in a chat,
+for example "Create a skill that writes our weekly customer update from my notes." The agent writes `SKILL.md` and any
+supporting files, and Onyx saves them as a new Skill. Like a Skill you create in **Customize → Skills**,
+it is private to you and turned on in your chats. A card in the chat names the Skill; select **Open** to see its page,
+where you can share it.
+
+The agent can also change the Skills you can edit: your own Skills,
+and Skills that were shared with you with edit access. Ask for the change, for example "In the weekly-update skill,
+add a section on risks." The agent can read the Skill's files before it changes them. Each change saves a new version,
+which you can compare and restore in the [version history](#version-history).
+The card in the chat shows the changed lines.
+
+The agent cannot rename or delete a Skill, change its sharing, or change a plugin, a built-in Skill,
+or a Skill synced from GitHub. It cannot create or change Skills in these chats: a chat with several models,
+deep research, an incognito chat, a chat from Slack or Discord, a chat of another user,
+and the chat of a scheduled task.
 
 ### Upload an existing Skill
 

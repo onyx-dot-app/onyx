@@ -139,6 +139,9 @@ from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import
     scheduled_task_tools,
 )
 from onyx.tools.tool_implementations.scheduled_tasks.shapes import ScheduleShape
+from onyx.tools.tool_implementations.skills.authoring_tools import (
+    skill_authoring_tools,
+)
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -1228,6 +1231,11 @@ def construct_chat_tools(
                     with_sandbox=setup.sandbox_tools,
                 ),
             ]
+        # The user's own turn can create and change the user's skills, in the
+        # file tool shape of the model's family, whatever the agent's tool
+        # selection.
+        if setup.skill_authoring:
+            tools += skill_authoring_tools(user.id, llm.config.tool_family)
         # The chat agent and its subagents share one sandbox turn. Deep
         # research turns never offer the sandbox tools.
         turn: SandboxTurn | None = None

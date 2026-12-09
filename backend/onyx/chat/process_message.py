@@ -839,6 +839,10 @@ def prepare_chat_turn(
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
             )
+            scheduled_run_chat = (
+                get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is not None
+            )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
             # (chat/execution.py). The chat of a scheduled run gets none, so a
@@ -848,8 +852,17 @@ def prepare_chat_turn(
                 and not agent_host
                 and len(selected_models) == 1
                 and not new_msg_req.deep_research
-                and get_run_of_chat_session(db_session, chat_session.id, user.id)
-                is None
+                and not scheduled_run_chat
+            )
+            # The skill authoring tools change the user's skills: only the
+            # owner's own turn gets them (as the sandbox tools), and the chat
+            # of a scheduled run, which no person watches, does not. Chat
+            # needs only WRITE_CHAT; the skill editor (server/features/skill/
+            # api.py) needs BASIC_ACCESS, and so do the tools.
+            skill_authoring = (
+                owned_turn
+                and not scheduled_run_chat
+                and has_global_permission(user, Permission.BASIC_ACCESS)
             )
             chat_skills = list_chat_skills(db_session, user, with_sandbox=sandbox_tools)
             # A question records its picks when it is accepted, after the
@@ -1322,6 +1335,7 @@ def prepare_chat_turn(
             enable_memory_tool=enable_memory_tool,
             search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
+            skill_authoring=skill_authoring,
             skip_clarification=skip_clarification,
             cache=get_cache_backend(),
             admission=admission,

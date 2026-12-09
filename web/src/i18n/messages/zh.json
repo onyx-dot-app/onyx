@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "从 {path} 移动"
+            },
+            "skill": {
+              "status": "{change, select, created {已创建技能 {name}} unchanged {技能 {name} 未更改} other {已更新技能 {name}}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {未更改任何技能} one {已更改 # 个技能} other {已更改 # 个技能}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {新技能，仅你可用，已在你的聊天中启用} unchanged {没有需要保存的更改} other {已保存新版本}}",
+              "open": "打开"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "正在列出技能",
             "done": "已列出技能",
             "failed": "无法列出技能"
+          },
+          "files": {
+            "running": "正在读取 {name}",
+            "done": "已读取 {name}",
+            "failed": "无法读取 {name}",
+            "runningUnnamed": "正在列出可编辑的技能",
+            "doneUnnamed": "已列出可编辑的技能",
+            "failedUnnamed": "无法列出可编辑的技能"
           }
         },
         "agentTool": {

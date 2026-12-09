@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "Verschoben von {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {Skill {name} erstellt} unchanged {Skill {name} ist unverändert} other {Skill {name} aktualisiert}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {Keine Skills geändert} one {# Skill geändert} other {# Skills geändert}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {Neuer Skill, privat und in Ihren Chats aktiv} unchanged {Nichts Neues zu speichern} other {Neue Version gespeichert}}",
+              "open": "Öffnen"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "Skills werden aufgelistet",
             "done": "Skills aufgelistet",
             "failed": "Skills konnten nicht aufgelistet werden"
+          },
+          "files": {
+            "running": "{name} wird gelesen",
+            "done": "{name} gelesen",
+            "failed": "{name} konnte nicht gelesen werden",
+            "runningUnnamed": "Bearbeitbare Skills werden aufgelistet",
+            "doneUnnamed": "Bearbeitbare Skills aufgelistet",
+            "failedUnnamed": "Bearbeitbare Skills konnten nicht aufgelistet werden"
           }
         },
         "agentTool": {

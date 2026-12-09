@@ -12645,6 +12645,16 @@
             },
             "movedFrom": {
               "label": "Déplacé depuis {path}"
+            },
+            "skill": {
+              "status": "{change, select, created {Compétence {name} créée} unchanged {La compétence {name} est inchangée} other {Compétence {name} mise à jour}}"
+            },
+            "skills": {
+              "status": "{count, plural, =0 {Aucune compétence modifiée} one {# compétence modifiée} other {# compétences modifiées}}"
+            },
+            "skillCard": {
+              "description": "{change, select, created {Nouvelle compétence, privée et activée dans vos discussions} unchanged {Rien de nouveau à enregistrer} other {Nouvelle version enregistrée}}",
+              "open": "Ouvrir"
             }
           },
           "stopped": {
@@ -12740,6 +12750,14 @@
             "running": "Liste des compétences en cours",
             "done": "Compétences listées",
             "failed": "Impossible de lister les compétences"
+          },
+          "files": {
+            "running": "Lecture de {name}",
+            "done": "{name} lu",
+            "failed": "Impossible de lire {name}",
+            "runningUnnamed": "Liste des compétences modifiables en cours",
+            "doneUnnamed": "Compétences modifiables listées",
+            "failedUnnamed": "Impossible de lister les compétences modifiables"
           }
         },
         "agentTool": {

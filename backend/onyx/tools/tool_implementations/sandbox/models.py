@@ -170,7 +170,16 @@ class CommandApprovalResolved(BaseModel):
     outcome: CommandApprovalOutcome
 
 
-FileToolName = Literal["apply_patch", "edit", "write"]
+# The sandbox file tools, and the skill file tools in the same shapes
+# (tools/tool_implementations/skills/authoring_tools.py).
+FileToolName = Literal[
+    "apply_patch",
+    "edit",
+    "write",
+    "skill_apply_patch",
+    "skill_edit",
+    "skill_write",
+]
 
 
 class ApplyPatchFileChange(BaseModel):
@@ -179,11 +188,24 @@ class ApplyPatchFileChange(BaseModel):
     move_path: str | None = None
 
 
+class ChangedSkill(BaseModel):
+    """A skill that a skill file tool call created or saved."""
+
+    id: str
+    name: str
+    created: bool
+    # False: the files equal the current version, so no version was added.
+    changed: bool
+
+
 class ApplyPatchResult(BaseModel):
-    """Saved details of a file tool call (FileToolName) that changed files."""
+    """Saved details of a file tool call (FileToolName) that changed files.
+    A skill file tool's paths are `<skill folder>/<file>`, and `skills` names
+    the skills it saved."""
 
     type: Literal["apply_patch"] = "apply_patch"
     files: list[ApplyPatchFileChange]
+    skills: list[ChangedSkill] | None = None
 
 
 PUBLISH_FILES_MAX_BYTES = 100 << 20

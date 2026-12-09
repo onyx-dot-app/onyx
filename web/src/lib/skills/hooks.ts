@@ -42,6 +42,7 @@ import {
   type PluginShareUpdatePayload,
 } from "@/lib/skills/api";
 import {
+  refreshChangedSkills,
   refreshSkillLists,
   refreshSkillListsChecked,
 } from "@/lib/skills/cache";
@@ -582,6 +583,18 @@ export function useRefreshPluginLists(): () => void {
       if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
     });
   };
+}
+
+/** Refreshes the skill lists and the cache of each skill in
+ * `savedSkillIds` when a chat tool call saves a skill. A message owns it,
+ * not the call's step, because a folded timeline does not mount its steps. */
+export function useRefreshSavedSkills(savedSkillIds: readonly string[]): void {
+  const { mutate } = useSWRConfig();
+  const savedKey = savedSkillIds.join(",");
+  useEffect(() => {
+    if (savedKey)
+      void refreshChangedSkills(mutate, [...new Set(savedKey.split(","))]);
+  }, [savedKey, mutate]);
 }
 
 /** What the selected rows are: the copy names them. */
