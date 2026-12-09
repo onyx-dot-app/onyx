@@ -124,8 +124,14 @@ async function refusedState(response) {
     : "offline";
 }
 
+/** Chrome lacks the permissions for browser control; the popup hides it. */
+export async function markUnavailable() {
+  await setStatus("unsupported");
+}
+
 export async function connect() {
-  if (socket || connecting) return;
+  // Without the debugger permission Chrome cannot run the chat's commands.
+  if (socket || connecting || !chrome.debugger) return;
   connecting = true;
   const attempt = generation;
   const stale = () => attempt !== generation;

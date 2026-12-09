@@ -246,7 +246,10 @@ input, dialogs, and an origin check on every call. A server without chat
 browser control (before 6.0) answers the token POST with 404:
 `extensions/chrome/src/browser/relay.js:UNSUPPORTED_KEY` then pauses automatic
 connects to that domain for `UNSUPPORTED_RETRY_MS`, and the popup hides the
-browser row unless a grant remains. A `bind` message from
+browser row unless a grant remains. Without the `debugger`, `tabGroups` and
+`alarms` permissions (an update that the user has not approved yet), the
+service worker skips `startBrowserControl` and `markUnavailable` hides the
+row the same way. A `bind` message from
 the server makes the grant (chat, window, tabs); each `command` carries the
 allowed `origins`, which the driver enforces. The debugger attaches to a tab
 on first use. `extensions/chrome/src/browser/driver.js:glowTab` frames the page in a blue glow while the
