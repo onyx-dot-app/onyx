@@ -521,13 +521,11 @@ def run_docfetching_entrypoint(
     # start fetching. Catches the crashed-worker case where the previous
     # attempt couldn't run its own `finally` cleanup (OOM kill, pod
     # eviction). Scoped by cc_pair + tenant so the sweep stays bounded.
-    with get_session_with_current_tenant() as reap_session:
-        reap_prior_attempt_staged_files(
-            current_attempt_id=index_attempt_id,
-            cc_pair_id=connector_credential_pair_id,
-            tenant_id=tenant_id,
-            db_session=reap_session,
-        )
+    reap_prior_attempt_staged_files(
+        current_attempt_id=index_attempt_id,
+        cc_pair_id=connector_credential_pair_id,
+        tenant_id=tenant_id,
+    )
 
     connector_document_extraction(
         app,
@@ -741,24 +739,28 @@ def connector_document_extraction(
         # OR
         # if this is a backfill, which never resumes. Its batch storage is
         # separate, so the cleanup leaves normal attempts' batches alone.
-        with time_stage(IndexAttemptStage.CHECKPOINT_LOAD, index_attempt_id):
-            if (
-                index_attempt.from_beginning
-                or index_attempt.is_backfill
-                or (most_recent_attempt and most_recent_attempt.status.is_successful())
-                or config_changed_since_last_attempt
-            ):
-                logger.info(
-                    "Cleaning up all old batches for index attempt %s before starting new run",
-                    index_attempt_id,
-                )
-                batch_storage.cleanup_all_batches()
-                checkpoint = connector_runner.connector.build_dummy_checkpoint()
-            else:
-                logger.info(
-                    "Getting latest valid checkpoint for index attempt %s",
-                    index_attempt_id,
-                )
+    # The batch moves and deletes below take one file-store call per batch, so
+    # they run with no session open. A connection left idle in a transaction
+    # for that long can be dropped by the database or a proxy.
+    with time_stage(IndexAttemptStage.CHECKPOINT_LOAD, index_attempt_id):
+        if (
+            index_attempt.from_beginning
+            or index_attempt.is_backfill
+            or (most_recent_attempt and most_recent_attempt.status.is_successful())
+            or config_changed_since_last_attempt
+        ):
+            logger.info(
+                "Cleaning up all old batches for index attempt %s before starting new run",
+                index_attempt_id,
+            )
+            batch_storage.cleanup_all_batches()
+            checkpoint = connector_runner.connector.build_dummy_checkpoint()
+        else:
+            logger.info(
+                "Getting latest valid checkpoint for index attempt %s",
+                index_attempt_id,
+            )
+            with get_session_with_current_tenant() as db_session:
                 checkpoint, resuming_from_checkpoint = get_latest_valid_checkpoint(
                     db_session=db_session,
                     cc_pair_id=cc_pair_id,
@@ -769,37 +771,35 @@ def connector_document_extraction(
                     connector_config_hash=connector_config_hash,
                 )
 
-                # checkpoint resumption OR the connector already finished.
-                if (
-                    isinstance(connector_runner.connector, CheckpointedConnector)
-                    and resuming_from_checkpoint
-                ) or (
-                    most_recent_attempt
-                    and most_recent_attempt.total_batches is not None
-                    and not checkpoint.has_more
-                ):
-                    reissued_batch_count, completed_batches = reissue_old_batches(
-                        batch_storage,
-                        index_attempt_id,
-                        cc_pair_id,
-                        tenant_id,
-                        app,
-                        most_recent_attempt,
-                        docprocessing_priority,
-                    )
-                    last_batch_num = reissued_batch_count + completed_batches
-                    index_attempt.completed_batches = completed_batches
-                    db_session.commit()
-                else:
-                    logger.info(
-                        "Cleaning up all batches for index attempt %s before starting new run",
-                        index_attempt_id,
-                    )
-                    # for non-checkpointed connectors, throw out batches from previous unsuccessful attempts
-                    # because we'll be getting those documents again anyways.
-                    batch_storage.cleanup_all_batches()
+            # checkpoint resumption OR the connector already finished.
+            if (
+                isinstance(connector_runner.connector, CheckpointedConnector)
+                and resuming_from_checkpoint
+            ) or (
+                most_recent_attempt
+                and most_recent_attempt.total_batches is not None
+                and not checkpoint.has_more
+            ):
+                last_batch_num = reissue_old_batches(
+                    batch_storage,
+                    index_attempt_id,
+                    cc_pair_id,
+                    tenant_id,
+                    app,
+                    most_recent_attempt.id if most_recent_attempt else None,
+                    docprocessing_priority,
+                )
+            else:
+                logger.info(
+                    "Cleaning up all batches for index attempt %s before starting new run",
+                    index_attempt_id,
+                )
+                # for non-checkpointed connectors, throw out batches from previous unsuccessful attempts
+                # because we'll be getting those documents again anyways.
+                batch_storage.cleanup_all_batches()
 
-        # Save initial checkpoint
+    # Save initial checkpoint
+    with get_session_with_current_tenant() as db_session:
         save_checkpoint(
             db_session=db_session,
             index_attempt_id=index_attempt_id,
@@ -1176,27 +1176,61 @@ def reissue_old_batches(
     cc_pair_id: int,
     tenant_id: str,
     app: Celery,
-    most_recent_attempt: IndexAttempt | None,
+    most_recent_attempt_id: int | None,
     priority: OnyxCeleryPriority,
-) -> tuple[int, int]:
-    # When loading from a checkpoint, we need to start new docprocessing tasks
-    # tied to the new index attempt for any batches left over in the file store
-    old_batches = batch_storage.get_all_batches_for_cc_pair()
-    batch_storage.update_old_batches_to_new_index_attempt(old_batches)
-    for batch_id in old_batches:
+) -> int:
+    """Moves the batches a previous attempt left in the file store to this
+    attempt and sends a docprocessing task for each. Returns the number for this
+    attempt's next new batch.
+
+    The previous attempt's docprocessing tasks can still run. Each one counts
+    its batch in completed_batches before it deletes the batch. So after the
+    move, a fresh read of the count covers every batch that was not moved. A
+    batch can be in both, which only leaves an unused batch number. The count
+    can also come from a later attempt than the one that stored the batches
+    (one that failed before it fetched anything), so the next number is also
+    kept above every moved batch.
+
+    The caller must not hold a session open: the move takes one file-store
+    call per batch. The writes after the move use a short session of their own.
+    """
+    moved_batches = batch_storage.update_old_batches_to_new_index_attempt(
+        batch_storage.get_all_batches_for_cc_pair()
+    )
+    moved_batch_nums: list[int] = []
+    for batch_id in moved_batches:
+        path_info = batch_storage.extract_path_info(batch_id)
+        if path_info is None:
+            raise RuntimeError(f"Could not extract path info from batch {batch_id}")
+        moved_batch_nums.append(path_info.batch_num)
+
+    with get_session_with_current_tenant() as db_session:
+        old_completed_batches = (
+            IndexingCoordination.get_completed_batches(
+                db_session, most_recent_attempt_id
+            )
+            if most_recent_attempt_id is not None
+            else 0
+        )
+        next_batch_num = max(
+            [old_completed_batches + len(moved_batch_nums)]
+            + [batch_num + 1 for batch_num in moved_batch_nums]
+        )
+        # Completion needs completed_batches to reach the final batch number,
+        # so the batch numbers this attempt never processes count as
+        # completed. Set before the tasks go out, so their increments are not
+        # overwritten.
+        IndexingCoordination.set_completed_batches__no_commit(
+            db_session, index_attempt_id, next_batch_num - len(moved_batch_nums)
+        )
+        db_session.commit()
+
+    for batch_id, batch_num in zip(moved_batches, moved_batch_nums, strict=True):
         logger.info(
             "Re-issuing docprocessing task for batch %s for index attempt %s",
             batch_id,
             index_attempt_id,
         )
-        path_info = batch_storage.extract_path_info(batch_id)
-        if path_info is None:
-            logger.warning(
-                "Could not extract path info from batch %s, skipping", batch_id
-            )
-            continue
-        if path_info.cc_pair_id != cc_pair_id:
-            raise RuntimeError(f"Batch {batch_id} is not for cc pair {cc_pair_id}")
 
         try:
             RedisDocprocessing(
@@ -1215,7 +1249,7 @@ def reissue_old_batches(
                 "index_attempt_id": index_attempt_id,
                 "cc_pair_id": cc_pair_id,
                 "tenant_id": tenant_id,
-                "batch_num": path_info.batch_num,  # use same batch num as previously
+                "batch_num": batch_num,  # use same batch num as previously
                 # Use current time (not the original send time) so QUEUE_WAIT
                 # measures wait time for *this* reissue, not stale latency from
                 # the prior attempt.
@@ -1224,15 +1258,11 @@ def reissue_old_batches(
             queue=OnyxCeleryQueues.DOCPROCESSING,
             priority=priority,
         )
-    recent_batches = most_recent_attempt.completed_batches if most_recent_attempt else 0
-    # resume from the batch num of the last attempt. This should be one more
-    # than the last batch created by docfetching regardless of whether the batch
-    # is still in the filestore waiting for processing or not.
-    last_batch_num = len(old_batches) + recent_batches
+
     logger.info(
         "Starting from batch %s due to re-issued batches: %s, completed batches: %s",
-        last_batch_num,
-        old_batches,
-        recent_batches,
+        next_batch_num,
+        moved_batches,
+        old_completed_batches,
     )
-    return len(old_batches), recent_batches
+    return next_batch_num
