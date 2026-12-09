@@ -2,6 +2,16 @@
 
 Revision ID: 9d8f310ac672
 Revises: 6b4e821c0a93
+
+The indexes are built CONCURRENTLY and the foreign keys validated after a
+commit, on an AUTOCOMMIT connection. When chat_session and chat_message are
+empty, as in a new tenant schema, the indexes are built plainly and the foreign
+keys validated in the migration transaction instead. A concurrent build waits
+for every older transaction in the database, which is slow on a busy shared
+database. (1) The plain build runs only when both tables have no rows. (2) The
+chat endpoints write both tables; with no rows, the build holds its locks for
+milliseconds. (3) The migration runs once per tenant schema, and the plain
+build does not wait for the transactions of other schemas.
 """
 
 from alembic import op
@@ -9,6 +19,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from onyx.db.engine.migration_catalog import column_names
+from onyx.db.engine.migration_catalog import table_is_empty
+from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 revision = "9d8f310ac672"
 down_revision = "6b4e821c0a93"
@@ -17,6 +29,17 @@ depends_on = None
 
 # Match the existing concurrent-index migration; a retry repairs invalid indexes.
 LOCK_TIMEOUT = "60s"
+
+# (index, table, column) for each index that this revision builds.
+_INDEXES = (
+    ("ix_chat_session_spawned_by_message_id", "chat_session", "spawned_by_message_id"),
+    ("ix_chat_message_invoking_tool_call_id", "chat_message", "invoking_tool_call_id"),
+)
+# (table, constraint) for each foreign key that this revision validates.
+_FOREIGN_KEYS = (
+    ("chat_session", "fk_chat_session_spawned_by_message"),
+    ("chat_message", "fk_chat_message_invocation"),
+)
 
 
 def _index_state(conn: sa.engine.Connection, qualified_name: str) -> bool | None:
@@ -36,6 +59,13 @@ def upgrade() -> None:
     # The metadata phase commits together; the invocation column identifies a retry.
     if "invoking_tool_call_id" not in column_names(bind, "chat_message", schema):
         _add_execution_metadata()
+    if table_is_empty(bind, "chat_session") and table_is_empty(bind, "chat_message"):
+        with_bounded_lock_wait(
+            bind,
+            lambda: _build_indexes_and_validate_in_transaction(bind, schema),
+            "Create the execution metadata indexes",
+        )
+        return
     # Release DDL locks and our snapshot before concurrent index construction.
     # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
     bind.commit()
@@ -47,6 +77,23 @@ def upgrade() -> None:
             _build_indexes_and_validate(conn, schema)
         finally:
             conn.exec_driver_sql("RESET lock_timeout")
+
+
+def _build_indexes_and_validate_in_transaction(
+    bind: sa.engine.Connection, schema: str
+) -> None:
+    quoted_schema = bind.dialect.identifier_preparer.quote_identifier(schema)
+    for name, table, column in _INDEXES:
+        state = _index_state(bind, f'{quoted_schema}."{name}"')
+        if state is True:
+            continue
+        if state is False:
+            op.drop_index(name, table)
+        op.create_index(
+            name, table, [column]
+        )  # migration-design: allow blocking-index - runs only when chat_session and chat_message have no rows
+    for table, constraint in _FOREIGN_KEYS:
+        op.execute(f"ALTER TABLE {table} VALIDATE CONSTRAINT {constraint}")
 
 
 def _build_indexes_and_validate(conn: sa.engine.Connection, schema: str) -> None:
@@ -72,10 +119,7 @@ def _build_indexes_and_validate(conn: sa.engine.Connection, schema: str) -> None
         conn.exec_driver_sql(statement)
 
     # Validate only after releasing the initial ALTER TABLE locks.
-    for table, constraint in (
-        ("chat_session", "fk_chat_session_spawned_by_message"),
-        ("chat_message", "fk_chat_message_invocation"),
-    ):
+    for table, constraint in _FOREIGN_KEYS:
         conn.exec_driver_sql(
             f"ALTER TABLE {quoted_schema}.{table} VALIDATE CONSTRAINT {constraint}"
         )
