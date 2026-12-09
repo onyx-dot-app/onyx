@@ -19,7 +19,6 @@ from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.chat_configs import (
     SESSION_FILE_LIST_MAX_CHARS,
     SESSION_FILE_LIST_MAX_FILES,
-    SESSION_FILE_NAME_MAX_CHARS,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.enums import UserFileStatus
@@ -49,7 +48,6 @@ from onyx.llm.models import UserMessage
 from onyx.prompts.chat_prompts import (
     CONTENT_PENDING_NOTICE,
     CONTENT_UNAVAILABLE_NOTICE,
-    SESSION_FILE_LINE,
     SESSION_FILES_OVER_LIMIT_PROMPT,
     SESSION_FILES_PROMPT,
 )
@@ -186,24 +184,18 @@ def build_session_files_prompt(
     )
 
 
-def session_file_line(file: SessionFile) -> str:
-    """One file's line in the session file list."""
-    # A name with line breaks would break the one-line format.
-    filename = " ".join(file.filename.split())
-    if len(filename) > SESSION_FILE_NAME_MAX_CHARS:
-        filename = filename[: SESSION_FILE_NAME_MAX_CHARS - 1] + "…"
-    return SESSION_FILE_LINE.format(
-        file_id=file.file_id, filename=filename, source=file.source.value
-    )
-
-
 def _session_file_lines(files: Sequence[SessionFile]) -> str | None:
     """The list of `files` for the prompt, or None when it is over the file
     count or character budget."""
     if len(files) > SESSION_FILE_LIST_MAX_FILES:
         return None
-    file_lines = "\n".join(session_file_line(file) for file in files)
+    file_lines = "\n".join(file.prompt_line() for file in files)
     return file_lines if len(file_lines) <= SESSION_FILE_LIST_MAX_CHARS else None
+
+
+def session_files_fit_in_prompt(files: Sequence[SessionFile]) -> bool:
+    """Whether the prompt can list `files`, not only their count."""
+    return _session_file_lines(files) is not None
 
 
 def convert_loaded_files_to_chat_files(

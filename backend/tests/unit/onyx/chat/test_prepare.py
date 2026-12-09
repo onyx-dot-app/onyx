@@ -277,6 +277,7 @@ def test_preparation_lists_the_chats_files_with_the_session_id(
         assert prompt.endswith("\n".join(lines))
     else:
         assert "This chat has 4 files, too many to list here." in prompt
+        assert "Use the list_files tool" in prompt
         assert not any(line in prompt for line in lines)
 
 

@@ -992,11 +992,11 @@ def prepare_chat_turn(
             available_files = collect_available_file_ids(
                 chat_history, context_user_files
             )
+            session_files = list_session_files(
+                chat_history, context_files, new_msg_req.file_descriptors
+            )
             session_files_prompt = build_session_files_prompt(
-                chat_session.id,
-                list_session_files(
-                    chat_history, context_files, new_msg_req.file_descriptors
-                ),
+                chat_session.id, session_files
             )
             memory = keep_chat_memory_prompt(
                 chat_session.id, get_memories(user, preferences, db_session)
@@ -1285,6 +1285,7 @@ def prepare_chat_turn(
             chat_files_for_tools=chat_files_for_tools,
             custom_agent_prompt=custom_prompt,
             session_files_prompt=session_files_prompt,
+            session_files=session_files,
             user_memory_context=memory,
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,

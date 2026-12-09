@@ -116,7 +116,7 @@ You can use the files below. Each line gives a file ID, the file name, and where
 SESSION_FILES_OVER_LIMIT_PROMPT = """
 # Files in this chat
 Chat session ID: {chat_session_id}
-This chat has {file_count} files, too many to list here. When a tool asks for a chat session ID, use this value.
+This chat has {file_count} files, too many to list here. Use the list_files tool to find them and their file IDs. When a tool asks for a chat session ID, use this value.
 """.strip()
 
 SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
