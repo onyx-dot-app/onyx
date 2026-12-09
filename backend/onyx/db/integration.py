@@ -567,6 +567,7 @@ def create_mcp_server_row__no_commit(
     owner_email: str,
     server_url: str,
     transport: MCPTransport,
+    sends_chat_file_ids: bool,
     db_session: Session,
 ) -> MCPServer:
     """The kind row of an MCP integration. ``owner`` and ``name`` are old
@@ -577,6 +578,7 @@ def create_mcp_server_row__no_commit(
         description=description,
         server_url=server_url,
         transport=transport,
+        sends_chat_file_ids=sends_chat_file_ids,
     )
     db_session.add(server)
     db_session.flush()

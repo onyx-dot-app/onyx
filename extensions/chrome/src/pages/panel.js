@@ -1,4 +1,4 @@
-import { showErrorModal, showAuthModal } from "../utils/error-modal.js";
+import { showErrorModal, showAuthModal } from "../ui/lib/modals.tsx";
 import {
   ACTIONS,
   CHROME_MESSAGE,
@@ -7,8 +7,9 @@ import {
   SIDE_PANEL_PATH,
   BROWSER_MESSAGES,
   SIDE_PANEL_PORT,
+  IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
-import { getInstallationId } from "../utils/storage.js";
+import { getInstallationId, getOnyxDomain } from "../utils/storage.js";
 (function () {
   // Opening the panel connects the chat browser socket now, not at the next retry.
   chrome.runtime.sendMessage({ action: BROWSER_MESSAGES.WAKE }).catch(() => {});
@@ -87,7 +88,7 @@ import { getInstallationId } from "../utils/storage.js";
           showErrorModal(iframe.src);
         }
       }
-    }, 2500);
+    }, IFRAME_LOAD_TIMEOUT_MS);
   }
 
   function handleMessage(event) {
@@ -166,7 +167,10 @@ import { getInstallationId } from "../utils/storage.js";
   let panelWindowId = null;
   async function sendBrowserContext() {
     if (panelWindowId === null || !iframe.src) return;
-    const [tab] = await chrome.tabs.query({ active: true, windowId: panelWindowId });
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      windowId: panelWindowId,
+    });
     if (!tab) return;
     iframe.contentWindow?.postMessage(
       {
@@ -186,7 +190,10 @@ import { getInstallationId } from "../utils/storage.js";
   iframe.addEventListener("load", sendActiveTab);
 
   // An open port tells the service worker that this panel lives.
+  // Skip when browser-control permissions are withheld: the worker does not
+  // register an onConnect listener in that state, so a port disconnects at once.
   function connectPort() {
+    if (!chrome.debugger || !chrome.tabGroups || !chrome.alarms) return;
     const port = chrome.runtime.connect({ name: SIDE_PANEL_PORT });
     port.postMessage({ window_id: panelWindowId });
     port.onDisconnect.addListener(connectPort);

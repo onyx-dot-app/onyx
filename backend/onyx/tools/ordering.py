@@ -29,6 +29,7 @@ class ToolRank(IntEnum):
     WEB_SEARCH = auto()
     OPEN_URL = auto()
     READ_FILE = auto()
+    LIST_FILES = auto()
     POSTGRES_QUERY = auto()
     IMAGE_GENERATION = auto()
     MEMORY = auto()

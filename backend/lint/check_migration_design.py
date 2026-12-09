@@ -59,6 +59,14 @@ _FIXES = {
         "Column, enum, domain and table reflection loads every domain and enum in "
         "the database from pg_type, once per tenant schema."
     ),
+    "reflect-constraints": (
+        "Read index names with index_names, foreign keys with foreign_keys, or CHECK "
+        "constraints with check_constraint_definitions from "
+        "onyx.db.engine.migration_catalog. To read a primary key or unique "
+        "constraint, query pg_constraint WHERE conrelid = to_regclass(<table>). "
+        "Inspector index and constraint lookups scan pg_class for the table, once "
+        "per tenant schema."
+    ),
     "list-tables": (
         "Check one table with table_exists from onyx.db.engine.migration_catalog. "
         "A list of tables, views or sequences reads every row of pg_class in the "
@@ -67,7 +75,7 @@ _FIXES = {
 }
 # These rules also apply to the revisions at and before the marker, because a
 # new tenant schema runs every revision.
-_EVERY_REVISION_RULES = {"reflect-columns", "list-tables"}
+_EVERY_REVISION_RULES = {"reflect-columns", "reflect-constraints", "list-tables"}
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
 _CONSTRAINTS = {
     "create_check_constraint": ("table_name", "schema"),
@@ -81,6 +89,14 @@ _REFLECTS_COLUMNS = {
     "get_domains",
     "reflect",
     "reflect_table",
+}
+# Inspector methods that find the table's oid by a scan of pg_class.
+_REFLECTS_CONSTRAINTS = {
+    "get_indexes",
+    "get_foreign_keys",
+    "get_check_constraints",
+    "get_unique_constraints",
+    "get_pk_constraint",
 }
 # Inspector methods that read every row of pg_class.
 _LISTS_TABLES = {
@@ -171,6 +187,8 @@ def _operation_rules(
         keyword.arg == "autoload_with" for keyword in call.keywords
     ):
         yield "reflect-columns"
+    if _call_name(call) in _REFLECTS_CONSTRAINTS:
+        yield "reflect-constraints"
     if _call_name(call) in _LISTS_TABLES:
         yield "list-tables"
     name = _op_name(call)

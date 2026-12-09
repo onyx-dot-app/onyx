@@ -374,6 +374,28 @@ class PostgresCacheBackend(CacheBackend):
             )
             session.commit()
 
+    def delete_all_keys(self) -> None:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            session.execute(delete(CacheStore))
+            session.commit()
+
+    def count_keys(self) -> int:
+        from onyx.db.engine.sql_engine import get_session_with_tenant
+
+        stmt = (
+            select(func.count())
+            .select_from(CacheStore)
+            .where(
+                or_(CacheStore.expires_at.is_(None), CacheStore.expires_at > func.now())
+            )
+        )
+        with get_session_with_tenant(tenant_id=self._tenant_id) as session:
+            _set_statement_timeout(session, self._statement_timeout_ms)
+            return int(session.execute(stmt).scalar_one())
+
     def exists(self, key: str) -> bool:
         from onyx.db.engine.sql_engine import get_session_with_tenant
 

@@ -11,8 +11,11 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.image_gen.exceptions import ImageProviderCredentialsError
 from onyx.image_gen.factory import get_image_generation_provider
 from onyx.image_gen.interfaces import ImageGenerationProviderCredentials
+from onyx.llm.constants import LlmProviderNames
 from onyx.llm.exceptions import litellm_exception_to_safe_error
+from onyx.llm.model_capabilities import model_identity_names
 from onyx.llm.model_catalog import (
+    image_generation_model_names,
     is_recommended_image_model,
     iter_image_generation_models,
 )
@@ -80,9 +83,9 @@ def test_image_generation(
                 api_key=api_key,
                 api_base=test_request.api_base,
                 api_version=test_request.api_version,
-                deployment_name=(
-                    test_request.deployment_name or test_request.model_name
-                ),
+                # A named deployment, else the providers send the model name.
+                deployment_name=test_request.deployment_name,
+                base_model=test_request.base_model,
                 custom_config=custom_config,
             ),
         )
@@ -95,7 +98,13 @@ def test_image_generation(
             OnyxErrorCode.UNAUTHENTICATED, "Invalid image generation credentials"
         )
 
-    quality = _get_test_quality_for_model(test_request.model_name)
+    quality = _get_test_quality_for_model(
+        model_identity_names(
+            test_request.model_name,
+            test_request.deployment_name,
+            test_request.base_model,
+        )[0]
+    )
     try:
         image_provider.generate_image(
             prompt="a simple blue circle on white background",
@@ -138,6 +147,7 @@ def list_llm_provider_image_models(
                 ImageGenerationProviderModel(
                     name=name,
                     display_name=stored.display_name if stored else None,
+                    base_model=stored.base_model if stored else None,
                     starter_display_name=starter_display_name(
                         llm_provider.provider, name
                     ),
@@ -171,7 +181,14 @@ def list_catalog_image_models(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> list[ImageGenerationProviderModel]:
     """The catalog's image models for a provider type (e.g. "openai"), for a
-    provider that is not saved yet. None of them is selected."""
+    provider that is not saved yet. None of them is selected. Azure lists
+    every image generation model, none recommended, so its form can tell an
+    image deployment from a chat one."""
+    names = (
+        image_generation_model_names()
+        if provider == LlmProviderNames.AZURE
+        else sorted(set(iter_image_generation_models(provider, recommended_only=False)))
+    )
     return [
         ImageGenerationProviderModel(
             name=name,
@@ -182,7 +199,5 @@ def list_catalog_image_models(
             is_enabled=False,
             supports_image_generation=False,
         )
-        for name in sorted(
-            set(iter_image_generation_models(provider, recommended_only=False))
-        )
+        for name in names
     ]

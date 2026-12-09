@@ -270,7 +270,7 @@ def test_cache_trace_uses_prepared_image_decisions(
     if use_client_capability:
         capability.assert_not_called()
     else:
-        capability.assert_called_once_with("unknown-model", "azure", None)
+        capability.assert_called_once_with("unknown-model", "azure", None, None, None)
     assert selector.call_count == int(supports_images)
     stats = span.span_data.model_config
     assert stats["flow"] == "chat_response"

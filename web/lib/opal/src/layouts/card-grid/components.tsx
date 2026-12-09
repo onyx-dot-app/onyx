@@ -26,17 +26,25 @@ interface CardGridProps {
    * catalog of tiles. @default "one-to-two"
    */
   columns?: keyof typeof columnsClassMap;
+  /** Every row as tall as the tallest, so cards line up across rows.
+   * @default false */
+  equalRows?: boolean;
 }
 
 function CardGrid({
   children,
   gap = 2,
   columns = "one-to-two",
+  equalRows = false,
 }: CardGridProps) {
   return (
     <div className="@container/card-grid w-full">
       <div
-        className={cn("grid", columnsClassMap[columns])}
+        className={cn(
+          "grid",
+          columnsClassMap[columns],
+          equalRows && "auto-rows-fr"
+        )}
         style={{ gap: spacingToRem(gap) }}
       >
         {children}

@@ -73,6 +73,7 @@ export function makeAction(
     admin_policy: null,
     effective_admin_policy: "allow",
     always_asks: false,
+    argument_names: [],
     ...overrides,
   };
 }

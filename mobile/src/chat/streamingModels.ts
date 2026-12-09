@@ -371,6 +371,8 @@ export interface ToolApprovalRequest extends BaseObj {
   can_approve_for_command?: boolean;
   app_name?: string | null;
   expires_at?: string | null;
+  /** Why a plugin hook asked to confirm the call. */
+  reason?: string | null;
 }
 
 export interface ToolApprovalResolved extends BaseObj {

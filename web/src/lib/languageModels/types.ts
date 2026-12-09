@@ -19,6 +19,9 @@ export type ReasoningEffortOverride =
 export interface ModelConfiguration {
   id?: number;
   name: string;
+  /** The model behind an aliased deployment (Azure). Null means the name is
+   *  the model. */
+  base_model?: string | null;
   is_enabled: boolean;
   max_input_tokens: number | null;
   supports_image_input: boolean;
@@ -326,6 +329,9 @@ export interface OpenAICompatibleModelResponse {
   max_input_tokens: number | null;
   supports_image_input: boolean;
   supports_reasoning: boolean;
+  base_model?: string | null;
+  /** An image generation model, for opt-in image generation, not chat. */
+  supports_image_generation?: boolean;
 }
 
 export interface NebiusTokenfactoryFetchParams {

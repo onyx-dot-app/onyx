@@ -9,7 +9,7 @@ screens the aside sits above the main pane, at most 10rem high and scrollable. U
 
 | Prop        | Type        | Default | Description                                  |
 | ----------- | ----------- | ------- | -------------------------------------------- |
-| `aside`     | `ReactNode` | —       | The narrow pane at the start                 |
+| `aside`     | `ReactNode` | —       | The narrow pane at the start; without it, only the main pane shows |
 | `children`  | `ReactNode` | —       | The main pane                                |
 | `minHeight` | `number`    | —       | Minimum height of the card, in rem           |
 | `fill`      | `boolean`   | `false` | Fill the parent's height; each pane scrolls  |

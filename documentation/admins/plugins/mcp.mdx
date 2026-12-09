@@ -266,6 +266,92 @@ Click **Uninstall** in the page header to uninstall the server.
 To uninstall several integrations, select them in the table on **Admin Panel → Integrations**.
 Then open the **…** menu next to the search and select **Uninstall**.
 
+## Give MCP servers the files of a chat
+
+An MCP server can work on the files of a chat: the attachments of its messages, the files of its project,
+and the files of its agent. Onyx does not send the file content to the server.
+It gives the server the chat session ID and the file IDs. The server downloads each file from the Onyx API.
+
+### What the agent sees
+
+In each chat that has files, the agent's prompt lists the chat session ID and, for each file, its file ID, its name,
+and its source (`chat`, `project`, or `agent`). Onyx shortens a file name to 200 characters.
+When a chat has more than 200 files, or the list is longer than about 24,000 characters,
+the prompt gives only the chat session ID and the number of files.
+The agent then gets a `list_files` tool that finds files by name pattern (for example `*.pdf`) and by source,
+200 files or fewer at a time.
+
+Because the agent sees the IDs, any tool can get them as arguments.
+Give a tool of your server parameters such as `chat_session_id` and `file_id`, and describe them.
+The agent fills them in from the prompt. This works with every MCP server and with [OpenAPI](/admins/plugins/openapi)
+actions.
+
+### Send the IDs in `_meta`
+
+Turn on `sends_chat_file_ids` to have Onyx send the IDs with each tool call of the server,
+also when the tool has no file parameters. Onyx puts them in the `_meta` of the `tools/call` request, under `onyx`:
+
+```json
+{
+  "_meta": {
+    "onyx": {
+      "chat_session_id": "0b6f4c1e-2f39-4c56-9a43-1f1b7d2a8c90",
+      "files": [
+        { "file_id": "8d2e7c55-6a0b-4f43-9a51-3c2b8e1f0d77", "filename": "contract.pdf", "source": "chat" },
+        { "file_id": "c41f0a9e-1b7d-4a2e-8f63-5e0d9b2c7a18", "filename": "pricing.xlsx", "source": "project" }
+      ]
+    }
+  }
+}
+```
+
+`files` lists every file of the chat, with no limit of 200. A call outside a chat has no `onyx` key.
+The setting is off by default. The Admin Panel does not show it yet. Set it with the integrations API,
+as a user with **Manage Actions**. Send the server URL and transport that the server has now:
+
+```bash
+curl -X PATCH "https://<your-onyx-domain>/api/admin/integrations/<integration_id>" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "config": {
+      "shape": "mcp_server",
+      "server_url": "https://mcp.example.com/mcp",
+      "transport": "STREAMABLE_HTTP",
+      "sends_chat_file_ids": true
+    }
+  }'
+```
+
+`GET /api/admin/integrations/<integration_id>` shows the setting in `config.sends_chat_file_ids`.
+
+### Download a file
+
+```bash
+curl -H "Authorization: Bearer <token>" \
+  "https://<your-onyx-domain>/api/chat/sessions/<chat_session_id>/files/<file_id>" \
+  -o contract.pdf
+```
+
+The response is the original file content. Images, PDF, plain text, and Office files keep their stored content type.
+Other files have the content type `application/octet-stream`. The token can be one of these:
+
+| Token | Files it can download |
+| --- | --- |
+| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of the user who owns the chat, with **Full access** or with **Chat → Read** | Every file of that user's chats. |
+| A [personal access token](/admins/user_management/api_keys#personal-access-tokens) of another user who can read the chat, for example a publicly shared chat | Only the attachments of the chat's messages. |
+| The API key of a [service account](/admins/user_management/api_keys), or a **Full access** personal access token of a user, in a group with the **Read Chat Files for Actions** permission | Every file of every chat. |
+
+**Read Chat Files for Actions** counts only when a group grants it. The admin role alone does not give it.
+A **Limited access** personal access token cannot use it. Give it only to the service account that your MCP server uses,
+because that key can download the files of all users.
+
+Agent files count only while the chat's owner can still use the agent. A token that cannot read chats gets `403`.
+For other tokens, Onyx answers `404` when the chat does not exist, when the token cannot read the chat,
+or when the file is not a file of that chat.
+When the `file_download` category of the [audit log](/admins/auditing/audit_logs) is on,
+each download event includes the chat session ID.
+
 ## Use MCP tools in custom agents
 
 Open the agent editor and select the MCP server under **Actions**. Then select the tools the agent can use.

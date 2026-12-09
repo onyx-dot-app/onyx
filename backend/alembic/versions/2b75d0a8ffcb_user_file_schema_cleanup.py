@@ -120,12 +120,11 @@ def upgrade() -> None:
               FOR r IN (
                 SELECT conname
                 FROM pg_constraint c
-                JOIN pg_class t ON c.conrelid = t.oid
                 WHERE c.contype = 'f'
-                  AND t.relname = 'user_file'
+                  AND c.conrelid = to_regclass('user_file')
                   AND EXISTS (
                     SELECT 1 FROM pg_attribute a
-                    WHERE a.attrelid = t.oid
+                    WHERE a.attrelid = c.conrelid
                     AND a.attname = 'cc_pair_id'
                   )
               ) LOOP

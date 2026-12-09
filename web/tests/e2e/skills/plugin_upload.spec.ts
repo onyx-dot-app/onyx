@@ -128,9 +128,9 @@ test.describe("Plugin upload", () => {
     await plugins.openUploadDialog();
     await plugins.chooseZip(zip);
     await plugins.expectSaveLine(`New plugin: ${name}`);
-    await plugins.expectPreviewText("Skills · 2");
+    // The command loads as a third skill.
+    await plugins.expectPreviewText("Skills · 3");
     await plugins.expectPreviewText("Integrations · 6");
-    await plugins.expectPreviewText("Commands");
     const firstId = await plugins.saveUpload();
     pluginIds.push(firstId);
     await expect(page).toHaveURL(/\?tab=integrations$/);
@@ -178,7 +178,7 @@ test.describe("Plugin upload", () => {
       })
     );
     await plugins.expectUploadError(
-      "This plugin has no skill and no MCP server."
+      "This plugin has no skill, command, hook or MCP server that Onyx uses."
     );
 
     await plugins.chooseZip(

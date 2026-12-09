@@ -1,6 +1,6 @@
 ---
-title: "Azure OpenAI"
-description: "Configure Azure OpenAI for enterprise-grade GPT models"
+title: "Azure"
+description: "Configure GPT and Claude models from Azure OpenAI and Azure AI Foundry"
 icon: "microsoft"
 ---
 
@@ -8,30 +8,40 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 
 ## Guide
 
-<Steps>
-  <Step title="Create an Azure OpenAI Resource">
-    In the [Azure Portal](https://portal.azure.com/), open the Azure OpenAI Service and click **Create**.
-    Fill in the required fields in each section. The default values are usually sufficient.
+One **Azure** provider serves the GPT and Claude deployments of an Azure OpenAI or Azure AI Foundry resource.
+The deployments share the resource's endpoint and API key.
 
-    The deployment can take a few minutes to complete.
+<Steps>
+  <Step title="Create a Resource">
+    Create the resource type that serves your models:
+
+    - For Claude models, or for GPT and Claude models, create an Azure AI Foundry resource in the
+    [Azure AI Foundry portal](https://ai.azure.com).
+    - For GPT models only, you can also create an Azure OpenAI resource. In the [Azure Portal](https://portal.azure.com/),
+    open the Azure OpenAI Service and click **Create**.
+
+    The resource can take a few minutes to deploy.
 
     <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployment.webp" alt="Azure OpenAI Deployment"/>
   </Step>
 
   <Step title="Deploy a Model">
-    Go to the [Azure OpenAI Service](https://oai.azure.com/) and select your new resource.
+    Open your resource in the [Azure AI Foundry portal](https://ai.azure.com). For an Azure OpenAI resource,
+    you can also use the [Azure OpenAI Service](https://oai.azure.com/).
 
     Open the **Model Catalog** tab and select the model you want to use with Onyx.
     Click **Use this model** → **Deploy to selected resource**.
+
+    **Fetch models** finds Claude deployments by their model, whatever their name.
+    If you add a Claude deployment by name, keep `claude` in the name, for example `claude-sonnet-4-5`.
 
     <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_home.webp" alt="Azure OpenAI Service Landing Page"/>
 
     <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deploy_model.webp" alt="Azure OpenAI Model Deployment"/>
   </Step>
 
-  <Step title="Copy the Target URI and API Key">
-    On the deployed model page, copy the **Target URI** and the **API Key**. The Target URI contains the API base,
-    the deployment name, and the API version that Onyx needs.
+  <Step title="Copy the Endpoint and API Key">
+    On the resource's **Overview** page, copy any endpoint, or a deployment's **Target URI**, and the **API Key**.
 
     <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_deployed_model_details.webp" alt="Azure OpenAI Deployed Model Details"/>
 
@@ -45,41 +55,30 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 
   <NavigateToAiModels />
 
-  <Step title="Connect Azure OpenAI">
-    Under **Add Provider**, click **Connect** on the **Azure OpenAI** card.
+  <Step title="Connect Azure">
+    Under **Add Provider**, click **Connect** on the **Azure** card.
 
-    Paste the full **Target URI**. Onyx reads the API base, deployment name, and API version from it.
+    Paste the endpoint or Target URI into **Endpoint**, for example `https://onyxazureai.services.ai.azure.com`.
 
-    Example:
-    `https://onyxazureai.openai.azure.com/openai/deployments/gpt-4.1/chat/completions?api-version=2025-01-01-preview`
-
-    The URI must have one of these forms:
-
-    - The base URL of the Azure OpenAI v1 API, for example `https://onyxazureai.openai.azure.com/openai/v1/`.
-    This URL does not need an `api-version`. Onyx uses the `v1` API version for it.
-    - A URL with the `api-version` query parameter and either a deployment name in the path or the
-    `/openai/responses` path.
+    A deployment's Target URI sends every model to that deployment. To use several deployments,
+    paste the resource endpoint.
 
     Paste your **API Key**.
 
-    If the Target URI points to an image model deployment, such as an `images/generations` URL,
-    select **Image Deployment**. Image models on this provider then use that deployment. If you clear it,
-    image models are called by their model name. To use a chat deployment and an image deployment,
-    add a separate Azure OpenAI provider for each Target URI.
+    If you paste a deployment Target URI and it points to an image model deployment,
+    such as an `images/generations` URL, select **Image Deployment**.
+    Image models on this provider then use that deployment.
 
-    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_provider_config.webp" alt="Azure OpenAI provider setup dialog"/>
+    <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_provider_config.webp" alt="Azure provider setup dialog"/>
   </Step>
 
   <Step title="Add Your Models">
-    Azure does not expose a model list to Onyx. In the **Models** section,
-    type the name of the model behind your deployment (for example, `gpt-4.1`) and click **Add Model**.
+    In the **Models** section, click **Fetch models** to list the resource's ready deployments by deployment name.
+    Image generation deployments show as **Image** models that you can turn on.
 
-    Repeat for each deployment that shares this resource and API key.
-
-    For an image deployment, do not use **Add Model**. **Add Model** adds a chat model,
-    and the connection test fails for an image model. Instead,
-    select the image model behind your deployment (for example, `gpt-image-1-mini`) in the **Models** list.
-    Image models show the **Image** badge.
+    If the list fails, for example behind an API gateway, type the deployment name (for example,
+    `gpt-4.1` or `claude-sonnet-4-5`) and click **Add Model**. A typed image model name (for example, `gpt-image-1`)
+    becomes an **Image** model that you can turn on.
   </Step>
 
   <Step title="Set Models Access">
@@ -94,6 +93,6 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
   </Step>
 
   <Step title="Connect">
-    Click **Connect**. Onyx tests the deployment with one of the added models before it saves the provider.
+    Click **Connect**. When you select a chat model, Onyx tests the connection before it saves the provider.
   </Step>
 </Steps>

@@ -29,7 +29,7 @@ export interface ModelsCardProps {
   description: string | RichStr;
   /** Beside the header, e.g. Select All. */
   actions?: React.ReactNode;
-  /** The search field's text. The field always shows. */
+  /** The search field's text. The field shows once there are models. */
   query: string;
   onQueryChange: (query: string) => void;
   /** False when the provider has no models at all. */
@@ -38,7 +38,7 @@ export interface ModelsCardProps {
   hasMatches: boolean;
   /** True while the list is still loading: shimmering lines stand in for it. */
   loading?: boolean;
-  /** Under "No models": how to get some. Defaults to the shared hint. */
+  /** The empty list's line: how to get models. Defaults to the shared hint. */
   emptyDescription?: string | RichStr;
   /** The rows, stacked while some model matches. */
   children: React.ReactNode;
@@ -48,8 +48,8 @@ export interface ModelsCardProps {
 
 /**
  * A covered input group: the card adds the 0.5rem the modal body does not.
- * Its search and its empty states are the app's shared ones, so every
- * provider modal reads the same.
+ * The search shows once there are models; an empty list shows one muted line,
+ * so every provider modal reads the same.
  */
 export function ModelsCard({
   title,
@@ -71,26 +71,29 @@ export function ModelsCard({
         <InputHorizontal title={title} description={description} center>
           {actions}
         </InputHorizontal>
-        <InputTypeIn
-          icon="search"
-          clearButton
-          placeholder={t("models.search.placeholder")}
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-        />
+        {hasModels && (
+          <InputTypeIn
+            icon="search"
+            clearButton
+            placeholder={t("models.search.placeholder")}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+          />
+        )}
         {loading ? (
           <LineLoader lines={3} width="2/3" />
         ) : (
           <SearchableListBody
-            query={query}
+            // The search hides with no models, so a kept query must not apply.
+            query={hasModels ? query : ""}
             hasMatches={hasMatches}
-            item={t("models.item")}
             emptyDescription={
               hasModels
                 ? t("models.empty.filteredDescription")
                 : (emptyDescription ?? t("models.empty.description"))
             }
             fillPage={false}
+            quiet
           >
             <Section gap={1} alignItems="stretch" height="auto">
               {children}

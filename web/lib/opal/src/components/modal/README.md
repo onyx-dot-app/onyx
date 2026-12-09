@@ -68,7 +68,7 @@ Use `maxHeight` to cap a content-sized modal, for example `height="fit" maxHeigh
 
 ## Modal.Body
 
-`twoTone` (default `true`) gives the body the gray `tint-01` background separating it from header and footer. Scrolls when the card height caps, through a [`ShadowDiv`](../shadow-div/README.md): a shadow at the top once scrolled, and a mask fading the content at the bottom while more is below. Reserves equal scrollbar space on both sides to keep content centered and prevent shifts when scrolling becomes necessary.
+`twoTone` (default `true`) gives the body the gray `tint-01` background separating it from header and footer. Scrolls when the card height caps, through a [`ShadowDiv`](../shadow-div/README.md): a shadow at the top once scrolled, and a mask fading the content at the bottom while more is below.
 
 ## Modal.Footer
 

@@ -157,7 +157,6 @@
 }
 .opal-modal-body-scroll {
   @apply flex-auto min-h-0;
-  scrollbar-gutter: stable both-edges;
 }
 .opal-modal-body[data-two-tone] {
   @apply bg-background-tint-01;

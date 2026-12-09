@@ -5,6 +5,8 @@
 # which the Helm chart defaults to:
 #   onyxdotapp/craft-fc-host-agent:<tag>
 #   onyxdotapp/craft-fc-artifacts:rootfs-<tag> (from craft-runtime:<tag>)
+# On cloud tags it then sends new-cloud-image again, so the Cloud version bump
+# that deployment.yml starts also picks up the Firecracker pins.
 name: Release Craft Runtime
 
 on:
@@ -27,6 +29,7 @@ jobs:
       is-latest: ${{ steps.classify.outputs.is-latest }}
       is-beta-standalone: ${{ steps.classify.outputs.is-beta-standalone }}
       is-test-run: ${{ steps.classify.outputs.is-test-run }}
+      is-cloud-tag: ${{ steps.classify.outputs.is-cloud-tag }}
       sanitized-tag: ${{ steps.classify.outputs.sanitized-tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
@@ -242,3 +245,54 @@ jobs:
       release-tag: ${{ github.ref_name }}
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+
+  # deployment.yml sends this event before the Craft images exist. The bump
+  # workflow is idempotent, so a second event refreshes the same bump PR.
+  dispatch-cloud-deployment:
+    needs:
+      - determine-builds
+      - publish
+      - publish-craft-fc-host-agent
+      - publish-craft-fc-rootfs
+    if: >-
+      always()
+      && needs.publish.result == 'success'
+      && needs.publish-craft-fc-host-agent.result == 'success'
+      && needs.publish-craft-fc-rootfs.result == 'success'
+      && needs.determine-builds.outputs.is-cloud-tag == 'true'
+      && needs.determine-builds.outputs.is-test-run != 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Resolve dispatch target
+        id: target
+        env:
+          CLOUD_DEPLOYMENT_REPO: ${{ vars.CLOUD_DEPLOYMENT_REPO }}
+        run: |
+          if [ -z "$CLOUD_DEPLOYMENT_REPO" ]; then
+            echo "::error::CLOUD_DEPLOYMENT_REPO is not set"
+            exit 1
+          fi
+          echo "owner=${CLOUD_DEPLOYMENT_REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "repo=${CLOUD_DEPLOYMENT_REPO#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Mint GitHub App installation token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          client-id: ${{ vars.CLOUD_DEPLOYMENT_APP_ID }}
+          private-key: ${{ secrets.CLOUD_DEPLOYMENT_APP_PRIVATE_KEY }}
+          owner: ${{ steps.target.outputs.owner }}
+          repositories: ${{ steps.target.outputs.repo }}
+          permission-contents: write
+
+      - name: Trigger new-cloud-image dispatch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CLOUD_DEPLOYMENT_REPO: ${{ vars.CLOUD_DEPLOYMENT_REPO }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          gh api "repos/${CLOUD_DEPLOYMENT_REPO}/dispatches" \
+            -f event_type=new-cloud-image \
+            -F "client_payload[version]=${VERSION}"
