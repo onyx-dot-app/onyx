@@ -1,6 +1,7 @@
 """Routes the control plane calls on the data plane: product gating, tier
-updates and playground usage limits. Mounted on every multi-tenant deployment,
-the playground included. The billing routes in billing_api.py are not."""
+updates, tenant decommission, playground usage limits and the playground tenant
+delete. Mounted on every multi-tenant deployment, the playground included. The
+billing routes in billing_api.py are not."""
 
 from fastapi import APIRouter, Depends, Response
 
@@ -21,6 +22,8 @@ from ee.onyx.server.tenants.models import (
     ProductGatingFullSyncRequest,
     ProductGatingRequest,
     ProductGatingResponse,
+    TenantDataDeleteReport,
+    TenantDataDeleteRequest,
     TenantDecommissionRequest,
     TenantDecommissionResponse,
     TenantUsageLimitState,
@@ -33,9 +36,10 @@ from ee.onyx.server.tenants.product_gating import (
     overwrite_full_gated_set,
     store_product_gating,
 )
+from ee.onyx.server.tenants.tenant_delete import count_tenant_data
 from ee.onyx.server.tenants.tier_management import update_tenant_tier
 from ee.onyx.server.tenants.usage_limit_cache import store_tenant_usage_limit_state
-from onyx.db.engine.tenant_utils import tenant_schema_exists
+from onyx.db.engine.tenant_utils import tenant_schema_exists, validate_tenant_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
@@ -178,3 +182,32 @@ def decommission_tenant(
     logger.info("Decommission accepted: tenant=%s", tenant_id)
     response.status_code = 202
     return TenantDecommissionResponse(status="accepted", reason=None)
+
+
+# Two paths remove tenants: this one on the playground and /decommission on
+# Cloud. ENG-4890 tracks merging them once the playground is live and Cloud is
+# scaled down.
+@router.post("/data-delete")
+def delete_tenant_data(
+    delete_request: TenantDataDeleteRequest,
+    _: None = Depends(control_plane_dep),
+) -> TenantDataDeleteReport:
+    """Report what a tenant whose trial is over still has in each store. The
+    control plane calls it every hour until the report says "deleted"."""
+    tenant_id = delete_request.tenant_id
+    if not validate_tenant_id(tenant_id):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid tenant id")
+
+    counts = count_tenant_data(tenant_id)
+    status = "deleted" if counts.nothing_left() else "in_progress"
+    logger.info(
+        "Tenant data delete %s: %s, left chunks=%s objects=%s keys=%s shards=%s catalog_rows=%s",
+        tenant_id,
+        status,
+        counts.opensearch_chunks,
+        counts.s3_objects,
+        counts.redis_keys,
+        counts.schema_shards,
+        counts.catalog_rows,
+    )
+    return TenantDataDeleteReport(tenant_id=tenant_id, status=status, counts=counts)

@@ -505,6 +505,14 @@ class FileStore(ABC):
         List all file IDs that start with the given prefix.
         """
 
+    def count_tenant_objects(self, tenant_id: str) -> int:  # noqa: ARG002
+        """Number of stored objects under one tenant's key prefix, read from the
+        object store itself, not from the file records. Reads the primary store
+        only, not a legacy store."""
+        raise NotImplementedError(
+            f"{type(self).__name__} cannot count a tenant's objects"
+        )
+
     def is_transient_error(self, error: Exception) -> bool:  # noqa: ARG002
         """Whether a later attempt can succeed after this store raised `error`:
         the backing service throttled or failed for a moment. A denied access
@@ -1192,6 +1200,20 @@ class S3BackedFileStore(PresignableFileStore):
                 prefix=prefix, db_session=db_session
             )
         return file_records
+
+    def _tenant_key_prefix(self, tenant_id: str) -> str:
+        # The trailing slash keeps one tenant id from matching a longer one.
+        return f"{self._s3_prefix.strip('/')}/{tenant_id.strip('/')}/"
+
+    def count_tenant_objects(self, tenant_id: str) -> int:
+        paginator = self._get_s3_client().get_paginator("list_objects_v2")
+        return sum(
+            len(page.get("Contents", []))
+            for page in paginator.paginate(
+                Bucket=self._get_bucket_name(),
+                Prefix=self._tenant_key_prefix(tenant_id),
+            )
+        )
 
     def _presign_bucket_name(self) -> str:
         return self._get_bucket_name()

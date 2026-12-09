@@ -168,6 +168,21 @@ product can look never-used. This is accepted because a gated tenant cannot
 make new activity. The manual scripts in `backend/scripts/tenant_cleanup` use
 the same functions.
 
+**Playground tenant delete.** Once a playground trial is over, the control plane
+calls `POST /tenants/data-delete`
+(`ee/onyx/server/tenants/control_plane_api.py:delete_tenant_data`) every hour.
+`ee/onyx/server/tenants/tenant_delete.py:count_tenant_data` counts what the
+tenant still has: its chunks in every `danswer_chunk*` index
+(`onyx/document_index/opensearch/tenant_chunks.py`), its objects under
+`{S3_FILE_STORE_PREFIX}/{tenant_id}/`, its cache keys, the shards whose database
+still has its schema (`db/engine/tenant_utils.py:get_shards_holding_schema`,
+read from each database, not from `tenant_shard`) and its rows in the catalog
+tables (`ee/onyx/db/tenant_catalog.py`). The report says `deleted` when every
+count is 0.
+Cloud removes tenants through the decommission above, a separate path.
+ENG-4890 tracks merging the two once the playground is live and Cloud is scaled
+down.
+
 **Magic link on the playground.** The playground has no password form, so it
 signs people in with Google or with a link sent by email. The link itself is in
 [[auth-and-identity]] (`onyx/server/auth/magic_link_api.py`). Two playground

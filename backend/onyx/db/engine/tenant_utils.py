@@ -179,6 +179,24 @@ def get_tenant_ids_by_shard() -> dict[str, list[str]]:
     }
 
 
+def get_shards_holding_schema(tenant_id: str) -> list[str]:
+    """Shards whose database has this tenant's schema, read from each database
+    rather than from `tenant_shard`. Normally one; two during a shard move."""
+    if not validate_tenant_id(tenant_id):
+        raise ValueError(f"Invalid tenant_id format: {tenant_id}")
+
+    shards: list[str] = []
+    for shard_name in sorted(get_shard_specs()):
+        with get_engine_for_shard(shard_name).connect() as connection:
+            found = connection.execute(
+                text("SELECT 1 FROM pg_namespace WHERE nspname = :schema_name"),
+                {"schema_name": tenant_id},
+            ).first()
+        if found is not None:
+            shards.append(shard_name)
+    return shards
+
+
 def get_all_tenant_ids() -> list[str]:
     """Every tenant, across every shard.
 
