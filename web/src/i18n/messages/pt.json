@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "O Onyx não conseguiu carregar seus grupos, então os compartilhamentos de grupo não podem mudar.",
-        "groupsRetry": "Tentar novamente",
+        "retry": "Tentar novamente",
+        "publishActionLoadFailed": "O Onyx não conseguiu verificar o que uma publicação faz, então esta habilidade ainda não pode ser publicada.",
         "groupSharesLocked": "Esta habilidade é compartilhada com um grupo que você não gerencia, então você não pode alterar os compartilhamentos de grupo. Peça a um gerente de habilidades de toda a organização.",
         "generalAccessTitle": "Acesso geral",
         "privateDescription": "Somente as pessoas com acesso podem usá-lo.",
@@ -16131,7 +16132,8 @@
         },
         "status": {
           "pending": "Revisão pendente",
-          "published": "Publicada"
+          "published": "Publicada",
+          "denied": "Não aprovada"
         },
         "publishUpdate": {
           "label": "Publicar atualização",
@@ -16148,7 +16150,11 @@
             "title": "Não foi possível carregar esta versão"
           }
         },
-        "tableLabel": "Versões"
+        "tableLabel": "Versões",
+        "denied": {
+          "notice": "A versão {number} não foi aprovada.",
+          "noticeWithReason": "A versão {number} não foi aprovada: {reason}"
+        }
       }
     },
     "page": {
@@ -16268,7 +16274,8 @@
       "publishWarning": {
         "title": "A publicação não pode ser desfeita",
         "description": "Depois de aplicar, todos na organização podem usar as habilidades selecionadas. Habilidades publicadas não podem voltar a ser privadas. Somente um gerenciador de skills de toda a organização pode excluí-las.",
-        "reviewDescription": "Cada habilidade selecionada que ainda é privada fica privada até um administrador aprovar a solicitação dela. Depois da aprovação, não é possível torná-la privada novamente."
+        "reviewDescription": "Cada habilidade selecionada que ainda é privada fica privada até um administrador aprovar a solicitação dela. Depois da aprovação, não é possível torná-la privada novamente.",
+        "mixedDescription": "As habilidades que precisam de revisão ficam privadas até um administrador aprová-las. As outras são publicadas agora. Habilidades publicadas não podem voltar a ser privadas."
       },
       "publishOff": {
         "description": "Um administrador desativou a publicação na organização. Peça a um administrador para publicar as habilidades selecionadas. Para aplicar suas outras alterações, defina “Quem pode acessar” como “Manter sem alterações”."
@@ -16293,7 +16300,14 @@
         "label": "Aprovar"
       },
       "deny": {
-        "label": "Recusar"
+        "label": "Recusar",
+        "title": "Recusar a v{number} de {name}?",
+        "description": "O autor verá que esta versão não foi aprovada, com o seu motivo, se você adicionar um.",
+        "reason": {
+          "title": "Motivo",
+          "placeholder": "Diga ao autor o que alterar"
+        },
+        "back": "Voltar"
       },
       "approvedToast": "Versão {number} de {name} publicada.",
       "deniedToast": "Versão {number} de {name} recusada.",
@@ -16818,7 +16832,8 @@
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
         "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los.",
-        "reviewDescription": "Cada plugin selecionado que ainda é privado fica privado até um administrador aprovar a solicitação dele. Depois da aprovação, não é possível torná-lo privado novamente."
+        "reviewDescription": "Cada plugin selecionado que ainda é privado fica privado até um administrador aprovar a solicitação dele. Depois da aprovação, não é possível torná-lo privado novamente.",
+        "mixedDescription": "Os plugins que precisam de revisão ficam privados até um administrador aprová-los. Os outros são publicados agora. Plugins publicados não podem voltar a ser privados."
       },
       "publishOff": {
         "description": "Um administrador desativou a publicação na organização. Peça a um administrador para publicar os plugins selecionados. Para aplicar suas outras alterações, defina “Quem pode acessar” como “Manter sem alterações”."

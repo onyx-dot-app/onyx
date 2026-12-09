@@ -120,6 +120,8 @@ function customSkill(id: string, name: string): CustomSkill {
     current_version_number: null,
     published_version_number: null,
     pending_version_number: null,
+    denied_review: null,
+    publish_action: "publish",
     kind: "skill",
     available_count: 0,
     needed_count: 0,
@@ -154,6 +156,7 @@ describe("admin SkillsPage", () => {
     fetchMock = mockFetch({ [SWR_KEYS.shareableUsers(true)]: [] });
     mockIsManager = false;
     skillsData = {
+      publish_action: "publish",
       builtins: [],
       customs: [
         customSkill("first-id", "first-skill"),

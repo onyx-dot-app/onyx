@@ -48,7 +48,6 @@ import {
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
 import { Permission } from "@/lib/types";
 import {
   INHERIT,
@@ -66,18 +65,6 @@ import type {
   SkillReviewRequest,
   SkillsList,
 } from "@/lib/skills/types";
-
-export type PublishAction = "publish" | "review" | "off";
-
-/** What publishing a skill does for the current user. */
-export function usePublishAction(): PublishAction {
-  const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const { plugin_publishing: policy } = useSettings();
-  if (isGlobalHolder) return "publish";
-  if (policy === PluginPublishingPolicy.REQUIRES_REVIEW) return "review";
-  if (policy === PluginPublishingPolicy.OFF) return "off";
-  return "publish";
-}
 
 /** How many publish requests wait for review, for a user who reviews them;
  * 0 for everyone else. Shares its cache with the review list. */
@@ -541,6 +528,7 @@ export function usePluginEnablement(
           const apply = (skill: Skill): Skill =>
             skill.id === updated.id ? updated : skill;
           return {
+            ...current,
             builtins: current.builtins.map(apply),
             customs: current.customs.map(apply),
           };

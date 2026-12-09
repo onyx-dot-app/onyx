@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
     Row,
     Select,
+    and_,
     delete,
     exists,
     select,
@@ -45,6 +46,7 @@ from sqlalchemy.orm import Session, aliased
 from sqlalchemy.sql.elements import KeyedColumnElement
 
 from onyx.auth.permissions import has_global_permission
+from onyx.configs.constants import NotificationType
 from onyx.db.app_skill import built_in_app_skills
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -52,17 +54,20 @@ from onyx.db.enums import (
     MarketplaceKind,
     Permission,
     PluginInstallationPolicy,
+    PluginReviewStatus,
     SkillSharePermission,
 )
 from onyx.db.models import (
     Marketplace,
     Plugin,
     Plugin__UserGroup,
+    PluginReviewRequest,
     PluginSkill,
     PluginVersion,
     Skill,
     User,
 )
+from onyx.db.notification import create_notification
 from onyx.db.plugin import (
     NameClashAction,
     PluginAccessChange,
@@ -74,15 +79,19 @@ from onyx.db.plugin import (
     apply_plugin_access_change__no_commit,
     check_base_version,
     create_plugin__no_commit,
+    end_pending_review__no_commit,
     get_plugin_version,
+    get_versions_hooks,
     is_personal_synced,
     is_skill_version,
     is_synced,
     private_plugins_blocking_user_delete,
     publish_or_request_review__no_commit,
+    publish_version__no_commit,
     refuse_if_synced,
     set_plugin_preferences__no_commit,
     transfer_plugin__no_commit,
+    version_is_skill,
 )
 from onyx.db.plugin_access import (
     UserPluginState,
@@ -94,12 +103,17 @@ from onyx.db.plugin_access import (
     visible_plugin_ids,
 )
 from onyx.db.skill_limit import check_skill_limit, lock_user_skill_preferences
-from onyx.db.skill_models import PluginRename, PrivatePluginsTransfer
+from onyx.db.skill_models import (
+    PluginRename,
+    PrivatePluginsTransfer,
+    SkillReviewDeniedNotificationData,
+)
 from onyx.db.users import fetch_user_by_id
 from onyx.db.utils import UNSET, UnsetType, is_fk_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
+from onyx.server.settings.store import load_settings
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     CHAT_BUILT_IN_SKILL_IDS,
@@ -1139,37 +1153,80 @@ def publish_skill__no_commit(
     check_base_version(plugin, base_version_id)
     if plugin.published_version_id == plugin.current_version_id:
         return
+    hooks = get_versions_hooks(
+        (
+            version_id
+            for version_id in (plugin.current_version_id, plugin.published_version_id)
+            if version_id is not None
+        ),
+        db_session,
+    )
     publish_or_request_review__no_commit(
-        plugin, plugin.current_version_id, user, db_session
+        plugin,
+        plugin.current_version_id,
+        user,
+        # A setting that cannot be read stops the publish.
+        load_settings(raise_on_error=True).plugin_publishing,
+        (hook for version_hooks in hooks.values() for hook in version_hooks),
+        db_session,
     )
 
 
-def _check_pending(plugin: Plugin, version_id: UUID, db_session: Session) -> None:
-    """Refuse a version that is not the plugin's pending request."""
-    get_plugin_version(plugin.id, version_id, db_session)
-    if plugin.pending_version_id != version_id:
-        raise OnyxError(
-            OnyxErrorCode.CONFLICT, "This version has no pending publish request."
-        )
+_NO_PENDING_REQUEST = "This version has no pending publish request."
 
 
 def approve_skill_review__no_commit(
-    plugin: Plugin, version_id: UUID, db_session: Session
+    plugin: Plugin, version_id: UUID, admin: User, db_session: Session
 ) -> None:
-    """Publish the pending version of a skill. A first publish moves the skill
-    to the Organization library, and a name clash there is refused with
+    """Publish the version of the pending request. A first publish moves the
+    skill to the Organization library, and a name clash there is refused with
     CONFLICT. The caller holds the plugin row lock."""
-    _check_pending(plugin, version_id, db_session)
-    publish_or_request_review__no_commit(plugin, version_id, None, db_session)
+    if (
+        end_pending_review__no_commit(
+            plugin.id, PluginReviewStatus.APPROVED, admin.id, db_session, version_id
+        )
+        is None
+    ):
+        raise OnyxError(OnyxErrorCode.CONFLICT, _NO_PENDING_REQUEST)
+    publish_version__no_commit(plugin, version_id, db_session)
 
 
 def deny_skill_review__no_commit(
-    plugin: Plugin, version_id: UUID, db_session: Session
+    plugin: Plugin,
+    version_id: UUID,
+    admin: User,
+    reason: str | None,
+    db_session: Session,
 ) -> None:
-    """Clear the pending request. The caller holds the plugin row lock."""
-    _check_pending(plugin, version_id, db_session)
-    plugin.pending_version_id = None
-    db_session.flush()
+    """Deny the pending request, and notify the user who made it. The caller
+    holds the plugin row lock."""
+    denied = end_pending_review__no_commit(
+        plugin.id, PluginReviewStatus.DENIED, admin.id, db_session, version_id, reason
+    )
+    if denied is None:
+        raise OnyxError(OnyxErrorCode.CONFLICT, _NO_PENDING_REQUEST)
+    if denied.requested_by_user_id is None:
+        return
+    version_number = get_plugin_version(
+        plugin.id, version_id, db_session
+    ).version_number
+    create_notification(
+        user_id=denied.requested_by_user_id,
+        notif_type=NotificationType.SKILL_REVIEW_DENIED,
+        db_session=db_session,
+        title=f'Version {version_number} of "{plugin.name}" was not approved',
+        description=reason,
+        additional_data=SkillReviewDeniedNotificationData(
+            review_request_id=denied.id,
+            # The page tab that holds the version picker.
+            link=(
+                f"/app/customize/skills/{plugin.id}?tab=versions"
+                if version_is_skill(version_id, db_session)
+                else f"/app/customize/plugins/{plugin.id}?tab=versions"
+            ),
+        ).model_dump(mode="json"),
+        autocommit=False,
+    )
 
 
 def list_review_requests(db_session: Session) -> Sequence[Row[Any]]:
@@ -1188,7 +1245,14 @@ def list_review_requests(db_session: Session) -> Sequence[Row[Any]]:
             author_email.label("author_email"),
             pending.created_at.label("version_created_at"),
         )
-        .join(pending, pending.id == Plugin.pending_version_id)
+        .join(
+            PluginReviewRequest,
+            and_(
+                PluginReviewRequest.plugin_id == Plugin.id,
+                PluginReviewRequest.status == PluginReviewStatus.PENDING,
+            ),
+        )
+        .join(pending, pending.id == PluginReviewRequest.version_id)
         .outerjoin(published, published.id == Plugin.published_version_id)
         .outerjoin(User.__table__, User.__table__.c.id == Plugin.author_user_id)
         .order_by(pending.created_at, pending.id)

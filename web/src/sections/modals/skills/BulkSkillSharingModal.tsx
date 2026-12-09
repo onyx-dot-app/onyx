@@ -26,11 +26,7 @@ import {
   isPolicyChoice,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
-import {
-  usePolicyOptions,
-  usePublishAction,
-  useSharingAllowed,
-} from "@/lib/skills/hooks";
+import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
 import SharingOffNotice from "@/sections/modals/skills/SharingOffNotice";
 import {
   AddPeoplePicker,
@@ -76,12 +72,22 @@ export default function BulkSkillSharingModal({
     canChangeOrganizationAccess(item, isOrganizationManager)
   );
   const sharingAllowed = useSharingAllowed();
-  const publishAction = usePublishAction();
-  // Only a private skill publishes; a selection with none publishes nothing.
-  const publishes = items.some(
-    (item) => item.published_version_number === null
+  // The server's answer for each private skill: only a private skill
+  // publishes, and a set with none publishes nothing.
+  const publishActions = new Set(
+    items
+      .filter((item) => item.published_version_number === null)
+      .map((item) => item.publish_action)
   );
-  const publishOff = publishes && publishAction === "off";
+  const publishOff = publishActions.has("off");
+  const publishWarning =
+    publishActions.size === 0
+      ? null
+      : !publishActions.has("review")
+        ? "publishWarning.description"
+        : publishActions.has("publish")
+          ? "publishWarning.mixedDescription"
+          : "publishWarning.reviewDescription";
   const companyOptions = usePolicyOptions({
     inherit: { scope: "skill", policy: null },
   });
@@ -185,17 +191,13 @@ export default function BulkSkillSharingModal({
                   description={nounCopy("publishOff.description")}
                 />
               )}
-              {scope === "PUBLIC" && publishes && !publishOff && (
+              {scope === "PUBLIC" && !publishOff && publishWarning && (
                 <MessageCard
                   variant="warning"
                   outerPadding={1}
                   innerPadding={1}
                   title={bulkCopy("publishWarning.title")}
-                  description={
-                    publishAction === "review"
-                      ? nounCopy("publishWarning.reviewDescription")
-                      : nounCopy("publishWarning.description")
-                  }
+                  description={nounCopy(publishWarning)}
                 />
               )}
             </Section>

@@ -7,15 +7,19 @@ import {
 } from "@tests/setup/test-utils";
 import BulkSkillSharingModal from "@/sections/modals/skills/BulkSkillSharingModal";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import type { PublishAction } from "@/lib/skills/types";
 
-function owned(count: number) {
+function owned(count: number, publishAction: PublishAction = "publish") {
   return Array.from({ length: count }, (_, index) =>
-    customFixture({ id: `skill-${index}`, user_permission: "OWNER" })
+    customFixture({
+      id: `skill-${index}`,
+      user_permission: "OWNER",
+      publish_action: publishAction,
+    })
   );
 }
 
 let mockPermissions = ["manage:plugins"];
-let mockPublishing = "OPEN";
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     isAdmin: mockPermissions.length > 0,
@@ -25,7 +29,7 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 jest.mock("@/lib/settings/hooks", () => ({
   ...jest.requireActual("@/lib/settings/hooks"),
-  useSettings: () => ({ plugin_publishing: mockPublishing }),
+  useSettings: () => ({}),
 }));
 const mockUseShareableUsers = jest.fn((_params: { enabled?: boolean }) => ({
   data: [
@@ -48,34 +52,32 @@ jest.mock("@/hooks/useShareableGroups", () => ({
 describe("BulkSkillSharingModal", () => {
   afterEach(() => {
     mockPermissions = ["manage:plugins"];
-    mockPublishing = "OPEN";
   });
 
-  it.each([
+  it.each<[PublishAction, string, boolean]>([
     [
-      "OPEN",
+      "publish",
       "After you apply, everyone in the organization can use the selected skills. Published skills cannot be made private again. Only an organization-wide skill manager can delete them.",
       true,
     ],
     [
-      "REQUIRES_REVIEW",
+      "review",
       "Each selected skill that is still private stays private until an admin approves its request. After approval, you cannot make it private again.",
       true,
     ],
     [
-      "OFF",
+      "off",
       'An admin turned off publishing to the organization. Ask an admin to publish the selected skills. To apply your other changes, set "Who can access" to "Keep unchanged".',
       false,
     ],
   ])(
-    "under %s publishing, a member who publishes sees what happens next",
-    async (policy, description, canApply) => {
+    "when the server says %s, a member who publishes sees what happens next",
+    async (publishAction, description, canApply) => {
       mockPermissions = [];
-      mockPublishing = policy;
       const user = setupUser();
       render(
         <BulkSkillSharingModal
-          items={owned(2)}
+          items={owned(2, publishAction)}
           open
           saving={false}
           onClose={jest.fn()}
@@ -94,15 +96,14 @@ describe("BulkSkillSharingModal", () => {
     }
   );
 
-  it.each(["OPEN", "REQUIRES_REVIEW", "OFF"])(
-    "under %s publishing, already-published skills get no publish notice and can apply",
-    async (policy) => {
+  it.each<PublishAction>(["publish", "review", "off"])(
+    "when the server says %s, already-published skills get no publish notice and can apply",
+    async (publishAction) => {
       mockPermissions = [];
-      mockPublishing = policy;
       const user = setupUser();
       render(
         <BulkSkillSharingModal
-          items={owned(2).map((item) => ({
+          items={owned(2, publishAction).map((item) => ({
             ...item,
             public_permission: "VIEWER" as const,
             published_version_number: 1,
@@ -129,6 +130,52 @@ describe("BulkSkillSharingModal", () => {
       ).toBeEnabled();
     }
   );
+
+  it("says which private skills need review and which publish now", async () => {
+    mockPermissions = [];
+    const user = setupUser();
+    render(
+      <BulkSkillSharingModal
+        items={[
+          customFixture({
+            id: "published",
+            user_permission: "OWNER",
+            published_version_number: 1,
+            publish_action: "off",
+          }),
+          customFixture({
+            id: "plain",
+            user_permission: "OWNER",
+            published_version_number: null,
+            publish_action: "publish",
+          }),
+          customFixture({
+            id: "hooks",
+            user_permission: "OWNER",
+            published_version_number: null,
+            publish_action: "review",
+          }),
+        ]}
+        open
+        saving={false}
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+      />
+    );
+    await user.click(screen.getByRole("button", { name: "Who can access" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "Everyone in the organization" })
+    );
+
+    expect(
+      await screen.findByText(
+        "Skills that need review stay private until an admin approves them. The other skills publish now. Published skills cannot be made private again."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Apply to 3 skills" })
+    ).toBeEnabled();
+  });
 
   it("loads users and groups only while open", () => {
     const props = {

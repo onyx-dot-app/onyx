@@ -16099,7 +16099,8 @@
           }
         },
         "groupsLoadFailed": "Onyx 无法加载您的群组，因此无法更改群组共享。",
-        "groupsRetry": "重试",
+        "retry": "重试",
+        "publishActionLoadFailed": "Onyx 无法确认发布的效果，因此暂时无法发布此技能。",
         "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
         "generalAccessTitle": "常规访问权限",
         "privateDescription": "只有拥有访问权限的人可以使用。",
@@ -16131,7 +16132,8 @@
         },
         "status": {
           "pending": "待审核",
-          "published": "已发布"
+          "published": "已发布",
+          "denied": "未批准"
         },
         "publishUpdate": {
           "label": "发布更新",
@@ -16148,7 +16150,11 @@
             "title": "无法加载此版本"
           }
         },
-        "tableLabel": "版本"
+        "tableLabel": "版本",
+        "denied": {
+          "notice": "版本 {number} 未获批准。",
+          "noticeWithReason": "版本 {number} 未获批准：{reason}"
+        }
       }
     },
     "page": {
@@ -16268,7 +16274,8 @@
       "publishWarning": {
         "title": "发布后无法撤销",
         "description": "应用后，组织中的所有人都可以使用所选技能。已发布的技能无法再设为私有。只有组织级技能管理员可以删除它们。",
-        "reviewDescription": "所选技能中仍为私有的技能，在管理员批准其请求之前保持私有。批准后，您无法再将其设为私有。"
+        "reviewDescription": "所选技能中仍为私有的技能，在管理员批准其请求之前保持私有。批准后，您无法再将其设为私有。",
+        "mixedDescription": "需要审核的技能在管理员批准前保持私有。其他技能会立即发布。已发布的技能无法再设为私有。"
       },
       "publishOff": {
         "description": "管理员已关闭向组织发布。请让管理员发布所选技能。要应用您的其他更改，请将“谁可以访问”设为“保持不变”。"
@@ -16293,7 +16300,14 @@
         "label": "批准"
       },
       "deny": {
-        "label": "拒绝"
+        "label": "拒绝",
+        "title": "拒绝 {name} 的 v{number}？",
+        "description": "作者会看到此版本未获批准；如果您添加了理由，也会看到理由。",
+        "reason": {
+          "title": "理由",
+          "placeholder": "告诉作者需要更改什么"
+        },
+        "back": "返回"
       },
       "approvedToast": "已发布 {name} 的版本 {number}。",
       "deniedToast": "已拒绝 {name} 的版本 {number}。",
@@ -16818,7 +16832,8 @@
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
         "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。",
-        "reviewDescription": "所选插件中仍为私有的插件，在管理员批准其请求之前保持私有。批准后，您无法再将其设为私有。"
+        "reviewDescription": "所选插件中仍为私有的插件，在管理员批准其请求之前保持私有。批准后，您无法再将其设为私有。",
+        "mixedDescription": "需要审核的插件在管理员批准前保持私有。其他插件会立即发布。已发布的插件无法再设为私有。"
       },
       "publishOff": {
         "description": "管理员已关闭向组织发布。请让管理员发布所选插件。要应用您的其他更改，请将“谁可以访问”设为“保持不变”。"
