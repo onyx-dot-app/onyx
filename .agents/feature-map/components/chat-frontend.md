@@ -629,9 +629,11 @@ render. Which kept page and which sidebar window show follows
 window with a URL reads both from the same source
 (`lib/sidebar/hooks.ts:useRecordWindowPlace`). A sidebar chat row sits in
 `CurrentUrl`, so it reads a new URL only while it is the current chat. Hiding
-a kept page does not hide what it renders outside its own box (a modal, a
-portal, the right panel slot): wrap those in `ShownOnly` or read
-`useKeptPageShown`, as `AppPage` and `ChatActivity` do. A shown
+a kept page does not stop what acts outside its own box (a modal, a menu, a
+portal, the right panel slot, a document hotkey such as `ChatFind`'s Cmd/Ctrl+F,
+an effect that calls `go`, which a hidden page aims at the shown page's URL):
+wrap those in `ShownOnly` or read `useKeptPageShown`, as `AppPage`,
+`ChatActivity`, the sidebar rows and `useOpenArtifactFromUrl` do. A shown
 `KeptPage` has the `useUrl` URL, so a chat switch renders in the click's frame.
 In that frame, `useChatSessionController` makes a chat the store has loaded the
 current one (`subscribeUrl`). For another chat, a sidebar row requests its page
