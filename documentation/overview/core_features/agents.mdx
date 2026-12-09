@@ -5,7 +5,7 @@ icon: "robot"
 ---
 
 A Custom Agent bundles your instructions, scoped knowledge, model choice, and [Plugins](/overview/core_features/plugins)
-into a reusable workspace assistant. Keep an Agent private, or share it with teammates,
+into a reusable Agent. Keep an Agent private, or share it with teammates,
 [User Groups](/admins/user_management/users_and_groups), or your entire organization.
 
 <video className="rounded-image" src="/assets/overview/core_features/agents_walkthrough.mp4" autoPlay muted loop playsInline aria-label="Creating, configuring, and chatting with a custom Agent in Onyx" />
@@ -132,7 +132,7 @@ You can also insert dynamic user variables from the `{}` variable menu (such as 
   ```text
   You are an expert assistant who is truthful, nuanced, insightful, and efficient. Your goal is to deeply understand the user's intent, think step-by-step through complex problems, provide clear and accurate answers, and proactively anticipate helpful follow-up information. Whenever there is any ambiguity around the user's query (or more information would be helpful), you use available tools (if any) to get more context.
 
-  The current date is [[CURRENT_DATETIME]].
+  The current date is {{CURRENT_DATETIME}}.
 
   # Response Style
   You use different text styles, bolding, emojis (sparingly), block quotes, and other formatting to make your responses more readable and engaging.
@@ -142,7 +142,7 @@ You can also insert dynamic user variables from the `{}` variable menu (such as 
   You can use Markdown tables to format your responses for data, lists, and other structured information.
   ```
 
-  Onyx replaces `[[CURRENT_DATETIME]]` at run time and appends citation and action guidance for enabled Actions.
+  Onyx replaces `{{CURRENT_DATETIME}}` at run time and appends citation and action guidance for enabled Actions.
 </Accordion>
 
 ### Advanced prompt controls
@@ -194,7 +194,7 @@ Actions let an Agent search live sources, generate media, run code, and act in e
 | --- | --- | --- |
 | **Internal Search** | Searches the Agent's attached knowledge sources and files. | Attached knowledge or indexed Connectors |
 | **Web Search** | Searches the public web for real-time information. | Configured in **Admin Panel → Web Search** |
-| **Open URL** | Fetches and reads content from web pages. | Enabled in **Admin Panel → Chat Preferences** |
+| **Open URL** | Fetches and reads content from web pages. | Enabled on the Agent (uses the built-in crawler by default, or a crawler configured in **Admin Panel → Web Search**) |
 | **Image Generation** | Creates and edits images from prompts. | Configured in **Admin Panel → AI Providers** and **Default Models** |
 
 When your deployment runs chat sandboxes,
@@ -247,7 +247,7 @@ enter valid JSON (such as `42` or `true`).
 ### Fixed values vs. header placeholders
 
 - **Fixed values** work everywhere, including web chat, Slack, Discord, and the API.
-- **Header placeholders** (`{{header.Name}}`, case-insensitive) read from the HTTP headers of the chat API request. Use them when a trusted server calls Onyx on behalf of end users, such as a [widget proxy](/deployment/configuration/website_widget#widget-proxy).
+- **Header placeholders** (`{{header.Name}}`, case-insensitive) read from the HTTP headers of the chat API request. Use them when a trusted server calls Onyx on behalf of end users, such as a [Website Widget](/deployment/configuration/website_widget#authentication) proxy.
 
 Header override rules:
 
@@ -274,7 +274,7 @@ Header override rules:
 Select **Share Agent** from the Agent card or editor to control who can use or edit the Agent:
 
 - **Specific users**: Grant **View** or **Edit** access to individual teammates.
-- **User Groups** (Enterprise):
+- **User Groups** (Business and Enterprise):
   Share with User Groups that you manage (requires group management or Agent management permission).
 - **Organization-wide**: Publish the Agent so everyone in your organization can discover and use it.
 - **Transfer ownership**: Hand ownership to another user. The previous owner remains an editor.
@@ -289,12 +289,13 @@ Drag pinned Agents to reorder them. Select **Unpin from Sidebar** to remove one 
 
 Admins manage workspace Agents at **Admin Panel → Agents**:
 
-- **Feature This Agent**:
+- **Set as Featured / Remove Featured**:
   Places the Agent at the top of the Agents list and pins it automatically for new users who have access.
   Featuring an Agent does not overwrite existing users' pins.
-- **Unlist Agent / Relist Agent**: Hides an Agent from the explore list while keeping direct links working.
+- **Unlist Agent / Re-list Agent**: Hides an Agent from the explore list while keeping direct links working.
 - **Labels**: Add categories to help teams filter and discover Agents.
-- **Delete and Restore**: Deleting an Agent soft-deletes it so past chats remain intact and admins can restore it later.
+- **Delete**: Soft-deletes an Agent so past chats remain intact.
+  Admins can restore a deleted Agent through the Admin API.
 
 <CardGroup cols={2}>
   <Card title="Plugins & Integrations" icon="plug" href="/overview/core_features/plugins">

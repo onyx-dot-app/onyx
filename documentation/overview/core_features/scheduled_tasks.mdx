@@ -53,19 +53,22 @@ Create tasks from the **Scheduled** window in the left rail, or ask Onyx directl
   </Tab>
 
   <Tab title="From a chat (Web and Mobile)">
-    Ask Onyx in any interactive chat to create, list, update, run, or delete a Scheduled Task. For example:
-    *"Every weekday at 9 AM, summarize my unread email and post urgent items to #triage."*
+    Ask Onyx in any interactive chat to manage your Scheduled Tasks. Available operations depend on the model family:
+    Claude models can create, list, and delete tasks, while other models can create, find, update, and run tasks.
+    For example: *"Every weekday at 9 AM, summarize my unread email and post urgent items to #triage."*
 
     Before creating a new task or resuming a paused task, Onyx shows a dedicated approval card on both Web and Mobile:
 
-    - **Create scheduled task** / **Resume scheduled task**: Displays the task name, prompt (expandable),
-    schedule and time zone, upcoming runs,
+    - **Create scheduled task** / **Resume scheduled task**: Displays the prompt (expandable),
+    schedule and time zone (with the task name when resuming),
     and clickable counts of integrations and skills (with warnings if an integration needs sign-in).
     - Select **Create** (or **Resume**) to confirm, or **Reject** to cancel.
     Each create or resume requires its own approval.
     - Tasks created from chat use your current client time zone (UTC if unavailable)
-    and start with all available integrations enabled.
-    Select **Open task** on the confirmation card to adjust integrations or action policies.
+    and start with all available integrations enabled. On **Resume scheduled task** cards,
+    select **Open task** to jump to the task page. After creating a task from chat,
+    open it from the **Scheduled** sidebar (or the task link in the chat result)
+    to adjust integrations or action policies.
 
     <img className="rounded-image" src="/assets/overview/core_features/scheduled_task_approval.webp" alt="In-chat Create scheduled task approval card showing prompt, schedule, time zone, integrations, and Create or Reject buttons"/>
 

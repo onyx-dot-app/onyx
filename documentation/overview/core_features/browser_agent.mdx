@@ -1,23 +1,23 @@
 ---
 title: "Browser Agent"
-description: "Let Onyx browse websites, fill forms, and complete multi-step web tasks in a Sandboxed Browser or Your Chrome"
+description: "Let Onyx browse websites, fill forms, and complete multi-step web tasks in the Sandbox Browser or Your Chrome"
 icon: "globe"
 ---
 
 The Browser Agent lets Onyx open real web pages, navigate menus, fill forms, and extract live information in chat.
 Onyx supports two browser modes so you can choose between full isolation and your own signed-in sessions:
 
-- **Sandboxed Browser**:
-  An isolated Chrome instance inside your chat sandbox with **Live View** and **Take control** in the Output Panel.
+- **Sandbox Browser**:
+  An isolated Chrome instance inside your chat sandbox with live view and **Take control** in the Output Panel.
 - **Your Chrome**:
   Your local Chrome browser driven through the [Onyx Chrome Extension](/overview/onyx_anywhere/chrome_extension),
   with your existing sign-ins and per-site approvals.
 
-<video className="rounded-image" src="/assets/overview/core_features/browser_agent_sandbox.mp4" autoPlay muted loop playsInline aria-label="Watching the Sandboxed Browser in Live View and taking control in the Output Panel" />
+<video className="rounded-image" src="/assets/overview/core_features/browser_agent_sandbox.mp4" autoPlay muted loop playsInline aria-label="Watching the Sandbox Browser in live view and taking control in the Output Panel" />
 
-## Sandboxed Browser vs. Your Chrome
+## Sandbox Browser vs. Your Chrome
 
-| Capability | Sandboxed Browser | Your Chrome |
+| Capability | Sandbox Browser | Your Chrome |
 | --- | --- | --- |
 | **Where it runs** | Isolated browser inside your chat sandbox VM. | Your local Chrome browser via the Onyx extension. |
 | **Sign-ins and cookies** | Separate browser profile that persists across your chats until you clear it. | Uses your existing Chrome sessions, SSO, and internal or VPN sites. |
@@ -32,9 +32,9 @@ Onyx supports two browser modes so you can choose between full isolation and you
   Incognito chats cannot use **Your Chrome**.
 </Note>
 
-## Use the Sandboxed Browser
+## Use the Sandbox Browser
 
-When the Agent opens a web page in the Sandboxed Browser,
+When the Agent opens a web page in the Sandbox Browser,
 Onyx opens the **Browser** tab in the right-hand Output Panel automatically. You can watch every click, scroll,
 and page load live.
 
@@ -69,8 +69,9 @@ or run scripts in that tab (it can still read the page or open another tab).
 ### Downloads and browser data
 
 - **Downloads**:
-  Files downloaded in the Sandboxed Browser are saved to the chat sandbox and surfaced in the chat's **Files** panel.
-- **Clear browser data**: Open **More browser actions** (`...`) in the **Browser** tab toolbar, then select **Clear browser data** → **Clear data**. This signs you out of every site in the Sandboxed Browser and deletes cookies, history, and saved data across all your chats.
+  Files downloaded in the Sandbox Browser are saved to the sandbox's `downloads/` directory,
+  not the chat's **Files** panel. Select **Download** on the notification toast to save the file to your computer.
+- **Clear browser data**: Open **More browser actions** (`...`) in the **Browser** tab toolbar, then select **Clear browser data** → **Clear data**. This signs you out of every site in the Sandbox Browser and deletes cookies, history, and saved data across all your chats.
 
 ## Use Your Chrome
 
@@ -159,6 +160,8 @@ To protect sensitive credentials and local data when driving your personal Chrom
     Confirm the Onyx Chrome extension is installed, enabled, and signed in to the same Onyx workspace.
     If **Your Chrome** is grayed out in the **Actions** menu,
     select **Get the Chrome extension** or open the extension popup to verify your sign-in.
+    If you upgraded to extension version 1.3, open Chrome's extensions menu and accept the new permissions (`debugger`,
+    `tabGroups`, and `alarms`) to re-enable browser control.
   </Accordion>
 
   <Accordion title="The Browser tab shows The browser is off or The browser is unavailable">
@@ -174,7 +177,7 @@ To protect sensitive credentials and local data when driving your personal Chrom
   </Accordion>
 
   <Accordion title="A site requires sign-in or two-factor authentication">
-    In the **Sandboxed Browser**, select **Take control**, sign in normally, and select **Release control**.
+    In the **Sandbox Browser**, select **Take control**, sign in normally, and select **Release control**.
     For corporate SSO or VPN-only sites,
     switch the chat to **Your Chrome** so the Agent uses your existing browser session.
   </Accordion>
