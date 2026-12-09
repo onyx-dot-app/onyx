@@ -11,8 +11,9 @@ import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 export const MENTION_TRIGGER = "@";
 
 /** The `@` menu's match: the skills whose full name or last `:` segment
- * starts with the query, ignoring case. `@rev` and `@review-kit:` both find
- * `review-kit:review`. */
+ * starts with the query, ignoring case. A plugin command's segment also
+ * matches without its `command-` prefix. `@rev` and `@review-kit:` both find
+ * `review-kit:review`, and `@rev` finds `kit:command-review`. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -22,9 +23,11 @@ export function filterMentionEntries(
     ...entries,
     skills: entries.skills.filter((skill) => {
       const name = skill.name.toLowerCase();
+      const segment = name.slice(name.lastIndexOf(":") + 1);
       return (
         name.startsWith(prefix) ||
-        name.slice(name.lastIndexOf(":") + 1).startsWith(prefix)
+        segment.startsWith(prefix) ||
+        segment.replace(/^command-/, "").startsWith(prefix)
       );
     }),
   };

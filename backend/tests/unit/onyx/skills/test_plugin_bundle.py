@@ -94,7 +94,7 @@ def test_reads_a_wrapped_claude_plugin() -> None:
             ],
         ),
         ("skills/review", "review", []),
-        ("onyx-commands/go", "go", []),
+        ("onyx-commands/command-go", "command-go", []),
     ]
     assert [need.model_dump() for need in bundle.needs] == [
         {
@@ -138,7 +138,7 @@ def test_reads_a_wrapped_claude_plugin() -> None:
         ".claude-plugin/plugin.json",
         ".mcp.json",
         "commands/go.md",
-        "onyx-commands/go/SKILL.md",
+        "onyx-commands/command-go/SKILL.md",
         "skills/lint/SKILL.md",
         "skills/review/SKILL.md",
         "skills/review/ref.md",
@@ -535,7 +535,7 @@ def test_a_command_with_crlf_gives_a_skill_md_with_lf() -> None:
     )
 
     with zipfile.ZipFile(io.BytesIO(bundle.content)) as bundle_zip:
-        skill_md = bundle_zip.read("onyx-commands/go/SKILL.md")
+        skill_md = bundle_zip.read("onyx-commands/command-go/SKILL.md")
         command = bundle_zip.read("commands/go.md")
     assert b"\r" not in skill_md
     assert b"Go.\nThen stop.\n" in skill_md

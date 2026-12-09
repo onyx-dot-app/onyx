@@ -190,7 +190,7 @@
   fact, Problem (`useSkillProblemFact`), says why the user cannot use the
   skill: its current version has errors, so the header has no Install or
   Uninstall (`can_toggle` is false), and a user with `can_delete` deletes it
-  with Uninstall in the menu; it cannot be turned on; or another skill keeps its name. For owners and
+  with Uninstall in the menu; it cannot be turned on. For owners and
   editors, Contents holds the versions: a picker (number, Current and status
   badges, among them Not approved, author and date) opens `?tab=contents&version=<id>`, and Publish
   update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review, or the version an admin did not approve with the admin's reason. An older version shows
@@ -1006,13 +1006,17 @@ the app from the same rule
     folder; skills in `skills/<name>/SKILL.md` and in the folders that
     `skills` in plugin.json names (`declared_skill_folders`; for
     compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
-    `mcpServers`. Each `commands/**/<name>.md` becomes a skill
-    (`skills/plugin_commands.py`): the stored bundle gets a generated
-    `onyx-commands/<name>/SKILL.md`, rebuilt on every read so a restored
-    version reads the same (a second command file of one name gets a folder
-    suffix). A command whose name a skill also has still loads:
-    `skills/naming.py` orders a plugin's own skills first, so the skill keeps
-    the name and the command gets a suffix. The hook config
+    `mcpServers`. Each `commands/**/<name>.md` becomes the skill
+    `command-<name>` (`skills/plugin_commands.py`), so a skill and a
+    command of one name get different names: the stored bundle gets a
+    generated `onyx-commands/command-<name>/SKILL.md`, rebuilt on every read
+    so a restored version reads the same. A second command file of one name,
+    or a name over 64 characters, is cut to fit and gets a hex suffix from
+    its path on its name and folder (`skills/naming.py:unique_names`, longer when
+    that name is taken). The bundle refuses two skills of one name, command
+    skills included (a skill named command-review next to
+    the command file review.md), as
+    `uq_plugin_skill_version_name` does. The hook config
     (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
     read by `skills/plugin_hooks.py:read_plugin_hooks` into
     `plugin_version.hooks`: every entry, with `unsupported_reason` for one

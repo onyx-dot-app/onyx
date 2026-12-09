@@ -31,8 +31,9 @@ from onyx.skills.models import (
     PluginUnusedPart,
     strip_bidi_controls,
 )
-from onyx.skills.naming import COMMAND_SKILLS_DIR, name_error
+from onyx.skills.naming import name_error
 from onyx.skills.plugin_commands import (
+    COMMAND_SKILLS_DIR,
     COMMANDS_DIR,
     command_skill_files,
     command_skill_folder,
@@ -426,14 +427,6 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
             manifest.name,
         )
         warnings.extend(part_warnings)
-        names: dict[str, str] = {}
-        for skill in skills:
-            other = names.setdefault(skill.content.name, skill.content.path)
-            if other != skill.content.path:
-                raise _invalid(
-                    f"{other} and {skill.content.path} both hold the skill "
-                    f"'{skill.content.name}'."
-                )
 
         servers: dict[str, JsonValue] = {}
         sources: list[tuple[JsonValue, str, bool]] = []
@@ -473,6 +466,14 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
     if commands or len(all_paths) != len(file_paths):
         content, command_skills = _with_command_skills(content, commands)
         skills.extend(command_skills)
+    names: dict[str, str] = {}
+    for skill in skills:
+        other = names.setdefault(skill.content.name, skill.content.path)
+        if other != skill.content.path:
+            raise _invalid(
+                f"{other} and {skill.content.path} both hold the skill "
+                f"'{skill.content.name}'."
+            )
     if not skills and not servers and not any(hook.supported for hook in hooks):
         raise NoSkillOrMcpServerError(
             OnyxErrorCode.INVALID_INPUT, " ".join([NO_SKILL_OR_MCP_SERVER, *warnings])

@@ -150,7 +150,7 @@ To update a synced plugin, change it in GitHub and sync its marketplace.
 The plugin ZIP uses the same limits as a Skill bundle. Onyx uses these parts of a plugin:
 
 - the Skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
-- the commands in `commands/`, each as a Skill with the name of its file,
+- the commands in `commands/`, each as a Skill with the name `command-<file name>`,
 - the command hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`, for the events that Onyx runs.
   See [Plugin hooks](/overview/core_features/plugins#plugin-hooks),
 - the MCP servers in `.mcp.json` or in `mcpServers` of `plugin.json`.

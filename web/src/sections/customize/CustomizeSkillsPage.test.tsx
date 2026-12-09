@@ -84,6 +84,7 @@ function chatSkill(over: Partial<ChatSkill>): ChatSkill {
     description: "",
     short_description: null,
     version_id: "v1",
+    path: "",
     built_in_skill_id: null,
     plugin_id: null,
     ...over,
@@ -305,6 +306,65 @@ test("Try in chat opens a new chat with the skill as the @ menu names it", async
   );
   expect(window.location.pathname + window.location.search).toBe(
     "/app?skill=acme%3Ateam-notes"
+  );
+});
+
+test("Try in chat on a plugin's skill and command opens each one, also under a suffixed name", async () => {
+  open(
+    [
+      shared("kit", "kit", {
+        kind: "plugin",
+        enabled: true,
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            { path: "skills/review", name: "review", description: "Skill." },
+            {
+              path: "onyx-commands/command-review",
+              name: "command-review",
+              description: "Command.",
+            },
+          ],
+        },
+      }),
+    ],
+    {
+      chatSkills: [
+        // Another plugin holds `kit:review`, so this skill has a suffix.
+        chatSkill({
+          name: "kit:review-1a2b3c",
+          path: "skills/review",
+          plugin_id: "kit",
+        }),
+        chatSkill({
+          name: "kit:command-review",
+          path: "onyx-commands/command-review",
+          plugin_id: "kit",
+        }),
+      ],
+    }
+  );
+  const u = user();
+  const plugins = await screen.findByRole("region", { name: sections.plugins });
+  const tryInChat = async (name: string) => {
+    await u.click(
+      within(plugins).getByRole("button", {
+        name: catalogCopy.state.menuLabel.replace("{name}", name),
+      })
+    );
+    await u.click(
+      await screen.findByRole("menuitem", {
+        name: catalogCopy.state.tryInChat,
+      })
+    );
+    return window.location.pathname + window.location.search;
+  };
+  expect(await tryInChat("review")).toBe("/app?skill=kit%3Areview-1a2b3c");
+  window.history.replaceState(null, "", "/app/customize/skills");
+  expect(await tryInChat("command-review")).toBe(
+    "/app?skill=kit%3Acommand-review"
   );
 });
 
