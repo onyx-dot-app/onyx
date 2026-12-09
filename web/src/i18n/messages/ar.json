@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API)."
+          "endpointField": {
+            "description": "الصق نقطة نهاية أو عنوان Target URI من مورد Azure OpenAI أو Azure AI Foundry. انقر على جلب النماذج لعرض عمليات النشر، أو أضف عملية نشر باسمها. لعملية نشر Claude تضيفها باسمها، احتفظ بـ \"claude\" في الاسم. عنوان Target URI الذي يسمي عملية نشر يرسل كل نموذج إلى تلك العملية.",
+            "title": "نقطة النهاية"
           },
           "toasts": {
-            "targetUriParseFailed": "فشل تحليل عنوان URI الهدف، وتُستخدم القيم الأصلية."
+            "endpointParseFailed": "فشل تحليل نقطة النهاية، وتُستخدم القيم الأصلية."
           },
           "validation": {
-            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses"
+            "endpointInvalid": "يجب أن تكون نقطة النهاية عنوان URL صالحًا",
+            "endpointRequired": "نقطة النهاية مطلوبة",
+            "speechEndpoint": "هذه نقطة نهاية Azure Speech. أضفها ضمن الصوت باستخدام موفر Azure Speech."
+          },
+          "models": {
+            "singleDeployment": "يسمي عنوان Target URI هذا عملية نشر واحدة، لذا تستخدمها كل النماذج. لاستخدام عمليات نشر أكثر، الصق نقطة نهاية المورد.",
+            "emptyNeedsCredentials": "أدخل نقطة النهاية ومفتاح API لعرض عمليات النشر، أو أضف عملية نشر باسمها أدناه."
           },
           "imageDeployment": {
             "title": "نشر الصور",
@@ -14359,7 +14366,7 @@
       "email": "albarid@sharikatuk.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://mawriduk.services.ai.azure.com",
         "imageGenerationsUrl": "https://mawriduk.cognitiveservices.azure.com/openai/deployments/ism-alnashr/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ism_almawrid.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://mintaqat_almawrid.tts.speech.microsoft.com/"

@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Collez l'URI cible de votre point de terminaison Azure OpenAI (avec la base du point de terminaison API, le nom du déploiement et la version de l'API)."
+          "endpointField": {
+            "description": "Collez un point de terminaison ou un URI cible de votre ressource Azure OpenAI ou Azure AI Foundry. Cliquez sur Récupérer les modèles pour lister vos déploiements, ou ajoutez un déploiement par son nom. Pour un déploiement Claude que vous ajoutez par son nom, gardez \"claude\" dans le nom. Un URI cible qui nomme un déploiement envoie chaque modèle à ce déploiement.",
+            "title": "Point de terminaison"
           },
           "toasts": {
-            "targetUriParseFailed": "Échec de l'analyse de l'URI cible — les valeurs d'origine sont utilisées."
+            "endpointParseFailed": "Échec de l'analyse du point de terminaison — les valeurs d'origine sont utilisées."
           },
           "validation": {
-            "targetUriInvalid": "L'URI cible doit être une URL valide : une URL /openai/v1/, ou une URL avec le paramètre de requête api-version et soit un nom de déploiement dans le chemin, soit /openai/responses"
+            "endpointInvalid": "Le point de terminaison doit être une URL valide",
+            "endpointRequired": "Le point de terminaison est obligatoire",
+            "speechEndpoint": "Ceci est un point de terminaison Azure Speech. Ajoutez-le sous Voix avec le fournisseur Azure Speech."
+          },
+          "models": {
+            "singleDeployment": "Cet URI cible nomme un déploiement, donc chaque modèle l'utilise. Pour utiliser plus de déploiements, collez le point de terminaison de la ressource.",
+            "emptyNeedsCredentials": "Saisissez le point de terminaison et la clé API pour lister vos déploiements, ou ajoutez un déploiement par son nom ci-dessous."
           },
           "imageDeployment": {
             "title": "Déploiement d'images",
@@ -14359,7 +14366,7 @@
       "email": "e-mail@votreentreprise.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://votre-ressource.cognitiveservices.azure.com/openai/deployments/nom-du-deploiement/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://votre-ressource.services.ai.azure.com",
         "imageGenerationsUrl": "https://votre-ressource.cognitiveservices.azure.com/openai/deployments/nom-du-deploiement/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://nom_de_votre_ressource.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://region_de_votre_ressource.tts.speech.microsoft.com/"

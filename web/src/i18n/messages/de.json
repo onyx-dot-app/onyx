@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Fügen Sie die Ziel-URI Ihres Endpunkts aus Azure OpenAI ein (einschließlich API-Endpunkt-Basis, Bereitstellungsname und API-Version)."
+          "endpointField": {
+            "description": "Fügen Sie einen Endpunkt oder eine Ziel-URI aus Ihrer Azure OpenAI- oder Azure AI Foundry-Ressource ein. Klicken Sie auf Modelle abrufen, um Ihre Bereitstellungen aufzulisten, oder fügen Sie eine Bereitstellung nach Namen hinzu. Behalten Sie bei einer Claude-Bereitstellung, die Sie nach Namen hinzufügen, \"claude\" im Namen. Eine Ziel-URI, die eine Bereitstellung nennt, sendet jedes Modell an diese Bereitstellung.",
+            "title": "Endpunkt"
           },
           "toasts": {
-            "targetUriParseFailed": "Die Ziel-URI konnte nicht ausgewertet werden — es werden die ursprünglichen Werte verwendet."
+            "endpointParseFailed": "Der Endpunkt konnte nicht ausgewertet werden — es werden die ursprünglichen Werte verwendet."
           },
           "validation": {
-            "targetUriInvalid": "Die Ziel-URI muss eine gültige URL sein: eine /openai/v1/-URL oder eine URL mit dem Abfrageparameter api-version und entweder einem Bereitstellungsnamen im Pfad oder /openai/responses"
+            "endpointInvalid": "Der Endpunkt muss eine gültige URL sein",
+            "endpointRequired": "Endpunkt ist erforderlich",
+            "speechEndpoint": "Dies ist ein Azure Speech-Endpunkt. Fügen Sie ihn unter Sprache mit dem Anbieter Azure Speech hinzu."
+          },
+          "models": {
+            "singleDeployment": "Diese Ziel-URI nennt eine Bereitstellung, daher verwendet jedes Modell sie. Fügen Sie den Ressourcenendpunkt ein, um mehr Bereitstellungen zu verwenden.",
+            "emptyNeedsCredentials": "Geben Sie den Endpunkt und den API-Schlüssel ein, um Ihre Bereitstellungen aufzulisten, oder fügen Sie unten eine Bereitstellung nach Namen hinzu."
           },
           "imageDeployment": {
             "title": "Bild-Deployment",
@@ -14359,7 +14366,7 @@
       "email": "e-mail@ihrefirma.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://ihre-ressource.cognitiveservices.azure.com/openai/deployments/bereitstellungsname/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://ihre-ressource.services.ai.azure.com",
         "imageGenerationsUrl": "https://ihre-ressource.cognitiveservices.azure.com/openai/deployments/bereitstellungsname/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ihr_ressourcenname.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ihre_ressourcenregion.tts.speech.microsoft.com/"

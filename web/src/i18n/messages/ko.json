@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Azure OpenAI의 엔드포인트 대상 URI를 붙여넣으세요(API 엔드포인트 기본 주소, 배포 이름, API 버전 포함)."
+          "endpointField": {
+            "description": "Azure OpenAI 또는 Azure AI Foundry 리소스의 엔드포인트나 대상 URI를 붙여넣으세요. 모델 가져오기를 클릭해 배포를 나열하거나 이름으로 배포를 추가하세요. 이름으로 추가하는 Claude 배포는 이름에 \"claude\"를 유지하세요. 배포를 지정하는 대상 URI는 모든 모델을 그 배포로 보냅니다.",
+            "title": "엔드포인트"
           },
           "toasts": {
-            "targetUriParseFailed": "대상 URI를 분석하지 못했습니다 — 원래 값을 사용합니다."
+            "endpointParseFailed": "엔드포인트를 분석하지 못했습니다 — 원래 값을 사용합니다."
           },
           "validation": {
-            "targetUriInvalid": "대상 URI는 유효한 URL이어야 합니다: /openai/v1/ URL이거나, api-version 쿼리 파라미터를 포함하고 경로에 배포 이름 또는 /openai/responses가 있는 URL"
+            "endpointInvalid": "엔드포인트는 유효한 URL이어야 합니다",
+            "endpointRequired": "엔드포인트는 필수입니다",
+            "speechEndpoint": "Azure Speech 엔드포인트입니다. 음성에서 Azure Speech 제공자로 추가하세요."
+          },
+          "models": {
+            "singleDeployment": "이 대상 URI는 하나의 배포를 지정하므로 모든 모델이 그 배포를 사용합니다. 더 많은 배포를 사용하려면 리소스 엔드포인트를 붙여넣으세요.",
+            "emptyNeedsCredentials": "엔드포인트와 API 키를 입력하면 배포 목록이 표시됩니다. 또는 아래에 배포 이름을 입력해 추가하세요."
           },
           "imageDeployment": {
             "title": "이미지 배포",
@@ -14359,7 +14366,7 @@
       "email": "ireum@hoesa.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://riseoseu.cognitiveservices.azure.com/openai/deployments/baepo-ireum/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://riseoseu.services.ai.azure.com",
         "imageGenerationsUrl": "https://riseoseu.cognitiveservices.azure.com/openai/deployments/baepo-ireum/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://riseoseu_ireum.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://riseoseu_jiyeok.tts.speech.microsoft.com/"

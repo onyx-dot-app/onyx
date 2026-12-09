@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "Cole o URI de destino do seu endpoint do Azure OpenAI (incluindo a base do endpoint da API, o nome da implantação e a versão da API)."
+          "endpointField": {
+            "description": "Cole um endpoint ou URI de destino do seu recurso do Azure OpenAI ou do Azure AI Foundry. Clique em Buscar modelos para listar suas implantações ou adicione uma implantação pelo nome. Para uma implantação do Claude que você adiciona pelo nome, mantenha \"claude\" no nome. Um URI de destino que nomeia uma implantação envia cada modelo para essa implantação.",
+            "title": "Endpoint"
           },
           "toasts": {
-            "targetUriParseFailed": "Falha ao analisar o URI de destino — usando os valores originais."
+            "endpointParseFailed": "Falha ao analisar o endpoint — usando os valores originais."
           },
           "validation": {
-            "targetUriInvalid": "O URI de destino deve ser uma URL válida: uma URL /openai/v1/ ou uma URL com o parâmetro de consulta api-version e um nome de implantação no caminho ou /openai/responses"
+            "endpointInvalid": "O endpoint deve ser uma URL válida",
+            "endpointRequired": "O endpoint é obrigatório",
+            "speechEndpoint": "Este é um endpoint do Azure Speech. Adicione-o em Voz com o provedor Azure Speech."
+          },
+          "models": {
+            "singleDeployment": "Este URI de destino nomeia uma implantação, então todos os modelos a usam. Para usar mais implantações, cole o endpoint do recurso.",
+            "emptyNeedsCredentials": "Informe o endpoint e a chave de API para listar suas implantações, ou adicione uma implantação pelo nome abaixo."
           },
           "imageDeployment": {
             "title": "Implantação de imagens",
@@ -14359,7 +14366,7 @@
       "email": "email@suaempresa.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://seu-recurso.cognitiveservices.azure.com/openai/deployments/nome-da-implantacao/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://seu-recurso.services.ai.azure.com",
         "imageGenerationsUrl": "https://seu-recurso.cognitiveservices.azure.com/openai/deployments/nome-da-implantacao/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://nome_do_seu_recurso.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://regiao_do_seu_recurso.tts.speech.microsoft.com/"

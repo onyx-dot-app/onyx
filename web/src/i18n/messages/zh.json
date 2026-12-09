@@ -6238,14 +6238,21 @@
           }
         },
         "azure": {
-          "targetUriField": {
-            "description": "粘贴来自 Azure OpenAI 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。"
+          "endpointField": {
+            "description": "粘贴来自 Azure OpenAI 或 Azure AI Foundry 资源的端点或目标 URI。点击获取模型以列出部署，或按名称添加部署。对于按名称添加的 Claude 部署，请在名称中保留 \"claude\"。指定部署的目标 URI 会将所有模型发送到该部署。",
+            "title": "端点"
           },
           "toasts": {
-            "targetUriParseFailed": "无法解析目标 URI — 将使用原始值。"
+            "endpointParseFailed": "无法解析端点 — 将使用原始值。"
           },
           "validation": {
-            "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL"
+            "endpointInvalid": "端点必须是有效的 URL",
+            "endpointRequired": "端点为必填项",
+            "speechEndpoint": "这是 Azure Speech 端点。请在语音下使用 Azure Speech 提供商添加。"
+          },
+          "models": {
+            "singleDeployment": "此目标 URI 指定了一个部署，因此所有模型都使用它。要使用更多部署，请粘贴资源端点。",
+            "emptyNeedsCredentials": "输入端点和 API 密钥即可列出你的部署，或在下方按名称添加部署。"
           },
           "imageDeployment": {
             "title": "图像部署",
@@ -14359,7 +14366,7 @@
       "email": "youxiang@nide-gongsi.com",
       "url": "https://",
       "azure": {
-        "chatCompletionsUrl": "https://ziyuan-ming.cognitiveservices.azure.com/openai/deployments/bushu-mingcheng/chat/completions?api-version=2025-01-01-preview",
+        "endpoint": "https://ziyuan-ming.services.ai.azure.com",
         "imageGenerationsUrl": "https://ziyuan-ming.cognitiveservices.azure.com/openai/deployments/bushu-mingcheng/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ziyuan_mingcheng.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ziyuan_quyu.tts.speech.microsoft.com/"

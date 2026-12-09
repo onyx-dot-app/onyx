@@ -19,6 +19,7 @@ from onyx.db.image_generation import (
     set_default_image_model__no_commit,
 )
 from onyx.db.model_configuration import (
+    fetch_model_configuration_by_id,
     fetch_model_configuration_by_provider_id_and_name,
 )
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
@@ -56,7 +57,7 @@ from onyx.llm.constants import (
     SOURCE_API_CONTEXT_LIMIT_PROVIDERS,
     LlmProviderNames,
 )
-from onyx.llm.model_capabilities import get_max_input_tokens
+from onyx.llm.model_capabilities import configured_model_max_input_tokens
 from onyx.llm.model_catalog import (
     model_supports_decisions,
     provider_supports_voice_direction,
@@ -499,13 +500,15 @@ def upsert_cloud_embedding_provider(
 
 def _stored_max_input_tokens(
     provider: str,
+    deployment_name: str | None,
     model_name: str,
+    base_model: str | None,
     max_input_tokens: int | None,
     existing_max_input_tokens: int | None,
 ) -> int | None:
     """Refuse to *create* an override that only echoes the live LiteLLM lookup.
 
-    `ModelConfigurationView.from_model` serves `stored or get_max_input_tokens(...)`,
+    `ModelConfigurationView.from_model` serves `stored or configured_model_max_input_tokens(...)`,
     so a client that round-trips a provider it never edited sends the *resolved*
     number back. Persisting it freezes whatever LiteLLM knew at that moment, and
     `get_max_input_tokens_from_llm_provider` prefers the stored value forever — so
@@ -527,8 +530,8 @@ def _stored_max_input_tokens(
     if existing_max_input_tokens is not None:
         return max_input_tokens
 
-    if max_input_tokens == get_max_input_tokens(
-        model_name=model_name, model_provider=provider
+    if max_input_tokens == configured_model_max_input_tokens(
+        provider, model_name, deployment_name, base_model
     ):
         logger.info(
             "Not storing max_input_tokens=%s for %s/%s: it matches the current "
@@ -1129,6 +1132,7 @@ def upsert_llm_provider(
             is_enabled=mc.is_enabled,
             max_input_tokens=mc.max_input_tokens,
             display_name=mc.display_name,
+            base_model=mc.base_model,
             reasoning_effort_max=mc.reasoning_effort_max,
             reasoning_effort_default=mc.reasoning_effort_default,
             temperature_default=mc.temperature_default,
@@ -1157,6 +1161,11 @@ def upsert_llm_provider(
                 if model_config.temperature_default_provided
                 else existing.temperature_default
             )
+            merged_base_model = (
+                model_config.base_model
+                if model_config.base_model_provided
+                else existing.base_model
+            )
             ensure_default_within_max(merged_reasoning_default, merged_reasoning_max)
             existing.is_router = existing.is_router or model_config.is_router
             update_model_configuration__no_commit(
@@ -1166,7 +1175,9 @@ def upsert_llm_provider(
                 is_enabled=model_config.is_enabled,
                 max_input_tokens=_stored_max_input_tokens(
                     provider=llm_provider_upsert_request.provider,
+                    deployment_name=llm_provider_upsert_request.deployment_name,
                     model_name=model_config.name,
+                    base_model=merged_base_model,
                     max_input_tokens=model_config.max_input_tokens,
                     existing_max_input_tokens=existing.max_input_tokens,
                 ),
@@ -1176,6 +1187,7 @@ def upsert_llm_provider(
                     if "display_name" in model_config.model_fields_set
                     else existing.display_name
                 ),
+                base_model=merged_base_model,
                 reasoning_effort_max=merged_reasoning_max,
                 reasoning_effort_default=merged_reasoning_default,
                 temperature_default=merged_temperature,
@@ -1189,7 +1201,9 @@ def upsert_llm_provider(
                     is_enabled=model_config.is_enabled,
                     max_input_tokens=_stored_max_input_tokens(
                         provider=llm_provider_upsert_request.provider,
+                        deployment_name=llm_provider_upsert_request.deployment_name,
                         model_name=model_config.name,
+                        base_model=model_config.base_model,
                         max_input_tokens=model_config.max_input_tokens,
                         # New row, so there is no stored override to preserve.
                         existing_max_input_tokens=None,
@@ -1198,6 +1212,7 @@ def upsert_llm_provider(
                     display_name=stored_display_name(
                         model_config.name, model_config.display_name
                     ),
+                    base_model=model_config.base_model,
                     reasoning_effort_max=model_config.reasoning_effort_max,
                     reasoning_effort_default=model_config.reasoning_effort_default,
                     temperature_default=model_config.temperature_default,
@@ -1343,8 +1358,11 @@ def sync_model_configurations(
     for model in models:
         existing = existing_by_name.get(model.name)
         if existing is None:
-            # A decision-only model belongs on a decision row.
-            if model.supports_decisions and not model.supports_chat:
+            # A decision-only model belongs on a decision row; an image model
+            # gets its row when the admin selects it.
+            if (
+                model.supports_decisions and not model.supports_chat
+            ) or model.supports_image_generation:
                 continue
             # Insert new model with is_enabled=False (user must explicitly enable)
             supported_flows = [LLMModelFlowType.CHAT] if model.supports_chat else []
@@ -1360,10 +1378,17 @@ def sync_model_configurations(
                     is_enabled=False,
                     max_input_tokens=model.max_input_tokens,
                     display_name=model.display_name,
+                    base_model=model.base_model,
                     is_router=model.is_router,
                 )
             )
             continue
+
+        # The deployment listing is the source of the model behind a
+        # deployment, so a fetch that names it updates the row.
+        if model.base_model and existing.base_model != model.base_model:
+            existing.base_model = model.base_model
+            upgraded_count += 1
 
         if model.is_router and not existing.is_router:
             existing.is_router = True
@@ -1892,18 +1917,6 @@ def fetch_role_model(
     )
 
 
-def fetch_model_configuration_by_id(
-    db_session: Session, model_configuration_id: int | None
-) -> ModelConfiguration | None:
-    if model_configuration_id is None:
-        return None
-    return db_session.scalar(
-        select(ModelConfiguration)
-        .options(selectinload(ModelConfiguration.llm_provider))
-        .where(ModelConfiguration.id == model_configuration_id)
-    )
-
-
 def fetch_llm_providers_with_router_models(
     db_session: Session,
 ) -> list[LLMProviderModel]:
@@ -2273,6 +2286,7 @@ class NewModelConfiguration(BaseModel):
     is_enabled: bool
     max_input_tokens: int | None
     display_name: str | None
+    base_model: str | None = None
     reasoning_effort_max: ReasoningEffort | None = None
     reasoning_effort_default: ReasoningEffort | None = None
     temperature_default: float | None = None
@@ -2305,6 +2319,7 @@ def insert_new_model_configurations__no_commit(
                     {
                         "llm_provider_id": llm_provider_id,
                         "name": model.name,
+                        "base_model": model.base_model,
                         "is_enabled": model.is_enabled,
                         "max_input_tokens": model.max_input_tokens,
                         "display_name": model.display_name,
@@ -2380,6 +2395,7 @@ def update_model_configuration__no_commit(
     is_enabled: bool,
     max_input_tokens: int | None,
     display_name: str | None,
+    base_model: str | None,
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
     temperature_default: float | None = None,
@@ -2388,6 +2404,7 @@ def update_model_configuration__no_commit(
         update(ModelConfiguration)
         .values(
             is_enabled=is_enabled,
+            base_model=base_model,
             max_input_tokens=max_input_tokens,
             display_name=display_name,
             supports_image_input=LLMModelFlowType.VISION in supported_flows,
@@ -2504,6 +2521,7 @@ def apply_image_model_changes__no_commit(
                 llm_provider_id=llm_provider_id,
                 name=name,
                 is_enabled=True,
+                base_model=image_model.base_model,
                 # No name shows the suggested one.
                 display_name=(
                     stored_display_name(name, image_model.display_name)
@@ -2528,6 +2546,8 @@ def apply_image_model_changes__no_commit(
                     f"for: {held}. Please change those defaults before disabling."
                 )
             model_configuration.is_enabled = image_model.is_enabled
+            if "base_model" in image_model.model_fields_set:
+                model_configuration.base_model = image_model.base_model
             if renames:
                 model_configuration.display_name = stored_display_name(
                     name, image_model.display_name
