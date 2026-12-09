@@ -296,7 +296,6 @@ function IntegrationCard({
     >
       <Section height="auto" alignItems="stretch" gap={1}>
         <ContentAction
-          padding={0}
           icon={icon}
           title={integration.name}
           description={integration.description ?? undefined}
