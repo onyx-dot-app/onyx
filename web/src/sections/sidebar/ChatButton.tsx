@@ -57,7 +57,12 @@ import { usePinChatAgent } from "@/lib/agents/hooks";
 import { useChatExportMenu, useChatRunStatus } from "@/lib/chat/hooks";
 import { useUnseenRuns, type ChatRunStatus } from "@/lib/chat/runStatus";
 import type { IconFunctionComponent } from "@opal/types";
+import { prefetchChatPage } from "@/lib/chat/prefetch";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
+
+// A pointer that crosses the list does not rest on a row this long, so it
+// requests no chat.
+const PREFETCH_HOVER_MS = 80;
 
 const RUN_STATUS_ICONS = {
   approval: { icon: SvgAlertTriangle, className: "stroke-status-warning-05" },
@@ -139,6 +144,8 @@ const ChatButton = memo(
     const markSeen = useUnseenRuns((state) => state.markSeen);
     const [menuOpen, setMenuOpen] = useState(false);
     const optionsRef = useRef<HTMLDivElement>(null);
+    const prefetchTimer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(prefetchTimer.current), []);
     const focusOptionsOnOpen = useRef(false);
 
     // The menu's keys are handled on its trigger, so a menu opened from the
@@ -606,6 +613,20 @@ const ChatButton = memo(
           data-testid="ChatButton"
           onContextMenu={handleContextMenu}
           onDoubleClick={handleDoubleClick}
+          onPointerEnter={() => {
+            if (active || renaming) return;
+            prefetchTimer.current = window.setTimeout(
+              () => prefetchChatPage(chatSession.id),
+              PREFETCH_HOVER_MS
+            );
+          }}
+          onPointerLeave={() => window.clearTimeout(prefetchTimer.current)}
+          onPointerDown={(event) => {
+            window.clearTimeout(prefetchTimer.current);
+            if (event.button === 0 && !active && !renaming) {
+              prefetchChatPage(chatSession.id);
+            }
+          }}
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab

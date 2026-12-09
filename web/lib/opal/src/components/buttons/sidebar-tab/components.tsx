@@ -11,7 +11,7 @@ import {
 } from "@opal/layouts/sidebar/context";
 import { Text, Tooltip } from "@opal/components";
 import { TextLoader } from "@opal/loaders/text-loader/components";
-import useOverflow from "@opal/hooks/useOverflow";
+import { overflows } from "@opal/hooks/useOverflow";
 import { cn } from "@opal/utils";
 import { NavLink } from "@opal/navigation/components";
 
@@ -78,8 +78,8 @@ interface LabelTooltipProps {
   /** Explicit fold state. Falls back to the enclosing sidebar's. */
   folded?: boolean;
 
-  /** The rendered title, measured to tell whether the tab cuts it off. */
-  titleElement: HTMLElement | null;
+  /** Whether the tab cuts its title off. */
+  overflowing: boolean;
 
   children: React.ReactElement;
 }
@@ -102,12 +102,11 @@ interface LabelTooltipProps {
 function LabelTooltip({
   label,
   folded,
-  titleElement,
+  overflowing,
   children,
 }: LabelTooltipProps) {
   const foldedFromSidebar = useSidebarFolded();
   const tooltipOff = useContext(SidebarLabelTooltipOffContext);
-  const overflowing = useOverflow(titleElement);
 
   const effectiveFolded = folded ?? foldedFromSidebar;
 
@@ -181,9 +180,17 @@ function SidebarTab({
 
   const label = typeof children === "string" ? children : undefined;
   const labelId = React.useId();
-  const [titleElement, setTitleElement] = React.useState<HTMLElement | null>(
-    null
-  );
+  const titleRef = React.useRef<HTMLElement | null>(null);
+  const setTitleElement = React.useCallback((element: HTMLElement | null) => {
+    titleRef.current = element;
+  }, []);
+  // Measured when the tooltip can open, not on mount: a long list of tabs
+  // would otherwise force a layout per tab each time it renders.
+  const [overflowing, setOverflowing] = React.useState(false);
+  const measureOverflow = () => {
+    const title = titleRef.current;
+    if (title) setOverflowing(overflows(title));
+  };
   const labelProps =
     label !== undefined
       ? { "aria-label": label }
@@ -222,7 +229,7 @@ function SidebarTab({
       </Tooltip>
     ) : label !== undefined ? (
       // Only a string label can stand in as its own tooltip.
-      <LabelTooltip label={label} folded={folded} titleElement={titleElement}>
+      <LabelTooltip label={label} folded={folded} overflowing={overflowing}>
         {overlay}
       </LabelTooltip>
     ) : (
@@ -233,6 +240,8 @@ function SidebarTab({
     <div
       className="opal-sidebar-tab"
       data-folded={folded === undefined ? undefined : String(folded)}
+      onPointerEnter={measureOverflow}
+      onFocus={measureOverflow}
     >
       <Interactive.Stateful
         variant={variant}

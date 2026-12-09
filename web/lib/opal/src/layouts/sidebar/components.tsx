@@ -12,7 +12,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePathname } from "@opal/navigation/next";
 import type { LinkProps } from "@opal/navigation";
 import {
   Text,
@@ -920,7 +919,6 @@ interface SidebarBodyProps {
 function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const pathname = usePathname();
 
   useEffect(() => {
     const scrollElement = scrollRef.current;
@@ -965,7 +963,7 @@ function SidebarBody({ scrollKey, children }: SidebarBodyProps) {
         signal: listening.signal,
       });
     return stop;
-  }, [pathname, scrollKey]);
+  }, [scrollKey]);
 
   return (
     <ShadowDiv

@@ -42,9 +42,11 @@ import {
 } from "@/lib/chat/settleChatSession";
 import { useTranslations } from "next-intl";
 import type { Route } from "next";
-import { useNavigation } from "@opal/navigation";
+import { subscribeUrl, useNavigation } from "@opal/navigation";
 import { useChatSessionQueue } from "@/lib/chat/hooks";
+import { appPositionOf } from "@/lib/navigation/hooks";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
+import { prefetchChatPage, takeChatPagePrefetch } from "@/lib/chat/prefetch";
 import type { ComposedMessage } from "@/lib/chat/types";
 
 interface UseChatSessionControllerProps {
@@ -129,6 +131,27 @@ export default function useChatSessionController({
     !incognitoEnabled && !user?.is_anonymous_user
   );
 
+  // A chat that is already loaded shows in the render that follows the click;
+  // the effect below would show it one render later. For another chat, the
+  // request starts now and not after that render.
+  useEffect(
+    () =>
+      subscribeUrl(() => {
+        const position = appPositionOf(
+          window.location.pathname,
+          new URLSearchParams(window.location.search)
+        );
+        if (position.location !== "chat") return;
+        const store = useChatSessionStore.getState();
+        if (store.sessions.get(position.id)?.isLoaded) {
+          store.setCurrentSession(position.id);
+        } else {
+          prefetchChatPage(position.id);
+        }
+      }),
+    []
+  );
+
   useEffect(() => {
     const priorChatSessionId = chatSessionIdRef.current;
     const loadedSessionId = loadedIdSessionRef.current;
@@ -202,9 +225,10 @@ export default function useChatSessionController({
       );
       let response: Response;
       try {
-        response = await fetch(chatPageUrl(existingChatSessionId), {
-          signal: load.signal,
-        });
+        response = await (takeChatPagePrefetch(existingChatSessionId) ??
+          fetch(chatPageUrl(existingChatSessionId), {
+            signal: load.signal,
+          }));
       } catch (error) {
         if (!ownsFetch()) return;
         setIsFetchingChatMessages(existingChatSessionId, false);
