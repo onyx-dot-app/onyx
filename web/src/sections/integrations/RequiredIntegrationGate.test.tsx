@@ -9,8 +9,6 @@ import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import RequiredIntegrationGate from "@/sections/integrations/RequiredIntegrationGate";
 import { integrationInstallState } from "@/lib/customize/integrations";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { useRequiredGateBypass } from "@/lib/integrations/requiredGate";
-import { logout } from "@/lib/users/svc";
 import messages from "@/i18n/messages/en.json";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import {
@@ -20,11 +18,10 @@ import {
 
 const copy = messages.integrations.requiredGate;
 let mockIsAdmin = false;
-let mockSignedIn = true;
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
-    user: mockSignedIn ? { id: "user-1", is_anonymous_user: false } : null,
+    user: { id: "user-1", is_anonymous_user: false },
     isAdmin: mockIsAdmin,
   }),
 }));
@@ -49,8 +46,6 @@ const connected: MemberIntegration = {
 afterEach(() => {
   jest.restoreAllMocks();
   mockIsAdmin = false;
-  mockSignedIn = true;
-  useRequiredGateBypass.getState().clear();
 });
 
 function gateDialog() {
@@ -145,44 +140,31 @@ test("a row that stops being required without a connection leaves the gate", asy
   expect(within(gate).getAllByText(copy.connected)).toHaveLength(1);
 });
 
-test("an admin continues without connecting, and nothing is stored for a reload", async () => {
+test("an admin has no way past the gate, and has a link to the Admin Panel", async () => {
   mockIsAdmin = true;
-  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  const other = makeMemberIntegration({
-    id: 2,
-    name: "Billing API",
-    access: makeAccess({ installation_policy: "REQUIRED" }),
-  });
-  let list = [required];
-  const fetchMock = mockFetch({ "/api/integrations": () => list });
+  mockFetch({ "/api/integrations": [required] });
 
-  const { unmount } = render(<RequiredIntegrationGate />);
+  render(<RequiredIntegrationGate />);
 
   const gate = await screen.findByRole("dialog", { name: copy.title });
   expect(within(gate).getByText(copy.adminDescription)).toBeInTheDocument();
-  expect(within(gate).queryByText(copy.description)).not.toBeInTheDocument();
-  await user.click(within(gate).getByRole("button", { name: copy.continue }));
-  await waitFor(() => expect(gateDialog()).not.toBeInTheDocument());
-  // A reload starts with empty memory, so only storage could hide the gate.
-  expect(window.sessionStorage).toHaveLength(0);
-  expect(window.localStorage).toHaveLength(0);
+  expect(
+    within(gate).getByRole("button", { name: copy.continue })
+  ).toBeDisabled();
+  expect(
+    within(gate).getByRole("link", { name: copy.adminPanel })
+  ).toHaveAttribute("href", "/admin/integrations");
+});
 
-  // Another page of the app in the same load keeps the choice.
-  unmount();
-  const calls = fetchMock.mock.calls.length;
-  render(<RequiredIntegrationGate />);
-  await waitFor(() =>
-    expect(fetchMock.mock.calls.length).toBeGreaterThan(calls)
-  );
-  expect(gateDialog()).not.toBeInTheDocument();
+test("a member has no link to the Admin Panel", async () => {
+  mockFetch({ "/api/integrations": [required] });
 
-  // The choice names its integrations, so a new Required one blocks.
-  unmount();
-  list = [required, other];
   render(<RequiredIntegrationGate />);
-  const returned = await screen.findByRole("dialog", { name: copy.title });
-  expect(within(returned).getByText("Reports API")).toBeInTheDocument();
-  expect(within(returned).getByText("Billing API")).toBeInTheDocument();
+
+  const gate = await screen.findByRole("dialog", { name: copy.title });
+  expect(
+    within(gate).queryByRole("link", { name: copy.adminPanel })
+  ).not.toBeInTheDocument();
 });
 
 test("an admin who connected everything sees the gate again after a disconnect", async () => {
@@ -218,59 +200,6 @@ test("an admin who connected everything sees the gate again after a disconnect",
   expect(
     await screen.findByRole("dialog", { name: copy.title })
   ).toBeInTheDocument();
-});
-
-test("an admin's choice ends when a covered integration stops blocking", async () => {
-  mockIsAdmin = true;
-  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  let list = [required];
-  mockFetch({ "/api/integrations": () => list });
-
-  const { unmount } = render(<RequiredIntegrationGate />);
-  const gate = await screen.findByRole("dialog", { name: copy.title });
-  await user.click(within(gate).getByRole("button", { name: copy.continue }));
-  await waitFor(() => expect(gateDialog()).not.toBeInTheDocument());
-
-  unmount();
-  list = [connected];
-  render(<RequiredIntegrationGate />);
-  await waitFor(() =>
-    expect(useRequiredGateBypass.getState().integrationIds.size).toBe(0)
-  );
-
-  unmount();
-  list = [required];
-  render(<RequiredIntegrationGate />);
-  expect(
-    await screen.findByRole("dialog", { name: copy.title })
-  ).toBeInTheDocument();
-});
-
-test("signing out forgets the admin's choice", async () => {
-  useRequiredGateBypass.getState().bypass("user-1", [1]);
-  mockFetch({ "POST /auth/logout": () => ({}) });
-
-  await logout();
-
-  expect(useRequiredGateBypass.getState().userId).toBeNull();
-  expect(useRequiredGateBypass.getState().integrationIds.size).toBe(0);
-});
-
-test("a session that ends with no sign out forgets the admin's choice", () => {
-  useRequiredGateBypass.getState().bypass("user-1", [required.id]);
-  mockSignedIn = false;
-  render(<RequiredIntegrationGate />);
-
-  expect(useRequiredGateBypass.getState().userId).toBeNull();
-});
-
-test("a member is blocked even with a stored admin choice", async () => {
-  useRequiredGateBypass.getState().bypass("user-1", [required.id]);
-  mockFetch({ "/api/integrations": [required] });
-  render(<RequiredIntegrationGate />);
-
-  expect(await screen.findByRole("dialog", { name: copy.title })).toBeVisible();
-  expect(screen.getByRole("button", { name: copy.continue })).toBeDisabled();
 });
 
 test("a failed refresh keeps the gate open", async () => {
