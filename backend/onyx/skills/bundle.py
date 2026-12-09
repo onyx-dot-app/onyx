@@ -21,6 +21,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.zip_limits import (
     ZipDirectoryLimitError,
     open_zip_within_directory_limit,
+    read_zip_member,
 )
 from onyx.skills.metadata import (
     parse_skill_document,
@@ -607,25 +608,19 @@ def _skill_mds_have_cr(
     total_max_bytes: int,
 ) -> bool:
     """Whether any SKILL.md entry holds a CR, bounded by actual decompressed
-    bytes rather than the untrusted header size. Returns False when an entry
-    exceeds a limit or cannot be read, so the copy pass reports its own error."""
+    bytes. Returns False when an entry exceeds a limit or cannot be read, so
+    the copy pass reports its own error."""
     remaining_total = total_max_bytes
     try:
         for info in skill_mds:
-            file_limit = min(per_file_max_bytes, remaining_total)
-            read_bytes = 0
-            with source_zip.open(info, mode="r") as source:
-                while True:
-                    to_read = min(64 * 1024, file_limit - read_bytes + 1)
-                    chunk = source.read(to_read)
-                    if not chunk:
-                        break
-                    read_bytes += len(chunk)
-                    if read_bytes > file_limit:
-                        return False
-                    if b"\r" in chunk:
-                        return True
-            remaining_total -= read_bytes
+            content = read_zip_member(
+                source_zip,
+                info,
+                max_bytes=min(per_file_max_bytes, remaining_total),
+            )
+            if b"\r" in content:
+                return True
+            remaining_total -= len(content)
     except Exception:
         return False
     return False
