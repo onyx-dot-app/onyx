@@ -315,6 +315,7 @@ export interface ChatActionPolicyView {
 export interface ChatIntegrationActionPolicies {
   integration_id: number;
   name: string;
+  description: string | null;
   actions: ChatActionPolicyView[];
 }
 

@@ -118,11 +118,16 @@ export function useMemberActionPolicies(id: number | null) {
 /**
  * Each action of the integrations that a chat uses, with its default policy
  * and the values that the user can pick for the chat. Null `chatSessionId`
- * (a chat that does not exist yet) loads nothing.
+ * (a chat that does not exist yet) reads the actions of the agent.
  */
-export function useChatActionPolicies(chatSessionId: string | null) {
+export function useChatActionPolicies(
+  chatSessionId: string | null,
+  agentId: number
+) {
   return useSWR<ChatActionPolicies, Error>(
-    chatSessionId === null ? null : SWR_KEYS.chatActionPolicies(chatSessionId),
+    chatSessionId === null
+      ? SWR_KEYS.newChatActionPolicies(agentId)
+      : SWR_KEYS.chatActionPolicies(chatSessionId),
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );

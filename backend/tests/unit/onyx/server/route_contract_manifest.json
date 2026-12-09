@@ -151,6 +151,7 @@
   "GET /auth/saml/complete": "none",
   "GET /auth/saml/{provider_name}/authorize": "none",
   "GET /auth/type": "none",
+  "GET /chat/agent/{persona_id}/action-policies": "read:chat",
   "GET /chat/artifacts/{artifact_id}": "basic",
   "GET /chat/browser/chrome/installations": "basic",
   "GET /chat/chat-session/{session_id}/action-policies": "read:chat",

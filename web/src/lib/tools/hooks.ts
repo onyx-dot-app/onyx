@@ -99,7 +99,7 @@ interface ChatConfiguration {
   integrations: IntegrationConfiguration;
   integrationActions: IntegrationActions;
   actionPolicies: ActionPolicies;
-  /** `actionPolicies` apply only in the custom mode. */
+  /** `actionPolicies` apply only in the manual mode. */
   approvalMode: ChatApprovalMode;
   /** Applies only while no built-in tool is preferred. */
   preferredAction: ActionPreference | null;
@@ -345,7 +345,7 @@ function parseActionPolicies(entries: Record<string, unknown>): ActionPolicies {
 const APPROVAL_MODES: readonly ChatApprovalMode[] = [
   "default",
   "auto",
-  "custom",
+  "manual",
 ];
 
 function isApprovalMode(value: unknown): value is ChatApprovalMode {
@@ -828,7 +828,7 @@ export interface ToolConfigurationHandle {
     picks?: readonly ChatActionPolicy[]
   ) => void;
   /** The chat's per-action picks, or null when there are none. They apply
-   * only in the custom mode, and a send carries them in each mode. */
+   * only in the manual mode, and a send carries them in each mode. */
   actionPolicies: ChatActionPolicy[] | null;
 
   /**

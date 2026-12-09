@@ -104,6 +104,7 @@ class ChatActionPolicyView(BaseModel):
 class ChatIntegrationActionPolicies(BaseModel):
     integration_id: int
     name: str
+    description: str | None = None
     actions: list[ChatActionPolicyView]
 
 

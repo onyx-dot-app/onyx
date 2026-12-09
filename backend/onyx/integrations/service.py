@@ -141,11 +141,13 @@ from onyx.integrations.openapi_endpoints import (
 from onyx.integrations.policy import (
     DEFAULT_ACTION_KEY,
     STORED_TO_EFFECTIVE,
+    AgentIntegration,
     action_default_policy,
     admin_policy,
     always_asks,
     chat_session_integrations,
     decide_action_policy,
+    new_chat_integrations,
 )
 from onyx.integrations.presets import (
     PRESET_OAUTH_REDIRECT_URI,
@@ -2375,6 +2377,41 @@ def chat_action_policies(
     held = chat_session_integrations(db_session, user_id, chat_session_id)
     if held is None:
         return None
+    return _action_policy_views(
+        db_session,
+        user_id,
+        held,
+        chat_session_id,
+        has_auto_approval_model=has_auto_approval_model,
+    )
+
+
+def new_chat_action_policies(
+    db_session: Session,
+    user: User,
+    persona_id: int,
+    *,
+    has_auto_approval_model: bool,
+) -> ChatActionPoliciesResponse:
+    """``chat_action_policies`` for a chat of the agent that does not exist
+    yet, so the user can set its picks before the first message."""
+    return _action_policy_views(
+        db_session,
+        user.id,
+        new_chat_integrations(db_session, user, persona_id),
+        None,
+        has_auto_approval_model=has_auto_approval_model,
+    )
+
+
+def _action_policy_views(
+    db_session: Session,
+    user_id: UUID,
+    held: Mapping[int, AgentIntegration],
+    chat_session_id: UUID | None,
+    *,
+    has_auto_approval_model: bool,
+) -> ChatActionPoliciesResponse:
     integrations: list[ChatIntegrationActionPolicies] = []
     for agent_integration in held.values():
         integration = agent_integration.integration
@@ -2393,8 +2430,10 @@ def chat_action_policies(
             granted=False,
             approval_mode=ApprovalMode.INTERACTIVE,
         )
-        granted = get_session_granted_actions(
-            db_session, chat_session_id, integration.id
+        granted = (
+            get_session_granted_actions(db_session, chat_session_id, integration.id)
+            if chat_session_id is not None
+            else set()
         )
 
         def shown(policy: EffectivePolicy) -> EffectivePolicy:
@@ -2451,6 +2490,7 @@ def chat_action_policies(
                 ChatIntegrationActionPolicies(
                     integration_id=integration.id,
                     name=integration.name,
+                    description=integration.description,
                     actions=views,
                 )
             )

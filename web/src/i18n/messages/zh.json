@@ -11919,10 +11919,9 @@
             "title": "默认",
             "description": "每个操作遵循其策略。"
           },
-          "custom": {
-            "title": "自定义",
-            "description": "为此聊天设置每个操作的策略。",
-            "noChat": "请先发送一条消息，再为此聊天设置操作。"
+          "manual": {
+            "title": "手动",
+            "description": "为此聊天设置每个操作的策略。"
           }
         },
         "modal": {
@@ -11934,11 +11933,14 @@
           "approvedForChat": "已为此聊天批准",
           "reset": {
             "label": "使用默认策略",
-            "ariaLabel": "对 {name} 使用默认策略"
+            "ariaLabel": "对 {name} 使用默认策略",
+            "labelAll": "使用默认策略",
+            "ariaLabelAll": "对 {name} 使用默认策略"
           },
           "choice": "{name} 在此聊天中的策略",
           "cancel": "取消",
-          "save": "保存"
+          "apply": "应用",
+          "choiceAll": "{name} 的每个操作在此聊天中的策略"
         }
       }
     },

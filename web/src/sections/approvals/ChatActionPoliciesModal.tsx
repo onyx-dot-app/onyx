@@ -2,48 +2,79 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Modal, Text } from "@opal/components";
-import { SvgRevert } from "@opal/icons";
-import { Section } from "@opal/layouts";
+import {
+  Button,
+  Card,
+  InputChoice,
+  Modal,
+  SelectCard,
+  Text,
+  useModal,
+} from "@opal/components";
+import { SvgCheckAllCircle, SvgRevert } from "@opal/icons";
+import { ContentAction, Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useChatActionPolicies } from "@/lib/integrations/hooks";
 import type {
   ChatActionPolicyView,
+  ChatIntegrationActionPolicies,
   PolicyValue,
 } from "@/lib/integrations/types";
-import { POLICY_ORDER } from "@/lib/integrations/utils";
 import type { ChatActionPolicy } from "@/lib/tools/types";
-import PolicyToggle from "@/sections/actions/PolicyToggle";
+import { usePolicyOptions } from "@/sections/actions/PolicyToggle";
 import PluginModalContent from "@/sections/plugins/PluginModalContent";
 
 function pickKey(integrationId: number, action: string): string {
   return JSON.stringify([integrationId, action]);
 }
 
+type Picks = ReadonlyMap<string, ChatActionPolicy>;
+
+/**
+ * The policy that shows for an action. A pick that the lock or the agent
+ * does not allow shows the default; it stays a pick so the user can reset it.
+ */
+function shownPolicy(
+  picks: Picks,
+  integrationId: number,
+  view: ChatActionPolicyView
+): PolicyValue {
+  const picked = picks.get(pickKey(integrationId, view.key))?.policy;
+  return picked !== undefined && view.choices.includes(picked)
+    ? picked
+    : view.policy;
+}
+
 interface ChatActionPoliciesModalProps {
-  chatSessionId: string;
+  /** Null for a chat that does not exist yet. */
+  chatSessionId: string | null;
+  /** The agent of the chat. */
+  agentId: number;
   /** The chat's picks when the modal opens. */
   picks: readonly ChatActionPolicy[];
-  onClose: () => void;
-  /** The picks to keep; the chat then runs in the custom mode. */
+  /** The picks to keep; the chat then runs in the manual mode. */
   onSave: (picks: ChatActionPolicy[]) => void;
 }
 
 /**
  * The policy of each action in one chat. The picks stage here and apply on
- * Save. A pick equal to the action's default is not kept, so the action
+ * Apply. A pick equal to the action's default is not kept, so the action
  * follows its default again.
  */
 export default function ChatActionPoliciesModal({
   chatSessionId,
+  agentId,
   picks: initialPicks,
-  onClose,
   onSave,
 }: ChatActionPoliciesModalProps) {
   const t = useTranslations("chat.input.approvalMode.modal");
-  const { data, error, isLoading, mutate } =
-    useChatActionPolicies(chatSessionId);
-  const [picks, setPicks] = useState(
+  const modal = useModal();
+  const close = () => modal.toggle(false);
+  const { data, error, isLoading, mutate } = useChatActionPolicies(
+    chatSessionId,
+    agentId
+  );
+  const [picks, setPicks] = useState<Picks>(
     () =>
       new Map(
         initialPicks.map((pick) => [
@@ -53,37 +84,36 @@ export default function ChatActionPoliciesModal({
       )
   );
 
-  function setPick(
+  // Sets `policy` on each of `views`; null follows the default again.
+  function setPolicy(
     integrationId: number,
-    view: ChatActionPolicyView,
+    views: readonly ChatActionPolicyView[],
     policy: PolicyValue | null
   ) {
     setPicks((current) => {
       const next = new Map(current);
-      const key = pickKey(integrationId, view.key);
-      if (policy === null || policy === view.policy) next.delete(key);
-      else
-        next.set(key, {
-          integration_id: integrationId,
-          action: view.key,
-          policy,
-        });
+      for (const view of views) {
+        const key = pickKey(integrationId, view.key);
+        if (policy === null || policy === view.policy) next.delete(key);
+        else
+          next.set(key, {
+            integration_id: integrationId,
+            action: view.key,
+            policy,
+          });
+      }
       return next;
     });
   }
 
   return (
-    <Modal
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
+    <Modal open={modal.isOpen} onOpenChange={modal.toggle}>
       <PluginModalContent>
         <Modal.Header
+          icon={SvgCheckAllCircle}
           title={t("title")}
           description={t("description")}
-          onClose={onClose}
+          onClose={close}
         />
         <Modal.Body>
           {isLoading ? (
@@ -102,109 +132,185 @@ export default function ChatActionPoliciesModal({
               {t("empty")}
             </Text>
           ) : (
-            <Section height="auto" alignItems="stretch" gap={4}>
+            <Section height="auto" alignItems="stretch" gap={2}>
               {data.integrations.map((integration) => (
-                <Section
+                <IntegrationCard
                   key={integration.integration_id}
-                  height="auto"
-                  alignItems="stretch"
-                  gap={2}
-                >
-                  <Text as="p" font="main-ui-action" color="text-04">
-                    {integration.name}
-                  </Text>
-                  {integration.actions.map((view) => {
-                    const picked =
-                      picks.get(pickKey(integration.integration_id, view.key))
-                        ?.policy ?? null;
-                    // A pick that the lock or the agent does not allow shows
-                    // the default; it stays marked so the user can reset it.
-                    const value =
-                      picked !== null && view.choices.includes(picked)
-                        ? picked
-                        : view.policy;
-                    return (
-                      <Section
-                        key={view.key}
-                        flexDirection="row"
-                        justifyContent="between"
-                        alignItems="center"
-                        height="auto"
-                        gap={2}
-                      >
-                        <Section
-                          alignItems="start"
-                          height="auto"
-                          gap={0}
-                          grow={1}
-                          basis={0}
-                        >
-                          <Text
-                            font="main-ui-body"
-                            color="text-04"
-                            wordWrap="wrap-anywhere"
-                          >
-                            {view.display_name}
-                          </Text>
-                          {view.description &&
-                            view.description !== view.display_name && (
-                              <Text
-                                font="secondary-body"
-                                color="text-03"
-                                maxLines={2}
-                                overflowTooltip
-                              >
-                                {view.description}
-                              </Text>
-                            )}
-                          {view.approved_for_chat && (
-                            <Text font="secondary-body" color="text-03">
-                              {t("approvedForChat")}
-                            </Text>
-                          )}
-                        </Section>
-                        {picked !== null && (
-                          <Button
-                            size="sm"
-                            prominence="tertiary"
-                            icon={SvgRevert}
-                            tooltip={t("reset.label")}
-                            aria-label={t("reset.ariaLabel", {
-                              name: view.display_name,
-                            })}
-                            onClick={() =>
-                              setPick(integration.integration_id, view, null)
-                            }
-                          />
-                        )}
-                        <PolicyToggle
-                          label={t("choice", { name: view.display_name })}
-                          value={value}
-                          disabledValues={POLICY_ORDER.filter(
-                            (policy) =>
-                              policy !== value && !view.choices.includes(policy)
-                          )}
-                          onChange={(policy) =>
-                            setPick(integration.integration_id, view, policy)
-                          }
-                        />
-                      </Section>
-                    );
-                  })}
-                </Section>
+                  integration={integration}
+                  picks={picks}
+                  onPolicy={(views, policy) =>
+                    setPolicy(integration.integration_id, views, policy)
+                  }
+                />
               ))}
             </Section>
           )}
         </Modal.Body>
         <Modal.Footer>
-          <Button prominence="secondary" onClick={onClose}>
+          <Button prominence="secondary" onClick={close}>
             {t("cancel")}
           </Button>
-          <Button disabled={!data} onClick={() => onSave([...picks.values()])}>
-            {t("save")}
+          <Button onClick={() => onSave([...picks.values()])}>
+            {t("apply")}
           </Button>
         </Modal.Footer>
       </PluginModalContent>
     </Modal>
+  );
+}
+
+interface IntegrationCardProps {
+  integration: ChatIntegrationActionPolicies;
+  picks: Picks;
+  onPolicy: (
+    views: readonly ChatActionPolicyView[],
+    policy: PolicyValue | null
+  ) => void;
+}
+
+/**
+ * One integration: a header with the control that sets each of its actions,
+ * and a body with one card for each action.
+ */
+function IntegrationCard({
+  integration,
+  picks,
+  onPolicy,
+}: IntegrationCardProps) {
+  const t = useTranslations("chat.input.approvalMode.modal");
+  const policyOptions = usePolicyOptions();
+  const [open, setOpen] = useState(true);
+  const { integration_id: integrationId, actions } = integration;
+  const shown = actions.map((view) => shownPolicy(picks, integrationId, view));
+  const [first] = shown;
+  // The value that each action has, or none when they differ.
+  const overall =
+    first !== undefined && shown.every((value) => value === first)
+      ? first
+      : null;
+
+  const anyPicked = actions.some((view) =>
+    picks.has(pickKey(integrationId, view.key))
+  );
+
+  return (
+    <SelectCard
+      expandable
+      expanded={open}
+      expandableContentHeight="full"
+      state="filled"
+      padding={2}
+      rounding={4}
+      onClick={() => setOpen((value) => !value)}
+      aria-expanded={open}
+      expandedContent={
+        <Section height="auto" alignItems="stretch" gap={1} padding={2}>
+          {actions.map((view, index) => {
+            const value = shown[index] ?? view.policy;
+            const picked = picks.has(pickKey(integrationId, view.key));
+            return (
+              <Card key={view.key} padding={1} rounding={3} border="solid">
+                <ContentAction
+                  title={view.display_name}
+                  description={
+                    view.approved_for_chat
+                      ? t("approvedForChat")
+                      : view.description &&
+                          view.description !== view.display_name
+                        ? view.description
+                        : undefined
+                  }
+                  rightChildren={
+                    <Section
+                      flexDirection="row"
+                      alignItems="center"
+                      width="auto"
+                      height="auto"
+                      gap={1}
+                    >
+                      {picked && (
+                        <Button
+                          size="sm"
+                          prominence="tertiary"
+                          icon={SvgRevert}
+                          tooltip={t("reset.label")}
+                          aria-label={t("reset.ariaLabel", {
+                            name: view.display_name,
+                          })}
+                          onClick={() => onPolicy([view], null)}
+                        />
+                      )}
+                      <InputChoice
+                        label={t("choice", { name: view.display_name })}
+                        size="sm"
+                        value={value}
+                        options={policyOptions.map((option) => ({
+                          ...option,
+                          disabled:
+                            option.value !== value &&
+                            !view.choices.includes(option.value),
+                        }))}
+                        onValueChange={(policy) => onPolicy([view], policy)}
+                      />
+                    </Section>
+                  }
+                />
+              </Card>
+            );
+          })}
+        </Section>
+      }
+    >
+      <ContentAction
+        title={integration.name}
+        description={integration.description ?? undefined}
+        rightChildren={
+          // A click or a key on the control must not fold the card.
+          <div
+            role="presentation"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <Section
+              flexDirection="row"
+              alignItems="center"
+              width="auto"
+              height="auto"
+              gap={1}
+            >
+              {anyPicked && (
+                <Button
+                  size="sm"
+                  prominence="tertiary"
+                  icon={SvgRevert}
+                  tooltip={t("reset.labelAll")}
+                  aria-label={t("reset.ariaLabelAll", {
+                    name: integration.name,
+                  })}
+                  onClick={() => onPolicy(actions, null)}
+                />
+              )}
+              <InputChoice
+                label={t("choiceAll", { name: integration.name })}
+                size="sm"
+                value={overall}
+                options={policyOptions.map((option) => ({
+                  ...option,
+                  disabled: !actions.some((view) =>
+                    view.choices.includes(option.value)
+                  ),
+                }))}
+                onValueChange={(policy) =>
+                  onPolicy(
+                    actions.filter((view) => view.choices.includes(policy)),
+                    policy
+                  )
+                }
+              />
+            </Section>
+          </div>
+        }
+      />
+    </SelectCard>
   );
 }

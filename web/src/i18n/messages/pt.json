@@ -11919,10 +11919,9 @@
             "title": "Padrão",
             "description": "Cada ação segue a sua política."
           },
-          "custom": {
-            "title": "Personalizado",
-            "description": "Defina a política de cada ação para este chat.",
-            "noChat": "Envie primeiro uma mensagem para definir as ações deste chat."
+          "manual": {
+            "title": "Manual",
+            "description": "Defina a política de cada ação para este chat."
           }
         },
         "modal": {
@@ -11934,11 +11933,14 @@
           "approvedForChat": "Aprovada para este chat",
           "reset": {
             "label": "Usar a política padrão",
-            "ariaLabel": "Usar a política padrão para {name}"
+            "ariaLabel": "Usar a política padrão para {name}",
+            "labelAll": "Usar as políticas padrão",
+            "ariaLabelAll": "Usar as políticas padrão para {name}"
           },
           "choice": "Política de {name} neste chat",
           "cancel": "Cancelar",
-          "save": "Salvar"
+          "apply": "Aplicar",
+          "choiceAll": "Política de cada ação de {name} neste chat"
         }
       }
     },

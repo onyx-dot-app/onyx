@@ -11919,10 +11919,9 @@
             "title": "Standard",
             "description": "Jede Aktion folgt ihrer Richtlinie."
           },
-          "custom": {
-            "title": "Benutzerdefiniert",
-            "description": "Legen Sie die Richtlinie jeder Aktion für diesen Chat fest.",
-            "noChat": "Senden Sie zuerst eine Nachricht, um Aktionen für diesen Chat festzulegen."
+          "manual": {
+            "title": "Manuell",
+            "description": "Legen Sie die Richtlinie jeder Aktion für diesen Chat fest."
           }
         },
         "modal": {
@@ -11934,11 +11933,14 @@
           "approvedForChat": "Für diesen Chat genehmigt",
           "reset": {
             "label": "Standardrichtlinie verwenden",
-            "ariaLabel": "Standardrichtlinie für {name} verwenden"
+            "ariaLabel": "Standardrichtlinie für {name} verwenden",
+            "labelAll": "Standardrichtlinien verwenden",
+            "ariaLabelAll": "Standardrichtlinien für {name} verwenden"
           },
           "choice": "Richtlinie von {name} in diesem Chat",
           "cancel": "Abbrechen",
-          "save": "Speichern"
+          "apply": "Anwenden",
+          "choiceAll": "Richtlinie jeder Aktion von {name} in diesem Chat"
         }
       }
     },

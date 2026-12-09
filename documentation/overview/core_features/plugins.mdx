@@ -410,20 +410,18 @@ A **Required** integration is always on. An integration that needs sign-in shows
 
 Click the approvals menu in the message box, next to the voice button. Select a mode for this chat:
 
+- **Default**: each action follows its policy. A new chat starts in this mode.
 - **Auto**: the Auto Approval Model decides each action that asks. An action that the model finds safe runs.
   Each other action waits for you. Actions that are allowed or blocked do not change.
   **Auto** is available only when your admin set an Auto Approval Model.
-- **Default**: each action follows its policy. A new chat starts in this mode.
-- **Custom**: a window lists the actions of each integration. Select **Allow**, **Auto**, **Ask** or **Blocked**
-  for an action, then click **Save**. Click the reset button to use the default policy of an action again.
+- **Manual**: a window lists the actions of each integration. Select **Allow**, **Auto**, **Ask** or **Blocked**
+  for an action, then click **Apply**. Click the reset button to use the default policy of an action again.
 
 The mode applies to this chat only. Other chats and new chats do not change.
 
-In **Custom**, you can always select **Ask** or **Blocked**.
+In **Manual**, you can always select **Ask** or **Blocked**.
 You can select **Allow** or **Auto** only where your admin lets you, as on the integration page.
 Some actions always ask, in each mode.
-
-A new chat offers **Custom** after you send its first message.
 
 The agent decides when to call an integration action. To guide it, name the integration or the service in your message.
 For example: "Use DeepWiki to explain how the `onyx-dot-app/onyx` repository handles authentication."

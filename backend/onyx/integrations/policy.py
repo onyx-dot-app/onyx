@@ -50,7 +50,7 @@ from onyx.db.integration_policy import (
     list_chat_task_links,
     list_persona_integration_links,
 )
-from onyx.db.models import Integration, IntegrationAction
+from onyx.db.models import Integration, IntegrationAction, User
 from onyx.db.persona import user_can_access_persona
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 from onyx.integrations.actions import integration_actions
@@ -535,6 +535,25 @@ def chat_session_integrations(
         ),
         options.chat_action_policies() if options is not None else {},
         auto=options.chat_auto() if options is not None else False,
+    )
+
+
+def new_chat_integrations(
+    db_session: Session, user: User, persona_id: int
+) -> dict[int, AgentIntegration]:
+    """``chat_session_integrations`` for a chat of the agent that does not
+    exist yet: it has no tool options, picks or grants. Empty when the user
+    cannot use the agent."""
+    if persona_id != DEFAULT_PERSONA_ID and not user_can_access_persona(
+        db_session, persona_id, user
+    ):
+        return {}
+    return chat_integrations(
+        db_session,
+        user.id,
+        persona_id,
+        persona_link_settings(db_session, persona_id),
+        None,
     )
 
 

@@ -11919,10 +11919,9 @@
             "title": "기본값",
             "description": "각 작업은 해당 정책을 따릅니다."
           },
-          "custom": {
-            "title": "사용자 지정",
-            "description": "이 채팅에서 각 작업의 정책을 설정합니다.",
-            "noChat": "이 채팅의 작업을 설정하려면 먼저 메시지를 보내세요."
+          "manual": {
+            "title": "수동",
+            "description": "이 채팅에서 각 작업의 정책을 설정합니다."
           }
         },
         "modal": {
@@ -11934,11 +11933,14 @@
           "approvedForChat": "이 채팅에서 승인됨",
           "reset": {
             "label": "기본 정책 사용",
-            "ariaLabel": "{name}에 기본 정책 사용"
+            "ariaLabel": "{name}에 기본 정책 사용",
+            "labelAll": "기본 정책 사용",
+            "ariaLabelAll": "{name}에 기본 정책 사용"
           },
           "choice": "이 채팅에서 {name}의 정책",
           "cancel": "취소",
-          "save": "저장"
+          "apply": "적용",
+          "choiceAll": "이 채팅에서 {name}의 각 작업 정책"
         }
       }
     },

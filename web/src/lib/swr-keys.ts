@@ -290,6 +290,8 @@ export const SWR_KEYS = {
     `/api/action-policies/integration/${integrationId}`,
   chatActionPolicies: (chatSessionId: string) =>
     `/api/chat/chat-session/${chatSessionId}/action-policies`,
+  newChatActionPolicies: (agentId: number) =>
+    `/api/chat/agent/${agentId}/action-policies`,
   assistantPreferences: "/api/user/assistant/preferences",
 
   userSkills: "/api/plugins",

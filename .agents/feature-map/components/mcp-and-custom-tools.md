@@ -707,7 +707,7 @@ blocks; Auto and Allow replace the admin value unless locked, and when locked
 only make it stricter; Inherit keeps the admin value. (4) The user's Ask or
 Auto makes a less strict value stricter; the user's Allow or Auto replaces Ask
 or Auto unless locked (Ask -> Auto is a loosening). A chat has an approval
-mode (`ToolOptions.approval_mode`). In the custom mode, a chat's pick
+mode (`ToolOptions.approval_mode`). In the manual mode, a chat's pick
 (`ToolOptions.action_policies`, passed as `chat_value`) takes the place of the
 user's saved value for that chat under the same rules. In the auto mode
 (`chat_auto`), each action that would ask takes an Auto pick, so the lock and

@@ -195,7 +195,7 @@ from onyx.integrations.call_credentials import resolve_call_credentials
 from onyx.integrations.connection_models import ConnectionProblem
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import integration_action_always_asks
-from onyx.integrations.service import chat_action_policies
+from onyx.integrations.service import chat_action_policies, new_chat_action_policies
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -2364,6 +2364,25 @@ def get_chat_action_policies(
     if policies is None:
         raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     return policies
+
+
+@router.get("/agent/{persona_id}/action-policies")
+def get_new_chat_action_policies(
+    persona_id: int,
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> ChatActionPoliciesResponse:
+    """`get_chat_action_policies` for a chat of the agent that does not exist
+    yet. An agent that the user cannot use has no actions."""
+    if user.is_anonymous or user.id is None:
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "Sign in to read action policies")
+    return new_chat_action_policies(
+        db_session,
+        user,
+        persona_id,
+        has_auto_approval_model=fetch_role_model(db_session, ModelRole.AUTO_APPROVAL)
+        is not None,
+    )
 
 
 def _continue_response(

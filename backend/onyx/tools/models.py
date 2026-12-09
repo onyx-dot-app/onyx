@@ -325,7 +325,7 @@ class ChatApprovalMode(str, Enum):
     # The Auto Approve Model decides each action that would ask.
     AUTO = "auto"
     # The chat's `action_policies` apply.
-    CUSTOM = "custom"
+    MANUAL = "manual"
 
 
 ToolOptionsEntry = Annotated[
@@ -386,9 +386,9 @@ class ToolOptions(BaseModel):
         self,
     ) -> dict[int, dict[str, IntegrationActionPolicyValue]]:
         """The chat's policies by integration id and action key. They apply
-        only in the Custom mode; the chat keeps them in each other mode."""
+        only in the Manual mode; the chat keeps them in each other mode."""
         policies: dict[int, dict[str, IntegrationActionPolicyValue]] = {}
-        if self.approval_mode is not ChatApprovalMode.CUSTOM:
+        if self.approval_mode is not ChatApprovalMode.MANUAL:
             return policies
         for entry in self.action_policies or []:
             policies.setdefault(entry.integration_id, {})[entry.action] = entry.policy

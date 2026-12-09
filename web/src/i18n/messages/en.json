@@ -11919,10 +11919,9 @@
             "title": "Default",
             "description": "Each action follows its policy."
           },
-          "custom": {
-            "title": "Custom",
-            "description": "Set the policy of each action for this chat.",
-            "noChat": "Send a message first to set actions for this chat."
+          "manual": {
+            "title": "Manual",
+            "description": "Set the policy of each action for this chat."
           }
         },
         "modal": {
@@ -11934,11 +11933,14 @@
           "approvedForChat": "Approved for this chat",
           "reset": {
             "label": "Use the default policy",
-            "ariaLabel": "Use the default policy for {name}"
+            "ariaLabel": "Use the default policy for {name}",
+            "labelAll": "Use the default policies",
+            "ariaLabelAll": "Use the default policies for {name}"
           },
           "choice": "Policy of {name} in this chat",
           "cancel": "Cancel",
-          "save": "Save"
+          "apply": "Apply",
+          "choiceAll": "Policy of each action of {name} in this chat"
         }
       }
     },
