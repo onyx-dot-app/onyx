@@ -106,6 +106,22 @@ test("the gate shows in place of the app, and the app comes back after Continue"
   expect(screen.queryByRole("main")).not.toBeInTheDocument();
 });
 
+test("the gate takes the focus from the app that it replaces", async () => {
+  mockFetch({ "/api/integrations": [required] });
+
+  render(
+    <RequiredIntegrationGate>
+      <input aria-label="Message" />
+    </RequiredIntegrationGate>
+  );
+  screen.getByLabelText("Message").focus();
+
+  const gate = await screen.findByRole("main", { name: copy.title });
+  await waitFor(() =>
+    expect(gate).toContainElement(document.activeElement as HTMLElement)
+  );
+});
+
 test("the app shows while no integration blocks", async () => {
   const fetchMock = mockFetch({ "/api/integrations": [connected] });
 

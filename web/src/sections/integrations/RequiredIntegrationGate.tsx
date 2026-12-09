@@ -212,10 +212,14 @@ function RequiredIntegrationGateView({
     (integration) => integration.status.state === "connected"
   ).length;
 
-  // A connected row loses its Connect button, so move focus to the next one.
+  const tookFocus = useRef(false);
+  // The gate takes focus when it shows, because the app that held the focus
+  // goes away. After that, a connected row loses its Connect button, so
+  // focus moves to the next one, but never off an element the user is on.
   useEffect(() => {
     const active = document.activeElement;
-    if (active && active !== document.body) return;
+    if (tookFocus.current && active && active !== document.body) return;
+    tookFocus.current = true;
     containerRef.current
       ?.querySelector<HTMLButtonElement>("button:not([disabled])")
       ?.focus();
