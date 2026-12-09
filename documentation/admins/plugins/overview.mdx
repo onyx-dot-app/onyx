@@ -1,11 +1,12 @@
 ---
 title: "Overview"
-description: "Add MCP servers, OpenAPI plugins, and Apps from one Admin Panel page"
+description: "Manage plugins, and add MCP servers, REST and GraphQL APIs, and Apps as integrations"
 icon: "plug"
 ---
 
-Plugins give Onyx agents live access to external tools and services.
-An agent can use a plugin to read current data or to take an action, such as post a Slack reply or create a ticket.
+Integrations give Onyx agents live access to external tools and services.
+An agent can use an integration to read current data or to take an action,
+such as post a Slack reply or create a ticket. Plugins package skills and optional hooks that people install together.
 
 Admins manage plugins and integrations in the **Agents & Plugins** section of the Admin Panel:
 
@@ -13,41 +14,44 @@ Admins manage plugins and integrations in the **Agents & Plugins** section of th
   actions, and set the install setting of each integration here.
 - **Admin Panel → Plugins** (`/admin/plugins`) lists each uploaded or synced plugin. It does not list the plugins
   of another user's personal GitHub marketplace. Only that user sees them.
-  Upload plugins and add marketplaces with **Add**. Click **Manage marketplaces**, **Marketplaces** next to **Add**,
-  to manage marketplaces. See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
+  Upload plugins and add marketplaces with **Add**. After you add a marketplace,
+  click **Marketplaces** next to **Add** to manage your marketplaces.
+  See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
 
 Each integration has its own access: an owner, an install setting, and the people it is shared with.
-A plugin holds skills only. It does not hold an integration and gives no access to one.
+A plugin holds skills and optional [hooks](/overview/core_features/plugin_hooks).
+A plugin can declare the integrations that it needs, but it does not hold an integration and gives no access to one.
 
 Users turn integrations on, connect their accounts,
 and set personal defaults in **Customize → Integrations** in the main sidebar (`/app/customize/integrations`).
 The [release notes](/changelog) list the old admin pages and where they are now.
 
-<video className="rounded-image" src="/assets/admins/plugins/admin_plugins_walkthrough.mp4" autoPlay muted loop playsInline aria-label="Walkthrough of managing Integrations and Plugins in the Admin Panel" />
+<video className="rounded-image" src="/assets/admins/plugins/admin_plugins_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of managing Integrations and Plugins in the Admin Panel" />
 
-## Plugin types
+## Integration types
 
-Onyx has three plugin types. Each type connects to a different kind of external system.
+Onyx has four integration types. Each type connects to a different kind of external system.
 
 | Type | What it connects | Where agents can use it | Use it when |
 | --- | --- | --- | --- |
 | [MCP](/admins/plugins/mcp) | A server that uses the [Model Context Protocol](https://modelcontextprotocol.io/) | Chat, custom agents and Scheduled Tasks | The vendor publishes an MCP server, or you run your own. |
 | [OpenAPI](/admins/plugins/openapi) | A REST API that you describe with an OpenAPI schema | Chat, custom agents and Scheduled Tasks | You have an internal or third-party REST API and no MCP server. |
+| [GraphQL](/admins/plugins/openapi#graphql-apis) | A GraphQL endpoint that you describe with its SDL schema | Chat, custom agents and Scheduled Tasks | You have a GraphQL API and no MCP server. |
 | [App](/admins/plugins/apps) | A catalog of API endpoints for one application, such as Slack or Gmail | Chat, custom agents and Scheduled Tasks | An agent must act as each user in a supported application, with action-level approvals. |
 
 <Tip>
   You can add the same service more than once. For example, add the Slack App and the Slack MCP server.
 </Tip>
 
-### Plugins compared to connectors
+### Integrations compared to connectors
 
-[Connectors](/admins/connectors/overview) and plugins solve different problems.
+[Connectors](/admins/connectors/overview) and integrations solve different problems.
 
-| | Connectors | Plugins |
+| | Connectors | Integrations |
 | --- | --- | --- |
 | Data | Index a copy of documents into the Onyx knowledge index | Call the external service live, at the time of the request |
-| Permissions | Onyx applies the permissions it syncs from the source, so each user finds only documents they can access | The external service applies its own permissions to the account that the plugin uses |
-| Actions | Read only | Read and write, if the service and the plugin allow it |
+| Permissions | Onyx applies the permissions it syncs from the source, so each user finds only documents they can access | The external service applies its own permissions to the account that the integration uses |
+| Actions | Read only | Read and write, if the service and the integration allow it |
 
 ## Add an integration
 

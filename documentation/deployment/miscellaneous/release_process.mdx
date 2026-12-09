@@ -92,7 +92,7 @@ The next cycle starts the following week with `release/vX.(Y+1)`.
 ## Update Best Practices
 
 To maintain a stable deployment, we recommend staying on the latest stable release.
-These are tagged with a version number like `v5.0.0`.
+These are tagged with a version number like `v6.0.0`.
 
 <Steps>
   <Step title="Check Versions API for Stable Version Tag">
@@ -108,7 +108,7 @@ These are tagged with a version number like `v5.0.0`.
     ```json Example Response expandable
     {
       "stable":{
-        "onyx":"v5.0.0",
+        "onyx":"v6.0.0",
         "relational_db":"postgres:15.2-alpine",
         "index":"opensearchproject/opensearch:3.10.1",
         "nginx":"nginx:1.30.7-alpine"},
@@ -131,7 +131,7 @@ These are tagged with a version number like `v5.0.0`.
 
   <Step title="Launch Onyx with the Version Tag">
     <Note>
-      Don't forget the `v` prefix! I.e. `v5.0.0` is correct, `5.0.0` is incorrect.
+      Don't forget the `v` prefix! I.e. `v6.0.0` is correct, `6.0.0` is incorrect.
     </Note>
 
     <AccordionGroup>
@@ -167,8 +167,8 @@ These are tagged with a version number like `v5.0.0`.
       ```
 
       ```bash From Tagged Version
-      git fetch origin tag v5.0.0
-      git switch --detach v5.0.0
+      git fetch origin tag v6.0.0
+      git switch --detach v6.0.0
 
       docker compose -f docker-compose.prod.yml up -d --build --force-recreate
       ```
@@ -179,7 +179,7 @@ These are tagged with a version number like `v5.0.0`.
 
       ```yaml values.yaml
       global:
-        version: "v5.0.0"
+        version: "v6.0.0"
       ```
     </Accordion>
   </Step>

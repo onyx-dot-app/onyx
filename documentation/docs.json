@@ -349,24 +349,29 @@
                 ]
               },
               "admins/managing_features/chat",
-              "admins/agents/overview",
-              {
-                "group": "Plugins",
-                "icon": "plug",
-                "pages": [
-                  "admins/plugins/overview",
-                  "admins/plugins/mcp",
-                  "admins/plugins/openapi",
-                  "admins/plugins/apps",
-                  "admins/managing_features/skills"
-                ]
-              },
               {
                 "group": "Built-in Actions",
                 "pages": [
                   "admins/actions/web_search",
                   "admins/actions/image_generation",
                   "admins/actions/voice_mode"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Agents & Plugins",
+            "pages": [
+              "admins/agents/overview",
+              "admins/managing_features/skills",
+              {
+                "group": "Integrations & Plugins",
+                "icon": "plug",
+                "pages": [
+                  "admins/plugins/overview",
+                  "admins/plugins/mcp",
+                  "admins/plugins/openapi",
+                  "admins/plugins/apps"
                 ]
               }
             ]
@@ -384,14 +389,10 @@
           {
             "group": "Advanced Configs",
             "pages": [
-              "admins/advanced_configs/spending_limits",
               "admins/advanced_configs/white_labeling",
               "admins/advanced_configs/llm_access_controls",
               "admins/advanced_configs/security_hardening",
               "admins/advanced_configs/hook_extensions",
-              "admins/advanced_configs/tracing",
-              "admins/advanced_configs/sandbox_status",
-              "admins/advanced_configs/service_status",
               "admins/advanced_configs/terraform_provider",
               "admins/getting_started/slack_bot_setup",
               "admins/miscellaneous/discord_bot"
@@ -402,7 +403,11 @@
             "pages": [
               "admins/analytics/overview",
               "admins/analytics/query_history",
-              "admins/analytics/custom_analytics"
+              "admins/analytics/custom_analytics",
+              "admins/advanced_configs/spending_limits",
+              "admins/advanced_configs/tracing",
+              "admins/advanced_configs/sandbox_status",
+              "admins/advanced_configs/service_status"
             ]
           },
           {
@@ -971,10 +976,6 @@
     {
       "source": "/deployment/miscellaneous/enterprise_edition",
       "destination": "/deployment/enterprise_edition"
-    },
-    {
-      "source": "/overview/onyx_anywhere/mobile_app",
-      "destination": "/overview/onyx_anywhere/desktop_app"
     },
     {
       "source": "/connectors/overview",
