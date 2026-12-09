@@ -12,6 +12,7 @@ import {
   minReasoningStop,
 } from "@/sections/model-selector/setting-controls";
 import * as Yup from "yup";
+import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 import type { useTranslations } from "next-intl";
 import { holdsAllModels } from "@/lib/languageModels/utils";
 import { useWellKnownLLMProvider } from "@/lib/languageModels/hooks";
@@ -253,6 +254,10 @@ export interface DefaultModelRequest {
 export interface ImageModelCandidate {
   name: string;
   base_model: string | null;
+  /** The saved image row's selection, when the provider has one. A save
+   *  sends every candidate with a saved row, so the row stores this
+   *  `base_model`, as a fetched chat row does. */
+  is_enabled?: boolean;
 }
 
 /** A staged change to one image model of the provider. */
@@ -363,15 +368,27 @@ export function withMissingModels<
 }
 
 /** Functional `setValues` updater applying {@link mergeFetchedModelConfigurations}.
- *  Fetched image generation models replace the form's image candidates. */
+ *  Fetched image generation models replace the form's image candidates;
+ *  `savedImageModels` gives each one with a saved image row its selection. */
 export function withFetchedModels<
   T extends {
     model_configurations: ModelConfiguration[];
     image_model_candidates?: ImageModelCandidate[];
     image_model_changes?: Record<string, ImageModelChange>;
   },
->(fetched: ModelConfiguration[], purpose: ModelSection = "chat") {
+>(
+  fetched: ModelConfiguration[],
+  purpose: ModelSection = "chat",
+  savedImageModels: ImageGenerationProviderModel[] = []
+) {
   const imageModels = fetched.filter((m) => m.supports_image_generation);
+  const savedSelection = new Map(
+    savedImageModels
+      .filter(
+        (m) => m.model_configuration_id !== null && m.supports_image_generation
+      )
+      .map((m) => [m.name, m.is_enabled])
+  );
   const fetchedImageNames = new Set(imageModels.map((m) => m.name));
   return (prev: T): T => {
     // A change staged for a candidate the fetch no longer lists would save
@@ -391,6 +408,9 @@ export function withFetchedModels<
       image_model_candidates: imageModels.map((m) => ({
         name: m.name,
         base_model: m.base_model ?? null,
+        ...(savedSelection.has(m.name) && {
+          is_enabled: savedSelection.get(m.name),
+        }),
       })),
       ...(prev.image_model_changes && {
         image_model_changes: Object.fromEntries(

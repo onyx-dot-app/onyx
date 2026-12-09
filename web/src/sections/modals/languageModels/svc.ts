@@ -21,9 +21,10 @@ import {
   TestApiKeyResult,
 } from "@/sections/modals/languageModels/utils";
 
-/** The staged image model changes, as the provider save's `image_models`.
- *  A model has one `is_enabled`, so a model the chat list disables in the
- *  same save stays disabled; a staged image rename does not re-enable it. */
+/** The staged image model changes, and each fetched image model with a
+ *  saved row, as the provider save's `image_models`. A model has one
+ *  `is_enabled`, so a model the chat list disables in the same save stays
+ *  disabled; a staged image rename does not re-enable it. */
 function imageModelsRequest(
   changes: Record<string, ImageModelChange> | undefined,
   disabledInChat: ReadonlySet<string>,
@@ -34,14 +35,22 @@ function imageModelsRequest(
   display_name?: string | null;
   base_model?: string | null;
 }[] {
-  return Object.entries(changes ?? {}).map(([name, change]) => {
+  const names = new Set([
+    ...Object.keys(changes ?? {}),
+    ...(candidates ?? [])
+      .filter((c) => c.is_enabled !== undefined)
+      .map((c) => c.name),
+  ]);
+  return [...names].map((name) => {
+    const change = changes?.[name];
     // A fetched or typed image deployment names the model behind it, or null
     // for none; a model the form did not find keeps its stored one.
     const candidate = candidates?.find((c) => c.name === name);
+    const isEnabled = change?.isEnabled ?? candidate?.is_enabled ?? false;
     return {
       name,
-      is_enabled: change.isEnabled && !disabledInChat.has(name),
-      ...(change.displayName !== undefined && {
+      is_enabled: isEnabled && !disabledInChat.has(name),
+      ...(change?.displayName !== undefined && {
         display_name: change.displayName,
       }),
       ...(candidate && { base_model: candidate.base_model }),

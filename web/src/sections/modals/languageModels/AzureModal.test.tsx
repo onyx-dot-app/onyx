@@ -9,6 +9,9 @@ import { LLMProviderView } from "@/lib/languageModels/types";
 
 const mockMutate = jest.fn();
 const mockCatalog: { loaded: boolean } = { loaded: true };
+const mockImageProviders: { data: unknown[] | undefined } = {
+  data: undefined,
+};
 jest.mock("swr", () => {
   const actual = jest.requireActual("swr");
   return {
@@ -17,17 +20,19 @@ jest.mock("swr", () => {
     __esModule: true,
     default: (key: string | null) => ({
       data:
-        key === "/api/admin/image-generation/catalog/azure" &&
-        mockCatalog.loaded
-          ? [
-              {
-                name: "gpt-image-1",
-                display_name: null,
-                is_recommended: false,
-                image_provider_id: null,
-              },
-            ]
-          : undefined,
+        key === "/api/admin/image-generation/llm-providers"
+          ? mockImageProviders.data
+          : key === "/api/admin/image-generation/catalog/azure" &&
+              mockCatalog.loaded
+            ? [
+                {
+                  name: "gpt-image-1",
+                  display_name: null,
+                  is_recommended: false,
+                  image_provider_id: null,
+                },
+              ]
+            : undefined,
       error: undefined,
       isLoading: false,
     }),
@@ -94,6 +99,7 @@ describe("Azure deployments listing", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockImageProviders.data = undefined;
     fetchSpy = jest.spyOn(global, "fetch");
   });
 
@@ -222,6 +228,75 @@ describe("Azure deployments listing", () => {
       );
       expect(save).toBeDefined();
       const body = JSON.parse(String((save![1] as RequestInit).body));
+      expect(body.image_models).toEqual([
+        { name: "team-images", is_enabled: true, base_model: "gpt-image-1" },
+      ]);
+    });
+  });
+
+  test("a save after a fetch from a new resource stores the model behind each saved image deployment", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    mockImageProviders.data = [
+      {
+        llm_provider_id: 3,
+        models: [
+          {
+            name: "team-images",
+            display_name: null,
+            base_model: "dall-e-3",
+            is_recommended: false,
+            model_configuration_id: 7,
+            is_enabled: true,
+            supports_image_generation: true,
+          },
+        ],
+      },
+    ];
+    fetchSpy.mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).includes("/azure/available-models")) {
+        return new Response(
+          JSON.stringify([
+            {
+              name: "team-images",
+              display_name: "team-images",
+              max_input_tokens: null,
+              supports_image_input: false,
+              supports_reasoning: false,
+              base_model: "gpt-image-1",
+              supports_image_generation: true,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ id: 3 }), { status: 200 });
+    });
+
+    render(
+      <AzureModal existingLlmProvider={provider({})} onOpenChange={() => {}} />
+    );
+
+    const endpoint = screen.getByPlaceholderText(/your-resource/);
+    await user.clear(endpoint);
+    await user.type(endpoint, "https://other-resource.services.ai.azure.com");
+    await user.click(await screen.findByText("Refresh models"));
+    await waitFor(() =>
+      expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("available-models")
+    );
+    await screen.findByText("gpt-image-1");
+    await user.click(screen.getByRole("button", { name: /update/i }));
+
+    await waitFor(() => {
+      const save = fetchSpy.mock.calls.find(
+        ([, init]) => (init as RequestInit | undefined)?.method === "PUT"
+      );
+      expect(save).toBeDefined();
+      const body = JSON.parse(String((save![1] as RequestInit).body));
+      expect(body.api_base).toBe(
+        "https://other-resource.services.ai.azure.com"
+      );
       expect(body.image_models).toEqual([
         { name: "team-images", is_enabled: true, base_model: "gpt-image-1" },
       ]);

@@ -873,9 +873,16 @@ function useListedImageModels(
     (model) => model.is_recommended || model.supports_image_generation
   );
   const listedNames = new Set(listed.map((model) => model.name));
+  const candidateByName = new Map(
+    (enabled ? (candidates ?? []) : []).map((c) => [c.name, c])
+  );
+  // A fetch names the model behind each deployment it lists, saved or not.
   // Image deployments a fetch or a typed name found (Azure), with no row yet.
   return [
-    ...listed,
+    ...listed.map((model) => {
+      const candidate = candidateByName.get(model.name);
+      return candidate ? { ...model, base_model: candidate.base_model } : model;
+    }),
     ...(enabled ? (candidates ?? []) : [])
       .filter((candidate) => !listedNames.has(candidate.name))
       .map(
@@ -1163,7 +1170,11 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
       if (signal.aborted) return;
       // A functional update, so edits made while the fetch ran survive.
       void setValues(
-        withFetchedModels(fetched, modelSection(providerName, purpose))
+        withFetchedModels(
+          fetched,
+          modelSection(providerName, purpose),
+          imageModels
+        )
       );
     });
 
