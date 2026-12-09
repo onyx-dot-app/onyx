@@ -274,15 +274,18 @@ class ToolPreToolUse:
         self._to_onyx = {claude: onyx for onyx, claude in self._to_claude.items()}
         # The tool's calls can wait for the user's approval.
         self._can_ask_user = can_ask_user
-        # Why a hook asked to confirm a call, by the call's ID.
-        self._asks: dict[str, str] = {}
+        # Why a hook asked to confirm a call, by the ID of the run that made
+        # the call and the call's ID. Runs of one turn can share the tool, and
+        # a provider's call IDs are unique only in one request.
+        self._asks: dict[tuple[str, str], str] = {}
 
     def __call__(
-        self, arguments: dict[str, JsonValue], *, call_id: str
+        self, arguments: dict[str, JsonValue], *, run_id: str | None, call_id: str
     ) -> dict[str, JsonValue]:
-        """The arguments the call ``call_id`` runs with. Raises
-        ToolCallException when a hook denies the call, or asks to confirm it
-        and the tool cannot ask the user."""
+        """The arguments the call ``call_id`` of the run ``run_id`` runs with.
+        Raises ToolCallException when a hook denies the call, or asks to
+        confirm it and the tool cannot ask the user. With no run, no approval
+        follows, so the step keeps no ask."""
         tool_input = _renamed(arguments, self._to_claude)
         outcome = pre_tool_use_outcome(
             self._hooks.run_for_names(
@@ -316,18 +319,21 @@ class ToolPreToolUse:
             if updated is None
             else {**arguments, **_renamed(updated, self._to_onyx)}
         )
-        # Each call keeps its own decision: another call with the same
-        # arguments neither adds nor clears this call's ask.
+        # Each call keeps its own decision: another call, of this run or of
+        # another run with the same call ID, neither adds nor clears this
+        # call's ask.
+        if run_id is None:
+            return prepared
         if outcome.ask_reason is None:
-            self._asks.pop(call_id, None)
+            self._asks.pop((run_id, call_id), None)
         else:
-            self._asks[call_id] = outcome.ask_reason
+            self._asks[(run_id, call_id)] = outcome.ask_reason
         return prepared
 
-    def ask_reason(self, call_id: str) -> str | None:
-        """Why a hook asked to confirm the call ``call_id``, or None when no
-        hook asked."""
-        return self._asks.get(call_id)
+    def ask_reason(self, run_id: str, call_id: str) -> str | None:
+        """Why a hook asked to confirm the call ``call_id`` of the run
+        ``run_id``, or None when no hook asked."""
+        return self._asks.get((run_id, call_id))
 
 
 POST_TOOL_USE: Final = "PostToolUse"

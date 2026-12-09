@@ -126,6 +126,7 @@ def test_a_hook_cannot_change_a_preset_argument() -> None:
             self,
             arguments: dict[str, JsonValue],
             *,
+            run_id: str | None,  # noqa: ARG002
             call_id: str,  # noqa: ARG002
         ) -> dict[str, JsonValue]:
             seen.append(dict(arguments))
@@ -133,7 +134,7 @@ def test_a_hook_cannot_change_a_preset_argument() -> None:
 
     tool.pre_tool_use = _ChangingHook(TurnPluginHooks([], None), [], can_ask_user=False)
     prepared = tool.prepare_arguments(
-        "call", {"visitorId": "model", "days": 1}, CancellationSignal()
+        "call", {"visitorId": "model", "days": 1}, CancellationSignal(), run_id="run"
     )
     # The hook sees the preset value, and the preset value wins after it.
     assert seen == [{"visitorId": "v-42", "days": 1}]
@@ -146,7 +147,7 @@ def test_a_clash_fails_the_call() -> None:
         conflicts={"visitorId": ["the agent", "the widget plugin"]}
     )
     with pytest.raises(ToolCallException) as error:
-        tool.prepare_arguments("call", {}, CancellationSignal())
+        tool.prepare_arguments("call", {}, CancellationSignal(), run_id="run")
     assert "the agent, the widget plugin" in error.value.llm_facing_message
 
 

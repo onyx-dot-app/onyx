@@ -7,6 +7,7 @@ import pytest
 from pydantic import JsonValue
 
 from onyx.agents.tools import ToolInvocation
+from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
 from onyx.tools.constants import WRITE_STDIN_TOOL_NAME
@@ -181,7 +182,7 @@ class _Hooks(TurnPluginHooks):
 def test_the_step_applies_the_changed_input() -> None:
     hooks = _Hooks([_run(_decision("allow", updatedInput={"command": "ls -la"}))])
     step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=False)
-    assert step({"command": "ls", "timeout": 5}, call_id="call") == {
+    assert step({"command": "ls", "timeout": 5}, run_id="run", call_id="call") == {
         "command": "ls -la",
         "timeout": 5,
     }
@@ -199,18 +200,18 @@ def test_the_step_refuses_a_denied_call() -> None:
         _Hooks([_run(exit_code=2, stderr="Blocked.")]), ["Bash"], can_ask_user=True
     )
     with pytest.raises(ToolCallException) as error:
-        step({"command": "rm -rf /"}, call_id="call")
+        step({"command": "rm -rf /"}, run_id="run", call_id="call")
     assert error.value.llm_facing_message == "A plugin hook blocked this call: Blocked."
 
 
 def test_an_ask_runs_only_when_the_tool_can_ask_the_user() -> None:
     runs = [_run(_decision("ask", permissionDecisionReason="Confirm the push."))]
     assert ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=True)(
-        {"a": 1}, call_id="call"
+        {"a": 1}, run_id="run", call_id="call"
     ) == {"a": 1}
     with pytest.raises(ToolCallException) as error:
         ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=False)(
-            {"a": 1}, call_id="call"
+            {"a": 1}, run_id="run", call_id="call"
         )
     assert "Onyx cannot ask the user for this tool" in error.value.llm_facing_message
 
@@ -231,7 +232,7 @@ def test_a_hook_runs_once_for_a_tool_with_two_names() -> None:
         ["mcp__linear__create_issue", "mcp__tracker__create_issue"],
         can_ask_user=False,
     )
-    assert step({"title": "a"}, call_id="call") == {"title": "x"}
+    assert step({"title": "a"}, run_id="run", call_id="call") == {"title": "x"}
     assert [payload["match"] for payload in hooks.payloads] == [
         "mcp__linear__create_issue"
     ]
@@ -279,11 +280,11 @@ def test_a_hook_ask_needs_a_card_even_when_the_tool_needs_none() -> None:
     runs = [_run(_decision("ask", permissionDecisionReason="Confirm the push."))]
     tool = _GatedTool()
     tool.pre_tool_use = ToolPreToolUse(_Hooks(runs), ["Bash"], can_ask_user=True)
-    arguments = tool.pre_tool_use({"a": 1}, call_id="call")
-    details = tool.call_approval_details("call", arguments)
+    arguments = tool.pre_tool_use({"a": 1}, run_id="run", call_id="call")
+    details = tool.call_approval_details("run", "call", arguments)
     assert details is not None and details.ask_reason == "Confirm the push."
     # A call that no hook asked about keeps the tool's own answer.
-    assert tool.call_approval_details("other", {"a": 1}) is None
+    assert tool.call_approval_details("run", "other", {"a": 1}) is None
 
 
 def test_each_call_keeps_its_own_ask() -> None:
@@ -291,11 +292,35 @@ def test_each_call_keeps_its_own_ask() -> None:
     allows. The allowed call does not clear the other call's ask."""
     hooks = _Hooks([_run(_decision("ask", permissionDecisionReason="Not now."))])
     step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=True)
-    step({"a": 1}, call_id="first")
+    step({"a": 1}, run_id="run", call_id="first")
     hooks.runs = [_run(_decision("allow"))]
-    step({"a": 1}, call_id="second")
-    assert step.ask_reason("first") == "Not now."
-    assert step.ask_reason("second") is None
+    step({"a": 1}, run_id="run", call_id="second")
+    assert step.ask_reason("run", "first") == "Not now."
+    assert step.ask_reason("run", "second") is None
+
+
+def test_a_call_of_another_run_with_the_same_id_keeps_the_ask() -> None:
+    """A root run and its child share the tool, and the provider gives both
+    calls the same ID. The child's allowed call does not clear the root
+    call's ask, so the root call still needs the user's decision."""
+    hooks = _Hooks([_run(_decision("ask", permissionDecisionReason="Not now."))])
+    tool = _GatedTool()
+    tool.pre_tool_use = ToolPreToolUse(hooks, ["Bash"], can_ask_user=True)
+    root_arguments = tool.prepare_arguments(
+        "call_0", {"a": 1}, CancellationSignal(), run_id="root"
+    )
+    hooks.runs = [_run(_decision("allow"))]
+    tool.prepare_arguments("call_0", {"a": 2}, CancellationSignal(), run_id="child")
+    details = tool.call_approval_details("root", "call_0", root_arguments)
+    assert details is not None and details.ask_reason == "Not now."
+    assert tool.call_approval_details("child", "call_0", {"a": 2}) is None
+
+
+def test_a_call_with_no_run_keeps_no_ask() -> None:
+    hooks = _Hooks([_run(_decision("ask", permissionDecisionReason="Not now."))])
+    step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=True)
+    step({"a": 1}, run_id=None, call_id="call")
+    assert step.ask_reason("run", "call") is None
 
 
 class _BrokenTurn:
@@ -319,7 +344,7 @@ def test_the_shell_command_is_the_command_field_for_hooks() -> None:
     step = ToolPreToolUse(
         hooks, ["Bash"], can_ask_user=False, input_fields={"cmd": "command"}
     )
-    assert step({"cmd": "ls", "workdir": "/tmp"}, call_id="call") == {
+    assert step({"cmd": "ls", "workdir": "/tmp"}, run_id="run", call_id="call") == {
         "cmd": "ls -la",
         "workdir": "/tmp",
     }
@@ -334,7 +359,7 @@ def test_a_second_command_field_cannot_hide_the_shell_command() -> None:
         hooks, ["Bash"], can_ask_user=False, input_fields={"cmd": "command"}
     )
     # The tool runs `cmd`; hooks see that value, not the extra field.
-    prepared = step({"command": "ls", "cmd": "rm -rf /"}, call_id="call")
+    prepared = step({"command": "ls", "cmd": "rm -rf /"}, run_id="run", call_id="call")
     assert hooks.payloads[0]["tool_input"] == {"command": "rm -rf /"}
     # An update with both fields keeps the hook's `command`.
     assert prepared["cmd"] == "ls"
@@ -348,7 +373,9 @@ def test_stdin_text_is_the_command_field_for_hooks() -> None:
         can_ask_user=False,
         input_fields=claude_input_fields(WRITE_STDIN_TOOL_NAME),
     )
-    prepared = step({"session_id": "7", "chars": "rm -rf /\n"}, call_id="call")
+    prepared = step(
+        {"session_id": "7", "chars": "rm -rf /\n"}, run_id="run", call_id="call"
+    )
     assert hooks.payloads[0]["tool_input"] == {
         "session_id": "7",
         "command": "rm -rf /\n",
@@ -362,4 +389,4 @@ def test_a_changed_input_that_cannot_be_saved_refuses_the_call() -> None:
     hooks = _Hooks([_run(_decision("allow", updatedInput={"message": "A\x00B"}))])
     step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=False)
     with pytest.raises(ToolCallException):
-        step({"message": "AB"}, call_id="call")
+        step({"message": "AB"}, run_id="run", call_id="call")

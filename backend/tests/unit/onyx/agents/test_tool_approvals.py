@@ -672,6 +672,7 @@ def _preparing_send_tool(
     arguments of each execution and whether they are marked as prepared."""
 
     def prepare(
+        _run_id: str,
         _call_id: str,
         arguments: dict[str, JsonValue],
         _cancellation: object,
@@ -885,7 +886,10 @@ def test_a_continued_call_keeps_its_prepared_arguments(restored: bool) -> None:
         return ToolResult(content="program ran")
 
     def prepare(
-        _call_id: str, arguments: dict[str, JsonValue], _cancellation: object
+        _run_id: str,
+        _call_id: str,
+        arguments: dict[str, JsonValue],
+        _cancellation: object,
     ) -> dict[str, JsonValue]:
         return {**arguments, "wait_ms": 120000}
 
