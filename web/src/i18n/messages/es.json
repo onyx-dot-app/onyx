@@ -16971,9 +16971,7 @@
         "uninstall": "Desinstalar",
         "share": "Compartir",
         "installPlugin": "Instalar plugin",
-        "uninstallPlugin": "Desinstalar plugin",
-        "installPluginLabel": "Instalar el plugin {name}",
-        "uninstallPluginLabel": "Desinstalar el plugin {name}"
+        "uninstallPlugin": "Desinstalar plugin"
       },
       "empty": {
         "title": "Aún no hay habilidades",

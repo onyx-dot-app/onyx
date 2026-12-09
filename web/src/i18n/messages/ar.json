@@ -16971,9 +16971,7 @@
         "uninstall": "إلغاء التثبيت",
         "share": "مشاركة",
         "installPlugin": "تثبيت الإضافة",
-        "uninstallPlugin": "إلغاء تثبيت الإضافة",
-        "installPluginLabel": "تثبيت الإضافة {name}",
-        "uninstallPluginLabel": "إلغاء تثبيت الإضافة {name}"
+        "uninstallPlugin": "إلغاء تثبيت الإضافة"
       },
       "empty": {
         "title": "لا توجد مهارات بعد",

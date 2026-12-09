@@ -16971,9 +16971,7 @@
         "uninstall": "アンインストール",
         "share": "共有",
         "installPlugin": "プラグインをインストール",
-        "uninstallPlugin": "プラグインをアンインストール",
-        "installPluginLabel": "プラグイン {name} をインストール",
-        "uninstallPluginLabel": "プラグイン {name} をアンインストール"
+        "uninstallPlugin": "プラグインをアンインストール"
       },
       "empty": {
         "title": "スキルはまだありません",

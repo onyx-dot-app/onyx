@@ -16971,9 +16971,7 @@
         "uninstall": "Deinstallieren",
         "share": "Teilen",
         "installPlugin": "Plugin installieren",
-        "uninstallPlugin": "Plugin deinstallieren",
-        "installPluginLabel": "Plugin {name} installieren",
-        "uninstallPluginLabel": "Plugin {name} deinstallieren"
+        "uninstallPlugin": "Plugin deinstallieren"
       },
       "empty": {
         "title": "Noch keine Skills",

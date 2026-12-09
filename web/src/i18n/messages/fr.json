@@ -16971,9 +16971,7 @@
         "uninstall": "Désinstaller",
         "share": "Partager",
         "installPlugin": "Installer le plugin",
-        "uninstallPlugin": "Désinstaller le plugin",
-        "installPluginLabel": "Installer le plugin {name}",
-        "uninstallPluginLabel": "Désinstaller le plugin {name}"
+        "uninstallPlugin": "Désinstaller le plugin"
       },
       "empty": {
         "title": "Aucune compétence pour le moment",

@@ -66,6 +66,7 @@ const VERSIONS: SkillVersion[] = [
 const SKILL = customFixture({
   id: "skill-1",
   user_permission: "OWNER",
+  current_version_id: "version-3",
   current_version_number: 3,
 });
 
@@ -166,7 +167,7 @@ describe("SkillVersionsTab", () => {
       version({ id: "v2", version_number: 2 }),
       version({ id: "v1", version_number: 1, review_status: "published" }),
     ]);
-    renderTab();
+    renderTab({ skill: { ...SKILL, current_version_id: "v4" } });
 
     expect(await screen.findByText("Pending review")).toBeVisible();
     expect(screen.getByText("Published")).toBeVisible();

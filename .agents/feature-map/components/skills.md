@@ -61,7 +61,8 @@
   only.
 - **Built-in skills** are always on. A built-in that depends on an unavailable
   service, such as image generation with no provider or the browser with
-  `ENABLE_BROWSER` off, is hidden. The built-in skill of a preset app, such
+  `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
+  still sees it, and its page's Status shows the server's reason. The built-in skill of a preset app, such
   as Slack or Linear, shows and loads only for a user who runs a plugin that
   holds that app ([[#built-in-app-skill-rule]]). A custom skill written for an
   app is an ordinary custom skill: it loads before the user connects the app.

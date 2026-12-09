@@ -58,7 +58,7 @@ export function useSkillAudience() {
         sourceFact,
         {
           label: sourceCopy("status"),
-          // The deployment can turn a built-in off, with its reason.
+          // An unavailable built-in shows the server's reason.
           value:
             skill.is_available === false && skill.unavailable_reason
               ? skill.unavailable_reason

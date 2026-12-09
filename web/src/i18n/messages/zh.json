@@ -16971,9 +16971,7 @@
         "uninstall": "卸载",
         "share": "共享",
         "installPlugin": "安装插件",
-        "uninstallPlugin": "卸载插件",
-        "installPluginLabel": "安装 {name} 插件",
-        "uninstallPluginLabel": "卸载 {name} 插件"
+        "uninstallPlugin": "卸载插件"
       },
       "empty": {
         "title": "还没有技能",

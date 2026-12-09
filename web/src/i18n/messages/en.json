@@ -16971,9 +16971,7 @@
         "uninstall": "Uninstall",
         "share": "Share",
         "installPlugin": "Install plugin",
-        "uninstallPlugin": "Uninstall plugin",
-        "installPluginLabel": "Install the {name} plugin",
-        "uninstallPluginLabel": "Uninstall the {name} plugin"
+        "uninstallPlugin": "Uninstall plugin"
       },
       "empty": {
         "title": "No skills yet",

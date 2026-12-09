@@ -16971,9 +16971,7 @@
         "uninstall": "설치 제거",
         "share": "공유",
         "installPlugin": "플러그인 설치",
-        "uninstallPlugin": "플러그인 제거",
-        "installPluginLabel": "{name} 플러그인 설치",
-        "uninstallPluginLabel": "{name} 플러그인 제거"
+        "uninstallPlugin": "플러그인 제거"
       },
       "empty": {
         "title": "아직 스킬이 없습니다",

@@ -406,8 +406,8 @@ test("the plugin's Overview shows its description beside its facts", async () =>
 describe("the page of a plugin's skill", () => {
   const notice =
     "This skill installs and uninstalls with the whole review-kit plugin.";
-  const install = "Install the review-kit plugin";
-  const uninstall = "Uninstall the review-kit plugin";
+  const install = "Install plugin";
+  const uninstall = "Uninstall plugin";
 
   function openSkill(overrides: Parameters<typeof customFixture>[0] = {}) {
     window.history.replaceState(
@@ -454,7 +454,7 @@ describe("the page of a plugin's skill", () => {
     const fetchMock = openSkill();
     expect(await screen.findByText(notice)).toBeVisible();
     expect(screen.getByRole("button", { name: install })).toHaveTextContent(
-      "Install plugin"
+      install
     );
 
     await setupUser().click(screen.getByRole("button", { name: install }));

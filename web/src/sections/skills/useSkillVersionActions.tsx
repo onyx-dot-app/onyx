@@ -41,6 +41,8 @@ export interface SkillVersionActions {
   /** Resolves to whether the restore finished, changed or not, and the
    * changed skill loaded. */
   restore: (version: SkillVersion) => Promise<boolean>;
+  /** Whether this is the current version the caller shows. */
+  isCurrent: (version: SkillVersion) => boolean;
   /** The author, date and plugin.json version of a version. */
   details: (version: SkillVersion) => string;
   /** Current, then Published or Pending review. */
@@ -169,6 +171,7 @@ export default function useSkillVersionActions({
     disabled: busy || isStale,
     markStale: () => setIsStale(true),
     restore,
+    isCurrent: (version) => version.id === currentVersion?.id,
     details: (version) =>
       [
         version.manifest_version,
@@ -181,7 +184,7 @@ export default function useSkillVersionActions({
         .filter((part): part is string => part !== null)
         .join(" · "),
     badges: (version) => [
-      ...(version.is_current
+      ...(version.id === currentVersion?.id
         ? [{ title: t("currentBadge"), color: "info" as const }]
         : []),
       ...(version.review_status === "draft"

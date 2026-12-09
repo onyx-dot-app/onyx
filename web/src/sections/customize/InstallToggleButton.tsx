@@ -2,13 +2,14 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
+import type { RichStr } from "@opal/types";
 
 interface InstallToggleButtonProps {
   installed: boolean;
   onClick: () => void;
   disabled?: boolean;
   /** The visible label, when Install or Uninstall alone is not enough. */
-  label?: string;
+  label?: string | RichStr;
   /** The accessible name, when the visible label needs the item's name. */
   ariaLabel?: string;
 }

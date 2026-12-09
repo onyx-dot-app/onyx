@@ -73,7 +73,7 @@ export default function SkillVersionsTab({
       showSorting: false,
       // The current version's row publishes it, as the older rows restore.
       cell: (version) =>
-        version.is_current
+        actions.isCurrent(version)
           ? actions.publishControl
           : !locked && (
               <Button

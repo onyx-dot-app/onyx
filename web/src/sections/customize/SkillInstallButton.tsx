@@ -30,13 +30,10 @@ export default function SkillInstallButton({
   return (
     <InstallToggleButton
       installed={installed}
-      {...(plugin && {
-        label: t(installed ? "uninstallPlugin" : "installPlugin"),
-        ariaLabel: t(
-          installed ? "uninstallPluginLabel" : "installPluginLabel",
-          { name: skill.name }
-        ),
-      })}
+      // The page heading names the plugin, so the label stays short.
+      label={
+        plugin ? t(installed ? "uninstallPlugin" : "installPlugin") : undefined
+      }
       disabled={enablement.isPending(skill.id)}
       onClick={() =>
         installed && onUninstall
