@@ -39,10 +39,12 @@ from onyx.chat.chat_utils import (
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
 from onyx.chat.files import (
+    build_session_files_prompt,
     collect_available_file_ids,
     convert_loaded_files_to_chat_files,
     determine_search_params,
     extract_context_files,
+    list_session_files,
     load_chat_files,
     place_chat_files,
     resolve_context_user_files,
@@ -990,6 +992,12 @@ def prepare_chat_turn(
             available_files = collect_available_file_ids(
                 chat_history, context_user_files
             )
+            session_files_prompt = build_session_files_prompt(
+                chat_session.id,
+                list_session_files(
+                    chat_history, context_files, new_msg_req.file_descriptors
+                ),
+            )
             memory = keep_chat_memory_prompt(
                 chat_session.id, get_memories(user, preferences, db_session)
             )
@@ -1018,6 +1026,7 @@ def prepare_chat_turn(
                         else ""
                     )
                     + (custom_prompt or "")
+                    + (session_files_prompt or "")
                     + (
                         render_skills_catalog(
                             chat_skills,
@@ -1275,6 +1284,7 @@ def prepare_chat_turn(
             preferred_tool_saved=server_started and saved_options is not None,
             chat_files_for_tools=chat_files_for_tools,
             custom_agent_prompt=custom_prompt,
+            session_files_prompt=session_files_prompt,
             user_memory_context=memory,
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,

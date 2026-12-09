@@ -105,6 +105,23 @@ Here is some additional context which may be relevant to the user query:
 """.strip()
 
 
+# The files of a chat, for tools that take a chat session ID or a file ID.
+SESSION_FILES_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+You can use the files below. Each line gives a file ID, the file name, and where the file comes from (chat, project or agent). When a tool asks for a chat session ID or a file ID, use these values.
+{file_lines}
+""".strip()
+
+SESSION_FILES_OVER_LIMIT_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+This chat has {file_count} files, too many to list here. When a tool asks for a chat session ID, use this value.
+""".strip()
+
+SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
+
+
 TOOL_PREFERENCE_REMINDER = (
     "The user selected these operations for this request: {operations}. "
     "{guidance} "

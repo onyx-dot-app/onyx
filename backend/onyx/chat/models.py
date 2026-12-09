@@ -896,6 +896,24 @@ class AvailableFiles(BaseModel):
     chat_file_ids: list[UUID] = []
 
 
+class SessionFileSource(str, Enum):
+    CHAT = "chat"
+    PROJECT = "project"
+    AGENT = "agent"
+
+
+class SessionFile(BaseModel):
+    """A file that a chat's agent can use. `file_id` is the ID that
+    `GET /chat/file/{file_id}` accepts: the user file's ID, or the stored
+    file's ID for a chat attachment without a user file."""
+
+    model_config = ConfigDict(frozen=True)
+
+    file_id: str
+    filename: str
+    source: SessionFileSource
+
+
 class ChatReminderContext(BaseModel):
     # The reminder to open pages after a web search, naming the tools as the
     # model calls them; None without the URL reading tool.
@@ -960,6 +978,8 @@ class ChatFeatureState(BaseModel):
     code_mode: bool
     base_prompt: str
     custom_prompt: str | None
+    # Checkpoints saved before the file list have none.
+    session_files_prompt: str | None = None
     request_context: str | None = None
     reminders_enabled: bool
     timezone: str = "UTC"
@@ -1032,6 +1052,8 @@ class ChatTurnSetup(BaseModel):
     auto_name: bool = False
     chat_files_for_tools: list[ChatFile]
     custom_agent_prompt: str | None
+    # The chat session ID and the chat's files (`build_session_files_prompt`).
+    session_files_prompt: str | None
     user_memory_context: UserMemoryContext
     use_memories: bool
     enable_memory_tool: bool

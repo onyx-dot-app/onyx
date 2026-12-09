@@ -767,6 +767,7 @@ def prepare_prompt(
     search_passage_cache: SearchPassageCache,
     user_info_prompt: Message | None = None,
     skills_catalog_message: Message | None = None,
+    session_files_message: Message | None = None,
     request_context_message: Message | None = None,
     agent_instructions: str | None = None,
     all_injected_file_metadata: dict[str, FileToolMetadata] | None = None,
@@ -797,6 +798,9 @@ def prepare_prompt(
     if agent_instructions is not None:
         # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
         result.append(SystemMessage(content=agent_instructions))
+    if session_files_message is not None:
+        # After the instructions, so a new file leaves their cache prefix intact.
+        result.append(session_files_message.model_copy())
     if context_files and (context_files.file_texts or context_files.image_files):
         result.append(
             _create_context_files_message(context_files, context_file_citations)

@@ -49,6 +49,7 @@ from onyx.db.models import (
     ChatSession,
     Persona,
     User,
+    UserFile,
     UserPreferences,
     UserProject,
 )
@@ -57,8 +58,10 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import (
     ChatFileInput,
+    ChatFileType,
     ChatLoadedFile,
     ExtractedContextFiles,
+    FileDescriptor,
     UserFileMetadata,
 )
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
@@ -214,6 +217,67 @@ def test_preparation_combines_project_and_agent_instructions(
     )
     assert setup.custom_agent_prompt == expected
     setup.admission.release()
+
+
+@pytest.mark.parametrize("max_listed_files", [200, 2])
+def test_preparation_lists_the_chats_files_with_the_session_id(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    max_listed_files: int,
+) -> None:
+    attachment_user_file_id = uuid4()
+    project_file = UserFile(id=uuid4(), name="plan.pdf")
+    agent_file = UserFile(id=uuid4(), name="style\nguide.md")
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message",
+        lambda **_kwargs: ChatMessage(
+            id=2,
+            message_type=MessageType.USER,
+            files=[
+                FileDescriptor(
+                    id="stored-attachment",
+                    type=ChatFileType.DOC,
+                    name="notes.txt",
+                    user_file_id=str(attachment_user_file_id),
+                ),
+                FileDescriptor(id="stored-image", type=ChatFileType.IMAGE),
+            ],
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.resolve_context_user_files",
+        lambda *_args: ContextUserFiles(
+            # A file of the project and of the agent is listed once.
+            project=[project_file, agent_file],
+            agent=[agent_file],
+        ),
+    )
+    monkeypatch.setattr(
+        "onyx.chat.process_message.capture_user_file_metadata", lambda _files: []
+    )
+    monkeypatch.setattr("onyx.chat.files.SESSION_FILE_LIST_MAX_FILES", max_listed_files)
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        User(id=uuid4(), email="reader@example.com"),
+        llm_overrides=None,
+    )
+    setup.admission.release()
+
+    prompt = setup.session_files_prompt
+    assert prompt is not None
+    assert f"Chat session ID: {chat_session.id}" in prompt
+    lines = [
+        f"- {attachment_user_file_id}: notes.txt (chat)",
+        "- stored-image: stored-image (chat)",
+        f"- {project_file.id}: plan.pdf (project)",
+        f"- {agent_file.id}: style guide.md (project)",
+    ]
+    if max_listed_files >= len(lines):
+        assert prompt.endswith("\n".join(lines))
+    else:
+        assert "This chat has 4 files, too many to list here." in prompt
+        assert not any(line in prompt for line in lines)
 
 
 @pytest.fixture

@@ -180,6 +180,7 @@ class ChatFeature(AgentFeature):
         persona: PersonaPromptConfig | None,
         user_memory_context: UserMemoryContext | None,
         llm: LLM,
+        session_files_prompt: str | None = None,
         preferred_tool: ToolPreference | None = None,
         chat_files: list[ChatFile] | None = None,
         reasoning_effort: ReasoningEffort = ReasoningEffort.AUTO,
@@ -221,6 +222,12 @@ class ChatFeature(AgentFeature):
                 wait_line=agent_shape.wait_line
             )
         self.custom_agent_prompt = custom_agent_prompt
+        self.session_files_prompt = session_files_prompt
+        # A user message, like the custom prompt before it: some chat
+        # templates refuse a system message after a user message.
+        self.session_files_message = (
+            UserMessage(content=session_files_prompt) if session_files_prompt else None
+        )
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
@@ -522,6 +529,7 @@ class ChatFeature(AgentFeature):
             code_mode=self.code_mode,
             base_prompt=self.base_system_prompt,
             custom_prompt=self.custom_agent_prompt,
+            session_files_prompt=self.session_files_prompt,
             request_context=self.additional_context,
             reminders_enabled=self.reminders_enabled,
             timezone=self.timezone,
@@ -686,6 +694,7 @@ class ChatFeature(AgentFeature):
                 user_info_prompt=prompt.user_info_prompt,
                 skills_catalog_message=self.skills_catalog_message,
                 custom_agent_prompt=prompt.custom_prompt,
+                session_files_message=self.session_files_message,
                 reminder_message=prompt.reminder,
                 request_context_message=UserMessage(
                     content=ADDITIONAL_CONTEXT_PROMPT.format(
@@ -785,6 +794,7 @@ def build_chat_agent(
         tools=tools,
         code_mode=CODE_MODE_ENABLED,
         custom_agent_prompt=setup.custom_agent_prompt,
+        session_files_prompt=setup.session_files_prompt,
         additional_context=additional_context,
         context_files=setup.extracted_context_files,
         persona=setup.persona,
