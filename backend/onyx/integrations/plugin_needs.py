@@ -72,21 +72,23 @@ def _url_matches(
     return by_url.get(key, []) if key is not None else []
 
 
-def need_server_names(
+def need_integration_ids(
     needs: Iterable[PluginNeed], integrations: Sequence[MemberIntegration]
-) -> dict[int, set[str]]:
-    """For each integration, the names that the supported needs give its
-    server. Unlike ``need_views``, every integration that shares a need's
-    URL gets the name, not only the one closest to usable."""
+) -> list[tuple[str, frozenset[int]]]:
+    """Each need's server name, with the integrations whose server it is:
+    none for an unsupported need. Unlike ``need_views``, every integration
+    that shares a need's URL matches, not only the one closest to usable."""
     by_url = _integrations_by_url(integrations)
-    names: dict[int, set[str]] = {}
+    matches: list[tuple[str, frozenset[int]]] = []
     for need in needs:
         need = _checked_need(need)
-        if not need.supported:
-            continue
-        for integration in _url_matches(need, by_url):
-            names.setdefault(integration.id, set()).add(need.name)
-    return names
+        ids = (
+            frozenset(integration.id for integration in _url_matches(need, by_url))
+            if need.supported
+            else frozenset[int]()
+        )
+        matches.append((need.name, ids))
+    return matches
 
 
 def need_views(

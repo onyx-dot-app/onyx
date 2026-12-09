@@ -142,7 +142,11 @@ def test_one_hook_changes_the_input_and_two_refuse_the_call() -> None:
             "linear_create_issue",
             (7, "create_issue"),
             {7: {"linear", "tracker"}},
-            ["mcp__linear__create_issue", "mcp__tracker__create_issue"],
+            [
+                "mcp__linear__create_issue",
+                "mcp__tracker__create_issue",
+                "mcp__integration_7__create_issue",
+            ],
         ),
         ("x", (7, "create_issue"), {}, ["mcp__integration_7__create_issue"]),
     ],
