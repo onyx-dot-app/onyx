@@ -29,7 +29,7 @@ declare global {
   }
 }
 
-/** The queueing stand-in for `window.Cal`, and the script that replaces it. */
+/** The queueing stand-in for `window.Cal`, which `embed.js` replaces. */
 function installCal(): CalGlobal {
   const cal = ((...args: CalArgs) => {
     const [command, namespace] = args;
@@ -48,17 +48,38 @@ function installCal(): CalGlobal {
   cal.ns = {};
   cal.loaded = true;
   window.Cal = cal;
-
-  const script = document.createElement("script");
-  script.src = EMBED_JS_URL;
-  document.head.appendChild(script);
   return cal;
 }
 
-/** One cal.com namespace's API, loading `embed.js` on first use. Resolves
- * once the namespace exists, as cal.com's own snippet waits for it. */
-export function getCalApi(namespace: string): Promise<CalApi> {
-  const cal = window.Cal ?? installCal();
+let embedLoad: Promise<void> | null = null;
+
+/** Loads `embed.js` once. A failed load removes the script and the stand-in,
+ * so the next call tries again. */
+function loadEmbed(): Promise<void> {
+  if (embedLoad) return embedLoad;
+  if (window.Cal) return Promise.resolve();
+  const cal = installCal();
+  embedLoad = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = EMBED_JS_URL;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      script.remove();
+      if (window.Cal === cal) delete window.Cal;
+      embedLoad = null;
+      reject(new Error("cal.com's embed.js did not load"));
+    };
+    document.head.appendChild(script);
+  });
+  return embedLoad;
+}
+
+/** One cal.com namespace's API, once `embed.js` has loaded. Rejects when the
+ * script does not load. */
+export async function getCalApi(namespace: string): Promise<CalApi> {
+  await loadEmbed();
+  const cal = window.Cal;
+  if (!cal) throw new Error("cal.com's embed.js did not load");
   if (!cal.ns[namespace]) cal("init", namespace);
   return new Promise((resolve) => {
     const ready = () => {

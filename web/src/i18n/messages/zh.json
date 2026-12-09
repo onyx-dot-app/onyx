@@ -14578,6 +14578,10 @@
           "description": "我们会在一个工作日内回复到 {email}。在此期间，您可以继续使用 Playground。"
         },
         "back": "返回",
+        "call": {
+          "loadFailed": "预约页面未能加载。",
+          "openPage": "打开预约页面"
+        },
         "handoff": {
           "talkToSales": "请联系销售。",
           "askAdmin": "请联系您的管理员。"

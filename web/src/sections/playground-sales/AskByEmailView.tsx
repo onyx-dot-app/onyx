@@ -1,47 +1,31 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, InputTextArea, InputTypeIn, Modal } from "@opal/components";
 import { SvgArrowLeft } from "@opal/icons";
-import { InputVertical, toast } from "@opal/layouts";
-import { sendSalesLead } from "@/lib/playground-sales/svc";
-import type { SalesSource } from "@/lib/playground-sales/types";
+import { InputVertical } from "@opal/layouts";
 
 export interface AskByEmailViewProps {
   email: string;
-  source: SalesSource;
+  message: string;
+  onMessageChange: (message: string) => void;
+  /** True while the lead is being sent. */
+  sending: boolean;
   onBack: () => void;
-  onSent: () => void;
+  onSend: () => void;
 }
 
-/** The admin's account email and an optional question, sent to sales. */
+/** The admin's account email and an optional question for sales. The panel
+ * owns the draft, so Back keeps it. */
 export default function AskByEmailView({
   email,
-  source,
+  message,
+  onMessageChange,
+  sending,
   onBack,
-  onSent,
+  onSend,
 }: AskByEmailViewProps) {
   const t = useTranslations("common.playground.sales");
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
-
-  async function send() {
-    setSending(true);
-    try {
-      await sendSalesLead({
-        kind: "email",
-        message: message.trim() || undefined,
-        source,
-      });
-      onSent();
-    } catch {
-      toast.error(t("email.sendFailed"));
-    } finally {
-      setSending(false);
-    }
-  }
-
   return (
     <>
       <Modal.Body>
@@ -57,7 +41,7 @@ export default function AskByEmailView({
             id="talk-to-sales-message"
             placeholder={t("email.messagePlaceholder")}
             value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            onChange={(event) => onMessageChange(event.target.value)}
             rows={5}
             maxLength={2000}
           />
@@ -67,7 +51,7 @@ export default function AskByEmailView({
         <Button prominence="secondary" icon={SvgArrowLeft} onClick={onBack}>
           {t("back")}
         </Button>
-        <Button onClick={send} disabled={sending}>
+        <Button onClick={onSend} disabled={sending}>
           {sending ? t("email.sending") : t("email.send")}
         </Button>
       </Modal.Footer>

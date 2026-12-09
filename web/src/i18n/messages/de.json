@@ -14578,6 +14578,10 @@
           "description": "Sie erhalten innerhalb eines Werktags eine Antwort an {email}. Sie können den Playground in der Zwischenzeit weiter nutzen."
         },
         "back": "Zurück",
+        "call": {
+          "loadFailed": "Die Buchungsseite wurde nicht geladen.",
+          "openPage": "Buchungsseite öffnen"
+        },
         "handoff": {
           "talkToSales": "Vertrieb kontaktieren.",
           "askAdmin": "Wenden Sie sich an Ihren Administrator."

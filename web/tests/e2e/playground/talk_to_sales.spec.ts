@@ -55,9 +55,9 @@ test.describe("Playground Talk to sales @playground", () => {
 
     await sales.goto();
     await sales.open();
-    await sales.bookCall.click();
+    await sales.openBookingPage();
 
-    await expect(sales.calendar).toBeVisible({ timeout: 60000 });
+    await expect(sales.calendar).toBeVisible();
   });
 
   test("a link with talk-to-sales opens the panel on any page", async ({

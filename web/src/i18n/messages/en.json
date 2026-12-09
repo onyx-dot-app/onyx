@@ -14578,6 +14578,10 @@
           "description": "Expect an answer at {email} within one working day. You can keep using the playground in the meantime."
         },
         "back": "Back",
+        "call": {
+          "loadFailed": "The booking page did not load.",
+          "openPage": "Open the booking page"
+        },
         "handoff": {
           "talkToSales": "Talk to sales.",
           "askAdmin": "Contact your admin."

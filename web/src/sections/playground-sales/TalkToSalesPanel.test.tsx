@@ -64,6 +64,37 @@ describe("Talk to sales panel", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  test("Back keeps the draft, and a pending send cannot be sent twice", async () => {
+    const user = userEvent.setup();
+    let answer: (value: Response) => void = () => undefined;
+    const fetchMock = jest
+      .spyOn(global, "fetch")
+      .mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
+    renderOpen();
+
+    await user.click(screen.getByRole("button", { name: "Ask by email" }));
+    const question = screen.getByRole("textbox", {
+      name: /What Would You Like/,
+    });
+    await user.type(question, "Pricing?");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Ask by email" }));
+    expect(
+      screen.getByRole("textbox", { name: /What Would You Like/ })
+    ).toHaveValue("Pricing?");
+
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Ask by email" }));
+    expect(screen.getByRole("button", { name: /Sending/ })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    answer(new Response(null, { status: 204 }));
+    expect(
+      await screen.findByText("Thanks. We will reply by email.")
+    ).toBeInTheDocument();
+  });
+
   test("an empty question still sends, without a message", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch({ [`POST ${LEAD_URL}`]: null });

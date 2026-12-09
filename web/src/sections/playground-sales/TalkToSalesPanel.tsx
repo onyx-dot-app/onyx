@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Modal, SelectCard } from "@opal/components";
 import { SvgCalendar, SvgHeadsetMic, SvgMail } from "@opal/icons";
-import { ContentAction, Section } from "@opal/layouts";
-import type { IconFunctionComponent } from "@opal/types";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { ContentAction, Section, toast } from "@opal/layouts";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { useSalesChoices } from "@/lib/playground-sales/hooks";
 import { sendSalesLead } from "@/lib/playground-sales/svc";
 import type { SalesSource } from "@/lib/playground-sales/types";
@@ -18,8 +19,8 @@ type PanelView = "choose" | "call" | "email" | "booked" | "sent";
 
 interface ChoiceProps {
   icon: IconFunctionComponent;
-  title: string;
-  description: string;
+  title: string | RichStr;
+  description: string | RichStr;
   onClick: () => void;
 }
 
@@ -31,7 +32,7 @@ function Choice({ icon, title, description, onClick }: ChoiceProps) {
       rounding={4}
       onClick={onClick}
       role="button"
-      aria-label={title}
+      aria-label={toPlainString(title)}
     >
       <ContentAction
         font="main-content-emphasis"
@@ -56,7 +57,25 @@ function TalkToSalesViews({ source, onClose }: TalkToSalesViewsProps) {
   const { user } = useUser();
   const choices = useSalesChoices();
   const [view, setView] = useState<PanelView>("choose");
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
   const email = user?.email ?? "";
+
+  async function sendEmail() {
+    setSending(true);
+    try {
+      await sendSalesLead({
+        kind: "email",
+        message: message.trim() || undefined,
+        source,
+      });
+      setView("sent");
+    } catch {
+      toast.error(t("email.sendFailed"));
+    } finally {
+      setSending(false);
+    }
+  }
 
   function booked() {
     setView("booked");
@@ -74,9 +93,11 @@ function TalkToSalesViews({ source, onClose }: TalkToSalesViewsProps) {
     return (
       <AskByEmailView
         email={email}
-        source={source}
+        message={message}
+        onMessageChange={setMessage}
+        sending={sending}
         onBack={() => setView("choose")}
-        onSent={() => setView("sent")}
+        onSend={sendEmail}
       />
     );
   }

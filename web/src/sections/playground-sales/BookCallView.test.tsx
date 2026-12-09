@@ -1,4 +1,4 @@
-import { render, waitFor } from "@tests/setup/test-utils";
+import { render, screen, waitFor } from "@tests/setup/test-utils";
 import type { CalApi } from "@/lib/calcom/embed";
 import BookCallView from "@/sections/playground-sales/BookCallView";
 
@@ -7,12 +7,14 @@ const mockApi: CalApi = (...args) => {
   calls.push(args);
 };
 
+let mockLoad: () => Promise<CalApi> = () => Promise.resolve(mockApi);
 jest.mock("@/lib/calcom/embed", () => ({
-  getCalApi: () => Promise.resolve(mockApi),
+  getCalApi: () => mockLoad(),
 }));
 
 beforeEach(() => {
   calls.length = 0;
+  mockLoad = () => Promise.resolve(mockApi);
 });
 
 function callOf(name: string): Record<string, unknown> {
@@ -59,5 +61,17 @@ describe("book a call", () => {
 
     unmount();
     expect(callOf("off")).toEqual(listener);
+  });
+
+  test("links to the booking page when cal.com's script does not load", async () => {
+    mockLoad = () => Promise.reject(new Error("did not load"));
+    renderView();
+
+    expect(
+      await screen.findByText("The booking page did not load.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open the booking page/ })
+    ).toHaveAttribute("href", "https://cal.com/team/onyx/demo");
   });
 });

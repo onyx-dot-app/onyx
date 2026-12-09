@@ -42,6 +42,10 @@ export class TalkToSalesPanel {
     await expect(this.panel).toBeVisible();
   }
 
+  async openBookingPage(): Promise<void> {
+    await this.bookCall.click();
+  }
+
   async askSales(question: string): Promise<void> {
     await this.askByEmail.click();
     await this.question.fill(question);

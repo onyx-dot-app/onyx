@@ -14578,6 +14578,10 @@
           "description": "Espere uma resposta em {email} em um dia útil. Enquanto isso, você pode continuar usando o playground."
         },
         "back": "Voltar",
+        "call": {
+          "loadFailed": "A página de reservas não carregou.",
+          "openPage": "Abrir a página de reservas"
+        },
         "handoff": {
           "talkToSales": "Fale com vendas.",
           "askAdmin": "Fale com seu administrador."
