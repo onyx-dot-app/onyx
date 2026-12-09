@@ -12585,7 +12585,7 @@
               "status": "{change, select, created {تم إنشاء المهارة {name}} unchanged {لم تتغير المهارة {name}} other {تم تحديث المهارة {name}}}"
             },
             "skills": {
-              "status": "{count, plural, zero {لم يتم تغيير أي مهارة} one {تم تغيير مهارة واحدة} two {تم تغيير مهارتين} few {تم تغيير # مهارات} many {تم تغيير # مهارة} other {تم تغيير # مهارة}}"
+              "status": "{count, plural, =0 {لم يتم تغيير أي مهارة} zero {لم يتم تغيير أي مهارة} one {تم تغيير مهارة واحدة} two {تم تغيير مهارتين} few {تم تغيير # مهارات} many {تم تغيير # مهارة} other {تم تغيير # مهارة}}"
             },
             "skillCard": {
               "description": "{change, select, created {مهارة جديدة، خاصة بك ومفعّلة في محادثاتك} unchanged {لا جديد للحفظ} other {تم حفظ إصدار جديد}}",

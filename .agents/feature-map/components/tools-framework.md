@@ -271,10 +271,12 @@ both in its research phase, its research agents bind both, and each gets the
 skills catalog. The two tools have no
 tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
 call renders as a skill step with the skill icon, titled "Read skill {name}"
-or "Loaded skill {name}", with no body
+or "Loaded skill {name}"
 (`web/src/lib/timeline/chat/renderers/skill/SkillToolRenderer.tsx`). A direct
 `skills_list` call renders through the same renderer as a skill step titled
-"Listed skills", with a list icon and no body. In code mode they are `IMMEDIATE`
+"Listed skills", with a list icon. The tools stream their result text, so a
+read step opens to the SKILL.md it read and a list step to what it listed;
+a failed call has no body. In code mode they are `IMMEDIATE`
 functions that return text (`tools.skills_list`, `tools.skills_read` or
 `tools.skill`), and the
 chat agent's skills catalog names them so. SKILL.md text that the program

@@ -17,7 +17,6 @@ import zlib
 from typing import Final
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import WEB_DOMAIN
@@ -29,6 +28,7 @@ from onyx.db.skill import (
     fetch_chat_editable_skill,
     fetch_chat_editable_skills_named,
     list_chat_editable_skills,
+    lock_skills_for_save,
     replace_skill_bundle,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -36,6 +36,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.skills.bundle import (
     SKILL_MD_NAME,
+    STORED_ZIP_MAX_BYTES,
     bundle_path,
     compute_bundle_manifest,
     is_ignored_bundle_path,
@@ -43,34 +44,28 @@ from onyx.skills.bundle import (
     write_custom_bundle_files,
 )
 from onyx.skills.content import read_skill_bundle_blob
-from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
+from onyx.skills.ingest import (
+    IngestedBundle,
+    delete_bundle_blob,
+    ingest_skill_bundle,
+)
 from onyx.skills.metadata import parse_skill_md_frontmatter, with_skill_md_name
+from onyx.skills.models import (
+    EditableSkill,
+    EditableSkillPage,
+    SavedSkill,
+    SkillFile,
+)
 from onyx.skills.naming import name_error
 
 EDITABLE_SKILLS_PER_PAGE: Final = 50
+# The current bundles that one tool call holds while it changes several
+# skills. One skill of any size always fits.
+STAGED_BUNDLES_MAX_BYTES: Final = STORED_ZIP_MAX_BYTES
 
 
 class SkillAuthoringError(Exception):
     """A change the model can fix; the message is model-facing."""
-
-
-class EditableSkill(BaseModel):
-    """A skill that the user may edit, as the authoring tools list it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    id: UUID
-    name: str
-    folder: str
-    description: str
-    version_id: UUID
-    # None: the user is the author.
-    shared_by: str | None
-
-
-class EditableSkillPage(BaseModel):
-    skills: list[EditableSkill]
-    total: int
 
 
 def skill_url(skill_id: UUID) -> str:
@@ -90,7 +85,9 @@ def list_editable_skills(
             EditableSkill(
                 id=row.id,
                 name=row.name,
-                folder=row.name if row.same_name_count == 1 else str(row.id),
+                folder=row.name
+                if row.same_name_count == 1 and _as_uuid(row.name) is None
+                else str(row.id),
                 description=row.description,
                 version_id=row.version_id,
                 shared_by=None
@@ -111,9 +108,16 @@ def _as_uuid(text: str) -> UUID | None:
 
 
 def find_editable_skill(folder: str, user: User, db_session: Session) -> Plugin | None:
-    """The skill that `folder` names: the one editable skill of that name,
-    else the editable skill with that id. Raises SkillAuthoringError when
-    several editable skills have the name."""
+    """The skill that `folder` names: the editable skill with that id, else
+    the one editable skill of that name. A skill's name can look like an id,
+    so the id comes first, and the list gives such a skill its id as its
+    folder. Raises SkillAuthoringError when several editable skills have the
+    name."""
+    skill_id = _as_uuid(folder)
+    if skill_id is not None:
+        plugin = fetch_chat_editable_skill(skill_id, user, db_session)
+        if plugin is not None:
+            return plugin
     named = fetch_chat_editable_skills_named(folder, user, db_session)
     if len(named) > 1:
         raise SkillAuthoringError(
@@ -121,12 +125,7 @@ def find_editable_skill(folder: str, user: User, db_session: Session) -> Plugin 
             "the skill's id as its folder: "
             + ", ".join(f"{plugin.id}/" for plugin in named)
         )
-    if named:
-        return named[0]
-    skill_id = _as_uuid(folder)
-    if skill_id is None:
-        return None
-    return fetch_chat_editable_skill(skill_id, user, db_session)
+    return named[0] if named else None
 
 
 def split_skill_path(path: str) -> tuple[str, str]:
@@ -145,11 +144,6 @@ def split_skill_path(path: str) -> tuple[str, str]:
         except OnyxError as error:
             raise SkillAuthoringError(f"Invalid path '{path}': {error.detail}")
     return folder, inner
-
-
-class SkillFile(BaseModel):
-    path: str
-    size: int
 
 
 def skill_files(plugin: Plugin, db_session: Session) -> list[SkillFile]:
@@ -302,34 +296,24 @@ class SkillDraft:
         return with_skill_md_name(raw.decode("utf-8"), skill_name).encode("utf-8")
 
 
-class SavedSkill(BaseModel):
-    """A skill that a save created or changed."""
-
-    id: UUID
-    name: str
-    folder: str
-    created: bool
-    # None: the files equal the current version, so no version was added.
-    version_id: UUID | None
-
-    @property
-    def url(self) -> str:
-        return skill_url(self.id)
-
-
 class SkillDrafts:
-    """The skills that one tool call reads and changes, by folder."""
+    """The skills that one tool call reads and changes. A folder can name a
+    skill by its name or by its id, so each skill has one draft, whichever
+    folder named it first."""
 
     def __init__(self, user: User, db_session: Session):
         self.user = user
         self.db_session = db_session
-        self._drafts: dict[str, SkillDraft] = {}
+        self._drafts: list[SkillDraft] = []
+        self._by_folder: dict[str, SkillDraft] = {}
+        self._by_skill: dict[UUID, SkillDraft] = {}
+        self._staged_bytes = 0
 
     def draft(self, folder: str, *, create: bool) -> SkillDraft:
         """The draft of the skill in `folder`. With `create`, a folder that
         names no skill that the user can edit starts a new skill."""
-        if folder in self._drafts:
-            return self._drafts[folder]
+        if folder in self._by_folder:
+            return self._by_folder[folder]
         plugin = find_editable_skill(folder, self.user, self.db_session)
         if plugin is None:
             if not create:
@@ -342,36 +326,54 @@ class SkillDrafts:
             error = name_error(folder, f"skill name '{folder}'")
             if error is not None:
                 raise SkillAuthoringError(error)
-        draft = SkillDraft(folder, plugin, self.db_session)
-        self._drafts[folder] = draft
+            draft = SkillDraft(folder, None, self.db_session)
+            self._drafts.append(draft)
+        elif plugin.id in self._by_skill:
+            draft = self._by_skill[plugin.id]
+        else:
+            draft = SkillDraft(folder, plugin, self.db_session)
+            self._staged_bytes += len(draft.base_bundle or b"")
+            if self._by_skill and self._staged_bytes > STAGED_BUNDLES_MAX_BYTES:
+                raise SkillAuthoringError(
+                    "These skills are too large to change in one call (more "
+                    f"than {STAGED_BUNDLES_MAX_BYTES // (1024 * 1024)} MiB "
+                    "together). Change fewer skills in each call."
+                )
+            self._drafts.append(draft)
+            self._by_skill[plugin.id] = draft
+        self._by_folder[folder] = draft
         return draft
 
     def save(self) -> list[SavedSkill]:
         """Save every changed draft in one transaction: create each new skill
         and add one version to each changed skill. Nothing is saved when one
-        fails."""
+        fails. The bundles are stored before any lock is taken; then the
+        changed skills are locked in id order, so two saves that change the
+        same skills cannot deadlock."""
         file_store = get_default_file_store()
         stored_blobs: list[str] = []
         unused_blobs: list[str] = []
         saved: list[SavedSkill] = []
+        changed = [draft for draft in self._drafts if draft.changed]
         try:
-            for draft in self._drafts.values():
-                if not draft.changed:
-                    continue
-                saved.append(self._save_draft(draft, stored_blobs, unused_blobs))
+            ingested = [self._ingest(draft, stored_blobs) for draft in changed]
+            existing = [draft.plugin.id for draft in changed if draft.plugin]
+            if existing:
+                lock_skills_for_save(existing, self.user, self.db_session)
+            for draft, bundle in zip(changed, ingested, strict=True):
+                saved.append(self._write(draft, bundle, stored_blobs, unused_blobs))
             self.db_session.commit()
         except Exception:
             self.db_session.rollback()
-            for blob in stored_blobs:
+            for blob in stored_blobs + unused_blobs:
                 delete_bundle_blob(file_store, blob)
             raise
         for blob in unused_blobs:
             delete_bundle_blob(file_store, blob)
         return saved
 
-    def _save_draft(
-        self, draft: SkillDraft, stored_blobs: list[str], unused_blobs: list[str]
-    ) -> SavedSkill:
+    def _ingest(self, draft: SkillDraft, stored_blobs: list[str]) -> IngestedBundle:
+        """Build the draft's bundle and store its blob."""
         file_store = get_default_file_store()
         plugin = draft.plugin
         if plugin is None:
@@ -385,6 +387,32 @@ class SkillDrafts:
                     f"{draft.folder}/{SKILL_MD_NAME} must be the folder name "
                     f"'{draft.folder}'."
                 )
+            return ingested
+        stored_name = get_stored_version_content(
+            plugin.current_version_id, self.db_session
+        ).name
+        ingested = ingest_skill_bundle(
+            draft.bundle(stored_name or plugin.name),
+            f"{plugin.name}.zip",
+            file_store,
+            expected_name=stored_name or plugin.name,
+            public_name=plugin.name,
+            # write_custom_bundle_files applied the limits that fit the change.
+            upload_limits=False,
+        )
+        stored_blobs.append(ingested.bundle_file_id)
+        return ingested
+
+    def _write(
+        self,
+        draft: SkillDraft,
+        ingested: IngestedBundle,
+        stored_blobs: list[str],
+        unused_blobs: list[str],
+    ) -> SavedSkill:
+        """Create the draft's skill, or add a version to it."""
+        plugin = draft.plugin
+        if plugin is None:
             created = create_custom_skill__no_commit(
                 ingested, self.user, self.db_session
             )
@@ -396,20 +424,6 @@ class SkillDrafts:
                 created=True,
                 version_id=created.current_version_id,
             )
-        stored_name = get_stored_version_content(
-            plugin.current_version_id, self.db_session
-        ).name
-        base = draft.bundle(stored_name or plugin.name)
-        ingested = ingest_skill_bundle(
-            base,
-            f"{plugin.name}.zip",
-            file_store,
-            expected_name=stored_name or plugin.name,
-            public_name=plugin.name,
-            # write_custom_bundle_files applied the limits that fit the change.
-            upload_limits=False,
-        )
-        stored_blobs.append(ingested.bundle_file_id)
         previous = draft.base_bundle
         version = replace_skill_bundle(
             skill=plugin,

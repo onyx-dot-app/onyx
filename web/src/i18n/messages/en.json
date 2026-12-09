@@ -12585,7 +12585,7 @@
               "status": "{change, select, created {Created skill {name}} unchanged {Skill {name} is unchanged} other {Updated skill {name}}}"
             },
             "skills": {
-              "status": "{count, plural, one {Changed # skill} other {Changed # skills}}"
+              "status": "{count, plural, =0 {No skills changed} one {Changed # skill} other {Changed # skills}}"
             },
             "skillCard": {
               "description": "{change, select, created {New skill, private to you and on in your chats} unchanged {Nothing new to save} other {Saved a new version}}",

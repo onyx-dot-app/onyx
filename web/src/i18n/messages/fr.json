@@ -12585,7 +12585,7 @@
               "status": "{change, select, created {Compétence {name} créée} unchanged {La compétence {name} est inchangée} other {Compétence {name} mise à jour}}"
             },
             "skills": {
-              "status": "{count, plural, one {# compétence modifiée} other {# compétences modifiées}}"
+              "status": "{count, plural, =0 {Aucune compétence modifiée} one {# compétence modifiée} other {# compétences modifiées}}"
             },
             "skillCard": {
               "description": "{change, select, created {Nouvelle compétence, privée et activée dans vos discussions} unchanged {Rien de nouveau à enregistrer} other {Nouvelle version enregistrée}}",

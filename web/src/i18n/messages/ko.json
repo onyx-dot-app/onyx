@@ -12585,7 +12585,7 @@
               "status": "{change, select, created {스킬 {name} 만듦} unchanged {스킬 {name} 변경 없음} other {스킬 {name} 업데이트함}}"
             },
             "skills": {
-              "status": "{count, plural, one {스킬 #개 변경함} other {스킬 #개 변경함}}"
+              "status": "{count, plural, =0 {변경한 스킬 없음} one {스킬 #개 변경함} other {스킬 #개 변경함}}"
             },
             "skillCard": {
               "description": "{change, select, created {새 스킬, 나만 사용하며 채팅에서 켜져 있음} unchanged {저장할 변경 사항 없음} other {새 버전을 저장함}}",

@@ -12585,7 +12585,7 @@
               "status": "{change, select, created {Habilidade {name} criada} unchanged {A habilidade {name} não mudou} other {Habilidade {name} atualizada}}"
             },
             "skills": {
-              "status": "{count, plural, one {# habilidade alterada} other {# habilidades alteradas}}"
+              "status": "{count, plural, =0 {Nenhuma habilidade alterada} one {# habilidade alterada} other {# habilidades alteradas}}"
             },
             "skillCard": {
               "description": "{change, select, created {Nova habilidade, privada e ativa nos seus chats} unchanged {Nada novo para salvar} other {Nova versão salva}}",

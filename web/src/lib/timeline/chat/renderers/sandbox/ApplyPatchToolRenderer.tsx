@@ -1,6 +1,5 @@
-import { type ComponentProps, useEffect, useMemo } from "react";
+import { type ComponentProps, useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { useSWRConfig } from "swr";
 import { Button } from "@opal/components";
 import { ContentAction, Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
@@ -18,7 +17,6 @@ import {
   PacketType,
 } from "@/app/app/services/streamingModels";
 import { skillHref } from "@/lib/customize/paths";
-import { refreshChangedSkills } from "@/lib/skills/cache";
 import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
 import { SandboxCallContent } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
 import { CommandBody } from "@/lib/timeline/components/bodies/CommandBody";
@@ -60,8 +58,8 @@ type ApplyPatchToolRendererProps = ComponentProps<
 >;
 
 /** One file tool call: the files it changed and the patch it applied. A
- *  skill file tool call also names the skills it saved, links to them, and
- *  refreshes the skill lists once it ends. */
+ *  skill file tool call also names the skills it saved and links to them.
+ *  The message refreshes the skill lists (useRefreshSavedSkills). */
 export function ApplyPatchToolRenderer({
   packets,
   onComplete,
@@ -71,7 +69,6 @@ export function ApplyPatchToolRenderer({
 }: ApplyPatchToolRendererProps) {
   const t = useTranslations("chat.messages.timeline");
   const navigation = useNavigation();
-  const { mutate } = useSWRConfig();
   const { start, end, progress } = useMemo(() => {
     let start: ApplyPatchStart | null = null;
     let end: ApplyPatchEnd | null = null;
@@ -121,17 +118,11 @@ export function ApplyPatchToolRenderer({
   const failedPath = patchFile?.movedFrom ?? patchFile?.path;
   const [changedFile] = end?.files.length === 1 ? end.files : [];
   const skills = error === null ? (end?.skills ?? []) : [];
-  const [changedSkill] = skills.length === 1 ? skills : [];
-
-  // A saved skill shows in the skill lists, the `@` menu and its page.
-  const savedSkillIds = skills
-    .filter((skill) => skill.changed)
-    .map((skill) => skill.id)
-    .join(",");
-  useEffect(() => {
-    if (savedSkillIds)
-      void refreshChangedSkills(mutate, savedSkillIds.split(","));
-  }, [savedSkillIds, mutate]);
+  const savedSkills = skills.filter((skill) => skill.changed);
+  // The title names the one skill that the call saved, or the one skill
+  // that it wrote, which can be unchanged.
+  const [changedSkill] =
+    savedSkills.length === 1 ? savedSkills : skills.length === 1 ? skills : [];
 
   const status = stopped
     ? t("sandbox.stopped.status")
@@ -153,7 +144,7 @@ export function ApplyPatchToolRenderer({
               })
             )
           : skills.length > 1
-            ? t("sandbox.patch.skills.status", { count: skills.length })
+            ? t("sandbox.patch.skills.status", { count: savedSkills.length })
             : changedFile
               ? markdown(
                   t("sandbox.patch.named.status", {

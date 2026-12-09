@@ -35,7 +35,6 @@ from onyx.prompts.skill_authoring_prompts import (
     SKILL_WRITE_DESCRIPTION,
 )
 from onyx.skills.authoring import (
-    SavedSkill,
     SkillAuthoringError,
     SkillDrafts,
     find_editable_skill,
@@ -46,6 +45,7 @@ from onyx.skills.authoring import (
     split_skill_path,
 )
 from onyx.skills.bundle import SKILL_MD_NAME
+from onyx.skills.models import SavedSkill
 from onyx.tools.constants import (
     SKILL_APPLY_PATCH_TOOL_NAME,
     SKILL_EDIT_TOOL_NAME,
@@ -295,12 +295,12 @@ class _SkillFileTool(_SkillAuthoringTool):
 def _saved_line(skill: SavedSkill) -> str:
     if skill.created:
         return (
-            f"Created skill {skill.name} ({skill.url}). It is private to the "
+            f"Created skill {skill.name} ({skill_url(skill.id)}). It is private to the "
             "user and on in their chats; the user can share it from its page."
         )
     if skill.version_id is None:
         return f"Skill {skill.name} is unchanged: its files are the same."
-    return f"Saved a new version of skill {skill.name} ({skill.url})."
+    return f"Saved a new version of skill {skill.name} ({skill_url(skill.id)})."
 
 
 def _file_path(path: str) -> tuple[str, str]:

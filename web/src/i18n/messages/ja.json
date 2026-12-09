@@ -12585,7 +12585,7 @@
               "status": "{change, select, created {スキル {name} を作成しました} unchanged {スキル {name} に変更はありません} other {スキル {name} を更新しました}}"
             },
             "skills": {
-              "status": "{count, plural, one {# 個のスキルを変更しました} other {# 個のスキルを変更しました}}"
+              "status": "{count, plural, =0 {変更したスキルはありません} one {# 個のスキルを変更しました} other {# 個のスキルを変更しました}}"
             },
             "skillCard": {
               "description": "{change, select, created {新しいスキル。あなた専用で、チャットで有効です} unchanged {保存する変更はありません} other {新しいバージョンを保存しました}}",

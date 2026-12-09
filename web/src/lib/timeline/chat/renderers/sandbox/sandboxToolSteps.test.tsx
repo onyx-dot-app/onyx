@@ -4,6 +4,7 @@ import koreanMessages from "@/i18n/messages/ko.json";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
+  ChangedSkill,
   FileToolName,
   ObjTypes,
   Packet,
@@ -673,34 +674,61 @@ test("a skill write names the skill it created, links to it, and refreshes the s
   }
 });
 
-test("a skill patch that saved two skills counts them, and an unchanged one refreshes nothing", async () => {
-  jest.mocked(refreshChangedSkills).mockClear();
-  const call = at({ turn_index: 0, tab_index: 0 });
+function skillPatchCall(turn_index: number, skills: ChangedSkill[]): Packet[] {
+  const call = at({ turn_index, tab_index: 0 });
+  return [
+    call({
+      type: PacketType.APPLY_PATCH_START,
+      patch: SKILL_MD_PATCH,
+      tool_name: "skill_apply_patch",
+    }),
+    call({
+      type: PacketType.APPLY_PATCH_END,
+      files: [{ path: "standup/SKILL.md", change: "update", move_path: null }],
+      error: null,
+      skills,
+    }),
+    call(sectionEnd),
+  ];
+}
+
+function skillPatchEnd(skills: ChangedSkill[]): Packet[] {
+  return [...skillPatchCall(0, skills), ...answer(1)];
+}
+
+test("a skill patch that saved two skills counts them", async () => {
   const view = render(
-    renderMessage([
-      call({
-        type: PacketType.APPLY_PATCH_START,
-        patch: SKILL_MD_PATCH,
-        tool_name: "skill_apply_patch",
-      }),
-      call({
-        type: PacketType.APPLY_PATCH_END,
-        files: [
-          { path: "standup/SKILL.md", change: "update", move_path: null },
-        ],
-        error: null,
-        skills: [
-          { id: "skill-1", name: "standup", created: false, changed: true },
-          { id: "skill-2", name: "retro", created: false, changed: false },
-        ],
-      }),
-      call(sectionEnd),
-      ...answer(1),
-    ])
+    renderMessage(
+      skillPatchEnd([
+        { id: "skill-1", name: "standup", created: false, changed: true },
+        { id: "skill-2", name: "retro", created: true, changed: true },
+      ])
+    )
   );
   try {
     await expandTimeline();
     expect(screen.getAllByText("Changed 2 skills").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(2);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a skill patch names the one skill it saved, and an unchanged one refreshes nothing", async () => {
+  jest.mocked(refreshChangedSkills).mockClear();
+  const view = render(
+    renderMessage(
+      skillPatchEnd([
+        { id: "skill-1", name: "standup", created: false, changed: true },
+        { id: "skill-2", name: "retro", created: false, changed: false },
+      ])
+    )
+  );
+  try {
+    await expandTimeline();
+    expect(
+      screen.getAllByText(wholeText("Updated skill standup")).length
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Saved a new version")).toBeInTheDocument();
     expect(screen.getByText("Nothing new to save")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(2);
@@ -708,6 +736,48 @@ test("a skill patch that saved two skills counts them, and an unchanged one refr
       expect(refreshChangedSkills).toHaveBeenCalledWith(expect.anything(), [
         "skill-1",
       ])
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a skill patch that saved nothing says so", async () => {
+  const view = render(
+    renderMessage(
+      skillPatchEnd([
+        { id: "skill-1", name: "standup", created: false, changed: false },
+        { id: "skill-2", name: "retro", created: false, changed: false },
+      ])
+    )
+  );
+  try {
+    await expandTimeline();
+    expect(screen.getAllByText("No skills changed").length).toBeGreaterThan(0);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("skill saves refresh the skill lists while the run card folds their steps away", async () => {
+  jest.mocked(refreshChangedSkills).mockClear();
+  const ids = Array.from({ length: 6 }, (_, index) => `skill-${index}`);
+  const view = render(
+    renderMessage([
+      ...ids.flatMap((id, index) =>
+        skillPatchCall(index, [
+          { id, name: "standup", created: false, changed: true },
+        ])
+      ),
+      ...answer(ids.length),
+    ])
+  );
+  try {
+    await screen.findByText("Done.");
+    expect(screen.getByText("6 steps")).toBeInTheDocument();
+    expect(screen.queryByText("Saved a new version")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(refreshChangedSkills).toHaveBeenCalledWith(expect.anything(), ids)
     );
   } finally {
     view.unmount();

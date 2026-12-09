@@ -805,6 +805,22 @@ def lock_skill_for_save(plugin: Plugin, user: User, db_session: Session) -> None
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
 
 
+def lock_skills_for_save(
+    skill_ids: list[UUID], user: User, db_session: Session
+) -> None:
+    """Take the save locks of several skills at once: the user's lock, then
+    the plugin rows in id order. Two editors who change the same skills then
+    lock them in the same order and cannot deadlock. The later
+    `lock_skill_for_save` of each skill finds its locks held."""
+    lock_user_skill_preferences(user.id, db_session)
+    db_session.execute(
+        select(Plugin.id)
+        .where(Plugin.id.in_(skill_ids))
+        .order_by(Plugin.id)
+        .with_for_update(of=Plugin)
+    ).all()
+
+
 def replace_skill_bundle(
     *,
     skill: Plugin,
