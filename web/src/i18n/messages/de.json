@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "Der Endpunkt muss eine gültige URL sein",
             "endpointRequired": "Endpunkt ist erforderlich",
-            "speechEndpoint": "Dies ist ein Azure Speech-Endpunkt. Fügen Sie ihn unter Voice mit dem Anbieter Azure Speech hinzu."
+            "speechEndpoint": "Dies ist ein Azure Speech-Endpunkt. Fügen Sie ihn unter Sprache mit dem Anbieter Azure Speech hinzu."
           },
           "models": {
             "singleDeployment": "Diese Ziel-URI nennt eine Bereitstellung, daher verwendet jedes Modell sie. Fügen Sie den Ressourcenendpunkt ein, um mehr Bereitstellungen zu verwenden.",

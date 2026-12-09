@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "Le point de terminaison doit être une URL valide",
             "endpointRequired": "Le point de terminaison est obligatoire",
-            "speechEndpoint": "Ceci est un point de terminaison Azure Speech. Ajoutez-le sous Voice avec le fournisseur Azure Speech."
+            "speechEndpoint": "Ceci est un point de terminaison Azure Speech. Ajoutez-le sous Voix avec le fournisseur Azure Speech."
           },
           "models": {
             "singleDeployment": "Cet URI cible nomme un déploiement, donc chaque modèle l'utilise. Pour utiliser plus de déploiements, collez le point de terminaison de la ressource.",

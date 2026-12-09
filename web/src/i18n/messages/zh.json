@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "端点必须是有效的 URL",
             "endpointRequired": "端点为必填项",
-            "speechEndpoint": "这是 Azure Speech 端点。请在 Voice 下使用 Azure Speech 提供商添加。"
+            "speechEndpoint": "这是 Azure Speech 端点。请在语音下使用 Azure Speech 提供商添加。"
           },
           "models": {
             "singleDeployment": "此目标 URI 指定了一个部署，因此所有模型都使用它。要使用更多部署，请粘贴资源端点。",

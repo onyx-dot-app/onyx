@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "يجب أن تكون نقطة النهاية عنوان URL صالحًا",
             "endpointRequired": "نقطة النهاية مطلوبة",
-            "speechEndpoint": "هذه نقطة نهاية Azure Speech. أضفها ضمن Voice باستخدام موفر Azure Speech."
+            "speechEndpoint": "هذه نقطة نهاية Azure Speech. أضفها ضمن الصوت باستخدام موفر Azure Speech."
           },
           "models": {
             "singleDeployment": "يسمي عنوان Target URI هذا عملية نشر واحدة، لذا تستخدمها كل النماذج. لاستخدام عمليات نشر أكثر، الصق نقطة نهاية المورد.",

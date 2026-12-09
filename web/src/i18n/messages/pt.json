@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "O endpoint deve ser uma URL válida",
             "endpointRequired": "O endpoint é obrigatório",
-            "speechEndpoint": "Este é um endpoint do Azure Speech. Adicione-o em Voice com o provedor Azure Speech."
+            "speechEndpoint": "Este é um endpoint do Azure Speech. Adicione-o em Voz com o provedor Azure Speech."
           },
           "models": {
             "singleDeployment": "Este URI de destino nomeia uma implantação, então todos os modelos a usam. Para usar mais implantações, cole o endpoint do recurso.",

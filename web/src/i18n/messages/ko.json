@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "엔드포인트는 유효한 URL이어야 합니다",
             "endpointRequired": "엔드포인트는 필수입니다",
-            "speechEndpoint": "Azure Speech 엔드포인트입니다. Voice에서 Azure Speech 제공자로 추가하세요."
+            "speechEndpoint": "Azure Speech 엔드포인트입니다. 음성에서 Azure Speech 제공자로 추가하세요."
           },
           "models": {
             "singleDeployment": "이 대상 URI는 하나의 배포를 지정하므로 모든 모델이 그 배포를 사용합니다. 더 많은 배포를 사용하려면 리소스 엔드포인트를 붙여넣으세요.",

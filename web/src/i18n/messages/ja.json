@@ -6248,7 +6248,7 @@
           "validation": {
             "endpointInvalid": "エンドポイントは有効な URL である必要があります",
             "endpointRequired": "エンドポイントは必須です",
-            "speechEndpoint": "これは Azure Speech のエンドポイントです。Voice で Azure Speech プロバイダーとして追加してください。"
+            "speechEndpoint": "これは Azure Speech のエンドポイントです。音声で Azure Speech プロバイダーとして追加してください。"
           },
           "models": {
             "singleDeployment": "このターゲット URI は 1 つのデプロイを指定しているため、すべてのモデルがそれを使用します。複数のデプロイを使用するには、リソースのエンドポイントを貼り付けてください。",
