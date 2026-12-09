@@ -1,56 +1,67 @@
 ---
 title: "Web Search"
-description: "AI-powered web search"
+description: "Search the live internet and read web pages directly inside Onyx chat"
 icon: "globe"
 ---
 
-## Overview
+Use **Web Search** when your question needs current public information, documentation,
+or external research alongside your internal company knowledge.
 
-<img className="rounded-image" src="/assets/overview/core_features/web_search.webp" alt="Web Search"/>
+<img
 
-Onyx can search the internet for questions that need current information, or for niche topics the LLM is not sure about.
+className="rounded-image" src="/assets/overview/core_features/web_search.webp" alt="Web Search results and citations in
+Onyx Chat" />
 
-The LLM decides when to search the web. To force or block it for one chat,
+Web Search is available in all editions after an admin connects a search engine at **Admin Panel → Web Search**.
+
+## How Web Search Works in Chat
+
+The model decides when to search the web based on your prompt. To control it for a conversation,
 open the actions menu in the input bar and toggle **Web Search**.
-When a research step also uses [Internal Search](/overview/core_features/internal_search),
-Onyx combines web sources and internal documents in the answer and in the [sources
-panel](/overview/core_features/chat#sources-panel).
 
-Web Search is available in all editions.
-It does not appear in the actions menu until an admin connects a search engine at **Admin Panel → Web Search**.
+- **Combined citations**:
+  When a turn uses both **Web Search** and [Internal Search](/overview/core_features/internal_search),
+  Onyx blends web and internal results in the answer and lists both in the [Sources
+  panel](/overview/core_features/chat#sources-panel).
+- **Reading pasted links**:
+  Paste any public URL into your message and the **Open URL** action reads the page automatically,
+  even if no search engine is configured.
+- **Disabling web access per chat**: If you turn off **Web Search** for a chat,
+  Onyx does not fetch pages from the internet.
+  Pasted links that match an indexed internal document (such as a Confluence or Google Drive link)
+  still resolve from your internal index.
 
 <Note>
-  The separate **Open URL** action reads a web page that you link in your message. It does not need a search engine.
+  **Open URL** cannot access pages behind logins, captchas, or paywalls.
+  Use a [Connector](/overview/core_features/connectors) or [Your Chrome](/overview/onyx_anywhere/chrome_extension)
+  for authenticated sites.
 </Note>
 
-## Requirements
+## Supported Providers
 
-Web Search needs two parts: a **search engine** that returns result links and snippets,
-and a **web crawler** that reads the full page content for a complete answer.
+Web Search uses two components: a **search engine** that returns ranked links and snippets,
+and a **web crawler** that reads full page content. Only one search engine and one crawler are active at a time.
 
 ### Search Engines
 
-Connect one search engine. Pricing is set by each provider.
-
-| Name | Provider | Benefit |
-| --- | --- | --- |
-| Exa | Exa.ai | AI-optimized with strong semantic search. |
-| Serper | Serper.dev | Fast and cost-effective Google results. |
-| Brave | Brave Search API | Independent search index with simple API-key setup. |
-| Google PSE | Google | Official Google results. Needs an API key and a Programmable Search Engine ID. |
-| SearXNG | SearXNG | Self-hosted metasearch. Point Onyx at your SearXNG base URL to keep searches private. |
-| Tavily | Tavily AI | Search API built for LLM agents. |
-| Firecrawl | [Firecrawl.dev](https://www.firecrawl.dev/search?utm_source=onyx&utm_medium=integration) | One API key also powers the Firecrawl web crawler. The API base URL can point to a self-hosted Firecrawl. |
+| Provider | Highlights |
+| --- | --- |
+| **Exa** | AI-optimized semantic search. Shares its API key with the Exa web crawler. |
+| **Serper** | Fast, cost-effective Google search results. |
+| **Brave** | Independent web index with simple API-key setup. |
+| **Google PSE** | Official Google results using an API key and Programmable Search Engine ID. |
+| **SearXNG** | Self-hosted metasearch requiring only a base URL and no API key. |
+| **Tavily** | Search API built for LLM agents. Shares its API key with the Tavily web crawler. |
+| **Firecrawl** | Search and crawl with one API key; supports self-hosted Firecrawl endpoints. |
+| **Parallel** | Fast AI search returning dense excerpts; Onyx converts `site:` queries into domain filters automatically. |
 
 ### Web Crawlers
 
-Search engines return only short snippets. A crawler fetches the full page so answers are complete and reliable.
-
-| Name | Requires Config | Benefits |
+| Crawler | Configuration | Highlights |
 | --- | --- | --- |
-| Onyx Web Crawler | No | Built-in crawler. Works for most pages, keeps requests in your deployment, and is free. |
-| Firecrawl | Yes, API key and base URL | Better performance and edge-case handling. |
-| Exa | Yes, API key | Fetches page content through Exa. Good for teams already using Exa as their search engine. |
-| Tavily | Yes, API key | Fetches page content through Tavily. |
+| **Onyx Web Crawler** | None (default) | Built-in, free, and keeps fetches inside your deployment. |
+| **Firecrawl** | API key and base URL | High reliability on JavaScript-heavy and complex pages. |
+| **Exa** | API key | Fetches page content through Exa; reuses the Exa search key. |
+| **Tavily** | API key | Fetches page content through Tavily; reuses the Tavily search key. |
 
-For setup details, see the [admin configuration guide](/admins/actions/web_search).
+For provider credentials and setup steps, see the [Web Search admin guide](/admins/actions/web_search).
