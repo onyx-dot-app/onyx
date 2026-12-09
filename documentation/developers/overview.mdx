@@ -14,10 +14,38 @@ Make API requests to:
 `https://cloud.onyx.app/api` or `https://your-self-hosted-onyx.com/api`
 
 <Note>
-  Onyx releases follow [SemVer 2.0.0](https://semver.org/). Breaking changes are indicated by major version increments.
+  Public API routes have no `/v1` path versioning or deprecation headers,
+  so breaking changes ship with the next release.
   The endpoints in the [API Reference](/developers/api_reference/chat/get_chat_session) are the supported surface.
   Other endpoints can change between releases without notice.
 </Note>
+
+## Quickstart
+
+Send a non-streaming message to the default Agent with a Bearer token:
+
+<CodeGroup>
+  ```bash cURL
+  curl -X POST "https://cloud.onyx.app/api/chat/send-chat-message" \
+    -H "Authorization: Bearer $ONYX_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"message": "What is Onyx?", "stream": false}'
+  ```
+
+  ```python Python
+  import os
+  import requests
+
+  response = requests.post(
+      "https://cloud.onyx.app/api/chat/send-chat-message",
+      headers={"Authorization": f"Bearer {os.environ['ONYX_API_KEY']}"},
+      json={"message": "What is Onyx?", "stream": False},
+      timeout=60,
+  )
+  response.raise_for_status()
+  print(response.json()["answer"])
+  ```
+</CodeGroup>
 
 ## Authentication
 
@@ -32,7 +60,7 @@ Onyx has two kinds of token. An **API Key** belongs to a service account. A **Pe
 
 ### API Keys
 
-Admins create API Keys in the Admin Panel under **Integrations** > **Service Accounts**.
+Admins create API Keys in **Admin Panel → Integrations → Service Accounts**.
 Each key exists as a distinct **service account** user in Onyx, so you can trace activity, keep chat sessions private,
 and scope resources to a specific key.
 
@@ -64,7 +92,7 @@ See [Service Accounts](/admins/user_management/api_keys) for setup instructions.
 
 Personal Access Tokens (PATs) let a user authenticate API requests as themselves.
 
-To create a token, go to **Settings** > **3rd Party Access** and click **New Access Token**.
+To create a token, go to **Settings → 3rd Party Access → Access Tokens** and click **New Access Token**.
 Choose when the token expires and choose its permissions:
 
 | Permissions | Behavior |
@@ -76,10 +104,10 @@ A limited token can pick from these scopes:
 
 | Scope | Permission | Allows |
 |---|---|---|
-| Search &mdash; Read | `read:search` | Use the search and query endpoints. |
-| Chat &mdash; Read | `read:chat` | View chat sessions and messages. |
-| Chat &mdash; Write | `write:chat` | Create sessions and send messages. Includes Chat &mdash; Read. |
-| LLM Gateway &mdash; Use | `use:llm_gateway` | Call the [LLM Gateway](/developers/guides/llm_gateway) from external tools. Business and Enterprise only, and only when an admin has enabled the LLM Gateway. |
+| Search / Read | `read:search` | Use the search and query endpoints. |
+| Chat / Read | `read:chat` | View chat sessions and messages. |
+| Chat / Write | `write:chat` | Create sessions and send messages. Includes Chat / Read. |
+| LLM Gateway / Use | `use:llm_gateway` | Call the [LLM Gateway](/developers/guides/llm_gateway) from external tools. Business and Enterprise only, and only when an admin has enabled the LLM Gateway. |
 
 Scopes only narrow access. A limited token receives the scopes you selected **and** your own permissions,
 never more than you can do yourself. A limited token is also rejected on any endpoint outside its scopes,
@@ -126,9 +154,13 @@ Each value maps to a permission an admin grants to a group in the Admin Panel:
 | View Agent Analytics | `read:agent_analytics` |
 | View Query History | `read:query_history` |
 | Create User Access Token | `create:user_api_keys` |
+| Read Chat Files for Actions | `read:mcp_chat_files` |
 
-A management permission also grants the reads it needs &mdash; `manage:connectors` includes `read:connectors` &mdash;
+A management permission also grants the reads it needs (for example, `manage:connectors` includes `read:connectors`),
 so a caller resolves to more permissions than were granted.
+`read:mcp_chat_files` is an explicit permission (not implied by `admin`)
+that lets external MCP agents download session-scoped chat files via `GET
+/chat/sessions/{chat_session_id}/files/{file_id}`.
 
 `manage:plugins` lets a caller manage skills. It has no Admin Panel toggle: admins hold it,
 and Group Managers hold it for the groups they manage. It replaces `manage:skills`.

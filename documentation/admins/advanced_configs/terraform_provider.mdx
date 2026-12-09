@@ -5,8 +5,8 @@ icon: "cubes"
 ---
 
 The **Onyx Terraform provider** manages the configuration *inside* a running Onyx deployment: LLM providers,
-connectors and their credentials, document sets, agents, actions, MCP servers, user groups, API keys,
-and workspace settings.
+integrations (MCP servers and OpenAPI HTTP APIs), connectors and their credentials, document sets, agents, user groups,
+service account API keys, and workspace settings.
 
 <Card
   title="onyx-dot-app/onyx on the Terraform Registry" icon="book"
@@ -22,51 +22,49 @@ Onyx has two separate Terraform offerings.
 | | [Terraform modules](/deployment/local/terraform) | Terraform provider (this page) |
 | --- | --- | --- |
 | Manages | The **infrastructure** Onyx runs on | The **configuration** inside Onyx |
-| Creates | VPC, EKS, RDS, ElastiCache, S3, OpenSearch, WAF | LLM providers, connectors, document sets, agents, groups |
+| Creates | VPC, EKS/GKE/AKS, PostgreSQL, Redis, object storage, OpenSearch, WAF | LLM providers, integrations, connectors, document sets, agents, groups |
 | Distributed as | Modules in the `onyx` repo you copy and adapt | A published provider you declare in `required_providers` |
-| Talks to | AWS | The Onyx admin API of a deployment that is already running |
+| Talks to | AWS, GCP, or Azure | The Onyx admin API of a deployment that is already running |
 | Used | Before Onyx exists | After Onyx is reachable |
 
 <Note>
   The two compose. Provision infrastructure with the modules,
   install Onyx with the [Helm chart](/deployment/local/kubernetes), then configure the deployment with this provider.
-  You can run them from the same root module,
-  but they are independent — the provider works against any reachable Onyx deployment,
-  including [Onyx Cloud](https://cloud.onyx.app), regardless of how it was deployed.
+  You can run them from the same root module, but they are independent.
+  The provider works against any reachable Onyx deployment, including [Onyx Cloud](https://cloud.onyx.app),
+  regardless of how it was deployed.
 </Note>
 
 ## Requirements
 
-- **Terraform 1.5 or later.** [Write-only secret arguments](#keeping-secrets-out-of-state) — the recommended way to
-  keep credentials out of state — need 1.11 or later, and an older CLI rejects a configuration that uses one.
+- **Terraform 1.5 or later.** [Write-only secret arguments](#keeping-secrets-out-of-state) (the recommended way to
+  keep credentials out of state) require Terraform 1.11 or later. An older CLI rejects configurations that use them.
 - **A reachable Onyx deployment.** The provider is an API client; it does not install or upgrade Onyx.
 - **An API key in the `Admin` group.** An API key's access comes from its group membership, so a key with no group
   cannot reach the admin endpoints the provider uses.
 
 ## Get an API key
 
-Create a key in the Admin Panel under **API Keys** — see [Service Accounts](/admins/user_management/api_keys)
-— and give it admin access. An unrestricted [Personal Access Token](/developers/overview#personal-access-tokens)
-created by an admin also works.
+Create a key in **Admin Panel → Integrations → Service Accounts** (see [Service
+Accounts](/admins/user_management/api_keys)) and assign it to the `Admin` group.
+An unrestricted [Personal Access Token](/developers/overview#personal-access-tokens) created by an admin also works.
 
-API keys authenticate the same way whatever the deployment's human `AUTH_TYPE` is (basic, OIDC, SAML, or cloud),
-and on Onyx Cloud the tenant is embedded in the key itself.
+API keys authenticate the same way regardless of the deployment's sign-in method (email and password, OIDC, SAML,
+or Onyx Cloud), and on Onyx Cloud the tenant is embedded in the key itself.
 
 <Note>
-  This first key is a chicken-and-egg problem: it has to exist before Terraform can run. Either leave it unmanaged,
-  or `terraform import` it afterwards. On import its `api_key` attribute stays null,
-  because Onyx only ever returns the key material at creation.
+  This first key must exist before Terraform can run. Either leave it unmanaged, or run `terraform import` afterwards.
+  On import its `api_key` attribute stays null, because Onyx returns the key material only at creation.
 </Note>
 
 For a scripted setup,
 [`examples/bootstrap/mint_api_key.sh`](https://github.com/onyx-dot-app/onyx/blob/main/terraform-provider-onyx/examples/bootstrap/mint_api_key.sh)
-runs the whole sequence: register, log in, resolve the `Admin` group, mint the key.
+runs the whole sequence: register, log in, resolve the `Admin` group, and mint the key.
 
 <Warning>
   The script requires an admin email and password rather than defaulting them.
-  On a deployment with no users it *registers* that account,
-  and the first user to register becomes an admin — so a defaulted password would quietly create a known-password
-  administrator on any reachable deployment.
+  On a deployment with no users it *registers* that account, and the first user to register becomes an admin.
+  A defaulted password would create a known-password administrator on any reachable deployment.
 </Warning>
 
 ## Configure the provider
@@ -117,18 +115,19 @@ Each entry links to its full schema on the Terraform Registry.
 | Resource | Manages |
 | --- | --- |
 | [`onyx_llm_provider`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/llm_provider) | An LLM provider and the model list it exposes |
-| [`onyx_llm_provider_default`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/llm_provider_default) | The deployment default and vision models — a singleton |
+| [`onyx_llm_provider_default`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/llm_provider_default) | The deployment default and vision models (singleton) |
 | [`onyx_embedding_provider`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/embedding_provider) | Cloud embedding provider credentials |
 | [`onyx_credential`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/credential) | Connector credentials |
 | [`onyx_connector`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/connector) | Connector definitions and their sync schedule |
 | [`onyx_cc_pair`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/cc_pair) | The connector-credential pair that starts indexing and carries access control |
 | [`onyx_document_set`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/document_set) | Document sets built from connector-credential pairs |
 | [`onyx_persona`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/persona) | Agents, including their prompts, document sets, and actions |
-| [`onyx_custom_tool`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/custom_tool) | Custom actions defined from an OpenAPI schema |
-| [`onyx_mcp_server`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/mcp_server) | MCP servers Onyx connects to |
+| [`onyx_integration`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/integration) | Integrations managed through `/admin/integrations`: MCP servers (`server_url`) and OpenAPI HTTP APIs (`openapi_document`). Replaces `onyx_mcp_server` and `onyx_custom_tool`. |
+| [`onyx_custom_tool`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/custom_tool) | Deprecated: use `onyx_integration` with `openapi_document` instead. |
+| [`onyx_mcp_server`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/mcp_server) | Deprecated: use `onyx_integration` with `server_url` instead. |
 | [`onyx_user_group`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/user_group) | User groups: roster, managers, and permission grants |
-| [`onyx_api_key`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/api_key) | API keys |
-| [`onyx_settings`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/settings) | Workspace settings — a singleton, partially managed |
+| [`onyx_api_key`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/api_key) | Service account API keys |
+| [`onyx_settings`](https://registry.terraform.io/providers/onyx-dot-app/onyx/latest/docs/resources/settings) | Workspace settings (singleton, partially managed) |
 
 ### Data sources
 
@@ -224,28 +223,49 @@ A complete,
 runnable version of this configuration lives in
 [`examples/bootstrap/`](https://github.com/onyx-dot-app/onyx/tree/main/terraform-provider-onyx/examples/bootstrap).
 
+### Managing integrations with `onyx_integration`
+
+Use `onyx_integration` to manage MCP servers and OpenAPI HTTP APIs through `/admin/integrations`.
+Set either `server_url` or `openapi_document`,
+and pass shared credentials with write-only arguments (`organization_credentials_wo` and
+`organization_credentials_wo_version`):
+
+```hcl
+resource "onyx_integration" "weather" {
+  name                                = "Weather"
+  description                         = "Forecasts and alerts."
+  server_url                          = "https://mcp.example.com/mcp"
+  auth_mode                           = "shared"
+  auth_method                         = "api_key"
+  header_template                     = { Authorization = "Bearer {api_key}" }
+  organization_credentials_wo         = { api_key = var.weather_api_key }
+  organization_credentials_wo_version = 1
+}
+```
+
 ## Keeping secrets out of state
 
-Every secret the provider accepts comes in two forms. The plain attribute is stored in Terraform state,
-where anyone who can read the state file can read the secret.
+Every secret the provider accepts comes in two forms (or write-only for `onyx_integration`).
+The plain attribute is stored in Terraform state, where anyone who can read the state file can read the secret.
 The `_wo` twin is a [write-only
 argument](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments):
 Terraform strips the value from both the plan and the state, so it exists only in your configuration.
 
-**Prefer the twin.** Set one or the other, never both.
+**Prefer the write-only attribute.** Set one or the other, never both.
 
 | Resource | Stored attribute | Write-only twin |
 | --- | --- | --- |
 | `onyx_llm_provider` | `api_key`, `custom_config` | `api_key_wo`, `custom_config_wo` |
 | `onyx_embedding_provider` | `api_key` | `api_key_wo` |
 | `onyx_credential` | `credential_json` | `credential_json_wo` |
-| `onyx_mcp_server` | `api_token`, `admin_credentials` | `api_token_wo`, `admin_credentials_wo` |
-| `onyx_custom_tool` | `custom_headers` | `custom_headers_wo` |
+| `onyx_integration` | None (write-only only) | `organization_credentials_wo` |
+| `onyx_mcp_server` (deprecated) | `api_token`, `admin_credentials` | `api_token_wo`, `admin_credentials_wo` |
+| `onyx_custom_tool` (deprecated) | `custom_headers` | `custom_headers_wo` |
 
 ### Rotating a write-only secret
 
 A value Terraform never stores is a value it cannot diff, so changing `api_key_wo` on its own plans nothing at all.
-Each twin has a `_wo_version` counter for exactly this: raise it,
+Each twin has a `_wo_version` counter for this: raise it,
 and the resulting diff makes the next apply send the current secret.
 
 ```hcl
@@ -254,19 +274,19 @@ resource "onyx_llm_provider" "openai" {
   provider_type = "openai"
 
   api_key_wo         = var.openai_api_key
-  api_key_wo_version = 2 # was 1 — bump after rotating the key
+  api_key_wo_version = 2 # was 1; bump after rotating the key
 
   model_configurations = [{ name = "gpt-5-mini" }]
 }
 ```
 
 <Warning>
-  Do not derive the counter from the secret — `md5(var.token)` and similar. Unlike the secret,
+  Do not derive the counter from the secret (for example `md5(var.token)`). Unlike the secret,
   the counter *is* kept in state.
 </Warning>
 
 Two attributes cannot have a write-only twin. `onyx_api_key.api_key` is minted by Onyx rather than supplied by you,
-so Terraform can only hand it back through state — treat the state file as holding it.
+so Terraform can only hand it back through state: treat the state file as holding it.
 `onyx_mcp_server.auth_template_headers` is computed by Onyx,
 and Terraform does not allow an argument to be both computed and write-only.
 
@@ -277,10 +297,10 @@ and Terraform does not allow an argument to be both computed and write-only.
 
 ## Business and Enterprise Plans
 
-Most of the provider works on Community Edition. These parts need a Business plan or higher:
+Most of the provider works on Community Edition. These parts require a Business plan or higher:
 
-- `onyx_user_group` — user groups are not available on Community Edition, and the routes answer 404.
-- `users` and `groups` on `onyx_document_set` and `onyx_persona` — Community Edition rejects a private set or agent.
+- `onyx_user_group`: user groups are not available on Community Edition, and the routes return 404.
+- `users` and `groups` on `onyx_document_set` and `onyx_persona`: Community Edition rejects private document sets and agents.
 
 <Info>
   **Business Plan Feature**

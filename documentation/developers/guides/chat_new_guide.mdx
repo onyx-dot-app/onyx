@@ -13,8 +13,8 @@ It is the same API that the Onyx web app uses to send and receive messages.
 You can receive a streaming response or one complete response.
 
 <Note>
-  Authenticate with an API key or a Personal Access Token. A limited-access token needs the **Chat &mdash;
-  Write** scope. See [Authentication](/developers/overview#authentication).
+  Authenticate with an API key or a Personal Access Token. A limited-access token needs the **Chat / Write** scope.
+  See [Authentication](/developers/overview#authentication).
 </Note>
 
 ## Request Parameters
@@ -23,19 +23,23 @@ You can receive a streaming response or one complete response.
 |-----------|-------------|
 | `message` | The user message to send to the Agent. |
 | `llm_override` | Pass an object to override the default LLM settings for this request. If `None`, you will get the default Onyx behavior. <br/><br/>You can pass or exclude any of the following fields: <br/>• `model_configuration_id` – the exact model configuration to use. Preferred over the name-based fields, since provider display names are not unique <br/>• `model_provider` <br/>• `model_version` – must match a model configured on the resolved provider. If it does not, the request is rejected with `INVALID_INPUT`: an HTTP `400` when `stream=false`, or an error packet with `"error_code": "INVALID_INPUT"` when streaming (the default). If no provider resolves, or you cannot use that provider, Onyx uses the default LLM instead. Onyx does not check `model_version` when you pass `model_configuration_id` <br/>• `temperature` <br/>• `display_name` – label shown for the model in the UI; falls back to `model_version` |
-| `llm_overrides` | Two or three `llm_override` objects to run in parallel (multi-model mode), one per model. <br/><br/>**Requires `stream=true`.** Sending more than one entry with `stream=false` fails with `400 {"error_code": "INVALID_INPUT"}`. A list with a single entry is ignored — use `llm_override` for an ordinary single-model request. |
+| `llm_overrides` | Two or three `llm_override` objects to run in parallel (multi-model mode), one per model. <br/><br/>**Requires `stream=true`.** Sending more than one entry with `stream=false` fails with `400 {"error_code": "INVALID_INPUT"}`. A list with a single entry is ignored: use `llm_override` for an ordinary single-model request. |
 | `tool_options` | Narrows the built-in tools and the Integrations that the Agent can use for this request, and sets an optional preference. See [Tool options](#tool-options). Omit the field or pass `null` to allow every tool and Integration of the Agent. |
 | `file_descriptors` | A list of files to include with your request. Each entry is `{"id": ..., "type": ..., "name": ...}`. Upload files with [POST /user/projects/file/upload](/developers/api_reference/projects/upload_user_files) and read them back with [GET /user/projects/file/{file_id}](/developers/api_reference/projects/get_user_file). |
+| `mentions` | Optional list of `@` mentions tagged in the message. A `skill` mention names a chat skill; its `SKILL.md` is sent to the model for this turn and later turns. Skills the caller cannot access are ignored. |
 | `internal_search_filters` | Send the filters as `tool_options.internal_search_filters`. The top-level field is still accepted; do not send both. Filters narrow down the internal search results used by the Agent. All filter arguments are optional and can be combined: <br/><br/>• `source_type` – Source types like `web`, `slack`, `google_drive`, `confluence` <br/>• `document_set` – The name of the document sets to search within <br/>• `created_at_range` / `updated_at_range` – An inclusive window, `{"start": ..., "end": ...}`, in ISO 8601 format: `YYYY-MM-DDTHH:MM:SSZ`. Either bound may be omitted to leave that side open; naive timestamps are treated as UTC <br/>• `tags` – A list of `{"tag_key": ..., "tag_value": ...}` objects <br/><br/>**Note:** `time_cutoff` is still accepted as a deprecated alias for the start of `updated_at_range`. |
 | `deep_research` | Enables Deep Research mode for this request. <br/><br/>**Note:** This mode uses many more tokens than a normal request. |
 | `mcp_headers` | Headers forwarded to MCP tool calls made while answering this message, e.g. `{"Authorization": "Bearer <user_jwt>"}`. Use this to pass end-user credentials through to MCP servers that require them. |
 | `parent_message_id` | The ID of the parent message in the chat history. Omit it (or pass `-1`) to place the new message after the latest message in the session. Pass a specific message ID to branch from that point. <br/><br/>**Warning:** If set to `null`, the new message starts from the root of the session, as the first message. |
 | `chat_session_id` | To continue an existing conversation, pass the chat session ID. If left blank, Onyx creates a new chat session from `chat_session_info`. Pass only one of `chat_session_id` and `chat_session_info`. |
 | `chat_session_info` | Settings for a new chat session. They apply to every message in the session. Leave fields blank to use defaults. <br/><br/>• `persona_id` – The ID of the Agent to use. Defaults to `0`, the default Agent <br/>• `project_id` – ID of a Project if the chat should be scoped to a Project <br/>• `incognito` – Start the session in incognito mode. The request fails with an error when incognito is not available to the user. It is never silently downgraded to an ordinary chat <br/>• `incognito_session_id` – The session ID you already used when uploading files, so the new session owns those files. Ignored unless `incognito` is true |
+| `accepts_follow_ups` | Defaults to `false`. Set to `true` if your client handles automatic follow-up answers after the stream ends. This enables background agents for the turn. |
 | `accepts_chat_session_name` | Defaults to `false`. Onyx names a new chat from its first question while it answers, whether or not you set this. Set it to `true` to receive the name on the stream: one `{"chat_session_id": ..., "chat_session_name": ...}` line, sent when the name is saved. The line can come before, during, or after the answer packets. It does not come if the stream ends first; read the name with the chat session instead. |
 | `stream` | Defaults to `true`. If true, Onyx responds with an SSE stream of packets, the same set the Onyx UI uses. You assemble the answer, reasoning tokens, and tool calls from the streamed packets. If false, Onyx returns one `ChatFullResponse` JSON object. |
+| `protocol_version` | Streamed wire format: `1` (default) for Onyx chat packets, or `2` for ACP updates (single-model streams only). |
 | `include_citations` | Defaults to `true`. If false, Onyx removes citation markers such as `[1]` from the answer text and does not emit `citation_info` packets. |
 | `additional_context` | A string of extra context injected into the LLM call for this request. The model sees it, but Onyx does **not store it** and it does not appear in chat history.<br></br>Use it for request-scoped information such as the user's current page URL or session metadata.<br></br>Pass `null` or omit the field to send no additional context. |
+| `timezone` | IANA time zone name such as `America/Los_Angeles`. Used for the current date in model instructions and scheduled tasks created by the chat. Defaults to `UTC`. |
 | `origin` | Where the message comes from, for usage reporting. Set it to `api` for scripts and integrations. Other values: `webapp`, `chrome_extension`, `slackbot`, `widget`, `discordbot`, `mobile`. Defaults to `unset`. |
 
 ## Tool options
@@ -53,10 +57,7 @@ In the same list, each MCP or OpenAPI Action has `integration_id`, the ID of its
 The Action key is the MCP tool name or the OpenAPI `operationId`.
 
 The options only narrow what the Agent can use. An Action that an admin or the Agent blocks stays blocked.
-Selecting a tool does not grant permission to use it or bypass approval. The options last for this request only.
-To save options on a chat, send them to `PATCH /chat/chat-session/{chat_session_id}/tool-options`.
-Messages that Onyx starts in that chat, such as queued messages and background agents, use the saved options.
-A field that the body does not set keeps its saved value.
+Selecting a tool does not grant permission to use it or bypass approval. The options apply to this request only.
 
 This request allows only web search and the `listOrders` Action of one Integration, and prefers that Action:
 
@@ -100,10 +101,10 @@ class StreamingType(Enum):
     STOP = "stop"
     ERROR = "error"
     CHAT_HEARTBEAT = "chat_heartbeat"
-    REPLAY_END = "replay_end"
 
     MESSAGE_START = "message_start"
     MESSAGE_DELTA = "message_delta"
+    USER_MESSAGE = "user_message"
     SEARCH_TOOL_START = "search_tool_start"
     SEARCH_TOOL_QUERIES_DELTA = "search_tool_queries_delta"
     SEARCH_TOOL_FILTER_DELTA = "search_tool_filter_delta"
@@ -121,6 +122,9 @@ class StreamingType(Enum):
     CUSTOM_TOOL_DELTA = "custom_tool_delta"
     TOOL_APPROVAL_REQUEST = "tool_approval_request"
     TOOL_APPROVAL_RESOLVED = "tool_approval_resolved"
+    TOOL_QUESTION_REQUEST = "tool_question_request"
+    TOOL_QUESTION_RESOLVED = "tool_question_resolved"
+    REPLAY_END = "replay_end"
     FILE_READER_START = "file_reader_start"
     FILE_READER_RESULT = "file_reader_result"
     REASONING_START = "reasoning_start"
@@ -133,6 +137,9 @@ class StreamingType(Enum):
     MEMORY_TOOL_START = "memory_tool_start"
     MEMORY_TOOL_DELTA = "memory_tool_delta"
     MEMORY_TOOL_NO_ACCESS = "memory_tool_no_access"
+
+    POSTGRES_TOOL_START = "postgres_tool_start"
+    POSTGRES_TOOL_DOCUMENTS = "postgres_tool_documents"
 
     DEEP_RESEARCH_PLAN_START = "deep_research_plan_start"
     DEEP_RESEARCH_PLAN_DELTA = "deep_research_plan_delta"
@@ -176,8 +183,9 @@ class ChatFullResponse(BaseModel):
     chat_session_id: UUID | None = None
     incognito: bool = False
     error_msg: str | None = None
-    # Not empty when the response stopped to wait for approval decisions
+    # Not empty when the response stopped to wait for approval decisions or question answers
     pending_tool_approvals: list[ToolApprovalRequest] = []
+    pending_tool_questions: list[ToolQuestionRequest] = []
 ```
 
 Each `ToolCallResponse` of a call that published files lists them in `published_files`.
@@ -491,6 +499,8 @@ a stop does not end the wait.
 
 ## Sample Request
 
+Pass `"stream": false` to receive a single `ChatFullResponse` JSON object instead of an SSE stream:
+
 <CodeGroup>
   ```python Python expandable
   import requests
@@ -500,7 +510,7 @@ a stop does not end the wait.
 
   headers = {
       "Authorization": f"Bearer {API_KEY}",
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
   }
 
   response = requests.post(
@@ -508,8 +518,12 @@ a stop does not end the wait.
       headers=headers,
       json={
           "message": "What is Onyx?",
-      }
+          "stream": False,
+          "origin": "api",
+      },
+      timeout=60,
   )
+  response.raise_for_status()
 
   data = response.json()
   print("Answer:", data["answer"])
@@ -526,7 +540,9 @@ a stop does not end the wait.
     -H "Authorization: Bearer ${API_KEY}" \
     -H "Content-Type: application/json" \
     -d '{
-      "message": "What is Onyx?"
+      "message": "What is Onyx?",
+      "stream": false,
+      "origin": "api"
     }'
   )
 

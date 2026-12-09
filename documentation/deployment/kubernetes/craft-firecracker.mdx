@@ -1,5 +1,5 @@
 ---
-title: "Firecracker sandboxes"
+title: "Chat Sandboxes (Firecracker)"
 description: "Run chat sandboxes as Firecracker microVMs on Kubernetes nodes with KVM"
 icon: "microchip"
 ---
@@ -11,7 +11,8 @@ its Secrets, and its network rules.
 
 In Onyx v6 and later, Firecracker is on by default. The default `craft.sandboxRuntime` value is `auto`. With it,
 the chart runs the host agent on each node with the label `onyx.app/kvm=true`. You set no runtime, no image version,
-and no registration value. Clusters without KVM nodes get no host agent pods and no chat sandbox tools.
+and no registration value. Clusters without KVM nodes run no host agent pods. With `harnessSandbox.enabled:
+true` (the default), new sandboxes run as sandbox pods in `onyx-sandboxes` instead, so chat keeps its sandbox tools.
 To find the setup for your platform, see [Choose Your Setup](/deployment/getting_started/choose_your_setup).
 
 This page gives the requirements, Helm values, and checks for all platforms.
@@ -51,7 +52,7 @@ The platform guides add the steps for each cloud and for your own hardware.
 
 | Part | What it does |
 | --- | --- |
-| **Host agent** | A privileged DaemonSet in its own namespace (default `onyx-sandbox-runtime`), one pod on each KVM node. It starts each microVM from a node template, relays microVM egress, and moves session files. |
+| **Host agent** | A privileged DaemonSet in its own namespace (default `onyx-sandbox-runtime`), one pod on each KVM node. It starts each microVM from a node template (8 GiB RAM with overcommit and a 32 GiB sparse working disk), relays microVM egress, relays guest vsock dial ports (`3010` for previews and `3011` for the chat browser service), and moves session files. |
 | **Root drive** | The microVM file system. An init container copies it to the node, and the host agent builds the node template from it at start. |
 | **API server and workers** | Place each sandbox on a KVM node and call the host agent over mutual TLS on port 7443. |
 | **Sandbox proxy** | Receives all microVM egress from the host agent over mutual TLS on port 8443. It applies the same policies and credential injection as for sandbox pods. |
@@ -96,8 +97,8 @@ sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep oth
 | **Pod sandbox** | `onyx.app/workload=sandbox` | `workload=sandbox:NoSchedule` | Sandbox pods |
 
 <Note>
-  {/* depends: #17840 (scale-down guard, chart 0.9.48) */} The cluster autoscaler does not see microVMs:
-  they are not pods. The host agent blocks scale-down while microVMs run.
+  The cluster autoscaler does not see microVMs because they are not pods.
+  The host agent blocks scale-down while microVMs run.
   It sets `cluster-autoscaler.kubernetes.io/scale-down-disabled=true` on its node,
   and removes it when the node has had no microVMs for 10 minutes (`craft.hostAgent.scaleDownGuard.grace`).
   This works with the GKE, AKS, and EKS cluster autoscalers. Karpenter does not read this annotation: with Karpenter,
@@ -106,8 +107,7 @@ sandbox}`. Kubelet does not count microVM memory, so the scheduler must keep oth
   and only on its own node when the service account token names that node. Kubernetes 1.30 and later serve this API.
   The chart adds the policy only when the cluster serves it. If you render the chart with `helm template`,
   add `--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy`.
-  See [Cluster autoscaler](/deployment/kubernetes/craft-firecracker-operations#cluster-autoscaler). {/* depends:
-  chart 0.14.0 (craft.hostAgent.nodeDemand) */} For the same reason,
+  See [Cluster autoscaler](/deployment/kubernetes/craft-firecracker-operations#cluster-autoscaler). For the same reason,
   the autoscaler does not add a KVM node for microVMs. To add KVM nodes for microVM demand,
   set `craft.hostAgent.nodeDemand.enabled=true`. The maximum size of the node group is then the limit.
   See [Add KVM nodes for microVM
@@ -306,6 +306,7 @@ Most deployments keep the defaults. These settings change often:
 | `craft.hostAgent.imagePullSecrets` | `[]` | Pull Secrets for a private registry. They must exist in the host agent namespace. |
 | `craft.hostAgent.nodeSelector` | the sandbox selector plus `onyx.app/kvm=true` | Only if your KVM nodes use other labels. |
 | `craft.hostAgent.apiServerUrl` | the in-cluster API server URL | Keep the default. The host agent must reach the API server without a login page or a web application firewall. |
+| `craft.hostAgent.dialPorts` | `"3010,3011"` | Guest vsock ports that the host agent relays from the API server (port `3010` for previews and port `3011` for the chat browser service). |
 | `craft.hostAgent.resources` | 250m CPU, 256Mi memory request, 1Gi memory limit | microVMs run outside these limits, in a host systemd slice. |
 
 ### Certificates
@@ -384,7 +385,7 @@ craft:
 
 The clients connect to host agent pod IPs. Set `client.tlsServerName` to a DNS SAN of the host agent certificate.
 With the chart-made certificates, `client.tlsServerName` is optional.
-Set `clientAllowedSans` to accept only client certificates with one of these SANs. {/* depends: #17839 */}
+Set `clientAllowedSans` to accept only client certificates with one of these SANs.
 When it is empty with the chart-made certificates, the chart sets it to the chart's client certificate name.
 When it is empty with `existingSecret`, the host agent accepts every client certificate that its CA signed. Set it,
 so that an agent certificate from the same CA cannot call the other agents.
@@ -482,6 +483,12 @@ When it is empty with `existingSecret`, the sandbox proxy accepts every certific
     ```
 
     The audit line must show `"result":"OK"`.
+  </Step>
+
+  <Step title="Inspect Sandbox Status in the Admin Panel">
+    Open **Admin Panel → Usage → Sandbox Status** (`/admin/sandbox`)
+    to confirm that **Chat Sandbox Tools Are On** and that each KVM node reports **Live** and **Template Ready** with
+    its active VM count and agent version.
   </Step>
 </Steps>
 

@@ -93,7 +93,8 @@ Set `ENABLE_EMAIL_INVITES=true` to email new users when an admin invites them.
 ## Sign In With an Email Link
 
 Set `MAGIC_LINK_ENABLED=true` to add **Get a link by email** to the sign-in page.
-A user types their email address and Onyx sends a link. One click signs them in. No password is needed.
+A user enters their email address and Onyx sends a one-time link that redeems at `/auth/magic-link`.
+One click signs them in with no password.
 
 - Onyx sends the link with the same email settings as email verification: SMTP, or SendGrid with `SENDGRID_API_KEY`.
   Without them the option does not show.

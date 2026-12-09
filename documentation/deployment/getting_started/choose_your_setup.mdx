@@ -17,9 +17,9 @@ Use this page to find your setup before you install Onyx.
 | Docker Compose | Yes or no | Docker containers. Off by default: you turn them on. | Yes, when on | [Docker Compose](#docker-compose) |
 
 Onyx hides chat sandbox tools only when no sandbox runtime is available. For example, Docker Compose with sandboxes off,
-or Kubernetes with no KVM nodes and with sandbox pods off (`harnessSandbox.enabled: false`).
-The Python tool does not use these sandboxes. It runs in the [Code Interpreter](/deployment/production/code_interpreter)
-on every platform.
+or Kubernetes with no KVM nodes and with sandbox pods off (`harnessSandbox.enabled: false`). On self-hosted deployments,
+open **Admin Panel → Usage → Sandbox Status** to check which sandbox runtime is active and whether sandbox nodes are
+ready.
 
 ## Sandbox isolation
 

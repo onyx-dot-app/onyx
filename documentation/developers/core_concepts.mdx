@@ -18,13 +18,13 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     <BuiltInActionsTable />
 
     Custom Actions let an agent call your own systems.
-    Admins add custom Actions in **Admin Panel** > **Integrations** from an [MCP server](/admins/plugins/mcp)
+    Admins add custom Actions in **Admin Panel → Integrations** from an [MCP server](/admins/plugins/mcp)
     or an [OpenAPI schema](/admins/plugins/openapi). Each MCP tool or OpenAPI operation becomes one Action.
     The [Actions](/developers/api_reference/actions/list_tools) endpoints list and manage them.
   </Accordion>
 
   <Accordion title="Integrations" icon="puzzle-piece">
-    Integrations are everything an admin connects to Onyx under **Admin Panel** > **Integrations**:
+    Integrations are everything an admin connects to Onyx under **Admin Panel → Integrations**:
     - **MCP servers**: Each tool the server exposes becomes an Action.
     - **OpenAPI Actions**: Each operation in the schema becomes an Action.
     - **Apps**: External apps that agents can act in as each user. See [Apps](/admins/plugins/apps).
@@ -98,6 +98,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
 
     - **`message_start`**: Starts the answer. Carries `final_documents`, the documents the answer can cite, if any
     - **`message_delta`**: Delivers incremental text in `content` as it is generated
+    - **`user_message`**: Echoes a user message or typed answer into the stream
   </Accordion>
 
   <Accordion title="Control Packets" icon="gear">
@@ -176,6 +177,8 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     - `custom_tool_start`, `custom_tool_args`, and `custom_tool_delta`
     - `tool_approval_request` and `tool_approval_resolved` show a call that waits for the user's approval, and how it ended.
     Every client must handle them. See [Tool Approvals](/developers/guides/chat_new_guide#tool-approvals)
+    - `tool_question_request` and `tool_question_resolved` show multiple-choice clarifying questions from the agent and the user's answers.
+    See [Questions](/developers/guides/chat_new_guide#questions)
 
     **Deep Research**
     - `deep_research_plan_start`, `deep_research_plan_delta`, `research_agent_start`,
@@ -399,6 +402,8 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
       BRAINTRUST = "braintrust"
       LUMAPPS = "lumapps"
       IMAP = "imap"
+      AZURE_DATALAKE = "azure_datalake"
+      SMB = "smb"
 
       # Used by Onyx itself, not for Connectors you create
       NOT_APPLICABLE = "not_applicable"
@@ -450,17 +455,19 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     `AccessType` defines who can access data from a `Connector` in Onyx.
     - `PUBLIC`: All Onyx users may access data from this `Connector`
     - `PRIVATE`: Only the groups in `data_access` (or the managing groups) may access data from this `Connector`
+    - `PERSONAL`: Only the credential owner may access data from this `Connector` (**Only Me** in the UI; takes no groups)
     - `SYNC`: The `Connector` syncs access permissions from the source system. Only `Connectors` with permission-sync support can use it
     - `SYNC_RESTRICTED`: Like `SYNC`, narrowed to the members of the `Connector`'s `data_access` groups
 
     <Info>
-      `SYNC` and `SYNC_RESTRICTED` require the Enterprise Edition.
+      `SYNC` and `SYNC_RESTRICTED` require the Enterprise plan. `PRIVATE` and `PERSONAL` require Business or higher.
     </Info>
 
     ```python Python
     class AccessType(str, Enum):
       PUBLIC = "public"
       PRIVATE = "private"
+      PERSONAL = "personal"
       SYNC = "sync"
       SYNC_RESTRICTED = "sync_restricted"
     ```
