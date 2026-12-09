@@ -1,10 +1,13 @@
 ---
 title: "Overview"
-description: "An Overview of Administering Onyx"
+description: "Find each Admin Panel page and set up a new Onyx workspace"
 icon: "chart-simple"
 ---
 
-## Admin Panel
+The **Admin Panel** holds the settings that apply to your whole workspace: models, data, Agents, Plugins, users,
+security, and usage.
+
+## Open the Admin Panel
 
 Select the gear icon at the bottom of the rail, the thin column at the far left, to open the **Admin Panel**.
 
@@ -12,56 +15,131 @@ Select the gear icon at the bottom of the rail, the thin column at the far left,
   The first user in your Onyx deployment is automatically an Admin. Only Admins can make other users Admins.
 </Note>
 
-<img className="rounded-image" src="/assets/admins/admin_panel_overview.webp" alt="Onyx Admin Panel Overview"/>
+<img className="rounded-image" src="/assets/admins/admin_panel_overview.webp" alt="The Onyx Admin Panel sidebar with its sections"/>
+
+## Quick-start checklist
+
+Do these steps in order to make a new workspace ready for users.
+
+<Steps>
+  <Step title="Connect an AI provider">
+    Go to **Admin Panel → AI Providers** and connect at least one provider.
+    See [AI Providers](/admins/ai_models/overview#ai-providers).
+  </Step>
+
+  <Step title="Set the default models">
+    Go to **Admin Panel → Default Models**. Set the **Chat Model** and the models for other tasks.
+    See [Default Models](/admins/ai_models/overview#default-models).
+  </Step>
+
+  <Step title="Configure chat">
+    Go to **Admin Panel → Chat Preferences**. Turn on the features and the actions that your users need.
+    See [Chat Preferences](/admins/managing_features/chat).
+  </Step>
+
+  <Step title="Connect your data">
+    Go to **Admin Panel → Connectors** and add a connector for each knowledge source.
+    See [Connectors](/admins/connectors/overview).
+  </Step>
+
+  <Step title="Add Plugins">
+    Go to **Admin Panel → Integrations** to add MCP servers and Apps. See [Plugins](/admins/plugins/overview).
+  </Step>
+
+  <Step title="Secure sign-in">
+    Go to **Admin Panel → SSO Providers** to add single sign-on. Then review **Security & Hardening**.
+    See [Security & Hardening](/admins/advanced_configs/security_hardening).
+  </Step>
+
+  <Step title="Invite users">
+    Go to **Admin Panel → Users** and invite your team.
+    See [Users and Groups](/admins/user_management/users_and_groups).
+  </Step>
+</Steps>
 
 ## Editions
 
-Some Admin Panel pages depend on your edition. Onyx has four editions:
+Some Admin Panel pages depend on your edition. Onyx has these editions:
 
-- **Community Edition (CE)**: free, self-hosted, no license.
-- **Business**: adds groups, permission sync, SSO, usage dashboards, theming, and the LLM Gateway.
-- **Enterprise**: adds SCIM, custom analytics, hook extensions, and other advanced controls.
-- **Cloud**: hosted by Onyx with Business or Enterprise features depending on your plan.
+- **Community Edition**: free, self-hosted, no license.
+- **Business**: adds groups, permission sync, multiple SSO providers, usage dashboards, theming, and the LLM Gateway.
+- **Enterprise**: adds SCIM, custom analytics, hook extensions, audit logs, and other advanced controls.
+- **Onyx Cloud**: hosted by Onyx, with Business or Enterprise features for your plan.
 
-Pages that need a higher edition stay visible in the sidebar with a lock.
 See [Plans & Billing](/admins/billing/overview) for details.
 
-## Core Admin Features
+## Admin Panel pages
 
-<Columns cols={2}>
-  <Card title="AI Models" icon="plug" href="/admins/ai_models/overview">
-    Configure the language model providers and models available to your users.
-  </Card>
+The sidebar groups the pages into sections. Some pages show only on self-hosted deployments, and some need a paid plan.
 
-  <Card title="Connectors" icon="plug" href="/admins/connectors/overview">
-    Configure your connectors to index your organization's data in Onyx.
-  </Card>
+### Models and chat
 
-  <Card title="Plugins" icon="plug" href="/admins/plugins/overview">
-    Add MCP servers, OpenAPI plugins, and Apps for your agents.
-  </Card>
+The top of the sidebar has no section title.
 
-  <Card title="Agents" icon="robot" href="/admins/agents/overview">
-    Feature, list, and manage the custom Agents in your organization.
-  </Card>
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**AI Providers**](/admins/ai_models/overview#ai-providers) | Connect providers for chat, image, decision, and voice models. | All |
+| [**Default Models**](/admins/ai_models/overview#default-models) | Choose the default model for each task, and set cost overrides. | All |
+| [**Web Search**](/admins/actions/web_search) | Choose the search engine and the web crawler. | All |
+| [**Chat Preferences**](/admins/managing_features/chat) | Set chat features, actions, the system prompt, and file limits. | All |
+| [**LLM Gateway**](/developers/guides/llm_gateway) | Serve your models to other tools through an API. | Business |
+| [**Custom Analytics**](/admins/analytics/custom_analytics) | Add your own analytics script. Self-hosted only. | Enterprise |
 
-  <Card title="Slack Integration" icon="slack" href="/admins/getting_started/slack_bot_setup">
-    Connect OnyxBot to Slack so users can ask questions from Slack channels and DMs.
-  </Card>
+### Agents & Plugins
 
-  <Card title="User Management" icon="users" href="/admins/user_management/users_and_groups">
-    Manage users, groups, and API keys.
-  </Card>
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**Agents**](/admins/agents/overview) | Feature, list, and manage the Agents of your organization. | All |
+| [**Skills**](/admins/managing_features/skills) | Review, publish, and share Skills. | All |
+| [**Integrations**](/admins/plugins/overview) | Add MCP servers, custom APIs, and Apps, and set their access. | All |
+| [**Plugins**](/admins/managing_features/skills#uploaded-plugins) | Upload Plugins and add marketplaces. | All |
 
-  <Card title="Usage & Analytics" icon="chart-line" href="/admins/analytics/overview">
-    Monitor usage, feedback, and query history across your workspace.
-  </Card>
+### Documents & Knowledge
 
-  <Card title="Advanced Configs" icon="gear" href="/admins/advanced_configs/search_configs">
-    Configure search, processing, multilingual settings, rate limits, and branding.
-  </Card>
+This section shows when the document index is on.
 
-  <Card title="Plans & Billing" icon="wallet" href="/admins/billing/overview">
-    Subscribe to a plan, manage seats, and view your billing details.
-  </Card>
-</Columns>
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**Connectors**](/admins/connectors/overview) | Add and configure connectors to your data sources. | All |
+| [**Document Sets**](/admins/managing_features/document_sets) | Group documents for Agents and search. | All |
+| [**Index Settings**](/admins/advanced_configs/search_configs) | Change the embedding model and the indexing settings. Self-hosted only. | All |
+| [**Indexing Status**](/admins/connectors/overview) | Check the progress and the errors of each connector. | All |
+
+### Channels
+
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**Slack Bot**](/admins/getting_started/slack_bot_setup) | Connect OnyxBot to Slack channels and direct messages. | All |
+| [**Discord Bot**](/admins/miscellaneous/discord_bot) | Connect the Onyx bot to Discord servers. | All |
+
+### Permissions
+
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**Users**](/admins/user_management/users_and_groups) | Invite users and change their roles. | All |
+| [**Groups**](/admins/user_management/users_and_groups) | Make groups and give them permissions. | Business |
+| [**SCIM**](/deployment/authentication/scim) | Provision users and groups from your identity provider. | Enterprise |
+| [**Service Accounts**](/admins/user_management/api_keys) | Make API keys for automated access. | Business |
+
+### Organization
+
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**Plans & Billing**](/admins/billing/overview) | Manage your subscription. Shows when you have a subscription. | All |
+| [**Appearance & Theming**](/admins/advanced_configs/white_labeling) | Change the name, the logo, and the colors of Onyx. | Business |
+| [**Security & Hardening**](/admins/advanced_configs/security_hardening) | Set sign-in, retention, network safety, and audit log settings. | All |
+| [**SSO Providers**](/deployment/authentication/sso_providers) | Add OIDC, SAML, and Google sign-in. | All |
+| [**Hook Extensions**](/admins/advanced_configs/hook_extensions) | Call your own endpoints at points in the Onyx workflow. | Enterprise |
+
+### Usage
+
+| Page | What it does | Plan |
+| --- | --- | --- |
+| [**Usage**](/admins/analytics/overview) | See the token usage and the cost of your workspace. | Business |
+| [**Spending Limits**](/admins/advanced_configs/spending_limits) | Limit the spend of users, groups, and the workspace. | Enterprise |
+| [**Analytics**](/admins/analytics/overview) | See the activity and the feedback of your users. | Business |
+| [**Query History**](/admins/analytics/query_history) | Read the queries and the answers of your users. | Business |
+| [**Tracing**](/admins/advanced_configs/tracing) | Send LLM traces to Braintrust or Langfuse. Self-hosted only. | All |
+| [**Export Logs**](/admins/auditing/audit_logs#export-logs-for-support) | Download server logs for support. Self-hosted only. | Enterprise |
+| [**Sandbox Status**](/admins/advanced_configs/sandbox_status) | Check whether chats get sandbox tools. Self-hosted only. | All |
+| [**Service Status**](/admins/advanced_configs/service_status) | Check the health of the OpenSearch cluster. Self-hosted only. | Business |

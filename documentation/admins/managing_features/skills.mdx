@@ -88,11 +88,11 @@ description: Create a weekly customer update from account activity and meeting n
 
 # Weekly customer update
 
-1. Summarize material changes since the previous update.
-2. Separate decisions, risks, and next steps.
-3. Name an owner and due date for each next step.
-4. Follow `templates/update-template.md`.
-5. Run `scripts/validate.py` before returning the final file.
+- Summarize material changes since the previous update.
+- Separate decisions, risks, and next steps.
+- Name an owner and due date for each next step.
+- Follow `templates/update-template.md`.
+- Run `scripts/validate.py` before returning the final file.
 ```
 
 Scripts and other files need a chat with sandbox tools. In a chat without them,
@@ -181,8 +181,10 @@ A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` fi
 Users add one on **Customize → Plugins** with **Add → Add marketplace**. Admins can also use **Admin Panel → Plugins**.
 **Manage marketplaces** opens the **Marketplaces** page.
 In **Customize → Plugins** it is **Marketplaces** at the right end of the source pills.
-In **Admin Panel → Plugins** it is **Marketplaces** next to **Add**. Click a marketplace to see its source,
-its sync and its entries on its own page. Click **Marketplaces** in the path at the top to go back to the list.
+In **Admin Panel → Plugins** it is **Marketplaces** next to **Add**. To add Anthropic's plugin marketplace,
+click **Use Anthropic's official marketplace** in the **Add Marketplace** dialog. Onyx fills in the repository for you.
+Click a marketplace to see its source, its sync and its entries on its own page.
+Click **Marketplaces** in the path at the top to go back to the list.
 The list shows the personal marketplaces that you added and each company marketplace, with **Sync now**,
 **Default Access**, **Replace login** and **Uninstall**. Members see each company marketplace read-only.
 

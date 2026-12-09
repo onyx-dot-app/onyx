@@ -6,7 +6,7 @@ icon: "shield"
 
 ## Overview
 
-The **Security & Hardening** page lives under **Admin Panel → Organization** and requires full admin panel access.
+Go to **Admin Panel → Security & Hardening**, in the **Organization** section. You need full Admin Panel access.
 It collects the security settings you can change at runtime without editing environment variables or restarting Onyx.
 
 Every control saves as soon as you change it. The JWT text fields save when you leave the field.
@@ -103,6 +103,12 @@ Environment default: `VALID_EMAIL_DOMAINS`, comma-separated. The older singular 
 Self-hosted only. Refuses password login and public registration so everyone signs in through SSO.
 Admins can still create password users from the Users page. Onyx refuses to save this while no SSO provider is enabled,
 so you cannot lock yourself out. There is no environment variable.
+
+When you add the first SSO provider of a deployment, Onyx turns this setting on for you.
+It does this when a full admin first signs in through SSO, because that sign-in shows that SSO works.
+If an admin sets this setting before that sign-in, Onyx keeps the admin's value.
+Deployments that already had an SSO provider do not change.
+See [SSO Providers](/deployment/authentication/sso_providers).
 
 ## Password Policy
 
@@ -237,3 +243,46 @@ They now only seed the default level when nothing has been saved here:
 `OPEN_URL_VALIDATE_SSRF=false` or `MCP_SERVER_ALLOW_LOOPBACK=true` seeds **Disabled**,
 `MCP_SERVER_ALLOW_PRIVATE_NETWORK=true` seeds **Allow Private Network**,
 and otherwise the default is **Validate All Requests**. **Validate LLM Requests** can only be chosen here.
+
+## Audit Logs and SIEM
+
+Self-hosted only, Enterprise plan. Onyx writes audit events as JSON lines to its logs.
+Your log shipper sends them to your SIEM. Without an Enterprise license,
+the section shows **Onyx does not write audit events**. For Onyx Cloud SIEM delivery options,
+[contact us](/security/contact_us).
+
+<img className="rounded-image" src="/assets/admins/auditing/audit_logs_section.webp" alt="The Audit Logs and SIEM section: the audit stream status, the audit event switches, and the user activity switches"/>
+
+### Audit Stream Status
+
+**Audit Stream Status** shows the events that Onyx wrote in the last 24 hours, for each event class,
+and the time of the last event. Onyx cannot see your log shipper or your SIEM, so confirm that the events arrive there.
+If the log format is not JSON, the section asks you to set `LOG_FORMAT=json`.
+
+### Audit Events
+
+Security and administration changes. These are on by default.
+
+| Switch | What Onyx records |
+| --- | --- |
+| **Authentication** | Sign-ins, failed sign-ins, sign-outs, and password resets. |
+| **User and Group Management** | User, role, and group changes, and MCP client approvals. |
+| **Configuration Changes** | Changes to settings, connectors, credentials, agents, document sets, API keys, and access tokens. |
+| **Credential Access** | Decryptions of stored credentials. |
+| **Data Exports** | Downloads of query history, usage reports, and log exports. |
+
+### User Activity
+
+What each user did, for incident investigation. These are off by default and can add many events.
+
+| Switch | What Onyx records |
+| --- | --- |
+| **Chat Messages** | Each chat answer, with the agent, the model, the tools, and the documents the user saw. |
+| **Searches** | Each search from the search page, the API, or an MCP client, with the documents it found. |
+| **LLM Gateway Requests** | Each call through the LLM Gateway, with the model and the token counts. |
+| **File Downloads** | Each chat file that a user downloads. |
+
+**Include Query Text** adds what the user typed to chat and search events.
+Onyx adds it only when **Query History Visibility** is **Show with User Info**.
+
+See [Audit Logs & SIEM Integration](/admins/auditing/audit_logs) for the event schema and the SIEM setup.
