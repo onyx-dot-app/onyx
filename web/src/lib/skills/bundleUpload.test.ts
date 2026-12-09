@@ -216,6 +216,27 @@ describe("skill file upload preparation", () => {
     });
   });
 
+  it("lists the files of a ZIP of supporting files by their paths", async () => {
+    const file = await zipFile({
+      "references/guide.md": "guide",
+      "notes.md": "notes",
+      "__MACOSX/._notes.md": "metadata",
+      "references/._guide.md": "metadata",
+    });
+
+    const prepared = await prepareSkillFilesUpload([file]);
+
+    expect(prepared).toEqual({
+      file,
+      displayName: "files.zip",
+      entries: [
+        { path: "references/guide.md", size: 5 },
+        { path: "notes.md", size: 5 },
+      ],
+      containsSkillMd: false,
+    });
+  });
+
   it("preserves a dropped folder in the generated ZIP", async () => {
     const prepared = await prepareSkillFilesUpload([
       fileAt("/scripts/run.py", "print('hello')"),
@@ -324,6 +345,15 @@ describe("reading the text of an added skill file", () => {
     ]);
     expect(await readUploadedFileText(upload, "references/style.md")).toBe(
       "style"
+    );
+  });
+
+  it("reads a file from a ZIP of supporting files by its path", async () => {
+    const upload = await prepareSkillFilesUpload([
+      await zipFile({ "references/guide.md": "guide", "notes.md": "notes" }),
+    ]);
+    expect(await readUploadedFileText(upload, "references/guide.md")).toBe(
+      "guide"
     );
   });
 

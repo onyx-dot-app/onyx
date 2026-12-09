@@ -184,29 +184,14 @@ export async function prepareSkillFilesUpload(
 
   if (entries.length === 1 && entries[0]!.path === entries[0]!.file.name) {
     const entry = entries[0]!;
-    let containsSkillMd = isSkillMd(entry.file);
-    if (isZipFile(entry.file)) {
-      const { BlobReader, ZipReader } = await import("@zip.js/zip.js");
-      const reader = new ZipReader(new BlobReader(entry.file));
-      try {
-        const zipEntries = await reader.getEntries();
-        containsSkillMd = zipEntries.some(
-          (zipEntry) =>
-            !zipEntry.directory &&
-            zipEntry.filename.split("/").at(-1)?.toLowerCase() === "skill.md"
-        );
-      } finally {
-        await reader.close();
-      }
-    }
+    if (isZipFile(entry.file)) return prepareZipUpload(entry.file);
     return {
       file: entry.file,
       displayName: entry.file.name,
-      entries:
-        isZipFile(entry.file) || isSkillMd(entry.file)
-          ? null
-          : [{ path: entry.path, size: entry.file.size }],
-      containsSkillMd,
+      entries: isSkillMd(entry.file)
+        ? null
+        : [{ path: entry.path, size: entry.file.size }],
+      containsSkillMd: isSkillMd(entry.file),
     };
   }
 
@@ -269,6 +254,37 @@ class MergeBudget {
   }
 }
 
+/** One ZIP. A ZIP with SKILL.md replaces the whole skill, so it lists by its
+ * own name; a ZIP of supporting files lists the files it holds, by the paths
+ * the server keeps for them. */
+async function prepareZipUpload(file: File): Promise<PreparedSkillFilesUpload> {
+  const { BlobReader, ZipReader } = await import("@zip.js/zip.js");
+  const reader = new ZipReader(new BlobReader(file));
+  try {
+    const zipEntries = await reader.getEntries();
+    const containsSkillMd = zipEntries.some(
+      (zipEntry) =>
+        !zipEntry.directory &&
+        zipEntry.filename.split("/").at(-1)?.toLowerCase() === "skill.md"
+    );
+    const files = containsSkillMd ? [] : zipFilesOf(zipEntries, false);
+    return {
+      file,
+      displayName: file.name,
+      entries:
+        files.length > 0
+          ? files.map(({ entry, path }) => ({
+              path,
+              size: entry.uncompressedSize,
+            }))
+          : null,
+      containsSkillMd,
+    };
+  } finally {
+    await reader.close();
+  }
+}
+
 /** The path in the skill of an upload that is one file, not a ZIP. */
 function singleFilePath(upload: PreparedSkillFilesUpload): string {
   return isSkillMd(upload.file)
@@ -297,7 +313,11 @@ function zipFilesOf(
     if (!entry.filename.startsWith(root)) return [];
     const path = entry.filename.slice(root.length);
     const basename = path.split("/").at(-1) ?? path;
-    if (IGNORED_FILE_NAMES.has(basename) || path.startsWith("__MACOSX/"))
+    if (
+      IGNORED_FILE_NAMES.has(basename) ||
+      basename.startsWith("._") ||
+      path.startsWith("__MACOSX/")
+    )
       return [];
     return [{ entry, path: entry === skillMd ? "SKILL.md" : path }];
   });
