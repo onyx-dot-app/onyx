@@ -1450,7 +1450,7 @@
       },
       "chromeBrowser": {
         "title": "Use the User's Chrome",
-        "description": "Let chats use the user's own Chrome through the Onyx extension. Onyx asks the user before it uses each site. Page text, page URLs and form values go to Onyx and the model provider. A link that the agent clicks can open a site that the user has not approved; the agent can use that site only after approval."
+        "description": "Use the Onyx extension to browse in the user’s Chrome with approval for each site. Page text, URLs, and form values go to Onyx and the model provider."
       },
       "memory": {
         "title": "Memory",
