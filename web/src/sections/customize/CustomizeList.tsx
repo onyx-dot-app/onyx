@@ -1,409 +1,598 @@
 "use client";
 
-import {
-  Children,
-  isValidElement,
-  useEffect,
-  useRef,
-  useState,
-  type MouseEventHandler,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Route } from "next";
 import { useTranslations } from "next-intl";
 import {
   Badge,
   Button,
+  type BadgeProps,
   Card,
-  Divider,
-  Dropdown,
   SelectButton,
   SelectCard,
-  Text,
-  TextButton,
-  type DropdownMenuItem,
   Tag,
+  Text,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
-import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
-import { richNodes } from "@opal/utils";
-import { useNavigation, usePathname } from "@opal/navigation";
+import SvgNoResult from "@opal/illustrations/no-result";
+import {
+  SvgBubbleText,
+  SvgChevronDown,
+  SvgChevronUp,
+  SvgPlus,
+  SvgSettings,
+  SvgXCircle,
+} from "@opal/icons";
+import {
+  NavLink,
+  useNavigation,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
 import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
+import {
+  CUSTOMIZE_LIST_PARAMS,
+  customizeListPath,
+  customizeListQueries,
+} from "@/sections/customize/useListCrumb";
+import { usePanel } from "@/lib/customize/hooks";
+import {
+  SECTION_PREVIEW,
+  isInstalled,
+  type CatalogFilter,
+  type CatalogSection,
+  type InstallState,
+} from "@/lib/customize/catalog";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
 
-interface CustomizeGroupProps {
-  title: string | RichStr;
-  children: ReactNode;
+/** The search of a tab's list, kept in `?q=` so a link opens it and the
+ * list crumb returns to it. It also records the list's query for the crumb
+ * (`customizeListQueries`). The input shows local text that the URL
+ * follows; a navigation on the list's path (a link, Back, the crumb) loads
+ * the search from the URL, so a link without `q` opens the list fresh. */
+export function useCatalogQuery(
+  tab: CustomizeTab
+): [string, (query: string) => void] {
+  const navigation = useNavigation();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const listPath = customizeListPath(tab, usePanel());
+  const urlQuery = searchParams.get("q") ?? "";
+  const [query, setLocalQuery] = useState(urlQuery);
+  // The search this hook last wrote or loaded. The rendered URL can lag
+  // behind the address bar, so the live URL decides whether a change came
+  // from outside.
+  const written = useRef(urlQuery);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    // Only the list's own URL; a view on the same path, such as
+    // `?marketplaces=`, has params of its own.
+    if (
+      window.location.pathname !== listPath ||
+      [...params.keys()].some((name) => !CUSTOMIZE_LIST_PARAMS.includes(name))
+    )
+      return;
+    // How the user left the list, for its crumb.
+    customizeListQueries.set(listPath, params.toString());
+    const live = params.get("q") ?? "";
+    if (live === written.current) return;
+    written.current = live;
+    setLocalQuery(live);
+  }, [searchParams, pathname, listPath]);
+  function setQuery(next: string) {
+    setLocalQuery(next);
+    const params = new URLSearchParams(window.location.search);
+    if (next.trim()) params.set("q", next);
+    else params.delete("q");
+    written.current = params.get("q") ?? "";
+    const href = params.size > 0 ? `${listPath}?${params}` : listPath;
+    navigation.go(href as Route, {
+      replace: true,
+      scroll: false,
+      shallow: true,
+    });
+  }
+  return [query, setQuery];
 }
 
-export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
-  const rows = Children.toArray(children);
-  if (rows.length === 0) return null;
+/** The Required badge of a card or a detail page's header. */
+export function useRequiredBadge(
+  state: InstallState | undefined
+): BadgeProps | undefined {
+  const t = useTranslations("customize.catalog.state");
+  return state === "required" || state === "requiredSignIn"
+    ? { title: t("required"), color: "info" }
+    : undefined;
+}
+
+interface InstallControlProps {
+  state: InstallState;
+  /** The item's name, for the controls' accessible names. */
+  name: string;
+  /** Install, sign in or set up, as the state asks. */
+  onInstall?: () => void;
+  /** Uninstall, in the menu of an item the user can uninstall. */
+  onUninstall?: () => void;
+  /** A skill's chat to try it in (`skillChatHref`), once it is on. */
+  chatHref?: `/app?${string}`;
+  disabled?: boolean;
+}
+
+/** A card's control at its end, for every install state: + to install;
+ * Set up; the Required badge, then Sign in when it needs one; "Always on"
+ * or "Needs setup"; and the "…" menu of an item the user has, with Try in
+ * chat and Uninstall. An unavailable item has none; its page says why. */
+export function InstallControl({
+  state,
+  name,
+  onInstall,
+  onUninstall,
+  chatHref,
+  disabled,
+}: InstallControlProps) {
+  const t = useTranslations("customize.catalog.state");
+  const navigation = useNavigation();
+  const requiredBadge = useRequiredBadge(state);
+  if (state === "install")
+    return (
+      <Button
+        size="sm"
+        prominence="tertiary"
+        icon={SvgPlus}
+        aria-label={t("installLabel", { name })}
+        tooltip={t("installLabel", { name })}
+        disabled={disabled}
+        onClick={onInstall}
+      />
+    );
+  if (state === "setUp")
+    return (
+      <Button
+        size="sm"
+        prominence="secondary"
+        aria-label={t("setUpLabel", { name })}
+        disabled={disabled}
+        onClick={onInstall}
+      >
+        {t("setUp")}
+      </Button>
+    );
+  const uninstall = state === "installed" ? onUninstall : undefined;
+  const chat = isInstalled(state) ? chatHref : undefined;
+  const label =
+    state === "alwaysOn" || state === "needsSetup" ? t(state) : null;
   return (
     <Section
-      gap={1}
-      alignItems="stretch"
+      flexDirection="row"
+      justifyContent="end"
+      alignItems="center"
+      width="auto"
       height="auto"
-      role="region"
-      aria-label={typeof title === "string" ? title : title.raw}
+      gap={0.5}
     >
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="center"
-        height="auto"
-        gap={0.5}
-      >
-        <Text font="main-ui-action" color="text-04">
-          {title}
-        </Text>
-        <Badge title={String(rows.length)} />
-      </Section>
-      <Section gap={0} alignItems="stretch" height="auto">
-        {rows.map((row, index) => (
-          <Section
-            key={isValidElement(row) && row.key !== null ? row.key : index}
-            gap={0}
-            height="auto"
-          >
-            {index > 0 && (
-              <Divider paddingParallel={0} paddingPerpendicular={0} />
-            )}
-            {row}
-          </Section>
-        ))}
-      </Section>
-    </Section>
-  );
-}
-
-const ALL_TAB = "__all";
-const INSTALLED_TAB = "__installed";
-
-interface CatalogPillsProps {
-  /** The open source; null for All. */
-  value: string | null;
-  /** The pills after All. */
-  sources: { value: string; title: string }[];
-  onChange: (value: string | null) => void;
-  /** The title of a last pill, selected, for the `/installed` view. */
-  installed?: string;
-  /** Shown after the pills, such as a link to manage the sources. */
-  trailing?: ReactNode;
-}
-
-/** All and the sources of a catalog, as large pills under the page title. */
-function CatalogPills({
-  value,
-  sources,
-  onChange,
-  installed,
-  trailing,
-}: CatalogPillsProps) {
-  const t = useTranslations("customize.catalog");
-  const scroller = useRef<HTMLDivElement>(null);
-  // With one source there is nothing to pick; the trailing control still
-  // shows.
-  const options =
-    sources.length > 0 || installed
-      ? [
-          { value: ALL_TAB, title: t("all") },
-          ...sources,
-          ...(installed ? [{ value: INSTALLED_TAB, title: installed }] : []),
-        ]
-      : [];
-  // Pills cut off at the right edge fade out, so the row reads as one that
-  // scrolls.
-  const [moreRight, setMoreRight] = useState(false);
-  useEffect(() => {
-    const element = scroller.current;
-    if (!element) return;
-    const update = () =>
-      setMoreRight(
-        element.scrollLeft + element.clientWidth < element.scrollWidth - 1
-      );
-    update();
-    element.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
-    return () => {
-      element.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [options.length]);
-  if (options.length === 0 && !trailing) return null;
-  const selected = installed ? INSTALLED_TAB : (value ?? ALL_TAB);
-  return (
-    <Section flexDirection="row" alignItems="center" height="auto" gap={1}>
-      {/* The pills scroll sideways; the trailing control stays at the end. */}
-      <div
-        ref={scroller}
-        className="min-w-0 grow basis-0 overflow-x-auto no-scrollbar"
-        style={
-          moreRight
-            ? {
-                maskImage:
-                  "linear-gradient(to right, black calc(100% - 3rem), transparent)",
-              }
-            : undefined
-        }
-      >
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          width="fit"
-          height="auto"
-          gap={0.5}
+      {requiredBadge && <Badge {...requiredBadge} />}
+      {state === "requiredSignIn" && (
+        <Button
+          size="sm"
+          prominence="secondary"
+          aria-label={t("signInLabel", { name })}
+          disabled={disabled}
+          onClick={onInstall}
         >
-          {options.map((option) => (
-            <Section
-              key={option.value}
-              width="fit"
-              height="auto"
-              className="shrink-0"
-            >
-              <SelectButton
-                size="lg"
-                rounding="full"
-                variant="select-heavy"
-                state={option.value === selected ? "selected" : "empty"}
-                onClick={() => {
-                  if (option.value !== INSTALLED_TAB)
-                    onChange(option.value === ALL_TAB ? null : option.value);
-                }}
-              >
-                {option.title}
-              </SelectButton>
-            </Section>
-          ))}
-        </Section>
-      </div>
-      {trailing && (
-        <Section width="fit" height="auto" className="shrink-0">
-          {trailing}
-        </Section>
+          {t("signIn")}
+        </Button>
+      )}
+      {label && (
+        <Text
+          font="secondary-action"
+          color="text-03"
+          wordWrap="whitespace-nowrap"
+        >
+          {label}
+        </Text>
+      )}
+      {(chat || uninstall) && (
+        <MoreMenu
+          label={t("menuLabel", { name })}
+          items={[
+            ...(chat
+              ? [
+                  {
+                    kind: "action" as const,
+                    id: "chat",
+                    icon: SvgBubbleText,
+                    title: t("tryInChat"),
+                    onSelect: () => navigation.go(chat),
+                  },
+                ]
+              : []),
+            ...(uninstall
+              ? [
+                  {
+                    kind: "action" as const,
+                    id: "uninstall",
+                    icon: SvgXCircle,
+                    title: t("uninstall"),
+                    danger: true,
+                    disabled,
+                    onSelect: uninstall,
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
     </Section>
   );
 }
 
-/** Items a source shows under All before its title link opens the rest. */
-const SECTION_PREVIEW = 9;
-
-interface CatalogItemProps {
+export interface CatalogCard {
+  id: string;
   icon: IconFunctionComponent;
   title: string;
-  /** Styled parts, such as a colored status, show without a tooltip. */
   description?: string | RichNodes;
-  /** Opens the item's page. */
-  label: string;
-  onOpen: () => void;
-  /** The + button of an item the user can install; it opens the page when
-   * the item cannot install in one click. */
-  add?: { label: string; disabled?: boolean; onClick?: () => void };
-  /** A short status after the title, such as "Partly supported". */
-  badge?: string | RichStr;
+  /** A muted line under the name: the plugin of a plugin's skill. */
+  note?: string;
+  /** A short status after the name, such as "Partly supported". */
+  badge?: string;
+  /** The item's page, or the admin page of an integration that waits for
+   * setup: the name links to it, and a click anywhere on the card opens
+   * it. */
+  href:
+    | `/app/customize/${CustomizeTab}/${string}`
+    | `/admin/${"integrations" | "plugins"}/${string}`;
+  /** The control at the card's end, such as `InstallControl`. */
+  control?: ReactNode;
 }
 
-/** One catalog or installed item: its icon, name, summary and, for an item
- * to install, a + button. */
+/** One catalog item: its icon, name and control, then its description as
+ * the main content. */
 function CatalogItem({
   icon: Icon,
   title,
   description,
-  label,
-  onOpen,
-  add,
+  note,
   badge,
-}: CatalogItemProps) {
+  href,
+  control,
+}: CatalogCard) {
+  const navigation = useNavigation();
+  // The name is the card's link for the keyboard and screen readers; the
+  // card answers the mouse only and takes no role or name, so its buttons
+  // keep theirs.
   return (
     <SelectCard
-      padding={2}
-      role="button"
-      aria-label={label}
-      tabIndex={0}
+      padding={4}
       state="empty"
-      onClick={onOpen}
+      pointerOnly
+      onClick={() => navigation.go(href)}
     >
-      <Section flexDirection="row" alignItems="center" height="auto" gap={3}>
-        <Section width="fit" height="auto" className="shrink-0">
-          <Card padding={2} rounding={3} border="solid">
-            <Icon size={24} />
-          </Card>
-        </Section>
+      <Section
+        gap={2}
+        alignItems="stretch"
+        height="full"
+        justifyContent="start"
+      >
         <Section
-          gap={0}
-          alignItems="stretch"
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
           height="auto"
-          className="min-w-0 flex-1"
+          gap={2}
         >
-          <Section
-            flexDirection="row"
-            alignItems="center"
-            justifyContent="start"
-            height="auto"
-            gap={0.5}
-          >
-            <Text
-              as="p"
-              font="main-ui-action"
-              color="text-05"
-              maxLines={1}
-              overflowTooltip
-            >
-              {title}
-            </Text>
-            {badge && <Tag title={badge} />}
+          <Section width="fit" height="auto">
+            <Card padding={1.5} rounding={2} border="solid">
+              <Icon size={20} />
+            </Card>
           </Section>
-          {typeof description === "string" ? (
-            <Text
-              as="p"
-              font="secondary-body"
-              color="text-03"
-              maxLines={2}
-              overflowTooltip
+          <Section gap={0} alignItems="stretch" height="auto" grow={1}>
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              alignItems="center"
+              height="auto"
+              gap={0.5}
             >
-              {description}
-            </Text>
-          ) : (
-            description && (
-              <Text as="p" font="secondary-body" color="text-03" maxLines={2}>
-                {description}
+              <NavLink
+                href={href}
+                className="min-w-0"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Text
+                  as="p"
+                  font="main-ui-action"
+                  color="text-05"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {title}
+                </Text>
+              </NavLink>
+              {badge && <Tag title={badge} />}
+            </Section>
+            {note && (
+              <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+                {note}
               </Text>
-            )
+            )}
+          </Section>
+          {control && (
+            <Section
+              width="fit"
+              height="auto"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {control}
+            </Section>
           )}
         </Section>
-        {add && (
-          <Section
-            width="fit"
-            height="auto"
-            className="shrink-0"
-            onClick={(event) => event.stopPropagation()}
+        {typeof description === "string" ? (
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            maxLines={2}
+            overflowTooltip
           >
-            <Button
-              size="sm"
-              prominence="tertiary"
-              icon={SvgPlus}
-              aria-label={add.label}
-              tooltip={add.label}
-              disabled={add.disabled}
-              onClick={add.onClick ?? onOpen}
-            />
-          </Section>
+            {description}
+          </Text>
+        ) : (
+          description && (
+            <Text as="p" font="secondary-body" color="text-03" maxLines={2}>
+              {description}
+            </Text>
+          )
         )}
       </Section>
     </SelectCard>
   );
 }
 
-export interface CatalogCard extends CatalogItemProps {
-  id: string;
+interface CatalogCardsProps {
+  items: readonly CatalogCard[];
 }
 
-/** Cards under one title: a source to add from, or a group of installed
- * items. */
-export interface CatalogGroup {
-  title: string;
-  items: CatalogCard[];
+function CatalogCards({ items }: CatalogCardsProps) {
+  return (
+    <CardGrid columns="one-to-two" gap={3} equalRows>
+      {items.map((item) => (
+        <CatalogItem key={item.id} {...item} />
+      ))}
+    </CardGrid>
+  );
+}
+
+/** The cards of one category of a catalog. */
+export interface CatalogSectionData extends CatalogSection<CatalogCard> {
+  /** A link in the heading row, such as View plugins. */
+  link?: { label: string; href: `/app/customize/${CustomizeTab}` };
+}
+
+interface CatalogSectionBlockProps {
+  section: CatalogSectionData;
+  /** Shows every card, as during a search. */
+  full: boolean;
+  /** Show all opened the section. */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+}
+
+/** One section of Discover: its heading, its first cards, and Show all
+ * to open the rest in place. */
+function CatalogSectionBlock({
+  section,
+  full,
+  expanded,
+  onExpandedChange,
+}: CatalogSectionBlockProps) {
+  const t = useTranslations("customize.catalog");
+  const navigation = useNavigation();
+  const sectionRef = useRef<HTMLDivElement>(null);
+  const { key } = section;
+  const title =
+    "category" in key ? t(`sections.${key.category}`) : key.marketplace.name;
+  const count = section.items.length;
+  const capped = !full && !expanded && count > SECTION_PREVIEW;
+  return (
+    <Section
+      ref={sectionRef}
+      gap={2}
+      alignItems="stretch"
+      height="auto"
+      role="region"
+      aria-label={title}
+    >
+      <Section
+        flexDirection="row"
+        justifyContent="between"
+        alignItems="center"
+        height="auto"
+        gap={2}
+      >
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
+          width="auto"
+          height="auto"
+          gap={1}
+        >
+          <Text as="h2" font="heading-section" color="text-04">
+            {title}
+          </Text>
+          {"marketplace" in key && (
+            <Text font="secondary-body" color="text-03" maxLines={1}>
+              {key.marketplace.repository
+                ? t("marketplaceFrom", {
+                    repository: key.marketplace.repository,
+                  })
+                : t("marketplaceHint")}
+            </Text>
+          )}
+        </Section>
+        {section.link && (
+          <Button
+            size="sm"
+            prominence="tertiary"
+            {...navigation.linkTo(section.link.href)}
+          >
+            {section.link.label}
+          </Button>
+        )}
+      </Section>
+      <CatalogCards
+        items={capped ? section.items.slice(0, SECTION_PREVIEW) : section.items}
+      />
+      {count > SECTION_PREVIEW && !full && (
+        <Button
+          prominence="secondary"
+          width="full"
+          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
+          aria-expanded={expanded}
+          onClick={() => {
+            // Show less removes the cards above the button, so bring the
+            // section's heading back into view if it scrolled away.
+            const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
+            if (expanded && top < 0)
+              sectionRef.current?.scrollIntoView({ block: "start" });
+            onExpandedChange(!expanded);
+          }}
+        >
+          {expanded ? t("showLess") : t("showAll", { count })}
+        </Button>
+      )}
+    </Section>
+  );
 }
 
 interface CustomizeCatalogProps {
   tab: CustomizeTab;
   query: string;
   onQueryChange: (query: string) => void;
-  /** What the user can add, by source, in pill order. */
-  available: CatalogGroup[];
-  /** What the user installed, by group; `/installed` lists them. */
-  installed: CatalogGroup[];
-  /** Shown in place of the catalog when nothing is left to add. */
-  empty: ReactNode;
+  /** Every section with items, in `groupBySection` order, after the search. */
+  sections: CatalogSectionData[];
+  /** The user can create items on this tab, so the "Created by you" filter
+   * shows. */
+  canCreate: boolean;
+  /** The tab has no items at all, whatever the search. */
+  empty: boolean;
+  /** Shown when the tab has no items at all. */
+  emptyState: ReactNode;
+  /** Above the sections during a search, such as matches on another tab. */
+  searchHint?: ReactNode;
   /** A gear to this tab's admin page. */
   adminLink?: boolean;
   controls?: ReactNode;
-  /** After the pills, such as a link to manage the sources. */
-  trailing?: ReactNode;
   loading?: boolean;
   error?: string | false;
   /** Banners above the catalog and the page's dialogs. */
   children?: ReactNode;
 }
 
-/** The Skills, Plugins and Integrations tabs of Customize: the catalog of
- * what to add, by source, or on `/installed` what the user installed, by
- * group. */
+/** The Skills, Plugins and Integrations tabs of Customize: Discover, in one
+ * level of category sections, or what the user created (`?filter=mine`) in
+ * one grid. Each item is under one filter only. */
 export function CustomizeCatalog({
   tab,
   query,
   onQueryChange,
-  available,
-  installed,
+  sections,
+  canCreate,
   empty,
+  emptyState,
+  searchHint,
   adminLink = false,
   controls,
-  trailing,
   loading,
   error,
   children,
 }: CustomizeCatalogProps) {
   const t = useTranslations("customize");
   const navigation = useNavigation();
-  const showInstalled = usePathname().endsWith("/installed");
-  const [chosenSource, setSource] = useState<string | null>(null);
-  const [chosenFilter, setFilter] = useState("all");
-  const sources = available.filter((group) => group.items.length > 0);
-  const groups = installed.filter((group) => group.items.length > 0);
-  // A source or group that a search or an install empties shows All, not a
-  // blank page.
-  const source = sources.some((group) => group.title === chosenSource)
-    ? chosenSource
-    : null;
-  const filter = groups.some((group) => group.title === chosenFilter)
-    ? chosenFilter
-    : "all";
-  const shownGroups = showInstalled
-    ? groups.filter((group) => filter === "all" || group.title === filter)
-    : sources.filter((group) => source === null || group.title === source);
+  const searchParams = useSearchParams();
+  const chosen: CatalogFilter =
+    searchParams.get("filter") === "mine" ? "mine" : "discover";
+  const filter = canCreate ? chosen : "discover";
+  // The sections that Show all opened (`?expanded=`), with the filter in the
+  // URL, so a subpage's list crumb returns to the list as the user left it.
+  const expanded = new Set(
+    searchParams.get("expanded")?.split(",").filter(Boolean) ?? []
+  );
+  function setExpanded(id: string, open: boolean) {
+    const next = new Set(expanded);
+    if (open) next.add(id);
+    else next.delete(id);
+    // The live URL: the rendered one can lag behind a search just typed.
+    const params = new URLSearchParams(window.location.search);
+    if (next.size > 0) params.set("expanded", [...next].join(","));
+    else params.delete("expanded");
+    const query = params.toString();
+    navigation.go(
+      query ? `${customizeTabHref(tab)}?${query}` : customizeTabHref(tab),
+      { replace: true, scroll: false, shallow: true }
+    );
+  }
+  const searching = query.trim() !== "";
+  const mine = sections.find((section) => section.id === "mine");
+  // The filters are exclusive: the user's own items are only under Created
+  // by you. Without the filter row, Discover holds everything.
+  const shown =
+    filter === "mine"
+      ? mine
+        ? [mine]
+        : []
+      : canCreate
+        ? sections.filter((section) => section.id !== "mine")
+        : sections;
   return (
     <CustomizeLayout
       tab={tab}
+      description={t(`${tab}.description`)}
       query={query}
       onQueryChange={onQueryChange}
       loading={loading}
       error={error}
       headerChildren={
-        <CatalogPills
-          value={source}
-          sources={sources.map(({ title }) => ({ value: title, title }))}
-          onChange={(next) => {
-            setSource(next);
-            if (showInstalled) navigation.go(customizeTabHref(tab));
-          }}
-          // The Installed view opens from View all in the sidebar; there
-          // its pill shows where the user is.
-          installed={
-            showInstalled
-              ? t("installed.link", {
-                  count: groups.reduce((n, g) => n + g.items.length, 0),
-                })
-              : undefined
-          }
-          trailing={trailing}
-        />
+        canCreate && (
+          <Section
+            flexDirection="row"
+            justifyContent="start"
+            height="auto"
+            gap={0.5}
+          >
+            {(["discover", "mine"] as const).map((option) => {
+              // The search stays; Show all starts closed.
+              const params = new URLSearchParams();
+              if (option === "mine") params.set("filter", "mine");
+              if (query.trim()) params.set("q", query);
+              const link = navigation.linkTo(
+                params.size > 0
+                  ? `${customizeTabHref(tab)}?${params}`
+                  : customizeTabHref(tab),
+                { scroll: false, shallow: true }
+              );
+              return (
+                <SelectButton
+                  key={option}
+                  size="lg"
+                  rounding="full"
+                  variant="select-heavy"
+                  state={option === filter ? "selected" : "empty"}
+                  aria-current={option === filter ? "page" : undefined}
+                  href={link.href}
+                  onClick={link.onClick}
+                >
+                  {t(`catalog.filters.${option}`)}
+                </SelectButton>
+              );
+            })}
+          </Section>
+        )
       }
       controls={
         <>
-          {showInstalled && (
-            <FilterButton
-              value={filter}
-              options={[
-                { value: "all", title: t("catalog.all") },
-                ...groups.map(({ title }) => ({ value: title, title })),
-              ]}
-              onChange={setFilter}
-              label={t("skills.filter.label")}
-            />
-          )}
           {adminLink && (
             <Button
               prominence="tertiary"
@@ -418,212 +607,43 @@ export function CustomizeCatalog({
       }
     >
       {children}
-      {(showInstalled ? groups : sources).length === 0 ? (
-        showInstalled ? (
-          <Text as="p" font="main-ui-body" color="text-03">
-            {t("installed.empty")}
-          </Text>
+      {searching && searchHint}
+      {empty && !searching ? (
+        emptyState
+      ) : shown.length === 0 ? (
+        searching ? (
+          <CustomizeEmpty
+            illustration={SvgNoResult}
+            title={t(`${tab}.noMatches.title`)}
+            description={t(`${tab}.noMatches.description`)}
+            action={
+              <Button prominence="secondary" onClick={() => onQueryChange("")}>
+                {t(`${tab}.noMatches.clear`)}
+              </Button>
+            }
+          />
         ) : (
-          empty
+          <Text as="p" font="main-ui-body" color="text-03">
+            {filter === "mine"
+              ? t("catalog.mineEmpty", { tab })
+              : t("catalog.discoverEmpty")}
+          </Text>
         )
+      ) : filter === "mine" ? (
+        <CatalogCards items={shown[0]?.items ?? []} />
       ) : (
-        shownGroups.map((group) => {
-          // Under All, each source's title opens it, and it shows its first
-          // items only.
-          const preview = !showInstalled && source === null;
-          return (
-            <Section
-              key={group.title}
-              gap={2}
-              alignItems="stretch"
-              height="auto"
-              role={showInstalled || preview ? "region" : undefined}
-              aria-label={showInstalled || preview ? group.title : undefined}
-            >
-              {preview ? (
-                <Section
-                  flexDirection="row"
-                  justifyContent="start"
-                  height="auto"
-                >
-                  <TextButton
-                    font="heading-section"
-                    onClick={() => setSource(group.title)}
-                  >
-                    {richNodes(
-                      <>
-                        {group.title}
-                        <SvgChevronRight size={16} className="inline ms-1" />
-                      </>
-                    )}
-                  </TextButton>
-                </Section>
-              ) : (
-                showInstalled && (
-                  <Text as="h2" font="heading-section" color="text-03">
-                    {group.title}
-                  </Text>
-                )
-              )}
-              <CardGrid columns="one-to-three" gap={3}>
-                {(preview
-                  ? group.items.slice(0, SECTION_PREVIEW)
-                  : group.items
-                ).map((item) => (
-                  <CatalogItem key={item.id} {...item} />
-                ))}
-              </CardGrid>
-            </Section>
-          );
-        })
+        // A filter link drops `?expanded=`, so Show all starts closed.
+        shown.map((section) => (
+          <CatalogSectionBlock
+            key={section.id}
+            section={section}
+            full={searching}
+            expanded={expanded.has(section.id)}
+            onExpandedChange={(open) => setExpanded(section.id, open)}
+          />
+        ))
       )}
     </CustomizeLayout>
-  );
-}
-
-interface AdminListLayoutProps {
-  tab: CustomizeTab;
-  icon: IconFunctionComponent;
-  description: string | RichStr;
-  /** The pills after All. */
-  sources: { value: string; title: string }[];
-  /** The open source, or null for All. */
-  source: string | null;
-  onSource: (source: string | null) => void;
-  trailing?: ReactNode;
-  controls?: ReactNode;
-  loading?: boolean;
-  error?: string | false;
-  testId?: string;
-  children: ReactNode;
-}
-
-/** An admin Skills, Plugins or Integrations page: the header, All and the
- * sources as pills, then the page's table. */
-export function AdminListLayout({
-  sources,
-  source,
-  onSource,
-  trailing,
-  ...layout
-}: AdminListLayoutProps) {
-  return (
-    <CustomizeLayout
-      {...layout}
-      headerChildren={
-        <CatalogPills
-          value={source}
-          sources={sources}
-          onChange={onSource}
-          trailing={trailing}
-        />
-      }
-    />
-  );
-}
-
-/** Opens a row on a single click only. A row action such as Turn on can
- * leave under the pointer, so the second click of a double-click lands on
- * the row and must not open it. */
-export function openOnSingleClick(
-  open: () => void
-): MouseEventHandler<HTMLElement> {
-  return (event) => {
-    if (event.detail <= 1) open();
-  };
-}
-
-interface CustomizeRowActionsProps {
-  /** Shown in place of the date while the item is off. */
-  turnOn?: { label: string | RichStr; disabled: boolean; onClick: () => void };
-  date?: string | null;
-  menuLabel: string;
-  menu: DropdownMenuItem[];
-}
-
-export function CustomizeRowActions({
-  turnOn,
-  date,
-  menuLabel,
-  menu,
-}: CustomizeRowActionsProps) {
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      width="auto"
-      height="auto"
-      gap={1}
-      onClick={(event) => event.stopPropagation()}
-    >
-      {turnOn ? (
-        <Button
-          size="sm"
-          prominence="secondary"
-          disabled={turnOn.disabled}
-          onClick={turnOn.onClick}
-        >
-          {turnOn.label}
-        </Button>
-      ) : (
-        date && (
-          <Text font="secondary-body" color="text-03" maxLines={1}>
-            {date}
-          </Text>
-        )
-      )}
-      {menu.length > 0 ? (
-        <MoreMenu label={menuLabel} items={menu} />
-      ) : (
-        <Section width={1.5} height="auto" />
-      )}
-    </Section>
-  );
-}
-
-interface FilterButtonProps<T extends string> {
-  value: T;
-  /** The first option shows everything; the button looks pressed on any other. */
-  options: { value: T; title: string }[];
-  onChange: (value: T) => void;
-  label: string;
-}
-
-/** An icon button that opens a menu with one choice of filter. */
-export function FilterButton<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: FilterButtonProps<T>) {
-  return (
-    <Dropdown align="end" width={60}>
-      <Dropdown.Trigger asChild>
-        <Button
-          prominence="tertiary"
-          icon={SvgFilter}
-          interaction={value === options[0]?.value ? "rest" : "hover"}
-          aria-label={label}
-          tooltip={label}
-        />
-      </Dropdown.Trigger>
-      <Dropdown.Data
-        label={label}
-        items={options.map((option) => ({
-          kind: "option" as const,
-          value: option.value,
-          title: option.title,
-        }))}
-        value={value}
-        onSelect={(selected) => {
-          const next = options.find(
-            (option) => option.value === selected.value
-          );
-          if (next) onChange(next.value);
-        }}
-      />
-    </Dropdown>
   );
 }
 

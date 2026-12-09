@@ -63,8 +63,8 @@
 - **A user finds text in the open chat.** Cmd/Ctrl+F opens a find bar
   (`sections/chat/ChatFind.tsx`) in the `overlay` slot of the chat's
   `ChatScrollContainer`; with no chat open, the browser's find stays. It
-  searches the loaded messages' data, not the DOM: user text and answer
-  text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
+  searches the loaded messages' data, not the DOM: user text (a mention
+  chip by the bare name it shows) and answer text, without tool steps or thinking (`lib/chatFind/match.ts`). It parses
   answers with `AnswerMarkdown`'s remark plugins
   (`lib/answerText/remarkPlugins.ts`), so the counts match the page. So it also
   finds rows that the windowed list has unmounted. A step scrolls the row

@@ -521,7 +521,7 @@ describe("the page of a plugin's skill", () => {
   test("a plugin the user cannot install shows why, and no Install or notice", async () => {
     openSkill({ can_toggle: false, required_for_user: false });
     expect(
-      await screen.findByText(messages.plugins.member.detail.switch.unavailable)
+      await screen.findByText("You cannot turn this plugin on or off.")
     ).toBeVisible();
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
     expect(
@@ -529,9 +529,24 @@ describe("the page of a plugin's skill", () => {
     ).not.toBeInTheDocument();
   });
 
-  test("shows Required for a required plugin, and no Install or notice", async () => {
+  test("an installed plugin whose current version has errors says why it has no Uninstall", async () => {
+    openSkill({ enabled: true, can_toggle: false, is_valid: false });
+    expect(
+      await screen.findByText(
+        "This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it."
+      )
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: uninstall })
+    ).not.toBeInTheDocument();
+  });
+
+  test("shows Required for a required plugin as its badge only, and no Install or notice", async () => {
     openSkill({ can_toggle: false, required_for_user: true });
     expect(await screen.findByText("Required")).toBeVisible();
+    expect(
+      screen.queryByText(messages.customize.detail.problem.title)
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: install })
@@ -698,7 +713,7 @@ test("in the admin panel a skill of the plugin opens on an admin page", async ()
   );
 });
 
-test("a required plugin shows Required and no Uninstall", async () => {
+test("a required plugin shows the Required badge only, and no Uninstall", async () => {
   window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -715,12 +730,10 @@ test("a required plugin shows Required and no Uninstall", async () => {
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
+  expect(await screen.findByText("Required")).toBeVisible();
   expect(
-    await screen.findByText(
-      "Your admin made this plugin required. You cannot turn it off."
-    )
-  ).toBeVisible();
-  expect(screen.getByText("Required")).toBeVisible();
+    screen.queryByText(messages.customize.detail.problem.title)
+  ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
   ).not.toBeInTheDocument();

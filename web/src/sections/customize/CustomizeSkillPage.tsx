@@ -25,7 +25,11 @@ import {
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { refreshSkillLists } from "@/lib/skills/cache";
-import { usePluginDelete, usePluginEnablement } from "@/lib/skills/hooks";
+import {
+  usePluginDelete,
+  usePluginEnablement,
+  useSkillProblemFact,
+} from "@/lib/skills/hooks";
 import {
   awaitsReview,
   canChangeOrganizationAccess,
@@ -51,8 +55,10 @@ import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import SkillInstallButton, {
-  useRequiredBadge,
+  buttonUninstalls,
 } from "@/sections/customize/SkillInstallButton";
+import { useRequiredBadge } from "@/sections/customize/CustomizeList";
+import { skillInstallState } from "@/lib/customize/skills";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
 
 const TABS = ["overview", "contents"] as const;
@@ -82,6 +88,7 @@ export default function CustomizeSkillPage({
   const menuCopy = useTranslations("customize.skills.menu");
   const detailCopy = useTranslations("customize.detail");
   const skillName = useSkillName();
+  const problemFact = useSkillProblemFact();
   const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
   const format = useFormatter();
@@ -96,7 +103,11 @@ export default function CustomizeSkillPage({
   const listed =
     list.data?.customs.find((item) => item.id === skillId) ??
     list.data?.builtins.find((item) => item.id === skillId);
-  const requiredBadge = useRequiredBadge(listed);
+  // An in-flight install or uninstall shows at once.
+  const state =
+    listed &&
+    skillInstallState({ ...listed, enabled: enablement.enabledOf(listed) });
+  const requiredBadge = useRequiredBadge(state);
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
     !isPlugin &&
@@ -239,11 +250,9 @@ export default function CustomizeSkillPage({
         })
       : undefined;
 
-  // The header's Uninstall shows only for an installed skill the user can
-  // turn off; the menu offers it for every other skill the user can delete.
-  const shown = listed ?? skill;
-  const headerUninstalls =
-    shown !== undefined && shown.can_toggle && enablement.enabledOf(shown);
+  // The menu offers Uninstall for a skill the user can delete when the
+  // header's button does not.
+  const headerUninstalls = state !== undefined && buttonUninstalls(state);
   const menu: DropdownMenuItem[] = [
     ...(skill && canChangeContent
       ? [
@@ -274,11 +283,15 @@ export default function CustomizeSkillPage({
         {
           value: "overview",
           label: t("tabs.overview"),
-          // The description beside who gets the skill.
+          // The description beside why the user cannot use the skill, if
+          // so, and who gets it.
           content: (
             <DetailOverview
               description={{ text: skill.description }}
-              facts={audience.facts(skill)}
+              facts={[
+                listed && state ? problemFact(listed, state) : null,
+                ...audience.facts(skill),
+              ]}
             />
           ),
         },
@@ -393,10 +406,12 @@ export default function CustomizeSkillPage({
         )
       }
       actions={
-        listed && (
+        listed &&
+        state && (
           <>
             <SkillInstallButton
               skill={listed}
+              state={state}
               enablement={enablement}
               // Uninstall deletes a skill the user can delete.
               onUninstall={

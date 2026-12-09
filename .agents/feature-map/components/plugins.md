@@ -87,38 +87,48 @@ Group or user restriction needs EE.
   `/app/plugins/[id]` and `/craft/v1/plugins` redirect here with their query in
   `web/next.config.js`). It has three path tabs: Skills (first, and where
   `/app/customize` opens), Integrations and Plugins (`/app/customize/plugins`).
-  The sidebar lists the first 10 installed items of the open tab in one
-  Installed section, then View all to `/installed` when there are more
-  (`sections/customize/CustomizeSidebarContent.tsx`, from the same SWR hooks
-  as the pages, so no extra requests). Each tab page is a catalog of what the
-  user has not installed, drawn for all three tabs by one component
-  (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each page only maps
-  its data to card groups): source pills under the title (All, then Shared
-  with you, which also holds organization items, then each other source; pills
-  that overflow scroll and fade at the right edge). The admin Skills, Plugins
-  and Integrations pages share `sections/customize/CustomizeList.tsx:AdminListLayout` for the
-  header and pills. The Installed view, opened from View all in the sidebar and shown
-  there as a selected Installed (N) pill, is the route
-  `/app/customize/{tab}/installed` (`lib/customize/paths.ts:installedHref`):
-  the same header, with the installed items as cards in sections by group
-  (integrations by kind) and a filter button over those groups. The catalog has one section per source (its title opens the source; at most 9 cards),
-  and cards in three columns with the icon, name, description and a + button.
-  A plugin card shows a "Partly supported" tag when a part of the plugin does
-  not run in Onyx (`lib/plugins/support.ts:isPartlySupported`: unused parts,
-  local stdio MCP servers, skipped hook entries); the Overview's "Not used in
-  Onyx" lists them. The add-marketplace form has a button that fills in
-  Anthropic's `anthropics/claude-plugins-official`.
-  The Plugins catalog takes each plugin of
-  `lib/plugins/directory.ts:memberPluginEntries` that is not installed, with
-  one source per marketplace; its + installs in one click. The Installed
-  subpage groups the installed plugins as Created by you (the user's own,
-  published or not), From marketplaces, From your organization and Shared
-  with you, and for a manager Private to other users
-  (`lib/customize/plugins.ts:groupPlugins`), with a search, a group
-  filter and a row menu (Uninstall, Share). Install and Uninstall are the only states
-  (`sections/customize/SkillInstallButton.tsx`; Required when the user cannot
-  change it). A row opens on a single click only, as on
-  Skills (`openOnSingleClick`). Its Add menu has Upload plugin and Add
+  The sidebar lists every installed item of the open tab
+  (`sections/customize/CustomizeSidebarContent.tsx`, from the same SWR
+  hooks as the pages, so no extra requests); `/app/customize/{tab}/installed`
+  redirects to the tab. Each tab page is drawn for all three tabs by one
+  component (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each
+  page only maps its data to cards): a header with one explanatory line and
+  the search, a filter row Discover · Created by you (`?filter=mine`, shown only
+  when the user can create on the tab; the user's own items show only
+  there), and on Discover one section per category
+  (`lib/customize/catalog.ts:groupBySection`: From your organization
+  for the Organization library and what others shared with the user, then
+  one section per company marketplace by name, From your plugins, From Onyx),
+  each with its first 8 cards and an in-place Show all (`?expanded=`, the
+  opened section ids); the search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
+  The list keeps its query in
+  `sections/customize/useListCrumb.ts:customizeListQueries`, so a subpage's list crumb
+  (`sections/customize/useListCrumb.ts`) returns to the list as the user left
+  it; the sidebar and tab links open it fresh. A card has the icon,
+  name (a link to the item's page, which is the card's keyboard and
+  screen-reader path; the card answers mouse clicks only), description and
+  its install state
+  (`lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`: +
+  Install; Installed, with Try in chat and Uninstall in its "…" menu when the
+  user can turn it off; Required, a badge, then Sign in when it needs the
+  user's sign-in; Always on; Set up; Needs setup; nothing when unavailable).
+  Detail pages take their Required badge (`useRequiredBadge`) and their
+  Install or Uninstall from the same state. The admin Skills, Plugins and Integrations
+  pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
+  filter their table in the table bar
+  (`sections/customize/AdminTable.tsx:AdminSourceFilter`): Skills and Plugins
+  by source, Integrations by type. The Plugins
+  catalog takes each plugin of `lib/plugins/directory.ts:memberPluginEntries`
+  that `lib/customize/skills.ts:catalogShows` keeps (the user can act on it,
+  or owns it), by `lib/customize/skills.ts:skillSection`; its
+  Install installs in one click and the plugin's page has Uninstall
+  (`sections/customize/SkillInstallButton.tsx`, from the same install state;
+  a Required plugin has the badge and no button). A plugin card shows a
+  "Partly supported" tag when a part of the plugin does not run in Onyx
+  (`lib/plugins/support.ts:isPartlySupported`: unused parts, local stdio MCP
+  servers, skipped hook entries); the Overview's "Not used in Onyx" lists
+  them. The add-marketplace form has a button that fills in Anthropic's
+  `anthropics/claude-plugins-official`. Its Add menu has Upload plugin and Add
   marketplace, with no Create a skill. On the tab, Upload plugin opens the
   upload form (`sections/plugins/UploadPluginForm.tsx` through `sections/plugins/UploadPluginFlow.tsx`) as a
   subpage at `?create=` (`lib/customize/paths.ts:createPluginHref`) under a
@@ -131,23 +141,26 @@ Group or user restriction needs EE.
   mounted, `[pluginId]/page.tsx` renders nothing, and the page renders
   `sections/plugins/MemberPluginDetailPage.tsx` in place of the catalog, which
   `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
-  (Plugins > marketplace > plugin for a synced one). It has Share, a "..." menu
+  (also for a synced one, whose Overview names its marketplace as its Source
+  fact, `sections/skills/useSkillAudience.ts`). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
-  Delete Plugin) and Install or Uninstall in its header. When the user cannot
-  change it (`pluginSwitch` blocked), Overview says why as text. A needed integration that is
+  Delete Plugin) and Install or Uninstall in its header. When its current
+  version has errors (`is_valid` false), the user cannot install it, or
+  another plugin keeps a skill's name, Overview's first fact, Problem, says
+  why (`lib/skills/hooks.ts:useSkillProblemFact`, shared with the skill
+  page); Required is only the header badge. A needed integration that is
   not added links an organization-wide manager to `/admin/integrations/new`
   with the owner set to the organization and `return_to` the plugin page.
   Admin Panel → Plugins (`/admin/plugins`, full admin panel access) renders the
   same page (`CustomizePluginsPage`): the Customize header
-  (`sections/customize/CustomizeLayout.tsx`) with Add, source pills
-  (All, Organization library for every plugin outside a marketplace, then each
-  marketplace by name) with the Manage marketplaces button at their right end,
-  the shared admin table with the search and the bulk "…" menu in its bar, every plugin, also the ones that are
+  (`sections/customize/CustomizeLayout.tsx`) with Add and Manage marketplaces,
+  the shared admin table with the search, the source and group filters and the
+  bulk "…" menu in its bar, every plugin, also the ones that are
   not `member_visible`, except the plugins of another user's personal GitHub
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
   marketplaces as the same subpages as the tab (the Manage marketplaces button in its header). The admin panel shows the
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
-  source pills show the group (marketplace, owner, Organization library).
+  source filter picks Organization library, Users' uploads or a marketplace.
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
   selected; the others show a disabled checkbox whose tooltip says why
   (Opal `selectDisabledReason`). The selection gets the Admin
@@ -168,32 +181,46 @@ Group or user restriction needs EE.
   (`lib/customize/paths.ts:pluginHref`, `pluginsHref`, `marketplacesHref`). A plugin holds custom skills only; there is no
   "Add integration" in its Add menu. Integrations
   (`sections/customize/CustomizeIntegrationsPage.tsx`, rendered by
-  `app/app/customize/integrations/layout.tsx` so it stays mounted) is the
-  catalog of the integrations the user has not installed. The installed ones
-  (`lib/customize/integrations.ts:integrationGroup` "on": on and working;
-  Required first, then by name) are under Installed in the sidebar and on
-  the Installed pill (`/app/customize/integrations/installed`), as cards by
-  source with their kind and state, and a kind filter (MCP, API, GraphQL, App). There is no
-  separate sign-in state: an integration that is on but needs the user's own
-  sign-in (missing or expired) is "available", so it shows in the catalog as
-  Not installed. Each installed row is a logo, the name, a type chip and one status line
-  ("Installed for you" or "Installed for your organization" in green, then
-  "using Shared/Personal access" with a tooltip; `IntegrationStatus`, shared
-  with the integration page). A row has no menu; the page's "..." menu
+  `app/app/customize/integrations/layout.tsx` so it stays mounted) lists the
+  integrations a member sees (`lib/customize/integrations.ts:listIntegrations`),
+  installed or not, in Created by you or the organization's section, and, for
+  users who can set up integrations, the ready-made apps nobody added yet
+  (From Onyx, with Set up). Every catalog item has one
+  `lib/customize/catalog.ts:InstallState`, drawn by `InstallControl`. A member
+  sees an integration as Installed (on; Required shows a badge) or Install
+  (`lib/customize/integrations.ts:integrationInstallState`): one that needs the
+  user's sign-in, or whose personal sign-in expired, shows Install; a Required
+  one that needs it keeps the badge and shows Sign in; one that is on but
+  needs a fix only an admin or an Onyx sign-in makes stays installed. When the
+  sign-in does not work (`integrationSignInProblem`: expired, on or off, or
+  on with nobody signed in), the status line warns "Sign-in expired" or "Not
+  signed in" and says who fixes it: the member with Install or Sign in when
+  `connectAction` is not null, else an Onyx sign-in for an Onyx login, else
+  an admin. It holds the server's reason in a named tooltip. One the member cannot act on is hidden,
+  except the member's own and one the member turned on. The integration page's status line (`IntegrationStatus`) says
+  "Installed for you" or "Installed for your organization" in green; the
+  Overview's Sign-in fact (`AccessMode`) names Shared or Personal access, with
+  a tooltip. An installed card's "..." menu has Uninstall; the page's "..." menu
   (`IntegrationMenu`) holds Disconnect for a Required or admin-turned-off one,
   and Share and Publish for a private one. Install turns the integration on and, when it
-  needs the user's account, signs in through `IntegrationConnectButton`
+  needs the user's account, signs in through `useIntegrationConnect`
   (`onBeforeConnect`; a failed or cancelled sign-in turns it off again).
   Uninstall turns it off and deletes the user's own connection. The catalog
-  sources are Shared with you (organization and shared integrations; the
-  member API cannot tell a group setting from a share), Created by you and,
-  for a user with manage:actions, Onyx: the presets not added yet
+  sections are From your organization (organization and shared
+  integrations), Created by you and, for a user with manage:actions, From
+  Onyx: the presets not added yet
   (`sections/integrations/useIntegrationCatalog.ts`, shared with the add
-  form). A card shows the kind, with "Shared by <owner>" or "Waiting for an
-  admin" when it applies. Its + installs an integration that needs no sign-in
-  in place; one that needs a sign-in opens the integration page, and a
-  preset card opens the add form at that preset. Onyx suggests no public MCP
-  servers. No access, Turned off and not-set-up integrations are not shown. The header has a gear to `/admin/integrations`
+  form). A card's line is the integration's own description, else its
+  ready-made app's, else its kind and host
+  (`lib/customize/hooks.ts:useIntegrationDescription`); catalog cards in a
+  section are all one height (`CardGrid` `equalRows`). Its + installs in place
+  and, when the integration needs a sign-in, signs in from the card in the
+  same click (`sections/customize/IntegrationAccessControls.tsx:IntegrationCardControl`,
+  through `useIntegrationConnect`); a preset card opens the add form at that preset. Onyx suggests no public MCP
+  servers. One the member cannot act on (no access, turned off, or waiting
+  for setup) is not shown, except the member's own and one the member turned
+  on; one that waits for setup shows to a user who can set it up, with Needs
+  setup and a link to its admin page. The header has a gear to `/admin/integrations`
   for that user. Each logo comes from `sections/integrations/integrationLogo.ts`
   (preset, then server host, then a brand word in the name, else the kind's
   icon), also on the admin list and detail page.
@@ -208,9 +235,10 @@ Group or user restriction needs EE.
   (`PUT /admin/integrations/{id}/installation-policy` with `AVAILABLE`, off
   without global manage:actions). A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
-  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name
-  and status line, one fixed control (Install, Uninstall, or a
-  Required badge, so nothing shifts) with the "..." menu, then Actions
+  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name,
+  the Required badge and the status line (`IntegrationPanelStatus`), then one
+  control (`IntegrationActions`: Install, Sign in for a Required one, or
+  Uninstall) with the "..." menu. Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
   read then write actions in cards, each with the admin's Allow, Ask or
   Blocked, as an Allow/Ask/Blocked icon toggle
@@ -218,10 +246,11 @@ Group or user restriction needs EE.
   the admin's; Allow is disabled where the user cannot save it; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
   admin-blocked actions are only a count; a choice shows at once, saves in
-  the order made, and goes back if its save fails), on an Actions tab
+  the order made, and goes back if its save fails) are on an Actions tab
   (`?tab=actions`) that shows when the integration has actions or the actions
   failed to load (with Retry); the Overview tab has the
-  description beside the facts (type, sign-in, owner, URL). The admin sets the
+  description beside the facts (type, sign-in, owner, URL) and the plugins
+  that use it. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A member with manage:actions adds a private integration
@@ -318,7 +347,7 @@ linked URLs. Each `GET /plugins` row carries `integration_ids` (the matched
 integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs
 (`sections/integrations/LinkedServerUrls.tsx`, from `AdminIntegrationDetail.extra_server_urls`;
-`MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:pluginSwitch` gives its switch
+`MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:memberPluginEntries` gives each plugin its install state
 (`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`); when the response leaves a supported need not
 on, `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs. Each integration row carries `access`; its
 `installation_policy` is the user's own setting (group settings and shares
@@ -333,7 +362,8 @@ and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the sam
 
 **Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
-extension new tab and side panel), covers the page while `lib/integrations/connect.ts:requiredSignIns` returns rows: the user's
+extension new tab and side panel), covers the page while any integration's `integrationInstallState` is
+`requiredSignIn`, the same state that gives its card the Sign in button: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.
 Each row reuses `IntegrationConnectButton` and shows `status.reason` when it needs a reconnect. A row
@@ -532,7 +562,7 @@ only the configuration of a chat that does not exist yet.
 - `mcp-auth-type-ui` **The UI for a new MCP auth type.** Add the admin sign-in
   fields in `web/src/sections/integrations/signIn.ts`, the method to
   `connectAction` in `web/src/lib/integrations/connect.ts`, and a branch in
-  `web/src/sections/plugins/IntegrationConnectButton.tsx:connect`.
+  `web/src/sections/plugins/IntegrationConnectButton.tsx:useIntegrationConnect`.
 - `investigate-missing-default-chat-tool` **Investigate "a plugin is on, but its
   tool is missing in Default Chat".** Check, in order: the tool has a
   `Persona__Tool` row on the default assistant

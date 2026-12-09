@@ -4,8 +4,9 @@ import { usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import type { CustomizePanel } from "@/lib/customize/paths";
 import { memberPluginEntries, panelShowsSkill } from "@/lib/plugins/directory";
+import { appType } from "@/lib/integrations/registry";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import type { Skill } from "@/lib/skills/types";
-import { useUser } from "@/providers/UserProvider";
 
 /** The panel that the current page sits in. */
 export function usePanel(): CustomizePanel {
@@ -15,21 +16,18 @@ export function usePanel(): CustomizePanel {
 /** The plugins that a panel lists, from the user's skills. */
 export function usePluginEntries(panel: CustomizePanel) {
   const locale = useLocale();
-  const { user } = useUser();
   const skills = useUserSkills();
-  const userEmail = user?.email ?? null;
   const entries = useMemo(
     () =>
       memberPluginEntries(
         (skills.data?.customs ?? []).filter(
           (skill) => skill.kind === "plugin" && panelShowsSkill(skill, panel)
         ),
-        userEmail,
         locale
       ),
-    [skills.data, panel, userEmail, locale]
+    [skills.data, panel, locale]
   );
-  return { skills, entries, userEmail };
+  return { skills, entries };
 }
 
 /** A skill's shown name: a built-in has a translated name in place of its
@@ -45,4 +43,29 @@ export function useSkillName(): (
         : skill.name,
     [t]
   );
+}
+
+/** An integration's card line: its own description; else, for one made
+ * from a ready-made app, that app's; else its kind and host. Pass only
+ * `preset_id` for a ready-made app that nobody added yet. */
+export function useIntegrationDescription(): (
+  integration: Pick<MemberIntegration, "preset_id"> &
+    Partial<
+      Pick<
+        MemberIntegration,
+        "description" | "shape" | "server_url" | "service_urls"
+      >
+    >
+) => string | undefined {
+  const t = useTranslations("customize.integrations");
+  return (integration) => {
+    if (integration.description) return integration.description;
+    const app = appType(integration.preset_id);
+    if (app !== "CUSTOM") return t(`presetDescriptions.${app}`);
+    if (!integration.shape) return undefined;
+    const url = integration.server_url ?? integration.service_urls?.[0];
+    const host = url && URL.canParse(url) ? new URL(url).host : null;
+    const kind = t(`kind.${integration.shape}`);
+    return host ? t("kindAt", { kind, host }) : kind;
+  };
 }

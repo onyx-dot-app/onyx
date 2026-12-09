@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Badge,
+  Button,
+  Dropdown,
   InputTypeIn,
   Table,
   Text,
@@ -11,7 +13,7 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
-import { SvgBlocks } from "@opal/icons";
+import { SvgBlocks, SvgFilter } from "@opal/icons";
 import useUserSkills from "@/hooks/useUserSkills";
 import { usePanel } from "@/lib/customize/hooks";
 import { useMarketplaceCopy } from "@/lib/marketplaces/hooks";
@@ -22,7 +24,6 @@ import type {
   SyncedEntryStatus,
 } from "@/lib/marketplaces/types";
 import { sortMarketplaceEntries } from "@/lib/marketplaces/utils";
-import { FilterButton } from "@/sections/customize/CustomizeList";
 import { ENTRY_STATUS_COLOR } from "@/sections/marketplaces/MarketplacePreview";
 
 const STATUSES: SyncedEntryStatus[] = ["ok", "blocked", "not_supported"];
@@ -35,6 +36,51 @@ interface MarketplaceEntriesProps {
 
 /** The entries of the marketplace file in a table that a search and the
  * status pills filter, with why an entry did not become a plugin. */
+interface FilterButtonProps<T extends string> {
+  value: T;
+  /** The first option shows everything; the button looks pressed on any other. */
+  options: { value: T; title: string }[];
+  onChange: (value: T) => void;
+  label: string;
+}
+
+/** An icon button that opens a menu with one choice of filter. */
+function FilterButton<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: FilterButtonProps<T>) {
+  return (
+    <Dropdown align="end" width={60}>
+      <Dropdown.Trigger asChild>
+        <Button
+          prominence="tertiary"
+          icon={SvgFilter}
+          interaction={value === options[0]?.value ? "rest" : "hover"}
+          aria-label={label}
+          tooltip={label}
+        />
+      </Dropdown.Trigger>
+      <Dropdown.Data
+        label={label}
+        items={options.map((option) => ({
+          kind: "option" as const,
+          value: option.value,
+          title: option.title,
+        }))}
+        value={value}
+        onSelect={(selected) => {
+          const next = options.find(
+            (option) => option.value === selected.value
+          );
+          if (next) onChange(next.value);
+        }}
+      />
+    </Dropdown>
+  );
+}
+
 export default function MarketplaceEntries({
   marketplace,
   onOpenPlugin,

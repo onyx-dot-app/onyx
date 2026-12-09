@@ -4,7 +4,10 @@ import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { richNodes } from "@opal/utils";
-import { integrationGroup } from "@/lib/customize/integrations";
+import {
+  integrationInstallState,
+  integrationSignInProblem,
+} from "@/lib/customize/integrations";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { integrationHref } from "@/lib/customize/paths";
 import {
@@ -24,6 +27,8 @@ import {
 } from "@/sections/customize/IntegrationAccessControls";
 import AlwaysAllowList from "@/sections/plugins/AlwaysAllowList";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { useRequiredBadge } from "@/sections/customize/CustomizeList";
+import { useIntegrationDescription } from "@/lib/customize/hooks";
 
 interface CustomizeIntegrationPageProps {
   integrationId: number;
@@ -52,17 +57,17 @@ export default function CustomizeIntegrationPage({
     (actions.data?.actions.length ?? 0) > 0 ||
     (actions.error !== undefined && !actions.data);
 
+  const requiredBadge = useRequiredBadge(
+    integration && integrationInstallState(integration)
+  );
+
   const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
   const pageHref = integrationHref(integrationId);
   return (
     <CustomizePanel
       trail={[listCrumb]}
       title={integration?.name ?? ""}
-      badge={
-        integration?.access.installation_policy === "REQUIRED"
-          ? { title: t("access.required"), color: "info" }
-          : undefined
-      }
+      badge={requiredBadge}
       loading={!integration && (isLoading || isValidating)}
       error={error && !data ? t("loadFailed") : false}
       notFound={
@@ -116,6 +121,7 @@ interface IntegrationPanelProps {
 function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
   const labels = useIntegrationLabels();
+  const describe = useIntegrationDescription();
   // The server hides the owner of an integration the user has no access to.
   const owner = integration.access.is_owner
     ? t("overview.you")
@@ -126,7 +132,7 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
   return (
     <>
       <DetailOverview
-        description={{ text: integration.description }}
+        description={{ text: describe(integration) ?? null }}
         facts={[
           { label: t("overview.type"), value: labels.shape(integration) },
           {
@@ -149,14 +155,11 @@ function IntegrationOverview({ integration }: IntegrationPanelProps) {
 
 function IntegrationPanelStatus({ integration }: IntegrationPanelProps) {
   const stateReason = useIntegrationStateReason();
-  const reason =
-    stateReason(integration) ??
-    (integration.status.state === "needs_reconnect"
-      ? integration.status.reason
-      : null);
+  const reason = stateReason(integration);
+  // Install on a sign-in that works needs no line; a broken one says why.
   const showState =
-    integrationGroup(integration) !== "available" ||
-    integration.status.state === "not_set_up";
+    integrationInstallState(integration) !== "install" ||
+    integrationSignInProblem(integration) !== null;
   if (!showState && !reason) return null;
   return (
     <Section gap={0.5} alignItems="start" height="auto">

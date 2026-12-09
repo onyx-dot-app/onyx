@@ -17,7 +17,7 @@ and how to format the result. You provide the goal and source material; the skil
   Gmail, or GitHub, connect an [integration](/overview/core_features/plugins#install-an-integration).
 </Note>
 
-<img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page of Customize, with skills in the Created by you and Shared with you groups"/>
+<img className="rounded-image" src="/assets/overview/core_features/skills.webp" alt="The Skills page of Customize on Discover, with the Discover and Created by you filters and the From your organization section"/>
 
 ## Use a skill in chat
 
@@ -27,55 +27,58 @@ Selecting a skill does not replace a clear prompt. See [Skills in chat](/overvie
 
 ## Browse and inspect skills
 
-Open **Customize** from the rail at the far left, then select **Skills** in the sidebar.
-It is a catalog of the skills that you can install and did not install yet.
-The pills under the title filter the catalog by source: **All**, then **Shared with you**,
-which also holds the skills published to the organization, then the other sources. On **All**,
-each source shows up to 9 skills. Select the title of a source to see all its skills. Select a card to open the skill,
-or select **+** to install it. Search by name or description.
-The catalog also lists each skill of a plugin that you did not install, under the plugin's source,
-such as **From marketplaces**. Its card names the plugin, for example **from agent-teams**.
-Select **+** to install the whole plugin.
+Open **Customize** from the rail at the far left, then click **Skills** in the sidebar.
+The filter row under the title has **Discover** and **Created by you**.
 
-The sidebar lists the first 10 skills that you installed. If you installed more,
-select **View all** at the end of the list. It opens the **Installed (N)** view,
-which shows all the skills that you installed as cards, in groups. Use the search box and the filter to find one:
+**Discover** lists the skills that your organization and Onyx give you, in these sections:
 
-| Group                      | Skills                                                                              |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| **Created by you**         | The skills that you own, also after you publish them to the organization            |
-| **From plugins**           | The skills of the plugins that you installed                                        |
-| **From marketplaces**      | The skills that come from a GitHub marketplace                                      |
-| **From your organization** | The skills that are published to the organization                                   |
-| **Shared with you**        | The skills that other people shared with you or your group                          |
-| **Built-in**               | The skills that Onyx maintains, such as Presentations and one skill for each App that you have. Chat uses only the ones that run in the sandbox. |
+| Section | Skills |
+| --- | --- |
+| **From your organization** | The skills that are published to the organization, and the skills that other people shared with you or your group |
+| One section for each company marketplace, with the marketplace name | The skills of a GitHub marketplace that your organization added |
+| **From your plugins** | The skills of the plugins that you installed. Each card names its plugin. Click **View plugins** next to the title to open the **Plugins** page. |
+| **From Onyx** | The skills that Onyx maintains, such as Presentations and one skill for each App that you have. Chat uses only the ones that run in the sandbox. |
 
-Chat offers built-in skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
+Each section shows 8 skills. Click **Show all (N)** under a section to see all its skills,
+and **Show less** to show 8 again. Search by name, description, plugin, marketplace, owner, or group. During a search,
+each section shows all the skills that match. If skills of plugins that you did not install match,
+a note gives the number of those plugins. Click **View plugins** in the note to see them on the **Plugins** page.
+
+**Created by you** lists the skills that you own, also after you publish them to the organization.
+
+Click a card to open the skill. The right end of a card shows your state:
+
+| Card | State |
+| --- | --- |
+| **+** | Not installed. Click **+** to install the skill. |
+| **...** | Installed. The menu has **Try in chat**, and **Uninstall** when you can turn the skill off. |
+| **Required** | Your admin requires the skill. You cannot uninstall it. |
+| **Always on** | A skill from Onyx. |
+
+Click a skill from Onyx to open its read-only page, with its source and its instructions.
+
+Chat offers skills from Onyx only in a chat that has sandbox tools. These chats have none: a chat with several models,
 deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
 
-Each skill of an installed plugin is its own row, with a tag that names the plugin, for example **eng-onboarding**.
-Select the row to read the skill under the **Plugins > eng-onboarding > skill** path.
-The skill installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**.
-Select the tag to open the plugin. Plugins themselves are on the **Plugins** page.
+A skill of a plugin installs and uninstalls with its plugin, so its page has **Install plugin** or **Uninstall plugin**.
+Click its card to read the skill under the **Plugins > eng-onboarding > skill** path.
 
-In each group, the most recently updated skills come first. The menu of a row has **Share** and **Uninstall**.
-For a skill that you own, **Uninstall** deletes it for everyone, after you confirm.
-Select a built-in skill to open its read-only page, with its source and its instructions.
+The sidebar lists the skills that you installed under **Installed**, then one row for each installed plugin,
+with its number of skills. Click a plugin row to see its skills.
 
-Select a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog.
-The page shows the source, the owner, the current version, the version that the organization uses,
-and the date of the last change. It also has **Share**, a menu with **Edit**, and **Install** or **Uninstall**.
-For a skill that you own, **Uninstall** deletes it.
-A skill that your admin requires shows **Required** and cannot be uninstalled.
+Click a custom skill to open it on its own page. The path at the top, **Skills > name**, takes you back to the catalog.
+The page shows the owner, the current version, the version that the organization uses, and the date of the last change.
+It also has **Share**, a menu with **Edit**, and **Install** or **Uninstall**. For a skill that you own,
+**Uninstall** deletes it. A skill that your admin requires shows **Required** and cannot be uninstalled.
 If a link opens a skill that you cannot use or that was removed, the page says that it is not available.
 The page has these tabs:
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | The description, the source, the owner, and who has access |
+| **Overview** | The description, **Problem** when you cannot use the skill, the source, who has access, and the groups. |
 | **Contents** | `SKILL.md` and the supporting files. Owners and editors also see **Edit**, the version history in a version picker, and a button that downloads the version as a ZIP file. |
 
-A published skill that you did not install shows **Install**. Select it to install the skill for you.
+A published skill that you did not install shows **Install**. Click it to install the skill for you.
 
 The built-in skill covers presentations (`pptx`). It runs in the chat sandbox.
 
@@ -87,7 +90,7 @@ The built-in skill covers presentations (`pptx`). It runs in the chat sandbox.
 ## Create a personal skill
 
 Create a personal Skill when you have instructions, examples, or reference files you want to reuse across chats.
-Open **Customize → Skills**, select **Add**, then choose how you want to begin:
+Open **Customize → Skills**, click **Add**, then choose how you want to begin:
 
 | Starting point | Choose | What happens |
 | --- | --- | --- |
@@ -109,13 +112,13 @@ The creation page has the same editor as the **Contents** tab of a Skill: the fi
   </Step>
 
   <Step title="Add supporting files">
-    Select **Add File** under the file list to add references, examples, templates, scripts, or assets.
+    Click **Add File** under the file list to add references, examples, templates, scripts, or assets.
     You can select files or a ZIP, or drag files or a folder onto **Add File**.
-    Onyx unpacks ZIP files and keeps the directory structure. To remove a file, select it and select the trash icon.
+    Onyx unpacks ZIP files and keeps the directory structure. To remove a file, click it and click the trash icon.
   </Step>
 
   <Step title="Create the Skill">
-    Select **Create**. Onyx creates the Skill with `SKILL.md` and every file in the list, and opens its page.
+    Click **Create**. Onyx creates the Skill with `SKILL.md` and every file in the list, and opens its page.
   </Step>
 </Steps>
 
@@ -164,7 +167,7 @@ description: Create a concise weekly customer update from meeting notes and acco
   </Step>
 
   <Step title="Upload the Skill">
-    Open **Customize → Skills**, select **Add** > **Upload skill**, and select `SKILL.md` or a ZIP. For one Skill,
+    Open **Customize → Skills**, click **Add** > **Upload skill**, and select `SKILL.md` or a ZIP. For one Skill,
     review the editor and configure **Edit sharing** before creating it. To import several Skills together,
     select multiple ZIP files. Each ZIP must contain one Skill. Configure access once for the batch before importing it.
   </Step>
@@ -176,7 +179,7 @@ A Claude Code or Codex plugin can hold several skills in `skills/<name>/SKILL.md
 `plugin.json` names, and it can name the MCP servers that it needs.
 Upload it on the **Plugins** page with **Add → Upload plugin**.
 Onyx keeps the skills together as one plugin with versions. If you own or can edit a plugin with the same name,
-the upload becomes its next version, unless you select **Save as a New Plugin**. If you can only view that plugin,
+the upload becomes its next version, unless you click **Save as a New Plugin**. If you can only view that plugin,
 the upload becomes a new plugin. If you upload a zip with a `SKILL.md` and no `plugin.json` there,
 Onyx continues with the skill flow on this page. See [Upload a plugin](/overview/core_features/plugins#upload-a-plugin).
 
@@ -190,15 +193,15 @@ See [Add a marketplace](/overview/core_features/plugins#add-a-marketplace).
 
 ### Update a Skill
 
-Open a Skill and select **Edit** in its menu or on the **Contents** tab. The **Contents** tab changes in place:
+Open a Skill and click **Edit** in its menu or on the **Contents** tab. The **Contents** tab changes in place:
 
 - `SKILL.md` opens as text, with its `name` and `description` at the top. Change the description or the
   instructions. The name cannot change.
-- Select **Add File** under the file list to add files, ZIP files, or folders. A file with the path of an existing
+- Click **Add File** under the file list to add files, ZIP files, or folders. A file with the path of an existing
   file replaces it. To replace `SKILL.md`, edit its text.
-- Select a file, then select the trash icon to remove it. `SKILL.md` cannot be removed.
+- Click a file, then click the trash icon to remove it. `SKILL.md` cannot be removed.
 
-Nothing is saved until you select **Save Version**. Select **Cancel** to discard your changes.
+Nothing is saved until you click **Save Version**. Click **Cancel** to discard your changes.
 A save of text changes and of file changes can make more than one version. If a save stops partway,
 the steps that finished stay saved, and **Save Version** saves the rest.
 
@@ -211,11 +214,11 @@ organization.
 
 If another person saves the Skill while you edit it, Onyx does not save your change.
 Onyx shows **This skill changed since you opened it** and keeps your text. Copy the text you need,
-select **Reload** to load the newest version, then make your change again. Reload discards your unsaved changes.
+click **Reload** to load the newest version, then make your change again. Reload discards your unsaved changes.
 
 ### Version history
 
-Each save of a custom Skill makes a new version. To see earlier versions, open the Skill, select the **Contents** tab,
+Each save of a custom Skill makes a new version. To see earlier versions, open the Skill, click the **Contents** tab,
 and open the version picker at the top of the tab. The author, editors,
 and admins with the organization-wide `manage:plugins` permission can see the picker. Each version shows its number,
 who made it, and when. A version can also show these badges:
@@ -226,20 +229,20 @@ who made it, and when. A version can also show these badges:
 | **Published** | The version that the organization uses. |
 | **Pending review** | The author asked to publish this version, and an admin must approve it. |
 
-- Select a version to open it. An older version is read-only, and the tab shows **Viewing version** and the
-  version number above it. To change the Skill, select **Back to current**.
-- To download a version as a ZIP file, open it and select the download button.
-- To copy an older version into a new version, open it and select **Restore**. The old versions stay in the list,
+- Click a version to open it. An older version is read-only, and the tab shows **Viewing version** and the
+  version number above it. To change the Skill, click **Back to current**.
+- To download a version as a ZIP file, open it and click the download button.
+- To copy an older version into a new version, open it and click **Restore**. The old versions stay in the list,
   and the tab shows the new current version. If the restored files are the same as the current files,
   Onyx makes no new version.
 - If another person saves the Skill while you restore a version, Onyx shows **This skill changed since you opened it**.
-  Select **Reload**, then try again.
+  Click **Reload**, then try again.
 
 ### Publish an update
 
 When you save a published Skill, the new version does not go to the organization at once.
 The Skill row shows **Unpublished changes**. To send the newest version to the organization, open the Skill,
-select the **Contents** tab, and select **Publish update** next to the version picker.
+click the **Contents** tab, and click **Publish update** next to the version picker.
 
 Only the owner of the Skill and users with the organization-wide `manage:plugins` permission can publish an update.
 Other editors see a note in place of **Publish update** that tells them who can publish.
@@ -249,11 +252,11 @@ and the **Share** dialog shows **Waiting for admin review**.
 A note next to the version picker says which version an admin is reviewing,
 and that the organization keeps the published version until an admin approves the request.
 If you save a newer version while a version waits for review,
-select **Publish update** to send the newer version for review in its place.
+click **Publish update** to send the newer version for review in its place.
 
 ### Share a Skill
 
-Owners and editors select **Share** on the Skill page, or in the menu of a Skill row, to manage access.
+Owners and editors click **Share** on the Skill page, or in the menu of a Skill row, to manage access.
 Specific people or groups can have access, or everyone in the organization can have access.
 Only admins can change how a Skill is installed, because this needs the organization-wide `manage:plugins` permission.
 Choose who can use it and give each person or group **Can use** or **Can edit** access.
@@ -296,7 +299,7 @@ See [Manage several Skills](/admins/managing_features/skills#manage-several-skil
   </Accordion>
 
   <Accordion title="My change was not saved because the Skill changed">
-    Another person saved the Skill after you opened it. Copy the text you need, select **Reload**,
+    Another person saved the Skill after you opened it. Copy the text you need, click **Reload**,
     then make your change again.
   </Accordion>
 

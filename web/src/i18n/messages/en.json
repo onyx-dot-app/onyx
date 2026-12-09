@@ -10110,7 +10110,9 @@
       },
       "filters": {
         "mcp": "MCP servers",
-        "api": "Apps"
+        "api": "Apps",
+        "label": "Filter by type",
+        "all": "All types"
       },
       "columns": {
         "name": "Name",
@@ -16154,7 +16156,7 @@
         "noMatches": {
           "description": "Try a different search.",
           "title": "No matching skills",
-          "groupDescription": "No skills in this group match. Try a different group or search."
+          "filterDescription": "No skills match these filters. Try a different filter or search."
         },
         "noSkills": {
           "title": "No custom skills yet",
@@ -16374,16 +16376,8 @@
   },
   "plugins": {
     "member": {
-      "sections": {
-        "organization": "Organization library",
-        "mine": "My uploads",
-        "shared": "Shared with you",
-        "marketplace": "From a marketplace",
-        "private": "Private to another user"
-      },
       "detail": {
         "title": "Plugin",
-        "notFound": "This plugin is not available to you.",
         "loadFailed": "Could not load the plugin.",
         "tabs": {
           "overview": "Overview",
@@ -16391,7 +16385,6 @@
           "versions": "Versions"
         },
         "overview": {
-          "location": "Location",
           "owner": "Owner",
           "version": "Version in plugin.json",
           "author": "Author",
@@ -16409,11 +16402,6 @@
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
           "editSynced": "Synced from {repository} on GitHub. Change it there.",
           "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin."
-        },
-        "switch": {
-          "title": "Use this plugin",
-          "required": "Your admin made this plugin required. You cannot turn it off.",
-          "unavailable": "You cannot turn this plugin on or off."
         },
         "actions": {
           "share": "Share",
@@ -16728,7 +16716,7 @@
       "loadFailed": "Could not load the marketplaces.",
       "page": {
         "title": "Marketplaces",
-        "description": "The GitHub repositories that you get plugins from, with their source. Sync a marketplace to get the changes from GitHub."
+        "description": "GitHub repositories that publish plugins. Sync one to get its latest plugins."
       },
       "attention": {
         "failedTitle": "The last sync of {name} failed"
@@ -16888,7 +16876,6 @@
         "failed": "Could not publish the integration."
       },
       "toggle": {
-        "on": "Install",
         "off": "Uninstall",
         "failed": "Could not change the integration.",
         "onLabel": "Install {name}",
@@ -16929,12 +16916,6 @@
     },
     "skills": {
       "loadFailed": "Could not load your skills.",
-      "filter": {
-        "label": "Filter",
-        "all": "All skills",
-        "on": "Installed",
-        "off": "Not installed"
-      },
       "add": {
         "label": "Add",
         "upload": "Upload skill",
@@ -16942,30 +16923,14 @@
         "uploadPlugin": "Upload plugin",
         "marketplace": "Add marketplace"
       },
-      "groups": {
-        "mine": "Created by you",
-        "organization": "From your organization",
-        "shared": "Shared with you",
-        "builtin": "Built-in",
-        "marketplace": "From marketplaces",
-        "private": "Private to other users",
-        "plugins": "From plugins"
-      },
       "source": {
-        "mine": "by you",
-        "organization": "from your organization",
-        "shared": "shared with you",
-        "builtin": "built-in",
-        "marketplace": "from {name} ({scope, select, personal {personal} other {company}})",
-        "plugin": "from {name}"
+        "from": "from {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "required": "Required",
         "pending": "Pending review",
         "invalid": "Not valid"
       },
-      "open": "Open {name}",
       "menu": {
         "label": "More for {name}",
         "install": "Install",
@@ -16981,18 +16946,16 @@
       "noMatches": {
         "title": "No matching skills",
         "description": "Try another search or filter.",
-        "clear": "Show all skills"
-      },
-      "available": {
-        "none": "You installed every skill that you can use."
+        "clear": "Clear search"
       },
       "adminSettings": "Manage skills for your organization",
+      "description": "Instructions that teach the assistant how to do a specific task.",
+      "search": "Search skills",
       "partlySupported": "Partly supported"
     },
     "integrations": {
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
-      "open": "Open {name}",
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",
@@ -17001,34 +16964,16 @@
       "noMatches": {
         "title": "No matching integrations",
         "description": "Try another search.",
-        "clear": "Show all integrations"
+        "clear": "Clear search"
       },
       "row": {
-        "required": "Required",
         "status": {
           "notSetUp": "Waiting for an admin",
           "off": "Not installed",
           "forYou": "Installed for you",
-          "forOrganization": "Installed for your organization"
-        },
-        "using": {
-          "shared": {
-            "label": " · using <access>Shared access</access>",
-            "tooltip": "All members share a single connection"
-          },
-          "individual": {
-            "label": " · using <access>Personal access</access>",
-            "tooltip": "Each member connects their own account"
-          }
-        }
-      },
-      "catalog": {
-        "add": "Add {name}",
-        "source": {
-          "shared": "Shared by {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
+          "forOrganization": "Installed for your organization",
+          "signIn": "<warning>{problem, select, expired {Sign-in expired} other {Not signed in}}</warning> · {fix, select, install {Install to sign in} signIn {Sign in to use it} onyxAgain {Sign in to Onyx again} onyxSso {Sign in to Onyx with single sign-on} other {Waiting for an admin}}",
+          "why": "{problem, select, expired {Why sign-in expired} other {Why not signed in}}"
         }
       },
       "adminSettings": "Manage integrations for your organization",
@@ -17040,13 +16985,24 @@
         "graphql": "GraphQL",
         "preset": "App",
         "custom": "App"
+      },
+      "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
+      "search": "Search integrations",
+      "kindAt": "{kind} · {host}",
+      "presetDescriptions": {
+        "SLACK": "Search messages and post to channels in Slack.",
+        "GOOGLE_CALENDAR": "Find, create and update events in Google Calendar.",
+        "GOOGLE_DRIVE": "Search and read files in Google Drive.",
+        "GMAIL": "Search, read and draft emails in Gmail.",
+        "LINEAR": "Find, create and update Linear issues and projects.",
+        "GITHUB": "Work with GitHub repositories, issues and pull requests.",
+        "HUBSPOT": "Look up and update HubSpot contacts, companies and deals.",
+        "NOTION": "Search, read and edit Notion pages and databases.",
+        "ZENDESK": "Search and update Zendesk tickets."
       }
     },
     "plugins": {
       "loadFailed": "Could not load your plugins.",
-      "filter": {
-        "all": "All plugins"
-      },
       "empty": {
         "title": "No plugins yet",
         "description": "Upload a plugin or add a marketplace from GitHub.",
@@ -17054,14 +17010,14 @@
       },
       "noMatches": {
         "title": "No matching plugins",
-        "clear": "Show all plugins"
+        "description": "Try another search.",
+        "clear": "Clear search"
       },
       "integrations": "{available} of {needed} integrations available",
-      "available": {
-        "none": "You installed every plugin that you can use."
-      },
       "manageMarketplaces": "Manage marketplaces",
-      "adminSettings": "Manage plugins for your organization"
+      "adminSettings": "Manage plugins for your organization",
+      "description": "Bundles of skills and integrations that are installed together.",
+      "search": "Search plugins"
     },
     "detail": {
       "description": "Description",
@@ -17071,6 +17027,11 @@
       "source": {
         "label": "Source",
         "status": "Status"
+      },
+      "problem": {
+        "title": "Problem",
+        "unavailable": "{kind, select, plugin {You cannot turn this plugin on or off.} other {You cannot turn this skill on or off.}}",
+        "invalid": "{kind, select, plugin {This plugin's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.} other {This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it.}}"
       }
     },
     "skillPage": {
@@ -17078,7 +17039,6 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} is live for your organization}} · updated {updated}",
       "ownerYou": "by you",
       "ownerEmail": "by {email}",
-      "ownerYouTitle": "You",
       "share": "Share",
       "menu": "More",
       "edit": "Edit",
@@ -17087,13 +17047,6 @@
         "overview": "Overview",
         "contents": "Contents",
         "contentsCount": "Contents · {count}"
-      },
-      "overview": {
-        "createdBy": "Created by",
-        "access": "Access",
-        "accessValue": "{access, select, personal {Only you} private {Only the owner} shared {Shared with people or groups} other {Organization library}}",
-        "tools": "Integrations & actions",
-        "instructionsOnly": "Only adds instructions for the agent"
       },
       "contents": {
         "edit": "Edit",
@@ -17132,10 +17085,6 @@
         "you": "You",
         "organization": "Organization"
       },
-      "connection": "Connection",
-      "access": {
-        "required": "Required by your admin"
-      },
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
         "open": "Open {name}"
@@ -17154,23 +17103,48 @@
     },
     "search": "Search",
     "installed": {
-      "link": "Installed ({count})",
-      "empty": "Nothing is installed yet.",
       "title": "Installed",
-      "viewAll": "View all ({count})"
+      "skillCount": "{count, plural, one {# skill} other {# skills}}"
     },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
       "sections": {
         "mine": "Created by you",
         "organization": "From your organization",
+        "plugins": "From your plugins",
         "builtin": "From Onyx"
       },
-      "state": {
-        "alwaysOn": "Always on"
+      "filters": {
+        "discover": "Discover",
+        "mine": "Created by you"
       },
-      "all": "All",
-      "install": "Install {name}"
+      "showAll": "Show all ({count})",
+      "showLess": "Show less",
+      "viewPlugins": "View plugins",
+      "pluginMatches": "{count, plural, one {# plugin has} other {# plugins have}} matching skills.",
+      "mineEmpty": "You have not created any {tab, select, skills {skills} plugins {plugins} other {integrations}} yet.",
+      "state": {
+        "installLabel": "Install {name}",
+        "required": "Required",
+        "setUp": "Set up",
+        "setUpLabel": "Set up {name}",
+        "menuLabel": "More for {name}",
+        "tryInChat": "Try in chat",
+        "uninstall": "Uninstall",
+        "needsSetup": "Needs setup",
+        "alwaysOn": "Always on",
+        "signIn": "Sign in",
+        "signInLabel": "Sign in to {name}"
+      },
+      "discoverEmpty": "Nothing from your organization yet.",
+      "marketplaceFrom": "Marketplace · {repository}",
+      "marketplaceHint": "Marketplace"
+    },
+    "adminSource": {
+      "all": "All sources",
+      "library": "Organization library",
+      "upload": "Users' uploads",
+      "label": "Filter by source"
     },
     "builtinNames": {
       "pptx": "Presentations"

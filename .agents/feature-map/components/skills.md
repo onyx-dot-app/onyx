@@ -14,27 +14,29 @@
 
 - **A user** opens Customize → Skills (`/app/customize/skills`,
   `sections/customize/CustomizeSkillsPage.tsx`; Craft is not needed, and
-  `/craft/v1/skills*` redirect here with their query). The groups are Created by
-  you (owner is the user), From plugins (the skills of installed plugins), From
-  marketplaces, From your organization (published), Shared with you, and
-  Built-in, which shows the built-ins that chat offers (`GET
-  /api/plugins/chat-skills`, so only on a deployment with chat VMs; Craft is not a
-  condition) (`lib/customize/skills.ts:groupSkills`). The tab page is a catalog
-  of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
-  which Integrations and Plugins use too): source pills under the title (All,
-  Shared with you, which also holds organization skills, then the other
-  groups), and on All one section per source whose title opens that source and
-  shows at most 9 cards. A card has the icon, name, description and a + button
-  that installs in one click. Each skill of a plugin the user has not
-  installed is a card under the plugin's source group ("from <plugin>"), and
-  its + installs the whole plugin; the Plugins page still lists the plugin. View all in the sidebar opens
-  `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
-  the installed skills as cards in groups, with the header search and a group
-  filter. A marketplace card also names its marketplace. Share and Uninstall
-  are on the skill page. The Customize sidebar lists the first 10 installed
-  items of the open tab, then View all
-  (`sections/customize/CustomizeSidebarContent.tsx`; Built-in is left
-  out), from the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
+  `/craft/v1/skills*` redirect here with their query). The categories are
+  Created by you (the user owns it), From your organization
+  (Organization library and what others shared with the user), one section
+  per company marketplace, From your plugins (the skills of installed
+  plugins, with the plugin's name; they open at Plugins > plugin > skill),
+  and From Onyx, which shows the
+  built-ins that chat offers (`GET /api/plugins/chat-skills`, so only on a
+  deployment with chat VMs) (`lib/customize/skills.ts:listSkills` and
+  `skillSection`). Each row carries its shown name (`useSkillName`, so the
+  pptx built-in is Presentations), which the catalog and the sidebar sort,
+  search and render. The tab page (`sections/customize/CustomizeList.tsx`,
+  which Integrations and Plugins use too) shows the user's own skills only
+  under Created by you, and the other categories as sections under Discover.
+  Each card has one install state (`lib/customize/skills.ts:skillInstallState`):
+  Install, Installed (with no Uninstall when it cannot be turned off),
+  Required, or Always on for a built-in. A skill that is off and cannot be
+  turned on shows only to its owner, with no control (`catalogShows`). The
+  skill page takes its Required badge and Install or Uninstall from the same
+  state. A search that matches skills
+  of plugins the user has not installed points to Plugins with the query
+  (`?q=`). The Customize sidebar lists the installed skills, then the
+  installed plugins (`sections/customize/CustomizeSidebarContent.tsx`), from
+  the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
   skill. Both are subpages under a Skills > Create breadcrumb
   (`sections/customize/CustomizePanel.tsx:CreatePage`, through
   `sections/customize/SkillCreatePages.tsx`): `/app/customize/skills/new`
@@ -43,14 +45,12 @@
   subpage is a `CustomizePanel` with a trail of `Crumb`s back to the pages
   above it; the editor's `canLeave` makes a breadcrumb click with unsaved
   changes ask first. GitHub skills come in through a
-  marketplace ([[#github-marketplaces]]). A row opens on
-  a single click only, so the second click of a double-click on Install does
-  not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A custom skill
+  marketplace ([[#github-marketplaces]]). A custom skill
   opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
   layout keeps `CustomizeSkillsPage` mounted, and it renders the catalog or a
   subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an installed
-  plugin is a row with a plugin tag (a `BadgeButton` that opens the plugin;
-  `groupSkills` returns `SkillListItem`s), and
+  plugin is a card that shows the plugin's name as a note
+  (`lib/customize/skills.ts:listSkills` builds the `SkillListItem`s), and
   opens under Plugins at `/app/customize/plugins/[id]?skill=<path>`
   (`lib/customize/paths.ts:pluginSkillHref`, `MemberPluginDetailPage`), with
   Install plugin and Uninstall plugin; a built-in opens its own read-only
@@ -101,8 +101,8 @@
   now). The confirm step asks for the type before the entries and lists ready
   entries first; the others fold behind one button. On the Plugins tab
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
-  in "From marketplaces" with "from <marketplace>", and a manager sees another
-  user's unshared plugin as "private to <email>", not shared. The plugin page
+  in its company marketplace's section (`lib/customize/skills.ts:skillSection`).
+  The plugin page
   names its marketplace as its Source fact
   (`sections/skills/useSkillAudience.ts`); its trail is Plugins > plugin. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
@@ -186,7 +186,11 @@
   `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
   current and published versions, Share, a menu (Edit) and
   Install or Uninstall (`SkillInstallButton`); tabs
-  Overview and Contents (`?tab=versions` opens Contents). For owners and
+  Overview and Contents (an unknown `?tab=` opens Overview). Overview's first
+  fact, Problem (`useSkillProblemFact`), says why the user cannot use the
+  skill: its current version has errors, so the header has no Install or
+  Uninstall (`can_toggle` is false), and a user with `can_delete` deletes it
+  with Uninstall in the menu; it cannot be turned on; or another skill keeps its name. For owners and
   editors, Contents holds the versions: a picker (number, Current and status
   badges, author and date) opens `?tab=contents&version=<id>`, and Publish
   update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review. An older version shows
@@ -220,10 +224,16 @@
   Plugins, and each of its skills is a row here, "from <plugin>", with the
   plugin's access, no selection (the checkbox tooltip names the plugin) and only View details, which opens
   `/admin/plugins/{id}?skill=<path>`) has the Customize header (`sections/customize/CustomizeLayout.tsx`;
-  Create) with source pills (All, Organization library: the published skills), then an inventory table
+  Create), then an inventory table
   (`sections/customize/AdminTable.tsx`: an Opal `SearchableTable` of list rows, ten to a
-  page, with the selected count, the group filter, the search and the `AdminBulkMenu`
-  "…" (Edit sharing, Uninstall) in the bar above the rows; Name through `AdminNameCell`,
+  page, with the selected count, the search, the source filter, the group filter and the
+  bulk "…" (Edit sharing, Uninstall) in the bar above the rows; `AdminSkillsTable` owns
+  the filters (the page keeps their selections, so they stay while an item's
+  page shows), the search through `lib/customize/catalog.ts:searchItems` and the bulk
+  actions for Admin Skills and Admin Plugins alike. The source filter keys on
+  `skillOrigin` and the marketplace id: the library, the uploads, then each
+  marketplace by its shown title. The group filter offers the
+  groups of the chosen source; Name through `AdminNameCell`,
   Version hidden by default, Audience with the group names, row menu with Share and
   Uninstall, which deletes) above which a publish request banner stays (its
   Review opens the requests in a dialog, and a request's Review swaps it for
@@ -235,7 +245,7 @@
   the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
-  subpage through `CustomizePanel`, and `DetailOverview`: the description beside
+  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
   a `FactsCard`). `CustomizePanel` shows one loader until the item is known
   from the cached list, so the title trail never changes after it shows; an
   item that is not in the list shows the list's crumb and a "not available"

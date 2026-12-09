@@ -331,6 +331,7 @@ test("a built-in skill opens read-only, with its SKILL.md on Contents", async ()
   expect(
     screen.getByRole("heading", { name: messages.customize.builtinNames.pptx })
   ).toBeVisible();
+  // The Source fact uses the catalog's name for Onyx's skills.
   expect(
     screen.getByText(messages.customize.catalog.sections.builtin)
   ).toBeVisible();
@@ -383,6 +384,19 @@ test("a viewer sees the supporting files on the Contents tab", async () => {
   );
   expect(
     await screen.findByRole("button", { name: "references/guide.md" })
+  ).toBeVisible();
+});
+
+test("a skill another user shared names the same source as its catalog section", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      marketplace: null,
+    })
+  );
+  expect(
+    await screen.findByText(messages.customize.catalog.sections.organization)
   ).toBeVisible();
 });
 
@@ -1372,6 +1386,29 @@ test("a failed delete from Uninstall with an empty error message shows the fallb
     )
   );
   expect(window.location.pathname).toBe("/app/customize/skills/custom-1");
+});
+
+test("an installed skill whose current version has errors says why it has no Uninstall", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      enabled: true,
+      can_toggle: false,
+      is_valid: false,
+    })
+  );
+
+  const problem = messages.customize.detail.problem;
+  expect(await screen.findByText(problem.title)).toBeVisible();
+  expect(
+    screen.getByText(
+      "This skill's current version has errors. It does not run, and you cannot turn it on or off until its owner fixes it."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
+  ).not.toBeInTheDocument();
 });
 
 test("an owner can uninstall a skill that is not installed from the menu", async () => {

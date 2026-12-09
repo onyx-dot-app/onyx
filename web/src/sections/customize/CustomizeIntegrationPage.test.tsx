@@ -24,6 +24,7 @@ import messages from "@/i18n/messages/en.json";
 
 const copy = messages.customize.integrationPage;
 const menuCopy = messages.integrations.menu;
+const stateCopy = messages.customize.catalog.state;
 const shareCopy = messages.integrations.share;
 const AUTHORIZATION_URL = "https://linear.app/oauth/authorize?state=attempt-1";
 const mockLoadPage = jest.fn();
@@ -208,7 +209,7 @@ test("a Required integration cannot be uninstalled; its menu offers Disconnect",
       access: makeAccess({ state: "on", installation_policy: "REQUIRED" }),
     })
   );
-  expect(await screen.findByText(copy.access.required)).toBeVisible();
+  expect(await screen.findByText(stateCopy.required)).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Uninstall Linear" })
   ).not.toBeInTheDocument();
@@ -220,6 +221,19 @@ test("a Required integration cannot be uninstalled; its menu offers Disconnect",
   expect(
     await screen.findByRole("menuitem", { name: menuCopy.disconnect })
   ).toBeVisible();
+});
+
+test("an integration that waits for setup is not Required yet", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "not_set_up", reason: null },
+      access: makeAccess({ installation_policy: "REQUIRED", can_manage: true }),
+    })
+  );
+  expect(
+    await screen.findByText(messages.customize.integrations.row.status.notSetUp)
+  ).toBeVisible();
+  expect(screen.queryByText(stateCopy.required)).not.toBeInTheDocument();
 });
 
 test("an integration with no access shows the reason and the owner", async () => {
@@ -273,11 +287,18 @@ test("Overview shows the description beside the facts, as a skill page does", as
   ).not.toBeInTheDocument();
 });
 
-test("an integration with no description says so", async () => {
-  open(makeMemberIntegration({ description: null }));
+test("Overview shows the ready-made app's description when the integration has none", async () => {
+  open(makeMemberIntegration({ description: null, preset_id: "LINEAR" }));
   expect(
-    await screen.findByText(messages.customize.detail.noDescription)
+    await screen.findByText(
+      messages.customize.integrations.presetDescriptions.LINEAR
+    )
   ).toBeVisible();
+});
+
+test("Overview of a custom integration with no description shows its kind and host", async () => {
+  open(makeMemberIntegration({ description: null }));
+  expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
 });
 
 test.each([
@@ -323,8 +344,15 @@ test("Uninstall shows after the API key form connects", async () => {
   });
   let state: MemberIntegration["status"]["state"] = "not_connected";
   open(integration, {
+    // The server reports the integration on once the user is signed in.
     "/api/integrations": () => [
-      { ...integration, status: { state, reason: null } },
+      {
+        ...integration,
+        status: { state, reason: null },
+        access: makeAccess({
+          state: state === "connected" ? "on" : "sign_in",
+        }),
+      },
     ],
     "PUT /api/integrations/2/enabled": integration,
     "PUT /api/integrations/2/connection": () => {
@@ -476,20 +504,110 @@ test.each(["connected", "needs_reconnect"] as const)(
   }
 );
 
-test("an expired sign-in shows its reason, Install signs in again, and Uninstall stays", async () => {
+test("an expired sign-in says so in the status line, with its reason on hover, and only Install", async () => {
   open(
     makeMemberIntegration({
       status: { state: "needs_reconnect", reason: "The token expired." },
     })
   );
-  expect(await screen.findByText("The token expired.")).toBeVisible();
+  const expired = await screen.findByText("Sign-in expired");
+  const line = expired.closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Sign-in expired · Install to sign in");
+  // The server's reason is a tooltip, not a line under the title.
+  expect(screen.queryByText("The token expired.")).not.toBeInTheDocument();
+  await user().hover(
+    within(line).getByRole("button", { name: "Why sign-in expired" })
+  );
+  expect(
+    (await screen.findAllByText("The token expired.")).length
+  ).toBeGreaterThan(0);
   expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Uninstall Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("an expired organization sign-in keeps Uninstall and waits for an admin", async () => {
+  open(
+    makeMemberIntegration({
+      auth_mode: "shared",
+      status: { state: "needs_reconnect", reason: "The token expired." },
+    })
+  );
+  expect(
+    await screen.findByRole("button", { name: "Uninstall Linear" })
+  ).toBeVisible();
+  expect(screen.getByText(/Waiting for an admin/)).toBeVisible();
+  expect(screen.queryByText(/Install to sign in/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Install Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("an expired organization sign-in the member has not turned on offers Install and waits for an admin", async () => {
+  open(
+    makeMemberIntegration({
+      auth_mode: "shared",
+      status: { state: "needs_reconnect", reason: "The token expired." },
+      access: makeAccess({ state: "turn_on" }),
+    })
+  );
+  expect(
+    await screen.findByRole("button", { name: "Install Linear" })
+  ).toBeVisible();
+  const line = screen.getByText("Sign-in expired").closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Sign-in expired · Waiting for an admin");
+  expect(screen.queryByText(/Install to sign in/)).not.toBeInTheDocument();
+});
+
+test("a Required integration that needs the user's sign-in keeps its badge and offers Sign in", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "not_connected", reason: null },
+      access: makeAccess({ state: "sign_in", installation_policy: "REQUIRED" }),
+    })
+  );
+  expect(await screen.findByText(stateCopy.required)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Sign in to Linear" })
+  ).toBeVisible();
+  const line = screen.getByText("Not signed in").closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Not signed in · Sign in to use it");
+  expect(
+    screen.queryByRole("button", { name: /^(Install|Uninstall) Linear$/ })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(messages.customize.integrations.row.status.off)
+  ).not.toBeInTheDocument();
+});
+
+test("an Onyx login without single sign-on warns, with the server's reason on hover, and keeps Uninstall", async () => {
+  const reason = "Sign in to Onyx with single sign-on to use Linear.";
+  open(
+    makeMemberIntegration({
+      auth_method: "onyx_login",
+      status: { state: "not_connected", reason },
+      access: makeAccess({ state: "sign_in" }),
+    })
+  );
+  const warning = await screen.findByText("Not signed in");
+  const line = warning.closest("p") as HTMLElement;
+  expect(line).toHaveTextContent(
+    "Not signed in · Sign in to Onyx with single sign-on"
+  );
+  expect(
+    screen.queryByText(messages.customize.integrations.row.status.forYou)
+  ).not.toBeInTheDocument();
+  await user().hover(
+    within(line).getByRole("button", { name: "Why not signed in" })
+  );
+  expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
   expect(
     screen.getByRole("button", { name: "Uninstall Linear" })
   ).toBeVisible();
 });
 
-test("a broken Onyx login asks the member to sign in again, not the admin", async () => {
+test("a broken Onyx login says to sign in to Onyx again, with its reason on hover, and keeps Uninstall", async () => {
   open(
     makeMemberIntegration({
       auth_method: "onyx_login",
@@ -499,15 +617,61 @@ test("a broken Onyx login asks the member to sign in again, not the admin", asyn
       },
     })
   );
+  const expired = await screen.findByText("Sign-in expired");
+  const line = expired.closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Sign-in expired · Sign in to Onyx again");
   expect(
-    await screen.findByText("Sign in to Onyx again to use Linear.")
-  ).toBeVisible();
+    screen.queryByText("Sign in to Onyx again to use Linear.")
+  ).not.toBeInTheDocument();
+  await user().hover(within(line).getByRole("button"));
+  expect(
+    (await screen.findAllByText("Sign in to Onyx again to use Linear.")).length
+  ).toBeGreaterThan(0);
   expect(
     screen.queryByText(messages.plugins.member.connection.askAdmin)
   ).not.toBeInTheDocument();
   expect(
+    screen.queryByRole("button", { name: "Install Linear" })
+  ).not.toBeInTheDocument();
+  expect(
     screen.getByRole("button", { name: "Uninstall Linear" })
   ).toBeVisible();
+  expect(screen.queryByText(/Waiting for an admin/)).not.toBeInTheDocument();
+});
+
+test("an expired sign-in's reason opens from the keyboard, from a named button", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "needs_reconnect", reason: "The token expired." },
+    })
+  );
+  const line = (await screen.findByText(/Install to sign in/)).closest("p");
+  if (!line) throw new Error("No status line");
+  const trigger = within(line).getByRole("button", {
+    name: "Why sign-in expired",
+  });
+  act(() => trigger.focus());
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "The token expired."
+  );
+});
+
+test("the access mode shows once, in the Sign-in fact, with its tip", async () => {
+  open(
+    makeMemberIntegration({
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    })
+  );
+  const line = (await screen.findByText(/Installed for you/)).closest("p");
+  if (!line) throw new Error("No status line");
+  expect(line).toHaveTextContent(/^Installed for you$/);
+  const triggers = screen.getAllByRole("button", { name: "Personal access" });
+  expect(triggers).toHaveLength(1);
+  act(() => triggers[0]?.focus());
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    messages.integrations.accessMode.individual.tooltip
+  );
 });
 
 test("OAuth continues in this tab when the browser blocks the new tab", async () => {

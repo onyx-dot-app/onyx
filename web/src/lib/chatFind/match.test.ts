@@ -252,11 +252,11 @@ describe("findChatMatches", () => {
       message: "use @lint now",
       mentions: [{ type: "skill", name: "lint" }],
     });
-    const { total } = findChatMatches(chatFindTexts([question], null), "e @l");
-    expect(total).toBe(0);
-    expect(
-      findChatMatches(chatFindTexts([question], null), "@lint").total
-    ).toBe(1);
+    const texts = chatFindTexts([question], null);
+    expect(findChatMatches(texts, "e l").total).toBe(0);
+    // The chip shows the bare name.
+    expect(findChatMatches(texts, "lint").total).toBe(1);
+    expect(findChatMatches(texts, "@lint").total).toBe(0);
   });
 
   it("searches every answer of a multi-model turn in the question's row", () => {

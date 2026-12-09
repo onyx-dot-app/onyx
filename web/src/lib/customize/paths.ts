@@ -10,13 +10,6 @@ export function customizeTabHref(
   return `/app/customize/${tab}`;
 }
 
-/** The full list of what the user installed from a Customize tab. */
-export function installedHref(
-  tab: CustomizeTab
-): `/app/customize/${CustomizeTab}/installed` {
-  return `/app/customize/${tab}/installed`;
-}
-
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
   return `/app/customize/skills/${skillId}`;
 }
