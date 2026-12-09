@@ -390,46 +390,6 @@ export default function ChatPreferencesPage() {
                 />
               </InputHorizontal>
               <InputHorizontal
-                title={t("browser.title")}
-                description={t("browser.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={s.browser_enabled ?? true}
-                  onCheckedChange={(checked) => {
-                    void saveSettings({ browser_enabled: checked });
-                  }}
-                />
-              </InputHorizontal>
-              {(s.browser_enabled ?? true) && (
-                <ContentIndent font="main-ui-action">
-                  <InputHorizontal
-                    title={t("chromeBrowser.title")}
-                    description={t("chromeBrowser.description")}
-                    withLabel
-                  >
-                    <InputSwitch
-                      checked={s.chrome_browser_enabled ?? false}
-                      onCheckedChange={(checked) => {
-                        void saveSettings({ chrome_browser_enabled: checked });
-                      }}
-                    />
-                  </InputHorizontal>
-                </ContentIndent>
-              )}
-              <InputHorizontal
-                title={t("memory.title")}
-                description={t("memory.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={s.memory_enabled ?? true}
-                  onCheckedChange={(checked) => {
-                    void saveSettings({ memory_enabled: checked });
-                  }}
-                />
-              </InputHorizontal>
-              <InputHorizontal
                 title={t("autoScroll.title")}
                 description={t("autoScroll.description")}
                 withLabel
@@ -539,71 +499,70 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          <Disabled disabled={s.disable_default_assistant ?? false}>
-            <div>
-              <Section gap={6}>
-                <Section gap={3}>
+          <Section gap={6}>
+            <Disabled disabled={s.disable_default_assistant ?? false}>
+              <Section gap={3}>
+                <Section
+                  flexDirection="row"
+                  justifyContent="between"
+                  alignItems="center"
+                  gap={1}
+                  wrap
+                >
+                  <Section width="fit" alignItems="start">
+                    <Content
+                      font="main-content-emphasis"
+                      title={t("connectors.title")}
+                      description={t("connectors.description")}
+                    />
+                  </Section>
+                  {uniqueSources.length > 0 && (
+                    <Button
+                      {...navigation.linkTo("/admin/indexing-status")}
+                      prominence="tertiary"
+                      rightIcon={SvgExternalLink}
+                    >
+                      {t("connectors.manageAllButton.label")}
+                    </Button>
+                  )}
+                </Section>
+
+                {uniqueSources.length === 0 ? (
+                  <EmptyMessageCard
+                    sizePreset="main-ui"
+                    title={t("connectors.empty.title")}
+                  />
+                ) : (
                   <Section
                     flexDirection="row"
-                    justifyContent="between"
+                    justifyContent="start"
                     alignItems="center"
                     gap={1}
                     wrap
                   >
-                    <Section width="fit" alignItems="start">
-                      <Content
-                        font="main-content-emphasis"
-                        title={t("connectors.title")}
-                        description={t("connectors.description")}
-                      />
-                    </Section>
-                    {uniqueSources.length > 0 && (
-                      <Button
-                        {...navigation.linkTo("/admin/indexing-status")}
-                        prominence="tertiary"
-                        rightIcon={SvgExternalLink}
-                      >
-                        {t("connectors.manageAllButton.label")}
-                      </Button>
-                    )}
+                    {uniqueSources.map((source) => {
+                      const meta = getSourceMetadata(source);
+                      return (
+                        <div key={source} className="w-40">
+                          <Card padding={2} border="solid">
+                            <Content
+                              font="main-ui-action"
+                              icon={meta.icon}
+                              title={meta.displayName}
+                            />
+                          </Card>
+                        </div>
+                      );
+                    })}
                   </Section>
+                )}
+              </Section>
+            </Disabled>
 
-                  {uniqueSources.length === 0 ? (
-                    <EmptyMessageCard
-                      sizePreset="main-ui"
-                      title={t("connectors.empty.title")}
-                    />
-                  ) : (
-                    <Section
-                      flexDirection="row"
-                      justifyContent="start"
-                      alignItems="center"
-                      gap={1}
-                      wrap
-                    >
-                      {uniqueSources.map((source) => {
-                        const meta = getSourceMetadata(source);
-                        return (
-                          <div key={source} className="w-40">
-                            <Card padding={2} border="solid">
-                              <Content
-                                font="main-ui-action"
-                                icon={meta.icon}
-                                title={meta.displayName}
-                              />
-                            </Card>
-                          </div>
-                        );
-                      })}
-                    </Section>
-                  )}
-                </Section>
-
-                <Collapsible
-                  title={t("tools.title")}
-                  description={t("tools.description")}
-                >
-                  <Section gap={6} alignItems="stretch">
+            <Collapsible title={t("tools.title")}>
+              <Section gap={6} alignItems="stretch">
+                <Section gap={2} alignItems="stretch">
+                  <Disabled disabled={s.disable_default_assistant ?? false}>
                     <Section gap={2} alignItems="stretch">
                       {vectorDbEnabled && searchTool && (
                         <Card border="solid" rounding={4}>
@@ -694,20 +653,68 @@ export default function ChatPreferencesPage() {
                         </Card>
                       </Disabled>
                     </Section>
-
-                    <MessageCard
-                      variant="info"
-                      title={markdown(
-                        t("tools.pluginsNote", {
-                          url: ADMIN_ROUTES.INTEGRATIONS.path,
-                        })
+                  </Disabled>
+                  <Card border="solid" rounding={4}>
+                    <Section alignItems="stretch">
+                      <InputHorizontal
+                        title={t("browser.title")}
+                        description={t("browser.description")}
+                        withLabel
+                      >
+                        <InputSwitch
+                          checked={s.browser_enabled ?? true}
+                          onCheckedChange={(checked) => {
+                            void saveSettings({ browser_enabled: checked });
+                          }}
+                        />
+                      </InputHorizontal>
+                      {(s.browser_enabled ?? true) && (
+                        <ContentIndent font="main-ui-action">
+                          <InputHorizontal
+                            title={t("chromeBrowser.title")}
+                            description={t("chromeBrowser.description")}
+                            withLabel
+                          >
+                            <InputSwitch
+                              checked={s.chrome_browser_enabled ?? false}
+                              onCheckedChange={(checked) => {
+                                void saveSettings({
+                                  chrome_browser_enabled: checked,
+                                });
+                              }}
+                            />
+                          </InputHorizontal>
+                        </ContentIndent>
                       )}
-                    />
-                  </Section>
-                </Collapsible>
+                    </Section>
+                  </Card>
+                  <Card border="solid" rounding={4}>
+                    <InputHorizontal
+                      title={t("memory.title")}
+                      description={t("memory.description")}
+                      withLabel
+                    >
+                      <InputSwitch
+                        checked={s.memory_enabled ?? true}
+                        onCheckedChange={(checked) => {
+                          void saveSettings({ memory_enabled: checked });
+                        }}
+                      />
+                    </InputHorizontal>
+                  </Card>
+                </Section>
+
+                <MessageCard
+                  variant="info"
+                  title={markdown(
+                    t("tools.pluginsNote", {
+                      url: ADMIN_ROUTES.INTEGRATIONS.path,
+                    })
+                  )}
+                />
               </Section>
-            </div>
-          </Disabled>
+            </Collapsible>
+          </Section>
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
