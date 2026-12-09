@@ -10,8 +10,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from ee.onyx.auth.users import decode_anonymous_user_jwt_token
 from ee.onyx.configs.multi_tenant_gating_config import (
     MULTI_TENANT_GATING_ALLOWED_PREFIXES,
+    READ_ONLY_ALLOWED_WRITES,
 )
-from ee.onyx.server.tenants.product_gating import is_tenant_gated
+from ee.onyx.server.tenants.product_gating import (
+    is_tenant_gated,
+    is_tenant_read_only,
+)
 from onyx.auth.utils import extract_tenant_from_auth_header
 from onyx.configs.constants import ANONYMOUS_USER_COOKIE_NAME
 from onyx.db.engine.sql_engine import is_valid_schema_name
@@ -27,6 +31,7 @@ from onyx.redis.redis_pool import (
     retrieve_auth_token_data_from_redis,
 )
 from onyx.server.middleware.api_prefix import strip_api_prefix
+from onyx.server.models import LimitPolicyName
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -45,6 +50,13 @@ TENANT_RESOLUTION_SKIP_PATHS = frozenset(
         "/oauth-provider/token",
         "/oauth-provider/revoke",
     }
+)
+
+# Methods that only read. A read-only tenant may send these anywhere.
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+_READ_ONLY_DETAIL = (
+    "The trial has ended, so the playground is read-only. Nothing can be changed."
 )
 
 
@@ -119,6 +131,32 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
                     await response(scope, receive, send_with_status)
                     return
 
+            # A playground tenant in the read-only week after its trial reads
+            # everything and writes nothing, whoever calls: browser, API key,
+            # PAT, MCP or bot. A route added later is covered on the day it is
+            # added. Reads skip the lookup.
+            if (
+                MULTI_TENANT
+                and tenant_id != POSTGRES_DEFAULT_SCHEMA
+                and await _is_read_only_write(request, tenant_id, logger)
+            ):
+                logger.info(
+                    "[tenant_tracking] Refusing a write from a read-only tenant: "
+                    "tenant=%s method=%s path=%s",
+                    tenant_id,
+                    request.method,
+                    request.url.path,
+                )
+                response = onyx_error_to_json_response(
+                    OnyxError(
+                        OnyxErrorCode.TRIAL_READ_ONLY,
+                        _READ_ONLY_DETAIL,
+                        extra={"policy": LimitPolicyName.PLAYGROUND.value},
+                    )
+                )
+                await response(scope, receive, send_with_status)
+                return
+
             await app(scope, receive, send_with_status)
         except OnyxError as error:
             if response_started:
@@ -137,10 +175,30 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
 
 
 def _is_path_allowed(path: str) -> bool:
+    return _path_starts_with(path, MULTI_TENANT_GATING_ALLOWED_PREFIXES)
+
+
+def _path_starts_with(path: str, prefixes: frozenset[str]) -> bool:
     path = strip_api_prefix(path)
-    return any(
-        path.startswith(prefix) for prefix in MULTI_TENANT_GATING_ALLOWED_PREFIXES
-    )
+    return any(path.startswith(prefix) for prefix in prefixes)
+
+
+async def _is_read_only_write(
+    request: Request, tenant_id: str, logger: logging.LoggerAdapter
+) -> bool:
+    """Whether the request writes for a tenant in its read-only week. A cache
+    error lets the request through, as the gated check does."""
+    if request.method in _READ_METHODS or _path_starts_with(
+        request.url.path, READ_ONLY_ALLOWED_WRITES
+    ):
+        return False
+    try:
+        return await asyncio.to_thread(is_tenant_read_only, tenant_id)
+    except Exception:
+        logger.warning(
+            "[tenant_tracking] is_tenant_read_only check failed; allowing request"
+        )
+        return False
 
 
 async def _get_tenant_id_from_request(

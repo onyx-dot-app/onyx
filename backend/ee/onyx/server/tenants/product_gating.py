@@ -1,4 +1,4 @@
-from ee.onyx.configs.app_configs import GATED_TENANTS_KEY
+from ee.onyx.configs.app_configs import GATED_TENANTS_KEY, READ_ONLY_TENANTS_KEY
 from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import ONYX_CLOUD_TENANT_ID
 from onyx.server.settings.models import ApplicationStatus
@@ -12,17 +12,23 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
 
-# Bound for one read of the gated set. The cache API needs an explicit limit.
+# Bound for one read of a tenant set. The cache API needs an explicit limit.
 _MAX_GATED_TENANTS = 1_000_000
+
+# The tenant set each status puts a tenant in. A tenant is in at most one.
+_STATUS_SETS = {
+    ApplicationStatus.GATED_ACCESS: GATED_TENANTS_KEY,
+    ApplicationStatus.READ_ONLY: READ_ONLY_TENANTS_KEY,
+}
 
 
 def update_tenant_gating(tenant_id: str, status: ApplicationStatus) -> None:
     cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID)
-
-    if status == ApplicationStatus.GATED_ACCESS:
-        cache.set_add(GATED_TENANTS_KEY, tenant_id)
-    else:
-        cache.set_remove(GATED_TENANTS_KEY, tenant_id)
+    for set_status, key in _STATUS_SETS.items():
+        if status == set_status:
+            cache.set_add(key, tenant_id)
+        else:
+            cache.set_remove(key, tenant_id)
 
 
 def store_product_gating(tenant_id: str, application_status: ApplicationStatus) -> None:
@@ -47,16 +53,30 @@ def overwrite_full_gated_set(tenant_ids: list[str]) -> None:
     )
 
 
-def get_gated_tenants() -> set[str]:
+def _tenant_set(key: str) -> set[str]:
     cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID, replica=True)
-    gated_tenants_bytes = cache.set_members(GATED_TENANTS_KEY, limit=_MAX_GATED_TENANTS)
-    if len(gated_tenants_bytes) == _MAX_GATED_TENANTS:
+    members = cache.set_members(key, limit=_MAX_GATED_TENANTS)
+    if len(members) == _MAX_GATED_TENANTS:
         logger.error(
-            "The gated tenant set reached the read limit of %s; some gated "
-            "tenants are missing from this read",
+            "The tenant set %s reached the read limit of %s; some tenants are "
+            "missing from this read",
+            key,
             _MAX_GATED_TENANTS,
         )
-    return {tenant_id.decode("utf-8") for tenant_id in gated_tenants_bytes}
+    return {tenant_id.decode("utf-8") for tenant_id in members}
+
+
+def get_gated_tenants() -> set[str]:
+    return _tenant_set(GATED_TENANTS_KEY)
+
+
+def get_read_only_tenants() -> set[str]:
+    return _tenant_set(READ_ONLY_TENANTS_KEY)
+
+
+def get_paused_tenants() -> set[str]:
+    """Tenants nothing may run for in the background: gated or read-only."""
+    return get_gated_tenants() | get_read_only_tenants()
 
 
 def is_tenant_gated(tenant_id: str, read_replica: bool = True) -> bool:
@@ -66,3 +86,9 @@ def is_tenant_gated(tenant_id: str, read_replica: bool = True) -> bool:
     behind a recent ungating."""
     cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID, replica=read_replica)
     return cache.set_contains(GATED_TENANTS_KEY, tenant_id)
+
+
+def is_tenant_read_only(tenant_id: str) -> bool:
+    """Whether a playground tenant is in the read-only week after its trial."""
+    cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID, replica=True)
+    return cache.set_contains(READ_ONLY_TENANTS_KEY, tenant_id)

@@ -43,3 +43,18 @@ MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/playground/trial/talk-to-sales",
     }
 )
+
+# Writes a read-only playground tenant may still make. Every other non-GET,
+# non-HEAD, non-OPTIONS request is refused with TRIAL_READ_ONLY. Add a path
+# only when it is a read sent as a write, or the way out of read-only:
+#
+#   /auth                           — sign in and out, magic links
+#   /health                         — load-balancer probes
+#   /playground/trial/talk-to-sales — an admin asks sales to extend the trial
+READ_ONLY_ALLOWED_WRITES: frozenset[str] = frozenset(
+    {
+        "/auth",
+        "/health",
+        "/playground/trial/talk-to-sales",
+    }
+)

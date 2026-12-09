@@ -64,6 +64,7 @@ from onyx.server.models import (
     LimitPolicyName,
     LimitScope,
     LimitWindow,
+    TrialDates,
     WindowAnchor,
 )
 from onyx.server.tenant_usage_limits import (
@@ -310,15 +311,15 @@ def tenant_trial_start_fn(tenant_id: str) -> datetime | None:
     return fn(tenant_id)
 
 
-def tenant_trial_end(tenant_id: str) -> datetime | None:  # noqa: ARG001
-    """When the tenant's trial ends. The EE version reads it from the control
-    plane; without EE there is no trial end."""
-    return None
+def tenant_trial_dates(tenant_id: str) -> TrialDates:  # noqa: ARG001
+    """When the tenant's trial ends and when its data is deleted. The EE
+    version reads them from the control plane; without EE there is no trial."""
+    return TrialDates()
 
 
-def tenant_trial_end_fn(tenant_id: str) -> datetime | None:
-    fn: Callable[[str], datetime | None] = fetch_versioned_implementation(
-        "onyx.server.usage_limits", "tenant_trial_end"
+def tenant_trial_dates_fn(tenant_id: str) -> TrialDates:
+    fn: Callable[[str], TrialDates] = fetch_versioned_implementation(
+        "onyx.server.usage_limits", "tenant_trial_dates"
     )
     return fn(tenant_id)
 

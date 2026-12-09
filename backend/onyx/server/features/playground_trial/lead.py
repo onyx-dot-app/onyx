@@ -16,7 +16,7 @@ from onyx.db.users import get_total_filtered_users_count
 from onyx.server.features.playground_onboarding.models import PlaygroundOnboarding
 from onyx.server.features.playground_onboarding.store import load_onboarding
 from onyx.server.features.playground_trial.models import SalesLead, SalesLeadKind
-from onyx.server.features.playground_trial.trial_settings import trial_end
+from onyx.server.features.playground_trial.trial_settings import trial_dates
 from onyx.server.runtime.onyx_runtime import OnyxRuntime
 from shared_configs.configs import PLAYGROUND_SALES_EMAIL
 
@@ -54,7 +54,7 @@ def build_sales_lead(
         if record and record.company and record.company_confirmed is not False
         else domain
     )
-    ends = trial_end()
+    ends = trial_dates().end
     return SalesLead(
         kind=kind,
         source=source,

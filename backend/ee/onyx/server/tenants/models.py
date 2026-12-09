@@ -48,6 +48,8 @@ class TenantUsageLimitState(BaseModel):
     trial_start: datetime | None = None
     # When the trial ends. A sales extension moves it.
     trial_end: datetime | None = None
+    # When the read-only week after the trial ends and the data is deleted.
+    delete_at: datetime | None = None
     limits: dict[UsageType, int] = {}
 
     @field_validator("limits", mode="before")

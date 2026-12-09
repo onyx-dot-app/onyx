@@ -165,14 +165,6 @@ def cached_tenant_trial_start(tenant_id: str) -> datetime | None:
     return trial_start
 
 
-def cached_tenant_trial_end(tenant_id: str) -> datetime | None:
-    """When the tenant's trial ends, or None if it is not known. Read from the
-    shared entry each time: a sales extension moves it. The playground's
-    countdown reads this one, next to the trial start; the tier cache's trial
-    end (tier_management.py) is the billing view of cloud trials."""
-    return cached_tenant_usage_limit_state(tenant_id).trial_end
-
-
 def cached_tenant_limit_override(tenant_id: str, usage_type: UsageType) -> int | None:
     """The tenant's override for one usage type, or None if it has none."""
     return cached_tenant_usage_limit_state(tenant_id).limits.get(usage_type)
