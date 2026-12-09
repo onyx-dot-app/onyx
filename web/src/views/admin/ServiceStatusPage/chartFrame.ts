@@ -19,11 +19,8 @@ export const GRID_COLOR = "var(--border-01)";
 
 export const AXIS_TICK = { fill: AXIS_TEXT_COLOR, fontSize: 11 } as const;
 
-// Series colors.
 export const SEARCH_COLOR = "var(--theme-green-05)";
 export const FAILED_COLOR = "var(--status-error-05)";
-// Search Latency: grey dots, one per search, over a light p10 to p90 band.
-// The p90 line is green while fast and amber while slow.
 export const SAMPLE_COLOR = "var(--text-05)";
 // Each dot has SAMPLE_OPACITY inside a group at SAMPLE_MAX_OPACITY, so a single
 // dot shows at 5% and dots that overlap read darker, up to 50%.
@@ -33,7 +30,6 @@ export const BAND_COLOR = "var(--text-05)";
 export const BAND_OPACITY = 0.05;
 export const HEALTHY_COLOR = "var(--theme-green-05)";
 export const SLOW_COLOR = "var(--theme-amber-04)";
-// The marks of the minute under the pointer.
 export const MARK_COLOR = "var(--text-03)";
 
 /**

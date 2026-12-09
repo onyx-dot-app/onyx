@@ -153,8 +153,6 @@ def test_malformed_session_stamp_is_denied(db_session: Session, users: _Users) -
     ("origin", "shared"),
     [
         (FileOrigin.CHAT_IMAGE_GEN, True),
-        # A published file's chat is its artifact's, and a stamp on
-        # another origin, such as an agent checkpoint file, grants nothing.
         (FileOrigin.CHAT_ARTIFACT, False),
         (FileOrigin.OTHER, False),
     ],

@@ -14,6 +14,7 @@ import {
 } from "@opal/components";
 import { Hoverable, Interactive } from "@opal/core";
 import { SvgFilter } from "@opal/icons";
+import { LineLoader } from "@opal/loaders";
 import { ContentAction, InputHorizontal, Section } from "@opal/layouts";
 import {
   CAPABILITY_ORDER,
@@ -23,13 +24,6 @@ import {
 import { SearchableListBody } from "@/lib/common/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr } from "@opal/types";
-
-// The Models section of a provider's setup/edit modal, shared by the LLM and
-// voice providers: a tinted card with a header, and a selectable row per model.
-
-// ---------------------------------------------------------------------------
-// ModelsCard
-// ---------------------------------------------------------------------------
 
 export interface ModelsCardProps {
   title: string | RichStr;
@@ -43,6 +37,8 @@ export interface ModelsCardProps {
   hasModels: boolean;
   /** False when the search or the filters hide every model. */
   hasMatches: boolean;
+  /** True while the list is still loading: shimmering lines stand in for it. */
+  loading?: boolean;
   /** Under "No models": how to get some. Defaults to the shared hint. */
   emptyDescription?: string | RichStr;
   /** The rows, stacked in a capped scroll area while some model matches. */
@@ -64,6 +60,7 @@ export function ModelsCard({
   onQueryChange,
   hasModels,
   hasMatches,
+  loading = false,
   emptyDescription,
   children,
   footer,
@@ -82,39 +79,36 @@ export function ModelsCard({
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
         />
-        <SearchableListBody
-          query={query}
-          hasMatches={hasMatches}
-          item={t("models.item")}
-          emptyDescription={
-            hasModels
-              ? t("models.empty.filteredDescription")
-              : (emptyDescription ?? t("models.empty.description"))
-          }
-          fillPage={false}
-        >
-          {/* Every Models list scrolls inside the card past the same height.
-              The shadows span the card's full width; the rows keep the
-              card's inset inside the scroll area. */}
-          <ShadowDiv
-            containerClassName="-mx-2"
-            className="max-h-[32rem] px-2"
-            variant={{ top: "shadow", bottom: "mask" }}
+        {loading ? (
+          <LineLoader lines={3} width="2/3" />
+        ) : (
+          <SearchableListBody
+            query={query}
+            hasMatches={hasMatches}
+            item={t("models.item")}
+            emptyDescription={
+              hasModels
+                ? t("models.empty.filteredDescription")
+                : (emptyDescription ?? t("models.empty.description"))
+            }
+            fillPage={false}
           >
-            <Section gap={1} alignItems="stretch" height="auto">
-              {children}
-            </Section>
-          </ShadowDiv>
-        </SearchableListBody>
+            <ShadowDiv
+              containerClassName="-mx-2"
+              className="max-h-[32rem] px-2"
+              variant={{ top: "shadow", bottom: "mask" }}
+            >
+              <Section gap={1} alignItems="stretch" height="auto">
+                {children}
+              </Section>
+            </ShadowDiv>
+          </SearchableListBody>
+        )}
         {footer}
       </Section>
     </Card>
   );
 }
-
-// ---------------------------------------------------------------------------
-// useModelCapabilityFilter
-// ---------------------------------------------------------------------------
 
 export interface ModelCapabilityFilter {
   /** Whether a row with these capabilities passes the filter. */
@@ -141,7 +135,6 @@ export function useModelCapabilityFilter(
   const options = CAPABILITY_ORDER.filter((capability) =>
     present.has(capability)
   );
-  // A capability the rows no longer have no longer filters.
   const active = new Set(options.filter((option) => selected.has(option)));
 
   function shows(capabilities: readonly Capability[]): boolean {
@@ -188,10 +181,6 @@ export function useModelCapabilityFilter(
 
   return { shows, button };
 }
-
-// ---------------------------------------------------------------------------
-// SelectableModelRow
-// ---------------------------------------------------------------------------
 
 export interface SelectableModelRowProps {
   checked: boolean;
@@ -249,7 +238,6 @@ export function SelectableModelRow({
     const interactive =
       e.target instanceof Element &&
       e.target.closest(
-        // The checkbox toggles through its own onCheckedChange.
         'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
       );
     if (interactive) return;
@@ -266,7 +254,6 @@ export function SelectableModelRow({
         variant="select-heavy"
         state={checked ? "selected" : "empty"}
         onPointerDownCapture={(e: React.PointerEvent) => {
-          // Scoped to the title row: the checkbox also owns a hidden input.
           renamingAtPointerDown.current =
             e.currentTarget.querySelector(".opal-content-title-row input") !=
             null;
@@ -291,7 +278,6 @@ export function SelectableModelRow({
               color="interactive"
               icon={() => (
                 <InputCheckbox
-                  // Names the checkbox by its model, for assistive tech.
                   aria-label={toPlainString(title)}
                   checked={checked}
                   onCheckedChange={onCheckedChange}

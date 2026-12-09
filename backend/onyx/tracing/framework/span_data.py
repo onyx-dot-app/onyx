@@ -75,7 +75,6 @@ class FunctionSpanData(SpanData):
         self.input = input
         self.output = output
         self.mcp_data = mcp_data
-        # Attributes for filtering, such as the code mode call of a nested tool.
         self.metadata = metadata
 
     @property

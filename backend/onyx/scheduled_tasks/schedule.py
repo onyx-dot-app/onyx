@@ -56,7 +56,6 @@ from onyx.utils.datetime import datetime_to_utc, is_known_timezone
 EditorMode = Literal["interval", "daily_weekly", "advanced"]
 IntervalUnit = Literal["minutes", "hours", "days"]
 
-# Pattern accepted from the UI's ``<input type="time">``. 24-hour, 0-23 / 0-59.
 _HH_MM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
@@ -71,10 +70,6 @@ def _check_timezone(value: str) -> str:
 
 TimezoneName = Annotated[str, AfterValidator(_check_timezone)]
 
-
-# ---------------------------------------------------------------------------
-# Recurrence rules
-# ---------------------------------------------------------------------------
 
 _FREQS = {
     "MINUTELY": MINUTELY,
@@ -103,18 +98,14 @@ _ACCEPTED_PARTS = (
     "or YEARLY), INTERVAL, COUNT, UNTIL, BYMINUTE, BYHOUR, BYDAY, BYMONTHDAY "
     "and BYMONTH."
 )
-# dateutil weekday numbers: 0 is Monday.
 _DAY_CODES = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 _DAY_RE = re.compile(r"^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$")
-# One period of each frequency with a fixed length on the wall clock.
 _PERIODS = {
     MINUTELY: timedelta(minutes=1),
     HOURLY: timedelta(hours=1),
     DAILY: timedelta(days=1),
     WEEKLY: timedelta(weeks=1),
 }
-# Evaluation looks this far ahead. A rule with no fire in this window has no
-# future fire. Ten years holds each rule on a date, also February 29.
 _HORIZON = timedelta(days=3653)
 _NO_RUN_IN_WINDOW = (
     "The schedule has no run in the next 10 years. Onyx looks 10 years ahead."
@@ -369,8 +360,6 @@ def _line_fires(
     day = max(floor.date(), start_day)
     while datetime.combine(day, time()) <= until:
         days_in_month = calendar.monthrange(day.year, day.month)[1]
-        # An ordinal counts in the month, or in the year for a yearly rule
-        # with no BYMONTH.
         in_year = line.freq == YEARLY and not line.bymonth
         position = day.timetuple().tm_yday if in_year else day.day
         length = (
@@ -670,11 +659,6 @@ def dispatch_fire(
     return max(previous) if previous else fire
 
 
-# ---------------------------------------------------------------------------
-# Cron conversion
-# ---------------------------------------------------------------------------
-
-
 def cron_to_rrule(cron: str, dtstart: datetime) -> str:
     """Convert a 5-field cron to a rule with the same fire times on the local
     wall clock. ``dtstart`` is a naive local time; its seconds are dropped.
@@ -682,7 +666,6 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
     Raises ``ValueError`` for a cron form that has no rule.
     """
     fields = cron.split()
-    # croniter reads a W day (nearest weekday) as a plain day.
     if len(fields) == 5 and "W" in fields[2].upper():
         raise ValueError("A cron day with W (nearest weekday) is not supported")
     expanded, nth_weekdays = croniter.expand(cron)
@@ -698,10 +681,8 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
         return tuple(sorted(int(value) for value in values))
 
     days: set[tuple[int, int | None]] = set()
-    # croniter gives "*" for a weekday field whose days all have an ordinal.
     for day in numbers(cron_weekday) or tuple(sorted(nth_weekdays)):
         for nth in nth_weekdays.get(day) or [None]:
-            # "l" is the last such day of the month.
             ordinal = -1 if nth == "l" else nth
             if ordinal is not None and not (
                 isinstance(ordinal, int) and (1 <= ordinal <= 5 or ordinal == -1)
@@ -803,8 +784,6 @@ def rrule_to_cron(rrule_text: str) -> str | None:
         weekday_items.insert(0, _cron_field(plain_days, 0, 6))
     cron = " ".join(
         [
-            # A rule with an ordinal day lists each minute and hour that its
-            # cron leaves open.
             "*"
             if has_ordinal and first.byminute == tuple(range(60))
             else _cron_field(first.byminute, 0, 59),
@@ -861,7 +840,6 @@ def cron_schedule_rrule(
 
 # A VEVENT with a long description fits; a longer text is not a schedule.
 CALENDAR_SCHEDULE_MAX_CHARS = 4096
-# The RRULE lines of one calendar schedule. A cron gives at most two.
 _MAX_SCHEDULE_RULES = 10
 
 # Calendar properties that describe an event and do not change its fires.
@@ -959,10 +937,6 @@ def calendar_schedule_rrule(text: str, timezone: str, now: datetime) -> tuple[st
     )
     return format_rrule(parse_rrule(text_rule)), timezone
 
-
-# ---------------------------------------------------------------------------
-# Description
-# ---------------------------------------------------------------------------
 
 _DAY_NAMES = (
     "Monday",
@@ -1107,11 +1081,6 @@ def describe_rrule(rrule_text: str, timezone: str) -> str:
     return text[0].upper() + text[1:]
 
 
-# ---------------------------------------------------------------------------
-# Editor payloads
-# ---------------------------------------------------------------------------
-
-
 class _PayloadBase(BaseModel):
     """Common config for editor payload models — reject unknown fields."""
 
@@ -1182,7 +1151,6 @@ class AdvancedPayload(_PayloadBase):
 
 EditorPayload = IntervalPayload | DailyWeeklyPayload | AdvancedPayload
 
-# Map from the editor_mode literal to the payload model that pairs with it.
 EDITOR_PAYLOAD_MODELS: dict[EditorMode, type[_PayloadBase]] = {
     "interval": IntervalPayload,
     "daily_weekly": DailyWeeklyPayload,

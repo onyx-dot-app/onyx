@@ -212,8 +212,6 @@ def _kick_off_applied_edit(
     a stopped attempt sees its cancel request."""
     try:
         revoke_restarted_attempt_tasks(client_app, restarted_task_ids)
-        # Lets the work-gated beats see the pair at once (indexing, and the
-        # perm sync of a pair that entered sync).
         maybe_mark_tenant_active(tenant_id, caller="connector_edit")
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_INDEXING,

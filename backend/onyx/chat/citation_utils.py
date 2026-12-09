@@ -17,7 +17,6 @@ from onyx.tools.constants import (
 )
 from onyx.tools.tool_implementations.open_url.open_url_tool import OPEN_URL_TOOL_NAMES
 
-# The tools whose results carry citable documents, in every shape.
 CITEABLE_TOOLS_NAMES = (
     frozenset({INTERNAL_SEARCH_TOOL_NAME, WEB_SEARCH_TOOL_NAME, POSTGRES_TOOL_NAME})
     | OPEN_URL_TOOL_NAMES
@@ -90,9 +89,6 @@ def extract_citation_order_from_text(text: str) -> list[int]:
     Returns:
         List of citation numbers in order of first appearance (no duplicates)
     """
-    # Same pattern used in collapse_citations and DynamicCitationProcessor
-    # Group 2 captures the number in double bracket format: [[1]], 【【1】】
-    # Group 4 captures the numbers in single bracket format: [1], [1, 2]
     citation_pattern = re.compile(
         r"([\[【［]{2}(\d+)[\]】］]{2})|([\[【［]([\d]+(?: *, *\d+)*)[\]】］])"
     )
@@ -100,7 +96,6 @@ def extract_citation_order_from_text(text: str) -> list[int]:
     order: list[int] = []
 
     for match in citation_pattern.finditer(text):
-        # Group 2 is for double bracket single number, group 4 is for single bracket
         if match.group(2):
             nums_str = match.group(2)
         elif match.group(4):
@@ -148,32 +143,25 @@ def collapse_citations(
         - combined_mapping: All values from existing_citation_mapping plus the new
           mappings with their (possibly renumbered) keys
     """
-    # Build a reverse lookup: document_id -> existing citation number
     doc_id_to_existing_citation: dict[str, int] = {
         doc.document_id: citation_num
         for citation_num, doc in existing_citation_mapping.items()
     }
 
-    # Determine the next available citation number
     if existing_citation_mapping:
         next_citation_num = max(existing_citation_mapping.keys()) + 1
     else:
         next_citation_num = 1
 
-    # Build the mapping from old citation numbers (in new_citation_mapping) to new numbers
     old_to_new: dict[int, int] = {}
     additional_mappings: CitationMapping = {}
 
     for old_num, search_doc in new_citation_mapping.items():
         doc_id = search_doc.document_id
 
-        # Check if this document already exists in existing citations
         if doc_id in doc_id_to_existing_citation:
-            # Use the existing citation number
             old_to_new[old_num] = doc_id_to_existing_citation[doc_id]
         else:
-            # Check if we've already assigned a new number to this document
-            # (handles case where same doc appears with different old numbers)
             existing_new_num = None
             for mapped_old, mapped_new in old_to_new.items():
                 if (
@@ -186,7 +174,6 @@ def collapse_citations(
             if existing_new_num is not None:
                 old_to_new[old_num] = existing_new_num
             else:
-                # Assign the next available number
                 old_to_new[old_num] = next_citation_num
                 additional_mappings[next_citation_num] = search_doc
                 next_citation_num += 1
@@ -201,7 +188,6 @@ def collapse_citations(
         """Replace citation numbers in a match with their new collapsed values."""
         citation_str = match.group()
 
-        # Determine bracket style
         if citation_str.startswith(("[[", "【【", "［［")):
             open_bracket = citation_str[:2]
             close_bracket = citation_str[-2:]
@@ -211,7 +197,6 @@ def collapse_citations(
             close_bracket = citation_str[-1]
             content = citation_str[1:-1]
 
-        # Parse and replace citation numbers
         new_nums = []
         for num_str in content.split(","):
             num_str = num_str.strip()
@@ -228,14 +213,11 @@ def collapse_citations(
             except ValueError:
                 new_nums.append(num_str)
 
-        # Reconstruct the citation with original bracket style
         new_content = ", ".join(new_nums)
         return f"{open_bracket}{new_content}{close_bracket}"
 
-    # Replace all citations in the text
     updated_text = citation_pattern.sub(replace_citation, answer_text)
 
-    # Build the combined mapping
     combined_mapping: CitationMapping = dict(existing_citation_mapping)
     combined_mapping.update(additional_mappings)
 

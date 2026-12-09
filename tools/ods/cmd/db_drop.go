@@ -92,7 +92,6 @@ func runDBDrop(opts *DBDropOptions) error {
 	}
 	defer release()
 
-	// Confirmation prompt
 	if !opts.Yes {
 		var msg string
 		if opts.Schema != "" {
@@ -147,7 +146,6 @@ func runDBDrop(opts *DBDropOptions) error {
 			return fatalErrorf("Invalid database name: %s", config.Database)
 		}
 
-		// Terminate existing connections.
 		terminateSQL := fmt.Sprintf(
 			"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '%s' AND pid <> pg_backend_pid();",
 			config.Database)
@@ -164,7 +162,6 @@ func runDBDrop(opts *DBDropOptions) error {
 			return fatalErrorf("Failed to drop database: %w", err)
 		}
 
-		// Create database.
 		createSQL := fmt.Sprintf("CREATE DATABASE %s;", config.Database)
 		args = []string{"psql", "-U", config.User, "-d", maintenanceDB, "-c", createSQL}
 		if err := docker.ExecWithEnv(container, env, args...); err != nil {

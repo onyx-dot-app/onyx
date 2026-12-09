@@ -26,7 +26,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   }),
 }));
 
-// Not a full admin: voice providers are managed like any other provider.
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ isAdmin: false }),
 }));
@@ -60,8 +59,7 @@ const providers: LLMProviderView[] = [
         id: 11,
         name: "gpt-6-sol",
         display_name: "GPT-6 Sol",
-        effectiveDisplayName: "GPT-6 Sol",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: true,
         supports_reasoning: false,
@@ -70,8 +68,7 @@ const providers: LLMProviderView[] = [
         id: 12,
         name: "gpt-6-luna",
         display_name: "GPT-6 Luna",
-        effectiveDisplayName: "GPT-6 Luna",
-        is_visible: false,
+        is_enabled: false,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -110,8 +107,7 @@ providers.push({
       id: 21,
       name: "search-mini",
       display_name: "Search Mini",
-      effectiveDisplayName: "Search Mini",
-      is_visible: false,
+      is_enabled: false,
       max_input_tokens: null,
       supports_image_input: false,
       supports_reasoning: false,
@@ -139,11 +135,9 @@ describe("LanguageModelsPage", () => {
         );
       }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
-      // The defaults confirmation waits for its candidate list.
       if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
         return new Response(JSON.stringify({ providers: currentProviders }));
       }
-      if (input === SWR_KEYS.imageGenConfig) return new Response("[]");
       throw new Error(`Unexpected request: ${String(input)}`);
     });
   });
@@ -158,7 +152,7 @@ describe("LanguageModelsPage", () => {
     expect(screen.queryByText("Fast background model")).not.toBeInTheDocument();
     await user.click(screen.getByDisplayValue("GPT-6 Sol"));
     expect(
-      screen.getByRole("option", { name: /^GPT-6 Sol$/ })
+      screen.getByRole("option", { name: /^GPT-6 Sol\b/ })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("option", { name: /GPT-6 Luna/ })

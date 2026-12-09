@@ -64,13 +64,11 @@ def test_child_before_parent_creates_stub_then_promotes(db_session: Session) -> 
     assert stub is not None
     assert stub.node_type == HierarchyNodeType.STUB
     assert stub.display_name == "__stub__"
-    # Child points to stub, not SOURCE.
     assert child.parent_id == stub.id
     assert child.parent_id != source_node.id
 
     stub_db_id = stub.id  # must remain unchanged after promotion
 
-    # Batch 2: real parent page arrives.
     upsert_hierarchy_nodes_batch(
         db_session,
         [
@@ -85,7 +83,6 @@ def test_child_before_parent_creates_stub_then_promotes(db_session: Session) -> 
         commit=False,
     )
 
-    # Stub is promoted in-place — same DB id, real fields now.
     promoted = get_hierarchy_node_by_raw_id(
         db_session, parent_id, DocumentSource.NOTION
     )
@@ -95,7 +92,6 @@ def test_child_before_parent_creates_stub_then_promotes(db_session: Session) -> 
     assert promoted.display_name == "Real Parent"
     assert promoted.parent_id == source_node.id
 
-    # Child's FK is unchanged — it still points to the promoted node.
     child_after = get_hierarchy_node_by_raw_id(
         db_session, child_id, DocumentSource.NOTION
     )
@@ -141,7 +137,6 @@ def test_stub_promoted_alongside_new_child_in_same_batch(db_session: Session) ->
     assert stub.node_type == HierarchyNodeType.STUB
     stub_db_id = stub.id
 
-    # Batch 2: real parent + a brand-new child2, both arrive together.
     upsert_hierarchy_nodes_batch(
         db_session,
         [
@@ -170,7 +165,6 @@ def test_stub_promoted_alongside_new_child_in_same_batch(db_session: Session) ->
     assert promoted.node_type == HierarchyNodeType.PAGE
     assert promoted.display_name == "Real Parent"
 
-    # Both children point to the promoted parent.
     child1 = get_hierarchy_node_by_raw_id(db_session, child1_id, DocumentSource.NOTION)
     child2 = get_hierarchy_node_by_raw_id(db_session, child2_id, DocumentSource.NOTION)
     assert child1 is not None and child1.parent_id == stub_db_id

@@ -63,8 +63,6 @@ logger = setup_logger()
 SANDBOX_NODE_SIGNING_KEY_PATH = "/microvm/node/signing-key"
 
 _IDENTIFIER_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-# host:port, with a DNS name, an IPv4 address or a bracketed IPv6 address.
-# The agent's advertiseAddress() applies the same host rule.
 _AGENT_ADDRESS_PATTERN = r"^([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}$"
 
 
@@ -72,8 +70,6 @@ def verify_sandbox_node_registration(request: Request) -> None:
     """Constant-time check of the shared cluster credential (fails closed if unset)."""
     expected = SANDBOX_NODE_REGISTRATION_SECRET
     auth_header = request.headers.get("Authorization", "")
-    # Compare bytes: compare_digest raises on non-ASCII str, and Starlette
-    # decodes header values as latin-1.
     if (
         not expected
         or not auth_header.startswith(BEARER_PREFIX)
@@ -88,7 +84,6 @@ def verify_sandbox_node_registration(request: Request) -> None:
 class SandboxNodeSigningKeyRegistration(BaseModel):
     node_id: str = Field(min_length=1, max_length=253, pattern=_IDENTIFIER_PATTERN)
     key_id: str = Field(min_length=1, max_length=128, pattern=_IDENTIFIER_PATTERN)
-    # Base64 of the raw 32-byte Ed25519 public key.
     public_key: str = Field(min_length=1, max_length=64)
     agent_address: str | None = Field(
         default=None, max_length=261, pattern=_AGENT_ADDRESS_PATTERN
@@ -154,7 +149,6 @@ def register_sandbox_node_signing_key(
 
 SANDBOX_NODE_STATE_REPORT_PATH = "/microvm/node/state"
 
-# Process-wide: a 30 s memo of node keys, one mTLS channel per agent.
 _node_report_signing_keys = CachedNodeSigningKeyLookup(get_shared_cache_backend)
 _node_report_agents = MtlsHostAgentClientFactory()
 
@@ -237,7 +231,6 @@ class SandboxNodeDeregistration(BaseModel):
 
 
 class SandboxNodeDeregistrationResult(BaseModel):
-    # False when the node had no registration, or a later agent registered.
     deregistered: bool
 
 

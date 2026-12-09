@@ -66,7 +66,6 @@ MCP_URL = "https://legacy-mcp.example.test/mcp"
 @dataclass
 class Seeded:
     integration: Integration
-    # Whose call the chat tool and the proxy resolve.
     caller: User
     headers: dict[str, str]
 
@@ -199,7 +198,6 @@ def _mcp_shared_key(db_session: Session, member: User) -> Seeded:
 
 
 def _mcp_individual_key(db_session: Session, member: User) -> Seeded:
-    # The app step of the migration copies the template and its fields.
     integration, _ = make_mcp_integration(
         db_session,
         server_url=MCP_URL,

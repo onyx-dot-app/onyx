@@ -141,7 +141,6 @@ func TestConstructs(t *testing.T) {
 	}
 }
 
-// sgrParams returns the parameter lists of all SGR sequences in s.
 func sgrParams(s string) [][]string {
 	var out [][]string
 	for _, m := range ansiRegex.FindAllString(s, -1) {
@@ -219,9 +218,6 @@ func TestWidthInvariant(t *testing.T) {
 		"deep nesting":  strings.Repeat("> ", 30) + "deeply quoted " + strings.Repeat("word ", 20),
 		"kitchen sink":  kitchenSink,
 	}
-	// Narrow widths matter: the viewport passes terminal width minus its
-	// indent, and rendering wider than asked makes the terminal soft-wrap,
-	// desyncing the viewport's row accounting.
 	for name, md := range inputs {
 		for _, width := range []int{4, 12, 20, 40, 80} {
 			out := NewRenderer(width).Render(md)

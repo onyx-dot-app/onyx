@@ -336,7 +336,6 @@ function ControlBar({ control, onTake, onRelease }: ControlBarProps) {
 }
 
 interface BrowserStatusProps {
-  // The connection's state, or "blank" for a page with no URL yet
   status: BrowserConnectionState | "blank";
   onRetry: () => void;
   onNewTab: () => void;
@@ -419,7 +418,6 @@ interface DialogPromptProps {
   dialog: NonNullable<BrowserTab["dialog"]>;
   controlling: boolean;
   onAnswer: (accept: boolean, promptText?: string) => void;
-  // Runs when the dialog goes, to give the focus back to the page
   onClosed: () => void;
 }
 
@@ -433,8 +431,6 @@ function DialogPrompt({
   const t = useTranslations("chat.browser");
   const [promptText, setPromptText] = useState("");
   const isPrompt = dialog.type === "prompt";
-  // The controller answers at once: focus goes to the answer field, else
-  // to Accept
   const cardRef = usePromptFocus(controlling, onClosed);
   return (
     <Card
@@ -506,9 +502,7 @@ interface FileChooserPromptProps {
   sessionId: string;
   multiple: boolean;
   origin: string | null;
-  // False when the answer was not sent
   onAnswer: (paths: string[]) => boolean;
-  // Runs when the chooser goes, to give the focus back to the page
   onClosed: () => void;
 }
 
@@ -614,7 +608,6 @@ function usePromptFocus(controlling: boolean, onClosed: () => void) {
   useEffect(() => {
     const card = cardRef.current;
     return () => {
-      // The removed prompt leaves the focus on the body
       const active = document.activeElement;
       if (active === null || active === document.body || card?.contains(active))
         closed();

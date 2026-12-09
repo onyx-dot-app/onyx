@@ -153,11 +153,8 @@ export function AgentRow({
 
   return (
     <>
-      {/* Mounted only while open: closed, it would still fetch the agent and
-          the people to share with, once per row. */}
       {shareAgentModal.isOpen && (
         <shareAgentModal.Provider>
-          {/* Saved agents persist sharing inside the dialog itself */}
           <ShareAgentModal agentId={agent.id} />
         </shareAgentModal.Provider>
       )}
@@ -183,8 +180,6 @@ export function AgentRow({
               height="auto"
               gap={0}
             >
-              {/* One wrapper in both states, so the pin keeps its element and
-                  its rotation animates. */}
               <Hoverable.Item group="AgentRow" revealed={pinned}>
                 <PinnedContext.Provider value={pinned}>
                   <Button

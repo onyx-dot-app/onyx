@@ -80,7 +80,6 @@ describe("requireAuth turns the stamped path into next", () => {
     mockCookies.mockResolvedValue({
       getAll: () => [],
     } as unknown as Awaited<ReturnType<typeof cookies>>);
-    // Mock GET /auth/type (public) and GET /me (no session, 403).
     jest.spyOn(global, "fetch").mockImplementation(async (input) => {
       const url =
         typeof input === "string"

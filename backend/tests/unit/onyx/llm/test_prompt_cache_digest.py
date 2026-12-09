@@ -99,7 +99,6 @@ def test_digest_follows_the_settings_that_shape_the_provider_request() -> None:
     request = _request()
     digest = prompt_cache_digest(request, CONFIG)
 
-    # Reasoning settings resolve AUTO into the provider's thinking settings.
     for update in (
         {"reasoning_effort_default": ReasoningEffort.HIGH},
         {"reasoning_effort_user_default": ReasoningEffort.LOW},

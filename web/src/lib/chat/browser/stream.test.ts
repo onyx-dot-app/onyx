@@ -181,8 +181,6 @@ describe("parseBrowserServerMessage", () => {
 });
 
 describe("pagePointFromClient", () => {
-  // A 400x400 canvas at (100, 50) showing a 200x100 frame of a 1000x500 page:
-  // the frame fills the width, 200 px tall, centered with 100 px above
   const rect = { left: 100, top: 50, width: 400, height: 400 };
   const frame = { width: 200, height: 100 };
   const viewport = { width: 1000, height: 500 };
@@ -476,7 +474,6 @@ describe("createBrowserStreamClient", () => {
       await jest.advanceTimersByTimeAsync(10_000);
     }
     expect(sockets).toHaveLength(6);
-    // An open connect starts the count again
     sockets.at(-1)?.open();
     sockets.at(-1)?.closeWith(1006);
     for (let i = 0; i < 6; i++) {

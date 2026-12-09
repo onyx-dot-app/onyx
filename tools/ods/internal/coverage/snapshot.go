@@ -22,7 +22,6 @@ const snapshotHeader = `# Statement coverage recorded by ` + "`ods coverage --pu
 # Generated file: do not edit by hand.
 `
 
-// commitPattern is a full git object name, which is what a snapshot is keyed by.
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // SnapshotPackage holds the exact statement counts for one package.

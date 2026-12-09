@@ -36,8 +36,6 @@ from onyx.utils.logger import setup_logger
 _RECONNECT_INITIAL_SECONDS = 1.0
 _RECONNECT_MAX_SECONDS = 30.0
 _WATCH_TIMEOUT_SECONDS = 300
-# Connect deadline for the long-lived watch. A half-open reconnect fails fast
-# into the backoff loop.
 _WATCH_CONNECT_TIMEOUT_S = 15.0
 # Read deadline for the long-lived watch. An idle watch can read nothing until
 # the server ends it after `_WATCH_TIMEOUT_SECONDS`, so the deadline must be
@@ -179,10 +177,6 @@ class K8sInformerLookup(SandboxIPLookup):
                     backoff,
                 )
             finally:
-                # The K8s API server closes the watch every
-                # _WATCH_TIMEOUT_SECONDS, returning the iterator cleanly. Clear
-                # here so /healthz reports not-ready during the reconnect
-                # window.
                 self._synced.clear()
 
             # Wait on the stop event so shutdown is prompt.
@@ -216,7 +210,6 @@ class K8sInformerLookup(SandboxIPLookup):
 
         logger.info("Informer initial sync: %d sandbox pods cached.", len(new_cache))
 
-        # Typed Optional by the client though K8s always sets it on a list.
         list_metadata = listing.metadata
         if list_metadata is None or not list_metadata.resource_version:
             raise RuntimeError(
@@ -263,7 +256,6 @@ class K8sInformerLookup(SandboxIPLookup):
             return
 
         with self._cache_lock:
-            # Evict any prior IP for this pod (CNI reassigns on restart).
             stale_ips = [
                 cached_ip
                 for cached_ip, cached_identity in self._cache.items()

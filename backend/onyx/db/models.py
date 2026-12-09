@@ -98,6 +98,7 @@ from onyx.db.enums import (
     ConnectorEventType,
     ConnectorManageRole,
     DefaultAppMode,
+    DefaultBrowser,
     ExternalAppType,
     GatedAppKind,
     GrantSource,
@@ -182,8 +183,9 @@ from onyx.skills.models import SkillOmission
 from onyx.tools.models import (
     CustomToolCallSummary,
     FileReadResult,
+    LegacyMemoryResult,
     LlmPythonExecutionResult,
-    MemoryUpdated,
+    MemoryResult,
     ToolExecutionError,
     ToolOptions,
 )
@@ -632,6 +634,13 @@ class UserPreferences(Base):
         default=DefaultAppMode.CHAT,
         server_default=DefaultAppMode.CHAT.value,
     )
+    # The browser that chat's browser tools use: the sandbox's or the user's Chrome.
+    default_browser: Mapped[DefaultBrowser] = mapped_column(
+        Enum(DefaultBrowser, native_enum=False),
+        nullable=False,
+        default=DefaultBrowser.SANDBOX,
+        server_default=DefaultBrowser.SANDBOX.value,
+    )
     interface_font: Mapped[InterfaceFont] = mapped_column(
         Enum(
             InterfaceFont,
@@ -683,6 +692,10 @@ class UserPreferences(Base):
         Boolean, nullable=False, default=True, server_default="true"
     )
     enable_memory_tool: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    # Offers the search_chats tool.
+    search_past_chats: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
     # Free-text instructions that the chat prompt includes.
@@ -740,7 +753,10 @@ class Memory(Base):
     user_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
     )
+    # A file of the user's memory, such as "MEMORY.md" or "projects/onyx.md".
+    path: Mapped[str] = mapped_column(Text, nullable=False)
     memory_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # The chat that last wrote the file.
     conversation_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True), nullable=True
     )
@@ -756,6 +772,32 @@ class Memory(Base):
     )
 
     user: Mapped["User"] = relationship("User", back_populates="memories")
+
+    __table_args__ = (Index("uq_memory_user_id_path", "user_id", "path", unique=True),)
+
+
+class MemoryLineSource(Base):
+    """A chat that taught one line of a user's memory file. No chat means the
+    daily dream wrote the line."""
+
+    __tablename__ = "memory_line_source"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    line: Mapped[str] = mapped_column(Text, nullable=False)
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_memory_line_source_user_path", "user_id", "path"),)
 
 
 class ApiKey(Base):
@@ -3620,6 +3662,11 @@ class ChatSession(Base):
 
     current_alternate_model: Mapped[str | None] = mapped_column(String, default=None)
 
+    # The chat's "Your Chrome" switch: True drives the owner's Chrome, False
+    # the sandbox's browser. None until the chat's first turn, which takes the
+    # owner's default browser.
+    use_chrome: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
     slack_thread_id: Mapped[str | None] = mapped_column(
         String, nullable=True, default=None
     )
@@ -3661,6 +3708,11 @@ class ChatSession(Base):
     # server starts use them; NULL means the agent's tools.
     tool_options: Mapped[ToolOptions | None] = mapped_column(
         PydanticType(ToolOptions), nullable=True
+    )
+    # The last request header values that the agent's tool argument
+    # overrides read, by lowercase name. Turns the server starts use them.
+    tool_argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
     )
     # When the user stopped the chat; queued turns wait until the next turn starts.
     queue_paused_at: Mapped[datetime.datetime | None] = mapped_column(
@@ -3771,6 +3823,9 @@ class ApprovalRequest(Base):
     # What the card shows of the call that waits: its arguments, or what its
     # tool's approval_details gives.
     arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
+    # Why a plugin hook asked for the request, for its card. None when no
+    # hook asked.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -4179,6 +4234,11 @@ class ChatInput(Base):
     mentions: Mapped[list[Mention]] = mapped_column(
         PydanticListType(Mention), default=list, server_default=text("'[]'::jsonb")
     )
+    # The request header values that the agent's tool argument overrides
+    # read, from the request that queued the message; its turn uses them.
+    argument_headers: Mapped[dict[str, str] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
     max_steps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     total_timeout_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     invoking_tool_call: Mapped["ToolCall | None"] = relationship(
@@ -4194,7 +4254,8 @@ SavedToolResultDetails = Annotated[
     | CustomToolCallSummary
     | FileReadResult
     | LlmPythonExecutionResult
-    | MemoryUpdated
+    | MemoryResult
+    | LegacyMemoryResult
     | ToolExecutionError
     | FinalImageGenerationResponse
     | CodeModeExecutionResult
@@ -4296,6 +4357,12 @@ class ToolCall(Base):
     # the argument and final report are stored as the argument and response.
     tool_call_arguments: Mapped[dict[str, JsonValue]] = mapped_column(
         postgresql.JSONB()
+    )
+    # The arguments that the tool ran with, when a plugin hook changed the
+    # model's; None otherwise. Only the user sees them: the model's history
+    # keeps `tool_call_arguments`.
+    executed_arguments: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
     )
     legacy_response: Mapped[str] = mapped_column("tool_call_response", Text, default="")
 
@@ -4502,6 +4569,13 @@ class LLMProvider(Base):
     default_model_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     deployment_name: Mapped[str | None] = mapped_column(String, nullable=True)
+    # The deployment serves the provider's image models, so an image call goes
+    # to `deployment_name`; otherwise it goes to the deployment named like the
+    # model. Set on providers that were made for one image model with its own
+    # key (migration a4c7e1f93b20).
+    deployment_serves_images: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     # Deprecated: use the CHAT model role instead
     is_default_provider: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -4514,7 +4588,7 @@ class LLMProvider(Base):
     # Auto mode: models, visibility, and defaults are managed by GitHub config
     is_auto_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # The one AI Providers section this row serves; its models carry only that
-    # section's capabilities (see PURPOSE_FLOW_TYPES in onyx/db/llm.py).
+    # section's capabilities (see PURPOSE_FLOW_TYPES in onyx/llm/capabilities.py).
     purpose: Mapped[LLMProviderPurpose] = mapped_column(
         Enum(LLMProviderPurpose, native_enum=False),
         nullable=False,
@@ -4549,17 +4623,10 @@ class ModelConfiguration(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
 
-    # Represents whether or not a given model will be usable by the end user or not.
-    # This field is primarily used for "Well Known LLM Providers", since for them,
-    # we have a pre-defined list of LLM models that we allow them to choose from.
-    # For example, for OpenAI, we allow the end-user to choose multiple models from
-    # `["gpt-4", "gpt-6-sol", etc.]`. Once they make their selections, we set each
-    # selected model to `is_visible = True`.
-    #
-    # For "Custom LLM Providers", we don't provide a comprehensive list of models
-    # for the end-user to choose from; *they provide it themselves*. Therefore,
-    # for Custom LLM Providers, `is_visible` will always be True.
-    is_visible: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The admin enabled this model on this provider, so model pickers show it
+    # (each picker also filters by capability). Column renamed from is_visible
+    # in a4c7e1f93b20.
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     # Max input tokens can be null when:
     # - The end-user configures models through a "Well Known LLM Provider".
@@ -4569,13 +4636,14 @@ class ModelConfiguration(Base):
     # Deprecated: use LLMModelFlow with VISION flow type instead
     supports_image_input: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
-    # Human-readable display name for the model.
-    # For dynamic providers (OpenRouter, Bedrock, Ollama), this comes from the source API.
-    # For static providers (OpenAI, Anthropic), this may be null and will fall back to LiteLLM.
+    # The name the model shows; null shows `name`. Set from the model's starter
+    # name when the row is created unless the save names it, then only by the
+    # admin.
     display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
-    # Admin-specified override for the display name. When set, this takes precedence
-    # over both display_name and the LiteLLM-derived name everywhere in the UI.
+    # Deprecated: folded into display_name by migration 7c2e9b1d4f60. Only
+    # older Terraform providers read and write it, through the API's
+    # `custom_display_name` alias; it drops once they are gone.
     custom_display_name: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # Never store AUTO in either column, an unset value already means AUTO.
@@ -4618,8 +4686,35 @@ class ModelConfiguration(Base):
     )
 
     @property
-    def llm_model_flow_types(self) -> list[LLMModelFlowType]:
+    def stored_flow_types(self) -> list[LLMModelFlowType]:
+        """The flows stored on this row: the image-generation link, and the
+        capabilities of a model the static catalog does not know. Writers
+        diff against these; readers use `llm_model_flow_types`."""
         return [flow.llm_model_flow_type for flow in self.llm_model_flows]
+
+    @property
+    def llm_model_flow_types(self) -> list[LLMModelFlowType]:
+        """What the model can do on this row, resolved by
+        `onyx.llm.capabilities.row_model_capabilities`: the static catalog
+        first, stored facts only for a model it does not know."""
+        from onyx.llm.capabilities import row_model_capabilities
+
+        provider = self.llm_provider
+        if provider is None:
+            # A row not attached to a provider yet: only its stored flows.
+            return self.stored_flow_types
+        return sorted(
+            row_model_capabilities(
+                provider.provider,
+                # Unset until the row is flushed; the column defaults to chat.
+                provider.purpose or LLMProviderPurpose.CHAT,
+                self.name,
+                self.stored_flow_types,
+                # A saved row's stored flows are its facts, even when empty.
+                type_default=False,
+            ),
+            key=lambda flow: flow.value,
+        )
 
 
 class LLMModelFlow(Base):
@@ -4665,32 +4760,6 @@ class ModelRoleAssignment(Base):
 
     model_configuration: Mapped["ModelConfiguration | None"] = relationship(
         "ModelConfiguration"
-    )
-
-
-class ImageGenerationConfig(Base):
-    __tablename__ = "image_generation_config"
-
-    image_provider_id: Mapped[str] = mapped_column(String, primary_key=True)
-    model_configuration_id: Mapped[int] = mapped_column(
-        ForeignKey("model_configuration.id", ondelete="CASCADE"),
-        nullable=False,
-    )
-    # False when the config links a model on an admin-managed LLM provider; the
-    # provider then outlives the config.
-    llm_provider_owned: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=text("true")
-    )
-
-    model_configuration: Mapped["ModelConfiguration"] = relationship(
-        "ModelConfiguration"
-    )
-
-    __table_args__ = (
-        Index(
-            "ix_image_generation_config_model_configuration_id",
-            "model_configuration_id",
-        ),
     )
 
 
@@ -6049,6 +6118,9 @@ class PluginVersion(Base):
     file_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     manifest: Mapped[dict[str, Any] | None] = mapped_column(PGJSONB(), nullable=True)
     needs: Mapped[list[dict[str, Any]] | None] = mapped_column(PGJSONB(), nullable=True)
+    # The entries of the plugin's hook config (onyx.skills.plugin_hooks), Onyx
+    # runs them or not. NULL for a version stored before hooks were read.
+    hooks: Mapped[list[dict[str, Any]] | None] = mapped_column(PGJSONB(), nullable=True)
     created_by_user_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("user.id", ondelete="SET NULL"),
@@ -7764,6 +7836,11 @@ class MCPServer(Base):
     # Transport type for connecting to the MCP server
     transport: Mapped[MCPTransport | None] = mapped_column(
         Enum(MCPTransport, native_enum=False), nullable=True
+    )
+    # Send the chat session ID and the chat's file IDs in the MCP _meta of
+    # each tool call.
+    sends_chat_file_ids: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
     )
     # The sign-in columns below are old: integration and integration_oauth_client
     # hold sign-in now. They stay mapped for a rollback, and a read raises.

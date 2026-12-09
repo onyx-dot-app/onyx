@@ -14,6 +14,7 @@ def _make_existing_model(name: str, flow_types: list[LLMModelFlowType]) -> Magic
     model.id = 42
     model.name = name
     model.llm_model_flow_types = flow_types
+    model.stored_flow_types = flow_types
     return model
 
 
@@ -54,13 +55,29 @@ def test_decision_row_keeps_decision_flow() -> None:
     ) == {LLMModelFlowType.DECISION}
 
 
-def test_chat_row_never_keeps_other_sections_flows() -> None:
+def test_chat_only_type_never_keeps_other_sections_flows() -> None:
     assert _model_protocol_flows(
-        "openai",
-        "gpt-6-luna",
+        "anthropic",
+        "claude-haiku-4-5",
         {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION, LLMModelFlowType.STT},
         LLMProviderPurpose.CHAT,
     ) == {LLMModelFlowType.CHAT}
+
+
+def test_merged_row_holds_every_kind_its_type_offers() -> None:
+    """OpenAI's chat row is its one provider: it holds decision and voice
+    capabilities. A catalog model's come from the catalog, so a stored flow
+    the catalog lacks does not add one."""
+    flows = {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION, LLMModelFlowType.STT}
+    assert _model_protocol_flows(
+        "openai", "gpt-6-luna", flows, LLMProviderPurpose.CHAT
+    ) == {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION}
+    assert _model_protocol_flows(
+        "openai", "whisper-1", None, LLMProviderPurpose.CHAT
+    ) == {LLMModelFlowType.STT}
+    assert _model_protocol_flows(
+        "openai", "gpt-6-luna", None, LLMProviderPurpose.CHAT
+    ) == {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION}
 
 
 def test_voice_row_takes_only_voice_flows_from_the_catalog() -> None:
@@ -193,7 +210,6 @@ class TestSyncModelConfigurations:
 
     def test_inserts_new_models(self) -> None:
         """Test that new models are inserted."""
-        # Mock the provider with no existing models
         mock_provider = MagicMock()
         mock_provider.id = 1
         mock_provider.model_configurations = []
@@ -219,7 +235,6 @@ class TestSyncModelConfigurations:
                 ),
             ]
 
-            # The bulk model insert returns the inserted (id, name) rows.
             mock_session.execute.return_value.all.return_value = [
                 (1, "gpt-4"),
                 (2, "gpt-6-sol"),
@@ -232,13 +247,11 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 2  # Two new models
-            # One bulk insert for the models, one for their flows.
             assert mock_session.execute.call_count == 2
             mock_session.commit.assert_called_once()
 
     def test_skips_existing_models(self) -> None:
         """Existing models with up-to-date flows are left untouched."""
-        # Existing model already has the capabilities the source reports.
         mock_existing_model = _make_existing_model(
             "gpt-4", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
         )
@@ -277,7 +290,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1  # Only one new model
-            # One bulk insert for the new model, one for its flows.
             assert mock_session.execute.call_count == 2
 
     def test_no_commit_when_no_new_models(self) -> None:
@@ -357,8 +369,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1
-            # One bulk insert for the model, one for its CHAT, VISION and
-            # REASONING flows.
             assert mock_session.execute.call_count == 2
             inserted_flow_types = {
                 value
@@ -400,7 +410,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1
-            # Verify execute was called with correct defaults
             call_args = mock_session.execute.call_args
             assert call_args is not None
 

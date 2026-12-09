@@ -212,11 +212,9 @@ class TestChanCombination:
         index_attempt: IndexAttempt,
     ) -> None:
         samples = [10, 20, 30, 40, 50]
-        chunk_a = samples[:2]  # [10, 20]
-        chunk_b = samples[2:]  # [30, 40, 50]
+        chunk_a = samples[:2]
+        chunk_b = samples[2:]
 
-        # Pre-aggregate each chunk, then submit the two aggregates to the
-        # same ``(attempt, stage)`` key.
         for chunk in (chunk_a, chunk_b):
             record_stage_aggregate(
                 db_session,
@@ -305,7 +303,6 @@ class TestStageEventBuffer:
         assert buf.count == len(samples)
 
         buf.flush()
-        # Buffer is reset post-flush.
         assert buf.count == 0
 
         row = _get_metric(db_session, index_attempt.id, IndexAttemptStage.EMBEDDING)
@@ -328,7 +325,7 @@ class TestStageEventBuffer:
             stage=IndexAttemptStage.CHUNKING,
             index_attempt_id=index_attempt.id,
         )
-        buf.flush()  # nothing recorded; should not write a row
+        buf.flush()
         assert (
             _get_metric(db_session, index_attempt.id, IndexAttemptStage.CHUNKING)
             is None
@@ -422,9 +419,7 @@ class TestNewStagesAndResidual:
         assert residual is not None
         assert residual.stage == IndexAttemptStage.BATCH_UNACCOUNTED
 
-        in_span_total = (
-            8_000 + 700_000 + 4_000 + 30_000 + 5_000 + 21_000 + 1_670
-        )  # QUEUE_WAIT (999_999) deliberately excluded
+        in_span_total = 8_000 + 700_000 + 4_000 + 30_000 + 5_000 + 21_000 + 1_670
         assert residual.total_duration_ms == 852_000 - in_span_total
 
 

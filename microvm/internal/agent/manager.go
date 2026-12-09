@@ -162,16 +162,12 @@ var tenantIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,63}$`)
 type entry struct {
 	vm   VM
 	proc Process
-	// busy is closed when the current Create, Stop or exit cleanup ends.
-	// It is nil when no operation runs.
 	busy chan struct{}
 	// swap is closed when the current managed drive swap ends. Create and
 	// Stop wait for it; the VM stays usable during a swap.
 	swap chan struct{}
 	// createErr is set when Create failed; the entry is then removed.
-	createErr error
-	// cleanupErr is set when the cleanup of an exited VM failed. Stop
-	// retries it.
+	createErr  error
 	cleanupErr error
 }
 
@@ -195,34 +191,27 @@ type Manager struct {
 	egress    Egress
 	// releases run when a VM stops or exits, after the egress detach and
 	// before the VM's vsock socket and jailer UID are freed.
-	releases []func(VM)
-	// admits run when a Create or a template build takes a VM slot.
-	admits []func()
-	// adopter rescans the processes for the doubt rules (doubt.go).
-	adopter Adopter
-	scanMu  sync.Mutex
-	// guardScan is set while a ScaleDownHolds scan runs.
+	releases  []func(VM)
+	admits    []func()
+	adopter   Adopter
+	scanMu    sync.Mutex
 	guardScan atomic.Bool
 
 	mu      sync.Mutex
 	vms     map[string]*entry
 	tombs   map[string]tombstone
 	lastGen uint64
-	// ended holds the instances that ended within cfg.EndedRetention.
-	ended map[endedKey]EndedVM
+	ended   map[endedKey]EndedVM
 	// doubt holds the sandboxes whose Firecracker the agent keeps running
 	// but could not verify. needScan: the UIDs of such processes are not
 	// known, so Create waits for a scan that works.
 	doubt    map[string]*doubt
 	needScan bool
-	// building maps the jailer IDs of template build VMs (BuildSlot) to
-	// their guest memory in MiB.
 	building map[string]uint32
 
 	managedGuest ManagedGuest
 	swapTimeout  time.Duration
 
-	// drain is the drain state (drain.go), under mu.
 	drain drainState
 }
 
@@ -385,7 +374,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 				return VM{}, false, apierr.New(pb.ErrorReason_VMM_FAILED,
 					"cleanup of exited attempt %d failed (%v); Stop it to retry", vm.Attempt, e.cleanupErr)
 			}
-			// A newer attempt replaces an exited VM. Its files are already removed.
 			if err := m.removeLocked(e); err != nil {
 				m.mu.Unlock()
 				return VM{}, false, err
@@ -523,7 +511,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		} else {
 			m.uids.Put(uid)
 		}
-		// Put the stopped attempt back over the starting record.
 		if t, ok := m.tombs[req.SandboxID]; ok {
 			if err := m.writeTombstone(req.SandboxID, t); err != nil {
 				m.log.Error("write journal tombstone", "sandbox_id", req.SandboxID, "err", err)
@@ -543,7 +530,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 	return e.vm, true, nil
 }
 
-// staleLocked rejects an attempt that is not newer than the stopped one.
 func (m *Manager) staleLocked(req CreateRequest) error {
 	m.pruneTombstonesLocked()
 	if t, ok := m.tombs[req.SandboxID]; ok && req.Attempt <= t.attempt {
@@ -742,8 +728,6 @@ func (m *Manager) admitSlotLocked() error {
 	return e
 }
 
-// startingMiBLocked is the admission charge of the VMs that are starting and
-// of the template build VMs (see memChargeMiB).
 func (m *Manager) startingMiBLocked() uint64 {
 	var n uint64
 	for _, mib := range m.building {
@@ -845,7 +829,6 @@ func (m *Manager) Stop(ctx context.Context, sandboxID string, attempt, generatio
 		return StopResult{}, apierr.New(pb.ErrorReason_VMM_FAILED, "stop VM: %v", killErr)
 	}
 	if err := m.removeLocked(e); err != nil {
-		// The process is gone. A retried Stop saves the tombstone.
 		e.vm.State = pb.VMState_VM_STATE_EXITED
 		m.log.Error("stop: save the stopped state", "sandbox_id", sandboxID, "err", err)
 		return StopResult{}, err
@@ -964,7 +947,6 @@ func (m *Manager) watch(sandboxID string, e *entry) {
 	<-e.proc.Done()
 	m.mu.Lock()
 	if m.vms[sandboxID] != e || e.busy != nil || e.vm.State != pb.VMState_VM_STATE_RUNNING {
-		// Stop is running or has removed the entry.
 		m.mu.Unlock()
 		return
 	}

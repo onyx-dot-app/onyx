@@ -170,7 +170,6 @@ export function closeOAuthCallbackWindow(state: string, ok = true): boolean {
   return true;
 }
 
-// Desktop attempts waiting in this page, keyed by state.
 const pendingDesktopCallbacks = new Map<string, (callback: URL) => void>();
 
 function claimDesktopOAuthCallback(callbackUrl: string): boolean {

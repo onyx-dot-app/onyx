@@ -20,10 +20,8 @@ func TestLatestStableTag_ordersNumericallyAndSkipsPreReleases(t *testing.T) {
 	}
 	t.Chdir(work)
 
-	// Under test.
 	tag, err := LatestStableTag()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -39,10 +37,8 @@ func TestLatestStableTag_noStableTags(t *testing.T) {
 	gittest.Git(t, work, "tag", "v4.11.0-beta.1", sha)
 	t.Chdir(work)
 
-	// Under test.
 	tag, err := LatestStableTag()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -68,7 +64,6 @@ func TestFetchTags_annotatedTagsFetchOnce(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Postcondition.
 	for _, tag := range []string{"v4.5.0", "v4.5.1"} {
 		if !gittest.TagExists(work, tag) {
 			t.Errorf("expected %s to be fetched", tag)
@@ -85,7 +80,6 @@ func TestSequencedTags_skipNumbersPastTheIntRange(t *testing.T) {
 	}
 	t.Chdir(work)
 
-	// Under test.
 	latest, err := LatestStableTag()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -95,7 +89,6 @@ func TestSequencedTags_skipNumbersPastTheIntRange(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Postcondition.
 	if latest != "v4.5.0" {
 		t.Errorf("expected %q, got %q", "v4.5.0", latest)
 	}

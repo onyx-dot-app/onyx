@@ -30,9 +30,6 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// startTBAgent runs the agent binary in a privileged container (private
-// cgroup namespace, like the DaemonSet) that builds its template from
-// rootfsDir.
 func startTBAgent(t *testing.T, e env, name, rootfsDir, ca, certDir string, certs *testcerts.Set, extra ...string) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
@@ -165,7 +162,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		t.Logf("agent with no root drive: %s", l)
 	}
 
-	// 2. Build from the real build-rootfs.sh output.
 	putRootfs(t, src, rootfsDir, "")
 	t0 := time.Now()
 	br, err := ha.BuildTemplate(ctx, &pb.BuildTemplateRequest{})
@@ -228,7 +224,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		}
 	}
 
-	// 3. Restore n VMs at once, then Init + Run each through the pass-through.
 	memBefore := memAvailMiB(t)
 	ids, keys := make([]string, n), make([]string, n)
 	vms := make([]*pb.VM, n)
@@ -263,7 +258,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 	t.Logf("BENCH host_mem_per_vm_mib=%.0f (MemAvailable %d -> %d MiB for %d VMs after Init + Run)",
 		float64(int64(memBefore)-int64(memAfter))/float64(n), memBefore, memAfter, n)
 
-	// No hard links: each VM file is its own inode with one link.
 	linked := 0
 	tplIno := map[string]uint64{}
 	for _, f := range template.Files {
@@ -340,7 +334,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		if apierr.FromStatus(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE || !strings.Contains(err.Error(), "mem") {
 			t.Fatalf("tampered template: %v", err)
 		}
-		// BuildTemplate replaces it.
 		r, err := ha.BuildTemplate(ctx, &pb.BuildTemplateRequest{})
 		if err != nil || !r.GetBuilt() || r.GetTemplate().GetVersion() != tplA.GetVersion() {
 			t.Fatalf("rebuild: %v %v", r, err)
@@ -358,8 +351,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		t.Logf("rebuilt template restores and runs")
 	})
 
-	// 5. A template whose key does not fit this node is refused, also when its
-	// manifest is consistent.
 	t.Run("mismatched_key", func(t *testing.T) {
 		store := &template.Store{Dir: tplDir}
 		orig, err := store.Get(tplA.GetVersion())
@@ -387,7 +378,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 			if apierr.FromStatus(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE || !strings.Contains(err.Error(), "cpu model") {
 				t.Errorf("mismatched key: %v", err)
 			}
-			// Forge it: the key says this node's CPU, the key hash is the old one.
 			raw, _ := os.ReadFile(filepath.Join(dir, template.ManifestFile))
 			var m template.Manifest
 			_ = json.Unmarshal(raw, &m)
@@ -437,7 +427,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("templates %v, want %v", got, want)
 		}
-		// The old template still runs its VM.
 		if r, err := ptRun(vmCtx(ctx, idA, keyA), sd, "echo", "alive"); err != nil || r.stdout != "alive\n" {
 			t.Errorf("VM on the old template: %v %q", err, r.stdout)
 		}

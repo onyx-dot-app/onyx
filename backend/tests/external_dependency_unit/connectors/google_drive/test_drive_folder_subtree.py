@@ -112,7 +112,6 @@ def _record_walked_folders(
 
 
 @pytest.mark.parametrize("container,index", [("my_drive", 2), ("shared_drive", 1)])
-# Text extraction reads settings from Postgres.
 @pytest.mark.usefixtures("small_calls", "db_session", "tenant_context")
 def test_every_entry_point_lists_exactly_the_subtree(
     own_mock_drive: MockDrive,
@@ -542,7 +541,6 @@ def test_a_serial_folder_checkpoint_is_dropped(own_mock_drive: MockDrive) -> Non
     root_id = _summary(own_mock_drive)["folder_tree_root_ids"][0]
     expected = _content_ids(own_mock_drive, root_id)
     connector = _connector(own_mock_drive, shared_folder_urls=_folder_url(root_id))
-    # main's JSON format, in the requested-target phase.
     old_json = {
         "has_more": True,
         "retrieved_folder_and_drive_ids": [],
@@ -592,8 +590,6 @@ def test_oauth_lists_exactly_a_requested_folder(
                     "cycle_shortcut": True,
                     "shortcut_to_tree": 0,
                 },
-                # In another user's My Drive and not shared with the OAuth
-                # user.
                 {"container": "my_drive", "index": 2, "depth": 1},
             ],
         }

@@ -25,7 +25,6 @@ class TestSummarizeImageErrorMessage:
         mock_llm = MagicMock()
         mock_llm.invoke.side_effect = RuntimeError("Connection timeout")
 
-        # A fake base64-encoded image string (should NOT appear in the error)
         fake_encoded = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg..."
 
         with pytest.raises(ValueError, match="RuntimeError: Connection timeout"):
@@ -73,7 +72,6 @@ class TestUnsupportedMimeTypeLogging:
     ) -> None:
         """The info log should include magic bytes hex and image size."""
         mock_llm = MagicMock()
-        # TIFF magic bytes (not in the supported list)
         image_data = b"\x49\x49\x2a\x00" + b"\x00" * 100
 
         with patch("onyx.file_processing.image_summarization.logger") as mock_logger:
@@ -86,6 +84,5 @@ class TestUnsupportedMimeTypeLogging:
         assert result is None
         mock_logger.info.assert_called_once()
         log_args = mock_logger.info.call_args
-        # Check the format string args contain magic bytes and size
         assert "49492a00" in str(log_args)
         assert "104" in str(log_args)  # 4 + 100 bytes

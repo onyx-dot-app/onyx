@@ -410,8 +410,6 @@ func stringOrEmpty(value *string) string {
 	return *value
 }
 
-// applyListed applies is_listed, which has its own endpoint, and reports the
-// value that ended up stored.
 func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool, remote *client.Agent) error {
 	if remote.IsListed == desired {
 		return nil

@@ -72,7 +72,12 @@ export function uploadSkillHref(
   return `${skillsHref(panel)}/new?upload=`;
 }
 
-export type PluginPageTab = "overview" | "skills" | "integrations" | "versions";
+export type PluginPageTab =
+  | "overview"
+  | "skills"
+  | "integrations"
+  | "hooks"
+  | "versions";
 
 /** Which panel a shared skill or plugin page sits in. */
 export type CustomizePanel = "customize" | "admin";
@@ -120,7 +125,10 @@ export function isPluginId(value: string): boolean {
 }
 
 export function parsePluginPageTab(value: string | null): PluginPageTab {
-  return value === "skills" || value === "integrations" || value === "versions"
+  return value === "skills" ||
+    value === "integrations" ||
+    value === "hooks" ||
+    value === "versions"
     ? value
     : "overview";
 }

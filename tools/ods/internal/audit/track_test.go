@@ -30,7 +30,6 @@ func TestBuildSnapshot_countsCVEsPerImageAndFlagsOld(t *testing.T) {
 		scanAlert("image-audit-sandbox", "CVE-3", "fixed", "high", old),
 		scanAlert("image-audit-sandbox", "CVE-4", "dismissed", "", old),
 		scanAlert("image-audit-web", "CVE-1", "fixed", "critical", recent),
-		// Not an image audit.
 		scanAlert("ods-audit", "CVE-9", "open", "critical", old),
 	}, now)
 

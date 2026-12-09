@@ -80,7 +80,6 @@ def test_versions_are_cached_across_calls() -> None:
         second = get_versions()
 
     assert first == second
-    # One page per repo, fetched once.
     assert mock_get.call_count == len(get_state._DOCKERHUB_REPOS)
 
 
@@ -190,7 +189,6 @@ def test_concurrent_misses_share_one_failed_fetch() -> None:
         errors = list(executor.map(lambda _: _call(), range(callers)))
 
     assert all(error is not None for error in errors)
-    # Callers queued behind the failed fetch hit the cooldown.
     assert mock_fetch.call_count == 1
 
 

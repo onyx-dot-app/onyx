@@ -117,7 +117,6 @@ data "google_project" "this" {
   project_id = var.project_id
 }
 
-# --- Node identity -----------------------------------------------------------
 
 resource "google_service_account" "nodes" {
   project      = var.project_id
@@ -134,7 +133,6 @@ resource "google_project_iam_member" "nodes" {
   member  = "serviceAccount:${google_service_account.nodes.email}"
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 resource "google_container_cluster" "this" {
   project  = var.project_id
@@ -188,9 +186,6 @@ resource "google_container_cluster" "this" {
     workload_pool = local.workload_pool
   }
 
-  # Nodes get no public address and reach the control plane privately. With
-  # no master CIDR set, GKE connects the control plane through Private Service
-  # Connect rather than VPC peering.
   private_cluster_config {
     enable_private_nodes    = true
     enable_private_endpoint = var.private_endpoint_enabled
@@ -199,8 +194,6 @@ resource "google_container_cluster" "this" {
   dynamic "master_authorized_networks_config" {
     for_each = length(var.master_authorized_networks) > 0 ? [1] : []
     content {
-      # Left on, this also admits every Google Cloud public address, which
-      # includes VMs any other customer can rent.
       gcp_public_cidrs_access_enabled = false
 
       dynamic "cidr_blocks" {
@@ -225,8 +218,6 @@ resource "google_container_cluster" "this" {
     enable_components = ["SYSTEM_COMPONENTS"]
   }
 
-  # The Gateway API controller is what a later L7 load balancer and Cloud
-  # Armor policy attach through.
   gateway_api_config {
     channel = "CHANNEL_STANDARD"
   }
@@ -299,7 +290,6 @@ resource "google_container_node_pool" "this" {
     auto_upgrade = true
   }
 
-  # Also per zone: an upgrade adds max_surge nodes in each zone of the pool.
   upgrade_settings {
     strategy        = "SURGE"
     max_surge       = var.node_pool_max_surge
@@ -356,7 +346,6 @@ resource "google_container_node_pool" "this" {
       }
     }
 
-    # COS ships 65530, too few map areas for many guests with large memory.
     dynamic "linux_node_config" {
       for_each = each.key == "sandbox" && local.sandbox_firecracker ? [1] : []
       content {
@@ -390,7 +379,6 @@ resource "google_container_node_pool" "this" {
   }
 }
 
-# --- Workload identity -------------------------------------------------------
 
 # Created before the service account below, which cannot exist without it. The
 # documented Helm install then targets this namespace rather than making its own.
@@ -437,7 +425,6 @@ resource "google_service_account_iam_member" "workload_identity_user" {
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${local.workload_pool}[${var.workload_namespace}/${var.workload_service_account_name}]"
 
-  # GKE creates the identity pool with the cluster.
   depends_on = [google_container_cluster.this]
 }
 

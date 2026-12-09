@@ -36,7 +36,6 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
-# (connect, read) seconds
 TOOL_REQUEST_TIMEOUT: tuple[float, float] = (10, 120)
 
 
@@ -60,7 +59,6 @@ class ToolRequestFailure(str, Enum):
     REDIRECT = "redirect"
 
 
-# The text of each failure but REDIRECT, which each tool words for its caller.
 TOOL_REQUEST_FAILURE_MESSAGES: dict[ToolRequestFailure, str] = {
     ToolRequestFailure.BLOCKED: "The destination is not allowed.",
     ToolRequestFailure.TIMEOUT: "The server did not answer in time.",

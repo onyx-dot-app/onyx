@@ -54,8 +54,6 @@ export default function AdminSkillsPage() {
     searchInputRef.current?.focus();
   });
 
-  // Each skill, and each skill of a plugin as its own row: the row takes
-  // the plugin's access, and opens the skill on the plugin's page.
   const [items, pluginRows] = useMemo(() => {
     const rows = new Map<string, { plugin: CustomSkill; path: string }>();
     const list: CustomSkill[] = [];
@@ -122,13 +120,11 @@ export default function AdminSkillsPage() {
   ]);
 
   const bulk = usePluginBulkActions({
-    // A plugin's skills change with their plugin, on the Plugins page.
     items: visibleItems.filter((item) => !pluginRows.has(item.id)),
     enablement,
     noun: "skill",
   });
 
-  // A skill and the create pages are subpages in place of the list.
   if (creating) return <SkillCreatePages onImported={revalidateSkills} />;
   if (openId)
     return <CustomizeSkillPage key={openId} skillId={openId} from="admin" />;

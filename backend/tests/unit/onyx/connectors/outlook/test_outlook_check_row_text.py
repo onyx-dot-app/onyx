@@ -138,9 +138,6 @@ def test_a_refused_user_listing_names_the_grant_and_stops_the_samples() -> None:
         assert results[check_id].blocked_by == "outlook_mailbox_listing"
 
 
-# --- Find selected mailboxes and groups ---
-
-
 def test_one_missing_mailbox_of_two_is_a_partial_find() -> None:
     gateway = _healthy()
     gateway.resolve_mailbox.side_effect = lambda address: (
@@ -156,7 +153,6 @@ def test_one_missing_mailbox_of_two_is_a_partial_find() -> None:
     assert found.status == CapabilityCheckStatus.INCOMPLETE
     assert found.partial
     assert found.summary == "Mailbox not found: ghost@contoso.com"
-    # The sample opens the mailbox that answers.
     assert results["outlook_mail_read"].summary == f"Read mail in {MAILBOX_ADDRESS}"
 
 
@@ -283,9 +279,6 @@ def test_a_refused_group_read_names_the_grant() -> None:
     result = _run("outlook_configured_groups", gateway, {"mailbox_groups": ["Sales"]})
 
     assert result.summary == "No permission to read Entra groups"
-
-
-# --- Samples ---
 
 
 def test_an_empty_mailbox_is_incomplete() -> None:

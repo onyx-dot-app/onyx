@@ -76,6 +76,7 @@ from onyx.integrations.policy import (
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_logic
+from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.streaming_models import APPROVAL_EXPIRED
 from onyx.tools.models import IntegrationLinkConfiguration
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -469,7 +470,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
     now = datetime.now(timezone.utc)
     fresh, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     stale, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
-    # Started a day ago, but it began to wait for approval an hour ago.
     resumed, resumed_response = _run_with_response(
         db_session, task, RunStatus.SUSPENDED
     )
@@ -490,7 +490,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
     assert stale.status == ScheduledTaskRunStatus.CANCELLED
     assert stale.error_class == "approval_timeout"
     assert response.response_status == RunStatus.CANCELLED
-    # The chat says the approval wait expired, not that the user stopped it.
     assert response.response_failure is not None
     assert response.response_failure.kind == RunFailureKind.APPROVAL_EXPIRED
     assert _system_stop_reason(response) == APPROVAL_EXPIRED
@@ -774,6 +773,30 @@ def test_deleting_a_running_run_chat_cancels_the_run(
     assert len(sent) == 1
 
 
+def test_a_run_sends_its_turn_in_the_task_time_zone(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    task.timezone = "America/Los_Angeles"
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    sent: list[SendMessageRequest] = []
+
+    def capture_turn(new_msg_req: SendMessageRequest, **_kwargs: object) -> None:
+        sent.append(new_msg_req)
+
+    with patch("onyx.scheduled_tasks.executor.run_chat_turn", capture_turn):
+        run_scheduled_task_logic(run.id)
+
+    assert [request.timezone for request in sent] == ["America/Los_Angeles"]
+
+
 def test_a_run_of_a_deactivated_owner_fails_before_its_chat(
     db_session: Session,
     owner: User,
@@ -859,7 +882,6 @@ def test_a_fire_skips_while_a_parked_run_cannot_be_cancelled(
     parked, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     sync_chat_run__no_commit(db_session, parked)
     db_session.commit()
-    # The response saved SUSPENDED but its owner has not let go yet.
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
@@ -1007,7 +1029,6 @@ def test_a_fire_skips_while_a_prior_run_is_running(
 ) -> None:
     task = _task(db_session, owner, due=True)
     running, response = _run_with_response(db_session, task, RunStatus.RUNNING)
-    # A live worker owns the response.
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
@@ -1061,7 +1082,6 @@ def test_a_run_counts_its_time_from_its_start_not_its_queue_time(
     before_start = datetime.now(timezone.utc)
     assert _start_run(run.id) is not None
     db_session.expire_all()
-    # The response does not exist yet: the turn has not begun.
     _sync_chat_runs(
         db_session, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, datetime.now(timezone.utc)
     )

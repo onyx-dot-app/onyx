@@ -18,7 +18,6 @@ MAX_TOOL_SEARCH_LIMIT = 20
 
 # Runs of letters and digits in any script; `_` and other symbols split words.
 _TOKEN = re.compile(r"[^\W_]+")
-# BM25 parameters: term frequency saturation and document length normalization.
 _K1 = 1.2
 _B = 0.75
 # Parameter text counts at this weight against name, namespace and description
@@ -28,7 +27,6 @@ PARAMETER_WEIGHT = 0.5
 
 
 def _tokens(text: str) -> list[str]:
-    # Splits snake_case, kebab-case and camelCase names into words.
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
     return _TOKEN.findall(spaced.lower())
 

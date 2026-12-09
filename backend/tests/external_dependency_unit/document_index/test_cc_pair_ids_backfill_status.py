@@ -173,7 +173,6 @@ def _store(
 def test_status_reports_connector_and_document_progress(
     db_session: Session, pairs: _Pairs
 ) -> None:
-    # The cursor is past 2 of the current pair's 3 documents.
     _store(
         pending=[pairs.current.id],
         snapshot=[pairs.done.id, pairs.current.id],
@@ -243,7 +242,6 @@ def test_enforce_needs_a_complete_backfill(db_session: Session) -> None:
     with pytest.raises(OnyxError) as exc_info:
         _set_mode(db_session, CCPairAccessMode.ENFORCE)
     assert exc_info.value.error_code is OnyxErrorCode.FEATURE_NOT_AVAILABLE
-    # Shadow does not depend on the backfill.
     assert _set_mode(db_session, CCPairAccessMode.SHADOW).access_mode == (
         CCPairAccessMode.SHADOW
     )

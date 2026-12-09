@@ -73,9 +73,6 @@ def warn_logs(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFix
         yield caplog
 
 
-# --- policy ---------------------------------------------------------------
-
-
 def test_cap_only_on_cloud_logs_error_and_counts(
     cloud: bool, warn_logs: pytest.LogCaptureFixture
 ) -> None:
@@ -147,9 +144,6 @@ def test_invalid_wait_becomes_zero(seconds: float) -> None:
     assert bound_server_wait(seconds, "test_src") == 0.0
 
 
-# --- call sites -----------------------------------------------------------
-
-
 def test_github_reset_sleep(cloud: bool) -> None:
     gateway = MagicMock()
     gateway.get_rate_limit_reset.return_value = _FAR_FUTURE
@@ -216,7 +210,6 @@ class _HubSpotRateLimitError(Exception):
 
 def test_hubspot_retry_after(cloud: bool) -> None:
     exc = _HubSpotRateLimitError({"Retry-After": _HUGE})
-    # HubSpot adds 1 s of padding to the server value.
     assert get_rate_limit_retry_delay_seconds(exc) == _expected(cloud, _HUGE_S + 1)
 
 

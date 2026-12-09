@@ -506,7 +506,6 @@ def test_two_decided_roots_are_not_agents(
     """Two parked roots whose requests are decided wait to continue as
     roots; the status does not report them as active agents."""
     first, second = _park_both(turns, monkeypatch, Script(turns.tool))
-    # The roots stay parked: no decision continues them.
     monkeypatch.setattr(
         "onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages",
         MagicMock(),

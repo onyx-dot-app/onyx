@@ -32,7 +32,6 @@ Github site: http://github.com/razorjack/quicksand
     $.extend(options, customOptions);
 
     if ($.browser.msie || typeof $.fn.scale == "undefined") {
-      // Got IE and want scaling effect? Kiss my ass.
       options.useScaling = false;
     }
 
@@ -58,13 +57,11 @@ Github site: http://github.com/razorjack/quicksand
 
       var $source = $(this).find(options.selector); // source collection items
 
-      // Replace the collection and quit if IE6
       if ($.browser.msie && $.browser.version.substr(0, 1) < 7) {
         $sourceParent.html("").append($collection);
         return;
       }
 
-      // Gets called when any animation is finished
       var postCallbackPerformed = 0; // prevents the function from being called more than one time
       var postCallback = function () {
         if (!postCallbackPerformed) {
@@ -87,7 +84,6 @@ Github site: http://github.com/razorjack/quicksand
         }
       };
 
-      // Position: relative situations
       var $correctionParent = $sourceParent.offsetParent();
       var correctionOffset = $correctionParent.offset();
       if ($correctionParent.css("position") == "relative") {
@@ -109,7 +105,6 @@ Github site: http://github.com/razorjack/quicksand
           parseFloat($correctionParent.css("margin-left")) || 0;
       }
 
-      // perform custom corrections from options (use when Quicksand fails to detect proper correction)
       if (isNaN(correctionOffset.left)) {
         correctionOffset.left = 0;
       }
@@ -123,12 +118,10 @@ Github site: http://github.com/razorjack/quicksand
       // keeps nodes after source container, holding their position
       $sourceParent.css("height", $(this).height());
 
-      // get positions of source collections
       $source.each(function (i) {
         offsets[i] = $(this).offset();
       });
 
-      // stops previous animations on source container
       $(this).stop();
       var dx = 0;
       var dy = 0;
@@ -160,7 +153,6 @@ Github site: http://github.com/razorjack/quicksand
           "px";
       });
 
-      // create temporary container with destination collection
       var $dest = $($sourceParent).clone();
       var rawDest = $dest.get(0);
       rawDest.innerHTML = "";
@@ -183,8 +175,6 @@ Github site: http://github.com/razorjack/quicksand
       rawDest.style.left = offset.left - correctionOffset.left + "px";
 
       if (options.adjustHeight === "dynamic") {
-        // If destination container has different height than source container
-        // the height can be animated, adjusting it to destination height
         $sourceParent.animate(
           { height: $dest.height() },
           options.duration,
@@ -196,7 +186,6 @@ Github site: http://github.com/razorjack/quicksand
           // Adjust the height now so that the items don't move out of the container
           $sourceParent.css("height", destHeight);
         } else {
-          //  Adjust later, on callback
           adjustHeightOnCallback = true;
         }
       }
@@ -223,8 +212,6 @@ Github site: http://github.com/razorjack/quicksand
           );
         }
         if (destElement.length) {
-          // The item is both in source and destination collections
-          // It it's under different position, let's move it
           if (!options.useScaling) {
             animationQueue.push({
               element: $(this),
@@ -246,8 +233,6 @@ Github site: http://github.com/razorjack/quicksand
             });
           }
         } else {
-          // The item from source collection is not present in destination collections
-          // Let's remove it
           if (!options.useScaling) {
             animationQueue.push({
               element: $(this),
@@ -263,7 +248,6 @@ Github site: http://github.com/razorjack/quicksand
       });
 
       $collection.each(function (i) {
-        // Grab all items from target collection not present in visible source collection
 
         var sourceElement = [];
         var destElement = [];
@@ -301,7 +285,6 @@ Github site: http://github.com/razorjack/quicksand
 
         var animationOptions;
         if (sourceElement.length === 0) {
-          // No such element in source collection...
           if (!options.useScaling) {
             animationOptions = {
               opacity: "1.0",
@@ -312,7 +295,6 @@ Github site: http://github.com/razorjack/quicksand
               scale: "1.0",
             };
           }
-          // Let's create it
           d = destElement.clone();
           var rawDestElement = d.get(0);
           rawDestElement.style.position = "absolute";

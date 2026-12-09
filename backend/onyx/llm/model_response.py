@@ -72,7 +72,6 @@ class ChatCompletionDeltaToolCall(BaseModel):
     @field_validator("type", mode="before")
     @classmethod
     def normalize_type(cls, value: JsonValue) -> JsonValue:
-        # LiteLLM continuation fragments can omit the function type.
         return "function" if value is None else value
 
 
@@ -141,7 +140,6 @@ class _ProviderUsage(BaseModel):
             cached = self.prompt_tokens_details.cached_tokens
         created = self.cache_creation_input_tokens
         if created is None and self.prompt_tokens_details is not None:
-            # These are aliases for the same writes, not separate token buckets.
             created = self.prompt_tokens_details.cache_write_tokens
             if created is None:
                 created = self.prompt_tokens_details.cache_creation_tokens
@@ -646,7 +644,6 @@ class MessageAccumulator:
                 id=call.id, name=call.name, arguments={}, arguments_complete=False
             )
             pending = _PendingToolCall(len(self.message.content), block)
-            # Recovery already parsed and normalized these arguments.
             self.calls[len(self.calls)] = pending
             self.message.content.append(block)
             events.append(
@@ -728,7 +725,6 @@ class MessageAccumulator:
                     sent_tool_choice,
                 )
             recovered_calls = recovered.tool_calls if recovered is not None else []
-            # Like the complete path, XML that holds no call stays in the answer.
             tail = (
                 content_filter.flush(keep_blocks=not self.calls and not recovered_calls)
                 if content_filter is not None

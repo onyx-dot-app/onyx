@@ -252,7 +252,6 @@ def test_restarted_container_collects_previous_log_and_termination() -> None:
         events=[],
     )
 
-    # Under test.
     built, denied = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
     # Postcondition.
@@ -286,9 +285,6 @@ def test_restarted_container_collects_previous_log_and_termination() -> None:
 
 
 def test_events_match_exact_objects_of_collected_pods() -> None:
-    # Precondition.
-    # Events exist for a collected pod, a replaced pod of the same ReplicaSet,
-    # the Deployment, and two look-alikes: a canary Deployment and its pod.
     api = _FakeCoreV1Api(
         pods=[_pod(_DOCPROCESSING_POD, "celery-worker-docprocessing")],
         logs={(_DOCPROCESSING_POD, False): b"line\n"},
@@ -315,12 +311,10 @@ def test_events_match_exact_objects_of_collected_pods() -> None:
         ],
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(
         api, _NAMESPACE, _DOCPROCESSING_POD, _deadline(30.0)
     )
 
-    # Postcondition.
     events = _read_zip(built.zip_buffer)[EVENTS_FILE_NAME].decode()
     built.zip_buffer.close()
     assert "BackOff" in events
@@ -341,10 +335,8 @@ def test_stream_byte_cap_truncates_a_log(monkeypatch: pytest.MonkeyPatch) -> Non
         events=[],
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
-    # Postcondition.
     files = _read_zip(built.zip_buffer)
     built.zip_buffer.close()
     assert files[f"logs/{_API_POD}/api-server.log"] == b"a" * 10
@@ -374,7 +366,6 @@ def test_capped_log_is_reread_with_a_shorter_window_to_keep_the_newest_lines(
         events=[],
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
     # Postcondition.
@@ -411,7 +402,6 @@ def test_window_rereads_stop_after_the_retry_limit(
         events=[],
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
     # Postcondition.
@@ -443,10 +433,8 @@ def test_window_reread_runs_when_only_one_line_fits(
         events=[],
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
-    # Postcondition.
     files = _read_zip(built.zip_buffer)
     built.zip_buffer.close()
     assert api.tail_lines_requested[1:] == [1]
@@ -477,7 +465,6 @@ def test_empty_window_reread_keeps_the_earlier_read(
         events=[],
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
     # Postcondition.
@@ -493,8 +480,6 @@ def test_empty_window_reread_keeps_the_earlier_read(
 
 
 def test_window_reread_returns_unused_bytes_to_the_total_budget() -> None:
-    # Precondition.
-    # The export budget (100 bytes) runs out partway through a 240-byte log.
     lines = _numbered_lines(30)
     api = _FakeCoreV1Api(
         pods=[_pod(_API_POD, "api-server")],
@@ -503,7 +488,6 @@ def test_window_reread_returns_unused_bytes_to_the_total_budget() -> None:
     )
     budget = kubernetes_collection._ByteBudget(100)
 
-    # Under test.
     fetched = kubernetes_collection._fetch_stream(
         api,
         _NAMESPACE,
@@ -526,9 +510,6 @@ def test_window_reread_returns_unused_bytes_to_the_total_budget() -> None:
 def test_total_budget_runs_out_mid_stream_across_parallel_reads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition.
-    # Four logs of 100 bytes are read in parallel, 4 bytes per chunk, against a
-    # 150-byte budget for the export.
     monkeypatch.setattr(kubernetes_collection, "_STREAM_READ_CHUNK_BYTES", 4)
     monkeypatch.setattr(
         kubernetes_collection, "LOG_EXPORT_KUBERNETES_MAX_TOTAL_BYTES", 150
@@ -541,14 +522,10 @@ def test_total_budget_runs_out_mid_stream_across_parallel_reads(
         chunk_delay_seconds=0.001,
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(
         api, _NAMESPACE, pods[0].metadata.name, _deadline(30.0)
     )
 
-    # Postcondition.
-    # The logs together hold exactly the budget, and every log the budget cut
-    # short is marked in the README.
     files = _read_zip(built.zip_buffer)
     built.zip_buffer.close()
     log_sizes = [len(data) for name, data in files.items() if name.startswith("logs/")]
@@ -573,7 +550,6 @@ def test_deadline_stops_reads_and_keeps_what_was_read() -> None:
     )
     started = time.monotonic()
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(0.2))
 
     # Postcondition.
@@ -602,11 +578,8 @@ def test_read_failure_keeps_partial_log() -> None:
         read_errors={(_API_POD, False): ConnectionResetError("reset")},
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
-    # Postcondition.
-    # The bytes read (and charged to the budget) stay in the zip, marked.
     files = _read_zip(built.zip_buffer)
     built.zip_buffer.close()
     assert files[f"logs/{_API_POD}/api-server.log"] == b"a" * (64 * 1024)
@@ -614,8 +587,6 @@ def test_read_failure_keeps_partial_log() -> None:
 
 
 def test_transport_error_on_one_log_keeps_the_others() -> None:
-    # Precondition.
-    # Opening one log fails below the Kubernetes client, e.g. a reset socket.
     pods = [
         _pod(_API_POD, "api-server"),
         _pod(_DOCPROCESSING_POD, "celery-worker-docprocessing"),
@@ -627,10 +598,8 @@ def test_transport_error_on_one_log_keeps_the_others() -> None:
         open_errors={(_DOCPROCESSING_POD, False): ConnectionResetError("reset")},
     )
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
-    # Postcondition.
     files = _read_zip(built.zip_buffer)
     built.zip_buffer.close()
     assert files[f"logs/{_API_POD}/api-server.log"] == b"api line\n"
@@ -646,10 +615,8 @@ def test_init_container_log_and_status_are_collected() -> None:
     pod = _pod(_API_POD, "api-server", init_container="wait-for-object-store")
     api = _FakeCoreV1Api(pods=[pod], logs={(_API_POD, False): b"line\n"}, events=[])
 
-    # Under test.
     built, _ = build_kubernetes_log_zip(api, _NAMESPACE, _API_POD, _deadline(30.0))
 
-    # Postcondition.
     files = _read_zip(built.zip_buffer)
     built.zip_buffer.close()
     assert f"logs/{_API_POD}/wait-for-object-store.log" in files
@@ -674,7 +641,6 @@ def test_denied_logs_and_events_mark_the_uploaded_receipt(
     )
     saved_receipts = _patch_collection(monkeypatch, tmp_path, api)
 
-    # Under test.
     receipt = collect_kubernetes_logs_into_file_store(
         export_id="export", deadline=datetime.now(tz=timezone.utc)
     )
@@ -708,7 +674,6 @@ def test_missing_rbac_writes_failed_receipt(
 
     monkeypatch.setattr(kubernetes_collection, "save_piece", _fail_save_piece)
 
-    # Under test.
     receipt = collect_kubernetes_logs_into_file_store(
         export_id="export", deadline=datetime.now(tz=timezone.utc)
     )

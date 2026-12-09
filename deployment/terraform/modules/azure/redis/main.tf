@@ -12,7 +12,6 @@ locals {
   # namespace rather than the Microsoft.Cache/redis one the retiring service used.
   metric_namespace = "Microsoft.Cache/redisEnterprise"
 
-  # Managed Redis speaks TLS on 10000. There is no plaintext port to disable.
   port = 10000
 }
 

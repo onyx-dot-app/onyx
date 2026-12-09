@@ -15,7 +15,6 @@ import { formatDateTimeLog } from "@/lib/dateUtils";
 import englishMessages from "@/i18n/messages/en.json";
 import RunRow from "@/views/admin/connectors/ConnectorDetailPage/RunRow";
 
-// A line under 620 px, which is a card under 640 px once its border and padding are taken off.
 const BELOW_640 = String.raw`@max-\[(?:38\.75rem|620px)\]:`;
 
 const NOW = new Date().toISOString();
@@ -424,7 +423,6 @@ describe("RunRow run-line content (FE-7)", () => {
   });
 
   it("AC-2: hides new, updated and removed sub-counts that are zero and keeps the nonzero ones", () => {
-    // 125 indexed, all new: updated and removed are zero.
     const { container, unmount } = renderLine(
       indexRun({ new_docs_indexed: 125, total_docs_indexed: 125 })
     );
@@ -433,7 +431,6 @@ describe("RunRow run-line content (FE-7)", () => {
     expect(within(counts).getAllByText("125")).toHaveLength(2);
     unmount();
 
-    // 25 updated, nothing new or removed.
     const updatedOnly = renderLine(
       indexRun({ new_docs_indexed: 0, total_docs_indexed: 25 })
     );
@@ -444,7 +441,6 @@ describe("RunRow run-line content (FE-7)", () => {
     expect(within(updatedCounts).getAllByText("25")).toHaveLength(2);
     updatedOnly.unmount();
 
-    // A group sync that touched users but no groups.
     const sync = renderLine(groupSyncRun({ total_groups_processed: 0 }));
     const syncCounts = lineParts(sync.container).part(
       screen.getByText("synced")
@@ -464,7 +460,6 @@ describe("RunRow run-line content (FE-7)", () => {
       /^group-hover(\/[\w-]+)?:opacity-100$/.test(name)
     );
     expect(reveal).toBeDefined();
-    // The hover group is the run line, an ancestor of the button.
     const groupName = reveal!.match(/^group-hover(\/[\w-]+)?:/)![1] ?? "";
     expect(classes).toContain(`group${groupName}`);
   });
@@ -547,7 +542,6 @@ describe("RunRow run-line content (FE-7)", () => {
     const shared = nearestCommonAncestor(type, time);
     expect(
       hasClass(shared, `${BELOW_640}flex-row(?:-reverse)?`) ||
-        // Already a row at every width.
         hasClass(shared, "flex-row")
     ).toBe(true);
   });

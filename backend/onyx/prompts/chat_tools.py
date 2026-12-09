@@ -1,11 +1,7 @@
-# These prompts are to support tool calling. Currently not used in the main flow or via any configs
-# The current generation of LLM is too unreliable for this task.
-# Onyx retrieval call as a tool option
 DANSWER_TOOL_NAME = "Current Search"
 DANSWER_TOOL_DESCRIPTION = "A search tool that can find information on any topic including up to date and proprietary knowledge."
 
 
-# Tool calling format inspired from LangChain
 TOOL_TEMPLATE = """
 TOOLS
 ------
@@ -39,8 +35,6 @@ Use this if you want to respond directly to the user. Markdown code snippet form
 ```
 """
 
-# For the case where the user has not configured any tools to call, but still using the tool-flow
-# expected format
 TOOL_LESS_PROMPT = """
 Respond with a markdown code snippet in the following schema:
 
@@ -53,7 +47,6 @@ Respond with a markdown code snippet in the following schema:
 """
 
 
-# Second part of the prompt to include the user query
 USER_INPUT = """
 USER'S INPUT
 --------------------
@@ -81,7 +74,6 @@ IMPORTANT! You MUST respond with a markdown code snippet of a json blob with a s
 """
 
 
-# If no tools were used, but retrieval is enabled, then follow up with this message to get the final answer
 TOOL_LESS_FOLLOWUP = """
 Refer to the following documents when responding to my final query. Ignore any documents that are not relevant.
 

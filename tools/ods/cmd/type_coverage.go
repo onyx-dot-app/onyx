@@ -80,7 +80,6 @@ func runTypeCoverage(checker string, opts *TypeCoverageOptions) int {
 	})
 	var exitErr *coverage.ExitError
 	if errors.As(err, &exitErr) {
-		// The script output is already on the terminal.
 		return exitErr.Code
 	}
 	if err != nil {

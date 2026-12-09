@@ -112,7 +112,6 @@ export default function SharingSettingsSection({
   // and admins alone manage the pair.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { data: userGroups } = useUserGroups(businessTier);
-  // Who manages a pair is management data: a reader is refused it.
   const { data: manageRows, error: manageError } = useSWR<
     CCPairManageAccessRow[]
   >(
@@ -291,7 +290,6 @@ export default function SharingSettingsSection({
       )}
       open={open}
       onOpenChange={setOpen}
-      // The edit action shows with the content it edits.
       rightChildren={
         open &&
         onEdit !== null && (

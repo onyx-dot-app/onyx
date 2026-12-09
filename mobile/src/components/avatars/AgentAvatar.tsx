@@ -68,7 +68,6 @@ export function AgentAvatar({
   );
 }
 
-// Stroke octagon (text-04) with content centered on top.
 function OctagonWrapper({
   size,
   children,

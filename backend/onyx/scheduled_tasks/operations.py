@@ -75,7 +75,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# The number of next fires in a task's detail and approval card.
 NEXT_RUNS_PREVIEW_COUNT = 3
 
 
@@ -180,7 +179,6 @@ def create_task(
             status=ScheduledTaskRunStatus.QUEUED,
         )
         db_session.commit()
-        # The worker reads the committed run row.
         send_scheduled_run(celery_app, run.id, get_current_tenant_id())
     else:
         db_session.commit()
@@ -230,7 +228,6 @@ def _updated_schedule(
         rrule, timezone = calendar_schedule_rrule(
             request.schedule.text, timezone or task.timezone, now
         )
-        # The advanced editor shows the cron of a rule that has one.
         return rrule, timezone, "advanced"
     return None, timezone, None
 
@@ -341,7 +338,6 @@ def _approval_lists(
             )
             for view in views
         ]
-        # The skills of a run, as its chat turn reads them.
         skills = [
             ApprovalSkill(
                 # A built-in's version is its Skill row; a custom skill is its

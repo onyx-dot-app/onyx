@@ -1217,7 +1217,6 @@ def test_split_surrogate_pair_in_tool_arguments_decodes_on_completion() -> None:
 
 def test_invalid_tool_arguments_keep_all_raw_fragments() -> None:
     accumulator = MessageAccumulator()
-    # A raw newline inside a JSON string is invalid.
     fragments = ['{"code": "a', "\nb", 'c"}']
     events = [
         event

@@ -57,8 +57,6 @@ def _is_locally_hosted(model: str, provider: str | None) -> bool:
 class ModelPrice(BaseModel):
     model: str
     provider: str | None
-    # The saved model configuration this price is for, when known. Providers of
-    # one type can price the same model name differently (admin overrides).
     model_configuration_id: int | None = None
     input_per_mtok: float | None
     output_per_mtok: float | None

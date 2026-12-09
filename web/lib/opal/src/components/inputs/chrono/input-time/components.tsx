@@ -16,10 +16,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Types and segment helpers
-// ---------------------------------------------------------------------------
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface TimeValue {
   hours: number;
@@ -96,10 +93,6 @@ function sameCommitted(
   );
 }
 
-// ---------------------------------------------------------------------------
-// InputTime
-// ---------------------------------------------------------------------------
-
 interface InputTimeProps {
   /** Selected time (24-hour), or null when empty. */
   value: TimeValue | null;
@@ -113,6 +106,11 @@ interface InputTimeProps {
 
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /** Shows a clear action while a value is set and the field is enabled. */
   clearable?: boolean;
@@ -142,6 +140,7 @@ function InputTime({
   error,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   clearable,
   showSeconds = true,
   id,
@@ -198,13 +197,13 @@ function InputTime({
   const handleSegmentChange = makeSegmentChangeHandler(setSegments);
   const handleSegmentKeyDown = makeSegmentKeyDownHandler(segments, commit);
 
-  // Commit when focus leaves the whole field, not on intra-field tabbing.
   const separator = <SegmentSeparator>:</SegmentSeparator>;
 
   return (
     <InputTooltip tooltip={tooltip}>
       <div className="opal-input-segmented-root">
         <InputContainer
+          aria-busy={loading || undefined}
           className="opal-input-segmented"
           variant={variant}
           onFieldBlur={() => commit(segments)}
@@ -217,7 +216,6 @@ function InputTime({
             {segmentParts.map((part, i) => (
               <React.Fragment key={part}>
                 {i > 0 && separator}
-                {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
                 <input
                   {...SEGMENT_INPUT_PROPS}
                   disabled={disabled}
@@ -256,6 +254,8 @@ function InputTime({
             ))}
           </div>
 
+          {/* Before the field's own controls; the field stays usable. */}
+          {loading && <InputLoader />}
           {clearable && value && !disabled && (
             <div
               role="presentation"

@@ -25,10 +25,6 @@ import { CONTACT_SALES_URL } from "@/lib/constants";
 import { FetchError, fetchErrorDetail } from "@/lib/fetcher";
 import { inviteUsers } from "./svc";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Whitespace and commas both end an address, so either one commits a tag. */
@@ -99,10 +95,6 @@ function buildMessage(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface InviteUsersModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -119,10 +111,6 @@ interface FieldMessageCopy {
   needsValidEmail: string;
   readyCount: string;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function InviteUsersModal({
   open,

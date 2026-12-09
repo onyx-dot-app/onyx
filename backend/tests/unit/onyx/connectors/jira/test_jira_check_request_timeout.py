@@ -84,9 +84,6 @@ def _run(
     return result
 
 
-# --- the gateway ---
-
-
 def test_the_fast_client_times_out_requests_and_does_not_retry() -> None:
     with patch.object(jira_source_operations, "JIRA") as jira_class:
         _real_gateway().get_myself(fast=True)
@@ -140,9 +137,6 @@ def test_an_indexing_call_raises_the_timeout_unchanged() -> None:
 
     with pytest.raises(requests.ReadTimeout):
         gateway.get_myself()
-
-
-# --- the checks ---
 
 
 def test_the_checks_call_the_fast_client() -> None:

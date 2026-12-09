@@ -48,13 +48,11 @@ func AddEntropy(b []byte) (credited bool, notCredited, err error) {
 	return credited, notCredited, nil
 }
 
-// The device size is read again for up to about 1 s.
 const (
 	devSizeTries = 20
 	devSizeEvery = 50 * time.Millisecond
 )
 
-// _IOW('f', 16, __u64)
 const ext4IocResizeFS = 0x40086610
 
 // GrowFS grows the ext4 file system mounted at mountPoint to the size of
@@ -107,7 +105,6 @@ func GrowFS(mountPoint string, minDevBytes uint64) (oldBytes, newBytes uint64, e
 	return oldBytes, st.Blocks * uint64(st.Bsize), nil
 }
 
-// mountSource returns the source and type of the mount at mountPoint.
 func mountSource(mountPoint string) (source, fstype string, err error) {
 	f, err := os.Open("/proc/self/mountinfo")
 	if err != nil {
@@ -116,14 +113,12 @@ func mountSource(mountPoint string) (source, fstype string, err error) {
 	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		// id parent major:minor root mountpoint options [optional...] - fstype source superoptions
 		fields := strings.Fields(sc.Text())
 		if len(fields) < 10 || fields[4] != mountPoint {
 			continue
 		}
 		for i := 6; i < len(fields)-2; i++ {
 			if fields[i] == "-" {
-				// The last match wins: a later mount hides an earlier one.
 				fstype, source = fields[i+1], fields[i+2]
 				break
 			}

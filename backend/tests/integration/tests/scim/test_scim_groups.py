@@ -491,7 +491,6 @@ def test_patch_replace_members(scim_token: str, idp_style: str) -> None:
         members=[{"value": user_a["id"]}],
     ).json()
 
-    # Replace member list: swap A for B
     resp = ScimClient.patch(
         f"/Groups/{created['id']}",
         scim_token,
@@ -533,7 +532,6 @@ def test_patch_rename_group(scim_token: str, idp_style: str) -> None:
     assert resp.status_code == 200
     assert resp.json()["displayName"] == new_name
 
-    # Confirm via GET
     get_resp = ScimClient.get(f"/Groups/{created['id']}", scim_token)
     assert get_resp.json()["displayName"] == new_name
 
@@ -569,15 +567,9 @@ def test_delete_group_preserves_members(scim_token: str, idp_style: str) -> None
     resp = ScimClient.delete(f"/Groups/{created['id']}", scim_token)
     assert resp.status_code == 204
 
-    # User should still be active and retrievable
     user_resp = ScimClient.get(f"/Users/{user['id']}", scim_token)
     assert user_resp.status_code == 200
     assert user_resp.json()["active"] is True
-
-
-# ------------------------------------------------------------------
-# Error cases
-# ------------------------------------------------------------------
 
 
 def test_create_group_duplicate_name(scim_token: str, idp_style: str) -> None:
@@ -649,7 +641,6 @@ def test_patch_add_duplicate_member_is_idempotent(
     ).json()
     assert len(created["members"]) == 1
 
-    # Add same member again
     resp = ScimClient.patch(
         f"/Groups/{created['id']}",
         scim_token,
@@ -719,7 +710,6 @@ def test_patch_rename_to_reserved_name(scim_token: str, idp_style: str) -> None:
 
 def test_delete_reserved_group_rejected(scim_token: str) -> None:
     """DELETE /Groups/{id} on a reserved group ('Admin') returns 409."""
-    # Look up the reserved 'Admin' group via SCIM filter
     resp = ScimClient.get('/Groups?filter=displayName eq "Admin"', scim_token)
     assert resp.status_code == 200
     resources = resp.json()["Resources"]
@@ -735,7 +725,6 @@ def test_scim_created_group_has_basic_permission(
     scim_token: str, idp_style: str
 ) -> None:
     """POST /Groups assigns the 'basic' permission to the group itself."""
-    # Create a SCIM group (no members needed — we check the group's permissions)
     resp = _create_scim_group(
         scim_token,
         f"Basic Perm Group {idp_style}",
@@ -744,7 +733,6 @@ def test_scim_created_group_has_basic_permission(
     assert resp.status_code == 201
     group_id = resp.json()["id"]
 
-    # Log in as the admin user (created by the scim_token fixture).
     admin = DATestUser(
         id="",
         email=build_email(ADMIN_USER_NAME),

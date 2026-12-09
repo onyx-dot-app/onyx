@@ -51,8 +51,6 @@ _PLAN_CALLS_PER_SECOND: dict[ZoomPlanTier, dict[ZoomRateLimitTier, int]] = {
 # tune. Widening it would leave the counts unchanged and halve the real rate.
 _RATE_LIMIT_PERIOD_SECONDS = 1.0
 
-# rate_limit_builder sleeps 2 seconds by default and doubles from there, which
-# overshoots a window that always frees within one second.
 _PACING_POLL_SECONDS = 0.05
 
 # Zoom can send a Retry-After of an hour, so each sleep is capped and the
@@ -70,8 +68,6 @@ _MAX_NO_ANSWER_SLEEPS = 4
 # integrations spend from the same allowance.
 DEFAULT_RATE_LIMIT_SHARE = 0.5
 
-# A percent, not a fraction: the admin form's NumberInput sets no step, so
-# HTML's default of 1 marks 0.25 invalid.
 MIN_RATE_LIMIT_PERCENT = 1
 MAX_RATE_LIMIT_PERCENT = 100
 
@@ -90,7 +86,6 @@ class ZoomRateLimitSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     plan_tier: ZoomPlanTier = ZoomPlanTier.PRO
-    # A share of nothing divides by zero when the pacing window is worked out.
     share: float = Field(default=DEFAULT_RATE_LIMIT_SHARE, gt=0, le=1)
 
 

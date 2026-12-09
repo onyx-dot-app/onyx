@@ -33,9 +33,7 @@ _ORIGIN_CHANNELS: dict[str, str] = {
     "discordbot": "discord",
     "slackbot": "slack",
 }
-# OverallStop.stop_reason values written by the chat loop.
 _STOP_OUTCOMES: dict[str, str] = {"user_cancelled": "canceled"}
-# The chat stream sends a 4xx OnyxError as an error packet with one of these codes.
 _CLIENT_ERROR_CODES: frozenset[str] = frozenset(
     code.code for code in OnyxErrorCode if code.status_code < 500
 )
@@ -45,7 +43,6 @@ _COUNTED_CLIENT_ERRORS: dict[str, str] = {
     OnyxErrorCode.SEAT_LIMIT_EXCEEDED.code: "license",
     OnyxErrorCode.SUBSCRIPTION_INACTIVE.code: "license",
 }
-# Error packet codes as fleet error categories. Other codes report "internal".
 _CHAT_ERROR_CATEGORIES: dict[str, str] = {
     "AUTH_ERROR": "auth",
     "PERMISSION_DENIED": "permission",
@@ -58,7 +55,6 @@ _CHAT_ERROR_CATEGORIES: dict[str, str] = {
     "GATEWAY_TIMEOUT": "timeout",
     **_COUNTED_CLIENT_ERRORS,
 }
-# Codes from LLM provider classification (onyx.llm.exceptions). Others report "internal".
 _LLM_ERROR_CATEGORIES: dict[str, str] = {
     "AUTH_ERROR": "auth",
     "PERMISSION_DENIED": "permission",
@@ -94,7 +90,6 @@ class QueryMode(str, Enum):
 
 
 def _origin_channel(origin: "MessageOrigin") -> str:
-    # The origin enum is set by the caller, not user text.
     return _ORIGIN_CHANNELS.get(origin.value.lower(), "web")
 
 
@@ -178,7 +173,6 @@ class QueryObservation:
 
     def tool_started(self, kind: ToolKind) -> None:
         with self._lock:
-            # Stop-button completion freezes usage while workers wind down.
             if self._finished:
                 return
             if kind == ToolKind.SEARCH:
@@ -240,7 +234,6 @@ class QueryObservation:
             code = error.error_code.code
             counted = _COUNTED_CLIENT_ERRORS.get(code)
             if error.status_code < 500 and counted is None:
-                # Bad input or a missing permission is not a failed query.
                 self.outcome = None
                 return
             self.outcome = "failure"
@@ -383,8 +376,6 @@ def telemetry_query(*, mode: QueryMode) -> Callable[[F], F]:
                 )
                 try:
                     for packet in function(*args, **kwargs):
-                        # Matched by class name: the EE packet models are not
-                        # importable here. No packet text is exported.
                         if type(packet).__name__ == "SearchDocsPacket":
                             observation.results()
                         yield packet

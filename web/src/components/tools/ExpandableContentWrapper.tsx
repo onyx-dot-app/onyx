@@ -1,4 +1,3 @@
-// ExpandableContentWrapper
 import React, { useState } from "react";
 import { useTranslations } from "next-intl";
 import { SvgDownloadCloud, SvgFold, SvgMaximize2, SvgX } from "@opal/icons";

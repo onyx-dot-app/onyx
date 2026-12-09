@@ -47,21 +47,15 @@ def _non_negative_int_env(name: str, default: int) -> int:
 #####
 APP_HOST = "0.0.0.0"  # noqa: S104 — server bind address; intentional default for containerized deployment
 APP_PORT = 8080
-# API_PREFIX is used to prepend a base path for all API routes
-# generally used if using a reverse proxy which doesn't support stripping the `/api`
-# prefix from requests directed towards the API server. In these cases, set this to `/api`
 APP_API_PREFIX = os.environ.get("API_PREFIX", "")
 
 # Certain services need to make HTTP requests to the API server, such as the MCP server and Discord bot
 API_SERVER_PROTOCOL = os.environ.get("API_SERVER_PROTOCOL", "http")
 API_SERVER_HOST = os.environ.get("API_SERVER_HOST", "127.0.0.1")
-# This override allows self-hosting the MCP server with Onyx Cloud backend.
 API_SERVER_URL_OVERRIDE_FOR_HTTP_REQUESTS = os.environ.get(
     "API_SERVER_URL_OVERRIDE_FOR_HTTP_REQUESTS"
 )
 
-# Whether to send user metadata (user_id/email and session_id) to the LLM provider.
-# Disabled by default.
 SEND_USER_METADATA_TO_LLM_PROVIDER = (
     os.environ.get("SEND_USER_METADATA_TO_LLM_PROVIDER", "")
 ).lower() == "true"
@@ -85,11 +79,8 @@ GENERATIVE_MODEL_ACCESS_CHECK_FREQ = int(
     os.environ.get("GENERATIVE_MODEL_ACCESS_CHECK_FREQ") or 86400
 )  # 1 day
 
-# Controls whether users can use User Knowledge (personal documents) in assistants
 DISABLE_USER_KNOWLEDGE = os.environ.get("DISABLE_USER_KNOWLEDGE", "").lower() == "true"
 
-# Disables vector DB (OpenSearch) entirely. When True, connectors and RAG search
-# are disabled but core chat, tools, user file uploads, and Projects still work.
 DISABLE_VECTOR_DB = os.environ.get("DISABLE_VECTOR_DB", "").lower() == "true"
 
 # Hides the "Powered by Onyx" tagline on Enterprise deployments. Do not set
@@ -122,13 +113,8 @@ QUERY_EMBEDDING_CACHE_TTL_S = int(os.environ.get("QUERY_EMBEDDING_CACHE_TTL_S", 
 if QUERY_EMBEDDING_CACHE_TTL_S <= 0:
     raise ValueError("QUERY_EMBEDDING_CACHE_TTL_S must be positive.")
 
-# If set to true, will show extra/uncommon connectors in the "Other" category
 SHOW_EXTRA_CONNECTORS = os.environ.get("SHOW_EXTRA_CONNECTORS", "").lower() == "true"
 
-# Controls whether to allow admin query history reports with:
-# 1. associated user emails
-# 2. anonymized user emails
-# 3. no queries
 ONYX_QUERY_HISTORY_TYPE = QueryHistoryType(
     (os.environ.get("ONYX_QUERY_HISTORY_TYPE") or QueryHistoryType.NORMAL.value).lower()
 )
@@ -185,7 +171,6 @@ ENCRYPTION_KEYS_JSON = os.environ.get("ENCRYPTION_KEYS", "").strip()
 # ENCRYPTION_KEY_SECRET, or plain text when that is unset too.
 ENCRYPTION_WRITE_KEY_ID = (os.environ.get("ENCRYPTION_WRITE_KEY_ID") or "").strip()
 
-# Turn off mask if admin users should see full credentials for data connectors.
 MASK_CREDENTIAL_PREFIX = (
     os.environ.get("MASK_CREDENTIAL_PREFIX", "True").lower() != "false"
 )
@@ -248,8 +233,6 @@ CAPTCHA_COOKIE_TTL_SECONDS = int(os.environ.get("CAPTCHA_COOKIE_TTL_SECONDS", "1
 # drop this cache, so 1h bounds staleness when a push is missed or fails.
 BILLING_CACHE_TTL_SECONDS = int(os.environ.get("BILLING_CACHE_TTL_SECONDS", "3600"))
 
-# OAuth Login Flow
-# Used for both Google OAuth2 and OIDC flows
 OAUTH_CLIENT_ID = (
     os.environ.get("OAUTH_CLIENT_ID", os.environ.get("GOOGLE_OAUTH_CLIENT_ID")) or ""
 )
@@ -261,8 +244,6 @@ OAUTH_CLIENT_SECRET = (
 # Whether Google OAuth is enabled (requires both client ID and secret)
 OAUTH_ENABLED = bool(OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET)
 
-# Default Google sign-in scopes, the minimum required to identify the user
-# via OpenID Connect.
 GOOGLE_LOGIN_BASE_SCOPES = ["openid", "email", "profile"]
 
 # Applicable for Google OAuth login, allows you to override the scopes that
@@ -283,7 +264,6 @@ if _GOOGLE_OAUTH_SCOPE_OVERRIDE:
             _GOOGLE_OAUTH_SCOPE_OVERRIDE,
         )
 
-# OpenID Connect configuration URL for OIDC integrations
 OPENID_CONFIG_URL = os.environ.get("OPENID_CONFIG_URL") or ""
 
 # Applicable for OIDC Auth, allows you to override the scopes that
@@ -353,7 +333,6 @@ IDP_PROFILE_CLAIM_MAP: dict[str, list[str]] = parse_idp_claim_map(
     os.environ.get("IDP_PROFILE_CLAIM_MAP")
 )
 
-# Applicable for SAML Auth
 SAML_CONF_DIR = os.environ.get("SAML_CONF_DIR") or "/app/onyx/configs/saml_config"
 
 # Native mobile (Expo / React Native) SSO bridge. The app completes OAuth in the
@@ -396,7 +375,6 @@ if not MOBILE_ALLOWED_REDIRECT_URIS:
         )
     MOBILE_ALLOWED_REDIRECT_URIS = _DEFAULT_MOBILE_REDIRECT_URIS
 
-# JWT Public Key URL for JWT token verification
 JWT_PUBLIC_KEY_URL: str | None = os.getenv("JWT_PUBLIC_KEY_URL") or None
 # Optional aud/iss scoping for JWT_PUBLIC_KEY_URL auth, off when unset. Empty
 # counts as unset because compose files pass absent vars through as "".
@@ -433,7 +411,6 @@ AUTH_COOKIE_EXPIRE_TIME_SECONDS = int(
     os.environ.get("AUTH_COOKIE_EXPIRE_TIME_SECONDS") or 86400 * 7
 )  # 7 days
 
-# for basic auth
 REQUIRE_EMAIL_VERIFICATION = (
     os.environ.get("REQUIRE_EMAIL_VERIFICATION", "").lower() == "true"
 )
@@ -470,7 +447,6 @@ TRACK_EXTERNAL_IDP_EXPIRY = (
 #####
 DOCUMENT_INDEX_NAME = "danswer_index"
 
-# OpenSearch Configs
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
 # TODO(andrei): 60 seconds is too much, we're just setting a high default
@@ -499,9 +475,6 @@ OPENSEARCH_USE_SSL = os.environ.get("OPENSEARCH_USE_SSL", "true").lower() == "tr
 OPENSEARCH_VERIFY_CERTS = (
     os.environ.get("OPENSEARCH_VERIFY_CERTS", "").lower() == "true"
 )
-# CA bundle to verify the server cert against when OPENSEARCH_VERIFY_CERTS=true.
-# If unset, uses SSL_CERT_FILE (set by the Helm chart's customCACerts) when that
-# file exists, else certifi's public roots. opensearch-py ignores SSL_CERT_FILE.
 OPENSEARCH_CA_CERTS: str | None = os.environ.get("OPENSEARCH_CA_CERTS") or None
 _ssl_cert_file: str | None = os.environ.get("SSL_CERT_FILE") or None
 if OPENSEARCH_CA_CERTS is None and _ssl_cert_file and os.path.exists(_ssl_cert_file):
@@ -525,8 +498,6 @@ OPENSEARCH_AUTH_METHOD = OpenSearchAuthMethod(
 # AWS region of the managed OpenSearch domain. Required when
 # OPENSEARCH_AUTH_METHOD=iam; used to compute the SigV4 signature.
 OPENSEARCH_AWS_REGION: str | None = os.environ.get("OPENSEARCH_AWS_REGION") or None
-# AWS service name for SigV4 signing: "es" for managed OpenSearch domains,
-# "aoss" for OpenSearch Serverless.
 OPENSEARCH_AWS_SERVICE = os.environ.get("OPENSEARCH_AWS_SERVICE") or "es"
 
 if OPENSEARCH_VERIFY_CERTS and not OPENSEARCH_USE_SSL:
@@ -566,19 +537,12 @@ if (
         "AWS-managed instances of OpenSearch."
     )
 
-# Profiling adds some overhead to OpenSearch operations. This overhead is
-# unknown right now. Defaults to True.
 OPENSEARCH_PROFILING_DISABLED = (
     os.environ.get("OPENSEARCH_PROFILING_DISABLED", "true").lower() == "true"
 )
-# Whether to disable match highlights for OpenSearch. Defaults to True for now
-# as we investigate query performance.
 OPENSEARCH_MATCH_HIGHLIGHTS_DISABLED = (
     os.environ.get("OPENSEARCH_MATCH_HIGHLIGHTS_DISABLED", "true").lower() == "true"
 )
-# When enabled, OpenSearch returns detailed score breakdowns for each hit.
-# Useful for debugging and tuning search relevance. Has ~10-30% performance overhead according to documentation.
-# Seems for Hybrid Search in practice, the impact is actually more like 1000x slower.
 OPENSEARCH_EXPLAIN_ENABLED = (
     os.environ.get("OPENSEARCH_EXPLAIN_ENABLED", "").lower() == "true"
 )
@@ -587,8 +551,6 @@ OPENSEARCH_EXPLAIN_ENABLED = (
 # existing indices need reindexing after a change.
 OPENSEARCH_TEXT_ANALYZER = os.environ.get("OPENSEARCH_TEXT_ANALYZER") or "english"
 
-# Whether we should check for and create an index if necessary every time we
-# instantiate an OpenSearchDocumentIndex on multitenant cloud. Defaults to True.
 VERIFY_CREATE_OPENSEARCH_INDEX_ON_INIT_MT = (
     os.environ.get("VERIFY_CREATE_OPENSEARCH_INDEX_ON_INIT_MT", "true").lower()
     == "true"
@@ -596,7 +558,6 @@ VERIFY_CREATE_OPENSEARCH_INDEX_ON_INIT_MT = (
 # Lifetime of a point-in-time used to scan an index consistently (reindex port).
 # Each search extends the lease; an idle PIT self-expires after this.
 PIT_KEEP_ALIVE: str = os.environ.get("PIT_KEEP_ALIVE") or "5m"
-# If set, will override the default number of shards and replicas for the index.
 OPENSEARCH_INDEX_NUM_SHARDS: int | None = (
     int(os.environ["OPENSEARCH_INDEX_NUM_SHARDS"])
     if os.environ.get("OPENSEARCH_INDEX_NUM_SHARDS", None) is not None
@@ -640,18 +601,7 @@ POSTGRES_PORT = os.environ.get("POSTGRES_PORT") or "5432"
 POSTGRES_DB = os.environ.get("POSTGRES_DB") or "postgres"
 AWS_REGION_NAME = os.environ.get("AWS_REGION_NAME") or "us-east-2"
 
-# --- Tenant sharding (multi-database) ---------------------------------------
-# Onyx addresses a tenant by schema (`schema_translate_map`). These settings let
-# tenants additionally be spread across separate physical databases ("shards").
-#
-# ONYX_DB_SHARDS is a JSON object of shard name -> connection overrides, e.g.
-#   {"shard-b": {"host": "other.rds.amazonaws.com", "db": "danswer"}}
-# Keys not supplied for a shard fall back to the POSTGRES_* values above.
-#
-# When unset, exactly one shard exists (named by ONYX_DB_DEFAULT_SHARD, built
-# from POSTGRES_*), which is the single-database behavior Onyx has always had.
 ONYX_DB_SHARDS_JSON = os.environ.get("ONYX_DB_SHARDS", "").strip()
-# Shard that hosts tenants with no explicit mapping.
 ONYX_DB_DEFAULT_SHARD = os.environ.get("ONYX_DB_DEFAULT_SHARD") or "default"
 # Shard that holds the shared `public` catalog tables (user_tenant_mapping etc.)
 # and the tenant -> shard map itself. Must be resolvable without a lookup.
@@ -785,7 +735,6 @@ POSTGRES_TCP_KEEPALIVES_COUNT = int(
     os.environ.get("POSTGRES_TCP_KEEPALIVES_COUNT") or 5
 )
 
-# RDS IAM authentication - enables IAM-based authentication for PostgreSQL
 USE_IAM_AUTH = os.getenv("USE_IAM_AUTH", "False").lower() == "true"
 
 # TLS for non-IAM PostgreSQL connections.
@@ -890,8 +839,6 @@ elif _HAS_POSTGRES_SSL_SECONDARY:
         "POSTGRES_SSLMODE (e.g. verify-full) so TLS is actually negotiated."
     )
 
-# Redis IAM authentication - enables IAM-based authentication for Redis ElastiCache
-# Note: This is separate from RDS IAM auth as they use different authentication mechanisms
 USE_REDIS_IAM_AUTH = os.getenv("USE_REDIS_IAM_AUTH", "False").lower() == "true"
 REDIS_SSL = os.getenv("REDIS_SSL", "").lower() == "true"
 REDIS_HOST = os.environ.get("REDIS_HOST") or "localhost"
@@ -954,7 +901,6 @@ if REDIS_SENTINEL_HOSTS and USE_REDIS_IAM_AUTH:
     )
 
 REDIS_AUTH_KEY_PREFIX = "fastapi_users_token:"
-# Per-user set of live session tokens, used to revoke all of a user's sessions.
 REDIS_USER_SESSIONS_KEY_PREFIX = "fastapi_users_user_sessions:"
 
 # Rate limiting for auth endpoints
@@ -993,16 +939,13 @@ FEEDBACK_RATE_LIMITING_ENABLED = (
     and CACHE_BACKEND == CacheBackendType.REDIS
 )
 
-# Used for general redis things
 REDIS_DB_NUMBER = int(os.environ.get("REDIS_DB_NUMBER", 0))
 
-# Used by celery as broker and backend
 REDIS_DB_NUMBER_CELERY_RESULT_BACKEND = int(
     os.environ.get("REDIS_DB_NUMBER_CELERY_RESULT_BACKEND", 14)
 )
 REDIS_DB_NUMBER_CELERY = int(os.environ.get("REDIS_DB_NUMBER_CELERY", 15))  # broker
 
-# will propagate to both our redis client as well as celery's redis client
 REDIS_HEALTH_CHECK_INTERVAL = int(os.environ.get("REDIS_HEALTH_CHECK_INTERVAL", 60))
 
 # our redis client only, not celery's
@@ -1208,8 +1151,6 @@ DOCCONVERSION_WINDOW_BATCHES = max(
     1, 32 if _docconversion_window_batches is None else _docconversion_window_batches
 )
 
-# The watchdog checks the conversion chain of an attempt when no task has
-# dispatched stub batches for this long.
 _docconversion_stall_seconds = _int_env("DOCCONVERSION_STALL_SECONDS", 300)
 DOCCONVERSION_STALL_SECONDS = max(
     1, 300 if _docconversion_stall_seconds is None else _docconversion_stall_seconds
@@ -1223,7 +1164,6 @@ CELERY_WORKER_PRIMARY_POOL_OVERFLOW = int(
     os.environ.get("CELERY_WORKER_PRIMARY_POOL_OVERFLOW") or 4
 )
 
-# Individual worker concurrency settings
 CELERY_WORKER_HEAVY_CONCURRENCY = int(
     os.environ.get("CELERY_WORKER_HEAVY_CONCURRENCY") or 4
 )
@@ -1236,8 +1176,6 @@ CELERY_WORKER_USER_FILE_PROCESSING_CONCURRENCY = int(
     os.environ.get("CELERY_WORKER_USER_FILE_PROCESSING_CONCURRENCY") or 2
 )
 
-# Threads of the scheduled-tasks worker: the scheduled runs that one pod runs
-# at the same time. A run is a chat turn that mostly waits on LLM and tool I/O.
 CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY = int(
     os.environ.get("CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY") or 32
 )
@@ -1254,7 +1192,6 @@ SCHEDULED_TASK_FIRE_WINDOW_SECONDS = max(
 # documents per pass, so the broker holds at most one pass per cc_pair.
 DOCUMENT_INDEX_SYNC_MAX_TASKS = 8192
 
-# Documents per connector-deletion / pruning cleanup task.
 DOCUMENT_CLEANUP_BATCH_SIZE = int(os.environ.get("DOCUMENT_CLEANUP_BATCH_SIZE") or 500)
 
 DB_YIELD_PER_DEFAULT = 64
@@ -1276,7 +1213,6 @@ ENABLED_CONNECTOR_TYPES = os.environ.get("ENABLED_CONNECTOR_TYPES") or ""
 ENABLE_EXPENSIVE_EXPERT_CALLS = False
 
 
-# TODO these should be available for frontend configuration, via advanced options expandable
 WEB_CONNECTOR_IGNORED_CLASSES = os.environ.get(
     "WEB_CONNECTOR_IGNORED_CLASSES", "sidebar,footer"
 ).split(",")
@@ -1319,7 +1255,6 @@ OPEN_URL_MAX_PDF_SIZE_BYTES = int(
 OPEN_URL_BODY_DEADLINE_SECONDS = float(
     os.environ.get("OPEN_URL_BODY_DEADLINE_SECONDS") or 120
 )
-# Max URLs in one /web-search/open-urls request (also the MCP open_urls tool).
 OPEN_URLS_MAX_URLS_PER_REQUEST = int(
     os.environ.get("OPEN_URLS_MAX_URLS_PER_REQUEST") or 20
 )
@@ -1379,7 +1314,6 @@ CONFLUENCE_CONNECTOR_LABELS_TO_SKIP = [
     if ignored_tag
 ]
 
-# Attachments exceeding this size will not be retrieved (in bytes)
 CONFLUENCE_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("CONFLUENCE_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD", 10 * 1024 * 1024)
 )
@@ -1389,14 +1323,6 @@ CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD = int(
     os.environ.get("CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD", 200_000)
 )
 
-# A JSON-formatted array. Each item in the array should have the following structure:
-# {
-#     "user_id": "1234567890",
-#     "username": "bob",
-#     "display_name": "Bob Fitzgerald",
-#     "email": "bob@example.com",
-#     "type": "known"
-# }
 _RAW_CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE = os.environ.get(
     "CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE", ""
 )
@@ -1475,8 +1401,6 @@ SHAREPOINT_CONVERSION_WORKERS = max(
     1, _int_env("SHAREPOINT_CONVERSION_WORKERS", 4) or 4
 )
 
-# Folders of one drive that the SharePoint connector lists at once on a full
-# pass. Each one is a children page in flight.
 SHAREPOINT_LISTING_WORKERS = max(1, _int_env("SHAREPOINT_LISTING_WORKERS", 8) or 8)
 
 # Max bytes buffered for the Google Docs advanced (Docs-API structural-JSON)
@@ -1491,7 +1415,6 @@ GOOGLE_DRIVE_ADVANCED_PARSE_MAX_BYTES = int(
 GOOGLE_DRIVE_QUOTA_MODEL = (
     os.environ.get("GOOGLE_DRIVE_QUOTA_MODEL") or "units"
 ).lower()
-# The budgets for one minute. Set them to the quotas of the GCP project.
 _drive_quota_per_project = _int_env(
     "GOOGLE_DRIVE_QUOTA_PER_PROJECT",
     12_000 if GOOGLE_DRIVE_QUOTA_MODEL == "requests" else 1_000_000,
@@ -1528,22 +1451,18 @@ CONNECTOR_MAX_EXTRACTED_TEXT_CHARS = int(
     os.environ.get("CONNECTOR_MAX_EXTRACTED_TEXT_CHARS") or 10_000_000
 )
 
-# Default size threshold for Drupal Wiki attachments (10MB)
 DRUPAL_WIKI_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("DRUPAL_WIKI_ATTACHMENT_SIZE_THRESHOLD", 10 * 1024 * 1024)
 )
 
-# Default size threshold for SharePoint files (20MB)
 SHAREPOINT_CONNECTOR_SIZE_THRESHOLD = int(
     os.environ.get("SHAREPOINT_CONNECTOR_SIZE_THRESHOLD", 20 * 1024 * 1024)
 )
 
-# Largest mail attachment the Outlook connector downloads and extracts.
 OUTLOOK_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("OUTLOOK_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD", 20 * 1024 * 1024)
 )
 
-# Largest file posted in a channel that the Teams connector downloads and extracts.
 TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD = int(
     os.environ.get("TEAMS_CONNECTOR_ATTACHMENT_SIZE_THRESHOLD", 20 * 1024 * 1024)
 )
@@ -1556,13 +1475,10 @@ BLOB_STORAGE_SIZE_THRESHOLD = int(
     os.environ.get("BLOB_STORAGE_SIZE_THRESHOLD", 20 * 1024 * 1024)
 )
 
-# Concurrent ACL reads per listing page during Azure Data Lake permission sync.
 AZURE_DATALAKE_ACL_READ_CONCURRENCY = max(
     1, _int_env("AZURE_DATALAKE_ACL_READ_CONCURRENCY", 16) or 16
 )
 
-# Concurrent access list reads per folder during Windows file share
-# permission sync.
 SMB_ACL_READ_CONCURRENCY = max(1, _int_env("SMB_ACL_READ_CONCURRENCY", 8) or 8)
 
 BOX_CONNECTOR_SIZE_THRESHOLD = int(
@@ -1578,7 +1494,6 @@ JIRA_CONNECTOR_LABELS_TO_SKIP = [
     for ignored_tag in os.environ.get("JIRA_CONNECTOR_LABELS_TO_SKIP", "").split(",")
     if ignored_tag
 ]
-# Maximum size for Jira tickets in bytes (default: 100KB)
 JIRA_CONNECTOR_MAX_TICKET_SIZE = int(
     os.environ.get("JIRA_CONNECTOR_MAX_TICKET_SIZE", 100 * 1024)
 )
@@ -1605,33 +1520,25 @@ GITLAB_CONNECTOR_INCLUDE_CODE_FILES = (
 # Typically set to http://localhost:3000 for OAuth connector development
 CONNECTOR_LOCALHOST_OVERRIDE = os.getenv("CONNECTOR_LOCALHOST_OVERRIDE")
 
-# Egnyte specific configs
 EGNYTE_CLIENT_ID = os.getenv("EGNYTE_CLIENT_ID")
 EGNYTE_CLIENT_SECRET = os.getenv("EGNYTE_CLIENT_SECRET")
 
-# Linear specific configs
 LINEAR_CLIENT_ID = os.getenv("LINEAR_CLIENT_ID")
 LINEAR_CLIENT_SECRET = os.getenv("LINEAR_CLIENT_SECRET")
 
-# Salesforce specific configs
 SALESFORCE_CLIENT_ID = os.getenv("SALESFORCE_CLIENT_ID")
 SALESFORCE_CLIENT_SECRET = os.getenv("SALESFORCE_CLIENT_SECRET")
 
-# Slack specific configs
 SLACK_NUM_THREADS = int(os.getenv("SLACK_NUM_THREADS") or 8)
 MAX_SLACK_QUERY_EXPANSIONS = int(os.environ.get("MAX_SLACK_QUERY_EXPANSIONS", "5"))
 
-# Slack federated search thread context settings
-# Batch size for fetching thread context (controls concurrent API calls per batch)
 SLACK_THREAD_CONTEXT_BATCH_SIZE = int(
     os.environ.get("SLACK_THREAD_CONTEXT_BATCH_SIZE", "5")
 )
-# Maximum messages to fetch thread context for (top N by relevance get full context)
 MAX_SLACK_THREAD_CONTEXT_MESSAGES = int(
     os.environ.get("MAX_SLACK_THREAD_CONTEXT_MESSAGES", "5")
 )
 
-# TestRail specific configs
 TESTRAIL_BASE_URL = os.environ.get("TESTRAIL_BASE_URL", "")
 TESTRAIL_USERNAME = os.environ.get("TESTRAIL_USERNAME", "")
 TESTRAIL_API_KEY = os.environ.get("TESTRAIL_API_KEY", "")
@@ -1642,7 +1549,6 @@ LEAVE_CONNECTOR_ACTIVE_ON_INITIALIZATION_FAILURE = (
 )
 
 DEFAULT_PRUNING_FREQ = 60 * 60 * 24 * 7  # 7 days
-# What the create form fills in for a new connector's schedule.
 DEFAULT_REFRESH_FREQ = 60 * 30  # 30 minutes
 
 ALLOW_SIMULTANEOUS_PRUNING = (
@@ -1654,7 +1560,6 @@ MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE = int(
     os.environ.get("MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE", 0)
 )
 
-# comma delimited list of zendesk article labels to skip indexing for
 ZENDESK_CONNECTOR_SKIP_ARTICLE_LABELS = os.environ.get(
     "ZENDESK_CONNECTOR_SKIP_ARTICLE_LABELS", ""
 ).split(",")
@@ -1683,16 +1588,12 @@ CONTINUE_ON_CONNECTOR_FAILURE = os.environ.get(
 # context to isolate the failing item and silently advancing would risk
 # skipping source data. Operators must triage those by fixing the connector.
 PERSISTENT_INDEXING = os.environ.get("PERSISTENT_INDEXING", "").lower() == "true"
-# When swapping to a new embedding model, a secondary index is created in the background, to conserve
-# resources, we pause updates on the primary index by default while the secondary index is created
 DISABLE_INDEX_UPDATE_ON_SWAP = (
     os.environ.get("DISABLE_INDEX_UPDATE_ON_SWAP", "").lower() == "true"
 )
-# More accurate results at the expense of indexing speed and index size (stores additional 4 MINI_CHUNK vectors)
 ENABLE_MULTIPASS_INDEXING = (
     os.environ.get("ENABLE_MULTIPASS_INDEXING", "").lower() == "true"
 )
-# Enable contextual retrieval
 ENABLE_CONTEXTUAL_RAG = os.environ.get("ENABLE_CONTEXTUAL_RAG", "").lower() == "true"
 
 # Finer grained chunking for more detail retention
@@ -1700,7 +1601,6 @@ ENABLE_CONTEXTUAL_RAG = os.environ.get("ENABLE_CONTEXTUAL_RAG", "").lower() == "
 # tokens. But we need it to be at least as big as 1/4th chunk size to avoid having a tiny mini-chunk at the end
 MINI_CHUNK_SIZE = 150
 
-# This is the number of regular chunks per large chunk
 LARGE_CHUNK_RATIO = 4
 
 # The maximum number of chunks that can be held for 1 document processing batch
@@ -1711,13 +1611,10 @@ MAX_CHUNKS_PER_DOC_BATCH = int(os.environ.get("MAX_CHUNKS_PER_DOC_BATCH") or 100
 # We don't want the metadata to overwhelm the actual contents of the chunk
 SKIP_METADATA_IN_CHUNK = os.environ.get("SKIP_METADATA_IN_CHUNK", "").lower() == "true"
 
-# The indexer will warn in the logs whenver a document exceeds this threshold (in bytes)
 INDEXING_SIZE_WARNING_THRESHOLD = int(
     os.environ.get("INDEXING_SIZE_WARNING_THRESHOLD") or 100 * 1024 * 1024
 )
 
-# during indexing, will log verbose memory diff stats every x batches and at the end.
-# 0 disables this behavior and is the default.
 INDEXING_TRACER_INTERVAL = int(os.environ.get("INDEXING_TRACER_INTERVAL") or 0)
 
 # Enable multi-threaded embedding model calls for parallel processing
@@ -1765,7 +1662,6 @@ INDEXING_WORKER_TRACEMALLOC = (
 # env config takes precedence and the hook does not fire. Not supported in
 # multi-tenant deployments. See onyx/indexing/document_push.py.
 DOCUMENT_PUSH_ENDPOINT_URL = os.environ.get("DOCUMENT_PUSH_ENDPOINT_URL") or None
-# Sent as "Authorization: Bearer <key>" on each push request.
 DOCUMENT_PUSH_API_KEY = os.environ.get("DOCUMENT_PUSH_API_KEY") or None
 DOCUMENT_PUSH_TIMEOUT_SECONDS = float(
     os.environ.get("DOCUMENT_PUSH_TIMEOUT_SECONDS") or 30
@@ -1790,19 +1686,10 @@ MAX_EMBEDDED_IMAGES_PER_FILE = max(
     0, int(os.environ.get("MAX_EMBEDDED_IMAGES_PER_FILE") or 500)
 )
 
-# Embedded PDF images narrower or shorter than this (px) are treated as
-# rendering artifacts (scanline strips, spacers, gradient tiles), not content,
-# and are skipped by both upload-time counting and extraction. 0 disables.
 MIN_EMBEDDED_IMAGE_DIMENSION_PX = max(
     0, int(os.environ.get("MIN_EMBEDDED_IMAGE_DIMENSION_PX") or 16)
 )
 
-# Maximum embedded images allowed across all files in a single upload batch.
-# Protects against the scenario where a user uploads many files that each
-# fall under MAX_EMBEDDED_IMAGES_PER_FILE but aggregate to enough work
-# (serial-ish celery fan-out plus per-image vision-LLM calls) to OOM the
-# worker under concurrency or run up surprise latency/cost. Also clamped
-# to >= 0.
 MAX_EMBEDDED_IMAGES_PER_UPLOAD = max(
     0, int(os.environ.get("MAX_EMBEDDED_IMAGES_PER_UPLOAD") or 1000)
 )
@@ -1822,7 +1709,6 @@ MAX_XLSX_CELLS_PER_SHEET = max(
 TABULAR_FULL_ROWS_MAX_CHUNKS = max(
     0, int(os.environ.get("TABULAR_FULL_ROWS_MAX_CHUNKS") or 3)
 )
-# Chunks of frequent text values added for each large sheet.
 TABULAR_VALUE_CHUNKS_PER_SHEET = max(
     0, int(os.environ.get("TABULAR_VALUE_CHUNKS_PER_SHEET") or 2)
 )
@@ -1844,11 +1730,8 @@ PDF_TEXT_EXTRACTION_TIMEOUT_SECONDS = float(
     os.environ.get("PDF_TEXT_EXTRACTION_TIMEOUT_SECONDS") or 120
 )
 
-# Use document summary for contextual rag
 USE_DOCUMENT_SUMMARY = os.environ.get("USE_DOCUMENT_SUMMARY", "true").lower() == "true"
-# Use chunk summary for contextual rag
 USE_CHUNK_SUMMARY = os.environ.get("USE_CHUNK_SUMMARY", "true").lower() == "true"
-# Average summary embeddings for contextual rag (not yet implemented)
 AVERAGE_SUMMARY_EMBEDDINGS = (
     os.environ.get("AVERAGE_SUMMARY_EMBEDDINGS", "false").lower() == "true"
 )
@@ -1905,7 +1788,6 @@ LOG_POSTGRES_LATENCY = os.environ.get("LOG_POSTGRES_LATENCY", "").lower() == "tr
 LOG_POSTGRES_CONN_COUNTS = (
     os.environ.get("LOG_POSTGRES_CONN_COUNTS", "").lower() == "true"
 )
-# Anonymous usage telemetry
 DISABLE_TELEMETRY = os.environ.get("DISABLE_TELEMETRY", "").lower() == "true"
 
 #####
@@ -1913,9 +1795,7 @@ DISABLE_TELEMETRY = os.environ.get("DISABLE_TELEMETRY", "").lower() == "true"
 #####
 # Braintrust project name
 BRAINTRUST_PROJECT = os.environ.get("BRAINTRUST_PROJECT", "Onyx")
-# Braintrust API key - if provided, Braintrust tracing will be enabled
 BRAINTRUST_API_KEY = os.environ.get("BRAINTRUST_API_KEY") or ""
-# Optional custom Braintrust API URL (self-hosted / non-default deployments)
 BRAINTRUST_API_URL = os.environ.get("BRAINTRUST_API_URL") or ""
 # Maximum concurrency for Braintrust evaluations
 # None means unlimited concurrency, otherwise specify a number
@@ -1933,11 +1813,9 @@ SCHEDULED_EVAL_DATASET_NAMES = [
     for name in os.environ.get("SCHEDULED_EVAL_DATASET_NAMES", "").split(",")
     if name.strip()
 ]
-# Email address to use for search permissions during scheduled evals
 SCHEDULED_EVAL_PERMISSIONS_EMAIL = os.environ.get(
     "SCHEDULED_EVAL_PERMISSIONS_EMAIL", "roshan@onyx.app"
 )
-# Braintrust project name to use for scheduled evals
 SCHEDULED_EVAL_PROJECT = os.environ.get("SCHEDULED_EVAL_PROJECT", "st-dev")
 
 #####
@@ -1963,8 +1841,6 @@ USER_USAGE_TRACKING_ENABLED = (
     os.environ.get("USER_USAGE_TRACKING_ENABLED", "true").lower() != "false"
 )
 
-# Defined custom query/answer conditions to validate the query and the LLM answer.
-# Format: list of strings
 CUSTOM_ANSWER_VALIDITY_CONDITIONS = json.loads(
     os.environ.get("CUSTOM_ANSWER_VALIDITY_CONDITIONS", "[]")
 )
@@ -1993,7 +1869,6 @@ try:
 except json.JSONDecodeError:
     pass
 
-# Auto LLM Configuration - fetches model configs from GitHub for providers in Auto mode
 AUTO_LLM_CONFIG_URL = os.environ.get(
     "AUTO_LLM_CONFIG_URL",
     "https://raw.githubusercontent.com/onyx-dot-app/onyx/main/backend/onyx/llm/well_known_providers/recommended-models.json",
@@ -2010,7 +1885,6 @@ AZURE_IMAGE_API_KEY = os.environ.get("AZURE_IMAGE_API_KEY")
 AZURE_IMAGE_API_BASE = os.environ.get("AZURE_IMAGE_API_BASE")
 AZURE_IMAGE_DEPLOYMENT_NAME = os.environ.get("AZURE_IMAGE_DEPLOYMENT_NAME")
 
-# configurable image model
 IMAGE_MODEL_NAME = os.environ.get("IMAGE_MODEL_NAME", "gpt-image-2.5-flare")
 IMAGE_MODEL_PROVIDER = os.environ.get("IMAGE_MODEL_PROVIDER", "openai")
 
@@ -2025,7 +1899,6 @@ USER_DIRECTORY_ADMIN_ONLY = (
 # Limit on number of users a free trial tenant can invite (cloud only)
 NUM_FREE_TRIAL_USER_INVITES = int(os.environ.get("NUM_FREE_TRIAL_USER_INVITES", "10"))
 
-# Security and authentication
 DATA_PLANE_SECRET = os.environ.get(
     "DATA_PLANE_SECRET", ""
 )  # Used for secure communication between the control and data plane
@@ -2033,7 +1906,6 @@ EXPECTED_API_KEY = os.environ.get(
     "EXPECTED_API_KEY", ""
 )  # Additional security check for the control plane API
 
-# API configuration
 CONTROL_PLANE_API_BASE_URL = os.environ.get(
     "CONTROL_PLANE_API_BASE_URL", "http://localhost:8082"
 )
@@ -2051,7 +1923,6 @@ OAUTH_GOOGLE_DRIVE_CLIENT_SECRET = os.environ.get(
     "OAUTH_GOOGLE_DRIVE_CLIENT_SECRET", ""
 )
 
-# JWT configuration
 JWT_ALGORITHM = "HS256"
 
 #####
@@ -2131,8 +2002,6 @@ SIGNUP_RATE_LIMIT_ENABLED = (
 
 MOCK_CONNECTOR_FILE_PATH = os.environ.get("MOCK_CONNECTOR_FILE_PATH")
 
-# Where providers reach the webhook server. Set it when the API and web hosts
-# differ: the Helm webhook ingress is on `ingress.api.host`.
 WEBHOOK_PUBLIC_URL = os.environ.get("WEBHOOK_PUBLIC_URL") or WEB_DOMAIN
 
 # Global limit on indexing embedding requests (see embedding_rate_limit.py).
@@ -2146,7 +2015,6 @@ EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS = 60 if MULTI_TENANT else 6 * 60 * 60
 MAX_EMBEDDING_RATE_LIMIT_REQUESTS = 100_000
 MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 24 * 60 * 60
 
-# Number of pre-provisioned tenants to maintain
 TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 
 # Master switch for the tenant work-gating feature. Controls the `enabled`
@@ -2191,8 +2059,6 @@ TENANT_WORK_GATING_FULL_FANOUT_INTERVAL_SECONDS = int(
 )
 
 
-# Image summarization configuration
-# Used for creating embeddings of images for vector search
 DEFAULT_IMAGE_SUMMARIZATION_SYSTEM_PROMPT = """
 You are an assistant for summarizing images for retrieval.
 Summarize the content of the following image and be as precise as possible.
@@ -2200,7 +2066,6 @@ The summary will be embedded and used to retrieve the original image.
 Therefore, write a concise summary of the image that is optimized for retrieval.
 """
 
-# Prompt for generating image descriptions with filename context
 DEFAULT_IMAGE_SUMMARIZATION_USER_PROMPT = """
 Describe precisely and concisely what the image shows.
 """
@@ -2210,7 +2075,6 @@ IMAGE_SUMMARIZATION_SYSTEM_PROMPT = os.environ.get(
     DEFAULT_IMAGE_SUMMARIZATION_SYSTEM_PROMPT,
 )
 
-# The user prompt for image summarization - the image filename will be automatically prepended
 IMAGE_SUMMARIZATION_USER_PROMPT = os.environ.get(
     "IMAGE_SUMMARIZATION_USER_PROMPT",
     DEFAULT_IMAGE_SUMMARIZATION_USER_PROMPT,
@@ -2222,8 +2086,6 @@ DB_READONLY_PASSWORD: str = urllib.parse.quote_plus(
     os.environ.get("DB_READONLY_PASSWORD") or "password"
 )
 
-# File Store Configuration
-# Which backend to use for file storage: "s3" (S3/MinIO) or "postgres" (PostgreSQL Large Objects)
 FILE_STORE_BACKEND = os.environ.get("FILE_STORE_BACKEND", "s3")
 
 S3_FILE_STORE_BUCKET_NAME = (
@@ -2234,7 +2096,6 @@ S3_FILE_STORE_PREFIX = os.environ.get("S3_FILE_STORE_PREFIX") or "onyx-files"
 S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
 S3_VERIFY_SSL = os.environ.get("S3_VERIFY_SSL", "").lower() == "true"
 
-# S3/MinIO Access Keys
 S3_AWS_ACCESS_KEY_ID = os.environ.get("S3_AWS_ACCESS_KEY_ID")
 S3_AWS_SECRET_ACCESS_KEY = os.environ.get("S3_AWS_SECRET_ACCESS_KEY")
 
@@ -2264,7 +2125,6 @@ if _uses_default_object_storage_credentials(
         "production."
     )
 
-# Should we force S3 local checksumming
 S3_GENERATE_LOCAL_CHECKSUM = (
     os.environ.get("S3_GENERATE_LOCAL_CHECKSUM", "").lower() == "true"
 )
@@ -2322,7 +2182,6 @@ LEGACY_COPY_ALL_OBJECTS = (
     os.environ.get("LEGACY_COPY_ALL_OBJECTS", "").lower() == "true"
 )
 
-# GCS (Google Cloud Storage) Configuration
 GCS_FILE_STORE_BUCKET_NAME = os.environ.get("GCS_FILE_STORE_BUCKET_NAME") or None
 GCS_FILE_STORE_PREFIX = os.environ.get("GCS_FILE_STORE_PREFIX") or "onyx-files"
 GCS_PROJECT_ID = os.environ.get("GCS_PROJECT_ID") or None
@@ -2330,10 +2189,8 @@ GCS_PROJECT_ID = os.environ.get("GCS_PROJECT_ID") or None
 # Credentials (ADC) are used — supports GKE Workload Identity, Compute Engine
 # metadata service, and local `gcloud auth application-default login`.
 GCS_SERVICE_ACCOUNT_KEY_PATH = os.environ.get("GCS_SERVICE_ACCOUNT_KEY_PATH") or None
-# Service account key as inline JSON string (alternative to file path).
 GCS_SERVICE_ACCOUNT_KEY_JSON = os.environ.get("GCS_SERVICE_ACCOUNT_KEY_JSON") or None
 
-# Azure Blob Storage Configuration
 AZURE_FILE_STORE_CONTAINER_NAME = (
     os.environ.get("AZURE_FILE_STORE_CONTAINER_NAME") or None
 )
@@ -2377,7 +2234,6 @@ AUTO_PROVISION_DEFAULT_EXTERNAL_APPS = (
     os.environ.get("AUTO_PROVISION_DEFAULT_EXTERNAL_APPS", "false").lower() == "true"
 )
 
-# Onyx-owned OAuth credentials for built-in external apps (managed cloud)
 EXT_APP_SLACK_CLIENT_ID = os.environ.get("EXT_APP_SLACK_CLIENT_ID", "")
 EXT_APP_SLACK_CLIENT_SECRET = os.environ.get("EXT_APP_SLACK_CLIENT_SECRET", "")
 EXT_APP_GMAIL_CLIENT_ID = os.environ.get("EXT_APP_GMAIL_CLIENT_ID", "")
@@ -2410,7 +2266,6 @@ INSTANCE_TYPE = (
 )
 
 
-## Discord Bot Configuration
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
 DISCORD_BOT_INVOKE_CHAR = os.environ.get("DISCORD_BOT_INVOKE_CHAR", "!")
 
@@ -2422,5 +2277,4 @@ DISCORD_BOT_INVOKE_CHAR = os.environ.get("DISCORD_BOT_INVOKE_CHAR", "!")
 STRIPE_PUBLISHABLE_KEY_URL = (
     "https://onyx-stripe-public.s3.amazonaws.com/publishable-key.txt"
 )
-# Override for local testing with Stripe test keys (pk_test_*)
 STRIPE_PUBLISHABLE_KEY_OVERRIDE = os.environ.get("STRIPE_PUBLISHABLE_KEY")

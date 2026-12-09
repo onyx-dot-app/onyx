@@ -49,7 +49,6 @@ FILE_TYPE_TO_FILE_PROCESSOR: dict[
 }
 
 
-# The credential key that holds each source's .pfx certificate, as base64.
 PKCS12_CREDENTIAL_KEYS: dict[DocumentSource, str] = {
     DocumentSource.SHAREPOINT: "sp_private_key",
     DocumentSource.ONEDRIVE: "onedrive_private_key",

@@ -190,7 +190,7 @@ export function SettingRow({
           )}
         </Section>
         {children}
-        <Section alignItems="stretch" height="auto" className="mt-2">
+        <Section alignItems="stretch" height="auto" padding={[2, 0, 0, 0]}>
           <Text font="secondary-body" color="text-03">
             {caption}
           </Text>

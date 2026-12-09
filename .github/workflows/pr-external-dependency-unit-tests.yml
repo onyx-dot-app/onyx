@@ -63,6 +63,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Find the PR's place in a stack
         id: stack
@@ -77,10 +78,7 @@ jobs:
           # token, paths-filter runs git diff from `base`. See stack-position.
           token: ${{ steps.stack.outputs.stack_base == '' && github.token || '' }}
           base: ${{ steps.stack.outputs.stack_base }}
-          list-files: json
           filters: |
-            changed:
-              - '**'
             relevant:
               - 'backend/**'
               - 'pyproject.toml'
@@ -96,7 +94,7 @@ jobs:
       - name: Discover test directories
         id: set-matrix
         env:
-          CHANGED_FILES: ${{ steps.filter.outputs.changed_files || '[]' }}
+          BASE_SHA: ${{ steps.stack.outputs.stack_base || github.event.pull_request.base.sha }}
         run: |
           root=backend/tests/external_dependency_unit
           all=$(find "$root" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
@@ -107,9 +105,12 @@ jobs:
           # runs every directory.
           selected=""
           scope_all=false
-          [ "$(jq length <<<"$CHANGED_FILES")" -gt 0 ] || scope_all=true
-          while IFS= read -r f; do
-            [ -n "$f" ] || continue
+          changed=$(mktemp)
+          if [[ -n "$BASE_SHA" ]]; then
+            git diff --name-only --no-renames -z "$BASE_SHA" "$GITHUB_SHA" > "$changed"
+          fi
+          [[ -s "$changed" ]] || scope_all=true
+          while IFS= read -r -d '' f; do
             if [[ "$f" == deployment/helm/* ]]; then
               selected+="craft_helm"$'\n'
             elif [[ "$f" =~ ^$root/([^/]+)/(.+)\.py$ ]]; then
@@ -130,8 +131,10 @@ jobs:
               done
             else
               scope_all=true
+              break
             fi
-          done < <(jq -r '.[]' <<<"$CHANGED_FILES")
+          done < "$changed"
+          rm -f "$changed"
           if [ "$scope_all" = true ]; then
             selected="$all"
           else

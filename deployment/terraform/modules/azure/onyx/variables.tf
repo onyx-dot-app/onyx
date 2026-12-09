@@ -24,8 +24,6 @@ variable "resource_group_name" {
 variable "tags" {
   type        = map(string)
   description = "Base tags applied to every resource"
-  # Add an owner tag here if your asset inventory expects one. Everything set
-  # here is stamped on every resource this module creates.
   default = {
     "project" = "onyx"
   }
@@ -49,7 +47,6 @@ variable "size" {
   }
 }
 
-# --- Network -----------------------------------------------------------------
 
 variable "create_virtual_network" {
   type        = bool
@@ -138,7 +135,6 @@ variable "network_watcher_resource_group_name" {
   default     = "NetworkWatcherRG"
 }
 
-# --- Storage -----------------------------------------------------------------
 
 variable "storage_account_name" {
   type        = string
@@ -198,7 +194,6 @@ variable "sandbox_archive_noncurrent_expiration_days" {
   }
 }
 
-# --- Postgres ----------------------------------------------------------------
 
 variable "postgres_sku_name" {
   type        = string
@@ -296,7 +291,6 @@ variable "tenant_id" {
   default     = null
 }
 
-# --- Redis -------------------------------------------------------------------
 
 # Azure stopped accepting new Azure Cache for Redis instances, so the redis
 # module now provisions Azure Managed Redis. That sizes by a single SKU name
@@ -313,7 +307,6 @@ variable "redis_high_availability_enabled" {
   default     = false
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 variable "kubernetes_version" {
   type        = string
@@ -495,7 +488,6 @@ variable "create_workload_service_account" {
   default     = true
 }
 
-# --- WAF ---------------------------------------------------------------------
 
 variable "enable_redis" {
   type        = bool
@@ -553,7 +545,6 @@ variable "waf_api_rate_limit_requests_per_5_minutes" {
   default     = 1000
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "action_group_ids" {
   type        = list(string)

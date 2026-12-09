@@ -144,7 +144,6 @@ async def _get_embedding_model_off_loop(
             )
             _PENDING_MODEL_JOBS[job_key] = job
     if is_new_job:
-        # Outside the guard: the callback runs at once if the job is done.
         job.add_done_callback(partial(_forget_model_job, job_key))
 
     # A cancelled request must not cancel the job that other requests share.

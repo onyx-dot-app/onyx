@@ -62,7 +62,6 @@ def _session_set_cookies(response: httpx.Response) -> list[str]:
 async def _assert_clears_session_cookie(response: httpx.Response) -> None:
     session_cookies = _session_set_cookies(response)
     assert len(session_cookies) == 1
-    # Identical to the cookie /auth/logout sends.
     logout_response = await cookie_transport.get_logout_response()
     assert session_cookies[0] == logout_response.headers["set-cookie"]
     attributes = [part.strip() for part in session_cookies[0].split(";")]

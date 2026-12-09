@@ -14,7 +14,6 @@
 
 MODE="icon"
 
-# Parse flags
 while [[ "$1" == --* ]]; do
   case "$1" in
     --illustration)
@@ -40,13 +39,11 @@ fi
 
 SVG_FILE="$1"
 
-# Check if file exists
 if [ ! -f "$SVG_FILE" ]; then
   echo "Error: File '$SVG_FILE' not found" >&2
   exit 1
 fi
 
-# Check if it's an SVG file
 if [[ ! "$SVG_FILE" == *.svg ]]; then
   echo "Error: File must have .svg extension" >&2
   exit 1
@@ -55,16 +52,13 @@ fi
 # Get the base name without extension
 BASE_NAME="${SVG_FILE%.svg}"
 
-# Build the SVGO config based on mode
 if [ "$MODE" = "icon" ]; then
-  # Icons: strip stroke, stroke-opacity, width, and height
   SVGO_CONFIG='{"plugins":[{"name":"removeAttrs","params":{"attrs":["stroke","stroke-opacity","width","height"]}}]}'
 else
   # Illustrations and logos: only strip width and height (preserve all colours)
   SVGO_CONFIG='{"plugins":[{"name":"removeAttrs","params":{"attrs":["width","height"]}}]}'
 fi
 
-# Resolve the template path relative to this script (not the caller's CWD)
 SCRIPT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 
 # Run the conversion into a temp file so a failed run doesn't destroy an existing .tsx
@@ -88,7 +82,6 @@ if bunx @svgr/cli "$SVG_FILE" --typescript --svgo-config "$SVGO_CONFIG" --templa
     exit 1
   fi
 
-  # Icons additionally get stroke="currentColor"
   if [ "$MODE" = "icon" ]; then
     if ! perl -i -pe 's/\{\.\.\.props\}/stroke="currentColor" {...props}/g' "${BASE_NAME}.tsx"; then
       echo "Error: Failed to add stroke attribute" >&2
@@ -102,13 +95,11 @@ if bunx @svgr/cli "$SVG_FILE" --typescript --svgo-config "$SVGO_CONFIG" --templa
     exit 1
   fi
 
-  # Verify required attributes are present in the output
   if ! grep -q 'width={size}' "${BASE_NAME}.tsx" || ! grep -q 'height={size}' "${BASE_NAME}.tsx"; then
     echo "Error: Post-processing did not add required attributes" >&2
     exit 1
   fi
 
-  # For icons, also verify stroke="currentColor" was added
   if [ "$MODE" = "icon" ]; then
     if ! grep -q 'stroke="currentColor"' "${BASE_NAME}.tsx"; then
       echo "Error: Post-processing did not add stroke=\"currentColor\"" >&2

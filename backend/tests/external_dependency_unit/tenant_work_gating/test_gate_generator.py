@@ -181,7 +181,6 @@ def test_redis_unavailable_fails_open() -> None:
 def test_work_gated_false_bypasses_gate_entirely() -> None:
     """Beat templates that don't opt in (`work_gated=False`) never consult
     the set — no matter the flag state."""
-    # Even with enforce on and nothing in the set, all tenants dispatch.
     mock_app = _invoke_generator(
         work_gated=False,
         enabled=True,

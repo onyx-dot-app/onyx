@@ -140,8 +140,6 @@ export default function GraphQLFields({
                 else onImportErrorChange(failed ? t("schema.required") : null);
               }}
             />
-            {/* A refused or unreadable file is never attached, so the control
-                has no clear button; this one keeps the current schema. */}
             {rejected && importError !== null && (
               <Button
                 type="button"

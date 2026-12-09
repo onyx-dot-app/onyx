@@ -18,7 +18,6 @@ on:
       - ".github/workflows/craft-fc-host-agent-kvm.yml"
       - "!**/*.md"
   schedule:
-    # 09:00 UTC daily.
     - cron: "0 9 * * *"
   push:
     tags:
@@ -38,7 +37,6 @@ permissions:
 
 env:
   ARTIFACTS_IMAGE: onyxdotapp/craft-fc-artifacts
-  # The source of the test root drives.
   SOURCE_IMAGE: onyxdotapp/sandbox:v5.1.1
 
 jobs:

@@ -276,7 +276,6 @@ def test_bot_startup_network_calls_hold_no_db_connection(
     slack_setup: _SlackSetup,
 ) -> None:
     recorder = _PoolRecorder()
-    # Skips __init__, which starts threads and a metrics server.
     handler = object.__new__(SlackbotHandler)
     handler.tenant_ids = set()
     handler.socket_clients = {}

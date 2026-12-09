@@ -18,8 +18,6 @@ from onyx.utils.postgres_sanitization import (
     sanitize_string,
 )
 
-# ---- sanitize_string tests ----
-
 
 def test_sanitize_string_strips_nul_bytes() -> None:
     assert sanitize_string("hello\x00world") == "helloworld"
@@ -47,9 +45,6 @@ def test_sanitize_string_preserves_valid_unicode() -> None:
 
 def test_sanitize_string_empty_input() -> None:
     assert sanitize_string("") == ""
-
-
-# ---- sanitize_json_like tests ----
 
 
 def test_sanitize_json_like_handles_plain_string() -> None:
@@ -82,9 +77,6 @@ def test_sanitize_json_like_passes_through_non_strings() -> None:
     assert sanitize_json_like(3.14) == 3.14
     assert sanitize_json_like(True) is True
     assert sanitize_json_like(None) is None
-
-
-# ---- sanitize_document_for_postgres tests ----
 
 
 def test_sanitize_document_for_postgres_removes_nul_bytes() -> None:

@@ -104,8 +104,6 @@ def test_build_input_single_repeatable_label() -> None:
 
 
 def test_build_input_state_id_passed_through() -> None:
-    # The pure builder treats a.state as an already-resolved id (resolution of a
-    # state *name* happens in the dispatch path, not here).
     inp = linear._build_issue_create_input(_args(state="resolved-state-id"))
     assert inp["stateId"] == "resolved-state-id"
 

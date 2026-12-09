@@ -56,7 +56,6 @@ class TestUsageExportAPI:
         self,
         admin_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Seed some chat history data for the report
         seed_chat_history(
             num_sessions=10,
             num_messages=4,
@@ -94,12 +93,10 @@ class TestUsageExportAPI:
                 if str(report_id) in report["report_name"]
             ]
             if new_reports:
-                # The requested report has been generated
                 break
 
             time.sleep(2)
 
-        # Verify the requested report was created
         assert len(new_reports) == 1
         new_report = new_reports[0]
         assert "report_name" in new_report
@@ -110,7 +107,6 @@ class TestUsageExportAPI:
         self,
         admin_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Seed some chat history data
         seed_chat_history(
             num_sessions=20,
             num_messages=4,
@@ -119,7 +115,6 @@ class TestUsageExportAPI:
             persona_id=DEFAULT_PERSONA_ID,
         )
 
-        # Get initial list of reports
         initial_response = client.get(
             f"{API_SERVER_URL}/admin/usage-report",
             headers=admin_user.headers,
@@ -128,7 +123,6 @@ class TestUsageExportAPI:
         initial_reports = initial_response.json()
         initial_count = len(initial_reports)
 
-        # Generate report for the last 30 days
         period_to = datetime.now(tz=timezone.utc)
         period_from = period_to - timedelta(days=30)
 
@@ -142,7 +136,6 @@ class TestUsageExportAPI:
         )
         assert response.status_code == 204
 
-        # Wait for the new report to appear
         max_wait_time = 60
         start_time = time.time()
         current_reports = initial_reports
@@ -162,12 +155,10 @@ class TestUsageExportAPI:
 
         assert len(current_reports) > initial_count
 
-        # Find the new report (the one that wasn't in initial_reports)
         new_reports = [r for r in current_reports if r not in initial_reports]
         assert len(new_reports) > 0
         new_report = new_reports[0]
 
-        # Verify the new report has the expected date range
         assert new_report["period_from"] is not None
         assert new_report["period_to"] is not None
 
@@ -175,7 +166,6 @@ class TestUsageExportAPI:
         self,
         admin_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Test with invalid date format
         response = client.post(
             f"{API_SERVER_URL}/admin/usage-report",
             json={
@@ -199,7 +189,6 @@ class TestUsageExportAPI:
             persona_id=DEFAULT_PERSONA_ID,
         )
 
-        # Get initial count
         initial_response = client.get(
             f"{API_SERVER_URL}/admin/usage-report",
             headers=admin_user.headers,
@@ -207,7 +196,6 @@ class TestUsageExportAPI:
         assert initial_response.status_code == 200
         initial_count = len(initial_response.json())
 
-        # Generate a report
         generate_response = client.post(
             f"{API_SERVER_URL}/admin/usage-report",
             json={},
@@ -215,7 +203,6 @@ class TestUsageExportAPI:
         )
         assert generate_response.status_code == 204
 
-        # Wait for the new report to appear
         max_wait_time = 15
         start_time = time.time()
         reports = []
@@ -233,7 +220,6 @@ class TestUsageExportAPI:
 
             time.sleep(2)
 
-        # Verify we have at least one report
         assert isinstance(reports, list)
         assert len(reports) > initial_count
 
@@ -245,7 +231,6 @@ class TestUsageExportAPI:
         assert "period_from" in first_report
         assert "period_to" in first_report
 
-        # Verify it's a valid UsageReportMetadata object
         report_metadata = UsageReportMetadata(**first_report)
         assert report_metadata.report_name.endswith(".zip")
 
@@ -264,7 +249,6 @@ class TestUsageExportAPI:
         )
         system_usage = _seed_system_usage()
 
-        # Get initial reports count
         initial_response = client.get(
             f"{API_SERVER_URL}/admin/usage-report",
             headers=admin_user.headers,
@@ -279,7 +263,6 @@ class TestUsageExportAPI:
         )
         assert generate_response.status_code == 204
 
-        # Wait for the new report to appear
         max_wait_time = 15
         start_time = time.time()
         reports = []
@@ -301,7 +284,6 @@ class TestUsageExportAPI:
 
         report_name = reports[0]["report_name"]
 
-        # Download the report
         download_response = client.get(
             f"{API_SERVER_URL}/admin/usage-report/{report_name}",
             headers=admin_user.headers,
@@ -313,10 +295,8 @@ class TestUsageExportAPI:
             f"attachment; filename=\"{report_name}\"; filename*=UTF-8''{report_name}"
         )
 
-        # Verify it's a valid zip file
         zip_content = BytesIO(download_response.content)
         with ZipFile(zip_content, "r") as zip_file:
-            # Check that the zip contains expected files
             file_names = zip_file.namelist()
             assert "chat_messages.csv" in file_names
             assert "users.csv" in file_names
@@ -382,12 +362,10 @@ class TestUsageExportAPI:
                     }
                 ]
 
-            # Verify chat_messages.csv has the expected columns
             with zip_file.open("chat_messages.csv") as csv_file:
                 csv_content = csv_file.read().decode("utf-8")
                 csv_reader = csv.DictReader(StringIO(csv_content))
 
-                # Check that all expected columns are present
                 expected_columns = {
                     "session_id",
                     "user_id",
@@ -403,7 +381,6 @@ class TestUsageExportAPI:
                     f"Expected columns {expected_columns}, but got {actual_columns}"
                 )
 
-                # Verify there's at least one row of data
                 rows = list(csv_reader)
                 assert len(rows) > 0, "Expected at least one message in the report"
 
@@ -415,7 +392,6 @@ class TestUsageExportAPI:
                         f"Column {column} has empty value in first row"
                     )
 
-                # Verify specific new fields have appropriate values
                 assert first_row["assistant_name"], "assistant_name should not be empty"
                 assert first_row["user_email"], "user_email should not be empty"
                 assert first_row["number_of_tokens"].isdigit(), (
@@ -432,7 +408,6 @@ class TestUsageExportAPI:
         self,
         admin_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Try to download a report that doesn't exist
         response = client.get(
             f"{API_SERVER_URL}/admin/usage-report/nonexistent_report.zip",
             headers=admin_user.headers,
@@ -443,7 +418,6 @@ class TestUsageExportAPI:
         self,
         basic_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Try to generate a report as non-admin
         response = client.post(
             f"{API_SERVER_URL}/admin/usage-report",
             json={},
@@ -455,7 +429,6 @@ class TestUsageExportAPI:
         self,
         basic_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Try to fetch reports as non-admin
         response = client.get(
             f"{API_SERVER_URL}/admin/usage-report",
             headers=basic_user.headers,
@@ -466,7 +439,6 @@ class TestUsageExportAPI:
         self,
         basic_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Try to download a report as non-admin
         response = client.get(
             f"{API_SERVER_URL}/admin/usage-report/some_report.zip",
             headers=basic_user.headers,
@@ -477,7 +449,6 @@ class TestUsageExportAPI:
         self,
         admin_user: DATestUser,  # noqa: ARG002
     ) -> None:
-        # Seed some data
         seed_chat_history(
             num_sessions=10,
             num_messages=4,
@@ -486,7 +457,6 @@ class TestUsageExportAPI:
             persona_id=DEFAULT_PERSONA_ID,
         )
 
-        # Get initial count of reports
         initial_response = client.get(
             f"{API_SERVER_URL}/admin/usage-report",
             headers=admin_user.headers,
@@ -494,7 +464,6 @@ class TestUsageExportAPI:
         assert initial_response.status_code == 200
         initial_count = len(initial_response.json())
 
-        # Generate multiple reports concurrently
         num_reports = 3
         for _i in range(num_reports):
             response = client.post(
@@ -504,7 +473,6 @@ class TestUsageExportAPI:
             )
             assert response.status_code == 204
 
-        # Wait for all reports to be generated
         max_wait_time = 120
         start_time = time.time()
         reports = []
@@ -522,5 +490,4 @@ class TestUsageExportAPI:
 
             time.sleep(2)
 
-        # Verify we have at least 3 new reports
         assert len(reports) >= initial_count + num_reports

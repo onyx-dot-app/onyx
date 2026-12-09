@@ -9,19 +9,11 @@
   /* Must sit above sticky table headers so the settings page header scrolls
      over pinned columns without being obscured. */
   --z-settings-header: 12;
-  /* A StickyBox: above the content it scrolls over, including Tailwind's
-     z-10 that tab underlines and pinned table headers use, and below the
-     settings header so a sticky header still covers it. */
   --z-sticky: 11;
 
-  /* Modal scrim and card. Below popovers/tooltips so pickers opened from
-     inside a modal stack above it. */
   --z-modal-overlay: 900;
   --z-modal: 1000;
 
-  /* Interactive overlays. Toasts sit above everything but tooltips: a
-     notification is never hidden behind an open menu or modal, and a
-     toast's own button tooltip (its retry action) still shows above it. */
   --z-popover: 1200;
   --z-toast: 1250;
   --z-tooltip: 1300;

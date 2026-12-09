@@ -120,14 +120,11 @@ def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
     code = "print(await mcp__1__acme__remote_3(value='x'))\n"
     stubs = _with_deferred(300)
     text = stubs.program_text(code)
-    # The text does not grow with the deferred functions that the code does
-    # not name.
     assert text == _with_deferred(10).program_text(code)
     assert "async def listed(" in text and "async def mcp__1__acme__remote_3(" in text
     assert "field_3: NotRequired[str]" in text
     assert "remote_4" not in text and "field_4" not in text
     assert PRELUDE_STUBS in text and PRELUDE_STUBS not in stubs.listed_text
-    # Python reads names in NFKC form.
     assert "def mcp__1__acme__remote_5(" in stubs.program_text(
         "await mcp__1__\uff41cme__remote_5()"
     )
@@ -140,7 +137,6 @@ def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
         ("3d_render", "tool_3d_render"),
         ("print", "print_tool"),
         ("class", "class_tool"),
-        # Methods of `class tools` can take the names of the program's globals.
         ("json", "json"),
         ("store", "store"),
         ("tool_search", "tool_search"),
@@ -802,7 +798,6 @@ def test_describe_tool_returns_the_match_of_one_listed_or_deferred_function() ->
         describe("nope")
     with pytest.raises(TypeError):
         describe(1)
-    # The OpenAI shape has no describe function.
     assert (
         "describe_tool"
         not in build_tool_stubs(OPENAI_CODE_MODE, [listed, deferred]).async_functions
@@ -942,7 +937,6 @@ def test_tool_search_matches_argument_names_and_nested_descriptions() -> None:
     assert index is not None
 
     assert [match.name for match in index.search("swatch", 8)] == ["assign_ticket"]
-    # Here the name match ranks above the match on an argument name.
     assert [match.name for match in index.search("assignee", 8)] == [
         "get_assignee",
         "assign_ticket",
@@ -1042,7 +1036,6 @@ def test_tool_search_skips_schema_data() -> None:
     assert index is not None
 
     assert index.search("zebra giraffe okapi", 8) == []
-    # A property named like a data keyword is still a schema.
     assert [match.name for match in index.search("lemur", 8)] == ["set_animal"]
 
 
@@ -1146,7 +1139,6 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     assert "class Mcp13dListItemsResult(TypedDict):" in function.declarations[0]
     ast.parse(_full_text(stubs))
 
-    # Python reads the field `ﬁle` as `file`, which is not the JSON key.
     compatibility: dict[str, JsonValue] = {
         "type": "object",
         "properties": {"ﬁle": {"type": "string"}},

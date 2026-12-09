@@ -47,7 +47,6 @@ function makeResolver(theme: "light" | "dark"): (v: string) => string {
   return resolveVar;
 }
 
-// Turns Tailwind fill/stroke classes and CSS vars into plain SVG attributes.
 function toStandalone(
   svg: string,
   entry: Entry,
@@ -82,7 +81,6 @@ async function render(src: string, size: number): Promise<string> {
   return renderToStaticMarkup(createElement(mod.default, { size }));
 }
 
-// Places several SVGs side by side in one SVG of the given height.
 function compose(parts: string[], height: number, gap: number): string {
   let x = 0;
   const inner = parts.map((svg) => {

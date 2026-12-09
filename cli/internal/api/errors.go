@@ -46,7 +46,6 @@ func IsRetryableReadinessError(err error) bool {
 	if errors.As(err, &apiErr) {
 		return apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode >= http.StatusInternalServerError
 	}
-	// Transport errors and malformed responses can recover on a later request.
 	return true
 }
 

@@ -49,9 +49,7 @@ _VERSION: re.Pattern[str] = re.compile(
 _COMMIT: re.Pattern[str] = re.compile(r"[a-f0-9]{7,40}\Z")
 # Labels the version pattern accepts that name no build; a commit says more.
 _FIXED_LABELS: frozenset[str] = frozenset({"nightly", "dev", "unknown"})
-# A build tag such as "dev-build-main-f9b2636" ends in its short commit.
 _TAG_COMMIT: re.Pattern[str] = re.compile(r"-([a-f0-9]{7,40})\Z")
-# The nightly tag ends in a date, which is also valid hex.
 _NIGHTLY_DATE_TAG: re.Pattern[str] = re.compile(r"nightly-latest-\d{8}")
 
 # Read from OnyxCeleryQueues, so a renamed queue needs no telemetry change.
@@ -106,9 +104,7 @@ SAFE_NUMBER_SETTINGS: tuple[str, ...] = (
     "calendar_future_days",
     "experiment_row_lookback_days",
 )
-# Counts and flags derived from connector configuration.
 CONNECTOR_CONFIG_COUNTS: tuple[str, ...] = ("selection_count", "has_time_filter")
-# Scheduling and sync settings read from connector columns.
 CONNECTOR_ROW_SETTINGS: tuple[str, ...] = (
     "refresh_seconds",
     "prune_seconds",
@@ -135,9 +131,7 @@ class LoginFailure(str, Enum):
     """The login method of a failed sign-in."""
 
     PASSWORD = "password"
-    # The Google OAuth router configured by environment variables.
     OAUTH = "oauth"
-    # The multi-provider OIDC router, which also serves Google provider rows.
     OIDC = "oidc"
     SAML = "saml"
 
@@ -179,7 +173,6 @@ _NESTED_FIELDS: dict[str, frozenset[str]] = {
     "tool_failures": _TOOL_KINDS,
     "login_failures": frozenset(failure.value for failure in LoginFailure),
     "mcp_failures": frozenset(failure.value for failure in MCPFailure),
-    # Standard accounts by their question count in 7 days.
     "users_by_queries_7d": frozenset({"q1", "q2_5", "q6_20", "q21_50", "q51_plus"}),
     "agent_messages_7d": frozenset({"builtin", "custom"}),
     # Provider types; any other provider counts as custom, never by its name.
@@ -391,9 +384,7 @@ _FINAL_FLUSH_SECONDS: float = 5.0
 _MAX_RETRIES: int = 3
 # The retry code for events whose customer is over the service's ingress budget.
 _BUDGET_EXCEEDED: str = "customer_ingress_budget_exceeded"
-# Short-lived processes wait at most this long at exit for their final delivery.
 EXIT_FLUSH_SECONDS: float = 2.0
-# Indexing counter deltas are summed per attempt and stage for this long.
 _STAGE_WINDOW_SECONDS: float = 30.0
 _MAX_STAGE_KEYS: int = 256
 # Each failure count stops here within one window, so an attack cannot grow it without bound.
@@ -474,7 +465,6 @@ def sanitize_data(event_type: str, data: dict[str, Any]) -> dict[str, Any] | Non
 def deployment_key() -> str:
     """The deployment's stable key. The fleet service takes it as a write credential."""
     if MULTI_TENANT:
-        # Cloud has no instance-level key-value store. Its web domain names it.
         return fingerprint("onyx-cloud:" + WEB_DOMAIN)
     from onyx.db.fleet_enrollment import get_or_create_deployment_key
 
@@ -504,7 +494,6 @@ class FailureCounts:
         self.reset()
 
     def reset(self) -> None:
-        # A forked child gets a fresh lock and none of its parent's counts.
         self._lock = threading.Lock()
         self._counts: dict[LoginFailure | MCPFailure, int] = {}
 
@@ -598,7 +587,6 @@ class BoundedTelemetry:
         # Short-lived processes deliver hook events only; their parent reports the process.
         self.report_process: bool = report_process
         self.pid: int = os.getpid()
-        # One ID for this process's runtime and resource events.
         self.instance_id: str = fingerprint(f"{self.pid}:{os.uname().nodename}")
         # deque append/popleft are thread-safe, so emitters take no lock.
         self._queue: deque[_QueuedEvent] = deque()
@@ -623,7 +611,6 @@ class BoundedTelemetry:
         self._deployment: str | None = None
         self._stage_sums: dict[tuple[str, ...], dict[str, Any]] = {}
         self._last_stage_flush: float = time.monotonic()
-        # Source read counts that a collecting process adds to its heartbeat.
         self.health: dict[str, Any] = {}
 
     def emit(
@@ -649,7 +636,6 @@ class BoundedTelemetry:
                 self.invalid += 1
                 self.dropped += 1
                 return False
-            # Concurrent emitters can overshoot the capacity by at most one event each.
             if len(self._queue) >= self.capacity:
                 self.dropped += 1
                 return False
@@ -720,8 +706,6 @@ class BoundedTelemetry:
             raise RuntimeError("Fleet enrollment is not complete")
         customer: str = self._customer
         scope: str | None = None
-        # Each Cloud tenant reports as its own customer inside this deployment.
-        # Shared events describe the whole deployment.
         if MULTI_TENANT and queued.tenant_id and not queued.data.get("shared"):
             scope = str(uuid.uuid5(uuid.NAMESPACE_X500, queued.tenant_id))
             customer = str(uuid.uuid5(uuid.UUID(customer), scope))
@@ -787,14 +771,12 @@ class BoundedTelemetry:
             )
             with response:
                 if response.status_code == 401:
-                    # The service no longer knows the key. Enroll again.
                     self._deployment = None
                 if response.status_code in {400, 413, 422}:
                     # Sending the same batch again cannot succeed.
                     self.rejected += len(self._pending)
                     self.dropped += len(self._pending)
                     self._pending = []
-                # Sent with 429, and with a reply that marks events over budget.
                 retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
                 if not response.ok:
                     raise RuntimeError("telemetry delivery failed")

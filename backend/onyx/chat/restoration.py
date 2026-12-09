@@ -1,7 +1,7 @@
 """Rebuild chat agents and persist file resources needed to resume them."""
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from io import BytesIO
 from typing import Annotated
@@ -117,6 +117,8 @@ def restore_chat_agent(
     on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
+    use_memories: bool = True,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -150,12 +152,12 @@ def restore_chat_agent(
     if isinstance(state, ChatFeatureState):
         chat = ChatFeature(
             is_subagent=not is_root,
-            # A resumed root streams to the chat, as any turn the server starts.
             shows_command_approvals=is_root,
             messages=context.messages,
             tools=tools,
             code_mode=state.code_mode,
             custom_agent_prompt=state.custom_prompt,
+            session_files_prompt=state.session_files_prompt,
             additional_context=state.request_context,
             base_system_prompt=state.base_prompt,
             context_files=state.context_files.restore(),
@@ -166,7 +168,9 @@ def restore_chat_agent(
             reasoning_effort=state.reasoning_effort,
             include_citations=state.include_citations,
             all_injected_file_metadata=state.file_metadata,
-            inject_memories_in_prompt=state.inject_memories,
+            # The admin or the user can turn memory off while a response
+            # waits: this turn's setting wins over the saved one.
+            inject_memories_in_prompt=state.inject_memories and use_memories,
             reminders_enabled=state.reminders_enabled,
             create_subagent=subagent_factory(depth + 1)
             if depth > 0
@@ -186,6 +190,7 @@ def restore_chat_agent(
             )
             else None,
             timezone=state.timezone,
+            attach_tool_hooks=attach_tool_hooks,
         )
         if is_root and on_root_restored is not None:
             on_root_restored(chat)
@@ -251,7 +256,6 @@ def persist_checkpoint_files(
         name = uuid4().hex if unique else hashlib.sha256(file.content).hexdigest()
         file_id = f"{AGENT_CHECKPOINT_FILE_PREFIX}{session_id}/{name}"
         store = get_default_file_store()
-        # Concurrent saves use identical bytes for this session-scoped content ID.
         if unique or not store.has_file(
             file_id, FileOrigin.OTHER, "application/octet-stream"
         ):
@@ -287,8 +291,6 @@ def persist_checkpoint_files(
             if progress.feature_state is not None:
                 state = _FEATURE_STATE.validate_python(progress.feature_state)
                 if isinstance(state, ChatFeatureState):
-                    # Chat files, and each parked program's files for later
-                    # calls and its dump, which each park makes anew.
                     for file in [
                         *state.chat_files,
                         *(

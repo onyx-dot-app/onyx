@@ -32,8 +32,6 @@ import {
 
 const route = ADMIN_ROUTES.CONNECTORS;
 
-// Four columns at the full settings width, three and then two as the
-// `sourcecards` container narrows.
 const SOURCE_CARD_GRID =
   "grid grid-cols-2 @xl/sourcecards:grid-cols-3 @3xl/sourcecards:grid-cols-4 gap-2";
 
@@ -132,7 +130,6 @@ export default function ConnectorsPage() {
       },
       {} as Record<SourceCategory, SourceMetadata[]>
     );
-    // The extra-connectors setting hides the AI & Observability section.
     if (settings.show_extra_connectors === false) {
       const filteredCategories = Object.entries(categories).filter(
         ([category]) => category !== SourceCategory.AiObservability
@@ -146,7 +143,6 @@ export default function ConnectorsPage() {
   }
   const categorizedSources = categorizeSources();
 
-  // When searching, dedupe Popular against whatever is already in results
   const resultIds = searchTerm
     ? new Set(
         Object.values(categorizedSources)
@@ -194,7 +190,6 @@ export default function ConnectorsPage() {
   // Enter or ArrowDown moves to the first card. Escape clears the term,
   // then, on an empty field, leaves it.
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();

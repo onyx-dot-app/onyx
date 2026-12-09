@@ -221,7 +221,7 @@
         "label": "文件读取器"
       },
       "addMemory": {
-        "label": "添加到记忆"
+        "label": "记忆"
       }
     },
     "toolsPopover": {
@@ -1282,8 +1282,8 @@
         "title": "聊天命名模型"
       },
       "searchDecisionModel": {
-        "description": "选择回答使用的检索文档，以及要添加多少上下文。",
-        "title": "搜索选择模型"
+        "description": "选择回答使用的检索文档，以及要添加多少上下文。决策模型成本较低，推荐在此使用。",
+        "title": "搜索决策模型"
       },
       "taskModels": {
         "loadFailed": "无法加载任务模型",
@@ -1419,7 +1419,8 @@
         "settingsUpdateFailed": "更新设置失败",
         "systemPromptUpdateFailed": "更新系统提示词失败",
         "toolsUpdateFailed": "更新工具失败",
-        "unknownError": "发生未知错误"
+        "unknownError": "发生未知错误",
+        "memoryDreamingModelUpdateFailed": "无法更新记忆模型"
       },
       "tools": {
         "description": "对话可以使用的工具和能力。此项不适用于智能体。",
@@ -1445,7 +1446,19 @@
       },
       "browser": {
         "title": "浏览器",
-        "description": "允许智能体在其沙盒中使用网页浏览器。用户可以在聊天面板中观看并接管控制。"
+        "description": "允许智能体使用网页浏览器。用户可以在聊天面板中观看沙盒浏览器。"
+      },
+      "chromeBrowser": {
+        "title": "使用用户的 Chrome",
+        "description": "允许聊天通过 Onyx 扩展使用用户自己的 Chrome。Onyx 在使用每个网站前会询问用户。页面文本、页面 URL 和表单值会发送给 Onyx 和模型提供商。代理点击的链接可能会打开用户未批准的网站；代理只有在批准后才能使用该网站。"
+      },
+      "memory": {
+        "title": "记忆",
+        "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
+      },
+      "memoryDreamingModel": {
+        "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
+        "title": "记忆模型"
       }
     },
     "connector": {
@@ -4178,7 +4191,9 @@
           "serviceAccount": "服务账号",
           "oauth": "OAuth",
           "ntlm": "NTLM",
-          "kerberos": "Kerberos"
+          "kerberos": "Kerberos",
+          "oauthClient": "OAuth 客户端",
+          "apiToken": "API 令牌"
         },
         "descriptions": {
           "sharepointClientSecret": "选择此模式后，SharePoint 连接器将使用客户端密钥进行身份验证。你需要提供客户端 ID 和客户端密钥。",
@@ -4190,7 +4205,9 @@
           "azureDatalakeClientSecret": "连接器使用应用注册的客户端密码登录。请提供客户端 ID、目录 ID 和密码。请在容器上为应用分配 Storage Blob Data Reader 角色。",
           "azureDatalakeCertificate": "连接器使用上传到应用注册的证书登录。请提供客户端 ID、目录 ID、PFX 文件及其密码。请在容器上为应用分配 Storage Blob Data Reader 角色。",
           "azureDatalakeAccountKey": "连接器使用存储帐户的密钥为每个请求签名。请提供帐户名称及其一个访问密钥。",
-          "s3AssumeRole": "选择此模式后，Amazon EC2 实例将代入其现有角色来访问 S3。无需其他凭据。"
+          "s3AssumeRole": "选择此模式后，Amazon EC2 实例将代入其现有角色来访问 S3。无需其他凭据。",
+          "zendeskOAuthClient": "连接器使用 Zendesk 管理中心中的 OAuth 客户端登录。将客户端类型设为“机密”，并提供客户端 ID 和密钥。",
+          "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。"
         }
       },
       "oauth": {
@@ -6170,9 +6187,6 @@
         "selfHosted": {
           "title": "自托管和自定义"
         },
-        "decisions": {
-          "title": "决策"
-        },
         "voice": {
           "title": "语音"
         }
@@ -6232,6 +6246,10 @@
           },
           "validation": {
             "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL"
+          },
+          "imageDeployment": {
+            "title": "图像部署",
+            "description": "目标 URI 指向图像模型部署。此提供商的图像模型将使用该部署。"
           }
         },
         "bedrock": {
@@ -6658,8 +6676,7 @@
         },
         "editButton": {
           "ariaLabel": "编辑 {provider}"
-        },
-        "defaultsFor": "以下用途的默认提供商："
+        }
       },
       "toasts": {
         "providerDeleteFailed": "删除提供商失败：{message}",
@@ -6723,7 +6740,7 @@
             "lost": "没有选中其他聊天模型。聊天将关闭。"
           },
           "imageGeneration": {
-            "lost": "没有其他已连接的图像模型。图像生成将关闭。"
+            "lost": "未选择其他图像模型。图像生成将关闭。"
           },
           "imageProcessing": {
             "lost": "没有选择其他视觉模型。图像描述将关闭。"
@@ -6743,6 +6760,9 @@
         "chat": {
           "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "聊天"
+        },
+        "decisions": {
+          "title": "决策"
         },
         "imageGeneration": {
           "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
@@ -10497,6 +10517,21 @@
       "sharing": {
         "title": "共享",
         "description": "成员可以与他人和群组共享技能。技能管理员始终可以共享。"
+      },
+      "hooks": {
+        "title": "插件钩子",
+        "ALL": {
+          "label": "所有插件",
+          "description": "为用户开启的每个插件的钩子都会运行。"
+        },
+        "ORG_INSTALLED": {
+          "label": "仅组织插件",
+          "description": "仅运行已发布且为必需或默认安装的插件的钩子。"
+        },
+        "OFF": {
+          "label": "关闭",
+          "description": "不运行任何插件钩子。"
+        }
       }
     }
   },
@@ -10553,6 +10588,37 @@
           "title": "提醒"
         },
         "title": "高级选项"
+      },
+      "argumentOverrides": {
+        "title": "工具参数覆盖",
+        "description": "为智能体设置一个参数。模型看不到它。使用 {example} 从聊天请求的标头中填入值。",
+        "add": {
+          "label": "添加覆盖",
+          "disabledTooltip": "请先为智能体添加一个包含可接受参数的操作的集成。"
+        },
+        "tool": {
+          "placeholder": "选择工具",
+          "option": "{integration} · {action}"
+        },
+        "argument": {
+          "placeholder": "选择参数"
+        },
+        "value": {
+          "ariaLabel": "值",
+          "placeholder": "42 或 {example}"
+        },
+        "remove": {
+          "ariaLabel": "移除覆盖"
+        },
+        "error": {
+          "argumentRequired": "请选择一个参数。",
+          "invalidPlaceholder": "只允许使用 {example} 占位符。"
+        },
+        "warning": {
+          "actionUnavailable": "此操作已不在该集成中。",
+          "argumentUnavailable": "此操作已没有此参数。"
+        },
+        "invalid": "请修正工具参数覆盖。"
       },
       "avatar": {
         "edit": {
@@ -12234,6 +12300,9 @@
           "thinking": {
             "label": "思考中..."
           },
+          "readingMemory": {
+            "label": "正在读取记忆..."
+          },
           "updatingMemory": {
             "label": "正在更新记忆..."
           },
@@ -12266,6 +12335,9 @@
           },
           "browsing": {
             "label": "正在浏览网页..."
+          },
+          "searchingChats": {
+            "label": "正在搜索过往对话..."
           }
         },
         "internalSearch": {
@@ -12295,34 +12367,46 @@
           }
         },
         "memory": {
-          "default": {
-            "status": "记忆"
+          "checking": {
+            "status": "正在检查记忆"
           },
-          "disabled": {
-            "text": "记忆工具已禁用"
+          "checked": {
+            "status": "已检查记忆"
+          },
+          "checkFailed": {
+            "status": "无法查看记忆"
           },
           "updating": {
-            "status": "正在更新记忆..."
+            "status": "正在更新记忆"
           },
           "updated": {
             "status": "已更新记忆"
           },
-          "viewMemoriesButton": {
-            "tooltip": "查看记忆"
-          },
           "failed": {
-            "status": "无法更新记忆"
+            "status": "记忆未保存"
           },
-          "notUpdated": {
-            "status": "未更新记忆"
+          "disabled": {
+            "text": "记忆工具已禁用"
+          },
+          "searching": {
+            "status": "正在过往对话中搜索“{query}”"
+          },
+          "searched": {
+            "status": "已在过往对话中搜索“{query}”"
+          },
+          "searchFailed": {
+            "status": "无法搜索过往对话"
+          },
+          "view": {
+            "tooltip": "查看记忆"
           }
         },
         "memoryTag": {
-          "added": {
-            "label": "已添加到记忆"
-          },
           "updated": {
-            "label": "已更新记忆"
+            "label": "{count, plural, =1 {已更新记忆} other {已更新记忆 (#)}}"
+          },
+          "view": {
+            "tooltip": "查看记忆"
           }
         },
         "postgres": {
@@ -12440,6 +12524,7 @@
         "runSummary": {
           "webSearch": "搜索了网页",
           "search": "搜索了您的文档",
+          "query": "查询了知识库",
           "read": "阅读了网页",
           "browser": "使用了浏览器",
           "command": "{count, plural, other {运行了 # 条命令}}",
@@ -12580,7 +12665,7 @@
                 "status": "{phase, select, running {正在点击元素} failed {无法点击元素} canceled {已取消} other {已点击元素}}"
               },
               "type": {
-                "status": "{phase, select, running {正在输入“{text}”} failed {无法输入“{text}”} canceled {已取消} other {已输入“{text}”}}"
+                "status": "{phase, select, running {正在输入“{text}”} failed {无法输入文本} canceled {已取消} other {已输入“{text}”}}"
               },
               "hover": {
                 "status": "{phase, select, running {正在悬停在元素上} failed {无法悬停在元素上} canceled {已取消} other {已悬停在元素上}}"
@@ -13502,6 +13587,23 @@
       },
       "files": {
         "title": "文件"
+      },
+      "chrome": {
+        "title": "你的 Chrome",
+        "ready": "已可供智能体使用",
+        "hidden": "智能体的标签页",
+        "where": "{host} · 你电脑上的 Chrome",
+        "whereOnly": "你电脑上的 Chrome",
+        "show": "在 Chrome 中显示",
+        "showError": "无法显示该标签页。请打开 Chrome 后重试。",
+        "stop": "停止使用你的 Chrome",
+        "stopError": "无法停止。请重试。",
+        "missing": {
+          "title": "你的 Chrome 未连接",
+          "description": "请在 Chrome 中开启 Onyx 扩展并登录 Onyx。",
+          "turnOff": "关闭",
+          "error": "无法关闭你的 Chrome。请重试。"
+        }
       }
     },
     "find": {
@@ -13633,6 +13735,16 @@
         "error": "无法上传文件。请重试。"
       },
       "answerError": "无法响应该页面。请重试。"
+    },
+    "chromeBrowser": {
+      "switch": {
+        "title": "你的 Chrome",
+        "description": "使用你的登录状态",
+        "notConnected": "未连接",
+        "getExtension": "获取 Chrome 扩展程序",
+        "label": "在此聊天中使用你的 Chrome",
+        "error": "无法更改你的 Chrome。请重试。"
+      }
     },
     "toolCards": {
       "read": {
@@ -14122,6 +14234,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "没有模型支持此功能。",
       "placeholder": "选择模型",
       "globalDefault": {
         "label": "全局默认"
@@ -14299,8 +14412,9 @@
         "imageGeneration": "默认图像",
         "imageProcessing": "默认图像处理",
         "chatNaming": "默认聊天命名",
-        "searchSelection": "默认搜索选择",
+        "searchSelection": "默认搜索决策",
         "stt": "默认 STT",
+        "memoryDreaming": "默认记忆",
         "tts": "默认 TTS"
       },
       "capabilities": {
@@ -15006,6 +15120,12 @@
         "searchOption": "搜索",
         "title": "默认应用模式"
       },
+      "defaultBrowser": {
+        "chromeOption": "你的 Chrome",
+        "description": "新聊天开始时使用的浏览器；每个聊天保留自己的“你的 Chrome”开关。侧边栏聊天在你的 Chrome 已连接时使用它。你的 Chrome 需要 Onyx 扩展程序。在其他聊天中，如果 Chrome 未连接，代理会请你连接它。多模型和 Deep Research 回答不使用浏览器。",
+        "sandboxOption": "沙盒浏览器",
+        "title": "默认浏览器"
+      },
       "defaultModel": {
         "description": "{appName} 会在您的对话中默认使用此模型。",
         "title": "默认模型"
@@ -15135,34 +15255,34 @@
       }
     },
     "memory": {
-      "addLineButton": {
-        "label": "添加行",
-        "maxReached": "已达到 {count} 条记忆的上限"
+      "editInput": {
+        "placeholder": "告诉 {appName} 要更改什么"
       },
+      "editPrompt": "更新我的记忆：",
       "empty": {
-        "addButton": {
-          "ariaLabel": "添加记忆"
-        },
-        "description": "添加希望 {appName} 记住的个人笔记或记忆。",
-        "getStarted": "还没有记忆。点击“添加行”开始。",
-        "noMatches": "没有与搜索匹配的记忆。"
-      },
-      "item": {
-        "placeholder": "输入或粘贴个人笔记或记忆"
-      },
-      "lineCount": {
-        "label": "{count, plural, one {行} other {行}}"
+        "description": "{appName} 还没有任何记忆。它会在你聊天时保存你的偏好和更正。",
+        "title": "暂无记忆"
       },
       "modal": {
-        "description": "让 {appName} 在聊天中引用这些存储的笔记和记忆。",
-        "searchPlaceholder": "搜索..."
+        "description": "{appName} 记住的关于你的内容。如需更改，请在聊天中告诉 {appName}。",
+        "updated": "更新于 {date}",
+        "missing": {
+          "description": "之后的更改已将其删除。",
+          "title": "{path} 已不存在"
+        },
+        "resize": "调整文件列表大小",
+        "loadFailed": {
+          "title": "无法加载你的记忆",
+          "description": "请关闭此窗口后重试。"
+        }
       },
       "referenceStoredMemories": {
         "description": "允许 {appName} 在对话中引用已存储的记忆。",
         "title": "引用已存储的记忆"
       },
-      "removeLineButton": {
-        "label": "移除行"
+      "searchPastChats": {
+        "description": "当你询问过往对话时，允许 {appName} 搜索它们。",
+        "title": "搜索过往对话"
       },
       "title": "记忆",
       "toasts": {
@@ -15170,12 +15290,17 @@
         "saved": "偏好设置已保存"
       },
       "updateMemories": {
-        "description": "允许 {appName} 生成并更新已存储的记忆。",
+        "description": "允许 {appName} 在你聊天时保存并更新记忆。",
         "title": "更新记忆"
       },
       "viewAll": {
-        "description": "全部记忆",
-        "title": "查看/添加"
+        "label": "查看全部 ({count})"
+      },
+      "sources": {
+        "label": "来源",
+        "added": "添加于 {date}",
+        "untitled": "未命名聊天",
+        "dream": "由每日整理更新"
       }
     },
     "personalPreferences": {
@@ -16295,7 +16420,9 @@
           "author": "作者",
           "homepage": "主页",
           "license": "许可证",
-          "notUsed": "Onyx 不使用的部分"
+          "notUsed": "Onyx 不使用的部分",
+          "localServers": "本地 MCP 服务器（{count}）",
+          "skippedHooks": "Onyx 跳过的钩子（{count}）"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
@@ -16439,7 +16566,7 @@
       "note": {
         "askAdmin": "请询问管理员"
       },
-      "localServer": "本地服务器",
+      "localServer": "本地服务器。Onyx 不运行本地（stdio）MCP 服务器。",
       "noUrl": "无服务器 URL",
       "turnOn": {
         "label": "开启",
@@ -16491,7 +16618,8 @@
         "skills": "技能 · {count}",
         "integrations": "集成 · {count}",
         "unused": "Onyx 不使用的部分",
-        "warnings": "警告"
+        "warnings": "警告",
+        "hooks": "钩子 · {count}"
       },
       "integrationsNote": "保存会开启您已经可以使用的集成。插件从不授予集成的访问权限。",
       "integrationsNoteOff": "保存后插件仍为关闭状态，因此不会开启任何集成。",
@@ -16595,7 +16723,8 @@
           "personal": "你已添加此市场。",
           "company": "你的组织已经在使用此市场。"
         },
-        "advanced": "高级"
+        "advanced": "高级",
+        "official": "使用 Anthropic 官方市场"
       },
       "sync": {
         "now": "立即同步",
@@ -16706,6 +16835,22 @@
       "apply": "{count, plural, one {应用于 # 个插件} other {应用于 # 个插件}}",
       "publishWarning": {
         "description": "应用后，组织中的所有人都可以使用所选插件。已发布的插件无法再设为私有。只有组织级技能管理员可以删除它们。"
+      }
+    },
+    "hooks": {
+      "label": "钩子",
+      "intro": "插件开启时，钩子会在沙盒中运行命令，或设置工具参数。Onyx 运行标记为“运行”的钩子，并跳过其他钩子。",
+      "columns": {
+        "event": "事件",
+        "command": "命令",
+        "status": "状态"
+      },
+      "allTools": "所有工具",
+      "typeOnly": "{type} 钩子",
+      "presetArgument": "将 {name} 设为 {value}",
+      "state": {
+        "runs": "运行",
+        "skipped": "已跳过"
       }
     }
   },
@@ -16861,7 +17006,8 @@
       "available": {
         "none": "你已安装所有可用的技能。"
       },
-      "adminSettings": "管理你组织的技能"
+      "adminSettings": "管理你组织的技能",
+      "partlySupported": "部分支持"
     },
     "integrations": {
       "title": "集成",
@@ -16935,8 +17081,7 @@
         "none": "你已安装所有可用的插件。"
       },
       "manageMarketplaces": "管理市场",
-      "adminSettings": "管理你组织的插件",
-      "nameInUse": "未加载：{name} 已被 {plugin}（{source}）使用"
+      "adminSettings": "管理你组织的插件"
     },
     "skillPage": {
       "title": "技能",
@@ -17011,7 +17156,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "技能 · {count}",
-        "integrations": "集成 · {count}"
+        "integrations": "集成 · {count}",
+        "hooks": "钩子 · {count}"
       }
     },
     "search": "搜索",

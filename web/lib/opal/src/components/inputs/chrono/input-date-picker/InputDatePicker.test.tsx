@@ -12,10 +12,6 @@ function renderEmpty() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Typing
-// ---------------------------------------------------------------------------
-
 describe("typing", () => {
   it("fills each segment in turn and commits on Enter", async () => {
     const user = setupUser();
@@ -88,10 +84,6 @@ describe("typing", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Pasting
-// ---------------------------------------------------------------------------
-
 describe("pasting", () => {
   it.each([
     ["month", "10/19/2026"],
@@ -154,10 +146,6 @@ describe("pasting", () => {
     expect(fields.onChange).toHaveBeenCalledWith(new Date(2026, 9, 19));
   });
 });
-
-// ---------------------------------------------------------------------------
-// Actions
-// ---------------------------------------------------------------------------
 
 it("Escape on the calendar button returns focus to the first segment", async () => {
   const user = setupUser();

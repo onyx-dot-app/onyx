@@ -77,7 +77,6 @@ func TestInstallSkillPutsReadableFilesAndSkipsTheSameVersion(t *testing.T) {
 		t.Fatalf(".version = %q", b)
 	}
 
-	// The same version reads no data: a reader that fails proves it.
 	again, err := s.InstallSkill(context.Background(), SkillSpec{
 		Name: "report", Version: "v1", Size: int64(len(archive)), SHA256: sum(archive),
 	}, failingReader{})

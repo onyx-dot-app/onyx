@@ -16,16 +16,8 @@ export const initialState: OnboardingState = {
   stepIndex: 0,
   steps: ADMIN_STEPS,
   data: {},
-  isButtonActive: true,
   isLoading: false,
 };
-
-// Steps that ask nothing of the user, so their button is always active.
-function asksNothing(step: OnboardingStep): boolean {
-  return (
-    step === OnboardingStep.OptionalSetup || step === OnboardingStep.PostStep
-  );
-}
 
 export function onboardingReducer(
   state: OnboardingState,
@@ -39,7 +31,6 @@ export function onboardingReducer(
         ...state,
         currentStep: nextStep,
         stepIndex: STEP_CONFIG[nextStep].index,
-        isButtonActive: asksNothing(nextStep) ? true : state.isButtonActive,
         error: undefined,
       };
     }
@@ -61,7 +52,6 @@ export function onboardingReducer(
         ...state,
         currentStep: action.step,
         stepIndex: STEP_CONFIG[action.step].index,
-        isButtonActive: asksNothing(action.step) ? true : state.isButtonActive,
         error: undefined,
       };
 
@@ -69,12 +59,6 @@ export function onboardingReducer(
       return {
         ...state,
         data: { ...state.data, ...action.payload },
-      };
-
-    case OnboardingActionType.SET_BUTTON_ACTIVE:
-      return {
-        ...state,
-        isButtonActive: action.isButtonActive,
       };
 
     case OnboardingActionType.SET_LOADING:
@@ -99,8 +83,6 @@ export function onboardingReducer(
             steps: action.steps,
             currentStep: OnboardingStep.PreStep,
             stepIndex: 0,
-            // The intro asks nothing, so Next starts enabled, as in RESET.
-            isButtonActive: true,
           };
 
     case OnboardingActionType.RESET:

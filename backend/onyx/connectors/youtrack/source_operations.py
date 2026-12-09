@@ -79,10 +79,7 @@ _RETRY: Retry = _BoundedRetry(
 ISSUE_PAGE_SIZE: int = 100
 SLIM_PAGE_SIZE: int = 1000
 _LISTING_PAGE_SIZE: int = 500
-# Each page re-reads the last tenth of the previous one, which absorbs that
-# many deletions between two requests.
 _PAGE_OVERLAP_DIVISOR: int = 10
-# A walk still paging past this is a server that ignores $skip.
 _MAX_PAGES: int = 100_000
 # Listings (projects, users, one issue's comments) are held in memory whole.
 _MAX_LISTED_ITEMS: int = 250_000

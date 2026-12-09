@@ -23,7 +23,6 @@ from tests.integration.common_utils.reset import downgrade_postgres, upgrade_pos
 REVISION = "d5f9b2a4c3e8"
 PREVIOUS_REVISION = f"{REVISION}-1"
 
-# Non-default values for every moved column, keyed by the `user` column name.
 CUSTOM_USER_VALUES: dict[str, Any] = {
     "default_model": "Provider__openai__gpt-6-luna",
     "temperature_override_enabled": True,
@@ -75,8 +74,6 @@ DEFAULT_PREFERENCES: dict[str, Any] = {
 }
 
 
-# The one column whose name changes: `user.user_preferences` holds the
-# instructions.
 USER_NAME_OF = {"instructions": "user_preferences"}
 PREFERENCES_NAME_OF = {"user_preferences": "instructions"}
 DEFAULT_USER_VALUES = {

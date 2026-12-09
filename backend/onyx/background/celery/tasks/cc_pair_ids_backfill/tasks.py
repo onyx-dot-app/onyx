@@ -193,7 +193,6 @@ def backfill_cc_pair_ids_task(
         OnyxRedisLocks.CC_PAIR_IDS_BACKFILL_LOCK,
         timeout=_BACKFILL_LOCK_TIMEOUT_S,
     )
-    # Another run for this tenant holds the lock and is making progress.
     if not lock.acquire(blocking=False):
         return
     try:

@@ -151,7 +151,6 @@ from shared_configs.configs import MODEL_SERVER_HOST, MODEL_SERVER_PORT
 
 logger = setup_logger()
 
-# How often a copy that waits for its write checks for pod shutdown.
 _SLOT_CHECK_SECONDS = 1.0
 # The most writes of one dedupe copy: other writers can take names after
 # the listing.
@@ -314,8 +313,6 @@ def publish(
                     if artifact is not None and requested.title is None
                     else _short_text(requested.title, PUBLISH_FILES_MAX_TITLE_CHARS)
                 )
-                # A file with no render still publishes. Once the budget is
-                # spent, no render looks up its file or logs.
                 rendered: RenderedPreview | None = None
                 if (
                     posixpath.splitext(path)[1].lower() in RENDER_PREVIEW_SUFFIXES
@@ -353,7 +350,6 @@ def publish(
                         ),
                     )
                 )
-            # A Stop during the last copy publishes nothing.
             cancellation.check()
     except BaseException:
         # A failed clean-up must not replace the call's own error or Stop.
@@ -533,8 +529,6 @@ def materialize(
         )
         for item in arguments.items
     ]
-    # Each copy to make: its index, file, directory, name, and whether
-    # the name is the file's chat file name.
     copies: list[tuple[int, ListedArtifact, str, str, bool]] = []
     with artifact_errors("The copy"):
         with get_session_with_current_tenant() as db_session:
@@ -572,9 +566,6 @@ def materialize(
             ref = turn.start_call()
             files = turn.sandbox.session_files(ref)
         pool = file_copies.file_copy_pool()
-        # Each listed directory: the size of each regular file by name, None
-        # for any other entry, and whether the listing is cut. The names that
-        # this call wrote or found taken join it.
         listings: dict[str, tuple[dict[str, int | None], bool]] = {}
         # Why the sandbox stopped responding, once it did.
         stopped: str | None = None
@@ -613,8 +604,6 @@ def materialize(
                         )
                 # An overwrite outside the chat file names needs no listing.
                 names, truncated = listings.get(item_directory, ({}, False))
-                # In place, as file_copies.in_place: a regular file of the
-                # file's size.
                 cached = prefixed and names.get(name) == file.file_size_bytes
                 # Each candidate is cut to fit the name limits; partial binds
                 # the requested name, which the loop below rebinds.
@@ -799,7 +788,6 @@ def delete_approval_details(
     ]
     if not deletes:
         return None
-    # Each artifact's or unresolved target's card name and line
     entries: dict[UUID | str, tuple[str, str]] = {}
     also: list[JsonValue] = []
     try:
@@ -832,7 +820,6 @@ def delete_approval_details(
                     )
                     continue
                 name = _card_path(file)
-                # A lookup always sets the newest version.
                 versions = file.latest_version_number
                 entries[file.library_file_id] = (
                     name,
@@ -972,7 +959,6 @@ def manage(
                         with get_session_with_current_tenant() as db_session:
                             rename_chat_artifact(db_session, file.library_file_id, name)
                             db_session.commit()
-                            # The target can name an older version.
                             newest = _published_file(
                                 db_session,
                                 user_id,
@@ -1455,7 +1441,6 @@ def search_artifacts(
     rankings: list[list[UUID]] = []
     for index, terms in enumerate(term_sets):
         if index in chunks_by_query:
-            # The files that the query's chunks found, by their best chunk.
             found: dict[UUID, None] = {}
             for chunk in chunks_by_query[index]:
                 artifact_id = by_document_id.get(chunk.document_id)

@@ -362,7 +362,6 @@ def get_cc_pair_runs(
     such errors, open or resolved, ``superseded`` leaves out or keeps the
     failed runs a newer run of their kind followed, and ``resolved`` the runs
     an admin resolved."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )
@@ -553,7 +552,6 @@ def get_cc_pair_throughput(
     slices of the window (the window's default count without it, see
     ``docs_indexed_per_slice``), and lists the runs that overlap it, also per
     slice."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     if (
         get_readable_connector_credential_pair_for_user(cc_pair_id, db_session, user)
         is None
@@ -736,7 +734,6 @@ def get_cc_pair_full_info(
         connector_credential_pair_id=cc_pair_id,
     )
 
-    # Get latest permission sync attempt for status
     latest_permission_sync_attempt = None
     if cc_pair.access_type.is_perm_synced():
         latest_permission_sync_attempt = (
@@ -910,14 +907,12 @@ def update_cc_pair_status(
         )
         redis_connector.stop.set_fence(True)
 
-        # Request cancellation for any active indexing attempts for this cc_pair
         active_attempts = get_unfinished_index_attempts_for_cc_pair(
             db_session, cc_pair_id
         )
 
         for attempt in active_attempts:
             try:
-                # The status commit below commits the cancel.
                 task_id = _cancel_index_attempt__no_commit(
                     db_session, attempt, reason="Connector paused."
                 )
@@ -970,7 +965,6 @@ def update_cc_pair_status(
         extra={"status": status_update_request.status.value},
     )
 
-    # this speeds up the start of indexing by firing the check immediately
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_INDEXING,
         kwargs={"tenant_id": tenant_id},
@@ -1304,7 +1298,6 @@ def get_cc_pair_document_types(
 ) -> CCPairDocumentTypeBreakdown:
     """Indexed documents per source MIME type. A separate route, because the
     count reads every document of the pair and the detail page must load fast."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )
@@ -1484,7 +1477,6 @@ def associate_credential_to_connector(
         # seconds instead of one full-fanout interval.
         maybe_mark_tenant_active(tenant_id, caller="cc_pair_lifecycle")
 
-        # trigger indexing immediately
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_INDEXING,
             priority=OnyxCeleryPriority.HIGH,

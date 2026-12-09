@@ -62,6 +62,11 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
 
     Paste your **API Key**.
 
+    If the Target URI points to an image model deployment, such as an `images/generations` URL,
+    select **Image Deployment**. Image models on this provider then use that deployment. If you clear it,
+    image models are called by their model name. To use a chat deployment and an image deployment,
+    add a separate Azure OpenAI provider for each Target URI.
+
     <img className="rounded-image" src="/assets/admins/ai_models/azure_oai_provider_config.webp" alt="Azure OpenAI provider setup dialog"/>
   </Step>
 
@@ -70,6 +75,11 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
     type the name of the model behind your deployment (for example, `gpt-4.1`) and click **Add Model**.
 
     Repeat for each deployment that shares this resource and API key.
+
+    For an image deployment, do not use **Add Model**. **Add Model** adds a chat model,
+    and the connection test fails for an image model. Instead,
+    select the image model behind your deployment (for example, `gpt-image-1-mini`) in the **Models** list.
+    Image models show the **Image** badge.
   </Step>
 
   <Step title="Set Models Access">

@@ -134,7 +134,6 @@ from shared_configs.contextvars import INDEX_ATTEMPT_INFO_CONTEXTVAR
 
 logger = setup_logger(propagate=False)
 
-# How often a running FUTURE attempt re-checks whether the reindex finalizes.
 _FINALIZING_RECHECK_INTERVAL_S = 60
 
 INDEXING_TRACER_NUM_PRINT_ENTRIES = 5
@@ -222,9 +221,6 @@ def _get_connector_runner(
 
     task = attempt.connector_credential_pair.connector.input_type
 
-    # Plain values for the closure: it runs inside exception handlers, where
-    # lazy ORM attribute loads can raise (e.g. ``PendingRollbackError``) and
-    # replace the exception being handled.
     credential_id = attempt.connector_credential_pair.credential.id
     connector_id = attempt.connector_credential_pair.connector.id
     source = attempt.connector_credential_pair.connector.source
@@ -270,7 +266,6 @@ def _get_connector_runner(
                     index_attempt_id=attempt.id,
                 )
 
-            # Validate the connector settings.
             if not INTEGRATION_TESTS_MODE:
                 runnable_connector.validate_connector_settings()
 
@@ -717,7 +712,6 @@ def connector_document_extraction(
 
     index_attempt = None
     last_batch_num = 0  # used to continue from checkpointing
-    # comes from _run_indexing
     with get_session_with_current_tenant() as db_session:
         index_attempt = get_index_attempt(
             db_session,
@@ -838,7 +832,6 @@ def connector_document_extraction(
             )
 
         if index_attempt.is_backfill:
-            # exactly the requested window, outside the incremental cursor
             window_start, window_end = _get_backfill_window(index_attempt)
         else:
             window_start = _get_incremental_window_start(
@@ -861,15 +854,11 @@ def connector_document_extraction(
             else:
                 window_end = datetime.now(tz=timezone.utc)
 
-        # set time range in db
         index_attempt.poll_range_start = window_start
         index_attempt.poll_range_end = window_end
         index_attempt.connector_config_hash = connector_config_hash
         db_session.commit()
 
-        # TODO: maybe memory tracer here
-
-        # Set up connector runner
         try:
             connector_runner = _get_connector_runner(
                 db_session=db_session,
@@ -882,8 +871,6 @@ def connector_document_extraction(
                 should_stop=callback.should_stop if callback is not None else None,
             )
         except ConnectorStopSignal as e:
-            # A stop while validation waits for the source's API budget cancels
-            # the attempt, as a stop during extraction does.
             logger.info(
                 "Marking attempt %s as canceled due to a stop signal during validation.",
                 index_attempt_id,
@@ -950,7 +937,6 @@ def connector_document_extraction(
                     uses_conversion_stage=lister_mode,
                 )
 
-                # checkpoint resumption OR the connector already finished.
                 if (
                     isinstance(connector_runner.connector, CheckpointedConnector)
                     and resuming_from_checkpoint
@@ -970,8 +956,6 @@ def connector_document_extraction(
                         docprocessing_priority,
                     )
                     if lister_mode:
-                        # The stub batches that the last attempt listed and
-                        # did not convert get this attempt's next numbers.
                         stub_batches_taken_over = stub_storage.renumber_old_batches(
                             last_batch_num
                         )
@@ -1000,7 +984,6 @@ def connector_document_extraction(
                 db_session=db_session,
             )
 
-        # Save initial checkpoint
         save_checkpoint(
             db_session=db_session,
             index_attempt_id=index_attempt_id,
@@ -1027,7 +1010,6 @@ def connector_document_extraction(
     total_doc_batches_queued = 0
     total_failures = 0
     document_count = 0
-    # The listing pauses while conversion is far behind it.
     backpressure = (
         ListingBackpressure(index_attempt_id, db_connector.source)
         if lister_mode
@@ -1051,7 +1033,6 @@ def connector_document_extraction(
         with get_session_with_current_tenant() as db_session:
             ensure_source_node_exists(redis_client, db_session, db_connector.source)
 
-        # Main extraction loop
         while checkpoint.has_more:
             logger.debug(
                 "Running '%s' connector with checkpoint: %s",
@@ -1079,7 +1060,6 @@ def connector_document_extraction(
                 if callback and callback.should_stop():
                     raise ConnectorStopSignal("Connector stop signal detected")
 
-                # will exception if the connector/index attempt is marked as paused/failed
                 with get_session_with_current_tenant() as db_session_tmp:
                     _check_connector_and_attempt_status(
                         db_session_tmp,
@@ -1102,7 +1082,6 @@ def connector_document_extraction(
                             docprocessing_priority = OnyxCeleryPriority.HIGH
                             recheck_finalizing = False
 
-                # save record of any failures at the connector level
                 if failure is not None:
                     if failure.exception is not None:
                         with sentry_sdk.new_scope() as scope:
@@ -1137,7 +1116,6 @@ def connector_document_extraction(
                         total_failures, document_count, batch_num, failure
                     )
 
-                # Save checkpoint if provided
                 if next_checkpoint:
                     checkpoint = next_checkpoint
 
@@ -1211,7 +1189,6 @@ def connector_document_extraction(
                 if not document_batch:
                     continue
 
-                # Clean documents and create batch
                 doc_batch_cleaned = strip_null_characters(document_batch)
 
                 # Resolve parent_hierarchy_raw_node_id to parent_hierarchy_node_id
@@ -1249,7 +1226,6 @@ def connector_document_extraction(
                 logger.debug("Indexing batch of documents: %s", batch_description)
                 memory_tracer.increment_and_maybe_trace()
 
-                # Store and queue docprocessing
                 with time_stage(IndexAttemptStage.DOC_BATCH_STORE, index_attempt_id):
                     batch_storage.store_batch(batch_num, doc_batch_cleaned)
 
@@ -1266,7 +1242,6 @@ def connector_document_extraction(
                         batch_num=batch_num,
                         priority=docprocessing_priority,
                         is_backfill=is_backfill,
-                        # See send_docprocessing_batch: no resend path.
                         expires=None,
                     )
 
@@ -1281,15 +1256,10 @@ def connector_document_extraction(
                     index_attempt_id,
                 )
 
-            # Check checkpoint size periodically
             CHECKPOINT_SIZE_CHECK_INTERVAL = 100
             if batch_num % CHECKPOINT_SIZE_CHECK_INTERVAL == 0:
                 check_checkpoint_size(checkpoint)
 
-            # Save latest checkpoint
-            # NOTE: checkpointing is used to track which batches have
-            # been sent to the filestore, NOT which batches have been fully indexed
-            # as it used to be.
             with get_session_with_current_tenant() as db_session:
                 save_checkpoint(
                     db_session=db_session,
@@ -1357,7 +1327,6 @@ def connector_document_extraction(
                 # marks the pair invalid.
                 if is_primary and not is_backfill:
                     if not index_attempt:
-                        # should always be set by now
                         raise RuntimeError("Should never happen.")
 
                     VALIDATION_ERROR_THRESHOLD = 5
@@ -1515,7 +1484,6 @@ def _dispatch_stub_batches(
     is_backfill: bool,
     task_id: str | None,
 ) -> None:
-    # Imported here: run_docconversion imports this module.
     from onyx.background.indexing.run_docconversion import dispatch_stub_batches
 
     dispatch_stub_batches(

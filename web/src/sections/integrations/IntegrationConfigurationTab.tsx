@@ -192,14 +192,12 @@ export default function IntegrationConfigurationTab({
       if (signInChanged) Object.assign(update, signInPayload(signIn));
       if (config) update.config = config;
       const saved = await updateIntegration(integration.id, update);
-      // The response leaves out secrets and gives the schema as stored.
       setSignIn(signInDraftFromDetail(saved));
       if (saved.config.shape === "openapi")
         setRest(restDraftFrom(saved.config));
       if (saved.config.shape === "graphql") setGraphql(saved.config);
       setPresetCredentials({});
       toast.success(t("saved"));
-      // A new schema or server syncs the actions again.
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
       await refresh();

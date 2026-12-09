@@ -105,12 +105,10 @@ def get_external_access_permission(repo: GitHubRepository) -> ExternalAccess:
     Get the external access permission for a repository.
     This functionality requires Enterprise Edition.
     """
-    # Check if EE is enabled
     if not global_version.is_ee_version():
         # For the MIT version, return an empty ExternalAccess (private document)
         return ExternalAccess.empty()
 
-    # Fetch the EE implementation
     ee_get_external_access_permission = cast(
         Callable[[GitHubRepository], ExternalAccess],
         fetch_versioned_implementation(

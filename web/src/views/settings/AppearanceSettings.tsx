@@ -267,7 +267,6 @@ export default function AppearanceSettings() {
           </Section>
         </InputVertical>
 
-        {/* Chat is always full width on mobile widths. */}
         {!isMobile && (
           <AppearanceSelect
             preference="transcriptWidth"
@@ -309,7 +308,6 @@ export default function AppearanceSettings() {
           preference="interfaceFont"
           value={interfaceFont}
           onValueChange={(font) => {
-            // The response also refreshes the appearance cookie.
             void updatePreferences(
               { interface_font: font },
               "/api/user/appearance"

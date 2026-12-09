@@ -399,7 +399,6 @@ def _suspended(agent: Agent, state: dict[str, JsonValue]) -> ExecutionCheckpoint
             agent_id=agent.id,
             status=RunStatus.SUSPENDED,
             steps=[],
-            # The suspended step declared the agent's tools.
             progress=RunProgress(
                 step_limit=3,
                 tools=[tool.definition for tool in agent.tools],
@@ -422,7 +421,6 @@ _AGENT_TOOLS = [
 @pytest.mark.parametrize(
     ("saved_code_mode", "offered", "preferred"),
     [
-        # Code mode names the preferred tool as a function of its programs.
         (
             True,
             [EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME, *_AGENT_TOOLS],
@@ -546,7 +544,6 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     assert state.status == RunStatus.SUSPENDED, state.failure
     assert run.wait_for_idle(10)
     captured = run.capture().model_dump(mode="json")
-    # A chat run's id is its response's message id.
     checkpoint = ExecutionCheckpoint.model_validate(
         {**captured, "run_state": {**captured["run_state"], "run_id": "7"}}
     )
@@ -599,7 +596,6 @@ def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
 
 
 def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
-    # Restoration receives the turn's configured tools, skill tools included.
     llm = ScriptedLLM([Delta(content="done")])
     original = _chat_feature(
         llm,
@@ -652,7 +648,6 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
 
     names, _, request = _offered(llm)
     assert names == ["execute_code", "wait"]
-    # The catalog names the functions that programs call
     assert "- triage: Sort." in request
     assert "`tools.skills_read`" in request
     assert "`tools.skills_list`" in request
@@ -737,3 +732,61 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("use_memories", [True, False])
+def test_a_resumed_chat_reads_memory_only_while_this_turn_allows_it(
+    use_memories: bool,
+) -> None:
+    """An admin or the user can turn memory off while a response waits for an
+    approval; the resumed turn's setting wins over the saved one."""
+    llm = FakeModelClient(
+        lambda _request, _signal: AssistantMessage(content=[TextContent(text="done")])
+    )
+    context = AgentState(messages=[UserMessage(content="Hi")])
+    chat = ChatFeature(
+        messages=context.messages,
+        tools=[],
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=UserMemoryContext(user_info=UserInfo()),
+        llm=llm,
+        reasoning_effort=ReasoningEffort.LOW,
+        include_citations=False,
+        inject_memories_in_prompt=True,
+        reminders_enabled=False,
+    )
+    agent = chat.agent(context, agent_id="memory-agent")
+    checkpoint = ExecutionCheckpoint(
+        agent_state=agent.state,
+        run_state=RunState(
+            run_id="suspended-run",
+            agent_id=agent.id,
+            status=RunStatus.SUSPENDED,
+            steps=[],
+            progress=RunProgress(
+                step_limit=3,
+                feature_state=chat.capture_state().model_dump(mode="json"),
+            ),
+        ),
+    )
+    rebuilt = restore_chat_agent(
+        checkpoint,
+        0,
+        llm=llm,
+        tools=[],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        use_memories=use_memories,
+    ).feature
+    assert isinstance(rebuilt, ChatFeature)
+    assert rebuilt.inject_memories is use_memories

@@ -24,7 +24,6 @@ def time_str_to_utc(datetime_str: str) -> datetime:
     # Remove all timezone abbreviations in parentheses
     normalized = re.sub(r"\([A-Z]+\)", "", datetime_str).strip()
 
-    # Remove any remaining parentheses and their contents
     normalized = re.sub(r"\(.*?\)", "", normalized).strip()
 
     candidates: list[str] = [normalized]
@@ -36,7 +35,6 @@ def time_str_to_utc(datetime_str: str) -> datetime:
     if label_stripped and label_stripped != normalized:
         candidates.append(label_stripped)
 
-    # Fix common format issues (e.g. "0000" => "+0000")
     for candidate in list(candidates):
         if " 0000" in candidate:
             fixed = candidate.replace(" 0000", " +0000")
@@ -56,7 +54,6 @@ def time_str_to_utc(datetime_str: str) -> datetime:
     raise ValueError(f"Unable to parse datetime string: {datetime_str}")
 
 
-# TODO: use this function in other connectors
 def datetime_from_utc_timestamp(timestamp: int) -> datetime:
     """Convert a Unix timestamp to a datetime object in UTC"""
 
@@ -188,7 +185,6 @@ def process_onyx_metadata(
 
 def get_oauth_callback_uri(base_domain: str, connector_id: str) -> str:
     if CONNECTOR_LOCALHOST_OVERRIDE:
-        # Used for development
         base_domain = CONNECTOR_LOCALHOST_OVERRIDE
     return f"{base_domain.strip('/')}/connector/oauth/callback/{connector_id}"
 

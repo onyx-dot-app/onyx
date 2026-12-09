@@ -53,7 +53,6 @@ _USER_B = "user-b@companyb.com"
 # A companyb.com identity offered to provider A, which only allows companya.com.
 _EVE = "eve@companyb.com"
 
-# Two providers that allow the same domain, to exercise the no-auto-link path.
 _PROVIDER_C = "mock-c"
 _PROVIDER_D = "mock-d"
 _ISSUER_C = "issuer-c"
@@ -332,7 +331,6 @@ async def test_two_providers_live_login_and_domain_gate(
     logins = ((_PROVIDER_A, _USER_A), (_PROVIDER_B, _USER_B))
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url=_WEB_DOMAIN) as client:
-        # Both providers log in end-to-end on the one instance.
         for provider, email in logins:
             resp = await _drive_login(client, provider, email)
             assert resp.status_code == 302, resp.text

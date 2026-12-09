@@ -24,11 +24,13 @@ restricting a provider to groups needs EE.
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.
 - **An admin** connects decision providers from the Decisions group of Add
-  Provider on AI Providers. No product feature uses a decision model yet.
-- **Each AI Providers section has its own providers.** A chat provider, a
-  decision provider and a voice provider of one vendor (for example OpenAI)
-  are separate rows, each with its own name, key, access and delete. The admin
-  enters the key once in each section.
+  Provider on AI Providers. A decision model can be the Search Decision
+  Model, which internal search uses to rank and expand sections.
+- **One provider holds every model its type offers.** For OpenAI, OpenRouter,
+  Vercel AI Gateway and Zoom, one row (the merged home row) holds the type's
+  chat, decision and voice models, and one modal edits them. Rows saved one per
+  section before keep their section, and each still has its own name, key,
+  access and delete.
 - **A user** picks a model per chat, or keeps the agent's model, or the
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.
@@ -58,8 +60,8 @@ Its neighbours own:
 - [[chat-preferences]]: the task-model selectors on the Chat Preferences page
   and the personal default model setting.
 - [[voice]]: the voice runtime that reads the STT and TTS defaults.
-- [[image-generation]]: the hidden provider rows that image-generation
-  configs own.
+- [[image-generation]]: the image models that chat rows hold, and the
+  IMAGE_GENERATION role that picks the one in use.
 
 ---
 
@@ -88,7 +90,16 @@ provider. MANAGE_LLMS bypasses the group check, never the agent check.
 **Building the client.** The factories and the public search API build the
 `LLMProviderView` from the chosen model's saved configuration only. That
 configuration applies even to a dated variant that provider listings hide.
-`ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
+**Capabilities.** A model's capabilities are a fact about the model, never a
+per-row copy. `llm/capabilities.py:model_capabilities` resolves them in one
+pathway: the static catalog (voice catalog, then the vendored catalog through
+`find_model_obj`), else the facts stored on the row for a model the catalog does
+not know (discovery results, an admin's choices), else the type's default
+(`model_supports_chat`). `ModelConfiguration.llm_model_flow_types` returns
+`row_model_capabilities`, limited to what the row may hold; writers diff
+`stored_flow_types`. SQL filters use `db/llm.py:model_capability_clause`, which
+matches decision and voice capabilities by catalog name and the rest by stored
+flow. `ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
 view reads flows in one query per batch of models, not one per model.
 `llm/factory.py:llm_from_provider` resolves
 `max_input_tokens` (configured value, else the model catalog) and temperature
@@ -100,14 +111,18 @@ merges the request and env headers, then the provider headers
 
 **Purpose.** `llm_provider.purpose` (`LLMProviderPurpose`: chat, decision or
 voice) is the one section of AI Providers a row serves.
-`db/llm.py:PURPOSE_FLOW_TYPES` lists the capabilities each purpose's models may
+`llm/capabilities.py:PURPOSE_FLOW_TYPES` lists the capabilities each purpose's models may
 carry: chat rows hold chat, vision, reasoning and image models; decision rows
 only DECISION models; voice rows only STT and TTS models.
-`db/llm.py:provider_purposes` lists the purposes each type can serve.
+`llm/capabilities.py:provider_purposes` lists the purposes each type can serve.
+`llm/capabilities.py:row_flow_types` widens this for a type's merged home row
+(`_MERGED_HOME_PURPOSE`: chat for OpenAI, OpenRouter and Vercel, voice for
+Zoom), which may hold every capability its type offers.
 `PUT /admin/llm/provider` saves chat and voice rows
-(`resolve_upsert_purpose`); `PUT /admin/llm/decision-provider` saves decision
-rows. Each refuses a row of another purpose and a model with another section's
-capability, so no API save mixes sections. Lookups by provider type for an LLM
+(`resolve_upsert_purpose`), and a merged row's decision models through the
+same save: a model sent with `supports_decisions` gains DECISION once the live
+or bundled catalog confirms it. `PUT /admin/llm/decision-provider` saves
+decision rows. Each refuses a model with a capability its row cannot hold. Lookups by provider type for an LLM
 call (`fetch_first_llm_provider`, the name and type lookups) read chat rows
 only (`chat_provider_clause`). Revision `a466739e2e2a` split the older mixed
 rows.
@@ -124,7 +139,7 @@ the search settings ([[document-index]]).
 |---|---|
 | `get_default_llm` (CHAT) | raises `ValueError` |
 | `get_default_llm_with_vision` (IMAGE_PROCESSING) | returns `None`; image summarization is off |
-| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION) | returns `None`; caller uses its own model |
+| `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION, MEMORY_DREAMING) | returns `None`; caller uses its own model |
 | `get_search_selection_llm` | returns the caller's `fallback`, never the naming model |
 | `get_contextual_rag_llm_for_search_settings` | not a role; returns `None` when neither these nor the PRESENT search settings name a model |
 
@@ -132,21 +147,33 @@ the search settings ([[document-index]]).
 user access check. An admin designation applies
 to every user.
 
+**Enabled models.** `ModelConfiguration.is_enabled` means that the admin
+enabled the model on its provider, so model pickers show it; each picker also
+filters by capability. Migration `a4c7e1f93b20` renamed the column from
+`is_visible`. The API keeps `is_visible` as a deprecated alias
+(`server/manage/llm/models.py:EnabledModelFields`): requests may send it, and
+`is_enabled` wins when both are sent; responses echo it with the same value.
+
 **Setting a role.** `db/llm.py:set_role_model` upserts the role's row after
 `model_can_hold_role` checks the model's capabilities; `clear_role` deletes it.
-Holding CHAT or IMAGE_PROCESSING makes the model visible. The other
-roles do not, so a hidden model can be the naming or selection model and stay
-out of the chat picker. A provider edit cannot remove, hide (for the
-visible roles) or strip a capability from a model that holds a role
-(`_validate_provider_model_defaults`), or remove a model that Contextual
-Retrieval uses.
+Holding CHAT, IMAGE_PROCESSING, STT, TTS or IMAGE_GENERATION (`_ENABLED_ROLES`)
+enables the model. The other roles do not, so a disabled model can be the
+naming or selection model and stay out of the chat picker. A provider edit
+cannot remove, disable (for the enabled roles) or strip a capability from a model
+that holds a role (`_validate_provider_model_defaults`, and
+`apply_image_model_changes__no_commit` for the image models), or remove a model
+that Contextual Retrieval uses.
 
 **One save.** `PUT /admin/llm/provider` also carries `default_changes` (roles
 to move or clear; a model with no `provider_id` is on the provider being saved)
-and `image_models` (connect, disconnect or rename, by name). `upsert_llm_provider`
-applies them in the provider's transaction, so a save never half-applies. When
-the save leaves no image default and connects an image model, the first one
-connected takes the role, unless `default_changes` clears it.
+and `image_models` (select, deselect or rename, by name, with `is_enabled`).
+`upsert_llm_provider` applies them in the provider's transaction, so a save
+never half-applies. A sent image model gets a row with the IMAGE_GENERATION
+flow; a deselected one keeps its row, hidden. The chat list
+(`model_configurations`) omits image models, so an omitted row with that flow
+keeps its row and selection. When the save leaves no image default and selects
+an image model, the first one selected takes the role, unless
+`default_changes` clears it.
 `chat_default_candidate` names a model to make the chat default only if it can
 serve chat: a first provider's typed model, whose capabilities the client does
 not know.
@@ -208,8 +235,8 @@ spend lands on the ceiling like the key-based providers'. On every auto-update
 sync, the playground re-applies
 the rule to each provider's models
 (`backend/onyx/llm/well_known_providers/auto_update_service.py:_offered_on_playground`):
-a model hidden on release appears once it qualifies, and a retired one stays
-hidden. OpenRouter has no lab catalog, so the sync judges its saved models
+a model disabled on release appears once it qualifies, and a retired one stays
+disabled. OpenRouter has no lab catalog, so the sync judges its saved models
 without one (`PLAYGROUND_RULE_ONLY_PROVIDERS`). A chat default that stops qualifying is then replaced by the first
 provider's playground default (`_replace_unoffered_chat_default`). Craft's fallback
 uses the same default, and `llm/factory.py:llm_from_provider` refuses a model on Onyx's
@@ -225,27 +252,28 @@ choice, score) with probabilities, through
 `llm/decisions/client.py:DecisionClient`, not through LiteLLM. Decision
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
-decision rows. It stores the selected models with only the DECISION
-capability, hidden, with their admin names (`custom_display_names`), and
-removes a deselected model, except one with a cost override, which keeps its
-row without the capability. It applies the save's `default_changes` in the same
+decision rows. As on every other row, each listed model keeps a row with the
+DECISION capability and its admin name (`display_names`), and `is_enabled` is
+its selection: deselecting disables a model and never deletes it. It applies the save's `default_changes` in the same
 transaction. On the web,
 `web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
 standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
-selects models with `is_visible`, and `submitProvider` sends the selection
+selects models with `is_enabled`, and `submitProvider` sends every listed model and the selection
 to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
 AI Gateway it lists the decision models from the vendor's catalog
 (`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
 (`sync_model_configurations`) writes to chat rows only and never adds a
-decision-only model to one. There is no decision role: no product
-feature uses a decision model yet, so none is selected. Only the admin test
-endpoints build decision clients, to check credentials. A Zoom provider signs
+decision-only model to one. The SEARCH_SELECTION role takes a chat or a
+decision model (`db/llm.py:ROLE_REQUIREMENTS`). For a decision-only model,
+`llm/factory.py:get_search_selection_decision_client` builds the client search
+uses, and `get_search_selection_llm` returns the fallback LLM. The admin test
+endpoints also build decision clients, to check credentials. A Zoom provider signs
 each decision request with a fresh token from its own key and secret
 (`llm/decisions/factory.py:build_decision_client`).
 
 **Voice models.** A voice model is a `model_configuration` with an `STT` or
-`TTS` flow on a voice row. An admin selects it with `is_visible` in the voice
-modal, and the STT and TTS defaults are `model_role` rows that
+`TTS` flow on a voice row or a merged home row. An admin selects it with
+`is_enabled` in the provider's modal, and the STT and TTS defaults are `model_role` rows that
 `/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
 each type's voice models for the well-known descriptors. `azure_speech` and
 `elevenlabs` serve only voice. The admin listing shows voice rows, and
@@ -311,15 +339,16 @@ voice row holds the Scribe model.
    clears matching values, and for a nameless provider it matches both the
    empty name and the provider id. A new writer of that string must use the
    same format.
-10. `image-gen-rows-hidden-from-list` **Image-generation configs own hidden
-    provider rows.** Each config made with its own credentials has its own
-    `LLMProvider` named `Image Gen - <image_provider_id>`. The provider list
-    hides these rows, and every provider's image-only models, unless the caller
-    passes `include_image_gen=true` (also on `GET /provider/{id}`); image models
-    then carry `supports_image_generation`. A client that syncs providers,
-    such as the Terraform provider, must pass it, or it reads those rows as
-    deleted. [[image-generation]] explains why its writes do not use the
-    provider upsert.
+10. `image-models-hidden-from-list` **Image-only models are left out of
+    provider listings by default.** The admin provider list hides every
+    provider's image-only models unless the caller passes
+    `include_image_gen=true` (also on `GET /provider/{id}`); image models then
+    carry `supports_image_generation`, and the list adds
+    `default_image_generation`. A client that syncs providers, such as the
+    Terraform provider, must pass it, or it reads those rows as deleted. The
+    chat-side listings drop a provider with no chat or vision model, such as a
+    former "Image Gen - …" provider that serves one image model
+    ([[image-generation]]).
 11. `env-lock-every-litellm-call` **Every LiteLLM call goes through the env
     lock.** A new path that calls LiteLLM outside
     `llm/multi_llm.py:LitellmLLM._completion`
@@ -383,17 +412,19 @@ voice row holds the Scribe model.
     and call-like text that names no declared tool stays part of the answer;
     after `NONE`, all call-like text stays part of the answer.
     Only the providers that receive `AUTO` reuse the whole cached prefix on a
-    final step. Claude through Anthropic, Vertex, OpenRouter or a proxy receives
+    final step. Claude through Anthropic, Vertex, Azure AI Foundry, OpenRouter or a proxy receives
     `NONE`, and its prompt cache counts a changed tool choice as a change to the
     messages, so the message history misses on that step. Raw calls
     (`invoke_raw`, `stream_raw`, used by the gateway) do not send `AUTO` for
     `NONE`: `_completion` omits the schemas of a `NONE` request to the providers
     in `PROVIDERS_WITHOUT_NONE_TOOL_CHOICE` and sends `NONE` to other models.
-17. `one-purpose-per-row` **A provider row serves one section.** A save that
-    gives a model a capability outside `PURPOSE_FLOW_TYPES[purpose]` fails with
-    `VALIDATION_ERROR`, and the purpose never changes after creation. A new
-    write path that adds flows must check the row's purpose, or it makes a
-    mixed row that the AI Providers page cannot open in one modal.
+17. `one-purpose-per-row` **A row holds only the capabilities its row may
+    hold.** A save that gives a model a capability outside
+    `row_flow_types(provider, purpose)` fails with `VALIDATION_ERROR`, and the
+    purpose never changes after creation. Only a type's merged home row mixes
+    sections. A new write path that adds flows must check `row_flow_types`.
+    A row that holds a voice model or a voice default cannot be limited to
+    agents.
 
 ---
 
@@ -451,8 +482,8 @@ voice row holds the Scribe model.
   `ROLE_REQUIREMENTS` entry. If the name is longer than the `model_role.role`
   column, add a new migration that widens it; never edit a migration that has
   shipped. Write the factory with an explicit
-  empty-role behaviour, and add the role to `_VISIBLE_ROLES` only if the model
-  must show in the chat picker. Copy CHAT_NAMING:
+  empty-role behaviour, and add the role to `_ENABLED_ROLES` only if its
+  picker lists selected models (chat, voice and image models). Copy CHAT_NAMING:
   `git grep -n ModelRole.CHAT_NAMING backend/onyx` lists its writer, factory
   and admin route.
 - `new-call-site` **An LLM call site.** Copy a `get_default_utility_llm` caller; list them with

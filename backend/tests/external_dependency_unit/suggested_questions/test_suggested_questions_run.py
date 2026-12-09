@@ -50,8 +50,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# Name, one-hot index of its vector, text. The decoys share index 0. Each text
-# is long enough for the junk rules and shares few words with the others.
 DOCS = [
     (
         "remote",
@@ -110,7 +108,6 @@ def seeded(
     dim = search_settings.final_embedding_dim
     pair = make_cc_pair(db_session)
     index = get_default_document_index(search_settings, None)
-    # Clean up whatever setup created, even if setup fails part way.
     try:
         _clear_pool()
         now = datetime.now(UTC)
@@ -132,7 +129,6 @@ def seeded(
             chunk = make_chunk(doc_id, content=text)
             chunk = chunk.model_copy(
                 update={
-                    # The title the writing prompt shows.
                     "source_document": chunk.source_document.model_copy(
                         update={"semantic_identifier": doc_id}
                     ),
@@ -214,7 +210,6 @@ def models(seeded: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str,
         "EmbeddingModel",
         MagicMock(from_db_model=MagicMock(return_value=embedder)),
     )
-    # Spy on the real search, to see what each question actually returned.
     real_search = verification._search_everything
     state["searched"] = {}
 

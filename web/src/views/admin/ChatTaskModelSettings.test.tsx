@@ -41,8 +41,7 @@ const providers: LLMProviderView[] = [
         id: 11,
         name: "gpt-6-sol",
         display_name: "GPT-6 Sol",
-        effectiveDisplayName: "GPT-6 Sol",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: true,
         supports_reasoning: false,
@@ -51,8 +50,7 @@ const providers: LLMProviderView[] = [
         id: 12,
         name: "gpt-6-luna",
         display_name: "GPT-6 Luna",
-        effectiveDisplayName: "GPT-6 Luna",
-        is_visible: true,
+        is_enabled: true,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -61,8 +59,7 @@ const providers: LLMProviderView[] = [
         id: 13,
         name: "gpt-legacy",
         display_name: "GPT Legacy",
-        effectiveDisplayName: "GPT Legacy",
-        is_visible: false,
+        is_enabled: false,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
@@ -89,8 +86,7 @@ providers.push({
       id: 21,
       name: "search-mini",
       display_name: "Search Mini",
-      effectiveDisplayName: "Search Mini",
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: null,
       supports_image_input: false,
       supports_reasoning: false,
@@ -227,7 +223,7 @@ describe("ChatTaskModelSettings", () => {
     await renderTaskModels();
 
     expect(await screen.findByText("Chat Naming Model")).toBeInTheDocument();
-    expect(screen.getByText("Search Selection Model")).toBeInTheDocument();
+    expect(screen.getByText("Search Decision Model")).toBeInTheDocument();
     expect(taskSelector(0)).toHaveValue("Chat Default");
     expect(taskSelector(1)).toHaveValue("Chat Default");
     expect(screen.queryByText("(Optional)")).not.toBeInTheDocument();

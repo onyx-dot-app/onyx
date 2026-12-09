@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from typing import Any, TypedDict, Unpack
 from uuid import UUID
 
-from sqlalchemy import Column, delete, desc, inspect, select
+from sqlalchemy import Column, desc, inspect, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.schema import ScalarElementColumnDefault
@@ -12,6 +12,7 @@ from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.enums import (
     AccountType,
     DefaultAppMode,
+    DefaultBrowser,
     InterfaceFont,
     MotionPreference,
     PopupDismissal,
@@ -22,7 +23,6 @@ from onyx.db.integration_connection import delete_connections_for_user__no_commi
 from onyx.db.models import (
     AccessToken,
     Assistant__UserSpecificConfig,
-    Memory,
     User,
     UserPreferences,
 )
@@ -35,7 +35,7 @@ from onyx.db.users import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.models import ReasoningEffort
-from onyx.server.manage.models import MemoryItem, UserSpecificAssistantPreference
+from onyx.server.manage.models import UserSpecificAssistantPreference
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -109,6 +109,7 @@ class UserPreferenceValues(TypedDict, total=False):
     language: str | None
     chat_background: str | None
     default_app_mode: DefaultAppMode
+    default_browser: DefaultBrowser
     interface_font: InterfaceFont
     response_font: ResponseFont
     motion: MotionPreference
@@ -116,6 +117,7 @@ class UserPreferenceValues(TypedDict, total=False):
     dynamic_conversations: bool
     use_memories: bool
     enable_memory_tool: bool
+    search_past_chats: bool
     instructions: str | None
     chosen_assistants: list[int] | None
     visible_assistants: list[int]
@@ -141,7 +143,9 @@ def fetch_user_preferences(user: User, db_session: Session) -> UserPreferences:
         if isinstance(column.default, ScalarElementColumnDefault)
     }
     if user.is_anonymous:
-        defaults.update(use_memories=False, enable_memory_tool=False)
+        defaults.update(
+            use_memories=False, enable_memory_tool=False, search_past_chats=False
+        )
     return UserPreferences(user_id=user.id, **defaults)
 
 
@@ -162,50 +166,6 @@ def upsert_user_preferences__no_commit(
         .values(user_id=user_id, **values)
         .on_conflict_do_update(index_elements=[UserPreferences.user_id], set_=values)
     )
-
-
-def replace_user_memories__no_commit(
-    db_session: Session, user_id: UUID, memories: list[MemoryItem]
-) -> None:
-    """Make the user's memories match `memories`."""
-    # ID-based upsert: use real DB IDs from the frontend to match memories.
-    incoming_ids = {m.id for m in memories if m.id is not None}
-
-    # Delete existing rows not in the incoming set (scoped to user_id)
-    existing_memories = list(
-        db_session.scalars(select(Memory).where(Memory.user_id == user_id)).all()
-    )
-    existing_ids = {mem.id for mem in existing_memories}
-    ids_to_delete = existing_ids - incoming_ids
-    if ids_to_delete:
-        db_session.execute(
-            delete(Memory).where(
-                Memory.id.in_(ids_to_delete),
-                Memory.user_id == user_id,
-            )
-        )
-
-    # Update existing rows whose IDs match
-    existing_by_id = {mem.id: mem for mem in existing_memories}
-    for item in memories:
-        if item.id is not None and item.id in existing_by_id:
-            existing_by_id[item.id].memory_text = item.content
-
-    # Create new rows for items without an ID
-    new_items = [m for m in memories if m.id is None]
-    if new_items:
-        db_session.add_all(
-            [Memory(user_id=user_id, memory_text=item.content) for item in new_items]
-        )
-
-
-def get_memories_for_user(
-    user_id: UUID,
-    db_session: Session,
-) -> Sequence[Memory]:
-    return db_session.scalars(
-        select(Memory).where(Memory.user_id == user_id).order_by(Memory.id.desc())
-    ).all()
 
 
 def get_all_user_assistant_specific_configs(

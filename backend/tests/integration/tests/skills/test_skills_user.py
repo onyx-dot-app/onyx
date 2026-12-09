@@ -134,12 +134,3 @@ def test_non_owner_cannot_delete_skill(
         headers=basic_user.headers,
     )
     assert response.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# Notes on coverage shifted to ``test_skills_admin.py``
-# ---------------------------------------------------------------------------
-# - Create behavior is covered by the single user-facing ``POST /plugins/skill-bundle``
-#   path in ``test_skills_personal.py`` and ``test_skills_admin.py``.
-# - Disabled skill admin-side behaviour is covered by the admin patch and
-#   unified list flow in ``test_skills_admin.py``.

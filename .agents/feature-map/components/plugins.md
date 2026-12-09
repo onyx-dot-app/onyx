@@ -103,6 +103,11 @@ Group or user restriction needs EE.
   the same header, with the installed items as cards in sections by group
   (integrations by kind) and a filter button over those groups. The catalog has one section per source (its title opens the source; at most 9 cards),
   and cards in three columns with the icon, name, description and a + button.
+  A plugin card shows a "Partly supported" tag when a part of the plugin does
+  not run in Onyx (`lib/plugins/support.ts:isPartlySupported`: unused parts,
+  local stdio MCP servers, skipped hook entries); the Overview's "Not used in
+  Onyx" lists them. The add-marketplace form has a button that fills in
+  Anthropic's `anthropics/claude-plugins-official`.
   The Plugins catalog takes each plugin of
   `lib/plugins/directory.ts:memberPluginEntries` that is not installed, with
   one source per marketplace; its + installs in one click. The Installed
@@ -285,7 +290,9 @@ uploaded plugins: each row has `kind` (`skill` or `plugin`) and
 `GET /plugins/{id}` add `plugin`: the skills, the plugin.json fields and the
 needs with their state for the user ([[skills#plugin-upload]]). The plugin page's Overview shows "N of M
 integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
-(`lib/plugins/hooks.ts:usePluginDetail`) for its Skills and Integrations tabs
+(`lib/plugins/hooks.ts:usePluginDetail`) for its Skills, Integrations and Hooks tabs
+(the Hooks tab and the upload preview list the hook entries with
+`sections/plugins/PluginHookList.tsx`)
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
 SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
@@ -309,8 +316,7 @@ integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs
 (`sections/integrations/LinkedServerUrls.tsx`, from `AdminIntegrationDetail.extra_server_urls`;
 `MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:pluginSwitch` gives its switch
-(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`;
-a skill whose name another skill uses shows the `name_in_use` warning); when the response leaves a supported need not
+(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`); when the response leaves a supported need not
 on, `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs. Each integration row carries `access`; its
 `installation_policy` is the user's own setting (group settings and shares
 included). `sections/plugins/ShareIntegrationModal.tsx` reads and replaces the

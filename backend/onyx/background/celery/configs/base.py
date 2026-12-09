@@ -39,7 +39,6 @@ if REDIS_PASSWORD:
 
 REDIS_SCHEME = "redis"
 
-# SSL-specific query parameters for Redis URL
 SSL_QUERY_PARAMS = ""
 if REDIS_SSL and not USE_REDIS_IAM_AUTH:
     REDIS_SCHEME = "rediss"
@@ -113,7 +112,6 @@ if USE_SENTINEL:
         _sentinel_kwargs["ssl"] = True
     if _sentinel_kwargs:
         _SENTINEL_TRANSPORT_OPTIONS["sentinel_kwargs"] = _sentinel_kwargs
-    # TLS for the master/replica data connections.
     if _SENTINEL_USE_SSL:
         broker_use_ssl = _redis_ssl_settings()
         redis_backend_use_ssl = _redis_ssl_settings()
@@ -151,7 +149,6 @@ if USE_SENTINEL:
 # redis backend settings
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#redis-backend-settings
 
-# there doesn't appear to be a way to set socket_keepalive_options on the redis result backend
 redis_socket_keepalive = True
 redis_retry_on_timeout = True
 redis_backend_health_check_interval = REDIS_HEALTH_CHECK_INTERVAL
@@ -181,24 +178,12 @@ result_expires = CELERY_RESULT_EXPIRES  # 86400 seconds is the default
 # Option 0: Defaults (json serializer, no compression)
 # about 1.5 KB per queued task. 1KB in queue, 400B for result, 100 as a child entry in generator result
 
-# Option 1: Reduces generator task result sizes by roughly 20%
-# task_compression = "bzip2"
-# task_serializer = "pickle"
-# result_compression = "bzip2"
-# result_serializer = "pickle"
-# accept_content=["pickle"]
 
 # Option 2: this significantly reduces the size of the result for generator tasks since the list of children
 # can be large. small tasks change very little
 # def pickle_bz2_encoder(data):
 #     return bz2.compress(pickle.dumps(data))
 
-# def pickle_bz2_decoder(data):
-#     return pickle.loads(bz2.decompress(data))
-
-# from kombu import serialization  # To register custom serialization with Celery/Kombu
-
-# serialization.register('pickle-bzip2', pickle_bz2_encoder, pickle_bz2_decoder, 'application/x-pickle-bz2', 'binary')
 
 # task_serializer = "pickle-bzip2"
 # result_serializer = "pickle-bzip2"

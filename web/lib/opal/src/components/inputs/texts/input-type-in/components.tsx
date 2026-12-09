@@ -9,6 +9,7 @@ import {
   InputContainer,
   InputTitleLine,
 } from "@opal/components/inputs/container";
+import { InputLoader } from "@opal/components/inputs/loading";
 import { useOpalStrings } from "@opal/strings";
 import type { InputVariants, RichStr, WithoutStyles } from "@opal/types";
 import {
@@ -46,6 +47,11 @@ export interface InputTypeInProps extends WithoutStyles<
   rightChildren?: React.ReactNode;
   /** Show the clear (×) button when the field has a value. */
   clearButton?: boolean;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
   /**
    * Read-only regardless of `variant`, for a field that is only a trigger
    * (a select's button trigger). `variant="readOnly"` implies it.
@@ -98,6 +104,7 @@ export default function InputTypeIn({
   icon: Icon,
   rightChildren,
   clearButton = false,
+  loading = false,
   readOnly = false,
   open = false,
   value,
@@ -118,6 +125,7 @@ export default function InputTypeIn({
       <InputContainer
         variant={variant}
         open={open}
+        aria-busy={loading || undefined}
         focusTarget={(root) => root.querySelector("input")}
         onKeyDown={(e) => {
           // Escape on a control beside the field (the clear button, a reveal
@@ -151,6 +159,9 @@ export default function InputTypeIn({
             {...props}
           />
         </InputTitleLine>
+
+        {/* At the trailing end, before the field's own controls. */}
+        {loading && <InputLoader />}
 
         {clearButton && !rightChildren && !disabled && !isReadOnly && (
           <div className={cn(value === "" && "invisible")}>

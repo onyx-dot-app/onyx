@@ -49,7 +49,6 @@ while True:
 `
 )
 
-// memVM is one VM of the test.
 type memVM struct {
 	id, key string
 	vm      *pb.VM
@@ -67,7 +66,6 @@ func readFileTrim(path string) string {
 	return strings.TrimSpace(string(raw))
 }
 
-// smapsMiB returns Rss and Anonymous of a process in MiB.
 func smapsMiB(pid int32) (rss, anon uint64) {
 	f, err := os.Open(fmt.Sprintf("/proc/%d/smaps_rollup", pid))
 	if err != nil {
@@ -91,7 +89,6 @@ func smapsMiB(pid int32) (rss, anon uint64) {
 	return rss, anon
 }
 
-// cgroupStat returns one memory.stat field of a VM scope in MiB.
 func cgroupStat(id, field string) uint64 {
 	raw, err := os.ReadFile(filepath.Join(scopeDir(id), "memory.stat"))
 	if err != nil {
@@ -292,7 +289,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 	t.Logf("guest daemons that logged an idle reclaim: %d/%d", lines, len(vms))
 	stopAll()
 
-	// 3. Fill the node to the memory refusal: each VM holds holdMiB.
 	const holdMiB = 3072
 	var holds []string
 	var refusal error
@@ -332,7 +328,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Logf("node info: total=%d available=%d reserve=%d starting=%d vms=%d", ni.GetMemTotalMib(), ni.GetMemAvailableMib(),
 			ni.GetMemReserveMib(), ni.GetMemStartingMib(), ni.GetVmCount())
 	}
-	// Free one VM's hold: reporting returns its memory and Create works again.
 	last := all[len(all)-1]
 	if _, err := sd.Cancel(vmCtx(ctx, last.id, last.key), &sdpb.CancelRequest{ExecutionId: holds[len(holds)-1]}); err != nil {
 		t.Fatal(err)
@@ -353,7 +348,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Error("the node did not admit a VM after a guest freed its memory")
 	}
 
-	// 4. Manual drain.
 	d, err := ha.SetDrain(ctx, &pb.SetDrainRequest{Drain: true})
 	if err != nil || d.GetDrain().GetState() != pb.DrainState_DRAIN_STATE_DRAINING {
 		t.Fatalf("set drain: %v %v", d, err)
@@ -375,9 +369,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Fatalf("clear drain: %v %v", d, err)
 	}
 
-	// 5. A guest memory hog with the default overhead: the guest OOM
-	// killer stops the hog, the VM lives. The overhead is anon + kernel
-	// memory of the scope above the guest size.
 	type hogResult struct {
 		r   ptResult
 		err error

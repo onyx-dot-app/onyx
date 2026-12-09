@@ -59,7 +59,6 @@ class StoredRunProgressRecorder:
         self._run_id = run_id
         self._ttl_seconds = max(1, int(ttl.total_seconds()))
         self._prior = list(prior_results)
-        # The runner executes discovery checks last.
         ordered = [check for check in checks if not check.discovery] + [
             check for check in checks if check.discovery
         ]

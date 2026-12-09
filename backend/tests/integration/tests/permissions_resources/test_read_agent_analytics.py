@@ -145,7 +145,6 @@ def test_manage_agents_holder_reads_any_agent(
     permission_holder_user_factory: Any,
     holder_agent: DATestPersona,
 ) -> None:
-    # MANAGE_AGENTS implies the token and clears GATE 2 for someone else's agent.
     manager = permission_holder_user_factory(Permission.MANAGE_AGENTS.value)
     path = endpoint.path(holder_agent)
     resp = call_endpoint(

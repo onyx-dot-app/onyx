@@ -148,7 +148,6 @@ def test_individual_manual_sign_in_stores_user_connection(
     assert connection.expires_at is not None
     assert get_connection(db_session, integration.id, None) is None
 
-    # The state is single use.
     with pytest.raises(OnyxError):
         complete_integration_oauth("the-code", query["state"], user, db_session)
 
@@ -624,7 +623,6 @@ def test_shared_sign_in_needs_a_token_that_allows_manage_actions(
     assert error.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
     assert get_connection(db_session, shared.id, None) is None
 
-    # A basic token is enough for an individual sign-in.
     start_oauth(
         basic_token, individual.id, IntegrationOAuthStartRequest(), admin, db_session
     )

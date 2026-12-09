@@ -164,7 +164,6 @@ export default function DocumentAccessField({
     if (accessType.value !== "sync") accessTypeHelpers.setValue("sync");
   }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
 
-  // Move off an access type the user is not offered, or that is disabled.
   useEffect(() => {
     if (!businessTier || !options.length) return;
     if (
@@ -201,7 +200,6 @@ export default function DocumentAccessField({
           id="access_type"
           value={accessType.value}
           onValueChange={(value) => {
-            // A re-pick emits "": the pick stands.
             const option = options.find((o) => o.value === value);
             if (!option) return;
             void accessTypeHelpers.setTouched(true, false);

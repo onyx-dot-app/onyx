@@ -29,7 +29,6 @@ class AtlassianOAuth(BaseModel):
     expires_at: str | None = None
     expires_in: int | None = None
     scope: str | None = None
-    # Set once the user picks a site in the OAuth finalize step.
     cloud_id: str | None = None
     cloud_name: str | None = None
     wiki_base: str | None = None
@@ -39,7 +38,6 @@ class AtlassianCredential(FamilyCredential):
     # The Confluence username or Jira user email. Jira treats a credential with
     # an email as Atlassian Cloud and one without as Data Center.
     email: str | None = None
-    # An API token, a personal access token, or the OAuth access token.
     token: str
     oauth: AtlassianOAuth | None = None
 
@@ -63,7 +61,6 @@ class ConfluenceCredentialCodec(FamilyCredentialCodec[AtlassianCredential]):
         )
 
     def from_family(self, family_credential: AtlassianCredential) -> dict[str, Any]:
-        # The connector reads the username even for a data center token.
         source_json: dict[str, Any] = {
             _CONFLUENCE_USERNAME_KEY: family_credential.email,
             _CONFLUENCE_ACCESS_TOKEN_KEY: family_credential.token,

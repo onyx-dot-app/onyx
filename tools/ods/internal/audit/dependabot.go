@@ -48,7 +48,6 @@ var dependabotEcosystems = map[string]string{
 	"actions": "GitHub Actions",
 }
 
-// canonicalEcosystem names an ecosystem the way OSV does.
 func canonicalEcosystem(ecosystem string) string {
 	if osv, ok := dependabotEcosystems[strings.ToLower(ecosystem)]; ok {
 		return osv
@@ -56,12 +55,7 @@ func canonicalEcosystem(ecosystem string) string {
 	return ecosystem
 }
 
-// auditDependabot queries open Dependabot security alerts for the current repo
-// via the GitHub CLI and maps them into Findings.
 func auditDependabot() ([]Finding, error) {
-	// {owner}/{repo} is resolved by gh from the repo's git remote. --paginate
-	// merges array pages into a single JSON array. gh switches to POST when -f
-	// fields are present, and the list endpoint 404s on POST.
 	cmd := exec.Command("gh", "api", "--method", "GET",
 		"repos/{owner}/{repo}/dependabot/alerts",
 		"--paginate",

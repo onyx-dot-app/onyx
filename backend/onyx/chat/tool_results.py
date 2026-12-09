@@ -80,7 +80,6 @@ def tool_result_sources(details: BaseModel | None) -> ResultSources | None:
     if isinstance(details, SearchDocsResponse):
         return _search_sources([details])
     if isinstance(details, CodeModeExecutionResult):
-        # The nested searches of every window, the closing record's included.
         return _search_sources(
             [
                 call.details

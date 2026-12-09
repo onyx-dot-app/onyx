@@ -16,7 +16,6 @@ def normalize_provider_type(value: str) -> str:
     return value.strip().lower()
 
 
-# Voice client type -> llm_provider.provider.
 VOICE_TO_LLM_PROVIDER_TYPE: dict[str, str] = {
     "openai": LlmProviderNames.OPENAI.value,
     "azure": LlmProviderNames.AZURE_SPEECH.value,
@@ -27,8 +26,6 @@ LLM_TO_VOICE_PROVIDER_TYPE: dict[str, str] = {
     llm_type: voice_type for voice_type, llm_type in VOICE_TO_LLM_PROVIDER_TYPE.items()
 }
 
-# The key in llm_provider.voice_config that holds the TTS default voice. The
-# other keys are provider settings (e.g. language, stt_languages, speech_region).
 DEFAULT_VOICE_KEY = "default_voice"
 
 

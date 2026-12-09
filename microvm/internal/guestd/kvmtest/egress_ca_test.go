@@ -13,8 +13,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// Guest clients reach the host vsock port 3128 through the in-guest relay
-// (HTTPS_PROXY=127.0.0.1:3128 from guest.env).
 const (
 	guestCurl = `curl -sS --max-time 30 https://example.com/ 2>&1; echo "rc=$?"`
 	guestPy   = `for p in /opt/onyx/python/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do [ -x $p ] && exec $p -c 'import urllib.request; print(urllib.request.urlopen("https://pypi.org/", timeout=30).read().decode().strip())' 2>&1; done; echo no python`
@@ -61,7 +59,6 @@ func testEgressCA(ctx context.Context, t *testing.T, v *vm, c pb.SandboxdClient,
 		}
 	}
 
-	// The root drive has no egress CA: TLS through the proxy fails.
 	expect("no CA yet", guestCurl, "mitm-ok", false)
 
 	install(ca1)

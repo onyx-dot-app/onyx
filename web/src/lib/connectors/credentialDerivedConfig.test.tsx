@@ -47,7 +47,6 @@ test("the Drive form takes the credential kind from the picked credential", asyn
   await waitFor(() =>
     expect(form.values().credential_kind).toBe("service_account")
   );
-  // The checks send it, though the field is hidden.
   expect(
     connectorFormState(
       ValidSources.GoogleDrive,

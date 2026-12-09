@@ -137,9 +137,7 @@ export async function verifyEmail(token: string): Promise<void> {
     let detail = "unknown error";
     try {
       detail = (await response.json()).detail;
-    } catch {
-      // ignore parse failure
-    }
+    } catch {}
     throw new Error(detail);
   }
 }

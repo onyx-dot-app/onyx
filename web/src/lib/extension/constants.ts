@@ -9,7 +9,6 @@ export const lightExtensionImages = [
   "https://images.unsplash.com/photo-1475924156734-496f6cac6ec1?q=80&w=2670&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
 ];
 
-// Chrome message types
 export const CHROME_MESSAGE = {
   PREFERENCES_UPDATED: "PREFERENCES_UPDATED",
   ONYX_APP_LOADED: "ONYX_APP_LOADED",
@@ -20,6 +19,7 @@ export const CHROME_MESSAGE = {
   TAB_READING_ENABLED: "TAB_READING_ENABLED",
   TAB_READING_DISABLED: "TAB_READING_DISABLED",
   TAB_URL_UPDATED: "TAB_URL_UPDATED",
+  BROWSER_CONTEXT: "BROWSER_CONTEXT",
 };
 
 export const SUBMIT_MESSAGE_TYPES = {

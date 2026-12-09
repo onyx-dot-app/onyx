@@ -209,7 +209,6 @@ def _sse(
         function = {"name": call.name, "arguments": ""}
         opening = {"index": index, "id": call.id, "type": "function"}
         yield _delta(model, {"tool_calls": [{**opening, "function": function}]})
-    # Argument fragments interleave across calls, as parallel calls stream.
     fragments = [_fragments(json.dumps(call.arguments)) for call in reply.tool_calls]
     for position in range(max((len(f) for f in fragments), default=0)):
         for index, call_fragments in enumerate(fragments):

@@ -24,7 +24,6 @@ from onyx.oauth.protocol import build_authorization_code_token_body
 # OAuth endpoints and the skill's base URL both come from this field.
 SUBDOMAIN_FIELD = "subdomain"
 _ZENDESK_HOST_SUFFIX = ".zendesk.com"
-# A DNS label, matched with `fullmatch`.
 _SUBDOMAIN_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
 
@@ -311,7 +310,6 @@ _ENDPOINTS: list[EndpointSpec] = [
     ),
 ]
 
-# Search and ticket audits require broad read access. Writes use resource scopes.
 _SCOPES = [
     "read",
     "tickets:write",
@@ -339,7 +337,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
             supports_pkce=True,
         ),
         descriptor=AdminDescriptorSpec(
-            # The write path resolves this template from restored credentials.
             upstream_url_patterns=[r"https://{subdomain}\.zendesk\.com/api/v2/.*"],
             auth_template={"Authorization": "Bearer {access_token}"},
             required_org_credential_fields=[
@@ -382,7 +379,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
         endpoint_catalog=_ENDPOINTS,
     )
 
-    # /oauth/tokens takes a JSON body for the exchange and the refresh alike.
     refresh_json_encoded = True
 
     def resolve_upstream_url_patterns(

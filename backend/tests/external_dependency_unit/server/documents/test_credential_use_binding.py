@@ -63,11 +63,9 @@ def _config(wiki_base: str, space: str = "ENG") -> dict[str, Any]:
 @dataclass
 class _Env:
     owner: User
-    # Another admin: sees the owner's admin_public credential.
     admin: User
     # Not an admin: sees only their own credentials.
     member: User
-    # The owner's admin_public credential ("Admins").
     shared: Credential
     # The owner's private credential ("Only Me").
     private: Credential
@@ -190,9 +188,6 @@ def _refused(code: OnyxErrorCode, call: Any, *args: Any, **kwargs: Any) -> None:
     assert exc.value.error_code is code
 
 
-# The rule
-
-
 def test_owner_uses_any_values(env: _Env, db_session: Session) -> None:
     _use(db_session, env.owner, env.shared, _config(_OTHER_SITE))
     _use(db_session, env.owner, env.private, _config(_OTHER_SITE))
@@ -238,7 +233,6 @@ def test_spellings_of_the_pairs_site_match(env: _Env, db_session: Session) -> No
         "http://acme.atlassian.net",
         # The connector gets the value as entered, and needs a scheme.
         "acme.atlassian.net/wiki",
-        # Another path on the same host is another site.
         f"{_SITE}/other",
     ):
         _refused(
@@ -376,9 +370,6 @@ def test_credential_not_visible_is_refused(env: _Env, db_session: Session) -> No
         )
 
 
-# The entry points
-
-
 @pytest.fixture
 def no_source_io() -> Generator[MagicMock, None, None]:
     """Stops everything after the rule from reaching the source or a broker."""
@@ -465,8 +456,6 @@ def test_capability_check_override(
             db_session=db_session,
         )
 
-    # A global manager sees the pairing but not the private credential: an
-    # override no longer falls back to the unfiltered fetch.
     _refused(
         OnyxErrorCode.CREDENTIAL_NOT_FOUND,
         trigger,
@@ -475,7 +464,6 @@ def test_capability_check_override(
         env.private_pair,
         _config(_SITE),
     )
-    # The stored config is the pair's own use.
     trigger(env.admin, env.private, env.private_pair, None)
 
     _refused(
@@ -498,7 +486,6 @@ def test_edit_and_dry_run(
     db_session: Session,
     no_source_io: MagicMock,  # noqa: ARG001
 ) -> None:
-    # The admin owns a pair and proposes moving it to the owner's credential.
     own = _credential(db_session, env.admin)
     own_pair = _pair(db_session, _connector(db_session, _config(_OTHER_SITE)), own)
     current = fetch_current_pair_state(db_session, own_pair.id)
@@ -520,7 +507,6 @@ def test_edit_and_dry_run(
         env.shared,
     )
     assert propose(_config(_SITE), env.shared).id == env.shared.id
-    # Their own credential takes any values.
     assert propose(_config("https://new.atlassian.net"), own).id == own.id
 
     def dry_run(config: dict[str, Any]) -> Any:
@@ -587,9 +573,6 @@ def test_fields_derived_from_the_credential_are_not_compared(
             source=DocumentSource.GOOGLE_DRIVE,
             connector_specific_config={"credential_kind": kind},
         )
-
-
-# The reports of the rule
 
 
 def test_binding_check_reports_the_runs_refusal(env: _Env, db_session: Session) -> None:

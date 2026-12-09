@@ -72,9 +72,6 @@ def _make_doc(
     )
 
 
-# --- Empty / degenerate input -------------------------------------------------
-
-
 def test_empty_processed_sections_returns_single_empty_safety_chunk() -> None:
     """No sections at all should still yield one empty chunk (the
     `or not chunks` safety branch at the end)."""
@@ -150,9 +147,6 @@ def test_empty_section_on_later_position_is_skipped_even_with_title() -> None:
     assert "l1" not in (chunks[0].source_links or {}).values()
 
 
-# --- Single text section ------------------------------------------------------
-
-
 def test_single_small_text_section_becomes_one_chunk() -> None:
     dc = _make_document_chunker()
     doc = _make_doc(
@@ -177,9 +171,6 @@ def test_single_small_text_section_becomes_one_chunk() -> None:
     assert chunk.metadata_suffix_keyword == "mk"
     assert chunk.section_continuation is False
     assert chunk.image_file_id is None
-
-
-# --- Multiple text sections combined -----------------------------------------
 
 
 def test_multiple_small_sections_combine_into_one_chunk() -> None:
@@ -242,15 +233,10 @@ def test_sections_overflow_into_second_chunk() -> None:
     # first chunk is not a continuation; second starts a new section → not either
     assert chunks[0].section_continuation is False
     assert chunks[1].section_continuation is False
-    # chunk_ids should be sequential starting at 0
     assert chunks[0].chunk_id == 0
     assert chunks[1].chunk_id == 1
-    # links routed appropriately
     assert chunks[0].source_links == {0: "la"}
     assert chunks[1].source_links == {0: "lb"}
-
-
-# --- Image section handling --------------------------------------------------
 
 
 def test_image_only_section_produces_single_chunk_with_image_id() -> None:
@@ -309,12 +295,10 @@ def test_image_section_flushes_pending_text_and_creates_its_own_chunk() -> None:
 
     assert len(chunks) == 3
 
-    # 0: flushed pending text
     assert chunks[0].content == "Pending text."
     assert chunks[0].image_file_id is None
     assert chunks[0].source_links == {0: "ltext"}
 
-    # 1: image chunk
     assert chunks[1].content == "image summary"
     assert chunks[1].image_file_id == "img-1"
     assert chunks[1].source_links == {0: "limage"}
@@ -354,9 +338,6 @@ def test_image_section_without_link_gets_empty_links_dict() -> None:
     assert chunks[0].source_links == {0: ""}
 
 
-# --- Oversized section splitting ---------------------------------------------
-
-
 def test_oversized_section_is_split_across_multiple_chunks() -> None:
     """A section whose text exceeds content_token_limit should be passed
     through chunk_splitter and yield >1 chunks; only the first is not a
@@ -391,11 +372,8 @@ def test_oversized_section_is_split_across_multiple_chunks() -> None:
     assert chunks[0].section_continuation is False
     for c in chunks[1:]:
         assert c.section_continuation is True
-    # Every produced chunk should carry the section's link
     for c in chunks:
         assert c.source_links == {0: "big-link"}
-    # Concatenated content should roughly cover the original (allowing
-    # for chunker boundary whitespace differences).
     joined = "".join(c.content for c in chunks)
     for word in ("Alpha", "omega", "twenty"):
         assert word in joined
@@ -435,7 +413,6 @@ def test_oversized_section_flushes_pending_text_first() -> None:
     assert chunks[0].source_links == {0: "l-pending"}
     assert chunks[0].section_continuation is False
 
-    # Remaining chunks correspond to the oversized section
     assert len(chunks) >= 2
     for c in chunks[1:]:
         assert c.source_links == {0: "l-big"}
@@ -444,9 +421,6 @@ def test_oversized_section_flushes_pending_text_first() -> None:
     assert chunks[1].section_continuation is False
     for c in chunks[2:]:
         assert c.section_continuation is True
-
-
-# --- Title prefix / metadata propagation -------------------------------------
 
 
 def test_title_prefix_and_metadata_propagate_to_all_chunks() -> None:
@@ -472,9 +446,6 @@ def test_title_prefix_and_metadata_propagate_to_all_chunks() -> None:
         assert chunk.title_prefix == "MY_TITLE\n"
         assert chunk.metadata_suffix_semantic == "MS"
         assert chunk.metadata_suffix_keyword == "MK"
-
-
-# --- chunk_id monotonicity ---------------------------------------------------
 
 
 def test_chunk_ids_are_sequential_starting_at_zero() -> None:
@@ -528,7 +499,6 @@ def test_overflow_flush_then_subsequent_section_joins_new_chunk() -> None:
     assert len(chunks) == 2
     assert chunks[0].content == "A" * 120
     assert chunks[1].content == ("B" * 120) + SECTION_SEPARATOR + ("C" * 20)
-    # link_offsets on second chunk: lb at 0, lc at precompare-len("BBBB...")=120
     assert chunks[1].source_links == {0: "lb", 120: "lc"}
 
 
@@ -571,9 +541,6 @@ def test_small_section_after_oversized_starts_a_fresh_chunk() -> None:
         assert c.source_links == {0: "l-big"}
 
 
-# --- STRICT_CHUNK_TOKEN_LIMIT fallback path ----------------------------------
-
-
 def test_strict_chunk_token_limit_subdivides_oversized_split(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -582,8 +549,6 @@ def test_strict_chunk_token_limit_subdivides_oversized_split(
     no-period run), the code must fall back to _split_oversized_chunk."""
     monkeypatch.setattr(text_chunker_module, "STRICT_CHUNK_TOKEN_LIMIT", True)
     dc = _make_document_chunker()
-    # 500 non-whitespace chars with no sentence boundaries — chonkie will
-    # return it as one oversized piece (>200) which triggers the fallback.
     run = "a" * 500
     doc = _make_doc(sections=[Section(type=SectionType.TEXT, text=run, link="l-run")])
 
@@ -596,13 +561,11 @@ def test_strict_chunk_token_limit_subdivides_oversized_split(
         content_token_limit=CHUNK_LIMIT,
     )
 
-    # With CHUNK_LIMIT=200 and a 500-char run we expect ceil(500/200)=3 sub-chunks.
     assert len(chunks) == 3
     # First is fresh, rest are continuations (is_continuation=(j != 0))
     assert chunks[0].section_continuation is False
     assert chunks[1].section_continuation is True
     assert chunks[2].section_continuation is True
-    # All carry the section link
     for c in chunks:
         assert c.source_links == {0: "l-run"}
     # NOTE: we do NOT assert the chunks are at or below content_token_limit.
@@ -672,9 +635,6 @@ def test_first_empty_section_with_title_is_processed_not_skipped() -> None:
     assert chunks[0].source_links == {0: "l1"}
 
 
-# --- clean_text is applied to section text -----------------------------------
-
-
 def test_chunking_preserves_numeric_ranges() -> None:
     dc = _make_document_chunker()
     text = "Collect for 1–2 weeks at 1–5%; use 3–6 clusters."
@@ -695,8 +655,6 @@ def test_clean_text_strips_control_chars_from_section_content() -> None:
     """clean_text() should remove control chars before the text enters the
     accumulator — verifies the call isn't dropped by a refactor."""
     dc = _make_document_chunker()
-    # NUL + BEL are control chars below 0x20 and not \n or \t → should be
-    # stripped by clean_text.
     dirty = "Hello\x00 World\x07!"
     doc = _make_doc(sections=[Section(type=SectionType.TEXT, text=dirty, link="l1")])
 
@@ -711,9 +669,6 @@ def test_clean_text_strips_control_chars_from_section_content() -> None:
 
     assert len(chunks) == 1
     assert chunks[0].content == "Hello World!"
-
-
-# --- None-valued fields ------------------------------------------------------
 
 
 def test_section_with_none_text_behaves_like_empty_string() -> None:
@@ -742,9 +697,6 @@ def test_section_with_none_text_behaves_like_empty_string() -> None:
     assert "Alpha." in chunks[0].content
     assert "Beta." in chunks[0].content
     assert "lnone" not in (chunks[0].source_links or {}).values()
-
-
-# --- Trailing empty chunk suppression ----------------------------------------
 
 
 def test_no_trailing_empty_chunk_when_last_section_was_image() -> None:
@@ -807,9 +759,6 @@ def test_no_trailing_empty_chunk_when_last_section_was_oversized() -> None:
     assert all(c.content.strip() for c in chunks)
 
 
-# --- File-backed tabular sections are not filtered as empty ------------------
-
-
 def test_file_backed_tabular_section_in_untitled_doc_is_chunked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -845,8 +794,6 @@ def test_file_backed_tabular_section_in_untitled_doc_is_chunked(
     )
 
     joined = "\n".join(c.content for c in chunks)
-    # The sheet reached the chunker: it is named, sized and sampled. Which rows
-    # appear is the chunking strategy's business, not this test's.
     assert chunks
     assert "Sheet1" in joined
     assert "30 rows" in joined

@@ -19,7 +19,6 @@ type AuditImageOptions struct {
 	SBOMs           []string
 }
 
-// newAuditImageCommand creates the `ods audit image` subcommand.
 func newAuditImageCommand() *cobra.Command {
 	opts := &AuditImageOptions{}
 

@@ -71,7 +71,6 @@ class WebSearchTool(Tool):
     def __init__(self, tool_id: int) -> None:
         self._id = tool_id
 
-        # Get web search provider from database
         with get_session_with_current_tenant() as db_session:
             provider_model = fetch_active_web_search_provider(db_session)
             if provider_model is None:
@@ -177,7 +176,6 @@ class WebSearchTool(Tool):
             )
         )
 
-        # Perform searches in parallel with error capture
         functions_with_args = [
             (self._safe_execute_single_search, (query, self._provider))
             for query in queries
@@ -189,7 +187,6 @@ class WebSearchTool(Tool):
             allow_failures=False,  # Our wrapper handles errors internally
         )
 
-        # Separate successful results from failures
         valid_results: list[list[WebSearchResult]] = []
         failed_queries: dict[str, str] = {}
 
@@ -201,7 +198,6 @@ class WebSearchTool(Tool):
             elif results is not None:
                 valid_results.append(results)
 
-        # Log partial failures but continue if we have at least one success
         if failed_queries and valid_results:
             logger.warning(
                 "Web search partial failure: %s/%s queries failed. Failed queries: %s",
@@ -210,7 +206,6 @@ class WebSearchTool(Tool):
                 json.dumps(failed_queries),
             )
 
-        # If all queries failed, raise ToolCallException with details
         if not valid_results:
             error_details = json.dumps(failed_queries, indent=2)
             raise ToolCallException(
@@ -220,16 +215,13 @@ class WebSearchTool(Tool):
                 ),
             )
 
-        # Interweave top results from each query in round-robin fashion
         all_search_results: list[WebSearchResult] = []
 
         if valid_results:
             # Track seen (title, url) pairs to avoid duplicates
             seen = set()
-            # Track current index for each result set
             indices = [0] * len(valid_results)
 
-            # Round-robin interweaving: cycle through result sets and increment indices
             while len(all_search_results) < DEFAULT_MAX_RESULTS:
                 added_any = False
                 for idx, results in enumerate(valid_results):
@@ -243,11 +235,9 @@ class WebSearchTool(Tool):
                             all_search_results.append(result)
                             added_any = True
                         indices[idx] += 1
-                # Stop if no more results to add
                 if not added_any:
                     break
 
-        # This should be a very rare case and is due to not failing loudly enough in the search provider implementation.
         if not all_search_results:
             raise ToolCallException(
                 message="Web search queries succeeded but returned no results",
@@ -257,13 +247,11 @@ class WebSearchTool(Tool):
                 ),
             )
 
-        # Convert search results to InferenceSections with rank-based scoring
         inference_sections = [
             inference_section_from_internet_search_result(result, rank=i)
             for i, result in enumerate(all_search_results)
         ]
 
-        # Convert to SearchDocs
         search_docs = convert_inference_sections_to_search_docs(
             inference_sections, is_internet=True
         )
@@ -277,7 +265,6 @@ class WebSearchTool(Tool):
             )
         )
 
-        # Format for LLM
         if not all_search_results:
             docs_str = SearchResults(
                 results=[],

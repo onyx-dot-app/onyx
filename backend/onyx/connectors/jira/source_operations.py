@@ -396,7 +396,6 @@ class JiraSourceOperations(SourceOperations):
         expanded users. Needs the Administer Projects permission on the
         project, or Administer Jira."""
         with _translate_errors(fast=fast):
-            # The SDK resource requests ``expand=user``.
             return (
                 self._client(fast=fast)
                 .project_permissionscheme(project=project_key)

@@ -41,10 +41,6 @@ function wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// usePlaygroundRestrictions
-// ---------------------------------------------------------------------------
-
 test("is empty while the settings have not arrived", () => {
   stubRestrictions(undefined);
   const { result } = renderHook(() => usePlaygroundRestrictions(), { wrapper });
@@ -60,10 +56,6 @@ test("holds what the server reports", () => {
   expect(result.current.has(PlaygroundRestrictedFeature.SSO)).toBe(true);
   expect(result.current.has(PlaygroundRestrictedFeature.SCIM)).toBe(false);
 });
-
-// ---------------------------------------------------------------------------
-// usePlaygroundRestriction
-// ---------------------------------------------------------------------------
 
 test("an Enterprise-only feature is restricted with the Enterprise reason", () => {
   stubRestrictions([PlaygroundRestrictedFeature.SSO]);
@@ -120,7 +112,6 @@ test("a feature the server does not list is not restricted", () => {
 });
 
 test("the answer is known once the core settings have arrived", () => {
-  // Still loading: the server has not sent the list yet.
   mockUseSettings.mockReturnValue({
     isLoading: true,
   } as ReturnType<typeof useSettings>);
@@ -131,7 +122,6 @@ test("the answer is known once the core settings have arrived", () => {
   expect(loading.result.current.known).toBe(false);
   expect(loading.result.current.restricted).toBe(false);
 
-  // Failed: the defaults carry no list.
   mockUseSettings.mockReturnValue({
     isLoading: false,
     error: new Error("settings unavailable"),

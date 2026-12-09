@@ -329,7 +329,6 @@ class TestFailureIsolation:
     def test_exception_doesnt_kill_batch(self, mock_get: MagicMock) -> None:
         good_resp = _make_mock_response()
 
-        # Second URL raises an exception. Keyed by URL (concurrent fetch).
         mock_get.side_effect = _respond_by_url(
             {
                 "http://a.com": good_resp,

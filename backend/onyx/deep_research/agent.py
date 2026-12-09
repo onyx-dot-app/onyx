@@ -145,7 +145,6 @@ class DeepResearchFeature(AgentFeature):
         )
         self.citation_mapping: CitationMapping = {}
         self._citation_lock = Lock()
-        # Each step's deduplicated search results, for later requests.
         self.search_passage_cache: SearchPassageCache = {}
 
     def agent(
@@ -297,7 +296,6 @@ class DeepResearchFeature(AgentFeature):
                 state.received_inputs, self.citation_mapping
             )
             self.citation_mapping.update(received.new_citations)
-            # The final report reads its step's sources alone.
             sources = (
                 dict(self.citation_mapping)
                 if phase == ResearchPhase.REPORT

@@ -63,7 +63,6 @@ mod delete_user_data {
 
     fn is_link(path: &Path) -> bool {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_REPARSE_POINT
         std::fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & 0x400 != 0)
     }
 

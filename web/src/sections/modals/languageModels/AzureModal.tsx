@@ -3,7 +3,16 @@
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
-import { InputDivider, toast } from "@opal/layouts";
+import { useMemo } from "react";
+import {
+  Content,
+  InputDivider,
+  InputPadder,
+  Label,
+  toast,
+} from "@opal/layouts";
+import { InputCheckboxField } from "@opal/form";
+import type { IconFunctionComponent } from "@opal/types";
 import {
   LLMProviderFormProps,
   LLMProviderName,
@@ -38,6 +47,37 @@ interface AzureModalValues extends BaseLLMFormValues {
   api_base?: string;
   api_version?: string;
   deployment_name?: string;
+  deployment_serves_images: boolean;
+}
+
+/** Whether the Target URI is an image model's deployment, so image calls use
+ *  it rather than the model name. The checkbox stands in for the icon. */
+function ImageDeploymentField() {
+  const t = useTranslations("admin.languageModels.modals");
+  const title = t("azure.imageDeployment.title");
+  const checkboxIcon = useMemo((): IconFunctionComponent => {
+    function CheckboxIcon() {
+      return (
+        <InputCheckboxField
+          name="deployment_serves_images"
+          aria-label={title}
+        />
+      );
+    }
+    return CheckboxIcon;
+  }, [title]);
+  return (
+    <InputPadder>
+      <Label>
+        <Content
+          font="main-ui-action"
+          icon={checkboxIcon}
+          title={title}
+          description={t("azure.imageDeployment.description")}
+        />
+      </Label>
+    </InputPadder>
+  );
 }
 
 function AzureModelSelection() {
@@ -54,7 +94,7 @@ function AzureModelSelection() {
           ...current,
           {
             name: modelName,
-            is_visible: true,
+            is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
@@ -114,6 +154,8 @@ export default function AzureModal({
       existingLlmProvider
     ),
     target_uri: buildTargetUri(existingLlmProvider),
+    deployment_serves_images:
+      existingLlmProvider?.deployment_serves_images ?? false,
   } as AzureModalValues;
 
   const validationSchema = buildValidationSchema(t, isOnboarding, {
@@ -168,6 +210,8 @@ export default function AzureModal({
         subDescription={t("azure.targetUriField.description")}
         placeholder={tPlaceholders("azure.chatCompletionsUrl")}
       />
+
+      <ImageDeploymentField />
 
       <APIKeyField providerName="Azure" />
 

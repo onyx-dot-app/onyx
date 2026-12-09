@@ -73,7 +73,6 @@ func TestMaxVMsCountsEveryFirecrackerProcess(t *testing.T) {
 	if info, err := f.m.NodeInfo(); err != nil || info.MaxVMs != 2 || info.VMCount != 2 || info.VMSlotsUsed != 2 {
 		t.Fatalf("NodeInfo %+v %v", info, err)
 	}
-	// Refusals and the repeat Create admit nothing.
 	if n := admits.Load(); n != 3 {
 		t.Fatalf("%d admits", n)
 	}
@@ -86,7 +85,6 @@ func TestMaxVMsCountsEveryFirecrackerProcess(t *testing.T) {
 	f.m.mu.Unlock()
 	_, _, err = f.m.Create(ctx, req(sb3, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_VM_SLOTS)
-	// Two processes of one sandbox in doubt take two slots.
 	if _, err := f.m.Stop(ctx, sb1, 1, f.m.List()[0].Generation); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +171,6 @@ func TestScaleDownHoldsRescansDoubts(t *testing.T) {
 	}
 }
 
-// blockingTable is a fakeTable whose Scan waits for release.
 type blockingTable struct {
 	*fakeTable
 	release chan struct{}

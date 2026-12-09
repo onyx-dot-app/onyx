@@ -12,10 +12,6 @@ import { Interactive, type InteractiveStatelessInteraction } from "@opal/core";
 import { clickOnKeyDown, cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface DividerSharedProps {
   ref?: React.Ref<HTMLDivElement>;
   title?: never;
@@ -128,10 +124,6 @@ type DividerProps =
   | DividerDescribedProps
   | DividerFoldableProps;
 
-// ---------------------------------------------------------------------------
-// Divider
-// ---------------------------------------------------------------------------
-
 function Divider(props: DividerProps) {
   if (props.foldable) {
     return <FoldableDivider {...props} />;
@@ -205,10 +197,6 @@ function Divider(props: DividerProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// FoldableDivider (internal)
-// ---------------------------------------------------------------------------
 
 function FoldableDivider({
   title,
@@ -297,8 +285,6 @@ function FoldableDivider({
           </div>
         </Interactive.Container>
       </Interactive.Stateless>
-      {/* The content stays mounted, so the fold closes as smoothly as it
-          opens; closed, it is inert and hidden from assistive tech. */}
       <Fold open={isOpen} keepMounted>
         {children}
       </Fold>

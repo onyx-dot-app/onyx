@@ -28,7 +28,6 @@ from onyx.error_handling.exceptions import OnyxError
 # transport differs. Their route names are namespaced `auth:mobile-bearer.*`, so
 # they never collide with the web cookie backend's `auth:<backend>.*` routes.
 router = APIRouter()
-# get_auth_router provides both /login and /logout for the bearer backend.
 router.include_router(fastapi_users.get_auth_router(mobile_auth_backend))
 router.include_router(fastapi_users.get_refresh_router(mobile_auth_backend))
 

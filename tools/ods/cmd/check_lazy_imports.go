@@ -43,7 +43,6 @@ Examples:
 	return cmd
 }
 
-// runCheckLazyImports reports whether no module is imported eagerly.
 func runCheckLazyImports(providedPaths []string, stderr io.Writer) (bool, error) {
 	modules := lazyimports.DefaultLazyImportModules()
 

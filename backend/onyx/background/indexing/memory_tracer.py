@@ -33,7 +33,6 @@ class MemoryTracer:
     def _take_snapshot(self) -> None:
         """Take a snapshot and update internal snapshot states."""
         snapshot = tracemalloc.take_snapshot()
-        # Filter out irrelevant frames
         snapshot = snapshot.filter_traces(
             (
                 tracemalloc.Filter(False, tracemalloc.__file__),

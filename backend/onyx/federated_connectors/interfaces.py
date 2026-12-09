@@ -100,7 +100,6 @@ class FederatedConnector(ABC):
         entities: dict[str, Any],
         access_token: str,
         limit: int | None = None,
-        # Slack-specific parameters
         slack_event_context: SlackContext | None = None,
         bot_token: str | None = None,
     ) -> list[InferenceChunk]:

@@ -73,7 +73,6 @@ export function FoldableLogo({ folded, size, className }: FoldableLogoProps) {
       <div className="flex min-w-0 gap-2">
         {opts.includeLogo && logo}
         {!folded && (
-          /* H3 text is 4px larger (28px) than the Logo icon (24px), so negative margin hack. */
           <div className="flex flex-1 flex-col -mt-0.5">
             {opts.includeName && (
               <Text
@@ -99,8 +98,6 @@ export function FoldableLogo({ folded, size, className }: FoldableLogoProps) {
     );
   };
 
-  // No custom name: the Onyx wordmark beside the mark, which a custom logo
-  // overrides.
   if (!applicationName) {
     if (folded) return <Logo size={resolvedSize} className={className} />;
     if (!logoUrl) {
@@ -121,8 +118,6 @@ export function FoldableLogo({ folded, size, className }: FoldableLogoProps) {
     );
   }
 
-  // A custom name, with the custom logo or the Onyx mark. The display style
-  // can leave out either one.
   return renderNameAndPoweredBy({
     includeLogo: logoDisplayStyle !== "name_only",
     includeName: logoDisplayStyle !== "logo_only",
@@ -160,8 +155,6 @@ export function SidebarWordmark({ size }: { size: number }) {
   }
 
   return (
-    /* The name's line is as tall as the 28px mark, so the two sit level; the
-    "Powered by" line hangs below and never moves the name. */
     <Section
       flexDirection="column"
       alignItems="start"

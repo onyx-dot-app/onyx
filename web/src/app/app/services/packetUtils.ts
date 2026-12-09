@@ -99,7 +99,6 @@ export function isFinalAnswerComplete(packets: Packet[]) {
     return false;
   }
 
-  // Check if there's a corresponding SECTION_END or ERROR with the same turn_index
   return packets.some(
     (packet) =>
       (packet.obj.type === PacketType.SECTION_END ||
@@ -111,12 +110,6 @@ export function isFinalAnswerComplete(packets: Packet[]) {
 export function groupPacketsByTurnIndex(
   packets: Packet[]
 ): { turn_index: number; tab_index: number; packets: Packet[] }[] {
-  /*
-  Group packets by (turn_index, tab_index).
-  Ordered from lowest turn_index to highest, then by tab_index within each turn.
-  This supports parallel tool calls where multiple tools share the same turn_index
-  but have different tab_index values.
-  */
   const groups = packets.reduce(
     (
       acc: Map<
@@ -166,7 +159,6 @@ export function getCitations(packets: Packet[]): StreamingCitation[] {
 
   packets.forEach((packet) => {
     if (packet.obj.type === PacketType.CITATION_INFO) {
-      // Individual citation packet from backend
       const citationInfo = packet.obj as {
         citation_number: number;
         document_id: string;

@@ -37,8 +37,6 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           agent: request.agent_name,
           tool: request.display_name,
         });
-  // Names the request's source in the trailing region, where cards from
-  // several answers and agents meet.
   const sourceTitle = model?.displayName ?? agentRequest;
 
   return (
@@ -70,6 +68,7 @@ function ToolApprovalCard({ approval, model }: ToolApprovalCardProps) {
           <ApprovalCard
             actions={[{ id: request.tool_name, name: request.display_name }]}
             appName={request.app_name ?? undefined}
+            subtitle={request.reason ?? undefined}
             body={<PayloadView payload={request.arguments} />}
             expiresAt={request.expires_at}
             sessionScope={request.can_approve_for_command ? "command" : "chat"}

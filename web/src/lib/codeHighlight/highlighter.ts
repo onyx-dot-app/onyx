@@ -54,8 +54,6 @@ function isBundledLanguage(language: string): language is BundledLanguage {
   return Object.hasOwn(bundledLanguages, language);
 }
 
-// Fence tags, file extensions and linguist names that Shiki knows under
-// another name.
 const LANGUAGE_ALIASES = new Map<string, BundledLanguage>([
   ["gitignore", "ini"],
   ["dos", "bat"],
@@ -98,7 +96,6 @@ const LANGUAGE_ALIASES = new Map<string, BundledLanguage>([
   ["gradle", "groovy"],
   ["vbscript", "vb"],
   ["vbs", "vb"],
-  // Linguist language names (see `lib/languages.ts`).
   ["1c enterprise", "bsl"],
   ["actionscript", "actionscript-3"],
   ["alpine abuild", "shellscript"],

@@ -208,7 +208,6 @@ def _run_with_recorded_pool(
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
         finally:
-            # Still patched: work that the write started finishes here.
             after_task()
     return seen, index_delete, task_file_store
 
@@ -224,7 +223,6 @@ def test_no_connection_held_during_slow_calls(
     index_delete.assert_not_called()
     db_session.refresh(indexing_user_file)
     assert indexing_user_file.status == UserFileStatus.COMPLETED
-    # One chunk for the text and one for the image summary.
     assert indexing_user_file.chunk_count == 2
     assert indexing_user_file.needs_project_sync is False
 
@@ -319,9 +317,7 @@ def _run_while_indexing(
 
 class _LockEvents:
     def __init__(self) -> None:
-        # Set when a document write lock is refused.
         self.refused = threading.Event()
-        # Set on a refusal, and by a test when its other writer moves.
         self.moved = threading.Event()
 
 

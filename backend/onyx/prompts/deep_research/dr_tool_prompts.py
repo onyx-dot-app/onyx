@@ -39,6 +39,5 @@ You can open many URLs at once by passing multiple URLs in the array if multiple
 You should almost always use {name} after a web_search call.
 """
 
-# NOTE: Internal search tool uses the same description as the default flow, not duplicating here.
 
 # ruff: noqa: E501, W605 end

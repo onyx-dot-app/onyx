@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from onyx.file_store.models import SessionFile
 from onyx.integrations.models import CallCredentials, IntegrationConfig
 from onyx.tools.models import ToolApprovalScope
 
@@ -21,12 +22,10 @@ class ChatToolContext(BaseModel):
     user_email: str | None = None
     chat_session_id: UUID | None = None
     message_id: int | None = None
-    # The rendered credential of the acting user or of the organization.
+    # The files of the chat that its agent can use.
+    session_files: list[SessionFile] = []
     credentials: CallCredentials
     config: IntegrationConfig | None = None
-    # Request headers for each OpenAPI call.
     additional_headers: dict[str, str] = {}
-    # Request headers for each MCP call.
     mcp_headers: dict[str, str] | None = None
-    # The approval scope of an action that asks, None for one that runs.
     approval_for: Callable[[str], ToolApprovalScope | None] = _no_approval

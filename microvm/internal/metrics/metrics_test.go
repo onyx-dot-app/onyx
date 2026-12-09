@@ -38,7 +38,6 @@ func TestRegistrationAndNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A second set registers on its own registry.
 	if _, err := New(Source{}); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +74,6 @@ func TestRegistrationAndNames(t *testing.T) {
 			t.Errorf("%s is not registered", n)
 		}
 	}
-	// Every name is lint-clean for Prometheus.
 	probs, err := testutil.GatherAndLint(m.Registry())
 	if err != nil {
 		t.Fatal(err)
@@ -143,13 +141,11 @@ craft_fc_host_agent_max_vms 60
 		"craft_fc_host_agent_node_memory_available_bytes", "craft_fc_host_agent_node_stats_errors",
 		"craft_fc_host_agent_relay_open_connections", "craft_fc_host_agent_dial_open_streams",
 		"craft_fc_host_agent_vm_slice_oom_kills_total",
-		// No disk free gauge: the read failed.
 		"craft_fc_host_agent_node_disk_free_bytes",
 	}
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(want), names...); err != nil {
 		t.Error(err)
 	}
-	// The table is read again at the next scrape.
 	vms = vms[:1]
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(`
 # HELP craft_fc_host_agent_vms VMs in the agent's table by state (starting, running, exited).
@@ -365,17 +361,14 @@ craft_fc_host_agent_node_stats_errors{stat="vm_memory"} ` + failed + `
 `
 	}
 	names := []string{"craft_fc_host_agent_vm_memory_private_bytes", "craft_fc_host_agent_node_stats_errors"}
-	// 10 + 11 + 12 MiB.
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(want("3.4603008e+07", "0")), names...); err != nil {
 		t.Error(err)
 	}
-	// A VM that exits during the scrape is skipped (open or read).
 	read[10] = fs.ErrNotExist
 	read[12] = fmt.Errorf("read: %w", syscall.ESRCH)
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(want("1.1534336e+07", "0")), names...); err != nil {
 		t.Error(err)
 	}
-	// Another error is flagged and the partial sum is not reported.
 	read[11] = errors.New("permission denied")
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(`
 # HELP craft_fc_host_agent_node_stats_errors 1 if the last scrape could not read node memory, disk, the private memory of a VM, or the VM slice OOM kills.

@@ -81,7 +81,6 @@ def usage_for(
     *,
     prompt_tokens: int | None = None,
 ) -> Usage:
-    # Simulation convention, not provider billing.
     if prompt_tokens is None:
         prompt_tokens = prompt_token_count(request)
     generated = (
@@ -198,7 +197,6 @@ _FILLER_WORDS = (
     "the Onyx application and infrastructure under controlled conditions. "
 ).split()
 
-# Tool names from Onyx's chat / deep-research loops (see module docstring).
 _RETRIEVAL_TOOLS = ("internal_search", "web_search", "open_url")
 _RESEARCH_AGENT = "research_agent"
 _GENERATE_REPORT = "generate_report"
@@ -216,8 +214,6 @@ class Knobs:
         # 1=mock-tools1, 2+=multi-tool); capped by tools the persona offers.
         self.n_auto_tools: int = 0
         self.n_agents: int = 1
-        # >0 makes the mock reject requests whose estimated prompt tokens exceed
-        # this, mimicking a provider context-window error (mock-maxctx16000).
         self.max_ctx_tokens: int = 0
         # Code mode only: one program runs every planned search round
         # (mock-profile-search-v1-codebatched) instead of one program per round.
@@ -271,7 +267,6 @@ def _last_user_index(messages: list[ChatMessage]) -> int:
         if message.role != "user":
             continue
         text = (content_text(message.content) or "").strip()
-        # llm_step.py serializes USER_REMINDER messages with this wrapper.
         if text.startswith("<system-reminder>") and text.endswith("</system-reminder>"):
             continue
         return index
@@ -501,7 +496,6 @@ def _pick_tool(
             tool.function.name, _synthesize_arguments(tool, task or snippet)
         )
 
-    # Forced specific function: {"type": "function", "function": {"name": ...}}
     if isinstance(request.tool_choice, dict):
         forced = request.tool_choice.get("function", {}).get("name")
         if not forced or forced not in by_name:
@@ -532,7 +526,6 @@ def _pick_tool(
             return calls
 
     if choice == "required":
-        # DR orchestrator: spawn agents once, then ask for the report.
         if _RESEARCH_AGENT in by_name:
             if not _assistant_called(messages, (_RESEARCH_AGENT,)):
                 return [
@@ -544,7 +537,6 @@ def _pick_tool(
                 ]
             if _GENERATE_REPORT in by_name:
                 return [make(by_name[_GENERATE_REPORT])]
-        # DR research-agent loop: search once, then ask for the report.
         retrieval_tool = next((n for n in _RETRIEVAL_TOOLS if n in by_name), None)
         if retrieval_tool and not _assistant_called(messages, _RETRIEVAL_TOOLS):
             return [make(by_name[retrieval_tool])]

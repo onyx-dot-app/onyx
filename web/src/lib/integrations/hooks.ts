@@ -141,8 +141,6 @@ export interface AgentChatIntegrations {
  * out of a send.
  */
 export function useAgentIntegrationIds(agentId: number | undefined) {
-  // Revalidates on focus: turning an integration on in another tab changes
-  // which ids the default agent uses.
   const { data, error, isLoading, mutate } = useSWR<number[], Error>(
     agentId === undefined ? null : SWR_KEYS.agentIntegrationIds(agentId),
     errorHandlingFetcher,

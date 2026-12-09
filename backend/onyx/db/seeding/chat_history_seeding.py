@@ -38,7 +38,6 @@ def seed_chat_history(
                 db_session, f"pytest_session_{y}", user_id, persona_id
             )
 
-        # randomize all session times
         logger.info("Seeding %s messages per session.", num_messages)
         rows = db_session.query(ChatSession).all()
         for x in range(len(rows)):

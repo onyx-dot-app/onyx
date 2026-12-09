@@ -43,7 +43,6 @@ def _usage(cached: int, output: int = 500) -> Usage:
         (110_000, 500, True),
         # The summary replaces little of the cached prefix.
         (20_000, 500, False),
-        # The summary replaces no more than its own length.
         (BUDGET.summary, 0, False),
         # The last request wrote a long answer, so the summary's reasoning
         # estimate outweighs the saved write.
@@ -66,7 +65,6 @@ def test_claude_cost_rule(summarized: int, output: int, pays: bool) -> None:
     "config",
     [
         _config("anthropic", "claude-unpriced-test-model"),
-        # Self-hosted inference has no token price.
         _config("ollama_chat", "llama3"),
     ],
 )

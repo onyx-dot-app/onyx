@@ -48,7 +48,6 @@ export function AgentGroupRenderer({
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.agentGroup");
   const calls = agentToolCalls(packets);
-  // A failed spawn made no agent
   const { agents, available, complete } = useSpawnedSubagents(
     calls.map((call) => (call.failed ? "" : call.agentName))
   );

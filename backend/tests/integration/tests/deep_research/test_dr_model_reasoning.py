@@ -41,7 +41,6 @@ def _streamed_reasoning(packets: list[dict[str, Any]], in_research_agent: bool) 
 
 
 def _script_deep_research(mock_llm: MockLLMScript) -> None:
-    # SKIP_DEEP_RESEARCH_CLARIFICATION can skip this reply.
     mock_llm.conversation(
         "clarification",
         Reply(

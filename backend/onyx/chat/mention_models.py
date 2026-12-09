@@ -54,13 +54,10 @@ class PickedSkillMessage(BaseModel):
     version_id: UUID
     path: str = ""
     content: str
-    # Counted once, when the pick is accepted.
     token_count: int
 
 
 Mention = Annotated[SkillMention, Field(discriminator="type")]
-# The mentions of one message, as a request sends them and a queued message
-# stores them.
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
 RecordedMention = Annotated[RecordedSkillMention, Field(discriminator="type")]
 

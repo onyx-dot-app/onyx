@@ -1,6 +1,7 @@
 """Migration 609429379ca0: the `is_default` flags on `llm_model_flow` and
 `image_generation_config` become rows of `model_role`, and the job flow rows
-(CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG) are deleted."""
+(CHAT_NAMING, SEARCH_SELECTION, CRAFT, CONTEXTUAL_RAG) are deleted. The flags
+stay for the previous release, which reads them during the deploy."""
 
 from collections.abc import Generator
 from uuid import uuid4
@@ -19,6 +20,8 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "5b34675f100f"
+# The last revision before d26d57de2b06 drops the kept flags.
+KEPT_FLAGS_REVISION = "6f3e2a9c1b7d"
 
 
 @pytest.fixture
@@ -140,7 +143,9 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
             {"id": f"image-{suffix}", "model_id": image},
         )
 
-    upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision="head")
+    upgrade_postgres(
+        database=POSTGRES_DB, config_name="alembic", revision=KEPT_FLAGS_REVISION
+    )
 
     with engine.connect() as conn:
         roles: dict[str, int | None] = dict(
@@ -158,6 +163,23 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
                 {"ids": [chat, decision, image]},
             ).all()
         }
+        kept_defaults = set(
+            conn.execute(
+                text(
+                    "SELECT model_configuration_id, llm_model_flow_type "
+                    "FROM llm_model_flow "
+                    "WHERE is_default AND model_configuration_id = ANY(:ids)"
+                ),
+                {"ids": [chat, decision, image]},
+            )
+            .tuples()
+            .all()
+        )
+        image_default = conn.execute(
+            text(
+                "SELECT image_provider_id FROM image_generation_config WHERE is_default"
+            )
+        ).scalar_one()
 
     assert roles == {
         "CHAT": chat,
@@ -172,3 +194,5 @@ def test_defaults_become_roles(engine: Engine, suffix: str) -> None:
         (decision, "DECISION"),
         (image, "IMAGE_GENERATION"),
     }
+    assert kept_defaults == {(chat, "CHAT"), (chat, "VISION"), (decision, "DECISION")}
+    assert image_default == f"image-{suffix}"

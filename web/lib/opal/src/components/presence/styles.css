@@ -1,7 +1,5 @@
 @reference "#reference.css";
 
-/* Presence — content animates in when it appears and out when it goes */
-
 @keyframes opal-presence-in {
   from {
     opacity: 0;
@@ -75,13 +73,10 @@
   animation: opal-presence-out 0.2s ease-in forwards;
 }
 
-/* grow: a one-row grid opens from 0fr before the entry, and closes to 0fr
-   after the exit. The content stays invisible while the height moves. */
 .opal-presence[data-presence-grow] {
   display: grid;
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.2s ease-out;
-  /* Only the block axis clips, so sideways motion still shows in full. */
   overflow-y: clip;
 }
 @starting-style {
@@ -92,8 +87,6 @@
 .opal-presence[data-presence-grow][data-presence-phase="collapsing"] {
   grid-template-rows: 0fr;
 }
-/* A grid item's automatic minimum is its min-content size, so without
-   min-width: 0 wide content (a table, a long line) widens the whole box. */
 .opal-presence[data-presence-grow] > .opal-presence-motion {
   min-height: 0;
   min-width: 0;
@@ -104,9 +97,6 @@
   animation-fill-mode: backwards;
 }
 
-/* Presence.Swap: the box follows the content's size. On the block axis only
-   the height clips, so the sideways motion shows in full. On the inline axis
-   the content keeps its own width, and nothing clips. */
 .opal-presence-swap {
   width: 100%;
   overflow-y: clip;
@@ -120,14 +110,11 @@
 .opal-presence-swap[data-swap-axis="inline"] > .opal-presence-swap-content {
   width: max-content;
 }
-/* The new content is measured at its size, but its entry waits at the first
-   frame until the box has resized. */
 .opal-presence-swap-content[data-swap-phase="resizing"]
   > .opal-presence-motion {
   animation-play-state: paused;
 }
 
-/* Same selectors as the rules above, so these overrides win on specificity. */
 .opal-presence-motion[data-presence-phase] {
   @variant motion-reduce {
     animation: none;

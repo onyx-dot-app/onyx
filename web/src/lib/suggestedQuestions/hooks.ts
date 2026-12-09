@@ -20,8 +20,6 @@ function getPageSeed(): number {
   pageSeed ??= Math.floor(Math.random() * 2 ** 31);
   return pageSeed;
 }
-// When each agent's chat open reached the server, which also starts its
-// polling window.
 const openedAt = new Map<number, number>();
 
 async function fetchSuggestions(

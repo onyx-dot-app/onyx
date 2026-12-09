@@ -1,12 +1,16 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import SkillPublishingCard from "@/sections/skills/SkillPublishingCard";
-import { PluginPublishingPolicy } from "@/lib/settings/types";
+import {
+  PluginHooksPolicy,
+  PluginPublishingPolicy,
+} from "@/lib/settings/types";
 import type { OrganizationLibraryDefaultPolicy } from "@/lib/skills/types";
 
 const mockUpdateAdminSettings = jest.fn();
 const mockSetDefaultAccess = jest.fn();
 let mockPolicy: PluginPublishingPolicy | undefined = undefined;
 let mockSharing: boolean | undefined = undefined;
+let mockHooks: PluginHooksPolicy | undefined = undefined;
 let mockDefaultAccess: OrganizationLibraryDefaultPolicy | undefined = undefined;
 let mockDefaultAccessFails = false;
 
@@ -14,6 +18,7 @@ jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({
     plugin_publishing: mockPolicy,
     plugin_sharing: mockSharing,
+    plugin_hooks: mockHooks,
     enterprise: null,
     appName: "Onyx",
     vectorDbEnabled: true,
@@ -53,6 +58,7 @@ describe("SkillPublishingCard", () => {
   beforeEach(() => {
     mockPolicy = undefined;
     mockSharing = undefined;
+    mockHooks = undefined;
     mockDefaultAccess = "AVAILABLE";
     mockDefaultAccessFails = false;
     mockUpdateAdminSettings.mockReset().mockResolvedValue(undefined);
@@ -119,6 +125,32 @@ describe("SkillPublishingCard", () => {
     await waitFor(() =>
       expect(mockSetDefaultAccess).toHaveBeenCalledWith("NOT_AVAILABLE")
     );
+  });
+
+  it("runs every plugin's hooks by default and saves Only organization plugins", async () => {
+    const user = setupUser();
+    await renderLoaded();
+
+    expect(
+      screen.getByText("Hooks run from every plugin that is on for a user.")
+    ).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Plugin Hooks" }));
+    await user.click(
+      screen.getByRole("option", { name: "Only organization plugins" })
+    );
+
+    await waitFor(() =>
+      expect(mockUpdateAdminSettings).toHaveBeenCalledWith({
+        plugin_hooks: PluginHooksPolicy.ORG_INSTALLED,
+      })
+    );
+  });
+
+  it("describes hooks turned off", async () => {
+    mockHooks = PluginHooksPolicy.OFF;
+    await renderLoaded();
+
+    expect(screen.getByText("No plugin hook runs.")).toBeVisible();
   });
 
   it("turns Sharing off", async () => {

@@ -31,7 +31,6 @@ on:
       - "backend/onyx/server/features/sandbox/image/install-browser.sh"
       - "backend/onyx/server/features/sandbox/image/browser-cli.sh"
   schedule:
-    # Nightly at 09:00 UTC.
     - cron: "0 9 * * *"
   workflow_dispatch:
 

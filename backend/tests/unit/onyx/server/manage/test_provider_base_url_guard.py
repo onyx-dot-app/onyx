@@ -132,9 +132,6 @@ def _assert_refused_as_field_error(error: pytest.ExceptionInfo[OnyxError]) -> No
     assert 400 <= error.value.status_code < 500
 
 
-# LLM model list
-
-
 @pytest.mark.usefixtures("self_hosted")
 def test_ollama_models_are_listed_from_a_loopback_server(server: _Server) -> None:
     models = llm_api.get_ollama_available_models(
@@ -176,9 +173,6 @@ def test_openai_compatible_models_from_an_internal_server_are_refused(
         _assert_refused_as_field_error(error)
 
     assert server.paths == []
-
-
-# LLM provider test
 
 
 def _llm_test_request(api_base: str) -> LLMTestRequest:
@@ -236,9 +230,6 @@ def test_llm_test_refuses_an_internal_base_url_in_custom_config(
         get_llm.assert_not_called()
 
 
-# Embedding and rerank
-
-
 def _embedding_test_request(api_url: str) -> EmbeddingTestRequest:
     return EmbeddingTestRequest(
         provider_type=EmbeddingProvider.LITELLM,
@@ -288,9 +279,6 @@ def test_rerank_refuses_an_internal_server(server: _Server) -> None:
     assert server.paths == []
 
 
-# Decision model
-
-
 def _decide(api_base: str) -> None:
     DecisionClient(
         provider=DecisionProvider.OPENAI,
@@ -322,9 +310,6 @@ def test_decision_model_refuses_an_internal_server(server: _Server) -> None:
     assert server.paths == []
 
 
-# Tracing
-
-
 def _validate_braintrust(api_url: str) -> None:
     validate_tracing_credentials(
         provider_type=TracingProviderType.BRAINTRUST,
@@ -347,9 +332,6 @@ def test_tracing_validation_refuses_an_internal_server(server: _Server) -> None:
             _validate_braintrust(target)
 
     assert server.paths == []
-
-
-# SearXNG
 
 
 @pytest.mark.usefixtures("self_hosted")

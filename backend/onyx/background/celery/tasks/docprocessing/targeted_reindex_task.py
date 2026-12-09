@@ -167,7 +167,6 @@ def run_targeted_reindex(
             log.info("Job already terminal, dropping task")
             return
 
-        # 1. transition synthetic IndexAttempts + job to IN_PROGRESS.
         attempts = get_index_attempts_for_targeted_reindex_job(
             db_session, targeted_reindex_job_id
         )
@@ -185,7 +184,6 @@ def run_targeted_reindex(
         still_failing_count = 0
         runtime_skipped = 0
         try:
-            # 2. group targets by cc_pair (the unit of connector invocation).
             target_rows = get_targets_for_job(db_session, targeted_reindex_job_id)
             by_cc_pair = group_targets_by_cc_pair(target_rows)
 
@@ -282,8 +280,6 @@ def run_targeted_reindex(
             still_failing_count = len(failed_keys)
             total_attempted = len(target_rows)
 
-            # 5. terminal state and the errors of documents that failed
-            # again on the synthetic IndexAttempts, committed with the job.
             now = datetime.datetime.now(datetime.timezone.utc)
             _end_attempts__no_commit(db_session, attempts, pair_ends, now)
 

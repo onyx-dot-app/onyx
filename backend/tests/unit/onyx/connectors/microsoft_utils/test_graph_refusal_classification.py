@@ -15,7 +15,6 @@ from onyx.connectors.microsoft_utils.graph_client import (
     is_permanent_refusal_status,
 )
 
-# 410 is here on purpose: Graph answers it for an expired delta or page token.
 NON_PERMANENT_STATUSES = [400, 401, 410, 429, 500, 502, 503, 504]
 
 

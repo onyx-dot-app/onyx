@@ -33,9 +33,7 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _MARK_PREFIX = "sandbox_usage:metered:"
-# Renewed by every pass that meters the instance.
 _MARK_TTL_SECONDS = 24 * 3600
-# Longer than the container sweep interval (10 min).
 FIRST_INTERVAL_MAX_SECONDS = 15 * 60
 
 

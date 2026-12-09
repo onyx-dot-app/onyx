@@ -55,7 +55,7 @@ def test_decision_save_never_edits_a_chat_provider(transaction: Session) -> None
             provider="openrouter",
             api_key="test-key",
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=name, is_visible=True)
+                ModelConfigurationUpsertRequest(name=name, is_enabled=True)
             ],
         ),
         transaction,
@@ -100,9 +100,11 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
             ModelConfiguration.llm_provider_id == decision.id
         )
     )
-    assert model is not None and model.is_visible is False
+    # A decision row's selected models are visible.
+    assert model is not None and model.is_enabled is True
 
-    # Deselecting removes the model from the decision row.
+    # Deselecting hides the model; its row and capability stay, as on
+    # every other row.
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
             id=decision.id,
@@ -113,9 +115,14 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
         transaction,
     )
     transaction.expire_all()
-    assert _flows_by_name(transaction, decision.id) == {}
+    assert _flows_by_name(transaction, decision.id) == {name: {"decision"}}
+    model = transaction.scalar(
+        select(ModelConfiguration).where(
+            ModelConfiguration.llm_provider_id == decision.id
+        )
+    )
+    assert model is not None and model.is_enabled is False
 
-    # The chat provider API refuses the decision row.
     with pytest.raises(OnyxError, match="decision provider API"):
         upsert_llm_provider(
             LLMProviderUpsertRequest(
@@ -145,7 +152,7 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
             api_secret="voice-secret",
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="scribe-live", is_visible=True, supports_stt=True
+                    name="scribe-live", is_enabled=True, supports_stt=True
                 )
             ],
         ),
@@ -159,7 +166,6 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
     }
     assert _flows_by_name(transaction, scribe.id) == {"scribe-live": {"stt"}}
 
-    # Rotating one row's key leaves the other's alone.
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
             id=decisions.id,
@@ -172,7 +178,11 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
         transaction,
     )
     transaction.expire_all()
-    assert _flows_by_name(transaction, decisions.id) == {"zoom-decisions": {"decision"}}
+    # The deselected model stays, hidden.
+    assert _flows_by_name(transaction, decisions.id) == {
+        "zoom-decisions": {"decision"},
+        "zoom-decisions-pro": {"decision"},
+    }
     saved_scribe = transaction.get(LLMProvider, scribe.id)
     assert saved_scribe is not None and saved_scribe.api_key is not None
     assert saved_scribe.api_key.get_value(apply_mask=False) == "voice-key"
@@ -184,30 +194,29 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
     assert transaction.get(LLMProvider, scribe.id) is not None
 
 
-def test_chat_save_refuses_voice_models(transaction: Session) -> None:
-    with pytest.raises(OnyxError, match="voice model"):
-        upsert_llm_provider(
-            LLMProviderUpsertRequest(
-                provider="openai",
-                model_configurations=[
-                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True),
-                    ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
-                ],
-            ),
-            transaction,
-        )
-    with pytest.raises(OnyxError, match="cannot hold"):
-        upsert_llm_provider(
-            LLMProviderUpsertRequest(
-                provider="openai",
-                model_configurations=[
-                    ModelConfigurationUpsertRequest(
-                        name="gpt-6-luna", is_visible=True, supports_tts=True
-                    ),
-                ],
-            ),
-            transaction,
-        )
+def test_openai_provider_holds_chat_decision_and_voice_models(
+    transaction: Session,
+) -> None:
+    """A new OpenAI provider is one row with all of OpenAI's model kinds."""
+    provider = upsert_llm_provider(
+        LLMProviderUpsertRequest(
+            name=f"openai-{uuid4().hex}",
+            provider="openai",
+            model_configurations=[
+                ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="whisper-1", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="tts-1", is_enabled=True),
+            ],
+        ),
+        transaction,
+    )
+    assert provider.purpose == LLMProviderPurpose.CHAT
+    # A catalog model has the catalog's capabilities.
+    assert _flows_by_name(transaction, provider.id) == {
+        "gpt-6-luna": {"chat", "decision", "reasoning", "vision"},
+        "whisper-1": {"stt"},
+        "tts-1": {"tts"},
+    }
 
 
 def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
@@ -218,8 +227,8 @@ def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
             purpose=LLMProviderPurpose.VOICE,
             is_auto_mode=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name="whisper-1", is_visible=True),
-                ModelConfigurationUpsertRequest(name="tts-1", is_visible=True),
+                ModelConfigurationUpsertRequest(name="whisper-1", is_enabled=True),
+                ModelConfigurationUpsertRequest(name="tts-1", is_enabled=True),
             ],
         ),
         transaction,
@@ -236,7 +245,7 @@ def test_voice_save_holds_only_voice_models(transaction: Session) -> None:
                 id=voice.id,
                 provider="openai",
                 model_configurations=[
-                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_visible=True)
+                    ModelConfigurationUpsertRequest(name="gpt-6-luna", is_enabled=True)
                 ],
             ),
             transaction,
@@ -265,19 +274,21 @@ def test_scope_rejects_unverified_decision_flag(transaction: Session) -> None:
         )
 
 
-def test_general_save_does_not_select_catalog_decision_models(
+def test_merged_openai_save_keeps_catalog_decision_models(
     transaction: Session,
 ) -> None:
+    """The OpenAI row holds every capability its type offers, so a catalog
+    decision model keeps DECISION beside CHAT."""
     provider = upsert_llm_provider(
         LLMProviderUpsertRequest(
             provider="openai",
             model_configurations=[
                 ModelConfigurationUpsertRequest(
-                    name="gpt-6-luna", is_visible=True, supports_decisions=True
+                    name="gpt-6-luna", is_enabled=True, supports_decisions=True
                 ),
             ],
         ),
         transaction,
     )
-    assert provider.model_configurations[0].supports_decisions is False
+    assert provider.model_configurations[0].supports_decisions is True
     assert provider.model_configurations[0].supports_chat is True

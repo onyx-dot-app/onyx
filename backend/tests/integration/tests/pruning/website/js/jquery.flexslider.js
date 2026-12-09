@@ -10,11 +10,9 @@
  */
 
 (function ($) {
-  //FlexSlider: Object Instance
   $.flexslider = function (el, options) {
     var slider = $(el);
 
-    // slider DOM reference for use outside of the plugin
     $.data(el, "flexslider", slider);
 
     slider.init = function () {
@@ -36,19 +34,16 @@
       slider.prop = slider.vertical ? "top" : "marginLeft";
       slider.args = {};
 
-      //Test for webbkit CSS3 Animations
       slider.transitions =
         "webkitTransition" in document.body.style && slider.vars.useCSS;
       if (slider.transitions) slider.prop = "-webkit-transform";
 
-      //Test for controlsContainer
       if (slider.vars.controlsContainer != "") {
         slider.controlsContainer = $(slider.vars.controlsContainer).eq(
           $(".slides").index(slider.container),
         );
         slider.containerExists = slider.controlsContainer.length > 0;
       }
-      //Test for manualControls
       if (slider.vars.manualControls != "") {
         slider.manualControls = $(
           slider.vars.manualControls,
@@ -57,18 +52,13 @@
         slider.manualExists = slider.manualControls.length > 0;
       }
 
-      ///////////////////////////////////////////////////////////////////
-      // FlexSlider: Randomize Slides
       if (slider.vars.randomize) {
         slider.slides.sort(function () {
           return Math.round(Math.random()) - 0.5;
         });
         slider.container.empty().append(slider.slides);
       }
-      ///////////////////////////////////////////////////////////////////
 
-      ///////////////////////////////////////////////////////////////////
-      // FlexSlider: Slider Animation Initialize
       if (slider.vars.animation.toLowerCase() == "slide") {
         if (slider.transitions) {
           slider.setTransition(0);
@@ -81,7 +71,6 @@
             .append(slider.slides.filter(":first").clone().addClass("clone"))
             .prepend(slider.slides.filter(":last").clone().addClass("clone"));
         }
-        //create newSlides to capture possible clones
         slider.newSlides = $(".slides:first > li", slider);
         var sliderOffset = -1 * (slider.currentSlide + slider.cloneOffset);
         if (slider.vertical) {
@@ -119,18 +108,13 @@
           }, 100);
         }
       } else {
-        //Default to fade
-        //Not supporting fade CSS3 transitions right now
         slider.transitions = false;
         slider.slides
           .css({ width: "100%", float: "left", marginRight: "-100%" })
           .eq(slider.currentSlide)
           .fadeIn(slider.vars.animationDuration);
       }
-      ///////////////////////////////////////////////////////////////////
 
-      ///////////////////////////////////////////////////////////////////
-      // FlexSlider: Control Nav
       if (slider.vars.controlNav) {
         if (slider.manualExists) {
           slider.controlNav = slider.manualControls;
@@ -169,10 +153,7 @@
           }
         });
       }
-      ///////////////////////////////////////////////////////////////////
 
-      //////////////////////////////////////////////////////////////////
-      //FlexSlider: Direction Nav
       if (slider.vars.directionNav) {
         var directionNavScaffold = $(
           '<ul class="flex-direction-nav"><li><a class="prev" href="#">' +
@@ -193,7 +174,6 @@
           slider.directionNav = $(".flex-direction-nav li a", slider);
         }
 
-        //Set initial disable styles if necessary
         if (!slider.vars.animationLoop) {
           if (slider.currentSlide == 0) {
             slider.directionNav.filter(".prev").addClass("disabled");
@@ -213,10 +193,7 @@
           }
         });
       }
-      //////////////////////////////////////////////////////////////////
 
-      //////////////////////////////////////////////////////////////////
-      //FlexSlider: Keyboard Nav
       if (slider.vars.keyboardNav && $("ul.slides").length == 1) {
         function keyboardMove(event) {
           if (slider.animating) {
@@ -237,10 +214,7 @@
         }
         $(document).bind("keyup", keyboardMove);
       }
-      //////////////////////////////////////////////////////////////////
 
-      ///////////////////////////////////////////////////////////////////
-      // FlexSlider: Mousewheel interaction
       if (slider.vars.mousewheel) {
         slider.mousewheelEvent = /Firefox/i.test(navigator.userAgent)
           ? "DOMMouseScroll"
@@ -261,12 +235,8 @@
           }
         });
       }
-      ///////////////////////////////////////////////////////////////////
 
-      //////////////////////////////////////////////////////////////////
-      //FlexSlider: Slideshow Setup
       if (slider.vars.slideshow) {
-        //pauseOnHover
         if (slider.vars.pauseOnHover && slider.vars.slideshow) {
           slider.hover(
             function () {
@@ -280,16 +250,12 @@
           );
         }
 
-        //Initialize animation
         slider.animatedSlides = setInterval(
           slider.animateSlides,
           slider.vars.slideshowSpeed,
         );
       }
-      //////////////////////////////////////////////////////////////////
 
-      //////////////////////////////////////////////////////////////////
-      //FlexSlider: Pause/Play
       if (slider.vars.pausePlay) {
         var pausePlayScaffold = $(
           '<div class="flex-pauseplay"><span></span></div>',
@@ -326,7 +292,6 @@
           }
         });
       }
-      //////////////////////////////////////////////////////////////////
 
       //////////////////////////////////////////////////////////////////
       //FlexSlider:Touch Swip Gestures
@@ -334,10 +299,6 @@
       //Source: TouchSwipe - http://www.netcu.de/jquery-touchwipe-iphone-ipad-library
       //Source: SwipeJS - http://swipejs.com
       if ("ontouchstart" in document.documentElement && slider.vars.touch) {
-        //For brevity, variables are named for x-axis scrolling
-        //The variables are then swapped if vertical sliding is applied
-        //This reduces redundant code...I think :)
-        //If debugging, recognize variables are named for horizontal scrolling
         var startX,
           startY,
           offset,
@@ -422,7 +383,6 @@
             }
           }
 
-          //Finish the touch by undoing the touch session
           this.removeEventListener("touchmove", onTouchMove, false);
           this.removeEventListener("touchend", onTouchEnd, false);
           startX = null;
@@ -431,10 +391,7 @@
           offset = null;
         }
       }
-      //////////////////////////////////////////////////////////////////
 
-      //////////////////////////////////////////////////////////////////
-      //FlexSlider: Resize Functions (If necessary)
       if (slider.vars.animation.toLowerCase() == "slide") {
         $(window).resize(function () {
           if (!slider.animating && slider.is(":visible")) {
@@ -470,33 +427,26 @@
           }
         });
       }
-      //////////////////////////////////////////////////////////////////
 
-      //FlexSlider: start() Callback
       slider.vars.start(slider);
     };
 
-    //FlexSlider: Animation Actions
     slider.flexAnimate = function (target, pause) {
       if (!slider.animating && slider.is(":visible")) {
-        //Animating flag
         slider.animating = true;
 
         //FlexSlider: before() animation Callback
         slider.animatingTo = target;
         slider.vars.before(slider);
 
-        //Optional paramter to pause slider when making an anmiation call
         if (pause) {
           slider.pause();
         }
 
-        //Update controlNav
         if (slider.vars.controlNav) {
           slider.controlNav.removeClass("active").eq(target).addClass("active");
         }
 
-        //Is the slider at either end
         slider.atEnd = target == 0 || target == slider.count - 1 ? true : false;
         if (!slider.vars.animationLoop && slider.vars.directionNav) {
           if (target == 0) {
@@ -516,7 +466,6 @@
 
         if (!slider.vars.animationLoop && target == slider.count - 1) {
           slider.pause();
-          //FlexSlider: end() of cycle Callback
           slider.vars.end(slider);
         }
 
@@ -565,7 +514,6 @@
             );
           }
         } else {
-          //Default to Fade
           slider.slides
             .eq(slider.currentSlide)
             .fadeOut(slider.vars.animationDuration);
@@ -578,10 +526,8 @@
       }
     };
 
-    //FlexSlider: Function to minify redundant animation actions
     slider.wrapup = function (dimension) {
       if (slider.vars.animation == "slide") {
-        //Jump the slider if necessary
         if (
           slider.currentSlide == 0 &&
           slider.animatingTo == slider.count - 1 &&
@@ -616,14 +562,12 @@
       slider.vars.after(slider);
     };
 
-    //FlexSlider: Automatic Slideshow
     slider.animateSlides = function () {
       if (!slider.animating) {
         slider.flexAnimate(slider.getTarget("next"));
       }
     };
 
-    //FlexSlider: Automatic Slideshow Pause
     slider.pause = function () {
       clearInterval(slider.animatedSlides);
       if (slider.vars.pausePlay) {
@@ -634,7 +578,6 @@
       }
     };
 
-    //FlexSlider: Automatic Slideshow Start/Resume
     slider.resume = function () {
       slider.animatedSlides = setInterval(
         slider.animateSlides,
@@ -648,7 +591,6 @@
       }
     };
 
-    //FlexSlider: Helper function for non-looping sliders
     slider.canAdvance = function (target) {
       if (!slider.vars.animationLoop && slider.atEnd) {
         if (
@@ -671,7 +613,6 @@
       }
     };
 
-    //FlexSlider: Helper function to determine animation target
     slider.getTarget = function (dir) {
       slider.direction = dir;
       if (dir == "next") {
@@ -685,16 +626,13 @@
       }
     };
 
-    //FlexSlider: Helper function to set CSS3 transitions
     slider.setTransition = function (dur) {
       slider.container.css({ "-webkit-transition-duration": dur / 1000 + "s" });
     };
 
-    //FlexSlider: Initialize
     slider.init();
   };
 
-  //FlexSlider: Default Settings
   $.flexslider.defaults = {
     animation: "slide", //String: Select your animation type, "fade" or "slide"
     slideDirection: "horizontal", //String: Select the sliding direction, "horizontal" or "vertical"
@@ -725,7 +663,6 @@
     end: function () {}, //Callback: function(slider) - Fires when the slider reaches the last slide (asynchronous)
   };
 
-  //FlexSlider: Plugin Function
   $.fn.flexslider = function (options) {
     return this.each(function () {
       var $slides = $(this).find(".slides > li");

@@ -77,8 +77,6 @@ var (
 	styleHint         = tcell.StyleDefault.Dim(true)
 )
 
-// --- table loop --------------------------------------------------------------
-
 func (ed *rowEditor) run() bool {
 	offset := 0
 	for {
@@ -210,10 +208,6 @@ func (ed *rowEditor) rowLabel(i int) string {
 	return ed.rows[i][ed.cols[0].Key]
 }
 
-// --- form loop ---------------------------------------------------------------
-
-// editForm shows a modal form for a single row and returns the edited row plus
-// whether it was confirmed. Values are trimmed and validated on submit.
 func (ed *rowEditor) editForm(title string, initial map[string]string) (map[string]string, bool) {
 	values := make([][]rune, len(ed.cols))
 	for i, c := range ed.cols {
@@ -308,8 +302,6 @@ func validateRow(cols []Column, row map[string]string) error {
 	return nil
 }
 
-// confirm draws a single-line yes/no prompt over the current screen (default No)
-// and returns the answer.
 func (ed *rowEditor) confirm(msg string) bool {
 	for {
 		w, h := ed.screen.Size()
@@ -333,8 +325,6 @@ func (ed *rowEditor) confirm(msg string) bool {
 		}
 	}
 }
-
-// --- drawing -----------------------------------------------------------------
 
 func (ed *rowEditor) drawTable(offset int) {
 	s := ed.screen
@@ -447,8 +437,6 @@ func (ed *rowEditor) columnWidths() []int {
 	return widths
 }
 
-// --- small helpers -----------------------------------------------------------
-
 func renderCells(widths []int, cells []string) string {
 	var b strings.Builder
 	for i, cell := range cells {
@@ -460,8 +448,6 @@ func renderCells(widths []int, cells []string) string {
 	return b.String()
 }
 
-// padRunes pads s with spaces to width, or truncates with an ellipsis when
-// longer.
 func padRunes(s string, width int) string {
 	r := []rune(s)
 	if len(r) > width {

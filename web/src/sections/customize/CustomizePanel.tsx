@@ -81,8 +81,6 @@ export default function CustomizePanel<T extends string = string>({
   const shown = tabs?.some((candidate) => candidate.value === tab)
     ? tab
     : tabs?.[0]?.value;
-  // The same settings header as the list pages: the breadcrumb above the
-  // title, the actions at its end, and the source and status under it.
   return (
     <SettingsLayouts.Root width="lg" loading={loading} error={error}>
       <SettingsLayouts.Header
@@ -119,8 +117,6 @@ export default function CustomizePanel<T extends string = string>({
         }
         stackActionsOnMobile
       >
-        {/* The source and status read as part of the title block, so they
-            sit closer than the header's gap. */}
         {(url || status) && (
           <Section gap={2} alignItems="start" height="auto" className="-mt-4">
             {url && (

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 from time import monotonic
 from typing import Final
 from uuid import UUID
@@ -18,6 +19,7 @@ from onyx.db.marketplace import (
     apply_marketplace_sync__no_commit,
     get_github_marketplace,
     get_synced_plugins,
+    list_marketplaces_due_for_sync,
     record_marketplace_error__no_commit,
     synced_plugin_ids,
 )
@@ -73,14 +75,14 @@ SYNC_LOCK_TIMEOUT_SECONDS: Final = 5 * 60
 SYNC_MAX_SECONDS: Final = 30 * 60
 # The time a fetch batch build leaves for the apply before SYNC_MAX_SECONDS.
 SYNC_APPLY_RESERVE_SECONDS: Final = 2 * 60
-# All count from the start of the run. The read leaves the rest of
-# SYNC_MAX_SECONDS for the fetch batch in flight and the apply.
 SYNC_BUDGET: Final = ReadBudget(
     max_bytes=SKILL_WRITE_MAX_BYTES,
     seconds=SYNC_MAX_SECONDS - 10 * 60,
     build_seconds=SYNC_MAX_SECONDS - SYNC_APPLY_RESERVE_SECONDS,
 )
 SYNC_TASK_EXPIRES_SECONDS: Final = 60 * 60
+# How old a GitHub marketplace's last sync is before the beat check syncs it.
+MARKETPLACE_RESYNC_INTERVAL: Final = timedelta(days=1)
 LOGIN_GONE_ERROR: Final = (
     "The login user of this marketplace is gone. Replace the login."
 )
@@ -223,6 +225,7 @@ def sync_marketplace(
                 file_store=file_store,
                 manifest=bundle.manifest,
                 needs=bundle.needs,
+                hooks=bundle.hooks,
             )
             resolved[key] = ReadyEntry(
                 entry_key=key,
@@ -258,7 +261,6 @@ def sync_marketplace(
                 # newer sync may own the marketplace.
                 heartbeat()
                 db_session.commit()
-                # Committed rows reference the staged bundles from here on.
                 applied = True
         except OnyxError as exc:
             if exc.error_code != OnyxErrorCode.CONFLICT:
@@ -414,6 +416,32 @@ def enqueue_marketplace_sync(
         background_tasks.add_task(_run_in_tenant, marketplace_id, tenant_id)
         return
     _send_sync_task(marketplace_id, tenant_id, full=True)
+
+
+def enqueue_due_marketplace_syncs(tenant_id: str) -> int:
+    """Queue a sync of each GitHub marketplace that has not synced for
+    ``MARKETPLACE_RESYNC_INTERVAL`` and is not syncing. Returns the count.
+    Runs on a Celery worker, so Onyx Lite does not resync on its own."""
+    with get_session_with_current_tenant() as db_session:
+        due = list_marketplaces_due_for_sync(
+            datetime.now(timezone.utc) - MARKETPLACE_RESYNC_INTERVAL, db_session
+        )
+    queued = 0
+    for marketplace_id in due:
+        if marketplace_syncing(marketplace_id):
+            continue
+        get_cache_backend().set(
+            _queued_key(marketplace_id), b"1", ex=SYNC_TASK_EXPIRES_SECONDS
+        )
+        try:
+            _send_sync_task(marketplace_id, tenant_id, full=False)
+        except Exception:
+            logger.exception(
+                "Could not queue the sync of marketplace %s", marketplace_id
+            )
+            continue
+        queued += 1
+    return queued
 
 
 def _send_sync_task(marketplace_id: UUID, tenant_id: str, *, full: bool) -> None:

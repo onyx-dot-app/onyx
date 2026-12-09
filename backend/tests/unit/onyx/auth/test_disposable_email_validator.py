@@ -99,7 +99,6 @@ class TestConditionalFetch:
             )
             _refresh_and_get(fresh_validator)
 
-            # Answer the next refresh with a 304
             fetch.return_value = _response(304)
             domains = _refresh_and_get(fresh_validator)
 
@@ -125,7 +124,6 @@ class TestConditionalFetch:
             domains = _refresh_and_get(fresh_validator)
 
         assert "fetched-domain.example" in domains
-        # Fallback domains stay included as well
         assert "trashlify.com" in domains
 
     def test_fetch_error_without_prior_fetch_returns_fallback(
@@ -294,7 +292,6 @@ class TestDisposableDomains:
         validator = disposable_domain_blocklist()
         domains = _refresh_and_get(validator)
 
-        # Check that our hardcoded fallback domains are present
         assert "trashlify.com" in domains
         assert "10minutemail.com" in domains
         assert "guerrillamail.com" in domains
@@ -364,11 +361,9 @@ class TestDisposableDomains:
         validator = disposable_domain_blocklist()
         validator.refresh_now()
 
-        # A known domain and a legitimate one
         assert validator.contains_email_domain("test@trashlify.com") is True
         assert validator.contains_email_domain("test@gmail.com") is False
 
-        # Test invalid inputs
         assert validator.contains_email_domain("") is False
         assert validator.contains_email_domain("invalid") is False
         assert validator.contains_email_domain("@trashlify.com") is False

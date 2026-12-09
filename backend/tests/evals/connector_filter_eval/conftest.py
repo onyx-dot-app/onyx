@@ -32,6 +32,7 @@ from tests.external_dependency_unit.answer.conftest import (  # noqa: F401  # no
 )
 from tests.external_dependency_unit.conftest import (
     db_session,  # noqa: F401
+    default_cc_pair,  # noqa: F401
     full_deployment_setup,  # noqa: F401
 )
 
@@ -69,7 +70,7 @@ def _ensure_llm_provider(db_session: Session) -> None:  # noqa: F811
             api_key=api_key,
             is_public=True,
             model_configurations=[
-                ModelConfigurationUpsertRequest(name=_FALLBACK_MODEL, is_visible=True)
+                ModelConfigurationUpsertRequest(name=_FALLBACK_MODEL, is_enabled=True)
             ],
             groups=[],
         ),

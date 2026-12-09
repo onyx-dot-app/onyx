@@ -109,14 +109,11 @@ export function RunStep({
   const shared = openState !== null && id !== undefined;
   const open = shared ? openState.openIds.has(id) : localOpen;
   const toggle = () => {
-    // A run card's step list reveals its own steps.
     if (!(shared && openState.contained)) onToggle(!open);
     if (shared) openState.setOpen(id, !open);
     else setLocalOpen(!open);
   };
 
-  // A failed step has finished too: it shows how it ended, e.g. "failed
-  // (HTTP 401)".
   const shownTitle =
     status === "done" || status === "error" ? (doneTitle ?? title) : title;
   // A running step can always be opened (it still starts closed): before its
@@ -165,7 +162,6 @@ export function RunStep({
         // Filled while open; otherwise only on hover.
         filled={hasBody && open}
         onClick={hasBody ? toggle : undefined}
-        // The body starts under the title text.
         bodyInset="title"
         {...cardBody}
       />

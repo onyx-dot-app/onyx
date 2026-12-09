@@ -1,10 +1,13 @@
-"""drop voice_provider and zoom_voice_provider_id
+"""keep voice_provider and zoom_voice_provider_id for one release
 
-Voice providers are llm_provider rows since d691cb3d06ce, and nothing reads
-voice_provider or llm_provider.zoom_voice_provider_id any more.
+Voice providers are llm_provider rows since d691cb3d06ce, and the current code
+reads neither voice_provider nor llm_provider.zoom_voice_provider_id. The
+previous release maps both, and its pods still serve migrated schemas during
+the deploy, so this revision no longer drops them. The next release drops the
+table and the column (with its index and foreign key) with IF EXISTS.
 
-The downgrade recreates both empty: the rows cannot come back. Run it only to
-step back to a revision that needs the shapes.
+The earlier version of this revision dropped both, and some schemas ran it.
+There the downgrade recreates both empty: the rows cannot come back.
 
 Revision ID: 6e144432ce76
 Revises: c4addd9cad37
@@ -17,6 +20,7 @@ import sqlalchemy as sa
 from sqlalchemy import column, true
 from sqlalchemy.dialects import postgresql
 
+from onyx.db.engine.migration_catalog import column_names, table_exists
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
@@ -26,24 +30,8 @@ branch_labels = None
 depends_on = None
 
 
-def _drop_zoom_link() -> None:
-    op.drop_constraint(
-        "fk_llm_provider_zoom_voice_provider", "llm_provider", type_="foreignkey"
-    )
-    op.drop_index("ix_llm_provider_zoom_voice_provider_id", table_name="llm_provider")
-    op.drop_column("llm_provider", "zoom_voice_provider_id")
-
-
-def _drop_voice_provider() -> None:
-    op.drop_table("voice_provider")
-
-
 def upgrade() -> None:
-    bind = op.get_bind()
-    with_bounded_lock_wait(
-        bind, _drop_zoom_link, "Dropping llm_provider.zoom_voice_provider_id"
-    )
-    with_bounded_lock_wait(bind, _drop_voice_provider, "Dropping voice_provider")
+    pass
 
 
 def _create_voice_provider() -> None:
@@ -116,7 +104,9 @@ def _create_zoom_link() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    _create_voice_provider()
-    with_bounded_lock_wait(
-        bind, _create_zoom_link, "Restoring llm_provider.zoom_voice_provider_id"
-    )
+    if not table_exists(bind, "voice_provider"):
+        _create_voice_provider()
+    if "zoom_voice_provider_id" not in column_names(bind, "llm_provider"):
+        with_bounded_lock_wait(
+            bind, _create_zoom_link, "Restoring llm_provider.zoom_voice_provider_id"
+        )

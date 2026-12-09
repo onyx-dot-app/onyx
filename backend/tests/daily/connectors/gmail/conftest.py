@@ -15,7 +15,6 @@ from onyx.connectors.google_utils.shared_constants import (
 from tests.load_env_vars import load_env_vars
 from tests.utils.secret_names import TestSecret
 
-# Load environment variables at the module level
 load_env_vars()
 
 

@@ -220,8 +220,6 @@ func TestSSHAgentMount(t *testing.T) {
 	})
 }
 
-// composeFakeDevcontainer installs a devcontainer fake that records its argv
-// and the remote user it receives, then runs body.
 func composeFakeDevcontainer(t *testing.T, body string) string {
 	t.Helper()
 	bin := composeFakeBin(t)

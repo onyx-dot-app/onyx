@@ -113,7 +113,6 @@ class TaskLatestResult(BaseModel):
     run_id: str
     content_text: str
     is_failure_message: bool
-    # The run waits for the user's approval in its chat.
     requires_user_action: bool
     completed_at: datetime | None
 
@@ -129,9 +128,7 @@ class TaskView(BaseModel):
     id: str
     title: str
     prompt: str
-    # The cron or the rule text, as the shape gives it (cron_schedules).
     schedule: str
-    # The schedule in words, in the task time zone.
     display_schedule: str
     default_timezone: str
     is_enabled: bool
@@ -261,7 +258,6 @@ def _task_create(
         prompt=prompt,
         rrule=validate_rrule(rrule, timezone, datetime.now(tz=UTC)),
         timezone=timezone,
-        # The advanced editor shows the cron of a rule that has one.
         editor_mode="advanced",
         integrations=integrations,
     )
@@ -443,8 +439,6 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
             return None
         if request.enabled is not True:
             return None
-        # With no card, the call runs: it fails on a paused task, and reports
-        # the error of a schedule that is not valid.
         try:
             approval = operations.resume_approval(
                 self._user_id, request.task_id, self._update(request)
@@ -485,17 +479,13 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
                     if approved is None
                     else ScheduledTaskResumeApproval.model_validate(approved.arguments)
                 )
-                # The card names the version of the task that it shows.
                 if card is None or locked.updated_at != card.task_updated_at:
-                    # A schedule that is not valid gives its own error.
                     operations.resume_approval(self._user_id, request.task_id, update)
                     raise ToolCallException(
                         f"Task {locked.id} has no approval of its current state",
                         "The user did not approve the task as it is now, so it "
                         "stays paused. A new call shows the user the task.",
                     )
-                # The new schedule is the rule of the card that the user
-                # approved.
                 if update.schedule is not None:
                     update = update.model_copy(
                         update={

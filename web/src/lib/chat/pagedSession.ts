@@ -148,8 +148,6 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
       return;
     }
 
-    // The tree was replaced meanwhile (a reload or a branch switch): the
-    // page no longer attaches to it. The loader asks again for the new tree.
     const head = getLatestMessageChain(current.messageTree)[0];
     if (head?.messageId !== oldest.messageId) return;
 

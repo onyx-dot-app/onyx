@@ -43,7 +43,6 @@ _TABLES: tuple[str, ...] = (
 _U1, _U2, _U3, _BOT = (uuid.uuid4() for _ in range(4))
 _S1, _S2, _S3, _S4, _S5 = (uuid.uuid4() for _ in range(5))
 _NOW: datetime = datetime.now(timezone.utc)
-# Weeks of old history: A has questions, B has none, C has questions.
 _WEEK_A: date = date(2026, 1, 5)
 _WEEK_B: date = date(2026, 1, 12)
 _WEEK_C: date = date(2026, 1, 19)
@@ -158,7 +157,6 @@ def test_weekly_history_counts_questions_sessions_and_people(schema: str) -> Non
             UsageWeek(_WEEK_A, queries=3, sessions=2, active_users=1),
             UsageWeek(_WEEK_C, queries=2, sessions=2, active_users=2),
         ]
-        # A Sunday 23:59 question stays in its own week.
         assert usage_week_rows(db_session, _WEEK_D, _WEEK_D + timedelta(weeks=1)) == []
         assert usage_week_rows(db_session, _WEEK_B, _WEEK_C) == []
 
@@ -194,7 +192,6 @@ def test_usage_and_setup_are_counts_only(schema: str) -> None:
             "q21_50": 0,
             "q51_plus": 0,
         },
-        # A session with no agent goes to the default agent.
         "agent_messages_7d": {"builtin": 4, "custom": 2},
         "agents_used_7d": 2,
         "uploads_7d": 2,

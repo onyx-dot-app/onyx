@@ -114,8 +114,6 @@ def _configuration_fingerprint(
         integration, oauth_client, sign_in_host(integration, db_session)
     )
     if oauth_client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY:
-        # Registration writes the client id during the sign-in. The client
-        # information fingerprint of the MCP attempt checks the client.
         settings = settings.model_copy(update={"client_id": None})
     return canonical_json_fingerprint(
         {

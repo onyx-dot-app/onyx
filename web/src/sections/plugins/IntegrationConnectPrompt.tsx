@@ -75,8 +75,6 @@ export default function IntegrationConnectPrompt({
           height="auto"
           className="ms-1 @max-[30rem]/composer-controls:[&_[data-button-label]]:hidden"
         >
-          {/* In a narrow composer the trigger is its icon, so the send
-              button keeps its place */}
           <Button
             ref={triggerRef}
             icon={needsReconnect ? WarningKey : InfoKey}

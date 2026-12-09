@@ -233,7 +233,6 @@ describe("SkillVersionsTab", () => {
       name: "Publish update",
     });
     expect(button).toBeVisible();
-    // It sits in the current version's row.
     expect(button.closest("tr")).toHaveTextContent("v3");
   });
 

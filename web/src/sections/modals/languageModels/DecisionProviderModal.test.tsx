@@ -43,8 +43,7 @@ const provider: LLMProviderView = {
     {
       name: "chat-model",
       display_name: "Chat Model",
-      effectiveDisplayName: "Chat Model",
-      is_visible: true,
+      is_enabled: true,
       max_input_tokens: null,
       supports_chat: true,
       supports_decisions: false,
@@ -54,8 +53,8 @@ const provider: LLMProviderView = {
     {
       name: "gpt-6-luna",
       display_name: "OpenAI Decisions",
-      effectiveDisplayName: "OpenAI Decisions",
-      is_visible: false,
+      // A decision row's selected models are visible.
+      is_enabled: true,
       max_input_tokens: null,
       supports_chat: true,
       supports_decisions: true,
@@ -95,11 +94,9 @@ it.each([LLMProviderName.OPENAI, LLMProviderName.VERCEL_AI_GATEWAY] as const)(
       screen.queryByRole("button", { name: "Refresh models" }) !== null
     ).toBe(providerName === "vercel_ai_gateway");
     expect(screen.queryByText("Auto-update models")).not.toBeInTheDocument();
-    // Decision models take an admin name, but have no chat settings.
     expect(
       screen.queryByRole("button", { name: "Model Settings" })
     ).not.toBeInTheDocument();
-    // A decision row has no chat settings to link to.
     expect(
       screen.queryByRole("link", {
         name: "Manage chat settings in Default Models",
@@ -138,7 +135,7 @@ it.each([LLMProviderName.OPENAI, LLMProviderName.VERCEL_AI_GATEWAY] as const)(
         body: expect.stringContaining('"model":"gpt-6-luna"'),
       })
     );
-    expect(provider.model_configurations[0]?.is_visible).toBe(true);
+    expect(provider.model_configurations[0]?.is_enabled).toBe(true);
   }
 );
 
@@ -224,7 +221,7 @@ it.each([true, false])(
       name: "openai",
       known_models: provider.model_configurations.map((model) => ({
         ...model,
-        is_visible: true,
+        is_enabled: true,
       })),
       recommended_default_model: null,
     };

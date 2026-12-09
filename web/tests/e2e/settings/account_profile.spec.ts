@@ -23,7 +23,6 @@ test.describe("Account settings profile", () => {
 
     await account.reloadBeforeProfileLoads();
     await expect(account.preferredNameInput).toHaveValue("Sam");
-    // A stored role outside the list shows as "Other" with its text.
     await expect(account.workRoleSelect).toHaveValue("Other");
     await expect(account.otherWorkRoleInput).toHaveValue("Field research");
     await expect(sidebar.accountAvatarPhoto).toBeVisible();

@@ -18,7 +18,6 @@ test.describe("Sidebar chat delete", () => {
   });
 
   test.afterEach(async ({ page }) => {
-    // Soft: the test deletes the chat when it passes.
     await new OnyxApiClient(page.request).deleteChatSession(chatId);
   });
 

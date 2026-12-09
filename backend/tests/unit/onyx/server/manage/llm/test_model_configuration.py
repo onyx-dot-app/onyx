@@ -14,13 +14,10 @@ from onyx.server.manage.llm.models import (
     ModelConfigurationView,
 )
 
-# ModelConfigurationView.from_model — dynamic provider branch
-
 
 class TestModelConfigurationViewFromModelDynamic:
     """Tests for the dynamic/custom-config branch of ModelConfigurationView.from_model."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     DYNAMIC_PROVIDER = "lm_studio"
 
     def test_supports_reasoning_from_stored_flow(self) -> None:
@@ -78,15 +75,10 @@ class TestModelConfigurationViewFromModelDynamic:
         assert view.supports_reasoning is True
 
 
-# ModelConfigurationView.from_model — vision fallback (custom-config providers)
-
-
 class TestModelConfigurationViewVisionFallback:
     """supports_image_input resolution in the dynamic/custom-config branch."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     STRICT_DYNAMIC_PROVIDER = "lm_studio"
-    # NOT in DYNAMIC_LLM_PROVIDERS — reached via use_stored_display_name
     CUSTOM_CONFIG_PROVIDER = "litellm_proxy"
 
     def _view(
@@ -186,14 +178,10 @@ class TestModelConfigurationViewVisionFallback:
         assert view.supports_image_input is True
 
 
-# ModelConfigurationView.from_model — reasoning fallback (dynamic providers)
-
-
 class TestModelConfigurationViewReasoningFallback:
     """supports_reasoning resolution in the dynamic/custom-config branch:
     stored flow → LiteLLM cost map → name-substring heuristic."""
 
-    # In DYNAMIC_LLM_PROVIDERS
     DYNAMIC_PROVIDER = "bifrost"
 
     def _view(self, mc: MagicMock, litellm_reasoning: bool) -> ModelConfigurationView:
@@ -286,13 +274,9 @@ class TestModelConfigurationViewReasoningFallback:
         assert view.supports_reasoning is True
 
 
-# ModelConfigurationView.from_model — static provider branch
-
-
 class TestModelConfigurationViewFromModelStatic:
     """Tests for the static provider branch of ModelConfigurationView.from_model."""
 
-    # NOT in DYNAMIC_LLM_PROVIDERS
     STATIC_PROVIDER = "openai"
 
     def test_distinguishes_persisted_limit_from_capability_enrichment(self) -> None:
@@ -321,7 +305,6 @@ class TestModelConfigurationViewFromModelStatic:
         """Stored REASONING flow → True even when model_is_reasoning_model returns False."""
         mc = _make_model_config(
             name="o3",
-            # No display_name forces static branch
             display_name=None,
             flow_types=[
                 LLMModelFlowType.CHAT,
@@ -525,7 +508,7 @@ class TestLLMProviderDescriptorRecommendedDefault:
     @staticmethod
     def _view(name: str) -> ModelConfigurationView:
         return ModelConfigurationView(
-            name=name, is_visible=True, supports_image_input=False
+            name=name, is_enabled=True, supports_image_input=False
         )
 
     def _from_model(
@@ -650,7 +633,7 @@ def _make_model_config(
     display_name: str | None = "Some Model",
     flow_types: list[LLMModelFlowType] | None = None,
     max_input_tokens: int | None = None,
-    is_visible: bool = True,
+    is_enabled: bool = True,
     supports_image_input: bool | None = None,
     reasoning_effort_max: ReasoningEffort | None = None,
     reasoning_effort_default: ReasoningEffort | None = None,
@@ -660,10 +643,10 @@ def _make_model_config(
     mc = MagicMock()
     mc.name = name
     mc.display_name = display_name
-    mc.max_input_tokens = max_input_tokens
-    mc.is_visible = is_visible
-    mc.supports_image_input = supports_image_input
     mc.custom_display_name = None
+    mc.max_input_tokens = max_input_tokens
+    mc.is_enabled = is_enabled
+    mc.supports_image_input = supports_image_input
     mc.reasoning_effort_max = reasoning_effort_max
     mc.reasoning_effort_default = reasoning_effort_default
     mc.temperature_default = temperature_default

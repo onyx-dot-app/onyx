@@ -1,7 +1,9 @@
 import {
   CHROME_SPECIFIC_STORAGE_KEYS,
   ACTIONS,
+  BROWSER_MESSAGES,
   SIDE_PANEL_PATH,
+  SIDE_PANEL_PORT,
 } from "./src/utils/constants.js";
 import {
   getOnyxDomain,
@@ -9,8 +11,9 @@ import {
   setUseOnyxAsDefaultNewTab,
   isNewTabOverrideChange,
 } from "./src/utils/storage.js";
+import * as browserRelay from "./src/browser/relay.js";
+import { handleEvent as handleDebuggerEvent } from "./src/browser/driver.js";
 
-// Track side panel state per window
 const sidePanelOpenState = new Map();
 
 // Open welcome page on first install
@@ -20,7 +23,7 @@ chrome.runtime.onInstalled.addListener((details) => {
       { [CHROME_SPECIFIC_STORAGE_KEYS.ONBOARDING_COMPLETE]: false },
       (result) => {
         if (!result[CHROME_SPECIFIC_STORAGE_KEYS.ONBOARDING_COMPLETE]) {
-          chrome.tabs.create({ url: "src/pages/welcome.html" });
+          chrome.tabs.create({ url: "ui/pages/welcome.html" });
         }
       }
     );
@@ -87,7 +90,6 @@ async function toggleNewTabOverride() {
       message: `New Tab Override ${newValue ? "enabled" : "disabled"}`,
     });
 
-    // Send a message to inform all tabs about the change
     chrome.tabs.query({}, (tabs) => {
       tabs.forEach((tab) => {
         chrome.tabs.sendMessage(tab.id, {
@@ -174,6 +176,11 @@ async function sendActiveTabUrlToPanel() {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (Object.values(BROWSER_MESSAGES).includes(request.action)) {
+    // Only the extension's own pages may send these, not content scripts.
+    if (!(sender.url ?? "").startsWith(chrome.runtime.getURL(""))) return false;
+    return browserRelay.handleRuntimeMessage(request, sendResponse);
+  }
   if (request.action === ACTIONS.GET_CURRENT_ONYX_DOMAIN) {
     getOnyxDomain().then((domain) => {
       sendResponse({ [CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]: domain });
@@ -316,3 +323,51 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 });
 
 setupSidePanel();
+
+// Chat browser control: one socket to Onyx, kept up by pings and an alarm.
+chrome.debugger.onEvent.addListener(handleDebuggerEvent);
+chrome.debugger.onDetach.addListener(browserRelay.onDebuggerDetach);
+chrome.tabs.onRemoved.addListener(browserRelay.onTabRemoved);
+chrome.tabs.onAttached.addListener(browserRelay.onTabAttached);
+chrome.tabs.onUpdated.addListener(browserRelay.onTabUpdated);
+// A side panel holds a port with its window ID. When its last port closes,
+// the panel is gone and its chat loses access.
+const sidePanelPorts = new Map();
+browserRelay.setSidePanelCheck((windowId) =>
+  [...sidePanelPorts.values()].includes(windowId)
+);
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== SIDE_PANEL_PORT) return;
+  port.onMessage.addListener((message) => {
+    if (typeof message?.window_id !== "number") return;
+    const opened = ![...sidePanelPorts.values()].includes(message.window_id);
+    sidePanelPorts.set(port, message.window_id);
+    // The panel's first port: its tab joins an Onyx group
+    if (opened) void browserRelay.onSidePanelOpened(message.window_id);
+  });
+  port.onDisconnect.addListener(() => {
+    const windowId = sidePanelPorts.get(port);
+    sidePanelPorts.delete(port);
+    if (
+      windowId !== undefined &&
+      ![...sidePanelPorts.values()].includes(windowId)
+    )
+      void browserRelay.onSidePanelClosed(windowId);
+  });
+});
+chrome.alarms.create(browserRelay.CONNECT_ALARM, { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== browserRelay.CONNECT_ALARM) return;
+  void browserRelay.checkExpiry();
+  void browserRelay.connect();
+});
+chrome.storage.onChanged.addListener((changes, namespace) => {
+  if (
+    (namespace === "local" || namespace === "managed") &&
+    (CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN in changes ||
+      CHROME_SPECIFIC_STORAGE_KEYS.BROWSER_CONTROL_DISABLED in changes)
+  ) {
+    void browserRelay.endGrant(true).then(() => browserRelay.reconnect());
+  }
+});
+void browserRelay.connect();

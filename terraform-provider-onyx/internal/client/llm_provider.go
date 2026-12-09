@@ -2,24 +2,38 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 )
 
 // ModelConfigurationUpsert mirrors ModelConfigurationUpsertRequest
-// (backend/onyx/server/manage/llm/models.py).
+// (backend/onyx/server/manage/llm/models.py). IsEnabled: the admin enabled the
+// model on the provider, so pickers show it. It is sent as is_enabled and as
+// the deprecated is_visible (see MarshalJSON).
 type ModelConfigurationUpsert struct {
 	Name               string  `json:"name"`
-	IsVisible          bool    `json:"is_visible"`
+	IsEnabled          bool    `json:"is_enabled"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	SupportsImageInput *bool   `json:"supports_image_input"`
 	SupportsReasoning  *bool   `json:"supports_reasoning"`
-	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
+	// The name the model shows. Omitted when unset: Onyx then keeps the saved
+	// name, or gives a new model its starter name.
+	DisplayName *string `json:"display_name,omitempty"`
 	// Omitted when unset: Onyx then keeps the stored value.
 	ReasoningEffortMax     *string  `json:"reasoning_effort_max,omitempty"`
 	ReasoningEffortDefault *string  `json:"reasoning_effort_default,omitempty"`
 	TemperatureDefault     *float64 `json:"temperature_default,omitempty"`
+}
+
+// MarshalJSON also sends is_enabled as is_visible, the only name that older
+// Onyx reads. Newer Onyx reads is_enabled; the values are equal.
+func (m ModelConfigurationUpsert) MarshalJSON() ([]byte, error) {
+	type plain ModelConfigurationUpsert
+	return json.Marshal(struct {
+		plain
+		IsVisible bool `json:"is_visible"`
+	}{plain(m), m.IsEnabled})
 }
 
 // ModelConfigurationView mirrors ModelConfigurationView. Only fields the
@@ -29,14 +43,35 @@ type ModelConfigurationView struct {
 	ID                 *int64  `json:"id"`
 	MaxInputTokens     *int64  `json:"max_input_tokens"`
 	DisplayName        *string `json:"display_name"`
-	CustomDisplayName  *string `json:"custom_display_name"`
-	IsVisible          bool    `json:"is_visible"`
+	IsEnabled          bool    `json:"is_enabled"`
 	SupportsImageInput bool    `json:"supports_image_input"`
 	SupportsReasoning  bool    `json:"supports_reasoning"`
 
 	ReasoningEffortMax     *string  `json:"reasoning_effort_max"`
 	ReasoningEffortDefault *string  `json:"reasoning_effort_default"`
 	TemperatureDefault     *float64 `json:"temperature_default"`
+}
+
+// UnmarshalJSON reads is_enabled, else the deprecated is_visible, the only
+// name that older Onyx sends.
+func (v *ModelConfigurationView) UnmarshalJSON(data []byte) error {
+	type plain ModelConfigurationView
+	var raw struct {
+		plain
+		IsEnabled *bool `json:"is_enabled"`
+		IsVisible *bool `json:"is_visible"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*v = ModelConfigurationView(raw.plain)
+	switch {
+	case raw.IsEnabled != nil:
+		v.IsEnabled = *raw.IsEnabled
+	case raw.IsVisible != nil:
+		v.IsEnabled = *raw.IsVisible
+	}
+	return nil
 }
 
 // LLMProviderUpsertRequest mirrors the backend model. No omitempty: the PUT

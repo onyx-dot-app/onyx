@@ -55,10 +55,8 @@ class ZulipConnector(LoadConnector, PollConnector):
         self.batch_size = batch_size
         self.realm_name = realm_name
 
-        # Clean and normalize the URL
         realm_url = realm_url.strip().lower()
 
-        # Remove any trailing slashes
         realm_url = realm_url.rstrip("/")
 
         # Ensure the URL has a scheme
@@ -76,7 +74,6 @@ class ZulipConnector(LoadConnector, PollConnector):
                     f"Invalid realm URL format: {realm_url}. URL must include a valid domain name."
                 )
 
-            # Always use HTTPS for security
             self.base_url = f"https://{netloc}"
             self.client: Client | None = None
 
@@ -89,8 +86,6 @@ class ZulipConnector(LoadConnector, PollConnector):
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         contents = credentials["zuliprc_content"]
-        # The input field converts newlines to spaces in the provided
-        # zuliprc file. This reverts them back to newlines.
         contents_spaces_to_newlines = contents.replace(" ", "\n")
         fd: int
         config_file: str
@@ -113,7 +108,6 @@ class ZulipConnector(LoadConnector, PollConnector):
             return narrow_link
         except Exception as e:
             logger.error("Error generating Zulip message link: %s", e)
-            # Fallback to a basic link that at least includes the base URL
             return f"{self.base_url}#narrow/id/{m.id}"
 
     def _get_message_batch(self, anchor: str) -> Tuple[bool, List[Message]]:
@@ -138,7 +132,6 @@ class ZulipConnector(LoadConnector, PollConnector):
         text = f"{message.sender_full_name}: {message.content}"
 
         try:
-            # Convert timestamps to UTC datetime objects
             post_time = datetime.fromtimestamp(message.timestamp, tz=timezone.utc)
             edit_time = (
                 datetime.fromtimestamp(message.last_edit_timestamp, tz=timezone.utc)
@@ -169,7 +162,6 @@ class ZulipConnector(LoadConnector, PollConnector):
             "content_type": str(message.content_type or "text"),
         }
 
-        # Always include edit timestamp in metadata when available
         if edit_time is not None:
             metadata["edit_timestamp"] = str(message.last_edit_timestamp)
 
@@ -185,7 +177,6 @@ class ZulipConnector(LoadConnector, PollConnector):
             semantic_identifier=f"{message.display_recipient} > {message.subject}",
             metadata=metadata,
             doc_updated_at=doc_time,  # Use most recent edit time or post time
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=post_time,
         )
 
@@ -204,7 +195,6 @@ class ZulipConnector(LoadConnector, PollConnector):
             if end or message is None:
                 return
 
-            # Last message is oldest, use as next anchor
             anchor = str(message.id)
 
     def _poll_source(

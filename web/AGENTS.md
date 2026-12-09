@@ -21,6 +21,8 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
 - App code does not use `@opal/core` primitives (`Interactive`, `Disabled`). Hover-reveal uses
   `Hoverable`. A hand-written one adds `no-hover:opacity-100` for touch devices.
 - Use a component's `padding` prop before you wrap it in a `<div>`. If it has none, add one.
+  For different sides, `Section` takes `padding` in CSS order: `padding={[y, x]}` or
+  `padding={[top, right, bottom, left]}`.
 - An input sits 1rem from its container edge, built from two 0.5rem steps: the container gives
   0.5rem (`Modal.Body padding={2}`), and a naked input adds 0.5rem with `InputPadder`
   (`InputDivider` between naked groups). Inputs grouped in a borderless `<Card padding={2}>` use

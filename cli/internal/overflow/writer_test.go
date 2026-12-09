@@ -133,7 +133,6 @@ func TestWriter_QuietMode(t *testing.T) {
 	if w.buf.String() != "hello world" {
 		t.Fatalf("buffer should contain full content, got %q", w.buf.String())
 	}
-	// Nothing should have been written to Out during writes
 	if buf.Len() != 0 {
 		t.Fatalf("expected no output during writes, got %q", buf.String())
 	}

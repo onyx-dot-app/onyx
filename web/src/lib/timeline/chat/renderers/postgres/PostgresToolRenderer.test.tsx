@@ -24,7 +24,6 @@ function call(query: PostgresToolQuery, end: End): PostgresToolPacket[] {
   return packets;
 }
 
-// The step's row, as the timeline composes it for a step with that status.
 function renderRow(packets: PostgresToolPacket[], status: TimelineEntryStatus) {
   render(
     <PostgresToolRenderer

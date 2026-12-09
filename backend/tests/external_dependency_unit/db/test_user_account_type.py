@@ -43,7 +43,6 @@ def test_ext_perm_to_slack_upgrade_updates_account_type(
     # Create as ext_perm user first
     batch_add_ext_perm_user_if_not_exists(db_session, [email])
 
-    # Now "upgrade" via slack path
     user = add_slack_user_if_not_exists(db_session, email)
 
     assert user.account_type == AccountType.BOT

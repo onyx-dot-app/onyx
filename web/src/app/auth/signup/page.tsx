@@ -28,7 +28,6 @@ const Page = async (props: {
     ? searchParams?.email[0]
     : searchParams?.email || null;
 
-  // Playground: set by the "start a new team" choice on /auth/error.
   const startNewTeam = searchParams?.[START_NEW_TEAM_PARAM] === "true";
 
   // catch cases where the backend is completely unreachable here
@@ -45,7 +44,6 @@ const Page = async (props: {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     if (!authTypeMetadata?.requiresVerification || currentUser.is_verified) {
       return redirect("/app");
@@ -55,12 +53,10 @@ const Page = async (props: {
   const cloud = authTypeMetadata?.multiTenant === true;
   const magicLinkEnabled = authTypeMetadata?.magicLinkEnabled === true;
 
-  // No auth metadata (backend unreachable), nothing to render here.
   if (authTypeMetadata?.multiTenant !== false && !cloud) {
     return redirect("/app");
   }
 
-  // Kill switch off: signup is refused by the backend, bounce to login.
   if (!cloud && authTypeMetadata?.passwordAuthEnabled === false) {
     return redirect("/auth/login");
   }
@@ -120,9 +116,6 @@ const Page = async (props: {
             </>
           )}
 
-          {/* The playground signs up with a link, not a password, and the link
-              carries the "start a new team" choice. Self-hosted offers the
-              link next to the password form, as on the login page. */}
           {cloud && magicLinkEnabled ? (
             <MagicLinkSignIn
               nextUrl={nextUrl ?? null}

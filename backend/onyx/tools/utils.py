@@ -26,7 +26,6 @@ def is_image_generation_available(db_session: Session) -> bool:
     providers = fetch_existing_llm_providers(
         db_session,
         flow_type_filter=[],
-        exclude_image_generation_providers=False,
         include_model_configurations=False,
     )
     for provider in providers:

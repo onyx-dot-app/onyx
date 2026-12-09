@@ -37,7 +37,6 @@ func code(r pb.ErrorReason) codes.Code {
 	}
 }
 
-// apiError returns a gRPC status with an ErrorInfo detail.
 func apiError(r pb.ErrorReason, format string, args ...any) error {
 	st := status.New(code(r), r.String()+": "+fmt.Sprintf(format, args...))
 	if d, err := st.WithDetails(&errdetails.ErrorInfo{Reason: r.String(), Domain: ErrorDomain}); err == nil {
@@ -46,7 +45,6 @@ func apiError(r pb.ErrorReason, format string, args ...any) error {
 	return st.Err()
 }
 
-// execError maps an execs error to a gRPC status.
 func execError(err error) error {
 	var se *execs.StartError
 	switch {

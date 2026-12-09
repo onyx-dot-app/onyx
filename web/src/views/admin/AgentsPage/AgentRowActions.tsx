@@ -36,18 +36,10 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { can } from "@/lib/permissions/resource-actions";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface AgentRowActionsProps {
   agent: Agent;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function AgentRowActions({
   agent,
@@ -160,7 +152,6 @@ export default function AgentRowActions({
   return (
     <>
       <shareModal.Provider>
-        {/* Saved agents persist sharing inside the dialog itself */}
         <ShareAgentModal agentId={agent.id} />
       </shareModal.Provider>
 

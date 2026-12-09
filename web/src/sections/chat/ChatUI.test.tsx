@@ -298,7 +298,6 @@ test("a failed response keeps partial text and ends search activity", async () =
     ]),
   });
   render(<ChatUI {...props} />);
-  // The run header and its open step both name the search.
   expect(
     await screen.findAllByText("Searching internal documents...")
   ).not.toHaveLength(0);
@@ -330,7 +329,6 @@ test("a failed response keeps partial text and ends search activity", async () =
     await screen.findByText("Provider declined the request")
   ).toBeInTheDocument();
   expect(await screen.findByText("Partial answer")).toBeInTheDocument();
-  // The run header settles, and the run folds under the text.
   await waitFor(() => {
     expect(
       screen.queryByText("Searching internal documents...")
@@ -559,8 +557,6 @@ test("an automatic follow-up continues the turn: no user bubble, and one row of 
       .compareDocumentPosition(screen.getByText("Follow-up answer")) &
       Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
-  // The turn's actions show once, under its last answer. The follow-up names
-  // its model but has no question to regenerate from.
   expect(screen.getAllByTestId("AgentMessage/toolbar")).toHaveLength(1);
   expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
   const followUp = screen

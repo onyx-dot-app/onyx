@@ -63,11 +63,9 @@ def test_mark_refreshes_timestamp() -> None:
     with patch.object(twg, "_now_ms", return_value=base_ms + 5000):
         assert get_active_tenants(ttl_seconds=1) == set()
 
-    # Refresh at t=5s.
     with patch.object(twg, "_now_ms", return_value=base_ms + 5000):
         mark_tenant_active("tenant_a")
 
-    # Read at t=5s with a 1s TTL — refreshed write is inside the window.
     with patch.object(twg, "_now_ms", return_value=base_ms + 5000):
         assert get_active_tenants(ttl_seconds=1) == {"tenant_a"}
 
@@ -80,11 +78,9 @@ def test_get_active_tenants_filters_by_ttl() -> None:
     with patch.object(twg, "_now_ms", return_value=base_ms):
         mark_tenant_active("tenant_old")
 
-    # Read 5 seconds later with a 1-second TTL — tenant_old is outside.
     with patch.object(twg, "_now_ms", return_value=base_ms + 5000):
         assert get_active_tenants(ttl_seconds=1) == set()
 
-    # Read 5 seconds later with a 10-second TTL — tenant_old is inside.
     with patch.object(twg, "_now_ms", return_value=base_ms + 5000):
         assert get_active_tenants(ttl_seconds=10) == {"tenant_old"}
 
@@ -146,7 +142,6 @@ def test_noop_when_multi_tenant_false() -> None:
         assert get_active_tenants(ttl_seconds=60) is None
         assert cleanup_expired(ttl_seconds=60) == 0
 
-    # Verify nothing was written while MULTI_TENANT was False.
     assert get_active_tenants(ttl_seconds=60) == set()
 
 
