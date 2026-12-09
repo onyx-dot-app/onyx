@@ -271,6 +271,25 @@ def test_a_command_with_a_long_name_loads_with_a_shortened_name() -> None:
     assert bundle.warnings == []
 
 
+def test_a_shortened_command_name_never_takes_another_commands_name() -> None:
+    long_path = f"commands/{'a' * 64}.md"
+    digest = hashlib.sha256(long_path.encode()).hexdigest()
+    taken = f"{'a' * 49}-{digest[:6]}"
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                long_path: "The long command.",
+                f"commands/{taken}.md": "The other command.",
+            }
+        )
+    )
+    assert sorted(skill.content.name for skill in bundle.skills) == [
+        f"command-{'a' * 47}-{digest[:8]}",
+        f"command-{taken}",
+    ]
+
+
 def test_a_skill_with_the_name_of_a_command_skill_is_refused() -> None:
     with pytest.raises(OnyxError) as error:
         read_plugin_bundle(

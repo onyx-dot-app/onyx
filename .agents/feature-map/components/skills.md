@@ -1007,13 +1007,15 @@ the app from the same rule
     `skills` in plugin.json names (`declared_skill_folders`; for
     compatibility with Claude Code plugins they add to `skills/`); MCP servers in `.mcp.json` or
     `mcpServers`. Each `commands/**/<name>.md` becomes the skill
-    `command-<name>` (`skills/plugin_commands.py`), so a command never has
-    the name of a skill: the stored bundle gets a generated
-    `onyx-commands/command-<name>/SKILL.md`, rebuilt on every read so a
-    restored version reads the same. A second command file of one name, or
-    a name over 64 characters, is cut to fit and gets a suffix of 6 hex
-    characters on its name and folder. The bundle refuses
-    two skills of one name, command skills included, as
+    `command-<name>` (`skills/plugin_commands.py`), so a skill and a
+    command of one name get different names: the stored bundle gets a
+    generated `onyx-commands/command-<name>/SKILL.md`, rebuilt on every read
+    so a restored version reads the same. A second command file of one name,
+    or a name over 64 characters, is cut to fit and gets a hex suffix from
+    its path on its name and folder (`skills/naming.py:suffixed_names`, longer when
+    that name is taken). The bundle refuses two skills of one name, command
+    skills included (a skill named command-review next to
+    the command file review.md), as
     `uq_plugin_skill_version_name` does. The hook config
     (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is
     read by `skills/plugin_hooks.py:read_plugin_hooks` into

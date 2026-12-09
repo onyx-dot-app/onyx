@@ -28,7 +28,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Annotated, Final
 
 from pydantic import AfterValidator, Field
@@ -58,7 +58,7 @@ _FOLDER_SEPARATOR: Final = "--"
 _SEGMENT: Final = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _MAX_SEGMENTS: Final = 3
 # Hex characters in the suffix of a skill whose name another skill keeps.
-SUFFIX_LENGTH: Final = 6
+_SUFFIX_LENGTH: Final = 6
 SKILL_ADDRESS_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"^{_SEGMENT}(?:{_SEPARATOR}{_SEGMENT}){{0,{_MAX_SEGMENTS - 1}}}$"
 )
@@ -139,20 +139,27 @@ def _source(state: UserPluginState) -> tuple[str, str]:
     return name_segment(sharer.split("@", 1)[0], _USER_SUFFIX), sharer
 
 
+def suffixed_names(name: str, seed: str) -> Iterator[str]:
+    """``name`` cut to fit a skill name, with a stable hex suffix from
+    ``seed``. Each next one has a longer suffix, for when a name is taken."""
+    digest = hashlib.sha256(seed.encode()).hexdigest()
+    for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2):
+        suffix = digest[:length]
+        yield f"{name[: SKILL_NAME_MAX_LENGTH - length - 1].rstrip('-')}-{suffix}"
+    raise AssertionError("a SHA-256 suffix cannot collide with every taken name")
+
+
 def _suffixed(
     address: SkillAddress, key: PluginSkillKey, taken: set[str]
 ) -> SkillAddress:
     """``address`` with a stable suffix from ``key`` on its last segment,
     longer when that name is also taken."""
     *head, last = address.name.split(_SEPARATOR)
-    digest = hashlib.sha256(f"{key[0]}/{key[1]}".encode()).hexdigest()
-    for length in range(SUFFIX_LENGTH, len(digest) + 1, 2):
-        suffix = digest[:length]
-        base = last[: SKILL_NAME_MAX_LENGTH - len(suffix) - 1].rstrip("-")
-        candidate = _address((*head, f"{base}-{suffix}"), address.source)
-        if candidate.name not in taken:
-            return candidate
-    raise AssertionError("a SHA-256 suffix cannot collide with every taken name")
+    return next(
+        candidate
+        for segment in suffixed_names(last, f"{key[0]}/{key[1]}")
+        if (candidate := _address((*head, segment), address.source)).name not in taken
+    )
 
 
 def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:

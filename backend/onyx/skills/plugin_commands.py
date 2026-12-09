@@ -2,14 +2,15 @@
 
 A Claude Code command is a markdown prompt in ``commands/<name>.md``, with
 optional frontmatter (``description``, ``argument-hint``). Onyx loads each one
-as the skill ``command-<name>``, so a command never has the name of a skill:
-the bundle gets a generated ``onyx-commands/command-<name>/SKILL.md``, and the
-skill loads like any other. A name that another command already has, or that
-is longer than a skill name can be, is cut to fit and gets a suffix of 6 hex
-characters from the command's path.
+as the skill ``command-<name>``, so a skill and a command of one name get
+different names: the bundle gets a generated
+``onyx-commands/command-<name>/SKILL.md``, and the skill loads like any other.
+A name that another command already has, or that is longer than a skill name
+can be, is cut to fit and gets a suffix of hex characters from the command's
+path, longer when that name is also taken. A skill that has the name of a
+command skill, such as ``command-review``, makes the bundle invalid.
 """
 
-import hashlib
 import io
 import json
 import re
@@ -21,7 +22,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.skills.bundle import SKILL_MD_NAME, build_skill_md, check_skill_md_size
 from onyx.skills.metadata import parse_skill_md_frontmatter
 from onyx.skills.models import SKILL_NAME_MAX_LENGTH
-from onyx.skills.naming import SUFFIX_LENGTH, name_error
+from onyx.skills.naming import name_error, suffixed_names
 
 COMMANDS_DIR: Final = "commands"
 # The bundle folder of the generated command skills.
@@ -136,9 +137,11 @@ def command_skill_files(
             continue
         skill_name = f"{_COMMAND_SKILL_PREFIX}{name}"
         if skill_name in skill_names or len(skill_name) > SKILL_NAME_MAX_LENGTH:
-            suffix = hashlib.sha256(path.encode()).hexdigest()[:SUFFIX_LENGTH]
-            kept = skill_name[: SKILL_NAME_MAX_LENGTH - SUFFIX_LENGTH - 1]
-            skill_name = f"{kept.rstrip('-')}-{suffix}"
+            skill_name = next(
+                candidate
+                for candidate in suffixed_names(skill_name, path)
+                if candidate not in skill_names
+            )
         skill_md, warning = _command_skill_md(
             name, skill_name, files[path], plugin_name
         )
