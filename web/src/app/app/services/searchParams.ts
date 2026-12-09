@@ -17,6 +17,8 @@ export const SEARCH_PARAM_NAMES = {
   STRUCTURED_MODEL: "structured-model",
   USER_PROMPT: "user-prompt",
   SKILLS: "skills",
+  // One skill to put in the composer as a picked mention (`skillChatHref`).
+  SKILL: "skill",
   SUBMIT_ON_LOAD: "submit-on-load",
   TITLE: "title",
   FILES: "files",
@@ -38,6 +40,7 @@ export const ONE_SHOT_SEARCH_PARAMS: readonly string[] = [
   SEARCH_PARAM_NAMES.SEND_ON_LOAD,
   SEARCH_PARAM_NAMES.USER_PROMPT,
   SEARCH_PARAM_NAMES.SKILLS,
+  SEARCH_PARAM_NAMES.SKILL,
   SEARCH_PARAM_NAMES.TITLE,
 ];
 

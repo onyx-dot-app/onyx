@@ -5,13 +5,15 @@ import {
   type PlacedMention,
 } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `@` menu; a picked mention shows as `@name` in the text. */
 export const MENTION_TRIGGER = "@";
 
 /** The `@` menu's match: the skills whose full name or last `:` segment
- * starts with the query, ignoring case. `@rev` and `@review-kit:` both find
- * `review-kit:review`. */
+ * starts with the query, ignoring case. A plugin command's segment also
+ * matches without its `command-` prefix. `@rev` and `@review-kit:` both find
+ * `review-kit:review`, and `@rev` finds `kit:command-review`. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -21,9 +23,11 @@ export function filterMentionEntries(
     ...entries,
     skills: entries.skills.filter((skill) => {
       const name = skill.name.toLowerCase();
+      const segment = name.slice(name.lastIndexOf(":") + 1);
       return (
         name.startsWith(prefix) ||
-        name.slice(name.lastIndexOf(":") + 1).startsWith(prefix)
+        segment.startsWith(prefix) ||
+        segment.replace(/^command-/, "").startsWith(prefix)
       );
     }),
   };
@@ -87,4 +91,11 @@ export function requestMentions(
       unique.set(`${type}:${name}`, { type, name });
   }
   return [...unique.values()];
+}
+
+/** A new chat whose composer starts with the skill picked as a mention.
+ * `name` is the skill's mention name (`skill`, `plugin:skill`, `onyx:pptx`);
+ * the composer drops a name its `@` menu does not offer. */
+export function skillChatHref(name: string): `/app?${string}` {
+  return `/app?${new URLSearchParams({ [SEARCH_PARAM_NAMES.SKILL]: name }).toString()}`;
 }

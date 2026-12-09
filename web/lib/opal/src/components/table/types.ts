@@ -47,11 +47,13 @@ export interface TableQualifierColumn<TData> {
   /** The row's selection checkbox label. @default "Select row" */
   selectLabel?: (row: TData) => string;
   /**
-   * Whether the row can be selected; select-all skips a row that cannot.
-   * Its checkbox shows disabled in a `"checkbox"` qualifier and stays
-   * hidden over an icon or image. @default every row
+   * Why the row cannot be selected, or `null` when it can. Select-all skips
+   * a row with a reason. Its checkbox shows disabled in a `"checkbox"`
+   * qualifier and stays hidden over an icon or image; either way the
+   * qualifier shows the reason as a tooltip, and the checkbox takes it as
+   * its accessible description. @default every row can be selected
    */
-  canSelect?: (row: TData) => boolean;
+  selectDisabledReason?: (row: TData) => string | null;
   /** A tinted tile behind the icon or image. @default false */
   background?: boolean;
   /**
@@ -172,6 +174,8 @@ export interface OnyxQualifierColumn<TData> extends OnyxColumnBase<TData> {
   getImageAlt?: (row: TData) => string;
   /** Return the selection checkbox label for a row. */
   getSelectLabel?: (row: TData) => string;
+  /** Return why a row cannot be selected, or null when it can. */
+  getSelectDisabledReason?: (row: TData) => string | null;
   /** Show a tinted background container behind the content. @default false */
   background?: boolean;
   /** The icon is an avatar, drawn larger. @default false */

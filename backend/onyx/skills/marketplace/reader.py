@@ -1,6 +1,8 @@
 import io
 import json
 import math
+import re
+import shlex
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
@@ -54,6 +56,7 @@ from onyx.skills.plugin_bundle import (
     skills_field_folders,
     unused_parts,
 )
+from onyx.skills.plugin_hooks import HOOKS_JSON_PATH
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
 from onyx.utils.threadpool_concurrency import run_calls_in_parallel
 
@@ -73,6 +76,7 @@ _ENTRY_FIELDS: Final = (
     "license",
     "keywords",
     "mcpServers",
+    "hooks",
 )
 _BUILT_PLUGIN_JSON: Final = ".claude-plugin/plugin.json"
 _GITHUB_HOSTS: Final = frozenset({"github.com", "www.github.com"})
@@ -99,8 +103,22 @@ def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
     return result
 
 
+# Where a hook command reads a path from the plugin's files, and the shell
+# characters that end that path in a command word.
+_PLUGIN_ROOT: Final = re.compile(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/")
+_PATH_END: Final = re.compile(r"[;|&<>()`$]")
+# The script of ``bash -c '...'`` is a command of its own: its words are read
+# too, this many levels deep. Other words, such as a quoted file name with a
+# space, are not split again.
+_SHELLS: Final = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_COMMAND_OPTION: Final = re.compile(r"-[A-Za-z]*c[A-Za-z]*")
+_MAX_SHELL_DEPTH: Final = 3
+# Hook configs nest event, group and hook; deeper values are not hooks.
+_MAX_HOOK_CONFIG_DEPTH: Final = 16
 _NESTED_TOO_DEEPLY: Final = "The marketplace files are nested too deeply."
-SKILLS_AND_MCP_ONLY_REASON: Final = "Onyx runs only skills and MCP servers."
+SKILLS_AND_MCP_ONLY_REASON: Final = (
+    "Onyx runs only skills, commands, command hooks and MCP servers."
+)
 
 
 def _json_object(data: bytes, path: str) -> dict[str, JsonValue]:
@@ -148,6 +166,7 @@ def _plugin_files(
     marketplace root, the bundle keeps only those folders, the MCP files and
     plugin.json. Otherwise it keeps the whole folder, so skills/ loads too."""
     listed_only = listed_skills_only and "skills" in entry
+    hook_paths: set[str] = set()
     if not listed_only and not is_repository_folder(repository, root):
         raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
     manifest_file = first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
@@ -185,7 +204,39 @@ def _plugin_files(
                 if isinstance(server_file, str):
                     with suppress(ValueError):
                         server_paths.add(relative_bundle_path(server_file))
+            # Hook configs too: hooks/hooks.json and the files that 'hooks'
+            # names.
+            hook_configs = {HOOKS_JSON_PATH}
+            declared_hooks = manifest.get("hooks")
+            for hook_file in (
+                declared_hooks if isinstance(declared_hooks, list) else [declared_hooks]
+            ):
+                if isinstance(hook_file, str):
+                    with suppress(ValueError):
+                        hook_configs.add(relative_bundle_path(hook_file))
+            hook_configs.discard("")
+            server_paths |= hook_configs
             server_paths.discard("")
+            hook_values: list[JsonValue] = []
+            for content in copy_repository_paths(
+                repository,
+                root,
+                repository_file_paths(repository, root, sorted(hook_configs)),
+            ).values():
+                # read_plugin_bundle reports a config that does not parse.
+                with suppress(ValueError, RecursionError):
+                    hook_values.append(json.loads(content))
+            # Inline configs: an object, or objects in a list.
+            hook_values += [
+                value
+                for value in (
+                    declared_hooks
+                    if isinstance(declared_hooks, list)
+                    else [declared_hooks]
+                )
+                if isinstance(value, dict)
+            ]
+            hook_paths = _plugin_root_paths(hook_values)
             kept = listed_skill_paths(
                 repository,
                 root,
@@ -203,6 +254,7 @@ def _plugin_files(
                     [
                         *kept,
                         *repository_file_paths(repository, root, sorted(server_paths)),
+                        *sorted(hook_paths),
                     ]
                 ),
             )
@@ -217,11 +269,11 @@ def _plugin_files(
     if not listed_only:
         bundle_files = folder_files
     else:
-        prefixes = tuple(f"{folder}/" for folder in folders)
+        prefixes = tuple(f"{folder}/" for folder in [*folders, *hook_paths])
         bundle_files = {
             path: content
             for path, content in folder_files.items()
-            if path.startswith(prefixes) or path in server_paths
+            if path.startswith(prefixes) or path in server_paths | hook_paths
         }
     bundle_files[_BUILT_PLUGIN_JSON] = json.dumps(
         manifest, indent=2, sort_keys=True
@@ -606,3 +658,54 @@ def build_entries(
                 )
             del files
         del current
+
+
+def _shell_scripts(words: Sequence[str]) -> list[str]:
+    """The scripts that ``words`` give a shell with ``-c``, as in
+    ``bash -c 'python3 "$CLAUDE_PLUGIN_ROOT/hooks/check.py"'``."""
+    return [
+        words[index]
+        for index in range(2, len(words))
+        if _COMMAND_OPTION.fullmatch(words[index - 1])
+        and any(word.rsplit("/", 1)[-1] in _SHELLS for word in words[: index - 1])
+    ]
+
+
+def _plugin_root_paths(hook_configs: Sequence[JsonValue]) -> set[str]:
+    """The paths in the plugin that the commands of hook configs reach
+    through CLAUDE_PLUGIN_ROOT, such as the script of ``python3
+    "${CLAUDE_PLUGIN_ROOT}/hooks/my check.py"``. Only ``command`` fields
+    count, and a quoted path keeps its spaces."""
+    commands: list[str] = []
+    stack: list[tuple[JsonValue, int]] = [(config, 0) for config in hook_configs]
+    while stack:
+        value, depth = stack.pop()
+        if depth > _MAX_HOOK_CONFIG_DEPTH:
+            continue
+        if isinstance(value, dict):
+            command = value.get("command")
+            if isinstance(command, str):
+                commands.append(command)
+            stack += [(item, depth + 1) for item in value.values()]
+        elif isinstance(value, list):
+            stack += [(item, depth + 1) for item in value]
+    paths: set[str] = set()
+    words: list[str] = []
+    strings = [(command, 0) for command in commands]
+    while strings:
+        text, depth = strings.pop()
+        try:
+            split = shlex.split(text)
+        except ValueError:
+            split = text.split()
+        words += split
+        if depth < _MAX_SHELL_DEPTH:
+            strings += [(payload, depth + 1) for payload in _shell_scripts(split)]
+    # A path that a word gives but the plugin lacks copies nothing.
+    for word in words:
+        for match in _PLUGIN_ROOT.finditer(word):
+            path = _PATH_END.split(word[match.end() :], maxsplit=1)[0]
+            with suppress(ValueError):
+                paths.add(relative_bundle_path(path))
+    paths.discard("")
+    return paths

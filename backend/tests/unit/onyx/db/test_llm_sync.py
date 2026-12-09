@@ -140,6 +140,72 @@ class TestSyncModelConfigurations:
         assert result == 0
         session.commit.assert_not_called()
 
+    def test_discovery_fills_in_the_base_model_of_an_existing_deployment(
+        self,
+    ) -> None:
+        existing = _make_existing_model("gpt-5-test", [LLMModelFlowType.CHAT])
+        existing.base_model = None
+        provider = MagicMock()
+        provider.id = 1
+        provider.provider = "azure"
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+        with patch(
+            "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+        ):
+            sync_model_configurations(
+                session,
+                1,
+                [
+                    SyncModelEntry(
+                        name="gpt-5-test", base_model="gpt-5", display_name="gpt-5-test"
+                    )
+                ],
+            )
+        assert existing.base_model == "gpt-5"
+        session.commit.assert_called_once()
+
+    def test_image_deployment_refreshes_an_existing_row_and_adds_none(
+        self,
+    ) -> None:
+        existing = _make_existing_model("team-images", [])
+        existing.base_model = "gpt-image-1"
+        provider = MagicMock()
+        provider.id = 1
+        provider.provider = "azure"
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+        with (
+            patch(
+                "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+            ),
+            patch("onyx.db.llm.insert_new_model_configurations__no_commit") as insert,
+        ):
+            sync_model_configurations(
+                session,
+                1,
+                [
+                    SyncModelEntry(
+                        name="team-images",
+                        base_model="gpt-image-1.5",
+                        display_name="team-images",
+                        supports_chat=False,
+                        supports_image_generation=True,
+                    ),
+                    SyncModelEntry(
+                        name="other-images",
+                        base_model="gpt-image-1",
+                        display_name="other-images",
+                        supports_chat=False,
+                        supports_image_generation=True,
+                    ),
+                ],
+            )
+        assert existing.base_model == "gpt-image-1.5"
+        assert all(not call.args[2] for call in insert.call_args_list)
+
     def test_discovery_adds_chat_to_existing_decision_model(self) -> None:
         provider = MagicMock()
         provider.id = 1

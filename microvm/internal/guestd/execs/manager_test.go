@@ -360,3 +360,33 @@ func waitOutput(t *testing.T, e *Execution, want string) {
 	}
 	t.Fatalf("no %q in the output", want)
 }
+
+// A command that closed its stdin makes a write fail with ErrStdinNotOpen,
+// not a broken pipe that reads as an internal error.
+func TestWriteToClosedStdinIsStdinNotOpen(t *testing.T) {
+	m, err := NewManager(Config{Isolator: ProcessGroups{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Shutdown)
+	e, err := m.Start(Spec{
+		Argv: []string{"sh", "-c", "exec 0<&-; printf ready; sleep 5"},
+		Env:  []string{"PATH=/usr/bin:/bin"}, Stdin: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for e.Info().Bytes[Stdout] == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the command did not start")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := e.WriteStdin([]byte("{}"), false); !errors.Is(err, ErrStdinNotOpen) {
+		t.Fatalf("write error %v", err)
+	}
+	if _, err := e.WriteStdin(nil, true); !errors.Is(err, ErrStdinNotOpen) {
+		t.Fatalf("close error %v", err)
+	}
+}

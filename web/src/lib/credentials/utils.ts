@@ -283,16 +283,27 @@ export function createEditingValidationSchema(
 }
 
 /**
- * The method a stored credential uses: the one it names, else the first whose
- * fields it holds, else the default.
+ * The method a stored credential uses: the one it names, else the first that
+ * holds a field no other method asks for, else the first whose fields it
+ * holds, else the default. A field that several methods share, such as a
+ * subdomain, does not tell them apart.
  */
 function findCredentialMethod(
   credentialJson: Readonly<Record<string, unknown>>,
   methods: readonly CredentialSpecMethod[],
   storedAuthMethod: string | undefined
 ): CredentialSpecMethod | undefined {
+  const holdsOwnField = (method: CredentialSpecMethod) =>
+    method.fields.some(
+      (fieldKey) =>
+        fieldKey in credentialJson &&
+        !methods.some(
+          (other) => other !== method && other.fields.includes(fieldKey)
+        )
+    );
   return (
     methods.find((method) => method.value === storedAuthMethod) ??
+    methods.find(holdsOwnField) ??
     methods.find((method) =>
       method.fields.some((fieldKey) => fieldKey in credentialJson)
     ) ??

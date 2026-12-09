@@ -177,6 +177,16 @@ class IndexingCoordination:
         return completed or 0
 
     @staticmethod
+    def set_completed_batches__no_commit(
+        db_session: Session, index_attempt_id: int, completed_batches: int
+    ) -> None:
+        db_session.execute(
+            update(IndexAttempt)
+            .where(IndexAttempt.id == index_attempt_id)
+            .values(completed_batches=completed_batches)
+        )
+
+    @staticmethod
     def update_batch_completion_and_docs(
         db_session: Session,
         index_attempt_id: int,

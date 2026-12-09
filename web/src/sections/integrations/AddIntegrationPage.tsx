@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { SvgPlug } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { usePanel } from "@/lib/customize/hooks";
@@ -44,7 +43,6 @@ export default function AddIntegrationPage() {
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      icon={SvgPlug}
       title={t("title")}
       loading={catalog.loading}
       error={t("loadFailed")}

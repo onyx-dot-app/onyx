@@ -15,7 +15,14 @@ other backend. Sessions come back from their saves on either backend.
 """
 
 import time
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from typing import IO
 from uuid import UUID
 
@@ -44,6 +51,7 @@ from onyx.server.features.sandbox.models import (
     FileSet,
     HarnessSandboxKey,
     HarnessSandboxRef,
+    HookCommandResult,
     RenderedPreview,
     RenderFileBytes,
     RenderSessionFile,
@@ -187,6 +195,25 @@ class SelectingHarnessSandbox(HarnessSandbox):
         self, ref: HarnessSandboxRef, name: str, version: str, files: FileSet
     ) -> bool:
         return self.backend_for(ref).install_skill(ref, name, version, files)
+
+    def run_hook_command(
+        self,
+        ref: HarnessSandboxRef,
+        command: str,
+        *,
+        stdin: bytes,
+        env: Mapping[str, str],
+        timeout_seconds: float,
+        max_output_bytes: int,
+    ) -> HookCommandResult:
+        return self.backend_for(ref).run_hook_command(
+            ref,
+            command,
+            stdin=stdin,
+            env=env,
+            timeout_seconds=timeout_seconds,
+            max_output_bytes=max_output_bytes,
+        )
 
     def exec_command(
         self,

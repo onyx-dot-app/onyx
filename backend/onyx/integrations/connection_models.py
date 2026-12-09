@@ -413,6 +413,9 @@ class ConnectionProblem(BaseModel):
 class IntegrationStatus(BaseModel):
     state: ConnectionState
     reason: str | None
+    # Calls use the organization connection. In individual mode this is a
+    # migrated custom app whose user has no row of their own.
+    uses_organization_connection: bool = False
 
 
 class SignInSettings(BaseModel):

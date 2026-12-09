@@ -87,7 +87,7 @@ describe("ChatPreferencesPage", () => {
     jest.restoreAllMocks();
   });
 
-  test("groups chat settings before search settings and team context", async () => {
+  test("places Browser and Memory after the Actions & Tools heading", async () => {
     render(<ChatPreferencesPage />);
 
     expect(screen.getByDisplayValue("Example team")).toBeInTheDocument();
@@ -97,6 +97,10 @@ describe("ChatPreferencesPage", () => {
       "Search Mode",
       "Auto-Detect Search Filters",
       "Team Name",
+      "Actions & Tools",
+      "Browser",
+      "Use the User's Chrome",
+      "Memory",
     ].map((text) => screen.getByText(text));
     ordered.slice(1).forEach((node, i) => {
       expect(

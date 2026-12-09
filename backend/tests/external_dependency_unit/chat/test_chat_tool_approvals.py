@@ -50,6 +50,7 @@ from onyx.chat.models import (
     ResponseRecord,
 )
 from onyx.chat.presentation import ResponsePresenter, replay_response
+from onyx.chat.response import response_record
 from onyx.chat.run_store import (
     RESUME_FAILED_MESSAGE,
     RESUME_UPDATED_MESSAGE,
@@ -136,6 +137,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
@@ -569,10 +571,11 @@ def test_a_waiting_direct_call_hands_off_and_another_process_resumes_it(
     )
 
     _hand_off(owned)
-    # The card shows the call's own arguments, so the request keeps no copy.
+    # The request keeps the arguments that the card shows: the call's, after
+    # its tool prepared them.
     progress = owned.run.snapshot().progress
     assert progress is not None
-    assert [request.display_arguments for request in progress.input_requests] == [None]
+    assert [request.display_arguments for request in progress.input_requests] == [{}]
 
     db_session.expire_all()
     response = db_session.get(ChatMessage, chat.response_id)
@@ -1456,6 +1459,42 @@ def test_a_saved_decision_repeated_after_the_tool_is_disabled_returns_it(
     )
 
 
+def test_a_chat_grant_leaves_a_request_that_a_plugin_hook_asked_about(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """A chat grant of one call does not approve a waiting call of the same
+    action that a hook asked about, and a chat approval of that call counts
+    once."""
+
+    def _request(call_id: str, reason: str | None) -> UUID:
+        return create_approval_request__no_commit(
+            db_session,
+            chat_session_id=chat.chat_session_id,
+            chat_message_id=chat.response_id,
+            integration_id=chat.integration_id,
+            action_id=ACTION,
+            tool_call_id=call_id,
+            tool_name=ACTION,
+            display_name="Send email",
+            arguments={"to": call_id},
+            reason=reason,
+        )
+
+    plain = _request("plain", None)
+    asked = _request("asked", "The recipient is outside the company.")
+    db_session.commit()
+
+    chat.decide(db_session, plain, ApprovalChoice.APPROVE_SESSION)
+    rows = {row.tool_call_id: row for row in chat.rows(db_session)}
+    assert rows["asked"].decision is None
+
+    decided = chat.decide(db_session, asked, ApprovalChoice.APPROVE_SESSION)
+    assert (decided.decision, decided.decided_via) == (
+        ApprovalDecision.APPROVED,
+        ApprovalDecidedVia.USER,
+    )
+
+
 def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
     db_session: Session,
     chat: ApprovalChat,
@@ -2064,12 +2103,42 @@ def test_a_builtin_program_call_asks_the_same_way(
     )
     [card] = _approval_requests(live)
     assert (card.display_name, card.arguments) == (row.display_name, row.arguments)
+    [card_packet] = [
+        packet for packet in live if isinstance(packet.obj, ToolApprovalRequest)
+    ]
+    # The program's second call waits, and its card shows on that call.
+    assert card_packet.placement.sub_turn_index == 1
 
     chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
     owned.owner.poll_control()
 
     assert owned.run.result(timeout=20).output.text == "done"
     assert ran == ["list notes.pdf", "delete report.pdf"]
+    # The saved call keeps its request's ID, so a reload shows the request
+    # on the call too.
+    snapshot = owned.run.snapshot()
+    details = snapshot.steps[0].tools["program"].result
+    assert details is not None and isinstance(details.details, CodeModeExecutionResult)
+    assert [
+        (program_call.index, program_call.approval_id)
+        for program_call in details.details.calls
+    ] == [(0, None), (1, str(row.id))]
+    response = response_record(snapshot)
+    requests = load_chat_approvals(
+        db_session, chat.chat_session_id, [chat.response_id]
+    ).requests[chat.response_id]
+    replayed = [
+        packet
+        for packet in replay_response(
+            response,
+            {},
+            {},
+            {},
+            approvals={(response.run_id, "program"): requests},
+        )
+        if isinstance(packet.obj, (ToolApprovalRequest, ToolApprovalResolved))
+    ]
+    assert [packet.placement.sub_turn_index for packet in replayed] == [1, 1]
 
 
 def test_a_resumed_run_ends_the_requests_an_earlier_process_opened(

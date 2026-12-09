@@ -129,7 +129,9 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
         (StreamingType.CUSTOM_TOOL_START.value, "skills_read"),
         (StreamingType.CUSTOM_TOOL_DELTA.value, "skills_read"),
     ]
-    assert tool_packets[1]["data"] == {"skill": skill.name}
+    # The step shows the text that the model read.
+    assert tool_packets[1]["response_type"] == "text"
+    assert tool_packets[1]["data"] == answer_request.tool_result("call_read")
 
 
 def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
@@ -209,9 +211,7 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         )
 
         unknown = f"No skill is named '{name}'"
-        assert response.error is None or (
-            CODE_MODE_ENABLED and unknown in response.error.error
-        ), f"Unexpected stream error: {response.error}"
+        assert response.error is None, f"Unexpected stream error: {response.error}"
         assert response.full_message == "Bugs triaged."
         _, _, answer_request = mock_llm.requests_in("chat")
         assert unknown in (answer_request.tool_result("call_bare") or "")

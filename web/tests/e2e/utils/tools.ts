@@ -1,4 +1,4 @@
-import { Locator, Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 
 export const TOOL_IDS = {
   actionToggle: '[data-testid="action-management-toggle"]',
@@ -69,22 +69,4 @@ export async function toggleToolDisabled(row: Locator): Promise<void> {
     'button[aria-label="Disable"], button[aria-label="Enable"]'
   );
   await slashButton.first().click({ force: true });
-}
-
-/**
- * Open the source management secondary view for the internal search tool.
- * Assumes the ToolsPopover is already open.
- */
-export async function openSourceManagement(page: Page): Promise<void> {
-  await toolOption(page, TOOL_NAMES.internalSearch)
-    .locator('button[aria-label="Select Search Sources"]')
-    .click();
-  await page.locator('button[aria-label="Back"]').waitFor({ timeout: 5000 });
-}
-
-/**
- * Get a source toggle Switch in the source management view by display name.
- */
-export function getSourceToggle(page: Page, sourceName: string) {
-  return page.locator(`[aria-label="Toggle ${sourceName}"]`);
 }

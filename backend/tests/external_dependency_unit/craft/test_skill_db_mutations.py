@@ -353,7 +353,7 @@ def test_same_name_skills_both_turn_on_and_load_under_their_sources(
     states = skill_user_states(
         user, [library_skill.id, marketplace_skill.id], db_session
     )
-    assert all(state.enabled and state.name_in_use is None for state in states.values())
+    assert all(state.enabled for state in states.values())
 
 
 def test_disabling_skill_records_opt_out(db_session: Session) -> None:
