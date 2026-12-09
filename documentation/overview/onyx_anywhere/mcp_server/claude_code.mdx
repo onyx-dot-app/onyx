@@ -1,24 +1,26 @@
 ---
 title: "Claude Code"
-description: "Connect Claude Code to the Onyx MCP server with OAuth, the Onyx plugin, or a personal access token."
+description: "Connect Claude Code to the Onyx MCP server with OAuth, the Onyx plugin, or a personal access token"
 icon: "square-terminal"
 ---
 
-## Add Onyx
+## Add Onyx with OAuth
+
+Run these commands to add Onyx at user scope and sign in:
 
 ```bash
 claude mcp add --scope user --transport http onyx https://onyx.example.com/mcp/
 claude mcp login onyx
 ```
 
-Sign in and select **Allow access**. If your version has no `claude mcp login`, enter `/mcp` in Claude Code,
-select Onyx, and choose **Authenticate**.
-Then send the [test prompt](/overview/onyx_anywhere/mcp_server#test-the-connection).
+Sign in with your Onyx account and select **Allow access**.
+If your version of Claude Code does not include `claude mcp login`, enter `/mcp` inside Claude Code, select Onyx,
+and choose **Authenticate**. Then send the [test prompt](/overview/onyx_anywhere/mcp_server#test-the-connection).
 
-### Share with a project
+### Share with a Project
 
-To share Onyx with a team, put this in `.mcp.json` at the project root instead.
-Each member signs in with their own Onyx account. Use user or project configuration, not both.
+To share the Onyx MCP configuration with your team, add `.mcp.json` at the project root instead.
+Each teammate signs in with their own Onyx account. Use either user or project configuration, not both.
 
 ```json
 {
@@ -31,32 +33,32 @@ Each member signs in with their own Onyx account. Use user or project configurat
 }
 ```
 
-## Onyx plugin
+## Onyx Plugin
 
-The [Onyx plugin](https://github.com/onyx-dot-app/onyx/tree/main/extensions/agent-plugin)
-tells Claude to search Onyx first for company knowledge. It needs a personal access token with `read:search`,
-from **Settings > 3rd Party Access > Access Tokens**.
+Install the [Onyx plugin](https://github.com/onyx-dot-app/onyx/tree/main/extensions/agent-plugin)
+so Claude Code searches Onyx first for company knowledge.
+Create a personal access token with `read:search` in **Settings → 3rd Party Access → Access Tokens**, then run:
 
-```
+```text
 /plugin marketplace add https://raw.githubusercontent.com/onyx-dot-app/onyx/main/extensions/agent-plugin/.claude-plugin/marketplace.json
 /plugin install onyx@onyx
 ```
 
-Claude Code asks for your Onyx URL and the token. The hooks need `bun` or Node 23.6 or later.
+Enter your Onyx URL and token when prompted. Plugin hooks require `bun` or Node 23.6+.
 
 | Option | Effect |
 | --- | --- |
-| **Strict retrieval** | Blocks other search tools until Claude searches Onyx for the prompt. |
-| **Prefetch results** | Searches Onyx before each prompt and gives Claude the top results. Adds up to 3 seconds per prompt. |
+| **Strict retrieval** | Blocks other search tools until Claude searches Onyx for the prompt |
+| **Prefetch results** | Searches Onyx before each prompt and injects top results (adds up to 3 seconds per prompt) |
 
-Administrators can require the plugin on every machine with [managed
+Administrators can enforce the plugin across developer machines with [managed
 settings](https://code.claude.com/docs/en/plugins/org).
 
-## Personal access token
+## Personal Access Token
 
-To use a token instead of OAuth,
+To authenticate with a token instead of OAuth,
 export a [personal access token](/overview/onyx_anywhere/mcp_server#use-a-personal-access-token-instead)
-as `ONYX_TOKEN` and use this `.mcp.json` entry:
+as `ONYX_TOKEN` and add this entry to `.mcp.json`:
 
 ```json
 {
@@ -72,7 +74,7 @@ as `ONYX_TOKEN` and use this `.mcp.json` entry:
 }
 ```
 
-Start `claude` from the shell that exports `ONYX_TOKEN`.
+Start `claude` from the shell where `ONYX_TOKEN` is exported.
 
 ## Disconnect
 
@@ -81,5 +83,5 @@ claude mcp logout onyx
 claude mcp remove onyx --scope user
 ```
 
-For a project configuration, remove Onyx from `.mcp.json`. This does not revoke access.
+For a project configuration, remove `onyx` from `.mcp.json`. This does not revoke the OAuth grant.
 Revoke it in Onyx under [Connected apps](/overview/onyx_anywhere/mcp_server#manage-connected-apps).
