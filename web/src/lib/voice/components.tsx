@@ -11,7 +11,7 @@ import {
   useAdminLanguageModelsWithImageModels,
 } from "@/lib/languageModels/hooks";
 import { updateDefaults } from "@/lib/languageModels/svc";
-import { hasModelCapability } from "@/lib/languageModels/options";
+import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { choiceToDefault } from "@/sections/modals/languageModels/defaults";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
@@ -41,22 +41,20 @@ export function DefaultVoiceModelSetting({
   } = useAdminLanguageModels();
   const { llmProviders, error } = useAdminLanguageModelsWithImageModels();
   const current = role === "stt" ? defaultStt : defaultTts;
-  const providers = llmProviders ?? [];
-  const noModels =
-    llmProviders !== undefined &&
-    !providers.some((provider) =>
-      provider.model_configurations.some(
-        (model) => model.is_enabled && hasModelCapability(model, [role])
-      )
-    );
+  const capabilities = role === "stt" ? STT_CAPABILITIES : TTS_CAPABILITIES;
   const value =
     (current &&
-      providers
-        .find((provider) => provider.id === current.provider_id)
+      llmProviders
+        ?.find((provider) => provider.id === current.provider_id)
         ?.model_configurations.find(
           (model) => model.name === current.model_name
         )?.id) ??
     null;
+  // Selected voice models, and the default even if it is not selected.
+  const providers = llmProviders
+    ? filterModelConfigurations(llmProviders, { keep: value, capabilities })
+    : [];
+  const noModels = llmProviders !== undefined && providers.length === 0;
 
   async function handleChange(modelConfigurationId: number | null) {
     try {
@@ -87,7 +85,7 @@ export function DefaultVoiceModelSetting({
         <SimpleModelSelector
           nullable
           aria-label={t(`${role}.title`)}
-          capabilities={role === "stt" ? STT_CAPABILITIES : TTS_CAPABILITIES}
+          capabilities={capabilities}
           providers={providers}
           value={value}
           onChange={(modelConfigurationId) =>
