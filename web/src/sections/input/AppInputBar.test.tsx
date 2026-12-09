@@ -953,6 +953,29 @@ describe("`/` skill mentions", () => {
     expect(skillTiles()[0]).toHaveTextContent("code-review");
   });
 
+  test("an old `@name` message comes back as a tile that sends `/name`", async () => {
+    const onSubmit = jest.fn();
+    render(
+      <Composer
+        onSubmit={onSubmit}
+        initialContent={{
+          message: "use @code-review now",
+          mentions: [{ type: "skill", name: "code-review" }],
+        }}
+      />
+    );
+    expect(skillTiles()).toHaveLength(1);
+    const input = screen.getByRole("textbox");
+    await waitFor(() => expect(window.getSelection()?.anchorNode).toBe(input));
+
+    await setupUser().keyboard("{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "use /code-review now",
+      mentions: [{ type: "skill", name: "code-review", index: 4 }],
+    });
+  });
+
   test("a skill link waits for the composer, then puts the caret after the skill", async () => {
     const { rerender } = render(
       <Composer initialContent={skillLink("code-review")} disabled />

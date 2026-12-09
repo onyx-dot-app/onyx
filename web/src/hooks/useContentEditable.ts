@@ -468,22 +468,24 @@ export function useContentEditable({
 
       el.textContent = "";
       let textStart = 0;
+      // A tile writes `/name`, also over the `@name` of an old message.
+      let message = "";
       const placed = placeMentions(text, picked);
       for (const mention of placed) {
-        el.append(
-          text.slice(textStart, mention.index),
-          createMentionTile(mention)
-        );
+        const before = text.slice(textStart, mention.index);
+        el.append(before, createMentionTile(mention));
+        message += `${before}${MENTION_TRIGGER}${mention.name}`;
         textStart =
           mention.index + MENTION_TRIGGER.length + mention.name.length;
       }
       el.append(text.slice(textStart));
       el.normalize();
-      messageRef.current = text;
-      setMessageState(text);
+      message += text.slice(textStart);
+      messageRef.current = message;
+      setMessageState(message);
       setMentions(placed);
       resize();
-      onContentChangeRef.current?.(text);
+      onContentChangeRef.current?.(message);
 
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
