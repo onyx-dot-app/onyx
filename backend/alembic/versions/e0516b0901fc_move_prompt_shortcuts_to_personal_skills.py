@@ -17,6 +17,7 @@ Create Date: 2026-12-09 11:43:44.161248
 
 import hashlib
 import json
+import re
 import uuid
 
 import sqlalchemy as sa
@@ -233,8 +234,41 @@ def _move_prompts_to_skills(bind: sa.Connection) -> None:
         )
 
 
+# f7ca3e2f45d9 installs this function on a deployment that ran without auth,
+# for the first user to register. It updates inputprompt, so it fails once the
+# table is gone.
+_NO_AUTH_FUNCTION = "migrate_no_auth_data_to_user"
+_NO_AUTH_PROMPT_UPDATE = re.compile(
+    r'\s*-- Migrate inputprompt[^\n]*\n\s*UPDATE "inputprompt"[^;]*;'
+)
+
+
+def _drop_prompt_update_from_no_auth_function(bind: sa.Connection) -> None:
+    definition = bind.execute(
+        sa.text(
+            """
+            SELECT pg_get_functiondef(p.oid)
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE p.proname = :name AND n.nspname = current_schema()
+            """
+        ),
+        {"name": _NO_AUTH_FUNCTION},
+    ).scalar_one_or_none()
+    if definition is None:
+        return
+    updated, count = _NO_AUTH_PROMPT_UPDATE.subn("", definition)
+    if count != 1:
+        raise RuntimeError(
+            f"Bug: {_NO_AUTH_FUNCTION} has {count} inputprompt updates, not 1."
+        )
+    bind.exec_driver_sql(updated)
+
+
 def upgrade() -> None:
-    _move_prompts_to_skills(op.get_bind())
+    bind = op.get_bind()
+    _move_prompts_to_skills(bind)
+    _drop_prompt_update_from_no_auth_function(bind)
     op.drop_table("inputprompt__user")
     op.drop_table("inputprompt")
     op.drop_column("user_preferences", "shortcut_enabled")

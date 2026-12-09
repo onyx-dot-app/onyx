@@ -204,3 +204,52 @@ def test_prompt_shortcuts_become_personal_skills(engine: Engine, user_id: UUID) 
     assert first.enabled
     assert skills["weekly-report-3"].skill_md.rstrip().endswith("Draft the report.")
     assert not skills["old"].enabled
+
+
+_NO_AUTH_FUNCTION = """
+CREATE OR REPLACE FUNCTION migrate_no_auth_data_to_user()
+RETURNS TRIGGER AS $$
+DECLARE
+    placeholder_uuid UUID := '00000000-0000-0000-0000-000000000001'::uuid;
+BEGIN
+    -- Migrate notification
+    UPDATE "notification" SET user_id = NEW.id WHERE user_id = placeholder_uuid;
+
+    -- Migrate inputprompt (exclude system/public prompts)
+    UPDATE "inputprompt" SET user_id = NEW.id WHERE user_id = placeholder_uuid AND is_public = FALSE;
+
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+"""
+
+
+def _no_auth_function(engine: Engine) -> str | None:
+    with engine.connect() as conn:
+        return conn.execute(
+            text(
+                "SELECT pg_get_functiondef(oid) FROM pg_proc "
+                "WHERE proname = 'migrate_no_auth_data_to_user'"
+            )
+        ).scalar_one_or_none()
+
+
+def test_no_auth_trigger_function_stops_updating_prompts(engine: Engine) -> None:
+    """f7ca3e2f45d9 leaves this function for the first user to register on a
+    deployment that ran without auth. It must not name the dropped table."""
+    created = _no_auth_function(engine) is None
+    if created:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(_NO_AUTH_FUNCTION)
+    try:
+        upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
+        definition = _no_auth_function(engine)
+        assert definition is not None
+        assert "inputprompt" not in definition
+        assert 'UPDATE "notification"' in definition
+    finally:
+        if created:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("DROP FUNCTION IF EXISTS migrate_no_auth_data_to_user()")
+                )
