@@ -238,19 +238,18 @@ def build_integration_chat_tools(
         )
     }
     user_id = None if user.is_anonymous else user.id
-    # The tool options narrow these too: an allow-list leaves out an
-    # integration that it does not name.
+    # The tool options narrow these as they narrow ``held``, so the turn asks
+    # the user to connect only what it can then use.
     unchosen = (
         {}
         if user.is_anonymous
-        else {
-            integration_id: agent_integration
-            for integration_id, agent_integration in unchosen_chat_integrations(
+        else apply_tool_options(
+            unchosen_chat_integrations(
                 db_session, user.id, request.persona_id, request.chat_session_id
-            ).items()
-            if request.allowed_integrations is None
-            or integration_id in request.allowed_integrations
-        }
+            ),
+            request.allowed_integrations,
+            keep_required=False,
+        )
     )
     offered = selected | unchosen
     actions = integration_actions_by_id(list(offered), db_session)

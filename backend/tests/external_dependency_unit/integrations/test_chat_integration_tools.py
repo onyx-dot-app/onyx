@@ -22,6 +22,7 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     PluginInstallationPolicy,
 )
+from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_connection import (
     get_connection_by_id,
     mark_connection_needs_reconnect__no_commit,
@@ -450,13 +451,38 @@ def test_the_default_agent_asks_to_connect_an_integration_the_user_did_not_choos
     assert integration_tools(_configuration({})) == set()
     # An allow-list of the chat leaves out what it does not name.
     assert integration_tools(default_agent, ToolOptions(allowed=[])) == set()
+    # So does one that keeps none of the integration's actions.
+    no_action = ToolOptions(
+        allowed=[IntegrationEntry(integration_id=unchosen.id, actions=[])]
+    )
+    assert integration_tools(default_agent, no_action) == set()
 
-    # The sign-in from the chat turns the integration on for the user.
+    def turned_on(integration: Integration) -> bool:
+        [state] = load_user_integration_states([user.id], db_session, [integration.id])
+        return state.turned_on
+
     add_connection(
         db_session, unchosen, user.id, ConnectionSecret(fields={"api_key": "mine"})
     )
-    turn_on_after_connect__no_commit(user, unchosen.id, db_session)
+    chat_session_id = uuid4()
+    # A sign-in from another agent, or for an integration that the user
+    # turned off, changes no choice.
+    turn_on_after_connect__no_commit(
+        user, unchosen.id, AGENT_ID, chat_session_id, db_session
+    )
+    turn_on_after_connect__no_commit(
+        user, turned_off.id, DEFAULT_PERSONA_ID, chat_session_id, db_session
+    )
     db_session.flush()
+    assert not turned_on(unchosen)
+    assert not turned_on(turned_off)
+
+    # The sign-in from the chat that asked turns the integration on.
+    turn_on_after_connect__no_commit(
+        user, unchosen.id, DEFAULT_PERSONA_ID, chat_session_id, db_session
+    )
+    db_session.flush()
+    assert turned_on(unchosen)
     connected_tools = integration_tools(default_agent)
     assert connected_tools
     assert all(name.startswith(f"mcp__{unchosen.id}__") for name in connected_tools)

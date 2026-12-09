@@ -442,7 +442,7 @@ def chat_integrations(
 def unchosen_chat_integrations(
     db_session: Session,
     user_id: UUID,
-    persona_id: int,
+    persona_id: int | None,
     chat_session_id: UUID | None,
 ) -> dict[int, AgentIntegration]:
     """The integrations that a chat of the default agent can ask the user to

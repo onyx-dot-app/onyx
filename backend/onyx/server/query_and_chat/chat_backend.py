@@ -2575,7 +2575,13 @@ def answer_questions(
             # The card says that the user connected. The run continues only
             # when it then gets the integration's tools.
             check_chat_can_use(target.integration_id, target.name, user, db_session)
-            turn_on_after_connect__no_commit(user, target.integration_id, db_session)
+            turn_on_after_connect__no_commit(
+                user,
+                target.integration_id,
+                chat_session.persona_id,
+                chat_session.id,
+                db_session,
+            )
         answered = resolve_question_requests__no_commit(
             db_session,
             QuestionOutcome.ANSWERED,
