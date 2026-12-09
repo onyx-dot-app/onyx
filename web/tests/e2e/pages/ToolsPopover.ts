@@ -53,6 +53,14 @@ export class ToolsPopover {
 
   async openSearchSources(): Promise<void> {
     await this.open();
+    await this.toolRow("Internal Search")
+      .getByRole("button", { name: "Select Search Sources", exact: true })
+      .click();
+    await expect(this.searchSources).toBeVisible();
+  }
+
+  async hoverSearchSources(): Promise<void> {
+    await this.open();
     await this.toolRow("Internal Search").hover();
     await expect(this.searchSources).toBeVisible();
   }

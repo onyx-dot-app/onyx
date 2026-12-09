@@ -139,7 +139,7 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
-    await toolsPopover.openSearchSources();
+    await toolsPopover.hoverSearchSources();
 
     // Find the first source switch
     const switches = toolsPopover.sourceSwitches;
