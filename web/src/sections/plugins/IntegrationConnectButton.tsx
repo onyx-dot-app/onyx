@@ -30,8 +30,6 @@ interface IntegrationConnectButtonProps {
   /** Called when a connect attempt fails or is abandoned. The button stays
    * busy until a returned promise settles. */
   onConnectFailed?: () => void | Promise<void>;
-  /** Called before a blocked popup moves the sign-in to this tab. */
-  onRedirect?: () => void;
   label?: { text: string; ariaLabel: string };
   /** Size of Connect and Reconnect. Default: the page buttons' size with a
    * `label`, else "md". */
@@ -50,7 +48,6 @@ export default function IntegrationConnectButton({
   allowConnect = true,
   onConnected,
   onConnectFailed,
-  onRedirect,
   label,
   size = label ? "lg" : "md",
   prominence,
@@ -101,14 +98,10 @@ export default function IntegrationConnectButton({
     try {
       // The sign-in tab opens inside the click; the work before sign-in runs
       // after it, so a popup blocker does not stop the tab.
-      const result = await connectWithOAuth(
-        async (path) => {
-          await onBeforeConnect?.();
-          return startUserOAuth(integration.id, path);
-        },
-        returnPath,
-        onRedirect
-      );
+      const result = await connectWithOAuth(async (path) => {
+        await onBeforeConnect?.();
+        return startUserOAuth(integration.id, path);
+      }, returnPath);
       if (result === "connected") await connected();
     } catch (error) {
       if (!isSilentOAuthOutcome(error))

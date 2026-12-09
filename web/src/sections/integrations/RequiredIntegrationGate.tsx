@@ -18,6 +18,10 @@ import { Logo } from "@/lib/app/components/Logo";
 import { LOGOUT_DISABLED } from "@/lib/constants";
 import { requiredSignIns } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import {
+  isGateBypassed,
+  useRequiredGateBypass,
+} from "@/lib/integrations/requiredGate";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { isOAuthCallbackPath } from "@/lib/oauth/desktopCallback";
 import { checkUserIsNoAuthUser, logout } from "@/lib/users/svc";
@@ -25,47 +29,17 @@ import { useUser } from "@/providers/UserProvider";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 
 const LOGO_SIZE_PX = 44;
-const DISMISSED_KEY = "onyx:required-gate-dismissed";
-const ATTEMPT_KEY = "onyx:required-gate-attempt";
-
-function readDismissed(userId: string): boolean {
-  try {
-    return window.sessionStorage.getItem(DISMISSED_KEY) === userId;
-  } catch {
-    return false;
-  }
-}
-
-function storeDismissed(userId: string): void {
-  try {
-    window.sessionStorage.setItem(DISMISSED_KEY, userId);
-  } catch {}
-}
-
-function readAttempt(userId: string): number | null {
-  try {
-    const [owner, id] = (
-      window.sessionStorage.getItem(ATTEMPT_KEY) ?? ""
-    ).split(":");
-    return owner === userId && id ? Number(id) : null;
-  } catch {
-    return null;
-  }
-}
-
-function storeAttempt(userId: string, integrationId: number | null): void {
-  try {
-    if (integrationId === null) window.sessionStorage.removeItem(ATTEMPT_KEY);
-    else
-      window.sessionStorage.setItem(ATTEMPT_KEY, `${userId}:${integrationId}`);
-  } catch {}
-}
 
 export default function RequiredIntegrationGate() {
   const { user } = useUser();
   const pathname = usePathname();
-  if (!user || user.is_anonymous_user || checkUserIsNoAuthUser(user.id))
-    return null;
+  const signedIn =
+    !!user && !user.is_anonymous_user && !checkUserIsNoAuthUser(user.id);
+  // A session can end with no call to logout, for example when it expires.
+  useEffect(() => {
+    if (!signedIn) useRequiredGateBypass.getState().clear();
+  }, [signedIn]);
+  if (!signedIn) return null;
   // The OAuth callback must finish while the gate waits for it.
   if (isOAuthCallbackPath(pathname)) return null;
   return <GateForUser userId={user.id} />;
@@ -77,8 +51,7 @@ function GateForUser({ userId }: { userId: string }) {
   // the last data.
   const { data } = useMemberIntegrations();
   const [trackedIds, setTrackedIds] = useState<number[]>([]);
-  const [dismissed, setDismissed] = useState(() => readDismissed(userId));
-  const [failedId, setFailedId] = useState(() => readAttempt(userId));
+  const retainBypass = useRequiredGateBypass((state) => state.retain);
 
   const blockingIds = useMemo(
     () =>
@@ -87,11 +60,13 @@ function GateForUser({ userId }: { userId: string }) {
         : requiredSignIns(data).map((integration) => integration.id),
     [data]
   );
+  const bypassed = useRequiredGateBypass(
+    (state) => isAdmin && isGateBypassed(state, userId, blockingIds)
+  );
 
   useEffect(() => {
-    if (data !== undefined && blockingIds.length === 0)
-      storeAttempt(userId, null);
-  }, [data, blockingIds, userId]);
+    if (data !== undefined) retainBypass(blockingIds);
+  }, [data, blockingIds, retainBypass]);
 
   useEffect(() => {
     setTrackedIds((current) => {
@@ -115,13 +90,7 @@ function GateForUser({ userId }: { userId: string }) {
     });
   }, [trackedIds, blockingIds, data]);
 
-  if (dismissed || rows.length === 0) return null;
-
-  function dismiss() {
-    storeDismissed(userId);
-    storeAttempt(userId, null);
-    setDismissed(true);
-  }
+  if (bypassed || rows.length === 0) return null;
 
   return (
     <RequiredIntegrationGateView
@@ -129,17 +98,10 @@ function GateForUser({ userId }: { userId: string }) {
       canContinue={isAdmin || blockingIds.length === 0}
       isAdmin={isAdmin}
       onContinue={() => {
-        if (isAdmin) dismiss();
-        else setTrackedIds([]);
+        if (isAdmin && blockingIds.length > 0)
+          useRequiredGateBypass.getState().bypass(userId, blockingIds);
+        setTrackedIds([]);
       }}
-      failedName={
-        failedId !== null && blockingIds.includes(failedId)
-          ? (rows.find((row) => row.id === failedId)?.name ?? null)
-          : null
-      }
-      onConnectFailed={setFailedId}
-      onRedirect={(id) => storeAttempt(userId, id)}
-      onSkip={dismiss}
     />
   );
 }
@@ -148,22 +110,14 @@ interface RequiredIntegrationGateViewProps {
   integrations: MemberIntegration[];
   canContinue: boolean;
   isAdmin: boolean;
-  failedName: string | null;
   onContinue: () => void;
-  onConnectFailed: (integrationId: number) => void;
-  onRedirect: (integrationId: number) => void;
-  onSkip: () => void;
 }
 
 function RequiredIntegrationGateView({
   integrations,
   canContinue,
   isAdmin,
-  failedName,
   onContinue,
-  onConnectFailed,
-  onRedirect,
-  onSkip,
 }: RequiredIntegrationGateViewProps) {
   const t = useTranslations("integrations.requiredGate");
   const navigation = useNavigation();
@@ -241,8 +195,6 @@ function RequiredIntegrationGateView({
                       <GateRow
                         integration={integration}
                         returnPath={returnPath}
-                        onConnectFailed={() => onConnectFailed(integration.id)}
-                        onRedirect={() => onRedirect(integration.id)}
                       />
                     </Section>
                   ))}
@@ -267,25 +219,6 @@ function RequiredIntegrationGateView({
                 >
                   {t("continue")}
                 </Button>
-                {failedName !== null && !canContinue && (
-                  <>
-                    <Text
-                      as="p"
-                      font="secondary-body"
-                      color="text-03"
-                      textPosition="text-center"
-                    >
-                      {t("askAdmin", { name: failedName })}
-                    </Text>
-                    <Button
-                      width="full"
-                      prominence="secondary"
-                      onClick={onSkip}
-                    >
-                      {t("skip")}
-                    </Button>
-                  </>
-                )}
                 {!LOGOUT_DISABLED && (
                   <Button
                     width="full"
@@ -308,16 +241,9 @@ function RequiredIntegrationGateView({
 interface GateRowProps {
   integration: MemberIntegration;
   returnPath: string;
-  onConnectFailed: () => void;
-  onRedirect: () => void;
 }
 
-function GateRow({
-  integration,
-  returnPath,
-  onConnectFailed,
-  onRedirect,
-}: GateRowProps) {
+function GateRow({ integration, returnPath }: GateRowProps) {
   const t = useTranslations("integrations.requiredGate");
   const connected = integration.status.state === "connected";
   const note = connected
@@ -361,8 +287,6 @@ function GateRow({
           <IntegrationConnectButton
             integration={integration}
             returnPath={returnPath}
-            onConnectFailed={onConnectFailed}
-            onRedirect={onRedirect}
           />
         </Section>
       )}
