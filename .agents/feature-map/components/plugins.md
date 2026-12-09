@@ -369,9 +369,10 @@ status of each integration and its action; the API key form
 and calls `PUT /integrations/{id}/connection`; Disconnect is `DELETE` on the same path.
 `web/src/sections/plugins/AlwaysAllowList.tsx` reads and writes `/action-policies/integration/{id}`.
 
-**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx`, mounted
+**Required gate.** `sections/integrations/RequiredIntegrationGate.tsx` wraps the app
 in `app/app/layout.tsx` and `app/nrf/layout.tsx` (the Chrome
-extension new tab and side panel), covers the page while any integration's `integrationInstallState` is
+extension new tab and side panel). It shows a page in place of the app, which is not rendered then, so
+a dialog of the gate centers on the screen. It shows while any integration's `integrationInstallState` is
 `requiredSignIn`, the same state that gives its card the Sign in button: the user's
 `access.installation_policy` is REQUIRED, `access.state` is `sign_in`, and
 `connectAction` is not null. An integration only an admin can fix never blocks.
