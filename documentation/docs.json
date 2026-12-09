@@ -16,21 +16,37 @@
         "pages": [
           {
             "group": "Getting Started",
-            "pages": ["welcome", "overview/getting_started/quickstart"]
+            "pages": [
+              "welcome",
+              "overview/getting_started/quickstart",
+              "overview/getting_started/personalization"
+            ]
           },
           {
             "group": "Core Features",
             "pages": [
+              "overview/core_features/chat",
               "overview/core_features/internal_search",
               "overview/core_features/connectors",
-              "overview/core_features/chat",
+              "overview/core_features/projects",
+              "overview/core_features/memory",
+              "overview/core_features/code_and_files",
+              "overview/core_features/deep_research",
               "overview/core_features/agents",
-              "overview/core_features/plugins",
-              "overview/core_features/skills",
+              "overview/core_features/scheduled_tasks",
+              "overview/core_features/browser_agent",
               "overview/core_features/web_search",
               "overview/core_features/image_generation",
-              "overview/core_features/voice_mode",
-              "overview/core_features/scheduled_tasks"
+              "overview/core_features/voice_mode"
+            ]
+          },
+          {
+            "group": "Customize & Extend",
+            "pages": [
+              "overview/core_features/plugins",
+              "overview/core_features/skills",
+              "overview/core_features/integrations",
+              "overview/core_features/plugin_hooks"
             ]
           },
           {
@@ -38,6 +54,8 @@
             "pages": [
               "overview/onyx_anywhere/desktop_app",
               "overview/onyx_anywhere/chrome_extension",
+              "overview/onyx_anywhere/mobile_app",
+              "overview/onyx_anywhere/cli",
               "overview/onyx_anywhere/website_widget",
               "overview/onyx_anywhere/slack",
               "overview/onyx_anywhere/discord_bot",
@@ -53,8 +71,7 @@
                   "overview/onyx_anywhere/mcp_server/claude_code"
                 ]
               },
-              "developers/guides/llm_gateway",
-              "overview/onyx_anywhere/cli"
+              "developers/guides/llm_gateway"
             ]
           },
           {
@@ -373,6 +390,8 @@
               "admins/advanced_configs/security_hardening",
               "admins/advanced_configs/hook_extensions",
               "admins/advanced_configs/tracing",
+              "admins/advanced_configs/sandbox_status",
+              "admins/advanced_configs/service_status",
               "admins/advanced_configs/terraform_provider",
               "admins/getting_started/slack_bot_setup",
               "admins/miscellaneous/discord_bot"
