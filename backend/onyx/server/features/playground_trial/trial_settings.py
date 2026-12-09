@@ -21,15 +21,12 @@ def trial_end() -> datetime | None:
     return tenant_trial_end_fn(get_current_tenant_id()) if IS_PLAYGROUND else None
 
 
-def sales_cal_link() -> str | None:
-    """The cal.com booking link, or None when calls are not offered."""
-    return (
-        PLAYGROUND_SALES_CAL_LINK
-        if IS_PLAYGROUND and PLAYGROUND_SALES_CAL_LINK
-        else None
-    )
+# The cal.com booking link, or None when calls are not offered.
+SALES_CAL_LINK: str | None = (
+    PLAYGROUND_SALES_CAL_LINK if IS_PLAYGROUND and PLAYGROUND_SALES_CAL_LINK else None
+)
 
-
-def sales_email_enabled() -> bool:
-    """Whether a lead can be emailed to sales: an address and a mail sender."""
-    return IS_PLAYGROUND and bool(PLAYGROUND_SALES_EMAIL) and EMAIL_CONFIGURED
+# Whether a lead can be emailed to sales: an address and a mail sender.
+SALES_EMAIL_ENABLED: bool = (
+    IS_PLAYGROUND and bool(PLAYGROUND_SALES_EMAIL) and EMAIL_CONFIGURED
+)

@@ -1,55 +1,66 @@
+import importlib
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
+from types import ModuleType
 
 import pytest
 
+from onyx.configs import app_configs
 from onyx.server.features.playground_trial import trial_settings
+from shared_configs import configs
+
+Deploy = Callable[..., ModuleType]
 
 
-def _deployment(
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    playground: bool = True,
-    cal_link: str = "team/onyx/demo",
-    email: str = "sales@onyx.app",
-    email_configured: bool = True,
-) -> None:
-    monkeypatch.setattr(trial_settings, "IS_PLAYGROUND", playground)
-    monkeypatch.setattr(trial_settings, "PLAYGROUND_SALES_CAL_LINK", cal_link)
-    monkeypatch.setattr(trial_settings, "PLAYGROUND_SALES_EMAIL", email)
-    monkeypatch.setattr(trial_settings, "EMAIL_CONFIGURED", email_configured)
+@pytest.fixture
+def deploy(monkeypatch: pytest.MonkeyPatch) -> Iterator[Deploy]:
+    """The settings module as a deployment with these values would load it."""
+
+    def load(
+        *,
+        playground: bool = True,
+        cal_link: str = "team/onyx/demo",
+        email: str = "sales@onyx.app",
+        email_configured: bool = True,
+    ) -> ModuleType:
+        monkeypatch.setattr(configs, "IS_PLAYGROUND", playground)
+        monkeypatch.setattr(configs, "PLAYGROUND_SALES_CAL_LINK", cal_link)
+        monkeypatch.setattr(configs, "PLAYGROUND_SALES_EMAIL", email)
+        monkeypatch.setattr(app_configs, "EMAIL_CONFIGURED", email_configured)
+        return importlib.reload(trial_settings)
+
+    yield load
+    monkeypatch.undo()
+    importlib.reload(trial_settings)
 
 
-def test_the_playground_offers_both(monkeypatch: pytest.MonkeyPatch) -> None:
-    _deployment(monkeypatch)
+def test_the_playground_offers_both(deploy: Deploy) -> None:
+    loaded = deploy()
 
-    assert trial_settings.sales_cal_link() == "team/onyx/demo"
-    assert trial_settings.sales_email_enabled() is True
-
-
-def test_off_the_playground_neither_is_offered(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _deployment(monkeypatch, playground=False)
-
-    assert trial_settings.sales_cal_link() is None
-    assert trial_settings.sales_email_enabled() is False
+    assert loaded.SALES_CAL_LINK == "team/onyx/demo"
+    assert loaded.SALES_EMAIL_ENABLED is True
 
 
-def test_an_empty_link_hides_the_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    _deployment(monkeypatch, cal_link="")
+def test_off_the_playground_neither_is_offered(deploy: Deploy) -> None:
+    loaded = deploy(playground=False)
 
-    assert trial_settings.sales_cal_link() is None
+    assert loaded.SALES_CAL_LINK is None
+    assert loaded.SALES_EMAIL_ENABLED is False
+
+
+def test_an_empty_link_hides_the_call(deploy: Deploy) -> None:
+    assert deploy(cal_link="").SALES_CAL_LINK is None
 
 
 @pytest.mark.parametrize(
     ("email", "email_configured"), [("", True), ("sales@onyx.app", False)]
 )
 def test_the_email_needs_an_address_and_a_sender(
-    monkeypatch: pytest.MonkeyPatch, email: str, email_configured: bool
+    deploy: Deploy, email: str, email_configured: bool
 ) -> None:
-    _deployment(monkeypatch, email=email, email_configured=email_configured)
+    loaded = deploy(email=email, email_configured=email_configured)
 
-    assert trial_settings.sales_email_enabled() is False
+    assert loaded.SALES_EMAIL_ENABLED is False
 
 
 def test_the_trial_end_is_the_tenants(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,7 +71,7 @@ def test_the_trial_end_is_the_tenants(monkeypatch: pytest.MonkeyPatch) -> None:
         asked.append(tenant_id)
         return ends
 
-    _deployment(monkeypatch)
+    monkeypatch.setattr(trial_settings, "IS_PLAYGROUND", True)
     monkeypatch.setattr(trial_settings, "get_current_tenant_id", lambda: "tenant_abc")
     monkeypatch.setattr(trial_settings, "tenant_trial_end_fn", read)
 
@@ -69,7 +80,9 @@ def test_the_trial_end_is_the_tenants(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_no_trial_end_off_the_playground(monkeypatch: pytest.MonkeyPatch) -> None:
-    _deployment(monkeypatch, playground=False)
-    monkeypatch.setattr(trial_settings, "tenant_trial_end_fn", lambda _: None)
+    read: list[str] = []
+    monkeypatch.setattr(trial_settings, "IS_PLAYGROUND", False)
+    monkeypatch.setattr(trial_settings, "tenant_trial_end_fn", read.append)
 
     assert trial_settings.trial_end() is None
+    assert read == []
