@@ -30,12 +30,12 @@ function clearNativeInput(input: HTMLInputElement) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export interface InputTypeInProps extends WithoutStyles<
+export type InputTypeInProps = WithoutStyles<
   Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
     "disabled" | "readOnly" | "size"
   >
-> {
+> & {
   ref?: React.Ref<HTMLInputElement>;
   /** Height and text size; see {@link InputSizeVariants}. Default `"lg"`. */
   size?: InputSizeVariants;
@@ -68,7 +68,7 @@ export interface InputTypeInProps extends WithoutStyles<
    * even when focus moves into the list.
    */
   open?: boolean;
-}
+};
 
 /**
  * A styled text input with support for a leading icon,

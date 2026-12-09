@@ -16,7 +16,7 @@ import { cn } from "@opal/utils";
  * label. */
 type InputSizeVariants = Extract<ContainerSizeVariants, "lg" | "md">;
 
-interface InputContainerProps extends React.HTMLAttributes<HTMLDivElement> {
+type InputContainerProps = React.HTMLAttributes<HTMLDivElement> & {
   ref?: React.Ref<HTMLDivElement>;
   /** Visual state; see `shared.css`. */
   variant?: InputVariants;
@@ -33,7 +33,7 @@ interface InputContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   focusTarget?: (root: HTMLDivElement) => HTMLElement | null | undefined;
   /** Focus left the whole input, not a move between its parts. */
   onFieldBlur?: (event: React.FocusEvent<HTMLDivElement>) => void;
-}
+};
 
 /**
  * The input chrome every Opal input shares (`.opal-input`): 36px with the
