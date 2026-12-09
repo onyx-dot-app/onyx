@@ -10207,7 +10207,6 @@
         },
         "overview": {
           "readOnly": "この連携は表示できますが、変更はできません。",
-          "noDescription": "説明なし",
           "signIn": "ログイン",
           "createdBy": "追加したユーザー",
           "needsSetup": "要セットアップ",
@@ -10221,7 +10220,6 @@
           "deleted": "{name} をアンインストールしました。",
           "deleteFailed": "連携をアンインストールできませんでした。",
           "saveFailed": "変更を保存できませんでした。",
-          "description": "説明",
           "menu": "その他の操作",
           "owner": "所有者",
           "urlPatternApp": {
@@ -15986,33 +15984,6 @@
           "configureButton": "アクセス権を設定"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "閉じる"
-        },
-        "fallbackTitle": "スキルのプレビュー",
-        "instructions": {
-          "frontmatter": "フロントマター",
-          "source": "ソースを表示",
-          "rendered": "整形して表示",
-          "edit": "編集"
-        },
-        "loadError": {
-          "description": "このスキルの手順を読み込めませんでした。",
-          "title": "スキルを読み込めませんでした"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "作成者"
-          }
-        },
-        "noInstructions": {
-          "message": "指示が見つかりません。"
-        },
-        "unavailable": {
-          "title": "スキルを利用できません"
-        }
-      },
       "share": {
         "backButton": {
           "label": "戻る"
@@ -16152,7 +16123,8 @@
           "successToast": "バージョン {number} を組織に公開しました。",
           "failedToast": "この更新を公開できませんでした。",
           "sentForReviewToast": "バージョン {number} を管理者のレビューに送信しました。",
-          "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。"
+          "offNotice": "公開はオフになっています。このアップデートの公開を管理者に依頼してください。",
+          "ownerOnly": "更新を公開できるのは所有者または管理者のみです。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "このプラグインは GitHub から同期されるため、変更は GitHub で行います。",
@@ -16161,8 +16133,7 @@
             "title": "このバージョンを読み込めませんでした"
           }
         },
-        "tableLabel": "バージョン",
-        "open": "バージョン {number} を開く"
+        "tableLabel": "バージョン"
       }
     },
     "page": {
@@ -16197,9 +16168,6 @@
         "description": "詳細はコンソールを確認し、ページを再読み込みしてください。",
         "title": "スキルの読み込みに失敗しました"
       },
-      "preview": {
-        "unavailableFallback": "このスキルは現在利用できません。"
-      },
       "search": {
         "placeholder": "スキルを検索..."
       },
@@ -16207,7 +16175,8 @@
         "disableFailed": "{name}を無効にできませんでした",
         "enableFailed": "{name}を有効にできませんでした",
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
-        "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。"
+        "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
+        "pluginInstalled": "{name} プラグインをインストールしました"
       }
     },
     "sections": {
@@ -16435,12 +16404,11 @@
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
           "readFailed": "このスキルを読み込めませんでした。",
-          "noInstructions": "このスキルには手順がありません。",
-          "kind": "スキル",
           "sourceUploaded": "{plugin} の一部 · アップロードしたプラグイン",
           "sourceSynced": "{plugin} の一部 · GitHub から同期",
           "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",
-          "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。"
+          "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
+          "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。"
         },
         "switch": {
           "title": "このプラグインを使用",
@@ -16598,6 +16566,7 @@
     },
     "upload": {
       "title": "プラグインをアップロード",
+      "versionTitle": "新しいバージョンをアップロード",
       "description": "Claude Code または Codex のプラグインをアップロードします。.zip ファイルを選択するか、プラグインのフォルダーをここにドラッグしてください。",
       "reading": "読み込み中…",
       "requirements": {
@@ -16822,7 +16791,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "エントリ",
         "noMatches": "検索に一致するエントリはありません。",
-        "filterLabel": "状態で絞り込む"
+        "filterLabel": "状態で絞り込む",
+        "notAvailable": "利用できません"
       },
       "search": "マーケットプレイスを検索",
       "copyLink": "GitHub のリンクをコピー"
@@ -17000,7 +16970,9 @@
         "label": "{name} のその他の操作",
         "install": "インストール",
         "uninstall": "アンインストール",
-        "share": "共有"
+        "share": "共有",
+        "installPlugin": "プラグインをインストール",
+        "uninstallPlugin": "プラグインをアンインストール"
       },
       "empty": {
         "title": "スキルはまだありません",
@@ -17091,6 +17063,16 @@
       "manageMarketplaces": "マーケットプレイスを管理",
       "adminSettings": "組織のプラグインを管理"
     },
+    "detail": {
+      "description": "説明",
+      "noDescription": "説明はありません。",
+      "notFound": "利用できません",
+      "notFoundMessage": "この{kind, select, skill {スキル} plugin {プラグイン} integration {連携} other {項目}}は利用できないか、削除されました。",
+      "source": {
+        "label": "提供元",
+        "status": "状態"
+      }
+    },
     "skillPage": {
       "title": "スキル",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} が組織で公開中}} · {updated} に更新",
@@ -17104,12 +17086,9 @@
       "tabs": {
         "overview": "概要",
         "contents": "コンテンツ",
-        "versions": "バージョン",
         "contentsCount": "コンテンツ · {count}"
       },
       "overview": {
-        "description": "説明",
-        "noDescription": "説明はありません。",
         "createdBy": "作成者",
         "access": "アクセス",
         "accessValue": "{access, select, personal {自分のみ} private {所有者のみ} shared {ユーザーまたはグループと共有} other {組織ライブラリ}}",
@@ -17138,7 +17117,8 @@
         "versionPicker": "バージョン",
         "currentVersion": "v{number} · 現在",
         "download": "ZIP をダウンロード",
-        "olderVersion": "バージョン {number} を表示しています。スキルを変更するには、現在のバージョンを編集するか、[バージョン] タブでこのバージョンを復元してください。"
+        "olderVersion": "バージョン {number} を表示中",
+        "backToCurrent": "現在のバージョンに戻る"
       }
     },
     "integrationPage": {
@@ -17149,16 +17129,20 @@
         "signIn": "サインイン",
         "url": "サーバー URL",
         "owner": "所有者",
+        "you": "自分",
         "organization": "組織"
       },
       "connection": "接続",
       "access": {
         "required": "管理者により必須"
       },
-      "advanced": "詳細設定",
       "usedBy": {
         "title": "{count, plural, other {# 個のプラグイン}}で使用中",
         "open": "{name} を開く"
+      },
+      "tabs": {
+        "overview": "概要",
+        "actions": "アクション"
       }
     },
     "pluginPage": {
@@ -17169,10 +17153,6 @@
       }
     },
     "search": "検索",
-    "drawer": {
-      "create": "作成",
-      "backTo": "{name} に戻る"
-    },
     "installed": {
       "link": "インストール済み（{count}）",
       "empty": "まだ何もインストールされていません。",
@@ -17180,8 +17160,20 @@
       "viewAll": "すべて表示 ({count})"
     },
     "catalog": {
+      "marketplace": "{scope, select, personal {{name}（個人）} other {{name}}}",
+      "sections": {
+        "mine": "自分が作成",
+        "organization": "組織から",
+        "builtin": "Onyx から"
+      },
+      "state": {
+        "alwaysOn": "常にオン"
+      },
       "all": "すべて",
       "install": "{name} をインストール"
+    },
+    "builtinNames": {
+      "pptx": "プレゼンテーション"
     }
   },
   "scheduledTasks": {

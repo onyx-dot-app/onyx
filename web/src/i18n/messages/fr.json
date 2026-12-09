@@ -10207,7 +10207,6 @@
         },
         "overview": {
           "readOnly": "Vous pouvez voir cette intégration, mais pas la modifier.",
-          "noDescription": "Aucune description",
           "signIn": "Connexion",
           "createdBy": "Ajoutée par",
           "needsSetup": "Configuration requise",
@@ -10221,7 +10220,6 @@
           "deleted": "{name} a été désinstallée.",
           "deleteFailed": "Impossible de désinstaller l’intégration.",
           "saveFailed": "Impossible d’enregistrer la modification.",
-          "description": "Description",
           "menu": "Plus d’actions",
           "owner": "Propriétaire",
           "urlPatternApp": {
@@ -15986,33 +15984,6 @@
           "configureButton": "Configurer l’accès"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Fermer"
-        },
-        "fallbackTitle": "Aperçu de la compétence",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Afficher la source",
-          "rendered": "Afficher le rendu",
-          "edit": "Modifier"
-        },
-        "loadError": {
-          "description": "Les instructions de cette compétence n’ont pas pu être chargées.",
-          "title": "Échec du chargement de la compétence"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Créée par"
-          }
-        },
-        "noInstructions": {
-          "message": "Aucune instruction trouvée."
-        },
-        "unavailable": {
-          "title": "Compétence indisponible"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Retour"
@@ -16152,7 +16123,8 @@
           "successToast": "Version {number} publiée pour l'organisation.",
           "failedToast": "Impossible de publier cette mise à jour.",
           "sentForReviewToast": "La version {number} a été envoyée à un administrateur pour examen.",
-          "offNotice": "La publication est désactivée. Demandez à un administrateur de publier cette mise à jour."
+          "offNotice": "La publication est désactivée. Demandez à un administrateur de publier cette mise à jour.",
+          "ownerOnly": "Seul le propriétaire ou un administrateur peut publier des mises à jour."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "Ce plugin se synchronise depuis GitHub, donc vous le modifiez dans GitHub.",
@@ -16161,8 +16133,7 @@
             "title": "Impossible de charger cette version"
           }
         },
-        "tableLabel": "Versions",
-        "open": "Ouvrir la version {number}"
+        "tableLabel": "Versions"
       }
     },
     "page": {
@@ -16197,9 +16168,6 @@
         "description": "Consultez la console pour plus de détails et essayez d'actualiser la page.",
         "title": "Échec du chargement des compétences"
       },
-      "preview": {
-        "unavailableFallback": "Cette compétence est actuellement indisponible."
-      },
       "search": {
         "placeholder": "Rechercher des compétences..."
       },
@@ -16207,7 +16175,8 @@
         "disableFailed": "Échec de la désactivation de {name}",
         "enableFailed": "Échec de l'activation de {name}",
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
-        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification."
+        "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
+        "pluginInstalled": "Plugin {name} installé"
       }
     },
     "sections": {
@@ -16435,12 +16404,11 @@
         "skills": {
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
-          "noInstructions": "Cette compétence n’a pas d’instructions.",
-          "kind": "Compétence",
           "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
           "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
           "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",
-          "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas."
+          "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas.",
+          "installNotice": "Cette compétence s'installe et se désinstalle avec tout le plugin {plugin}."
         },
         "switch": {
           "title": "Utiliser ce plugin",
@@ -16598,6 +16566,7 @@
     },
     "upload": {
       "title": "Importer un Plugin",
+      "versionTitle": "Importer une nouvelle version",
       "description": "Importez un plugin Claude Code ou Codex. Choisissez un fichier .zip ou glissez ici le dossier du plugin.",
       "reading": "Lecture…",
       "requirements": {
@@ -16822,7 +16791,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "Entrées",
         "noMatches": "Aucune entrée ne correspond à votre recherche.",
-        "filterLabel": "Filtrer par statut"
+        "filterLabel": "Filtrer par statut",
+        "notAvailable": "Non disponible pour vous"
       },
       "search": "Rechercher des marketplaces",
       "copyLink": "Copier le lien GitHub"
@@ -17000,7 +16970,9 @@
         "label": "Plus d’options pour {name}",
         "install": "Installer",
         "uninstall": "Désinstaller",
-        "share": "Partager"
+        "share": "Partager",
+        "installPlugin": "Installer le plugin",
+        "uninstallPlugin": "Désinstaller le plugin"
       },
       "empty": {
         "title": "Aucune compétence pour le moment",
@@ -17091,6 +17063,16 @@
       "manageMarketplaces": "Gérer les marketplaces",
       "adminSettings": "Gérer les plugins de votre organisation"
     },
+    "detail": {
+      "description": "Description",
+      "noDescription": "Aucune description.",
+      "notFound": "Non disponible",
+      "notFoundMessage": "{kind, select, skill {Cette compétence n’est pas disponible} plugin {Ce plugin n’est pas disponible} integration {Cette intégration n’est pas disponible} other {Cet élément n’est pas disponible}} pour vous, ou a été supprimé.",
+      "source": {
+        "label": "Source",
+        "status": "Statut"
+      }
+    },
     "skillPage": {
       "title": "Compétence",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} est en ligne pour votre organisation}} · mise à jour le {updated}",
@@ -17104,12 +17086,9 @@
       "tabs": {
         "overview": "Aperçu",
         "contents": "Contenu",
-        "versions": "Versions",
         "contentsCount": "Contenu · {count}"
       },
       "overview": {
-        "description": "Description",
-        "noDescription": "Aucune description.",
         "createdBy": "Créée par",
         "access": "Accès",
         "accessValue": "{access, select, personal {Vous seul} private {Le propriétaire seulement} shared {Partagée avec des personnes ou des groupes} other {Bibliothèque de l’organisation}}",
@@ -17138,7 +17117,8 @@
         "versionPicker": "Version",
         "currentVersion": "v{number} · actuelle",
         "download": "Télécharger le ZIP",
-        "olderVersion": "Vous consultez la version {number}. Pour modifier la skill, modifiez la version actuelle ou restaurez cette version dans l'onglet Versions."
+        "olderVersion": "Affichage de la version {number}",
+        "backToCurrent": "Revenir à la version actuelle"
       }
     },
     "integrationPage": {
@@ -17149,16 +17129,20 @@
         "signIn": "Connexion",
         "url": "URL du serveur",
         "owner": "Propriétaire",
+        "you": "Vous",
         "organization": "Organisation"
       },
       "connection": "Connexion",
       "access": {
         "required": "Imposée par votre administrateur"
       },
-      "advanced": "Avancé",
       "usedBy": {
         "title": "Utilisé par {count, plural, one {# plugin} other {# plugins}}",
         "open": "Ouvrir {name}"
+      },
+      "tabs": {
+        "overview": "Aperçu",
+        "actions": "Actions"
       }
     },
     "pluginPage": {
@@ -17169,10 +17153,6 @@
       }
     },
     "search": "Rechercher",
-    "drawer": {
-      "create": "Créer",
-      "backTo": "Retour à {name}"
-    },
     "installed": {
       "link": "Installés ({count})",
       "empty": "Rien n'est encore installé.",
@@ -17180,8 +17160,20 @@
       "viewAll": "Tout afficher ({count})"
     },
     "catalog": {
+      "marketplace": "{scope, select, personal {{name} (personnel)} other {{name}}}",
+      "sections": {
+        "mine": "Créé par vous",
+        "organization": "De votre organisation",
+        "builtin": "D’Onyx"
+      },
+      "state": {
+        "alwaysOn": "Toujours activé"
+      },
       "all": "Tout",
       "install": "Installer {name}"
+    },
+    "builtinNames": {
+      "pptx": "Présentations"
     }
   },
   "scheduledTasks": {

@@ -208,8 +208,8 @@ Group or user restriction needs EE.
   (`PUT /admin/integrations/{id}/installation-policy` with `AVAILABLE`, off
   without global manage:actions). A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
-  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the logo, name,
-  description, server URL (MCP only) and status line, one fixed control (Install, Uninstall, or a
+  as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the name
+  and status line, one fixed control (Install, Uninstall, or a
   Required badge, so nothing shifts) with the "..." menu, then Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
   read then write actions in cards, each with the admin's Allow, Ask or
@@ -217,9 +217,11 @@ Group or user restriction needs EE.
   (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
   the admin's; Allow is disabled where the user cannot save it; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
-  admin-blocked actions are only a count) and a folded
-  Advanced (type, sign-in, owner). There are no tabs; a `?tab=` link is
-  ignored. The admin sets the
+  admin-blocked actions are only a count; a choice shows at once, saves in
+  the order made, and goes back if its save fails), on an Actions tab
+  (`?tab=actions`) that shows when the integration has actions or the actions
+  failed to load (with Retry); the Overview tab has the
+  description beside the facts (type, sign-in, owner, URL). The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
   Allow (saved as Always allow). A member with manage:actions adds a private integration

@@ -8,10 +8,10 @@ Skills package reusable instructions and supporting files that teach an agent ho
 Open **Admin Panel → Skills** to manage custom Skills across your organization.
 The table shows each custom Skill with its **Audience** (the install setting or who has access), ten Skills to a page.
 To see the **Version** column (the newest version and the version that the organization uses),
-turn it on with the column button. Select a row to open the Skill page, with **Overview**, **Contents**,
-and **Versions**. The row menu has **Share** and **Uninstall**. Uninstall deletes the Skill.
-The table also lists each skill of a plugin, marked with its plugin, for example **from agent-teams**.
-It has the plugin's audience. Select it to read the skill on the plugin's page.
+turn it on with the column button. Select a row to open the Skill page, with **Overview** and **Contents**.
+The **Contents** tab also has the Skill's versions. The row menu has **Share** and **Uninstall**.
+Uninstall deletes the Skill. The table also lists each skill of a plugin, marked with its plugin,
+for example **from agent-teams**. It has the plugin's audience. Select it to read the skill on the plugin's page.
 Plugins themselves are on **Admin Panel → Plugins**, where you share and uninstall them.
 See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the sidebar to manage your own skills.
 
@@ -27,7 +27,7 @@ See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the 
 
 | Type         | Where it comes from            | What an admin can do                                                                    |
 | ------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
-| **Built-in** | Shipped and maintained by Onyx | Preview its instructions and identify missing dependencies. Built-ins are not editable. |
+| **Built-in** | Shipped and maintained by Onyx | Open its page to read its instructions and status. Built-ins are not editable.           |
 | **Custom**   | Created by an admin or user    | Edit, share, set installation policy, manage files, enable or disable, transfer ownership, or delete. |
 
 New custom Skills start private unless you configure access during creation or import. Share Skills with people, groups,
@@ -378,7 +378,7 @@ Only a user with the organization-wide `manage:plugins` permission can delete a 
 
 A save on a published Skill does not reach the organization at once.
 The organization keeps the published version until the author or an Admin selects **Publish update** in the Skill's
-**Versions** tab. Users with **Can edit** cannot publish an update.
+**Contents** tab. Users with **Can edit** cannot publish an update.
 
 <Tip>
   Publish a Skill to the organization for broad use, and give **Can edit** to a small maintainer group.
@@ -567,7 +567,7 @@ Onyx reports invalid bundles separately.
   </Accordion>
 
 <Accordion title="A built-in Skill is unavailable">
-  Open its preview to read the unavailable reason. **Presentations** needs chat sandboxes:
+  Open its page: its **Status** shows why it is unavailable. **Presentations** needs chat sandboxes:
   ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
   the Skill shows only in a chat that has sandbox tools. See [Built-in Skills](#built-in-skills).
   Built-in Skills cannot be replaced or enabled from the Skills editor.

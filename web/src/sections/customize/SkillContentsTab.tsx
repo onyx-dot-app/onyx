@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button, Dropdown, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import { SvgChevronDown, SvgDownload, SvgEdit } from "@opal/icons";
+import { SvgChevronDown, SvgDownload, SvgEdit, SvgHistory } from "@opal/icons";
 import {
   composeSkillMarkdown,
   parseSkillMarkdown,
@@ -24,21 +24,18 @@ import type {
   SkillVersion,
 } from "@/lib/skills/types";
 import { type InstructionsDisplayMode } from "@/sections/skills/InstructionsDisplayModeToggle";
+import useSkillVersionActions from "@/sections/skills/useSkillVersionActions";
 import SkillBundleEditor, {
   bundleFiles,
   uploadPaths,
 } from "@/sections/customize/SkillBundleEditor";
 
-interface SkillContentsTabProps {
-  name: string;
-  description: string;
-  versionNumber: number | null;
-  instructions: string | undefined;
-  /** The supporting files; null until they load. */
-  files: readonly SkillBundleFile[] | null;
-  /** The editable skill; undefined for a user who may not edit it. */
-  detail: SkillEditableDetail | undefined;
-  locked?: boolean;
+/** What an editor of the skill gets: Edit and Save version, the version
+ * picker, Restore, Publish update and Download. */
+interface SkillContentsEdit {
+  detail: SkillEditableDetail;
+  /** The content cannot change, so Edit is hidden. */
+  locked: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   /** Tells the page whether there are unsaved edits, for its leave guard. */
@@ -47,11 +44,29 @@ interface SkillContentsTabProps {
   confirmLeave: (leave: () => void) => void;
   /** Reloads the skill; resolves to whether the newest version loaded. */
   onSaved: () => Promise<boolean>;
-  /** Every version, for the picker; undefined for a user who may not edit. */
+  /** Every version, for the picker. */
   versions?: readonly SkillVersion[];
+  /** The versions failed to load: the tab offers Retry. */
+  versionsFailed: boolean;
+  refreshVersions: () => Promise<SkillVersion[] | undefined>;
+  /** The author or an organization-wide manager: may publish an update. */
+  canPublish: boolean;
   /** The version on show: an older one is read-only. */
-  shownVersionId?: string | null;
-  onVersionChange?: (versionId: string) => void;
+  shownVersionId: string | null;
+  /** Shows a version; null shows the current one. */
+  onVersionChange: (versionId: string | null) => void;
+}
+
+interface SkillContentsTabProps {
+  name: string;
+  description: string;
+  versionNumber: number | null;
+  instructions: string | undefined;
+  /** The supporting files; null when they are not known, such as while
+   * they load: the tab then shows SKILL.md with no file list. */
+  files: readonly SkillBundleFile[] | null;
+  /** Absent for a user who cannot edit the skill: the tab is read-only. */
+  edit?: SkillContentsEdit;
 }
 
 /** What the user started from: each save step is based on `versionId`, so a
@@ -84,22 +99,14 @@ export default function SkillContentsTab({
   versionNumber,
   instructions,
   files,
-  detail,
-  locked = false,
-  editing,
-  onEditingChange,
-  onDirtyChange,
-  confirmLeave,
-  onSaved,
-  versions,
-  shownVersionId = null,
-  onVersionChange,
+  edit,
 }: SkillContentsTabProps) {
+  const editing = edit?.editing ?? false;
+  const shownVersionId = edit?.shownVersionId ?? null;
   const t = useTranslations("customize.skillPage.contents");
   const skillCopy = useTranslations("skills");
   const versionsCopy = useTranslations("skills.modals.versions");
   const { describeError } = useSkillLimitCopy();
-  const format = useFormatter();
   // Unset: the source while editing, the rendered text otherwise.
   const [chosenMode, setMode] = useState<InstructionsDisplayMode | null>(null);
   const mode = chosenMode ?? (editing ? "raw" : "rendered");
@@ -109,7 +116,6 @@ export default function SkillContentsTab({
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [preparing, setPreparing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [stale, setStale] = useState(false);
   // Paths a save uploaded, so a retry can still remove one of them.
   const uploadedPaths = useRef<Set<string>>(new Set());
   // A save that ends after the user left must not navigate back here.
@@ -121,7 +127,17 @@ export default function SkillContentsTab({
     };
   }, []);
 
-  if (editing && detail && base === null) setBase(editBaseOf(detail));
+  // The older version on show; null once the user leaves it or the tab. A
+  // restore goes to the current version only if the user still views it.
+  const viewing = useRef<string | null>(shownVersionId);
+  useEffect(() => {
+    viewing.current = shownVersionId;
+    return () => {
+      viewing.current = null;
+    };
+  }, [shownVersionId]);
+
+  if (edit?.editing && base === null) setBase(editBaseOf(edit.detail));
 
   const original = composeSkillMarkdown({
     name,
@@ -135,20 +151,45 @@ export default function SkillContentsTab({
       added.length > 0 ||
       removed.size > 0);
 
+  const onDirtyChange = edit?.onDirtyChange;
   useEffect(() => {
-    onDirtyChange(dirty);
+    onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  const listed = bundleFiles(files ?? [], added, removed);
+  const listed = files && bundleFiles(files, added, removed);
   // The current view follows the loaded detail, not a list that may still
   // be revalidating after a save.
-  const shownVersion = versions?.find(
-    (version) => version.id === (shownVersionId ?? detail?.current_version_id)
+  const shownVersion = edit?.versions?.find(
+    (version) =>
+      version.id === (shownVersionId ?? edit.detail.current_version_id)
   );
   const viewingOlder = shownVersionId !== null;
+  const versionActions = useSkillVersionActions({
+    skill: edit?.detail,
+    versions: edit?.versions ?? [],
+    canPublish: edit?.canPublish ?? false,
+    // Like the version picker, Download and Edit in the toolbar.
+    publishSize: "lg",
+    // Reloads the skill after a restore or a publish; a restore shows the
+    // current version only once it loaded.
+    onChanged: async () => {
+      const loaded = (await edit?.onSaved()) ?? false;
+      if (!loaded) toast.error(t("loadFailed"));
+      return loaded;
+    },
+    refreshVersions: edit?.refreshVersions ?? (async () => undefined),
+    // Staged files are dropped with the text: they were based on the version
+    // that was refused. A failed load keeps them for another Reload.
+    reloadStale: async () => {
+      const loaded = (await edit?.onSaved()) ?? false;
+      if (loaded) reset();
+      else toast.error(t("reloadFailed"));
+      return loaded;
+    },
+  });
 
   function versionName(version: SkillVersion): string {
-    return version.id === detail?.current_version_id
+    return version.id === edit?.detail.current_version_id
       ? t("currentVersion", { number: version.version_number })
       : versionsCopy("versionLabel", { number: version.version_number });
   }
@@ -165,27 +206,17 @@ export default function SkillContentsTab({
     setAdded([]);
     setRemoved(new Set());
     setMode(null);
-    setStale(false);
     uploadedPaths.current = new Set();
   }
 
   function startEditing(): void {
     reset();
-    onEditingChange(true);
+    edit?.onEditingChange(true);
   }
 
   function stopEditing(): void {
     reset();
-    onEditingChange(false);
-  }
-
-  function reload(): void {
-    // Staged files are dropped with the text: they were based on the version
-    // that was refused. A failed load keeps them for another Reload.
-    void onSaved().then((loaded) => {
-      if (loaded) reset();
-      else toast.error(t("reloadFailed"));
-    });
+    edit?.onEditingChange(false);
   }
 
   function add(upload: PreparedSkillFilesUpload): void {
@@ -205,7 +236,8 @@ export default function SkillContentsTab({
   }
 
   async function save(): Promise<void> {
-    if (!detail || !base || saving) return;
+    if (!edit || !base || saving) return;
+    const { detail, onSaved } = edit;
     const parsed = parseSkillMarkdown(text);
     if (!parsed.ok) {
       toast.error(t(`errors.${parsed.error}`));
@@ -274,7 +306,7 @@ export default function SkillContentsTab({
       // The steps that finished are kept; Save tries only the rest. The page
       // shows the version and files those steps saved.
       if (versionId !== base.versionId) await onSaved();
-      if (isSkillVersionStale(error)) setStale(true);
+      if (isSkillVersionStale(error)) versionActions.markStale();
       else
         toast.error(
           describeError(error, skillCopy("editor.toasts.saveFailed"))
@@ -286,7 +318,7 @@ export default function SkillContentsTab({
 
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      {detail && (
+      {edit && (
         <Section
           flexDirection="row"
           justifyContent="between"
@@ -294,38 +326,43 @@ export default function SkillContentsTab({
           height="auto"
           gap={1}
         >
-          {versions && shownVersion && onVersionChange && !editing ? (
-            <Dropdown align="start" width={60}>
-              <Dropdown.Trigger asChild>
-                <Button
-                  prominence="secondary"
-                  rightIcon={SvgChevronDown}
-                  aria-label={t("versionPicker")}
-                >
-                  {versionName(shownVersion)}
-                </Button>
-              </Dropdown.Trigger>
-              <Dropdown.Data
-                label={t("versionPicker")}
-                items={versions.map((version) => ({
-                  kind: "option" as const,
-                  value: version.id,
-                  title: versionName(version),
-                  description: format.dateTime(new Date(version.created_at), {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }),
-                  info:
-                    version.review_status === "published"
-                      ? versionsCopy("status.published")
-                      : version.review_status === "pending"
-                        ? versionsCopy("status.pending")
-                        : undefined,
-                }))}
-                value={shownVersion.id}
-                onSelect={(option) => onVersionChange(option.value)}
-              />
-            </Dropdown>
+          {edit.versions && shownVersion && !editing ? (
+            <Section
+              flexDirection="row"
+              justifyContent="start"
+              alignItems="center"
+              width="auto"
+              height="auto"
+              gap={1}
+            >
+              <Dropdown align="start" width={80}>
+                <Dropdown.Trigger asChild>
+                  <Button
+                    prominence="secondary"
+                    rightIcon={SvgChevronDown}
+                    aria-label={t("versionPicker")}
+                  >
+                    {versionName(shownVersion)}
+                  </Button>
+                </Dropdown.Trigger>
+                <Dropdown.Data
+                  label={t("versionPicker")}
+                  items={edit.versions.map((version) => ({
+                    kind: "option" as const,
+                    value: version.id,
+                    title: versionsCopy("versionLabel", {
+                      number: version.version_number,
+                    }),
+                    tag: versionActions.badges(version),
+                    description: versionActions.details(version),
+                  }))}
+                  value={shownVersion.id}
+                  onSelect={(option) => edit.onVersionChange(option.value)}
+                />
+              </Dropdown>
+              {!viewingOlder && versionActions.publishControl}
+              {!viewingOlder && versionActions.reviewNotice}
+            </Section>
           ) : (
             <Text font="main-ui-action" color="text-04">
               {versionNumber === null
@@ -347,23 +384,25 @@ export default function SkillContentsTab({
                 aria-label={t("download")}
                 tooltip={t("download")}
                 onClick={() =>
-                  downloadPluginVersion(detail.id, name, shownVersion)
+                  downloadPluginVersion(edit.detail.id, name, shownVersion)
                 }
               />
             )}
-            {!locked &&
+            {!edit.locked &&
               !viewingOlder &&
               (editing ? (
                 <>
                   <Button
                     prominence="secondary"
                     disabled={saving}
-                    onClick={() => confirmLeave(stopEditing)}
+                    onClick={() => edit.confirmLeave(stopEditing)}
                   >
                     {t("cancel")}
                   </Button>
                   <Button
-                    disabled={!dirty || saving || preparing || stale}
+                    disabled={
+                      !dirty || saving || preparing || versionActions.disabled
+                    }
                     onClick={() => void save()}
                   >
                     {saving ? t("saving") : t("saveVersion")}
@@ -382,30 +421,76 @@ export default function SkillContentsTab({
         </Section>
       )}
 
-      {locked && (
+      {edit?.locked && (
         <Text as="p" font="secondary-body" color="text-03">
           {versionsCopy("locked")}
         </Text>
       )}
 
-      {viewingOlder && shownVersion && (
-        <Text as="p" font="secondary-body" color="text-03">
-          {t("olderVersion", { number: shownVersion.version_number })}
-        </Text>
+      {edit && viewingOlder && shownVersion && (
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+          gap={1}
+        >
+          <Text font="secondary-body" color="text-03">
+            {t("olderVersion", { number: shownVersion.version_number })}
+          </Text>
+          <Section
+            flexDirection="row"
+            justifyContent="end"
+            width="auto"
+            height="auto"
+            gap={0.5}
+          >
+            {!edit.locked && (
+              <Button
+                prominence="secondary"
+                size="sm"
+                icon={SvgHistory}
+                disabled={versionActions.disabled}
+                aria-label={versionsCopy("restore.ariaLabel", {
+                  number: shownVersion.version_number,
+                })}
+                onClick={() =>
+                  void versionActions.restore(shownVersion).then((restored) => {
+                    if (restored && viewing.current === shownVersion.id)
+                      edit.onVersionChange(null);
+                  })
+                }
+              >
+                {versionsCopy("restore.label")}
+              </Button>
+            )}
+            <Button
+              prominence="tertiary"
+              size="sm"
+              onClick={() => edit.onVersionChange(null)}
+            >
+              {t("backToCurrent")}
+            </Button>
+          </Section>
+        </Section>
       )}
 
-      {stale && (
-        <MessageCard
-          variant="warning"
-          title={skillCopy("editor.staleVersion.title")}
-          description={skillCopy("editor.staleVersion.description")}
-          rightChildren={
-            <Button prominence="secondary" onClick={reload}>
-              {skillCopy("editor.staleVersion.reload.label")}
-            </Button>
-          }
-        />
+      {edit?.versionsFailed && !editing && (
+        <Section alignItems="start" gap={2} height="auto">
+          <MessageCard
+            variant="error"
+            title={versionsCopy("loadError.title")}
+          />
+          <Button
+            prominence="secondary"
+            onClick={() => void edit.refreshVersions()}
+          >
+            {t("retry")}
+          </Button>
+        </Section>
       )}
+
+      {versionActions.staleNotice}
 
       <SkillBundleEditor
         files={listed}

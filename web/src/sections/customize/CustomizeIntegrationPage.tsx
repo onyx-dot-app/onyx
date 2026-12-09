@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Fold, Text } from "@opal/components";
+import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { SvgChevronDown, SvgChevronRight, SvgPlug } from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { integrationGroup } from "@/lib/customize/integrations";
-import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import { useNavigation, useSearchParams } from "@opal/navigation";
+import { integrationHref } from "@/lib/customize/paths";
+import {
+  useMemberActionPolicies,
+  useMemberIntegrations,
+} from "@/lib/integrations/hooks";
 import UsedByPlugins from "@/sections/plugins/UsedByPlugins";
-import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { integrationLogo } from "@/sections/integrations/integrationLogo";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useIntegrationLabels } from "@/sections/integrations/integrationLabels";
 import {
@@ -32,30 +34,76 @@ export default function CustomizeIntegrationPage({
 }: CustomizeIntegrationPageProps) {
   const t = useTranslations("customize.integrationPage");
   const listCrumb = useListCrumb("integrations");
-  const { data, error, isLoading } = useMemberIntegrations();
+  const detailCopy = useTranslations("customize.detail");
+  const tabCopy = useTranslations("customize.integrationPage.tabs");
+  const navigation = useNavigation();
+  const searchParams = useSearchParams();
+  const { data, error, isLoading, isValidating } = useMemberIntegrations();
   const integration = data?.find((item) => item.id === integrationId);
+  // The Actions tab shows once the integration is known to have actions,
+  // or with its error and Retry when they failed to load; the tab reads the
+  // same cached list.
+  const actions = useMemberActionPolicies(
+    integration && integration.access.state !== "no_access"
+      ? integration.id
+      : null
+  );
+  const showActions =
+    (actions.data?.actions.length ?? 0) > 0 ||
+    (actions.error !== undefined && !actions.data);
 
+  const tab = searchParams.get("tab") === "actions" ? "actions" : "overview";
+  const pageHref = integrationHref(integrationId);
   return (
     <CustomizePanel
       trail={[listCrumb]}
-      icon={integration ? integrationLogo(integration) : SvgPlug}
-      title={integration?.name ?? t("title")}
-      description={integration?.description ?? undefined}
+      title={integration?.name ?? ""}
       badge={
         integration?.access.installation_policy === "REQUIRED"
           ? { title: t("access.required"), color: "info" }
           : undefined
       }
-      url={integration?.server_url ?? undefined}
-      loading={isLoading}
-      error={error || (data && !integration) ? t("loadFailed") : false}
+      loading={!integration && (isLoading || isValidating)}
+      error={error && !data ? t("loadFailed") : false}
+      notFound={
+        data &&
+        !integration &&
+        detailCopy("notFoundMessage", { kind: "integration" })
+      }
       status={
         integration && <IntegrationPanelStatus integration={integration} />
       }
       actions={integration && <IntegrationActions integration={integration} />}
-    >
-      {integration && <IntegrationPanelBody integration={integration} />}
-    </CustomizePanel>
+      tabs={
+        integration
+          ? [
+              {
+                value: "overview" as const,
+                label: tabCopy("overview"),
+                content: <IntegrationOverview integration={integration} />,
+              },
+              ...(showActions
+                ? [
+                    {
+                      value: "actions" as const,
+                      label: tabCopy("actions"),
+                      content: (
+                        <AlwaysAllowList integrationId={integration.id} />
+                      ),
+                    },
+                  ]
+                : []),
+            ]
+          : undefined
+      }
+      tab={tab}
+      onTabChange={(next) =>
+        navigation.go(
+          next === "overview" ? pageHref : `${pageHref}?tab=${next}`,
+          { replace: true, scroll: false }
+        )
+      }
+    />
   );
 }
 
@@ -63,46 +111,38 @@ interface IntegrationPanelProps {
   integration: MemberIntegration;
 }
 
-function IntegrationPanelBody({ integration }: IntegrationPanelProps) {
+/** The description beside the facts, as on a skill or plugin page, then
+ * the plugins that use it. */
+function IntegrationOverview({ integration }: IntegrationPanelProps) {
   const t = useTranslations("customize.integrationPage");
   const labels = useIntegrationLabels();
-  const [advanced, setAdvanced] = useState(false);
+  // The server hides the owner of an integration the user has no access to.
+  const owner = integration.access.is_owner
+    ? t("overview.you")
+    : integration.access.shared_with_everyone
+      ? t("overview.organization")
+      : integration.access.owner_email;
 
   return (
     <>
-      {integration.access.state !== "no_access" && (
-        <AlwaysAllowList integrationId={integration.id} />
-      )}
+      <DetailOverview
+        description={{ text: integration.description }}
+        facts={[
+          { label: t("overview.type"), value: labels.shape(integration) },
+          {
+            label: t("overview.signIn"),
+            value: richNodes(<AccessMode integration={integration} />),
+          },
+          owner !== null && { label: t("overview.owner"), value: owner },
+          !!integration.server_url && {
+            label: t("overview.url"),
+            value: integration.server_url,
+            mono: true,
+            oneLine: true,
+          },
+        ]}
+      />
       <UsedByPlugins integrationId={integration.id} panel="customize" />
-      <Section gap={2} alignItems="stretch" height="auto">
-        <Section alignItems="start" height="auto">
-          <Button
-            size="sm"
-            prominence="tertiary"
-            icon={advanced ? SvgChevronDown : SvgChevronRight}
-            aria-expanded={advanced}
-            onClick={() => setAdvanced(!advanced)}
-          >
-            {t("advanced")}
-          </Button>
-        </Section>
-        <Fold open={advanced}>
-          <FactsCard
-            facts={[
-              { label: t("overview.type"), value: labels.shape(integration) },
-              {
-                label: t("overview.signIn"),
-                value: richNodes(<AccessMode integration={integration} />),
-              },
-              {
-                label: t("overview.owner"),
-                value:
-                  integration.access.owner_email ?? t("overview.organization"),
-              },
-            ]}
-          />
-        </Fold>
-      </Section>
     </>
   );
 }

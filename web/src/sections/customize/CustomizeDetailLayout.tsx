@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Button, Card, CopyButton, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
@@ -118,8 +119,10 @@ export function FactsCard({ facts, footer }: FactsCardProps) {
 }
 
 interface DetailOverviewProps {
-  /** Omit when the page header already shows the description. */
-  description?: { label: string | RichStr; text: string | RichStr };
+  /** The text beside the facts, labeled "Description" unless `label` names
+   * it. An empty text shows that there is no description. Omit when the
+   * page header already shows the description. */
+  description?: { text: string | null; label?: string | RichStr };
   facts: FactsCardProps["facts"];
   footer?: ReactNode;
 }
@@ -129,15 +132,16 @@ export function DetailOverview({
   facts,
   footer,
 }: DetailOverviewProps) {
+  const t = useTranslations("customize.detail");
   return (
     <Section flexDirection="row" alignItems="start" height="auto" gap={6} wrap>
       {description !== undefined && (
         <Section gap={1} alignItems="stretch" height="auto" grow={3} basis={20}>
           <Text as="p" font="secondary-body" color="text-03">
-            {description.label}
+            {description.label ?? t("description")}
           </Text>
           <Text as="p" font="main-content-body" color="text-04">
-            {description.text}
+            {description.text || t("noDescription")}
           </Text>
         </Section>
       )}

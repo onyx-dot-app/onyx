@@ -157,7 +157,7 @@ test("the empty state offers add marketplace only once the marketplaces load", a
   ).not.toBeInTheDocument();
 });
 
-test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb", async () => {
+test("Manage marketplaces opens the marketplaces page under a Plugins trail", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": { builtins: [], customs: [] },
@@ -176,7 +176,7 @@ test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb
   );
   expect(window.location.search).toBe("?marketplaces=");
   expect(
-    await screen.findByRole("link", { name: "Back to Plugins" })
+    await screen.findByRole("link", { name: "Plugins" })
   ).toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Marketplaces" });
   expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
@@ -213,7 +213,7 @@ test("the Add menu opens the add marketplace page and has no Create a skill", as
   ).toBeInTheDocument();
 });
 
-test("a marketplace opens on its own page under a Marketplaces breadcrumb", async () => {
+test("a marketplace opens on its own page under a Marketplaces trail", async () => {
   window.history.replaceState(
     null,
     "",
@@ -227,11 +227,12 @@ test("a marketplace opens on its own page under a Marketplaces breadcrumb", asyn
   render(<CustomizePluginsPage />);
 
   expect(
-    await screen.findByRole("heading", { name: detailFixture().name })
+    await screen.findByRole("heading", {
+      level: 1,
+      name: new RegExp(`^${detailFixture().name}`),
+    })
   ).toBeInTheDocument();
-  await setupUser().click(
-    screen.getByRole("button", { name: "Back to Marketplaces" })
-  );
+  await setupUser().click(screen.getByRole("button", { name: "Marketplaces" }));
   expect(window.location.search).toBe("?marketplaces=");
 });
 

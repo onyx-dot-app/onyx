@@ -10207,7 +10207,6 @@
         },
         "overview": {
           "readOnly": "이 연동을 볼 수는 있지만 변경할 수는 없습니다.",
-          "noDescription": "설명 없음",
           "signIn": "로그인",
           "createdBy": "추가한 사람",
           "needsSetup": "설정 필요",
@@ -10221,7 +10220,6 @@
           "deleted": "{name}을(를) 제거했습니다.",
           "deleteFailed": "연동을 제거할 수 없습니다.",
           "saveFailed": "변경 사항을 저장할 수 없습니다.",
-          "description": "설명",
           "menu": "추가 작업",
           "owner": "소유자",
           "urlPatternApp": {
@@ -15986,33 +15984,6 @@
           "configureButton": "액세스 설정"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "닫기"
-        },
-        "fallbackTitle": "스킬 미리보기",
-        "instructions": {
-          "frontmatter": "프런트매터",
-          "source": "소스 보기",
-          "rendered": "렌더링 보기",
-          "edit": "편집"
-        },
-        "loadError": {
-          "description": "이 스킬의 지침을 불러올 수 없습니다.",
-          "title": "스킬을 불러오지 못했습니다"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "생성자"
-          }
-        },
-        "noInstructions": {
-          "message": "지침이 없습니다."
-        },
-        "unavailable": {
-          "title": "스킬 사용 불가"
-        }
-      },
       "share": {
         "backButton": {
           "label": "뒤로"
@@ -16152,7 +16123,8 @@
           "successToast": "버전 {number}을(를) 조직에 게시했습니다.",
           "failedToast": "이 업데이트를 게시할 수 없습니다.",
           "sentForReviewToast": "버전 {number}을(를) 관리자에게 검토 요청했습니다.",
-          "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요."
+          "offNotice": "게시가 꺼져 있습니다. 관리자에게 이 업데이트 게시를 요청하세요.",
+          "ownerOnly": "소유자 또는 관리자만 업데이트를 게시할 수 있습니다."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "이 플러그인은 GitHub에서 동기화되므로 GitHub에서 변경합니다.",
@@ -16161,8 +16133,7 @@
             "title": "이 버전을 불러올 수 없습니다"
           }
         },
-        "tableLabel": "버전",
-        "open": "버전 {number} 열기"
+        "tableLabel": "버전"
       }
     },
     "page": {
@@ -16197,9 +16168,6 @@
         "description": "자세한 내용은 콘솔을 확인하고 페이지를 새로고침해 보세요.",
         "title": "스킬을 불러오지 못했습니다"
       },
-      "preview": {
-        "unavailableFallback": "이 스킬은 현재 사용할 수 없습니다."
-      },
       "search": {
         "placeholder": "스킬 검색..."
       },
@@ -16207,7 +16175,8 @@
         "disableFailed": "{name}을(를) 비활성화하지 못했습니다",
         "enableFailed": "{name}을(를) 활성화하지 못했습니다",
         "refreshFailed": "{name}이(가) 업데이트되었지만 스킬 목록을 새로고침할 수 없습니다.",
-        "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요."
+        "listRefreshFailed": "스킬 목록을 새로고침할 수 없습니다. 페이지를 다시 불러와 변경 사항을 확인하세요.",
+        "pluginInstalled": "{name} 플러그인을 설치했습니다"
       }
     },
     "sections": {
@@ -16435,12 +16404,11 @@
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
-          "noInstructions": "이 스킬에는 지침이 없습니다.",
-          "kind": "스킬",
           "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
           "editUploaded": "{plugin}의 일부입니다. 변경하려면 {plugin}의 새 버전을 업로드하세요.",
-          "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요."
+          "editSynced": "GitHub의 {repository}에서 동기화되었습니다. 변경은 GitHub에서 하세요.",
+          "installNotice": "이 스킬은 {plugin} 플러그인 전체와 함께 설치되고 제거됩니다."
         },
         "switch": {
           "title": "이 플러그인 사용",
@@ -16598,6 +16566,7 @@
     },
     "upload": {
       "title": "플러그인 업로드",
+      "versionTitle": "새 버전 업로드",
       "description": "Claude Code 또는 Codex 플러그인을 업로드하세요. .zip 파일을 선택하거나 플러그인 폴더를 여기로 끌어오세요.",
       "reading": "읽는 중…",
       "requirements": {
@@ -16822,7 +16791,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "항목",
         "noMatches": "검색과 일치하는 항목이 없습니다.",
-        "filterLabel": "상태로 필터"
+        "filterLabel": "상태로 필터",
+        "notAvailable": "사용할 수 없음"
       },
       "search": "마켓플레이스 검색",
       "copyLink": "GitHub 링크 복사"
@@ -17000,7 +16970,9 @@
         "label": "{name} 추가 작업",
         "install": "설치",
         "uninstall": "설치 제거",
-        "share": "공유"
+        "share": "공유",
+        "installPlugin": "플러그인 설치",
+        "uninstallPlugin": "플러그인 제거"
       },
       "empty": {
         "title": "아직 스킬이 없습니다",
@@ -17091,6 +17063,16 @@
       "manageMarketplaces": "마켓플레이스 관리",
       "adminSettings": "조직의 플러그인 관리"
     },
+    "detail": {
+      "description": "설명",
+      "noDescription": "설명이 없습니다.",
+      "notFound": "사용할 수 없음",
+      "notFoundMessage": "이 {kind, select, skill {스킬} plugin {플러그인} integration {통합} other {항목}}은(는) 사용할 수 없거나 삭제되었습니다.",
+      "source": {
+        "label": "출처",
+        "status": "상태"
+      }
+    },
     "skillPage": {
       "title": "스킬",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published}이(가) 조직에 게시됨}} · {updated} 업데이트",
@@ -17104,12 +17086,9 @@
       "tabs": {
         "overview": "개요",
         "contents": "콘텐츠",
-        "versions": "버전",
         "contentsCount": "콘텐츠 · {count}"
       },
       "overview": {
-        "description": "설명",
-        "noDescription": "설명이 없습니다.",
         "createdBy": "만든 사람",
         "access": "액세스",
         "accessValue": "{access, select, personal {나만} private {소유자만} shared {사용자 또는 그룹과 공유됨} other {조직 라이브러리}}",
@@ -17138,7 +17117,8 @@
         "versionPicker": "버전",
         "currentVersion": "v{number} · 현재",
         "download": "ZIP 다운로드",
-        "olderVersion": "버전 {number}을(를) 보고 있습니다. 스킬을 변경하려면 현재 버전을 편집하거나 버전 탭에서 이 버전을 복원하세요."
+        "olderVersion": "버전 {number} 보는 중",
+        "backToCurrent": "현재 버전으로 돌아가기"
       }
     },
     "integrationPage": {
@@ -17149,16 +17129,20 @@
         "signIn": "로그인",
         "url": "서버 URL",
         "owner": "소유자",
+        "you": "나",
         "organization": "조직"
       },
       "connection": "연결",
       "access": {
         "required": "관리자가 필수로 지정"
       },
-      "advanced": "고급",
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",
         "open": "{name} 열기"
+      },
+      "tabs": {
+        "overview": "개요",
+        "actions": "작업"
       }
     },
     "pluginPage": {
@@ -17169,10 +17153,6 @@
       }
     },
     "search": "검색",
-    "drawer": {
-      "create": "만들기",
-      "backTo": "{name}(으)로 돌아가기"
-    },
     "installed": {
       "link": "설치됨 ({count})",
       "empty": "아직 설치된 항목이 없습니다.",
@@ -17180,8 +17160,20 @@
       "viewAll": "모두 보기 ({count})"
     },
     "catalog": {
+      "marketplace": "{scope, select, personal {{name} (개인)} other {{name}}}",
+      "sections": {
+        "mine": "내가 만든 항목",
+        "organization": "조직에서 제공",
+        "builtin": "Onyx에서 제공"
+      },
+      "state": {
+        "alwaysOn": "항상 켜짐"
+      },
       "all": "전체",
       "install": "{name} 설치"
+    },
+    "builtinNames": {
+      "pptx": "프레젠테이션"
     }
   },
   "scheduledTasks": {

@@ -77,11 +77,6 @@ jest.mock("@/sections/skills/SkillPublishingCard", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/sections/modals/SkillPreviewModal", () => ({
-  __esModule: true,
-  default: ({ open }: { open: boolean }) =>
-    open ? <div role="dialog">Skill instructions</div> : null,
-}));
 
 function customSkill(id: string, name: string): CustomSkill {
   return {

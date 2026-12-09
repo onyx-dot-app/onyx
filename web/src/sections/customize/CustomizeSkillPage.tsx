@@ -14,10 +14,12 @@ import { IconLoader } from "@opal/loaders";
 import { SvgEdit, SvgShare, SvgXCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
+import { useSkillName } from "@/lib/customize/hooks";
 import {
   adminSkillHref,
   customizeTabHref,
   pluginHref,
+  pluginSkillHref,
   skillHref,
 } from "@/lib/customize/paths";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -37,30 +39,29 @@ import type {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
 import MoreMenu from "@/sections/customize/MoreMenu";
-import { skillIcon } from "@/sections/customize/skillIcon";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
-import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import SkillInstallButton, {
   useRequiredBadge,
 } from "@/sections/customize/SkillInstallButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 
-const TABS = ["overview", "contents", "versions"] as const;
+const TABS = ["overview", "contents"] as const;
 
 type SkillPageTab = (typeof TABS)[number];
 
+/** `?tab=versions` opens Contents, which holds the versions. */
 function parseTab(value: string | null): SkillPageTab {
+  if (value === "versions") return "contents";
   return TABS.find((tab) => tab === value) ?? "overview";
 }
 
@@ -70,14 +71,17 @@ interface CustomizeSkillPageProps {
   from?: "customize" | "admin";
 }
 
-/** One custom skill: Overview, Contents and Versions. Edit opens the editor
- * on the same route with `?edit=1`. */
+/** One skill: Overview and Contents, where an editor also picks, restores
+ * and publishes versions. Edit opens the editor on the same route with
+ * `?edit=1`. A built-in is read-only. */
 export default function CustomizeSkillPage({
   skillId,
   from = "customize",
 }: CustomizeSkillPageProps) {
   const t = useTranslations("customize.skillPage");
   const menuCopy = useTranslations("customize.skills.menu");
+  const detailCopy = useTranslations("customize.detail");
+  const skillName = useSkillName();
   const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
   const format = useFormatter();
@@ -89,7 +93,9 @@ export default function CustomizeSkillPage({
   const list = useUserSkills();
   const enablement = usePluginEnablement(list.refresh);
   const deletion = usePluginDelete({ noun: "skill" });
-  const listed = list.data?.customs.find((item) => item.id === skillId);
+  const listed =
+    list.data?.customs.find((item) => item.id === skillId) ??
+    list.data?.builtins.find((item) => item.id === skillId);
   const requiredBadge = useRequiredBadge(listed);
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
@@ -106,15 +112,20 @@ export default function CustomizeSkillPage({
     listed && !isPlugin && !canEdit ? SWR_KEYS.userSkillPreview(skillId) : null,
     errorHandlingFetcher
   );
-  // Shared with the Versions tab, which owns the list's refreshes.
   const versions = useSWR<SkillVersion[]>(
     canEdit ? SWR_KEYS.pluginVersions(skillId) : null,
     errorHandlingFetcher
   );
+  // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
+  const pluginSkillPath = searchParams.get("skill");
   useEffect(() => {
-    if (isPlugin)
-      navigation.go(pluginHref(skillId, undefined, from), { replace: true });
-  }, [from, isPlugin, navigation, skillId]);
+    if (!isPlugin) return;
+    const base = pluginHref(skillId, undefined, from);
+    navigation.go(
+      pluginSkillPath ? pluginSkillHref(base, pluginSkillPath) : base,
+      { replace: true }
+    );
+  }, [from, isPlugin, navigation, skillId, pluginSkillPath]);
   const [sharing, setSharing] = useState(false);
   const [contentsDirty, setContentsDirty] = useState(false);
   const removeModal = useCreateModal();
@@ -155,15 +166,12 @@ export default function CustomizeSkillPage({
       versionNumber: olderVersion.version_number,
       instructions: olderPreview.data.instructions_markdown,
       files: olderPreview.data.files,
-      editing: false,
-      shownVersionId: olderVersion.id,
     };
   const shownFiles = olderVersion ? (olderContents?.files ?? null) : files;
   const listHref =
     from === "admin" ? "/admin/skills" : customizeTabHref("skills");
   const pageHref =
     from === "admin" ? adminSkillHref(skillId) : skillHref(skillId);
-  const mine = skill !== undefined && skill.owner?.id === user?.id;
   /** Whether the newest detail loaded. SWR's revalidating `mutate` keeps
    * the cached detail when the request fails, so read it here instead. */
   async function refresh(): Promise<boolean> {
@@ -195,9 +203,9 @@ export default function CustomizeSkillPage({
     });
   }
 
-  function showVersion(versionId: string): void {
+  function showVersion(versionId: string | null): void {
     navigation.go(
-      versionId === detail.data?.current_version_id
+      versionId === null || versionId === detail.data?.current_version_id
         ? `${pageHref}?tab=contents`
         : `${pageHref}?tab=contents&version=${versionId}`,
       { replace: true, scroll: false }
@@ -209,24 +217,27 @@ export default function CustomizeSkillPage({
       navigation.go(listHref, { replace: true });
   }
 
-  const updated = skill?.updated_at ? new Date(skill.updated_at) : null;
-  const meta = skill
-    ? t("meta", {
-        owner: mine
-          ? t("ownerYou")
-          : t("ownerEmail", { email: skill.owner?.email ?? "" }),
-        version: skill.current_version_number ?? 1,
-        // The live version needs its own words only when it is not this one.
-        published:
-          skill.published_version_number === null ||
-          skill.published_version_number === skill.current_version_number
-            ? "none"
-            : String(skill.published_version_number),
-        updated: updated
-          ? format.dateTime(updated, { month: "short", day: "numeric" })
-          : "",
-      })
-    : undefined;
+  // The header reads the cached list, so it shows once, complete.
+  const updated = listed?.updated_at ? new Date(listed.updated_at) : null;
+  const meta =
+    listed && listed.source === "custom"
+      ? t("meta", {
+          owner:
+            listed.owner?.id === user?.id
+              ? t("ownerYou")
+              : t("ownerEmail", { email: listed.owner?.email ?? "" }),
+          version: listed.current_version_number ?? 1,
+          // The live version needs its own words only when it is not this one.
+          published:
+            listed.published_version_number === null ||
+            listed.published_version_number === listed.current_version_number
+              ? "none"
+              : String(listed.published_version_number),
+          updated: updated
+            ? format.dateTime(updated, { month: "short", day: "numeric" })
+            : "",
+        })
+      : undefined;
 
   // The header's Uninstall shows only for an installed skill the user can
   // turn off; the menu offers it for every other skill the user can delete.
@@ -245,7 +256,7 @@ export default function CustomizeSkillPage({
           },
         ]
       : []),
-    ...(skill?.can_delete && !headerUninstalls
+    ...(listed?.can_delete && !headerUninstalls
       ? [
           {
             kind: "action" as const,
@@ -263,32 +274,12 @@ export default function CustomizeSkillPage({
         {
           value: "overview",
           label: t("tabs.overview"),
-          // Overview shows who gets the skill and its SKILL.md.
+          // The description beside who gets the skill.
           content: (
-            <Section gap={2} alignItems="stretch" height="auto">
-              <FactsCard facts={audience.facts(skill)} />
-              {instructions === undefined ? (
-                preview.error ? (
-                  <MessageCard
-                    variant="error"
-                    title={t("contents.loadFailed")}
-                  />
-                ) : (
-                  <IconLoader />
-                )
-              ) : (
-                <SkillInstructionsPanel
-                  instructionsMarkdown={
-                    instructions || t("overview.noDescription")
-                  }
-                  frontmatter={{
-                    name: skill.name,
-                    description: skill.description,
-                  }}
-                  onEdit={canChangeContent ? () => setEditing(true) : undefined}
-                />
-              )}
-            </Section>
+            <DetailOverview
+              description={{ text: skill.description }}
+              facts={audience.facts(skill)}
+            />
           ),
         },
         {
@@ -296,6 +287,10 @@ export default function CustomizeSkillPage({
           label: shownFiles
             ? t("tabs.contentsCount", { count: shownFiles.length + 1 })
             : t("tabs.contents"),
+          marker:
+            canEdit && detail.data && awaitsReview(detail.data)
+              ? skillCopy("modals.share.pendingReview.title")
+              : undefined,
           content:
             olderPreview.error || versionMissing ? (
               <Section alignItems="start" gap={2} height="auto">
@@ -338,66 +333,54 @@ export default function CustomizeSkillPage({
                   versionNumber: canEdit ? skill.current_version_number : null,
                   instructions,
                   files,
-                  editing,
                 })}
-                detail={detail.data}
-                locked={locked}
-                onEditingChange={setEditing}
-                onDirtyChange={setContentsDirty}
-                confirmLeave={unsaved.requestLeave}
-                onSaved={refresh}
-                versions={versions.data}
-                onVersionChange={showVersion}
+                edit={
+                  canEdit && detail.data
+                    ? {
+                        detail: detail.data,
+                        locked,
+                        editing,
+                        onEditingChange: setEditing,
+                        onDirtyChange: setContentsDirty,
+                        confirmLeave: unsaved.requestLeave,
+                        onSaved: refresh,
+                        versions: versions.data,
+                        versionsFailed:
+                          versions.error !== undefined && !versions.data,
+                        refreshVersions: () => versions.mutate(),
+                        canPublish: canChangeOrganizationAccess(
+                          detail.data,
+                          isGlobalHolder
+                        ),
+                        shownVersionId: olderContents
+                          ? requestedVersionId
+                          : null,
+                        onVersionChange: showVersion,
+                      }
+                    : undefined
+                }
               />
             ),
         },
-        ...(canEdit && detail.data
-          ? [
-              {
-                value: "versions" as const,
-                label: t("tabs.versions"),
-                marker: awaitsReview(detail.data)
-                  ? skillCopy("modals.share.pendingReview.title")
-                  : undefined,
-                content: (
-                  <SkillVersionsTab
-                    skill={detail.data}
-                    canPublish={canChangeOrganizationAccess(
-                      detail.data,
-                      isGlobalHolder
-                    )}
-                    onChanged={() => void refresh()}
-                    onOpenVersion={showVersion}
-                  />
-                ),
-              },
-            ]
-          : []),
       ]
     : null;
 
   return (
     <CustomizePanel
       trail={[skillsCrumb]}
-      icon={skill ? skillIcon(skill) : undefined}
-      title={skill?.name ?? t("title")}
+      title={listed ? skillName(listed) : ""}
       description={meta}
       badge={requiredBadge}
-      loading={
-        isPlugin ||
-        list.isLoading ||
-        (canEdit && detail.isLoading) ||
-        // A skill made a moment ago can be missing from a stale list.
-        (list.data !== undefined && !listed && list.isValidating)
-      }
+      loading={isPlugin || (!listed && (list.isLoading || list.isValidating))}
       error={
         // A failed background refresh keeps the loaded page, and an open
         // editor with it.
-        (list.error && !list.data) ||
-        (detail.error && !detail.data) ||
-        (list.data && !listed && !list.isValidating)
+        (list.error && !list.data) || (detail.error && !detail.data)
           ? t("loadFailed")
           : false
+      }
+      notFound={
+        list.data && !listed && detailCopy("notFoundMessage", { kind: "skill" })
       }
       tabs={tabs}
       tab={tab}
@@ -410,14 +393,14 @@ export default function CustomizeSkillPage({
         )
       }
       actions={
-        skill && (
+        listed && (
           <>
             <SkillInstallButton
-              skill={listed ?? skill}
+              skill={listed}
               enablement={enablement}
               // Uninstall deletes a skill the user can delete.
               onUninstall={
-                skill.can_delete ? () => removeModal.toggle(true) : undefined
+                listed.can_delete ? () => removeModal.toggle(true) : undefined
               }
             />
             {canEdit && !listed?.marketplace?.personal && (

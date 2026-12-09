@@ -10207,7 +10207,6 @@
         },
         "overview": {
           "readOnly": "您可以查看此集成，但无法更改。",
-          "noDescription": "无描述",
           "signIn": "登录",
           "createdBy": "添加者",
           "needsSetup": "需要设置",
@@ -10221,7 +10220,6 @@
           "deleted": "已卸载 {name}。",
           "deleteFailed": "无法卸载集成。",
           "saveFailed": "无法保存更改。",
-          "description": "描述",
           "menu": "更多操作",
           "owner": "所有者",
           "urlPatternApp": {
@@ -15986,33 +15984,6 @@
           "configureButton": "配置访问权限"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "关闭"
-        },
-        "fallbackTitle": "技能预览",
-        "instructions": {
-          "frontmatter": "前置元数据",
-          "source": "查看源代码",
-          "rendered": "查看渲染效果",
-          "edit": "编辑"
-        },
-        "loadError": {
-          "description": "无法加载此技能的指令。",
-          "title": "加载技能失败"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "创建者"
-          }
-        },
-        "noInstructions": {
-          "message": "未找到指令。"
-        },
-        "unavailable": {
-          "title": "技能不可用"
-        }
-      },
       "share": {
         "backButton": {
           "label": "返回"
@@ -16152,7 +16123,8 @@
           "successToast": "已将版本 {number} 发布到组织。",
           "failedToast": "无法发布此更新。",
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
-          "offNotice": "发布已关闭。请让管理员发布此更新。"
+          "offNotice": "发布已关闭。请让管理员发布此更新。",
+          "ownerOnly": "只有所有者或管理员可以发布更新。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
@@ -16161,8 +16133,7 @@
             "title": "无法加载此版本"
           }
         },
-        "tableLabel": "版本",
-        "open": "打开版本 {number}"
+        "tableLabel": "版本"
       }
     },
     "page": {
@@ -16197,9 +16168,6 @@
         "description": "请查看控制台了解详情，并尝试刷新页面。",
         "title": "加载技能失败"
       },
-      "preview": {
-        "unavailableFallback": "此技能当前不可用。"
-      },
       "search": {
         "placeholder": "搜索技能..."
       },
@@ -16207,7 +16175,8 @@
         "disableFailed": "停用 {name} 失败",
         "enableFailed": "启用 {name} 失败",
         "refreshFailed": "{name} 已更新，但技能列表无法刷新。",
-        "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。"
+        "listRefreshFailed": "技能列表无法刷新。请重新加载页面以查看更改。",
+        "pluginInstalled": "已安装 {name} 插件"
       }
     },
     "sections": {
@@ -16435,12 +16404,11 @@
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
-          "noInstructions": "此技能没有说明。",
-          "kind": "技能",
           "sourceUploaded": "属于 {plugin} · 已上传的插件",
           "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
-          "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。"
+          "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
+          "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。"
         },
         "switch": {
           "title": "使用此插件",
@@ -16598,6 +16566,7 @@
     },
     "upload": {
       "title": "上传插件",
+      "versionTitle": "上传新版本",
       "description": "上传 Claude Code 或 Codex 插件。选择 .zip 文件，或将插件文件夹拖到此处。",
       "reading": "正在读取…",
       "requirements": {
@@ -16822,7 +16791,8 @@
         "filter": "{label}（{count}）",
         "tableLabel": "条目",
         "noMatches": "没有与搜索匹配的条目。",
-        "filterLabel": "按状态筛选"
+        "filterLabel": "按状态筛选",
+        "notAvailable": "对你不可用"
       },
       "search": "搜索市场",
       "copyLink": "复制 GitHub 链接"
@@ -17000,7 +16970,9 @@
         "label": "{name} 的更多操作",
         "install": "安装",
         "uninstall": "卸载",
-        "share": "共享"
+        "share": "共享",
+        "installPlugin": "安装插件",
+        "uninstallPlugin": "卸载插件"
       },
       "empty": {
         "title": "还没有技能",
@@ -17091,6 +17063,16 @@
       "manageMarketplaces": "管理市场",
       "adminSettings": "管理你组织的插件"
     },
+    "detail": {
+      "description": "描述",
+      "noDescription": "没有描述。",
+      "notFound": "不可用",
+      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} other {项目}}对你不可用，或已被移除。",
+      "source": {
+        "label": "来源",
+        "status": "状态"
+      }
+    },
     "skillPage": {
       "title": "技能",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} 已对你的组织上线}} · 更新于 {updated}",
@@ -17104,12 +17086,9 @@
       "tabs": {
         "overview": "概览",
         "contents": "内容",
-        "versions": "版本",
         "contentsCount": "内容 · {count}"
       },
       "overview": {
-        "description": "描述",
-        "noDescription": "没有描述。",
         "createdBy": "创建者",
         "access": "访问权限",
         "accessValue": "{access, select, personal {仅你} private {仅所有者} shared {与用户或群组共享} other {组织库}}",
@@ -17138,7 +17117,8 @@
         "versionPicker": "版本",
         "currentVersion": "v{number} · 当前",
         "download": "下载 ZIP",
-        "olderVersion": "你正在查看版本 {number}。要更改技能,请编辑当前版本,或在“版本”标签页中恢复此版本。"
+        "olderVersion": "正在查看版本 {number}",
+        "backToCurrent": "返回当前版本"
       }
     },
     "integrationPage": {
@@ -17149,16 +17129,20 @@
         "signIn": "登录",
         "url": "服务器 URL",
         "owner": "所有者",
+        "you": "你",
         "organization": "组织"
       },
       "connection": "连接",
       "access": {
         "required": "管理员要求使用"
       },
-      "advanced": "高级",
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",
         "open": "打开 {name}"
+      },
+      "tabs": {
+        "overview": "概览",
+        "actions": "操作"
       }
     },
     "pluginPage": {
@@ -17169,10 +17153,6 @@
       }
     },
     "search": "搜索",
-    "drawer": {
-      "create": "创建",
-      "backTo": "返回{name}"
-    },
     "installed": {
       "link": "已安装（{count}）",
       "empty": "尚未安装任何内容。",
@@ -17180,8 +17160,20 @@
       "viewAll": "查看全部 ({count})"
     },
     "catalog": {
+      "marketplace": "{scope, select, personal {{name}（个人）} other {{name}}}",
+      "sections": {
+        "mine": "由你创建",
+        "organization": "来自你的组织",
+        "builtin": "来自 Onyx"
+      },
+      "state": {
+        "alwaysOn": "始终开启"
+      },
       "all": "全部",
       "install": "安装 {name}"
+    },
+    "builtinNames": {
+      "pptx": "演示文稿"
     }
   },
   "scheduledTasks": {

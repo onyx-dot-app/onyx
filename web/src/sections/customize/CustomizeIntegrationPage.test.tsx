@@ -106,6 +106,9 @@ test("shows the status, Install and the admin setting of each action", async () 
   expect(screen.queryByText(/Not connected/)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
 
+  await user().click(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
+  );
   expect(await screen.findByText("List issues")).toBeVisible();
   const pressed = (name: string) =>
     within(screen.getByRole("group", { name: `How ${name} runs` }))
@@ -119,11 +122,61 @@ test("shows the status, Install and the admin setting of each action", async () 
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
-test("an integration the user cannot see shows the error state", async () => {
+test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations/9");
   mockFetch({ "/api/integrations": [makeMemberIntegration()] });
   render(<CustomizeIntegrationPage integrationId={9} />);
-  expect(await screen.findByText(copy.loadFailed)).toBeVisible();
+  expect(
+    await screen.findByText(
+      "This integration is not available to you, or it was removed."
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: messages.customize.tabs.integrations })
+  ).toHaveAttribute("href", "/app/customize/integrations");
+});
+
+test("the Actions tab shows only for an integration with actions", async () => {
+  open(makeMemberIntegration(), {
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+  });
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.overview })
+  ).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("tab", { name: copy.tabs.actions })
+    ).not.toBeInTheDocument()
+  );
+});
+
+test("the Actions tab shows its error and Retry when the actions fail to load", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=actions"
+  );
+  mockFetch({
+    "/api/integrations": [makeMemberIntegration()],
+    "/api/action-policies/integration/1": () =>
+      new Response("{}", { status: 500 }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
+  ).toBeVisible();
+  expect(
+    await screen.findByText(messages.plugins.member.alwaysAllow.loadFailed)
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: messages.plugins.member.alwaysAllow.retry.label,
+    })
+  ).toBeVisible();
 });
 
 test("the member installs an integration", async () => {
@@ -196,6 +249,71 @@ test("an integration with no access shows the reason and the owner", async () =>
   ).not.toBeInTheDocument();
 });
 
+test("Overview shows the description beside the facts, as a skill page does", async () => {
+  open(
+    makeMemberIntegration({
+      description: "Tracks issues.",
+      access: makeAccess({
+        owner_email: "ana@example.com",
+        shared_with_everyone: false,
+      }),
+    })
+  );
+  const description = await screen.findByText("Tracks issues.");
+  expect(description).toBeVisible();
+  expect(screen.getByText(messages.customize.detail.description)).toBeVisible();
+  // The facts show at once, with no Advanced fold, and the header holds no
+  // second copy of the description.
+  expect(screen.getByText(copy.overview.type)).toBeVisible();
+  expect(screen.getByText(copy.overview.owner)).toBeVisible();
+  expect(screen.getByText("ana@example.com")).toBeVisible();
+  expect(screen.getAllByText("Tracks issues.")).toHaveLength(1);
+  expect(
+    screen.queryByRole("button", { name: "Advanced" })
+  ).not.toBeInTheDocument();
+});
+
+test("an integration with no description says so", async () => {
+  open(makeMemberIntegration({ description: null }));
+  expect(
+    await screen.findByText(messages.customize.detail.noDescription)
+  ).toBeVisible();
+});
+
+test.each([
+  {
+    who: "You for the user's own integration of the organization",
+    access: { is_owner: true, shared_with_everyone: true },
+    owner: copy.overview.you,
+  },
+  {
+    who: "Organization for an integration of the organization",
+    access: { shared_with_everyone: true },
+    owner: copy.overview.organization,
+  },
+  {
+    who: "no owner when the server hides it",
+    access: {
+      state: "no_access",
+      owner_email: null,
+      shared_with_everyone: false,
+    },
+    owner: null,
+  },
+] as const)("Overview names as owner $who", async ({ access, owner }) => {
+  open(makeMemberIntegration({ access: makeAccess(access) }));
+  await screen.findByText(copy.overview.type);
+  if (owner === null) {
+    expect(screen.queryByText(copy.overview.owner)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(copy.overview.organization)
+    ).not.toBeInTheDocument();
+  } else {
+    expect(screen.getByText(copy.overview.owner)).toBeVisible();
+    expect(screen.getByText(owner)).toBeVisible();
+  }
+});
+
 test("Uninstall shows after the API key form connects", async () => {
   const integration = makeMemberIntegration({
     id: 2,
@@ -218,7 +336,6 @@ test("Uninstall shows after the API key form connects", async () => {
   const connect = await screen.findByRole("button", {
     name: "Install Reports API",
   });
-  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   await u.click(connect);
   const dialog = await screen.findByRole("dialog");
   await u.type(within(dialog).getByLabelText("API Token"), "secret-1");
@@ -437,6 +554,9 @@ test("each action offers Allow, Ask and Blocked", async () => {
         ],
       },
     }
+  );
+  await user().click(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
   );
   const choice = await screen.findByRole("group", {
     name: "How Create issue runs",

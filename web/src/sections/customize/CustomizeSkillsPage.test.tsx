@@ -261,7 +261,9 @@ test("a source that a search empties shows the other sources again", async () =>
 test("a link to a skill that is gone says so, not the catalog", async () => {
   open([], "/app/customize/skills/gone-skill");
   expect(
-    await screen.findByText(messages.customize.skillPage.loadFailed)
+    await screen.findByText(
+      "This skill is not available to you, or it was removed."
+    )
   ).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Open standup" })

@@ -11,6 +11,8 @@ interface SkillInstallButtonProps {
   enablement: PluginEnablement;
   /** Replaces turning the skill off, for example with a delete. */
   onUninstall?: () => void;
+  /** On a plugin's skill: the button acts on the whole plugin and says so. */
+  plugin?: boolean;
 }
 
 /** Install or Uninstall for a skill or plugin; nothing when the user cannot
@@ -19,13 +21,19 @@ export default function SkillInstallButton({
   skill,
   enablement,
   onUninstall,
+  plugin = false,
 }: SkillInstallButtonProps) {
+  const t = useTranslations("customize.skills.menu");
   // A skill the user cannot uninstall shows Required by its description.
   if (!skill.can_toggle) return null;
   const installed = enablement.enabledOf(skill);
   return (
     <InstallToggleButton
       installed={installed}
+      // The page heading names the plugin, so the label stays short.
+      label={
+        plugin ? t(installed ? "uninstallPlugin" : "installPlugin") : undefined
+      }
       disabled={enablement.isPending(skill.id)}
       onClick={() =>
         installed && onUninstall

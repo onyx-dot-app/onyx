@@ -51,14 +51,18 @@
   subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an installed
   plugin is a row with a plugin tag (a `BadgeButton` that opens the plugin;
   `groupSkills` returns `SkillListItem`s), and
-  opens `MemberPluginDetailPage` as a subpage with `basePath` set to the
-  skill URL and `?skill=<path>`; a built-in opens a preview. A custom
+  opens under Plugins at `/app/customize/plugins/[id]?skill=<path>`
+  (`lib/customize/paths.ts:pluginSkillHref`, `MemberPluginDetailPage`), with
+  Install plugin and Uninstall plugin; a built-in opens its own read-only
+  page (Source and Status facts, its SKILL.md on Contents) under its display
+  name (`lib/customize/hooks.ts:useSkillName`). A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
   only.
 - **Built-in skills** are always on. A built-in that depends on an unavailable
   service, such as image generation with no provider or the browser with
-  `ENABLE_BROWSER` off, is hidden. The built-in skill of a preset app, such
+  `ENABLE_BROWSER` off, is hidden from members; an admin who manages plugins
+  still sees it, and its page's Status shows the server's reason. The built-in skill of a preset app, such
   as Slack or Linear, shows and loads only for a user who runs a plugin that
   holds that app ([[#built-in-app-skill-rule]]). A custom skill written for an
   app is an ordinary custom skill: it loads before the user connects the app.
@@ -99,7 +103,8 @@
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
   in "From marketplaces" with "from <marketplace>", and a manager sees another
   user's unshared plugin as "private to <email>", not shared. The plugin page
-  sits under its marketplace in the breadcrumb (Plugins > marketplace > plugin); the marketplace crumb opens it. For `content_locked` the web offers no
+  names its marketplace as its Source fact
+  (`sections/skills/useSkillAudience.ts`); its trail is Plugins > plugin. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the
   versions tab, and no organization access or ownership transfer in the share
   dialog (`lib/skills/sharing.ts:canChangeOrganizationAccess`); each says
@@ -181,10 +186,14 @@
   `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
   current and published versions, Share, a menu (Edit) and
   Install or Uninstall (`SkillInstallButton`); tabs
-  Overview, Contents and Versions (owners and editors only). Versions is a
-  table; a row opens Contents at `?tab=contents&version=<id>`, and Contents has a
-  version picker for owners and editors. An older version shows read-only, from
-  `GET /plugins/{id}/versions/{version_id}`, with no Edit. The download button
+  Overview and Contents (`?tab=versions` opens Contents). For owners and
+  editors, Contents holds the versions: a picker (number, Current and status
+  badges, author and date) opens `?tab=contents&version=<id>`, and Publish
+  update sits beside it on the current version, or a note when publishing is off or the user cannot publish, and a note names the version that waits for admin review. An older version shows
+  read-only, from `GET /plugins/{id}/versions/{version_id}`, with no Edit,
+  under a bar with Restore and Back to current. Restore, publish and the
+  version labels come from `sections/skills/useSkillVersionActions.tsx`,
+  shared with the plugin page's Versions tab. The download button
   gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
   (owners, editors and plugin managers, like the other version routes). Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; Edit, or `?edit=1`,
@@ -226,8 +235,11 @@
   the create pages at `/admin/skills/new` (`sections/customize/SkillCreatePages.tsx`,
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
-  breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
-  a `FactsCard`). Built-in skills keep a preview-only dialog.
+  subpage through `CustomizePanel`, and `DetailOverview`: the description beside
+  a `FactsCard`). `CustomizePanel` shows one loader until the item is known
+  from the cached list, so the title trail never changes after it shows; an
+  item that is not in the list shows the list's crumb and a "not available"
+  message (`notFound`).
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.
@@ -895,8 +907,10 @@ the app from the same rule
     pointers: `published`, `pending` or `draft`. Restore needs
     `base_version_id` (409 `PLUGIN_VERSION_STALE`) and saves through the
     editor save path, so equal files add no version. The list gives the
-    plugin.json version (`manifest_version`) of a plugin version. UI:
-    `web/src/sections/modals/skills/SkillVersionsTab.tsx`; a plugin version
+    plugin.json version (`manifest_version`) of a plugin version. UI: the
+    skill page's Contents tab and the plugin page's
+    `web/src/sections/modals/skills/SkillVersionsTab.tsx`, both through
+    `web/src/sections/skills/useSkillVersionActions.tsx`; a plugin version
     preview shows its skills and needs.
 18. `publishing-review` **The Publishing setting governs every publish by
     authors.** Only the author or global `MANAGE_PLUGINS` publishes
@@ -923,9 +937,9 @@ the app from the same rule
     `.../file?path=` returns one file's text and the published version's text
     when it differs; the browser diffs them with the chat's
     `lib/timeline/components/bodies/DiffBody`. The web hook `usePublishAction` mirrors the setting for the
-    share dialog and the Versions tab. A blue dot marks a waiting request:
+    share dialog and Publish update. A blue dot marks a waiting request:
     `lib/skills/sharing.ts:awaitsReview` (the managers of the skill) for the
-    Customize sidebar row and the Versions tab (`Tabs.Trigger` `marker`), and
+    Customize sidebar row and the skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
     banner) for **Skills** in the admin sidebar.
     The **Skill Publishing** card on Admin Panel → Skills

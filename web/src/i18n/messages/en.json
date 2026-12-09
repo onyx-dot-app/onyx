@@ -10207,7 +10207,6 @@
         },
         "overview": {
           "readOnly": "You can see this integration. You cannot change it.",
-          "noDescription": "No description",
           "signIn": "Sign-in",
           "createdBy": "Added by",
           "needsSetup": "Needs setup",
@@ -10221,7 +10220,6 @@
           "deleted": "Uninstalled {name}.",
           "deleteFailed": "Could not uninstall the integration.",
           "saveFailed": "Could not save the change.",
-          "description": "Description",
           "menu": "More actions",
           "owner": "Owner",
           "urlPatternApp": {
@@ -15986,33 +15984,6 @@
           "configureButton": "Configure access"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Close"
-        },
-        "fallbackTitle": "Skill preview",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Show source",
-          "rendered": "Show rendered",
-          "edit": "Edit"
-        },
-        "loadError": {
-          "description": "This skill’s instructions could not be loaded.",
-          "title": "Failed to load skill"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Created by"
-          }
-        },
-        "noInstructions": {
-          "message": "No instructions found."
-        },
-        "unavailable": {
-          "title": "Skill unavailable"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Back"
@@ -16152,7 +16123,8 @@
           "successToast": "Published version {number} to the organization.",
           "failedToast": "Couldn't publish this update.",
           "sentForReviewToast": "Version {number} went to an admin for review.",
-          "offNotice": "Publishing is turned off. Ask an admin to publish this update."
+          "offNotice": "Publishing is turned off. Ask an admin to publish this update.",
+          "ownerOnly": "Only the owner or an admin can publish updates."
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "This plugin syncs from GitHub, so you change it in GitHub.",
@@ -16161,8 +16133,7 @@
             "title": "Couldn't load this version"
           }
         },
-        "tableLabel": "Versions",
-        "open": "Open version {number}"
+        "tableLabel": "Versions"
       }
     },
     "page": {
@@ -16197,9 +16168,6 @@
         "description": "Check the console for details and try refreshing the page.",
         "title": "Failed to load skills"
       },
-      "preview": {
-        "unavailableFallback": "This skill is currently unavailable."
-      },
       "search": {
         "placeholder": "Search skills..."
       },
@@ -16207,7 +16175,8 @@
         "disableFailed": "Failed to disable {name}",
         "enableFailed": "Failed to enable {name}",
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
-        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change."
+        "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
+        "pluginInstalled": "Installed the {name} plugin"
       }
     },
     "sections": {
@@ -16435,12 +16404,11 @@
         "skills": {
           "readAriaLabel": "Read the {name} skill",
           "readFailed": "Could not read this skill.",
-          "noInstructions": "This skill has no instructions.",
-          "kind": "Skill",
           "sourceUploaded": "Part of {plugin} · Uploaded plugin",
           "sourceSynced": "Part of {plugin} · Synced from GitHub",
           "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
-          "editSynced": "Synced from {repository} on GitHub. Change it there."
+          "editSynced": "Synced from {repository} on GitHub. Change it there.",
+          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin."
         },
         "switch": {
           "title": "Use this plugin",
@@ -16598,6 +16566,7 @@
     },
     "upload": {
       "title": "Upload Plugin",
+      "versionTitle": "Upload New Version",
       "description": "Upload a Claude Code or Codex plugin. Choose a .zip file, or drag the plugin folder here.",
       "reading": "Reading…",
       "requirements": {
@@ -16822,7 +16791,8 @@
         "filter": "{label} ({count})",
         "tableLabel": "Entries",
         "noMatches": "No entries match your search.",
-        "filterLabel": "Filter by status"
+        "filterLabel": "Filter by status",
+        "notAvailable": "Not available to you"
       },
       "search": "Search marketplaces",
       "copyLink": "Copy GitHub link"
@@ -17000,7 +16970,9 @@
         "label": "More for {name}",
         "install": "Install",
         "uninstall": "Uninstall",
-        "share": "Share"
+        "share": "Share",
+        "installPlugin": "Install plugin",
+        "uninstallPlugin": "Uninstall plugin"
       },
       "empty": {
         "title": "No skills yet",
@@ -17091,6 +17063,16 @@
       "manageMarketplaces": "Manage marketplaces",
       "adminSettings": "Manage plugins for your organization"
     },
+    "detail": {
+      "description": "Description",
+      "noDescription": "No description.",
+      "notFound": "Not available",
+      "notFoundMessage": "This {kind, select, skill {skill} plugin {plugin} integration {integration} other {item}} is not available to you, or it was removed.",
+      "source": {
+        "label": "Source",
+        "status": "Status"
+      }
+    },
     "skillPage": {
       "title": "Skill",
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} is live for your organization}} · updated {updated}",
@@ -17104,12 +17086,9 @@
       "tabs": {
         "overview": "Overview",
         "contents": "Contents",
-        "versions": "Versions",
         "contentsCount": "Contents · {count}"
       },
       "overview": {
-        "description": "Description",
-        "noDescription": "No description.",
         "createdBy": "Created by",
         "access": "Access",
         "accessValue": "{access, select, personal {Only you} private {Only the owner} shared {Shared with people or groups} other {Organization library}}",
@@ -17138,7 +17117,8 @@
         "versionPicker": "Version",
         "currentVersion": "v{number} · current",
         "download": "Download ZIP",
-        "olderVersion": "You are looking at version {number}. To change the skill, edit the current version, or restore this version on the Versions tab."
+        "olderVersion": "Viewing version {number}",
+        "backToCurrent": "Back to current"
       }
     },
     "integrationPage": {
@@ -17149,16 +17129,20 @@
         "signIn": "Sign-in",
         "url": "Server URL",
         "owner": "Owner",
+        "you": "You",
         "organization": "Organization"
       },
       "connection": "Connection",
       "access": {
         "required": "Required by your admin"
       },
-      "advanced": "Advanced",
       "usedBy": {
         "title": "Used by {count, plural, one {# plugin} other {# plugins}}",
         "open": "Open {name}"
+      },
+      "tabs": {
+        "overview": "Overview",
+        "actions": "Actions"
       }
     },
     "pluginPage": {
@@ -17169,10 +17153,6 @@
       }
     },
     "search": "Search",
-    "drawer": {
-      "create": "Create",
-      "backTo": "Back to {name}"
-    },
     "installed": {
       "link": "Installed ({count})",
       "empty": "Nothing is installed yet.",
@@ -17180,8 +17160,20 @@
       "viewAll": "View all ({count})"
     },
     "catalog": {
+      "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
+      "sections": {
+        "mine": "Created by you",
+        "organization": "From your organization",
+        "builtin": "From Onyx"
+      },
+      "state": {
+        "alwaysOn": "Always on"
+      },
       "all": "All",
       "install": "Install {name}"
+    },
+    "builtinNames": {
+      "pptx": "Presentations"
     }
   },
   "scheduledTasks": {
