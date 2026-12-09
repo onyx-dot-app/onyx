@@ -84,6 +84,7 @@ function chatSkill(over: Partial<ChatSkill>): ChatSkill {
     description: "",
     short_description: null,
     version_id: "v1",
+    path: "",
     built_in_skill_id: null,
     plugin_id: null,
     ...over,
@@ -305,6 +306,74 @@ test("Try in chat opens a new chat with the skill as the @ menu names it", async
   );
   expect(window.location.pathname + window.location.search).toBe(
     "/app?skill=acme%3Ateam-notes"
+  );
+});
+
+test("Try in chat on each of a plugin's skills with the same name opens that skill", async () => {
+  open(
+    [
+      shared("kit", "kit", {
+        kind: "plugin",
+        enabled: true,
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            { path: "skills/review", name: "review", description: "Skill." },
+            {
+              path: "onyx-commands/review",
+              name: "review",
+              description: "Command.",
+            },
+          ],
+        },
+      }),
+    ],
+    {
+      chatSkills: [
+        chatSkill({
+          name: "kit:review",
+          path: "skills/review",
+          plugin_id: "kit",
+        }),
+        chatSkill({
+          name: "kit:review-1a2b",
+          path: "onyx-commands/review",
+          plugin_id: "kit",
+        }),
+      ],
+    }
+  );
+  const u = user();
+  const plugins = await screen.findByRole("region", { name: sections.plugins });
+  const menuLabel = catalogCopy.state.menuLabel.replace("{name}", "review");
+  // The card's title links to its skill's path; its menu is the first
+  // button that an ancestor of the title holds.
+  const tryInChat = async (path: string) => {
+    const title = within(plugins)
+      .getAllByRole("link", { name: "review" })
+      .find(
+        (link) =>
+          link.getAttribute("href") ===
+          `/app/customize/plugins/kit?skill=${encodeURIComponent(path)}`
+      );
+    let card = title?.parentElement ?? null;
+    while (card && !within(card).queryByRole("button", { name: menuLabel }))
+      card = card.parentElement;
+    if (!card) throw new Error(`No card for ${path}`);
+    await u.click(within(card).getByRole("button", { name: menuLabel }));
+    await u.click(
+      await screen.findByRole("menuitem", {
+        name: catalogCopy.state.tryInChat,
+      })
+    );
+    return window.location.pathname + window.location.search;
+  };
+  expect(await tryInChat("skills/review")).toBe("/app?skill=kit%3Areview");
+  window.history.replaceState(null, "", "/app/customize/skills");
+  expect(await tryInChat("onyx-commands/review")).toBe(
+    "/app?skill=kit%3Areview-1a2b"
   );
 });
 

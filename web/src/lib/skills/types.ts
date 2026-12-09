@@ -136,6 +136,9 @@ export interface ChatSkill {
   /** `metadata.short-description` in the SKILL.md frontmatter. */
   short_description: string | null;
   version_id: string;
+  /** The skill's folder in its plugin or built-in bundle. With `plugin_id`,
+   * it identifies a plugin's skill whatever its display name. */
+  path: string;
   /** Set for a built-in, which needs the turn's sandbox tools. */
   built_in_skill_id: string | null;
   /** The plugin of a custom skill. Null for a built-in. */

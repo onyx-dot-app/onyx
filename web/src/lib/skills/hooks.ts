@@ -127,6 +127,7 @@ export function useChatSkills({
             name: skill.name,
             source: skill.source,
             description: skill.short_description ?? skill.description,
+            path: skill.path,
             pluginId: skill.plugin_id,
             builtInSkillId: skill.built_in_skill_id,
           })

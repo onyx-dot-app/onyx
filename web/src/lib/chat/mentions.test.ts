@@ -15,7 +15,7 @@ describe("filterMentionEntries", () => {
       (name) => ({
         kind: "skill",
         name,
-        folder: name.replaceAll(":", "--"),
+        path: "",
         description: "",
       })
     ),
