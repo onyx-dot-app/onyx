@@ -21,9 +21,11 @@ from uuid import UUID
 from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
-from onyx.db.plugin import get_versions_hooks
+from onyx.db.models import User
+from onyx.db.plugin import get_versions_hooks, get_versions_needs
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
+from onyx.integrations.plugin_needs import integrations_for_needs, need_views
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import (
     HarnessSandboxRef,
@@ -263,3 +265,24 @@ def run_plugin_hooks(
         )
         for hook in matching
     ]
+
+
+def plugin_server_names(
+    user: User, db_session: Session, hooks: Sequence[ActivePluginHook]
+) -> dict[int, set[str]]:
+    """For each integration that an MCP server need of a hook's plugin
+    resolves to for the user, the names the plugins give that server: the
+    ``<server>`` of a ``mcp__<server>__<tool>`` matcher."""
+    versions = {hook.version_id for hook in hooks}
+    needs = [
+        need
+        for version_needs in get_versions_needs(versions, db_session).values()
+        for need in version_needs
+    ]
+    if not needs:
+        return {}
+    names: dict[int, set[str]] = {}
+    for view in need_views(needs, integrations_for_needs(user, db_session)):
+        if view.integration_id is not None:
+            names.setdefault(view.integration_id, set()).add(view.name)
+    return names

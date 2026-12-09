@@ -66,6 +66,13 @@ class PendingToolInput(BaseModel):
     display_arguments: dict[str, JsonValue] | None = None
     app_name: str | None = None
     can_approve_for_chat: bool = True
+    # Why the requester asks, for display: a plugin hook's reason.
+    reason: str | None = None
+    # For the request of a call that a tool makes for the model
+    # (`NestedInputRequest.nested_call`): the call's arguments are the result
+    # of its tool's `prepare_arguments`, so an approved call runs with them
+    # as they are. The runtime sets it.
+    arguments_prepared: bool = False
 
 
 class HumanToolAnswer(BaseModel):
@@ -220,9 +227,12 @@ class NestedCallGate(Protocol):
     hook or the approval gate raises.
     """
 
-    def decide(self, call: ToolCall) -> ToolResult | NestedInputRequest | None:
+    def decide(
+        self, call: ToolCall, *, arguments_prepared: bool = False
+    ) -> ToolResult | NestedInputRequest | None:
         """A result that replaces the call, a request that the call waits for,
-        or None to run it."""
+        or None to run it. `arguments_prepared`: the call's arguments are the
+        result of its tool's `prepare_arguments`; the request keeps this."""
         ...
 
     def withdraw(self, request: NestedInputRequest) -> None:
@@ -252,12 +262,16 @@ class ToolInvocation:
         trace_metadata: Mapping[str, JsonValue] | None = None,
         nested_calls: NestedCallGate | None = None,
         run_work: "ExecutionWork | None" = None,
+        arguments_prepared: bool = False,
     ) -> None:
         self.call_id = call_id
         self.call_index = call_index
         # A copy of the recorded call's arguments, or a merge of several
         # calls'; the tool owns it.
         self.arguments = arguments
+        # `arguments` are the result of the tool's `prepare_arguments`, so the
+        # tool does not prepare them again.
+        self.arguments_prepared = arguments_prepared
         self.cancellation = cancellation
         self.update = update
         # The model's view of the conversation, after compaction: the run's
@@ -328,9 +342,22 @@ class AgentTool:
         interrupted_result: ToolResult | None = None,
         display_name: str | None = None,
         approval_required: Collection[str] = (),
+        # Takes the call's ID, its arguments and the run's cancellation.
+        prepare_arguments: Callable[
+            [str, dict[str, JsonValue], CancellationSignal],
+            dict[str, JsonValue] | ToolResult,
+        ]
+        | None = None,
     ) -> None:
         self.definition = definition
         self.execute = execute
+        # Gives the arguments that a call runs with for the model's
+        # arguments, or the result that replaces the call. The run calls it
+        # before the before_tool_call hook and the user's approval, which
+        # both get its arguments, and saves them, so an approved call runs
+        # with the arguments that the user saw. The model's history keeps
+        # the model's arguments.
+        self.prepare_arguments = prepare_arguments
         self.result_from_children = result_from_children
         # Continues a call that returned NestedInputWait, with the answers to
         # its requests in their order; it does not repeat `execute`.
@@ -364,6 +391,7 @@ class AgentTool:
             interrupted_result=self.interrupted_result,
             display_name=self.display_name,
             approval_required=self.approval_required,
+            prepare_arguments=self.prepare_arguments,
         )
 
     @property

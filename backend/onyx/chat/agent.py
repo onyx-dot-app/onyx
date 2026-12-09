@@ -197,6 +197,7 @@ class ChatFeature(AgentFeature):
         schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
         shows_command_approvals: bool = False,
         timezone: str = "UTC",
+        attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -360,6 +361,11 @@ class ChatFeature(AgentFeature):
                 *self.application_tools,
                 *schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone),
             ]
+        # The PreToolUse plugin hooks also cover the tools added here, and
+        # the agents that this turn restores get them too.
+        self.attach_tool_hooks = attach_tool_hooks
+        if attach_tool_hooks is not None:
+            attach_tool_hooks(self.application_tools)
         # A call of a tool that the agent does not offer can say what to call
         # instead (_unknown_tool_hint).
         self._code_tool = code_tool
@@ -771,6 +777,7 @@ def build_chat_agent(
     on_drained: Callable[[], None] | None = None,
     question_tool: Callable[[QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
 
@@ -785,6 +792,7 @@ def build_chat_agent(
             tools=tools,
             inject_memories=inject_memories,
             depth=depth + 1,
+            attach_tool_hooks=attach_tool_hooks,
         )
         if with_subagents
         else None,
@@ -810,6 +818,7 @@ def build_chat_agent(
         question_tool=question_tool,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
+        attach_tool_hooks=attach_tool_hooks,
         # A background agent's progress reaches no client, a non-streaming
         # caller reads only the final response, and the desktop launcher
         # shows no approval card.
@@ -834,6 +843,7 @@ def chat_subagent_factory(
     tools: list[Tool],
     inject_memories: bool,
     depth: int,
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
 ) -> Callable[[], Agent]:
     """Build children at `depth` as saved children are restored; children can start children."""
     return lambda: build_chat_agent(
@@ -847,4 +857,5 @@ def chat_subagent_factory(
         with_subagents=True,
         is_subagent=True,
         depth=depth,
+        attach_tool_hooks=attach_tool_hooks,
     )[0]

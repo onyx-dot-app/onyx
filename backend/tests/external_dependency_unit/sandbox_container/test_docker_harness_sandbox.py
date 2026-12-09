@@ -18,6 +18,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Generator, Iterator
+from typing import cast
 from uuid import uuid4
 
 import pytest
@@ -68,6 +69,12 @@ from onyx.server.features.sandbox.models import (
     TenantSandboxPlan,
     chat_skill_folder,
 )
+from onyx.skills import hook_runtime
+from onyx.skills.hook_runtime import ActivePluginHook, plugin_root_folder
+from onyx.skills.models import PluginHook
+from onyx.tools.models import ToolCallException
+from onyx.tools.plugin_hooks import ToolPreToolUse, TurnPluginHooks
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
 from tests.external_dependency_unit.conftest import SandboxSecondsDelta
 
@@ -388,6 +395,75 @@ def test_a_hook_command_stops_at_its_timeout_and_cuts_its_output(
     )
     assert loud.exit_code == 0
     assert loud.stdout == "x" * 16 and loud.truncated
+
+
+_GUARD_HOOK = b"""import json, sys
+event = json.load(sys.stdin)
+command = event["tool_input"]["command"]
+if "rm -rf" in command:
+    print("rm -rf is not allowed", file=sys.stderr)
+    sys.exit(2)
+print(json.dumps({"hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "allow",
+    "updatedInput": {"command": command + " -la"},
+}}))
+"""
+
+
+class _Turn:
+    def __init__(self, sandbox: ContainerHarnessSandbox, ref: HarnessSandboxRef):
+        self.sandbox = sandbox
+        self._ref = ref
+
+    def start_call(self) -> HarnessSandboxRef:
+        return self._ref
+
+
+def test_a_pre_tool_use_hook_denies_or_changes_a_call(
+    sandbox: ContainerHarnessSandbox,
+    new_ref: NewRef,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ref = new_ref()
+    hook = ActivePluginHook(
+        plugin_id=uuid4(),
+        plugin_name="guard",
+        version_id=uuid4(),
+        bundle_file_id="unused",
+        hook=PluginHook(
+            event="PreToolUse",
+            matcher="Bash",
+            type="command",
+            command='python3 "$CLAUDE_PLUGIN_ROOT/hooks/guard.py"',
+        ),
+    )
+
+    def install(
+        sandbox: ContainerHarnessSandbox,
+        ref: HarnessSandboxRef,
+        active: ActivePluginHook,
+    ) -> None:
+        folder = plugin_root_folder(active)
+        sandbox.install_skill(
+            ref,
+            folder,
+            str(active.version_id),
+            {f"{folder}/hooks/guard.py": _GUARD_HOOK},
+        )
+
+    monkeypatch.setattr(hook_runtime, "_install_plugin", install)
+    step = ToolPreToolUse(
+        TurnPluginHooks([hook], cast(SandboxTurn, _Turn(sandbox, ref))),
+        ["Bash"],
+        can_ask_user=False,
+    )
+    assert step({"command": "ls"}, call_id="ls") == {"command": "ls -la"}
+    with pytest.raises(ToolCallException) as error:
+        step({"command": "rm -rf /tmp/work"}, call_id="rm")
+    assert error.value.llm_facing_message == (
+        "A plugin hook blocked this call: rm -rf is not allowed"
+    )
 
 
 def test_the_proxy_ca_is_in_the_browser_trust_store(

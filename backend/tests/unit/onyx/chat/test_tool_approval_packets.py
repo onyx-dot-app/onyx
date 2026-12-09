@@ -57,6 +57,7 @@ from onyx.server.query_and_chat.models import MessageResponseIDInfo
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
     CodeModeStart,
+    CustomToolArgs,
     CustomToolDelta,
     CustomToolStart,
     OverallStop,
@@ -526,6 +527,28 @@ def test_a_suspended_response_replays_as_its_stream_stopped(decided: bool) -> No
         packet.obj for packet in continued
     ][-2 if decided else -1 :]
     assert not any(isinstance(packet.obj, OverallStop) for packet in continued)
+
+
+def test_a_hook_ask_replays_with_its_reason_and_the_arguments_that_run() -> None:
+    """A plugin hook changed the call's input and asked to confirm it: the
+    loaded card shows the hook's reason, offers no chat-wide approval, and
+    shows the input that runs, not the model's."""
+    response = _response(RunStatus.SUSPENDED)
+    response.steps[0].tools[CALL.id] = ToolExecutionRecord(
+        status=ExecutionStatus.RUNNING, executed_arguments={"to": "ops"}
+    )
+    saved = _saved(None).model_copy(
+        update={"reason": "Confirm the recipient.", "arguments": {"to": "ops"}}
+    )
+
+    packets = replay_response(response, {}, {}, {}, approvals={("1", CALL.id): [saved]})
+
+    (request,) = [p.obj for p in packets if isinstance(p.obj, ToolApprovalRequest)]
+    assert request.reason == "Confirm the recipient."
+    assert request.can_approve_for_chat is False
+    assert [p.obj.tool_args for p in packets if isinstance(p.obj, CustomToolArgs)] == [
+        {"to": "ops"}
+    ]
 
 
 def test_a_non_streaming_response_returns_the_requests_that_wait() -> None:
