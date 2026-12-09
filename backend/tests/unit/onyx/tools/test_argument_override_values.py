@@ -128,10 +128,7 @@ def test_an_argument_that_two_branches_name_keeps_both_schemas() -> None:
     flat = flatten_root_schema(parameters)
     schemas = top_level_argument_schemas(parameters)
     assert schemas["count"] == {
-        "allOf": [
-            {"allOf": [{"type": "integer"}, {"description": "How many"}]},
-            {"minimum": 1},
-        ]
+        "allOf": [{"type": "integer"}, {"description": "How many"}, {"minimum": 1}]
     }
     assert override_value("42", schemas["count"], flat) == 42
 
@@ -173,3 +170,37 @@ def test_shared_references_are_read_once() -> None:
     assert isinstance(properties, dict)
     assert sorted(properties) == ["deep", "leaf"]
     assert override_value('{"leaf": 1}', properties["deep"], flat) == {"leaf": 1}
+
+
+def _wrapped(schema: JsonValue, levels: int) -> JsonValue:
+    for _ in range(levels):
+        schema = {"allOf": [schema]}
+    return schema
+
+
+_NESTED_DEFS: dict[str, JsonValue] = {
+    "Visitor": {"properties": {"v": {}}, "allOf": [{"$ref": "#/$defs/Inner"}]},
+    "Inner": {"properties": {"count": {"type": "integer"}}},
+    "Int": {"type": "integer"},
+}
+
+
+@pytest.mark.parametrize("levels", [5, 6, 7])
+def test_a_reference_first_reached_deep_is_read_again_from_a_shorter_path(
+    levels: int,
+) -> None:
+    """A deep path can stop at the depth limit; a shorter path to the same
+    reference must still reach all of it."""
+    parameters: dict[str, JsonValue] = {
+        "type": "object",
+        "allOf": [
+            _wrapped({"$ref": "#/$defs/Visitor"}, levels),
+            {"$ref": "#/$defs/Visitor"},
+        ],
+        "$defs": _NESTED_DEFS,
+    }
+    assert sorted(top_level_argument_schemas(parameters)) == ["count", "v"]
+    argument = {
+        "anyOf": [_wrapped({"$ref": "#/$defs/Int"}, levels), {"$ref": "#/$defs/Int"}]
+    }
+    assert override_value("42", argument, {"$defs": _NESTED_DEFS}) == 42
