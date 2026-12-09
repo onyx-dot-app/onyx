@@ -153,7 +153,8 @@ class TestCheckTenantGated:
     ) -> None:
         mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
 
-        result, _ = self._call(mock_fetch_ee)
+        with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
+            result, _ = self._call(mock_fetch_ee)
 
         assert result is True
         mock_respond.assert_called_once()

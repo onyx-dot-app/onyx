@@ -100,6 +100,7 @@ from onyx.utils.variable_functionality import (
 )
 from shared_configs.configs import (
     DISALLOWED_SLACK_BOT_TENANT_LIST,
+    IS_PLAYGROUND,
     MODEL_SERVER_HOST,
     MODEL_SERVER_PORT,
     POSTGRES_DEFAULT_SCHEMA,
@@ -1268,16 +1269,19 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
             if metadata.status == ApplicationStatus.GATED_ACCESS:
                 is_gated = True
 
-    notice = _GATED_NOTICE
-    if not is_gated:
-        is_gated = fetch_ee_implementation_or_noop(
+    notice: str | None = _GATED_NOTICE if is_gated else None
+    if (
+        notice is None
+        and IS_PLAYGROUND
+        and fetch_ee_implementation_or_noop(
             "onyx.server.tenants.product_gating",
             "is_tenant_read_only",
             False,
         )(get_current_tenant_id())
+    ):
         notice = _READ_ONLY_NOTICE
 
-    if not is_gated:
+    if notice is None:
         return False
 
     # Only notify once per user action:
@@ -1301,7 +1305,11 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
                 thread_ts=thread_ts,
                 text=notice,
             )
-    logger.info("Blocked Slack request for gated tenant %s", get_current_tenant_id())
+    logger.info(
+        "Blocked Slack request for %s tenant %s",
+        "gated" if notice == _GATED_NOTICE else "read-only",
+        get_current_tenant_id(),
+    )
     return True
 
 
