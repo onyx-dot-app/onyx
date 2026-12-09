@@ -1010,8 +1010,9 @@ the app from the same rule
     `command-<name>` (`skills/plugin_commands.py`), so a command never has
     the name of a skill: the stored bundle gets a generated
     `onyx-commands/command-<name>/SKILL.md`, rebuilt on every read so a
-    restored version reads the same. A second command file of one name gets
-    a suffix of 6 hex characters on its name and folder. The bundle refuses
+    restored version reads the same. A second command file of one name, or
+    a name over 64 characters, is cut to fit and gets a suffix of 6 hex
+    characters on its name and folder. The bundle refuses
     two skills of one name, command skills included, as
     `uq_plugin_skill_version_name` does. The hook config
     (the bundle's hooks.json and plugin.json `hooks`, Claude Code hook spec) is

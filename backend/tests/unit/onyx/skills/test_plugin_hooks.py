@@ -252,6 +252,25 @@ def test_a_command_never_has_the_name_of_a_skill_or_another_command() -> None:
     assert bundle.warnings == []
 
 
+def test_a_command_with_a_long_name_loads_with_a_shortened_name() -> None:
+    name = "a" * 64
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                f"commands/{name}.md": "The command.",
+            }
+        )
+    )
+    suffix = hashlib.sha256(f"commands/{name}.md".encode()).hexdigest()[:6]
+    skill_name = f"command-{'a' * 49}-{suffix}"
+    assert [(skill.content.path, skill.content.name) for skill in bundle.skills] == [
+        (f"onyx-commands/{skill_name}", skill_name)
+    ]
+    assert len(skill_name) == 64
+    assert bundle.warnings == []
+
+
 def test_a_skill_with_the_name_of_a_command_skill_is_refused() -> None:
     with pytest.raises(OnyxError) as error:
         read_plugin_bundle(

@@ -58,7 +58,7 @@ _FOLDER_SEPARATOR: Final = "--"
 _SEGMENT: Final = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _MAX_SEGMENTS: Final = 3
 # Hex characters in the suffix of a skill whose name another skill keeps.
-_SUFFIX_LENGTH: Final = 6
+SUFFIX_LENGTH: Final = 6
 SKILL_ADDRESS_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"^{_SEGMENT}(?:{_SEPARATOR}{_SEGMENT}){{0,{_MAX_SEGMENTS - 1}}}$"
 )
@@ -146,7 +146,7 @@ def _suffixed(
     longer when that name is also taken."""
     *head, last = address.name.split(_SEPARATOR)
     digest = hashlib.sha256(f"{key[0]}/{key[1]}".encode()).hexdigest()
-    for length in range(_SUFFIX_LENGTH, len(digest) + 1, 2):
+    for length in range(SUFFIX_LENGTH, len(digest) + 1, 2):
         suffix = digest[:length]
         base = last[: SKILL_NAME_MAX_LENGTH - len(suffix) - 1].rstrip("-")
         candidate = _address((*head, f"{base}-{suffix}"), address.source)
