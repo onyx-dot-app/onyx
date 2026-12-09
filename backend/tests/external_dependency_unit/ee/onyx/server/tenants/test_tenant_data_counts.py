@@ -9,13 +9,19 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, text
 from sqlalchemy.orm import Session
 
+from ee.onyx.configs.app_configs import GATED_TENANTS_KEY
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
+from ee.onyx.server.tenants import tenant_delete
+from ee.onyx.server.tenants.deleting_tenants import (
+    DELETING_TENANTS_KEY,
+    unmark_tenant_deleting,
+)
 from ee.onyx.server.tenants.tenant_delete import count_tenant_data, delete_tenant_data
 from onyx.cache.factory import get_cache_backend
-from onyx.configs.constants import FileOrigin
+from onyx.configs.constants import ONYX_CLOUD_TENANT_ID, FileOrigin
 from onyx.db.engine.shard_registry import get_catalog_engine, get_default_shard_name
 from onyx.db.engine.sql_engine import get_catalog_session
 from onyx.db.models import PublicBase, TenantInviteCounter, UserTenantMapping
@@ -55,6 +61,15 @@ def seed_tenant(db_session: Session) -> Generator[SeedTenant, None, None]:
         def seed(tenant_id: str) -> None:
             cleanup.callback(drop_schema, get_catalog_engine(), tenant_id)
             create_schema(get_catalog_engine(), tenant_id)
+            # The delete's guard reads the tenant's index attempts.
+            with get_catalog_engine().connect() as connection:
+                connection.execute(
+                    text(
+                        f'CREATE TABLE "{tenant_id}".index_attempt '
+                        "(LIKE public.index_attempt INCLUDING ALL)"
+                    )
+                )
+                connection.commit()
 
             cleanup.callback(_delete_catalog_rows, tenant_id)
             with get_catalog_session() as catalog_session:
@@ -126,16 +141,27 @@ def test_counts_each_store_of_one_tenant(seed_tenant: SeedTenant) -> None:
     assert count_tenant_data(prefix_tenant_id).nothing_left()
 
 
-def test_deletes_one_tenant_and_nothing_of_another(seed_tenant: SeedTenant) -> None:
+def test_deletes_one_tenant_and_nothing_of_another(
+    seed_tenant: SeedTenant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tenant_delete, "IS_PLAYGROUND", True)
     tenant_id, prefix_tenant_id = _instance_tenant_ids()
     seed_tenant(tenant_id)
     seed_tenant(prefix_tenant_id)
     before = count_tenant_data(prefix_tenant_id)
+    cloud_cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID)
+    # The delete refuses a tenant that is not gated.
+    assert delete_tenant_data(tenant_id) == count_tenant_data(tenant_id)
+    assert count_tenant_data(tenant_id).s3_objects == len(_FILE_ORIGINS)
+    cloud_cache.set_add(GATED_TENANTS_KEY, tenant_id)
+    try:
+        left = delete_tenant_data(tenant_id)
 
-    left = delete_tenant_data(tenant_id)
-
-    assert left.nothing_left()
-    assert count_tenant_data(tenant_id).nothing_left()
-    assert count_tenant_data(prefix_tenant_id) == before
-    # A second run finds nothing to do.
-    assert delete_tenant_data(tenant_id).nothing_left()
+        assert left.nothing_left()
+        assert count_tenant_data(prefix_tenant_id) == before
+        assert not cloud_cache.set_contains(DELETING_TENANTS_KEY, tenant_id)
+        # A second run finds nothing to do.
+        assert delete_tenant_data(tenant_id).nothing_left()
+    finally:
+        cloud_cache.set_remove(GATED_TENANTS_KEY, tenant_id)
+        unmark_tenant_deleting(tenant_id)
