@@ -4,6 +4,67 @@ entries:
   - annotations:
       artifacthub.io/changes: |
         - kind: changed
+          description: inferenceCapability.numThreads and indexCapability.numThreads
+            set OMP_NUM_THREADS on the model server. Torch reads OMP_NUM_THREADS in
+            every model server image, so the thread count applies to each Onyx
+            version that the chart deploys. The chart sets it only on a model
+            server without resources.limits.cpu. Keep numThreads at or below the
+            physical cores of the node.
+      category: Productivity
+      images: |
+        - name: webserver
+          image: docker.io/onyxdotapp/onyx-web-server:latest
+        - name: background
+          image: docker.io/onyxdotapp/onyx-backend:latest
+      licenses: MIT
+      org.opencontainers.image.source: https://github.com/onyx-dot-app/onyx
+    apiVersion: v2
+    appVersion: v5.2.3
+    created: "2026-12-09T20:01:48.442167399Z"
+    dependencies:
+    - alias: postgresql
+      condition: postgresqlOperator.enabled,postgresql.enabled
+      name: cloudnative-pg
+      repository: https://cloudnative-pg.github.io/charts
+      version: 0.26.0
+    - condition: postgresql.installCRDs,postgresqlOperator.enabled,postgresql.enabled
+      name: onyx-cnpg-crds
+      repository: file://../onyx-cnpg-crds
+      version: 0.1.0
+    - condition: opensearch.enabled
+      name: opensearch
+      repository: https://opensearch-project.github.io/helm-charts
+      version: 3.11.0
+    - alias: nginx
+      condition: nginx.enabled
+      name: ingress-nginx
+      repository: https://kubernetes.github.io/ingress-nginx
+      version: 4.13.3
+    - condition: redisOperator.enabled,redis.enabled
+      name: redis-operator
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.24.0
+    - condition: redis.enabled
+      name: redis
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.16.6
+    - condition: minio.enabled
+      name: minio
+      repository: https://charts.min.io/
+      version: 5.4.0
+    description: Onyx application and sandbox deployment chart
+    digest: a68b3907e6de02cd65ed0c0b10bb8b3c82589371a817d117fbb57319888f9c2a
+    home: https://www.onyx.app/
+    name: onyx
+    sources:
+    - https://github.com/onyx-dot-app/onyx
+    type: application
+    urls:
+    - https://github.com/onyx-dot-app/onyx/releases/download/helm/onyx-0.15.1/onyx-0.15.1.tgz
+    version: 0.15.1
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: changed
           description: Onyx services, OpenSearch and Redis have no default CPU
             limit. CPU requests and memory limits do not change. The sandbox pods,
             the sandbox proxy and the Craft components keep their CPU limits. The
@@ -13563,4 +13624,4 @@ entries:
     urls:
     - https://github.com/onyx-dot-app/onyx/releases/download/onyx-stack-0.2.4/onyx-stack-0.2.4.tgz
     version: 0.2.4
-generated: "2026-12-09T19:20:25.665304772Z"
+generated: "2026-12-09T20:01:48.442533759Z"
