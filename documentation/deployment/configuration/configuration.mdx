@@ -270,8 +270,9 @@ the worker ports, and example alerts, see [Monitoring](/deployment/production/mo
     Set it when the API and web hosts are different, because the Helm webhook ingress is served from the API host.
     Onyx shows callback URLs built from this value, and you paste them into each provider's console.
 
-    `CODE_MODE_ENABLED`: Set to `true` to let the model call actions from a Python program instead of one at a time.
-    Defaults to `false`. The setting applies to every chat in the deployment except Deep Research.
+    `CODE_MODE_ENABLED`: By default, the model can call actions from a Python program.
+    Set to `false` to have the model call actions directly.
+    The setting applies to every chat in the deployment except Deep Research.
     It can lower LLM usage for Agents with many actions, such as large MCP servers,
     and raise it for Agents with few actions. The programs run on the API server.
     Plan for about 1.3 GB more memory for each API server process.
