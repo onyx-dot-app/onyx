@@ -191,12 +191,15 @@ function SidebarTab({
     if (element?.closest(".opal-sidebar-tab")?.matches(":hover, :focus-within"))
       setOverflowing(overflows(element));
   }, []);
-  const measureOverflow = () => {
+  // A pointer's result applies at once, as a suppressed tooltip ignores the
+  // move that follows; focus can come during a commit, where React cannot
+  // flush.
+  const measureOverflow = (now: boolean) => {
     const title = titleRef.current;
     if (!title) return;
     const overflowing = overflows(title);
-    // A suppressed tooltip ignores the pointer move that follows.
-    flushSync(() => setOverflowing(overflowing));
+    if (now) flushSync(() => setOverflowing(overflowing));
+    else setOverflowing(overflowing);
   };
   const labelProps =
     label !== undefined
@@ -247,8 +250,8 @@ function SidebarTab({
     <div
       className="opal-sidebar-tab"
       data-folded={folded === undefined ? undefined : String(folded)}
-      onPointerEnter={measureOverflow}
-      onFocus={measureOverflow}
+      onPointerEnter={() => measureOverflow(true)}
+      onFocus={() => measureOverflow(false)}
     >
       <Interactive.Stateful
         variant={variant}

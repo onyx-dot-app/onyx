@@ -22,12 +22,14 @@ function TooltipText({
   const measures = tooltip === undefined && !!overflowTooltip;
 
   // Measured when the tooltip can open, not on mount: a list of clamped rows
-  // would otherwise force a layout per row each time it renders. Applied at
-  // once, as a suppressed tooltip ignores the pointer move that follows.
-  const measure = (event: React.SyntheticEvent<HTMLElement>) => {
+  // would otherwise force a layout per row each time it renders. A pointer's
+  // result applies at once, as a suppressed tooltip ignores the move that
+  // follows; focus can come during a commit, where React cannot flush.
+  const measure = (event: React.SyntheticEvent<HTMLElement>, now: boolean) => {
     if (!measures) return;
     const overflowing = overflows(event.currentTarget);
-    flushSync(() => setOverflowing(overflowing));
+    if (now) flushSync(() => setOverflowing(overflowing));
+    else setOverflowing(overflowing);
   };
 
   const content =
@@ -48,11 +50,11 @@ function TooltipText({
       <TextElement
         {...props}
         onPointerEnter={(event) => {
-          measure(event);
+          measure(event, true);
           onPointerEnter?.(event);
         }}
         onFocus={(event) => {
-          measure(event);
+          measure(event, false);
           onFocus?.(event);
         }}
       />
