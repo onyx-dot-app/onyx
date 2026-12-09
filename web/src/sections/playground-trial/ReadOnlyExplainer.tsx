@@ -67,8 +67,13 @@ export default function ReadOnlyExplainer() {
   const { text, action } = salesHandoffParts(t("description"), handoff);
   // Remembered once dismissed, so a reload before that shows it again.
   const close = () => {
-    if (seenKey) localStorage.setItem(seenKey, "1");
     setOpen(false);
+    // Best effort: with storage full it shows again on the next visit.
+    try {
+      if (seenKey) localStorage.setItem(seenKey, "1");
+    } catch {
+      // Nothing to do; the dialog is closed either way.
+    }
   };
   return (
     <Modal open onOpenChange={(next) => !next && close()}>

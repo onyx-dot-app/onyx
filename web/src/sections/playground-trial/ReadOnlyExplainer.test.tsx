@@ -72,4 +72,20 @@ describe("the read-only explainer", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  test("still closes when the browser cannot store the dismissal", async () => {
+    const setItem = jest
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("QuotaExceededError");
+      });
+    render(<ReadOnlyExplainer />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Continue read-only" })
+    );
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    setItem.mockRestore();
+  });
 });
