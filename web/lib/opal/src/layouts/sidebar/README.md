@@ -142,7 +142,7 @@ that the action opens in place.
 | ---------- | ------------------- | ------- | ----------------------------------------------------- |
 | `title`    | `string \| RichStr` | —       | Section heading; omit for an untitled spacer          |
 | `tag`      | `TagProps`          | —       | Optional tag at the end of the header (e.g. Beta)     |
-| `action`   | `ReactNode`         | —       | Optional element shown on hover (e.g. a `+` button)   |
+| `action`   | `SidebarSectionAction` | —    | Icon button shown on hover (e.g. a `+` button): `{ icon, "aria-label", onClick, ref? }`; the label is also its tooltip. The section draws it at Button size `xs`, a 12px icon that fits the label |
 | `header`   | `ReactNode`         | —       | Replaces the header's title, tag and action           |
 | `disabled` | `boolean`           | —       | Dims the section header to indicate it is unavailable |
 | `children` | `ReactNode`         | —       |                                                       |

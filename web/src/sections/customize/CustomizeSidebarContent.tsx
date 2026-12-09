@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button, InputTypeIn, SidebarTab, Text } from "@opal/components";
+import { InputTypeIn, SidebarTab, Text } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
 import { SidebarLoader } from "@opal/loaders";
 import { useFocusOnMount } from "@opal/hooks";
@@ -89,17 +89,14 @@ function InstalledList({ loading, items }: InstalledListProps) {
     <SidebarLayouts.Section
       title={t("title")}
       action={
-        loading ? undefined : (
-          <Button
-            ref={searchButton}
-            icon={SvgSearch}
-            prominence="tertiary"
-            size="md"
-            aria-label={t("search")}
-            tooltip={t("search")}
-            onClick={() => setSearching(true)}
-          />
-        )
+        loading
+          ? undefined
+          : {
+              ref: searchButton,
+              icon: SvgSearch,
+              "aria-label": t("search"),
+              onClick: () => setSearching(true),
+            }
       }
       header={
         searching ? (

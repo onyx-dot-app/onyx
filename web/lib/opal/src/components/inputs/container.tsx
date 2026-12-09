@@ -12,7 +12,8 @@ import { cn } from "@opal/utils";
 
 /** An input's height, on the `Interactive.Container` size scale: `"lg"` is
  * the 36px field; `"md"` is a 28px line with `secondary-body` text and a
- * 12px icon, for a field that stands in for a section label. */
+ * 12px icon at the line's start, for a field that stands in for a section
+ * label. */
 type InputSizeVariants = Extract<ContainerSizeVariants, "lg" | "md">;
 
 interface InputContainerProps extends React.HTMLAttributes<HTMLDivElement> {

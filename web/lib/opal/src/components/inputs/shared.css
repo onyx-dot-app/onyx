@@ -111,6 +111,12 @@
   @apply text-text-03;
 }
 
+/* At md the slot hugs its 12px glyph, so the glyph starts where the line's
+   text would, like a section label's text. */
+.opal-input[data-size="md"] .opal-input-leading-icon .opal-icon-container {
+  width: auto;
+}
+
 .opal-input-leading-icon[data-muted] .opal-icon-container {
   @apply text-text-02;
 }
