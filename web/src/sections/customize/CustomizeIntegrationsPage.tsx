@@ -10,6 +10,7 @@ import {
   sortByName,
 } from "@/lib/customize/catalog";
 import {
+  integrationCardDescription,
   integrationSearchText,
   listIntegrations,
   type IntegrationRow,
@@ -112,10 +113,7 @@ export default function CustomizeIntegrationsPage() {
       id: String(integration.id),
       icon: integrationLogo(integration),
       title: integration.name,
-      description:
-        state === "needsSetup"
-          ? (integration.status.reason ?? describe(integration))
-          : describe(integration),
+      description: integrationCardDescription(item, describe),
       // One that waits for setup opens its admin page, which sets it up.
       href:
         state === "needsSetup"
@@ -133,8 +131,8 @@ export default function CustomizeIntegrationsPage() {
   const sections = groupBySection(
     searchItems(items, query, locale, (item) =>
       item.type === "app"
-        ? item.app.name
-        : integrationSearchText(item.integration)
+        ? `${item.app.name}\n${describe({ preset_id: item.app.id }) ?? ""}`
+        : integrationSearchText(item, describe)
     ),
     (item) => ({
       // The user's own integration is "Created by you" even when everyone

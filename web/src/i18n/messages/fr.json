@@ -16383,7 +16383,6 @@
         "version": "Version",
         "audience": "Audience"
       },
-      "organizationLibrary": "Bibliothèque de l’organisation",
       "version": "v{current}{published, select, none {} other { · v{published} en ligne}}",
       "private": "Le propriétaire seul",
       "shared": "Partagée avec des personnes ou des groupes",

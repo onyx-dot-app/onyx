@@ -16383,7 +16383,6 @@
         "version": "버전",
         "audience": "대상"
       },
-      "organizationLibrary": "조직 라이브러리",
       "version": "v{current}{published, select, none {} other { · v{published} 게시됨}}",
       "private": "소유자만",
       "shared": "사용자 또는 그룹과 공유됨",

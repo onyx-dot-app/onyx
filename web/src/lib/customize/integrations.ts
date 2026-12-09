@@ -6,12 +6,27 @@ import {
 import { connectAction } from "@/lib/integrations/connect";
 import type { MemberIntegration } from "@/lib/integrations/types";
 
-/** What a search of the Integrations tab matches. */
-export function integrationSearchText(integration: MemberIntegration): string {
+/** What an integration's card shows under its title: why it waits for
+ * setup, else its description (`useIntegrationDescription`). */
+export function integrationCardDescription(
+  { integration, state }: IntegrationRow,
+  describe: (integration: MemberIntegration) => string | undefined
+): string | undefined {
+  return state === "needsSetup"
+    ? (integration.status.reason ?? describe(integration))
+    : describe(integration);
+}
+
+/** What a search of the Integrations tab matches: the card's title and
+ * description, and the owner's email. */
+export function integrationSearchText(
+  row: IntegrationRow,
+  describe: (integration: MemberIntegration) => string | undefined
+): string {
   return [
-    integration.name,
-    integration.description ?? "",
-    integration.access.owner_email ?? "",
+    row.integration.name,
+    integrationCardDescription(row, describe) ?? "",
+    row.integration.access.owner_email ?? "",
   ].join("\n");
 }
 

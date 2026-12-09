@@ -16383,7 +16383,6 @@
         "version": "バージョン",
         "audience": "対象"
       },
-      "organizationLibrary": "組織ライブラリ",
       "version": "v{current}{published, select, none {} other { · v{published} 公開中}}",
       "private": "所有者のみ",
       "shared": "ユーザーまたはグループと共有",

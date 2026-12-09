@@ -247,6 +247,49 @@ test("a card without a description shows its ready-made app's, else its kind and
   expect(within(server).getByText("MCP · mcp.example.com")).toBeVisible();
 });
 
+test("a search matches the description that each card shows", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 7,
+        name: "Team Linear",
+        description: null,
+        preset_id: "LINEAR",
+        status: connected,
+        access: makeAccess({ state: "on" }),
+      }),
+      makeMemberIntegration({
+        id: 8,
+        name: "Docs Server",
+        description: null,
+        server_url: "https://mcp.example.com/mcp",
+        status: connected,
+        access: makeAccess({ state: "on" }),
+      }),
+    ],
+    "/api/admin/integrations": [],
+    "/api/admin/integrations/presets": [ZENDESK_PRESET],
+  });
+  const user = setupUser();
+  render(<CustomizeIntegrationsPage />);
+  await findCard("Docs Server");
+  const search = screen.getByRole("searchbox");
+
+  await user.type(search, "mcp.example.com");
+  expect(await findCard("Docs Server")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Team Linear" })).toBeNull();
+
+  for (const [description, name] of [
+    [messages.customize.integrations.presetDescriptions.LINEAR, "Team Linear"],
+    [messages.customize.integrations.presetDescriptions.ZENDESK, "Zendesk"],
+  ] as const) {
+    await user.clear(search);
+    await user.type(search, description);
+    expect(await findCard(name)).toBeVisible();
+  }
+});
+
 test("a ready-made app to set up shows the app's description", async () => {
   mockGlobalHolder = true;
   mockFetch({

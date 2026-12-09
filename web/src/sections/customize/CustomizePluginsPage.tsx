@@ -194,9 +194,6 @@ export default function CustomizePluginsPage() {
   );
 
   if (panel === "admin") {
-    const searchTextOf = new Map(
-      entries.map((entry) => [entry.skill.id, pluginSearchText(entry)])
-    );
     return (
       <CustomizeLayout
         tab="plugins"
@@ -221,7 +218,6 @@ export default function CustomizePluginsPage() {
         ) : (
           <AdminSkillsTable
             skills={entries.map((entry) => entry.skill)}
-            searchText={(skill) => searchTextOf.get(skill.id) ?? ""}
             search={{
               value: query,
               onChange: setQuery,
