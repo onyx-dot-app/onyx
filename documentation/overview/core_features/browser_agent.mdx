@@ -1,0 +1,200 @@
+---
+title: "Browser Agent"
+description: "Let Onyx browse websites, fill forms, and complete multi-step web tasks in the Sandbox Browser or Your Chrome"
+icon: "globe"
+---
+
+The Browser Agent lets Onyx open real web pages, navigate menus, fill forms, and extract live information in chat.
+Onyx supports two browser modes so you can choose between full isolation and your own signed-in sessions:
+
+- **Sandbox Browser**:
+  An isolated Chrome instance inside your chat sandbox with live view and **Take control** in the Output Panel.
+- **Your Chrome**:
+  Your local Chrome browser driven through the [Onyx Chrome Extension](/overview/onyx_anywhere/chrome_extension),
+  with your existing sign-ins and per-site approvals.
+
+<video className="rounded-image" src="/assets/overview/core_features/browser_agent_sandbox.mp4" autoPlay muted loop playsInline aria-label="Watching the Sandbox Browser in live view and taking control in the Output Panel" />
+
+## Sandbox Browser vs. Your Chrome
+
+| Capability | Sandbox Browser | Your Chrome |
+| --- | --- | --- |
+| **Where it runs** | Isolated browser inside your chat sandbox VM. | Your local Chrome browser via the Onyx extension. |
+| **Sign-ins and cookies** | Separate browser profile that persists across your chats until you clear it. | Uses your existing Chrome sessions, SSO, and internal or VPN sites. |
+| **How you watch** | Live stream in the chat Output Panel **Browser** tab. | Directly in Chrome tabs grouped under **Onyx** with a blue page glow and agent cursor. |
+| **Taking over** | Select **Take control** in the **Browser** tab, then **Release control** when done. | Click or type in the tab to pause the Agent, or select **Stop** to end access. |
+| **Site approvals** | Runs freely inside the isolated sandbox. | Requires per-site approval (**Approve once**, **Approve for this chat**, or **Reject**). |
+| **Page scripts, uploads, screenshots** | Supported (including downloads, page dialogs, and file choosers). | Disabled for safety (no password typing, page scripts, file uploads, or screenshots). |
+| **Prerequisites** | **Browser** enabled in **Admin Panel → Chat Preferences** and chat sandboxes running. | **Browser** and **Use the User's Chrome** enabled in **Admin Panel → Chat Preferences**, plus the Chrome extension. |
+
+<Note>
+  Single-model interactive chats can use a browser. Multi-model turns and Deep Research turns do not use a browser.
+  Incognito chats cannot use **Your Chrome**.
+</Note>
+
+## Use the Sandbox Browser
+
+When the Agent opens a web page in the Sandbox Browser,
+Onyx opens the **Browser** tab in the right-hand Output Panel automatically. You can watch every click, scroll,
+and page load live.
+
+### Take control and release control
+
+Use takeover whenever a site asks you to sign in, solve a CAPTCHA, or inspect a page yourself.
+
+<Steps>
+  <Step title="Open the Browser tab">
+    Select the **Browser** tab in the Output Panel to view the active tab and its live stream.
+  </Step>
+
+  <Step title="Select Take control">
+    Select **Take control** in the control bar. The status changes to **You control this tab**, enabling clicks, typing,
+    scrolling, and the URL bar (**Back**, **Forward**, **Reload**, and **New tab**).
+  </Step>
+
+  <Step title="Complete your action">
+    Sign in, fill fields, answer any **Page dialog** (**Accept** or **Dismiss**),
+    or pick files if a **Choose files for the page** prompt appears.
+    Press `Shift+Escape` to move keyboard focus out of the browser page.
+  </Step>
+
+  <Step title="Select Release control">
+    Select **Release control** so the Agent can resume working on the tab.
+  </Step>
+</Steps>
+
+While you control a tab, the Agent cannot click, type,
+or run scripts in that tab (it can still read the page or open another tab).
+
+### Downloads and browser data
+
+- **Downloads**:
+  Files downloaded in the Sandbox Browser are saved to the sandbox's `downloads/` directory,
+  not the chat's **Files** panel. Select **Download** on the notification toast to save the file to your computer.
+- **Clear browser data**: Open **More browser actions** (`...`) in the **Browser** tab toolbar, then select **Clear browser data** → **Clear data**. This signs you out of every site in the Sandbox Browser and deletes cookies, history, and saved data across all your chats.
+
+## Use Your Chrome
+
+Use **Your Chrome** when the Agent needs access to internal dashboards, SaaS tools behind corporate SSO,
+or tabs you already have open.
+
+### Set up Your Chrome
+
+<Steps>
+  <Step title="Confirm admin enablement">
+    Ask your administrator to turn on **Browser** and **Use the User's Chrome** in **Admin Panel → Chat Preferences**.
+    (**Use the User's Chrome** is off by default.)
+  </Step>
+
+  <Step title="Install and sign in to the Chrome extension">
+    Install the [Onyx Chrome Extension](https://chromewebstore.google.com/detail/onyx/dacfbnglakogghooelgjflkhjcdbemia)
+    (or use the copy deployed by your organization) and sign in to your Onyx workspace.
+  </Step>
+
+  <Step title="Choose your default browser (optional)">
+    Open **Settings → Chat Preferences** and set **Default Browser** to **Sandbox Browser** or **Your Chrome**.
+    New chats start with this choice.
+  </Step>
+
+  <Step title="Toggle Your Chrome per chat">
+    In any web chat, open the **Actions** menu and toggle **Your Chrome** on or off.
+    The change applies on your next message, and turning it off ends access immediately.
+    Side panel chats in Chrome use **Your Chrome** automatically starting on your active tab.
+  </Step>
+</Steps>
+
+<img className="rounded-image" src="/assets/overview/core_features/browser_agent_your_chrome.webp" alt="Your Chrome site approval card and Activity panel showing Show in Chrome and Stop using your Chrome controls"/>
+
+### Watch, focus, and stop the Agent in Chrome
+
+- **Onyx tab group and visual cues**: Onyx places tabs opened by the Agent in a tab group named **Onyx**.
+  When the Agent works in a foreground tab, a blue glow frames the page and an on-page cursor shows where it clicks,
+  hovers, drags, or scrolls.
+- **Activity card**:
+  Open **Activity** in the chat header to see the **Your Chrome** row showing the active site and **Chrome on your
+  computer**. Select **Show in Chrome** to bring the Agent's tab to the front.
+- **Pause by interacting**: If you click or type in the Agent's tab,
+  the Agent pauses clicks and typing in that tab until a few seconds after you stop (it can still read the page).
+- **Stop access immediately**: Use any of these four controls:
+  - Select **Stop** (**Stop using your Chrome**) on the **Your Chrome** row in the chat's **Activity** card.
+  - Select the Onyx icon in the Chrome toolbar, then select **Stop**.
+  - Select **Cancel** on Chrome's *"started debugging this browser"* bar (if shown).
+  - Close the side panel (for side panel chats).
+
+Access also ends automatically 8 hours after the chat starts using your Chrome (in side panel chats,
+each message resets the 8-hour timer). One Chrome browser serves one chat at a time.
+Closing the Agent's tabs does not revoke access; the Agent opens a new tab when needed.
+
+## Safety and privacy controls
+
+### Per-site approvals in Your Chrome
+
+Before the Agent reads or acts on a site in **Your Chrome**, Onyx pauses and shows an approval card in chat:
+
+- **Approve once**: Allows the Agent to use that site for the rest of the current response.
+- **Approve for this chat**: Allows the Agent to use that site for the rest of the chat.
+- **Reject**: Blocks the Agent from using that site.
+
+If the Agent clicks a link that navigates to an unapproved site, Chrome loads the page,
+but the Agent cannot read or interact with it until you approve that site.
+
+### Built-in guardrails in Your Chrome
+
+To protect sensitive credentials and local data when driving your personal Chrome:
+
+- The Agent cannot type into standard password fields, and password values are hidden from page snapshots.
+- The Agent cannot run custom page JavaScript, upload local files, or take screenshots in **Your Chrome**.
+- Administrators can disable **Use the User's Chrome** in **Admin Panel → Chat Preferences** or enforce restrictions via
+  Chrome browser policy.
+
+<Warning>
+  Page text, URLs,
+  and non-password form values from pages the Agent visits are sent to Onyx and to your organization's AI model
+  provider. Approve only the sites required for your task.
+</Warning>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Your Chrome is grayed out or shows Not connected">
+    Confirm the Onyx Chrome extension is installed, enabled, and signed in to the same Onyx workspace.
+    If **Your Chrome** is grayed out in the **Actions** menu,
+    select **Get the Chrome extension** or open the extension popup to verify your sign-in.
+    If you upgraded to extension version 1.3, open Chrome's extensions menu and accept the new permissions (`debugger`,
+    `tabGroups`, and `alarms`) to re-enable browser control.
+  </Accordion>
+
+  <Accordion title="The Browser tab shows The browser is off or The browser is unavailable">
+    **The browser is off** means an administrator disabled **Browser** in **Admin Panel → Chat Preferences** or you
+    cannot view that chat's browser. **The browser is unavailable** means the chat sandbox failed to start;
+    select **Retry** or ask your admin to check **Admin Panel → Sandbox Status**.
+  </Accordion>
+
+  <Accordion title="The Agent says it cannot click or type in the tab">
+    Check the **Browser** tab control bar. If it shows **You control this tab**,
+    select **Release control** so the Agent can act again. In **Your Chrome**,
+    stop clicking or typing in the Agent's tab for a few seconds so the Agent can resume.
+  </Accordion>
+
+  <Accordion title="A site requires sign-in or two-factor authentication">
+    In the **Sandbox Browser**, select **Take control**, sign in normally, and select **Release control**.
+    For corporate SSO or VPN-only sites,
+    switch the chat to **Your Chrome** so the Agent uses your existing browser session.
+  </Accordion>
+
+  <Accordion title="I closed the Agent's tab in Chrome, but the chat still has access">
+    Closing tabs inside the **Onyx** tab group does not end a **Your Chrome** session. To end access,
+    select **Stop** in the chat's **Activity** card or in the Chrome extension popup,
+    or toggle **Your Chrome** off in the chat **Actions** menu.
+  </Accordion>
+</AccordionGroup>
+
+<CardGroup cols={2}>
+  <Card title="Chrome Extension" icon="puzzle-piece" href="/overview/onyx_anywhere/chrome_extension">
+    Install the extension, use the side panel, and configure shortcuts and options.
+  </Card>
+
+  <Card title="Chat" icon="message" href="/overview/core_features/chat">
+    Learn about the Output Panel, Activity card, and interactive approvals in Chat.
+  </Card>
+</CardGroup>
