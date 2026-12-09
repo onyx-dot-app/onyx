@@ -106,6 +106,7 @@ function InstalledList({ loading, items }: InstalledListProps) {
           <InputTypeIn
             ref={focusOnMount}
             variant="internal"
+            size="md"
             icon="search"
             placeholder={t("search")}
             aria-label={t("search")}

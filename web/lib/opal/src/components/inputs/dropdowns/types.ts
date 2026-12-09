@@ -59,7 +59,7 @@ export type FieldTrigger = "type-in" | "button";
 
 type InputSingleBaseProps = Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
-  "onChange" | "value" | "placeholder" | "readOnly"
+  "onChange" | "value" | "placeholder" | "readOnly" | "size"
 > & {
   /** The set: loose options and titled dividers, in order. */
   options: SelectOptions;

@@ -192,7 +192,10 @@ test("the Installed row starts without a field; its search button opens one in p
   expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   act(() => button.focus());
   await user.keyboard("{Enter}");
-  expect(screen.getByRole("searchbox", { name: copy.search })).toHaveFocus();
+  const field = screen.getByRole("searchbox", { name: copy.search });
+  expect(field).toHaveFocus();
+  // The compact input is the size of the header row it replaces.
+  expect(field.closest(".opal-input")).toHaveAttribute("data-size", "md");
   expect(
     screen.queryByRole("button", { name: copy.search })
   ).not.toBeInTheDocument();
