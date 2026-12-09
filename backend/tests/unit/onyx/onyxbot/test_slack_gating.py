@@ -208,13 +208,14 @@ class TestCheckTenantGated:
 
         mock_fetch_ee.side_effect = _ee_side_effect(read_only=True)
         client = MagicMock()
+        request = _make_socket_request(req_type="slash_commands")
+        request.payload["user_id"] = "U42"
         with patch(f"{_LISTENER}.IS_PLAYGROUND", True):
-            blocked = _check_tenant_gated(
-                client, _make_socket_request(req_type="slash_commands")
-            )
+            blocked = _check_tenant_gated(client, request)
 
         assert blocked is True
-        mock_respond.assert_called_once()
+        # Only the user who ran the command sees the reply.
+        assert mock_respond.call_args.kwargs["receiver_ids"] == ["U42"]
 
     @patch(f"{_LISTENER}.respond_in_thread_or_channel")
     @patch(f"{_LISTENER}.fetch_ee_implementation_or_noop")

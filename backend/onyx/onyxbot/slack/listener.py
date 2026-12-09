@@ -1311,12 +1311,17 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
     if should_notify:
         channel = _extract_channel_from_request(req)
         thread_ts = event.get("thread_ts") or event.get("ts")
+        # A slash command is answered privately, as the bot answers it.
+        command_user = (
+            req.payload.get("user_id") if req.type == "slash_commands" else None
+        )
         if channel:
             respond_in_thread_or_channel(
                 client=client.web_client,
                 channel=channel,
                 thread_ts=thread_ts,
                 text=notice,
+                receiver_ids=[command_user] if command_user else None,
             )
     logger.info(
         "Blocked Slack request for %s tenant %s",
