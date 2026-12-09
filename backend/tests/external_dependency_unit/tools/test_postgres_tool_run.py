@@ -475,3 +475,20 @@ def test_document_count_runs_when_a_slot_frees(
     assert not worker.is_alive()
     assert errors == []
     assert results == ["2 matching documents."]
+
+
+def test_cancelled_count_releases_its_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Cancelled(Exception):
+        pass
+
+    def cancel() -> None:
+        raise Cancelled
+
+    # A slot is free, so the count gets one at once. The turn is already
+    # cancelled, so the count must not start, and must give the slot back.
+    monkeypatch.setattr(postgres_tool_module, "check_cancelled", cancel)
+    with pytest.raises(Cancelled):
+        with postgres_tool_module._document_count_slot():
+            pytest.fail("a cancelled count started")
+    with _all_document_count_slots_taken():
+        pass

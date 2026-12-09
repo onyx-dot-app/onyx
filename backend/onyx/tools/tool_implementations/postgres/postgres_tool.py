@@ -673,6 +673,8 @@ def _document_count_slot() -> Iterator[None]:
                 ),
             )
     try:
+        # A slot can free up after the turn was cancelled mid-wait.
+        check_cancelled()
         yield
     finally:
         slots.release()
