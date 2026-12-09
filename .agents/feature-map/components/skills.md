@@ -561,7 +561,10 @@ other user's chat), not the chat of a scheduled run, and a user with
 the skills the user may edit, a skill's files, or a file's text, in one
 shape for every family; the file tools take the family's file tool shape
 (`SKILL_AUTHORING_SHAPES`: `skill_apply_patch`, or `skill_edit` and
-`skill_write`), as the sandbox file tools do. Paths are
+`skill_write`), as the sandbox file tools do. A `skill_apply_patch` hunk
+must match one place after the hunk before it
+(`update_contents(unique=True)`), as a `skill_edit` `old_string` must; the
+sandbox `apply_patch` keeps Codex's first match. Paths are
 `<folder>/<file>`, where the folder is the skill's name, or its id when two
 editable skills share the name or the name looks like an id
 (`find_editable_skill` tries the id first). Every tool goes through

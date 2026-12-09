@@ -40,7 +40,7 @@ Each file section starts with one of three headers:
 *** Delete File: <path> - remove an existing file. Nothing follows.
 *** Update File: <path> - patch an existing file in place, optionally followed by *** Move to: <new path> to rename it in the same skill.
 
-An update has one or more hunks, each introduced by @@ (optionally followed by a heading). Within a hunk each line starts with " " (context), "-" (removed) or "+" (added). Show 3 lines of context above and below each change. Hunks go in file order; each changes the first match after the previous one. If that is the wrong place, add context, or put the enclosing heading after the first @@ under it. Read a file with {files} first.
+An update has one or more hunks, each introduced by @@ (optionally followed by a heading). Within a hunk each line starts with " " (context), "-" (removed) or "+" (added). Show 3 lines of context above and below each change. Hunks go in file order, and each must match one place after the previous one. If it matches more, add context, or put the enclosing heading after the first @@ under it. Read a file with {files} first.
 
 {rules}
 

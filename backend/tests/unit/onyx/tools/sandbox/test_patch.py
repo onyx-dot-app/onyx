@@ -49,12 +49,12 @@ def wrap_patch(body: str) -> str:
     return f"*** Begin Patch\n{body}\n*** End Patch"
 
 
-def apply_update(original: str, patch: str) -> str:
+def apply_update(original: str, patch: str, unique: bool = False) -> str:
     hunks = parse_patch(patch)
     assert len(hunks) == 1
     hunk = hunks[0]
     assert isinstance(hunk, UpdateFile)
-    return update_contents(hunk.path, original, hunk.chunks)
+    return update_contents(hunk.path, original, hunk.chunks, unique=unique)
 
 
 @pytest.mark.parametrize(
@@ -687,3 +687,68 @@ def test_an_update_of_a_file_with_too_many_lines_fails_before_splitting() -> Non
         "\r\n" * MAX_UPDATE_LINES,
         wrap_patch("*** Update File: f.txt\n@@\n+tail\n*** End of File"),
     ).endswith("\r\ntail\r\n")
+
+
+_TWO_SECTIONS = "# A\nsame\n# B\nsame\n"
+
+
+@pytest.mark.parametrize(
+    "body, expected",
+    [
+        pytest.param(
+            "@@ # B\n-same\n+new",
+            "# A\nsame\n# B\nnew\n",
+            id="a_heading_after_the_at_signs",
+        ),
+        pytest.param(
+            "@@\n # B\n-same\n+new",
+            "# A\nsame\n# B\nnew\n",
+            id="a_context_line",
+        ),
+        pytest.param(
+            "@@ # A\n+new",
+            "# A\nnew\nsame\n# B\nsame\n",
+            id="an_addition_after_a_heading_that_is_there_once",
+        ),
+        pytest.param(
+            "@@\n-same\n+new\n*** End of File",
+            "# A\nsame\n# B\nnew\n",
+            id="the_end_of_the_file",
+        ),
+    ],
+)
+def test_a_unique_update_applies_a_hunk_that_picks_one_place(
+    body: str, expected: str
+) -> None:
+    patch = wrap_patch(f"*** Update File: f.txt\n{body}")
+    assert apply_update(_TWO_SECTIONS, patch, unique=True) == expected
+
+
+@pytest.mark.parametrize(
+    "body, first_match, message",
+    [
+        pytest.param(
+            "@@\n-same\n+new",
+            "# A\nnew\n# B\nsame\n",
+            "Expected lines match more than one place in f.txt; add context "
+            "lines or an @@ heading:\nsame",
+            id="lines",
+        ),
+        pytest.param(
+            "@@ same\n+new",
+            "# A\nsame\nnew\n# B\nsame\n",
+            "Context 'same' matches more than one place in f.txt; add context "
+            "lines to the hunk",
+            id="the_heading_of_an_addition",
+        ),
+    ],
+)
+def test_a_unique_update_refuses_a_hunk_that_matches_more_than_one_place(
+    body: str, first_match: str, message: str
+) -> None:
+    """Without `unique`, the hunk changes the first match, as Codex does."""
+    patch = wrap_patch(f"*** Update File: f.txt\n{body}")
+    assert apply_update(_TWO_SECTIONS, patch) == first_match
+    with pytest.raises(PatchError) as exc_info:
+        apply_update(_TWO_SECTIONS, patch, unique=True)
+    assert str(exc_info.value) == message

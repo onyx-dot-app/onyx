@@ -397,6 +397,7 @@ def _compute_replacements(
     path: str,
     chunks: list[UpdateChunk],
     budget: SeekBudget,
+    unique: bool,
 ) -> list[Replacement]:
     replacements: list[Replacement] = []
     line_index = 0
@@ -408,6 +409,22 @@ def _compute_replacements(
             if context_index is None:
                 raise PatchError(
                     f"Failed to find context '{chunk.change_context}' in {path}"
+                )
+            if (
+                unique
+                and not chunk.old_lines
+                and _seek_sequence(
+                    original_lines,
+                    [chunk.change_context],
+                    context_index + 1,
+                    False,
+                    budget,
+                )
+                is not None
+            ):
+                raise PatchError(
+                    f"Context '{chunk.change_context}' matches more than one "
+                    f"place in {path}; add context lines to the hunk"
                 )
             line_index = context_index + 1
 
@@ -439,6 +456,16 @@ def _compute_replacements(
             raise PatchError(
                 f"Failed to find expected lines in {path}:\n"
                 + "\n".join(chunk.old_lines)
+            )
+        if (
+            unique
+            and not chunk.is_end_of_file
+            and _seek_sequence(original_lines, pattern, found + 1, False, budget)
+            is not None
+        ):
+            raise PatchError(
+                f"Expected lines match more than one place in {path}; add context "
+                "lines or an @@ heading:\n" + "\n".join(chunk.old_lines)
             )
 
         # Keep matched context lines from the source so their exact text and
@@ -474,9 +501,15 @@ def update_contents(
     original: str,
     chunks: list[UpdateChunk],
     budget: SeekBudget | None = None,
+    *,
+    unique: bool = False,
 ) -> str:
     """Apply update chunks to `original`. `path` appears only in error messages.
     `budget` spans the files of one patch (default: a new one).
+
+    Each chunk changes the first match after the chunk before it, as Codex's
+    apply_patch does. With `unique`, a chunk whose lines also match later
+    fails instead, so a change cannot land in the wrong one of two places.
 
     Unchanged lines keep their line endings. New lines use the first line ending
     in the file (LF if none), and every line of the result ends with one.
@@ -501,7 +534,11 @@ def update_contents(
     )
 
     replacements = _compute_replacements(
-        [text for text, _ in source_lines], path, chunks, budget or SeekBudget()
+        [text for text, _ in source_lines],
+        path,
+        chunks,
+        budget or SeekBudget(),
+        unique,
     )
 
     output: list[str] = []

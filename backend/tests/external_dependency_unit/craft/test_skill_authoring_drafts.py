@@ -4,12 +4,14 @@ stored bundle left behind by a failed save."""
 
 from collections.abc import Iterator
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.models import Plugin, PluginVersion, User
@@ -17,6 +19,7 @@ from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.skills import authoring
 from onyx.skills.authoring import (
     SkillAuthoringError,
@@ -26,6 +29,10 @@ from onyx.skills.authoring import (
     read_skill_text,
 )
 from onyx.skills.ingest import IngestedBundle, delete_bundle_blob
+from onyx.tools.models import ToolCallException, ToolContext
+from onyx.tools.tool_implementations.skills.authoring_tools import (
+    SkillApplyPatchTool,
+)
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
     make_chat_custom_skill,
@@ -80,11 +87,15 @@ def _skill_md(name: str, body: str) -> str:
 
 
 def _skill(
-    db_session: Session, author: User, blob_ids: list[str], name: str | None = None
+    db_session: Session,
+    author: User,
+    blob_ids: list[str],
+    name: str | None = None,
+    body: str = "First body.",
 ) -> Plugin:
     name = name or f"draft-{uuid4().hex[:8]}"
     _, plugin, bundle_file_id = make_chat_custom_skill(
-        db_session, author, {"SKILL.md": _skill_md(name, "First body.")}
+        db_session, author, {"SKILL.md": _skill_md(name, body)}
     )
     blob_ids.append(bundle_file_id)
     return plugin
@@ -231,3 +242,44 @@ def test_one_call_holds_one_skill_of_any_size_but_limits_several(
 
     with pytest.raises(SkillAuthoringError, match="too large to change in one call"):
         drafts.draft(second.name, create=False)
+
+
+def test_a_patch_hunk_that_matches_two_places_changes_nothing(
+    db_session: Session,
+    tenant_context: None,  # noqa: ARG001
+    author: User,
+    blob_ids: list[str],
+) -> None:
+    plugin = _skill(
+        db_session,
+        author,
+        blob_ids,
+        body="## Daily\n- Be brief.\n\n## Format\n- Be brief.",
+    )
+    tool = SkillApplyPatchTool(author.id, ToolFamily.OPENAI)
+
+    def patch(hunk: str) -> None:
+        tool._run(
+            ToolInvocation(
+                call_id="call",
+                arguments={
+                    "input": f"*** Begin Patch\n*** Update File: "
+                    f"{plugin.name}/SKILL.md\n{hunk}\n*** End Patch"
+                },
+                cancellation=MagicMock(),
+                update=MagicMock(),
+            ),
+            ToolContext(),
+        )
+
+    with pytest.raises(ToolCallException, match="more than one place"):
+        patch("@@\n-- Be brief.\n+- Be short.")
+    assert _version_count(plugin, db_session) == 1
+
+    patch("@@ ## Format\n-- Be brief.\n+- Be short.")
+
+    db_session.refresh(plugin)
+    assert _version_count(plugin, db_session) == 2
+    assert read_skill_text(plugin, "SKILL.md", db_session).endswith(
+        "## Daily\n- Be brief.\n\n## Format\n- Be short.\n"
+    )

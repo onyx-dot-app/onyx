@@ -359,7 +359,9 @@ class SkillApplyPatchTool(_SkillFileTool):
                     raise SkillAuthoringError(
                         f"Failed to read file to update {label}: No such file"
                     )
-                updated = update_contents(label, original, hunk.chunks, budget)
+                updated = update_contents(
+                    label, original, hunk.chunks, budget, unique=True
+                )
                 move_label: str | None = None
                 if hunk.move_path is not None:
                     move_folder, move_inner = _file_path(hunk.move_path)
