@@ -56,7 +56,14 @@ export function useSkillAudience() {
     if (skill.source === "builtin")
       return [
         sourceFact,
-        { label: sourceCopy("status"), value: stateCopy("alwaysOn") },
+        {
+          label: sourceCopy("status"),
+          // The deployment can turn a built-in off, with its reason.
+          value:
+            skill.is_available === false && skill.unavailable_reason
+              ? skill.unavailable_reason
+              : stateCopy("alwaysOn"),
+        },
       ];
     const audience = {
       label: t("adminTable.columns.audience"),

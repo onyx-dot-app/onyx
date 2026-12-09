@@ -69,7 +69,11 @@ export default function useSkillVersionActions({
   const publishAction = usePublishAction();
   const [busy, setBusy] = useState(false);
   const [isStale, setIsStale] = useState(false);
-  const currentVersion = versions.find((version) => version.is_current);
+  // The current version the caller shows, so Restore and Publish update act
+  // on what the user sees; a newer save then comes back as stale.
+  const currentVersion = versions.find(
+    (version) => version.id === skill?.current_version_id
+  );
 
   async function restore(version: SkillVersion): Promise<boolean> {
     if (!skill || !currentVersion || busy) return false;

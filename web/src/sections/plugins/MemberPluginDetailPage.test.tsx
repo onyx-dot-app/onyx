@@ -453,6 +453,9 @@ describe("the page of a plugin's skill", () => {
     const toastSuccess = jest.spyOn(toast, "success");
     const fetchMock = openSkill();
     expect(await screen.findByText(notice)).toBeVisible();
+    expect(screen.getByRole("button", { name: install })).toHaveTextContent(
+      "Install plugin"
+    );
 
     await setupUser().click(screen.getByRole("button", { name: install }));
     await waitFor(() =>

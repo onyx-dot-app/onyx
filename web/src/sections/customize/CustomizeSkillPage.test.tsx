@@ -1044,6 +1044,89 @@ test("Publish update shows beside the picker when the current version is unpubli
   ).not.toBeInTheDocument();
 });
 
+test("Publish update publishes the version on show, not a newer one in the list", async () => {
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+    current_version_id: "version-2",
+    current_version_number: 2,
+    published_version_number: 1,
+  });
+  const fetchMock = open(
+    skill,
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      // Another editor saved version 3; the list has it, the page does not.
+      "/api/plugins/custom-1/versions": [
+        {
+          id: "version-3",
+          version_number: 3,
+          created_at: "2026-11-02T10:00:00Z",
+          created_by_email: "other@example.com",
+          is_current: true,
+          review_status: "draft",
+        },
+        {
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          created_by_email: "me@example.com",
+          is_current: false,
+          review_status: "draft",
+        },
+      ],
+    }
+  );
+  const user = setupUser();
+  await user.click(
+    await screen.findByRole("button", {
+      name: messages.skills.modals.versions.publishUpdate.label,
+    })
+  );
+
+  await waitFor(() =>
+    expect(
+      requestBody(fetchMock, "POST", "/api/plugins/custom-1/publish")
+    ).toEqual({ base_version_id: "version-2" })
+  );
+});
+
+test("a built-in the deployment turned off shows why, not Always on", async () => {
+  const id = "999586e6-4424-4466-ae16-872be3c8b42b";
+  window.history.replaceState(null, "", `/app/customize/skills/${id}`);
+  mockFetch({
+    "/api/plugins": {
+      builtins: [
+        builtinFixture({
+          id,
+          name: "pptx",
+          is_available: false,
+          unavailable_reason: "Browser runtime is not enabled.",
+        }),
+      ],
+      customs: [],
+    },
+    [`/api/plugins/${id}/preview`]: {
+      source: "builtin",
+      id,
+      name: "pptx",
+      description: "Build PowerPoint decks.",
+      author_email: null,
+      instructions_markdown: "# pptx",
+      files: [],
+    },
+  });
+  render(<CustomizeSkillPage skillId={id} />);
+
+  expect(
+    await screen.findByText("Browser runtime is not enabled.")
+  ).toBeVisible();
+  expect(
+    screen.queryByText(messages.customize.catalog.state.alwaysOn)
+  ).not.toBeInTheDocument();
+});
+
 test("Publish update does not show when the current version is published", async () => {
   open(
     detail({
