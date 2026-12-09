@@ -70,7 +70,10 @@ export function HumanMessageBubble({
           data-testid="mention-chip"
           data-mention-type={mention.type}
           data-rich-tile=""
-          data-text={`${MENTION_TRIGGER}${mention.name}`}
+          data-text={content.slice(
+            mention.index,
+            mention.index + MENTION_TRIGGER.length + mention.name.length
+          )}
           className="inline-block align-middle"
         >
           <Badge

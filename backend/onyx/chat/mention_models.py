@@ -46,13 +46,16 @@ class RecordedSkillMention(BaseModel):
 
 
 class IntegrationMention(BaseModel):
-    """An integration the user picked for a message, by its id. Extra fields
+    """An integration the user picked for a message, by its id. `name` is the
+    `/name` text of the message, kept so that a queued message shows its tile
+    again; acceptance records the integration's own name. Other extra fields
     are ignored, so a resend can pass back a recorded mention."""
 
     model_config = ConfigDict(frozen=True)
 
     type: Literal["integration"] = "integration"
     integration_id: int
+    name: str | None = Field(default=None, max_length=256)
 
 
 class RecordedIntegrationMention(BaseModel):

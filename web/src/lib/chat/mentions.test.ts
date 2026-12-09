@@ -119,6 +119,20 @@ describe("placeMentions", () => {
     ).toEqual([at("kit:review-all", 0), at("kit:review", 21)]);
   });
 
+  it("places a mention on its `/name` before a plain `@name`", () => {
+    expect(
+      placeMentions("Compare @review with /review", [skill("review")])
+    ).toEqual([at("review", 21)]);
+  });
+
+  it("gives a mention with no name no tile", () => {
+    expect(
+      placeMentions("use /Calendar", [
+        { type: "integration", integration_id: 7, name: "" },
+      ])
+    ).toEqual([]);
+  });
+
   it("places a mention of a message sent before `/` on its `@name`", () => {
     expect(
       placeMentions("use @triage on (@code)", [at("triage", 4), skill("code")])

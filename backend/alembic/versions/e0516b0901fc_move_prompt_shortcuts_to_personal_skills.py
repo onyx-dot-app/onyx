@@ -5,9 +5,12 @@ keyword is the skill name, and its text is the SKILL.md body. An inactive
 prompt becomes a skill that is off for the user. Public prompts, which only
 the removed startup seeding made, are dropped.
 
-Each file record is written on the migration's connection, in a savepoint, so
-it commits with the deploy and never waits on a lock that an earlier revision
-of the same deploy holds.
+The revision commits the deploy's transaction before it converts the
+prompts, as 9d8f310ac672 does, so the file store's own sessions never wait on a
+lock that an earlier revision of the same deploy holds. Each prompt is
+converted and deleted in one transaction, so a retry converts only the rest.
+A prompt too long for SKILL.md is kept whole in a file beside it; a prompt
+that still cannot be converted fails the upgrade before any prompt is lost.
 
 Revision ID: e0516b0901fc
 Revises: ed3195b6435c
@@ -16,18 +19,20 @@ Create Date: 2026-12-09 11:43:44.161248
 """
 
 import hashlib
+import io
 import json
 import re
 import uuid
+import zipfile
 
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
-from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import get_default_file_store
-from onyx.skills.bundle import SKILL_MD_NAME, build_skill_md
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.skills.bundle import SKILL_MD_MAX_BYTES, SKILL_MD_NAME, build_skill_md
 from onyx.skills.ingest import IngestedBundle, ingest_skill_bundle
 from onyx.skills.models import SKILL_NAME_MAX_LENGTH
 from onyx.skills.naming import name_error, name_segment
@@ -40,6 +45,7 @@ depends_on = None
 
 _FALLBACK_NAME = "prompt"
 _KEYWORD_MAX_IN_DESCRIPTION = 100
+_LONG_PROMPT_FILE = "prompt.md"
 
 
 def _skill_description(keyword: str) -> str:
@@ -64,7 +70,7 @@ def _free_name(keyword: str, taken: set[str]) -> str:
     return name
 
 
-def _user_uploads_id(bind: sa.Connection, user_id: uuid.UUID) -> uuid.UUID:
+def _user_uploads_id(bind: Session, user_id: uuid.UUID) -> uuid.UUID:
     marketplace_id = uuid.UUID(
         hashlib.md5(
             f"user_uploads:{user_id}".encode(), usedforsecurity=False
@@ -91,27 +97,28 @@ def _user_uploads_id(bind: sa.Connection, user_id: uuid.UUID) -> uuid.UUID:
 
 
 def _ingest(
-    db_session: Session, keyword: str, name: str, content: str
-) -> IngestedBundle | None:
-    try:
-        skill_md = build_skill_md(
-            name=name,
-            description=_skill_description(keyword),
-            instructions_markdown=content,
-        )
-        return ingest_skill_bundle(
-            skill_md.encode("utf-8"),
-            SKILL_MD_NAME,
-            get_default_file_store(),
-            db_session=db_session,
-        )
-    except OnyxError as exc:
-        print(f"Skipping prompt shortcut '{keyword}': {exc.detail}")
-        return None
+    keyword: str, name: str, content: str, file_store: FileStore
+) -> IngestedBundle:
+    description = _skill_description(keyword)
+    skill_md = build_skill_md(
+        name=name, description=description, instructions_markdown=content
+    ).encode("utf-8")
+    if len(skill_md) <= SKILL_MD_MAX_BYTES:
+        return ingest_skill_bundle(skill_md, SKILL_MD_NAME, file_store)
+    pointer = build_skill_md(
+        name=name,
+        description=description,
+        instructions_markdown=f"Follow the saved prompt in {_LONG_PROMPT_FILE}.",
+    )
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(SKILL_MD_NAME, pointer)
+        archive.writestr(_LONG_PROMPT_FILE, content)
+    return ingest_skill_bundle(bundle.getvalue(), f"{name}.zip", file_store)
 
 
 def _insert_skill(
-    bind: sa.Connection,
+    bind: Session,
     ingested: IngestedBundle,
     marketplace_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -197,57 +204,71 @@ def _insert_skill(
     )
 
 
-def _move_prompts_to_skills(bind: sa.Connection) -> None:
-    prompts = bind.execute(
-        sa.text(
-            """
-            SELECT p.prompt, p.content, p.active, p.user_id, u.email
-            FROM inputprompt p
-            JOIN "user" u ON u.id = p.user_id
-            WHERE p.user_id IS NOT NULL AND NOT p.is_public
-            ORDER BY p.user_id, p.id
-            """
-        )
-    ).all()
-    # save_file commits its session: with a savepoint, that keeps the record
-    # in the deploy's transaction.
-    db_session = Session(bind=bind, join_transaction_mode="create_savepoint")
-    taken_by_user: dict[uuid.UUID, set[str]] = {}
-    marketplace_by_user: dict[uuid.UUID, uuid.UUID] = {}
-    for keyword, content, active, user_id, email in prompts:
-        if user_id not in marketplace_by_user:
-            marketplace_id = _user_uploads_id(bind, user_id)
-            marketplace_by_user[user_id] = marketplace_id
-            taken_by_user[user_id] = set(
-                bind.execute(
-                    sa.text("SELECT name FROM plugin WHERE marketplace_id = :id"),
-                    {"id": marketplace_id},
-                ).scalars()
+def _saved_prompts(bind: sa.Connection) -> list[sa.Row]:
+    return list(
+        bind.execute(
+            sa.text(
+                """
+                SELECT p.id, p.prompt, p.content, p.active, p.user_id, u.email
+                FROM inputprompt p
+                JOIN "user" u ON u.id = p.user_id
+                WHERE p.user_id IS NOT NULL AND NOT p.is_public
+                ORDER BY p.user_id, p.id
+                """
             )
-        name = _free_name(keyword, taken_by_user[user_id])
-        ingested = _ingest(db_session, keyword, name, content)
-        if ingested is None:
-            continue
-        _insert_skill(
-            bind,
-            ingested,
-            marketplace_by_user[user_id],
-            user_id,
-            email,
-            enabled=bool(active),
-        )
+        ).all()
+    )
+
+
+def _move_prompts_to_skills(prompts: list[sa.Row]) -> None:
+    file_store = get_default_file_store()
+    for prompt_id, keyword, content, active, user_id, email in prompts:
+        with get_session_with_current_tenant() as db_session:
+            # An empty prompt has nothing to keep.
+            if content.strip():
+                marketplace_id = _user_uploads_id(db_session, user_id)
+                taken = set(
+                    db_session.execute(
+                        sa.text("SELECT name FROM plugin WHERE marketplace_id = :id"),
+                        {"id": marketplace_id},
+                    ).scalars()
+                )
+                name = _free_name(keyword, taken)
+                _insert_skill(
+                    db_session,
+                    _ingest(keyword, name, content, file_store),
+                    marketplace_id,
+                    user_id,
+                    email,
+                    enabled=bool(active),
+                )
+            db_session.execute(
+                sa.text("DELETE FROM inputprompt WHERE id = :id"), {"id": prompt_id}
+            )
+            db_session.commit()
 
 
 # f7ca3e2f45d9 installs this function on a deployment that ran without auth,
-# for the first user to register. It updates inputprompt, so it fails once the
-# table is gone.
+# for the first user to register. It moved the placeholder user's prompts, so
+# it now moves the skills made from them: deleting the placeholder fails while
+# its "My uploads" holds a plugin.
 _NO_AUTH_FUNCTION = "migrate_no_auth_data_to_user"
 _NO_AUTH_PROMPT_UPDATE = re.compile(
-    r'\s*-- Migrate inputprompt[^\n]*\n\s*UPDATE "inputprompt"[^;]*;'
+    r'-- Migrate inputprompt[^\n]*\n(\s*)UPDATE "inputprompt"[^;]*;'
+)
+_NO_AUTH_SKILLS_MARKER = "-- Migrate the skills made from prompt shortcuts"
+_NO_AUTH_SKILLS_TRANSFER = (
+    _NO_AUTH_SKILLS_MARKER
+    + '\n\\1UPDATE "plugin_marketplace" SET owner_user_id = NEW.id'
+    " WHERE owner_user_id = placeholder_uuid AND kind = 'user_uploads';"
+    '\n\\1UPDATE "plugin" SET author_user_id = NEW.id'
+    " WHERE author_user_id = placeholder_uuid;"
+    '\n\\1UPDATE "user_plugin_preference" SET user_id = NEW.id'
+    " WHERE user_id = placeholder_uuid;"
 )
 
 
-def _drop_prompt_update_from_no_auth_function(bind: sa.Connection) -> None:
+def _move_prompt_update_of_no_auth_function(bind: sa.Connection) -> None:
     definition = bind.execute(
         sa.text(
             """
@@ -261,7 +282,9 @@ def _drop_prompt_update_from_no_auth_function(bind: sa.Connection) -> None:
     ).scalar_one_or_none()
     if definition is None:
         return
-    updated, count = _NO_AUTH_PROMPT_UPDATE.subn("", definition)
+    if _NO_AUTH_SKILLS_MARKER in definition:
+        return
+    updated, count = _NO_AUTH_PROMPT_UPDATE.subn(_NO_AUTH_SKILLS_TRANSFER, definition)
     if count != 1:
         raise RuntimeError(
             f"Bug: {_NO_AUTH_FUNCTION} has {count} inputprompt updates, not 1."
@@ -272,8 +295,11 @@ def _drop_prompt_update_from_no_auth_function(bind: sa.Connection) -> None:
 
 def upgrade() -> None:
     bind = op.get_bind()
-    _move_prompts_to_skills(bind)
-    _drop_prompt_update_from_no_auth_function(bind)
+    _move_prompt_update_of_no_auth_function(bind)
+    # env.py owns the transaction, so Alembic's autocommit_block cannot be used.
+    prompts = _saved_prompts(bind)
+    bind.commit()
+    _move_prompts_to_skills(prompts)
     op.drop_table("inputprompt__user")
     op.drop_table("inputprompt")
     op.drop_column("user_preferences", "shortcut_enabled")

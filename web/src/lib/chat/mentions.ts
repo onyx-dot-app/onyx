@@ -90,6 +90,9 @@ export function placeMentions(
     );
   const unplaced: ComposedMention[] = [];
   for (const mention of mentions) {
+    // A mention with no text to hold, such as a pending one saved without
+    // its name, gets no tile.
+    if (!mention.name) continue;
     const length = MENTION_TRIGGER.length + mention.name.length;
     if (
       mention.index !== undefined &&
@@ -108,8 +111,16 @@ export function placeMentions(
     ).filter(
       (index) => hasToken(text, mention.name, index) && isFree(index, length)
     );
+    // `/name` before an old message's `@name`, and a word start before the
+    // inside of a word.
+    const startsWord = (at: number) =>
+      at === 0 || !/\w/.test(text.charAt(at - 1));
+    const slash = (at: number) => text.charAt(at) === MENTION_TRIGGER;
     const index =
-      free.find((at) => at === 0 || !/\w/.test(text.charAt(at - 1))) ?? free[0];
+      free.find((at) => slash(at) && startsWord(at)) ??
+      free.find(slash) ??
+      free.find(startsWord) ??
+      free[0];
     if (index !== undefined) placed.push({ ...bareMention(mention), index });
   }
   return placed.sort((a, b) => a.index - b.index);

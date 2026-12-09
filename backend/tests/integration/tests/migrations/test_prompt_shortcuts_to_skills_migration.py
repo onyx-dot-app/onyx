@@ -2,7 +2,10 @@
 drops the public ones."""
 
 import hashlib
+import importlib.util
 from collections.abc import Generator
+from pathlib import Path
+from types import ModuleType
 from uuid import UUID, uuid4
 
 import pytest
@@ -120,6 +123,9 @@ def _add_existing_skill(conn: Connection, user_id: UUID, name: str) -> None:
     )
 
 
+_LONG_PROMPT = "Use this example. " * 20_000
+
+
 def test_prompt_shortcuts_become_personal_skills(engine: Engine, user_id: UUID) -> None:
     public_keyword = f"public-{uuid4().hex[:8]}"
     with engine.begin() as conn:
@@ -141,6 +147,7 @@ def test_prompt_shortcuts_become_personal_skills(engine: Engine, user_id: UUID) 
             active=False,
         )
         _add_prompt(conn, prompt="Empty", content="   ", user_id=user_id)
+        _add_prompt(conn, prompt="Long", content=_LONG_PROMPT, user_id=user_id)
         _add_prompt(conn, prompt=public_keyword, content="Seeded.", user_id=None)
 
     upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
@@ -182,7 +189,7 @@ def test_prompt_shortcuts_become_personal_skills(engine: Engine, user_id: UUID) 
         ).all()
 
     skills = {row.name: row for row in rows}
-    assert set(skills) == {"weekly-report-2", "weekly-report-3", "old"}
+    assert set(skills) == {"weekly-report-2", "weekly-report-3", "old", "long"}
 
     first = skills["weekly-report-2"]
     assert first.skill_md.rstrip().endswith(
@@ -204,54 +211,95 @@ def test_prompt_shortcuts_become_personal_skills(engine: Engine, user_id: UUID) 
     assert first.enabled
     assert skills["weekly-report-3"].skill_md.rstrip().endswith("Draft the report.")
     assert not skills["old"].enabled
+    # Too long for SKILL.md, so it is kept whole in a file beside it.
+    long = skills["long"]
+    assert "prompt.md" in long.skill_md
+    assert [entry["path"] for entry in long.file_manifest] == ["SKILL.md", "prompt.md"]
+    assert long.file_manifest[1]["sha256"] == (
+        hashlib.sha256(_LONG_PROMPT.encode()).hexdigest()
+    )
 
 
-_NO_AUTH_FUNCTION = """
-CREATE OR REPLACE FUNCTION migrate_no_auth_data_to_user()
-RETURNS TRIGGER AS $$
-DECLARE
-    placeholder_uuid UUID := '00000000-0000-0000-0000-000000000001'::uuid;
-BEGIN
-    -- Migrate notification
-    UPDATE "notification" SET user_id = NEW.id WHERE user_id = placeholder_uuid;
-
-    -- Migrate inputprompt (exclude system/public prompts)
-    UPDATE "inputprompt" SET user_id = NEW.id WHERE user_id = placeholder_uuid AND is_public = FALSE;
-
-    EXECUTE format('DROP TRIGGER IF EXISTS trg ON %I."user"', current_schema());
-
-    RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
-"""
+def _no_auth_revision() -> ModuleType:
+    """f7ca3e2f45d9, which installs the trigger that the first user to
+    register on a deployment that ran without auth sets off."""
+    path = (
+        Path(__file__).parents[4]
+        / "alembic/versions/f7ca3e2f45d9_migrate_no_auth_data_to_placeholder.py"
+    )
+    spec = importlib.util.spec_from_file_location("no_auth_revision", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def _no_auth_function(engine: Engine) -> str | None:
-    with engine.connect() as conn:
-        return conn.execute(
+def test_first_signup_after_no_auth_gets_the_placeholders_skills(
+    engine: Engine,
+) -> None:
+    revision = _no_auth_revision()
+    placeholder = UUID(revision.NO_AUTH_PLACEHOLDER_USER_UUID)
+    signup = uuid4()
+    with engine.begin() as conn:
+        if conn.execute(
+            text("SELECT count(*) FROM pg_proc WHERE proname = :name"),
+            {"name": revision.FUNCTION_NAME},
+        ).scalar_one():
+            pytest.skip("This database already has the no-auth trigger.")
+        conn.execute(
             text(
-                "SELECT pg_get_functiondef(oid) FROM pg_proc "
-                "WHERE proname = 'migrate_no_auth_data_to_user'"
-            )
-        ).scalar_one_or_none()
-
-
-def test_no_auth_trigger_function_stops_updating_prompts(engine: Engine) -> None:
-    """f7ca3e2f45d9 leaves this function for the first user to register on a
-    deployment that ran without auth. It must not name the dropped table."""
-    created = _no_auth_function(engine) is None
-    if created:
-        with engine.begin() as conn:
-            conn.execute(text(_NO_AUTH_FUNCTION))
+                'INSERT INTO "user" (id, email, hashed_password, is_active, '
+                "is_superuser, is_verified) VALUES (:id, :email, '', true, false, true)"
+            ),
+            {"id": placeholder, "email": revision.NO_AUTH_PLACEHOLDER_USER_EMAIL},
+        )
+        _add_prompt(
+            conn, prompt="Triage", content="Sort the bugs.", user_id=placeholder
+        )
+        conn.execute(text(revision.MIGRATE_NO_AUTH_TRIGGER_FUNCTION))
+        conn.execute(text(revision.MIGRATE_NO_AUTH_TRIGGER))
     try:
         upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
-        definition = _no_auth_function(engine)
-        assert definition is not None
-        assert "inputprompt" not in definition
-        assert 'UPDATE "notification"' in definition
-    finally:
-        if created:
-            with engine.begin() as conn:
+        # A rollback and a second upgrade before anyone registers.
+        downgrade_postgres(
+            database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
+        )
+        upgrade_postgres(database=POSTGRES_DB, config_name="alembic", revision=REVISION)
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    'INSERT INTO "user" (id, email, hashed_password, is_active, '
+                    "is_superuser, is_verified) "
+                    "VALUES (:id, :email, '', true, false, true)"
+                ),
+                {"id": signup, "email": f"first-{signup.hex[:8]}@example.com"},
+            )
+        with engine.connect() as conn:
+            assert (
                 conn.execute(
-                    text("DROP FUNCTION IF EXISTS migrate_no_auth_data_to_user()")
+                    text('SELECT count(*) FROM "user" WHERE id = :id'),
+                    {"id": placeholder},
+                ).scalar_one()
+                == 0
+            )
+            assert conn.execute(
+                text(
+                    "SELECT p.name FROM plugin p JOIN plugin_marketplace m "
+                    "ON m.id = p.marketplace_id WHERE m.owner_user_id = :id "
+                    "AND p.author_user_id = :id"
+                ),
+                {"id": signup},
+            ).scalars().all() == ["triage"]
+    finally:
+        with engine.begin() as conn:
+            conn.execute(
+                text(f'DROP TRIGGER IF EXISTS {revision.TRIGGER_NAME} ON "user"')
+            )
+            conn.execute(text(f"DROP FUNCTION IF EXISTS {revision.FUNCTION_NAME}()"))
+            for owner in (signup, placeholder):
+                conn.execute(
+                    text("DELETE FROM plugin WHERE author_user_id = :id"),
+                    {"id": owner},
                 )
+                conn.execute(text('DELETE FROM "user" WHERE id = :id'), {"id": owner})
