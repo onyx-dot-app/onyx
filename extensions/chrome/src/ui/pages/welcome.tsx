@@ -27,28 +27,29 @@ function StepDots({ step }: { step: 1 | 2 }) {
 function Welcome() {
   const managed = useManaged();
   const [step, setStep] = useState<1 | 2>(1);
-  const [domain, setDomain] = useState("");
+  const [localDomain, setDomain] = useState("");
   const [invalid, setInvalid] = useState(false);
-  const [newTab, setNewTab] = useState(true);
+  const [localNewTab, setNewTab] = useState<boolean | null>(null);
 
   useEffect(() => {
     void chrome.storage.local
       .get({ [KEYS.ONYX_DOMAIN]: "", [KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB]: true })
       .then((stored) => {
         const value = stored[KEYS.ONYX_DOMAIN];
-        if (typeof value === "string" && value) setDomain(value);
-        setNewTab(stored[KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB] !== false);
+        // A value that the user typed meanwhile stays.
+        if (typeof value === "string" && value)
+          setDomain((current) => current || value);
+        const storedNewTab = stored[KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB] !== false;
+        setNewTab((current) => current ?? storedNewTab);
       });
   }, []);
 
-  // Controls that policy sets show its value; the others keep what the user entered.
-  useEffect(() => {
-    if (managed?.domain != null) setDomain(normalizeDomain(managed.domain));
-    if (managed?.newTab != null) setNewTab(managed.newTab);
-  }, [managed]);
-
+  // Controls that policy sets show its value; the others show the user's.
   const domainManaged = managed?.domain != null;
   const newTabManaged = managed?.newTab != null;
+  const domain =
+    managed?.domain != null ? normalizeDomain(managed.domain) : localDomain;
+  const newTab = managed?.newTab ?? localNewTab ?? true;
 
   function onContinue() {
     const value = domain.trim();

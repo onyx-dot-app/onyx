@@ -121,14 +121,21 @@ export function initErrorModal(): void {
   ensureMounted();
 }
 
+// Each show or hide of the error starts a new request: a hide cancels a show
+// that still waits for the policy read.
+let errorRequest = 0;
+
 export function showErrorModal(url: string): void {
   ensureMounted();
-  void isNewTabOverrideManaged().then((managed) =>
-    set({ kind: "error", url, newTabManaged: !!managed })
-  );
+  const request = ++errorRequest;
+  void isNewTabOverrideManaged().then((managed) => {
+    if (request === errorRequest)
+      set({ kind: "error", url, newTabManaged: !!managed });
+  });
 }
 
 export function hideErrorModal(): void {
+  errorRequest += 1;
   if (shown?.kind === "error") set(null);
 }
 

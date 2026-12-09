@@ -17,16 +17,24 @@ function Options() {
   const [domain, setDomain] = useState("");
   const [newTab, setNewTab] = useState(false);
   const [saved, setSaved] = useState<"plain" | "newTab" | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef(0);
   const statusTimer = useRef(0);
+  // Only the newest read or edit shows: a read from before an edit is stale.
+  const latest = useRef(0);
 
   const domainManaged = managed?.domain != null;
   const newTabManaged = managed?.newTab != null;
+  // The controls wait for the policy and the first read of the settings.
+  const locked = managed === null || !loaded;
 
   useEffect(() => {
+    const read = ++latest.current;
     void Promise.all([getOnyxDomain(), getUseOnyxAsDefaultNewTab()]).then(([d, n]) => {
+      if (read !== latest.current) return;
       setDomain(String(d));
       setNewTab(!!n);
+      setLoaded(true);
     });
   }, [managed]);
 
@@ -52,12 +60,14 @@ function Options() {
   }
 
   function onDomain(value: string) {
+    latest.current += 1;
     setDomain(value);
     clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => save({ domain: value }), SAVE_DELAY_MS);
   }
 
   function onNewTab(value: boolean) {
+    latest.current += 1;
     setNewTab(value);
     save({ newTab: value });
   }
@@ -76,7 +86,7 @@ function Options() {
             id="onyx-domain"
             value={domain}
             placeholder="https://cloud.onyx.app"
-            variant={managed === null || domainManaged ? "disabled" : "primary"}
+            variant={locked || domainManaged ? "disabled" : "primary"}
             onChange={(event) => onDomain(event.target.value)}
             onBlur={() => setDomain(normalizeDomain(domain))}
           />
@@ -86,7 +96,7 @@ function Options() {
           <InputSwitch
             id="new-tab"
             checked={newTab}
-            disabled={managed === null || newTabManaged}
+            disabled={locked || newTabManaged}
             onCheckedChange={onNewTab}
           />
         </SettingRow>

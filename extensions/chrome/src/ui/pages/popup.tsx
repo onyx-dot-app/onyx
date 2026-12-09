@@ -39,7 +39,7 @@ const STATE_LABELS: Record<BrowserState, string> = {
   offline: "Offline",
   signed_out: "Sign in to Onyx",
   disabled: "Turned off",
-  // Not shown: the popup hides the row for a server without chat browser control.
+  // Shown only while a grant remains on a server without chat browser control
   unsupported: "Not available",
 };
 
@@ -116,15 +116,23 @@ function Popup() {
   const panelShortcut = usePanelShortcut();
   const [newTab, setNewTab] = useState<boolean | null>(null);
   const [control, reloadControl] = useBrowserControl();
+  // Only the newest read or edit shows: a read from before an edit is stale.
+  const newTabRead = useRef(0);
 
   useEffect(() => {
-    void getUseOnyxAsDefaultNewTab().then((value) => setNewTab(!!value));
+    const read = ++newTabRead.current;
+    void getUseOnyxAsDefaultNewTab().then((value) => {
+      if (read === newTabRead.current) setNewTab(!!value);
+    });
   }, [managed]);
 
   async function onNewTab(value: boolean) {
+    const edit = ++newTabRead.current;
     setNewTab(value);
     const updated = await setUseOnyxAsDefaultNewTab(value);
-    if (!updated) setNewTab(!!(await getUseOnyxAsDefaultNewTab()));
+    if (updated || edit !== newTabRead.current) return;
+    const stored = !!(await getUseOnyxAsDefaultNewTab());
+    if (edit === newTabRead.current) setNewTab(stored);
   }
 
   async function openSidePanel() {
@@ -170,7 +178,9 @@ function Popup() {
           </SettingRow>
           {newTabManaged ? <ManagedNote /> : null}
         </SettingsCard>
-        {control.state === "unsupported" ? null : (
+        {/* A server without chat browser control shows no row for it, unless
+            a grant still needs its Stop button. */}
+        {control.state === "unsupported" && !control.grant ? null : (
           <SettingsCard>
             <SettingRow label="Chat browser control">
               <Text font="secondary-body" color="text-03">
@@ -185,9 +195,15 @@ function Popup() {
                 gap={3}
                 height="fit"
               >
-                <Text font="secondary-body" color="text-04">
-                  {grantText(control)}
-                </Text>
+                <div className="min-w-0 flex-1">
+                  <Text
+                    font="secondary-body"
+                    color="text-04"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {grantText(control)}
+                  </Text>
+                </div>
                 <Button
                   variant="danger"
                   prominence="secondary"
