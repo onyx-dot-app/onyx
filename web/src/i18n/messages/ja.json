@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "プロバイダーの情報を入力すると、そのモデルを読み込みます。",
             "filteredDescription": "選択したフィルターに一致するモデルはありません。",
-            "addDescription": "下でモデル名を入力して追加してください。"
+            "addDescription": "下でモデル名を入力して追加してください。",
+            "fetchDescription": "まだモデルはありません。モデルを取得して一覧表示します。",
+            "fetchOrAddDescription": "まだモデルはありません。モデルを取得するか、下で名前を指定して追加します。"
           },
-          "item": "モデル",
           "field": {
             "description": "アプリ全体で使用できるモデルを選択します。",
             "title": "モデル"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "モデルを更新",
             "errorToast": "モデルを取得できませんでした"
+          },
+          "fetch": {
+            "label": "モデルを取得"
           },
           "row": {
             "decisionTag": {

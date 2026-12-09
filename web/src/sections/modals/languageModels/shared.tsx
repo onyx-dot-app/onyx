@@ -552,8 +552,9 @@ export function ModelAccessField() {
  */
 interface RefetchButtonProps {
   onRefetch: (signal: AbortSignal) => Promise<void> | void;
+  label: string | RichStr;
 }
-export function RefetchButton({ onRefetch }: RefetchButtonProps) {
+export function RefetchButton({ onRefetch, label }: RefetchButtonProps) {
   const t = useTranslations("admin.languageModels.modals");
   const abortRef = useRef<AbortController | null>(null);
   const [isFetching, setIsFetching] = useState(false);
@@ -567,8 +568,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
       prominence="tertiary"
       size="md"
       icon={isFetching ? IconLoader : SvgRefreshCw}
-      aria-label={t("models.refetch.label")}
-      tooltip={t("models.refetch.label")}
       onClick={async () => {
         abortRef.current?.abort();
         const controller = new AbortController();
@@ -589,7 +588,9 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
         }
       }}
       disabled={isFetching}
-    />
+    >
+      {label}
+    </Button>
   );
 }
 
@@ -1026,7 +1027,8 @@ export interface ModelSelectionFieldProps {
   onRefetch?: (signal: AbortSignal) => Promise<ModelConfiguration[]>;
   /** Called when the user adds a custom model by name. Enables the "Add Model" input. */
   onAddModel?: (modelName: string) => void;
-  /** Overrides the empty-state copy shown when no models are loaded. */
+  /** The empty list's line while the models cannot be fetched yet: what to
+   *  enter. Once they can, the header offers Fetch models. */
   emptyMessage?: string;
 }
 export function ModelSelectionField(props: ModelSelectionFieldProps) {
@@ -1221,7 +1223,14 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
                 ? t("models.deselectAllButton.label")
                 : t("models.selectAllButton.label")}
             </Button>
-            {refetch && <RefetchButton onRefetch={refetch} />}
+            {refetch && (
+              <RefetchButton
+                onRefetch={refetch}
+                label={t(
+                  hasAnyModel ? "models.refetch.label" : "models.fetch.label"
+                )}
+              />
+            )}
             {capabilityFilter.button}
           </Section>
         }
@@ -1230,7 +1239,15 @@ const ModelSelectionList = React.memo(function ModelSelectionList({
         hasModels={hasAnyModel}
         hasMatches={shownModels.length > 0 || shownImageModels.length > 0}
         loading={knownModelsLoading}
-        emptyDescription={emptyMessage}
+        emptyDescription={
+          refetch
+            ? t(
+                addModel
+                  ? "models.empty.fetchOrAddDescription"
+                  : "models.empty.fetchDescription"
+              )
+            : emptyMessage
+        }
         footer={
           <>
             {addModel && (

@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "Informe os dados do provedor para carregar seus modelos.",
             "filteredDescription": "Nenhum modelo corresponde aos filtros selecionados.",
-            "addDescription": "Adicione um modelo pelo nome abaixo."
+            "addDescription": "Adicione um modelo pelo nome abaixo.",
+            "fetchDescription": "Ainda não há modelos. Busque modelos para listá-los.",
+            "fetchOrAddDescription": "Ainda não há modelos. Busque modelos ou adicione um pelo nome abaixo."
           },
-          "item": "modelos",
           "field": {
             "description": "Selecione os modelos que podem ser usados em todo o app.",
             "title": "Modelos"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "Atualizar modelos",
             "errorToast": "Falha ao buscar os modelos"
+          },
+          "fetch": {
+            "label": "Buscar modelos"
           },
           "row": {
             "decisionTag": {

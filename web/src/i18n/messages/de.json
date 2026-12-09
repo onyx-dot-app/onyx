@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "Geben Sie die Daten des Anbieters ein, um seine Modelle zu laden.",
             "filteredDescription": "Keine Modelle entsprechen den ausgewählten Filtern.",
-            "addDescription": "Fügen Sie unten ein Modell anhand seines Namens hinzu."
+            "addDescription": "Fügen Sie unten ein Modell anhand seines Namens hinzu.",
+            "fetchDescription": "Noch keine Modelle. Rufen Sie Modelle ab, um sie aufzulisten.",
+            "fetchOrAddDescription": "Noch keine Modelle. Rufen Sie Modelle ab, oder fügen Sie unten eines nach Namen hinzu."
           },
-          "item": "Modelle",
           "field": {
             "description": "Wählen Sie die Modelle aus, die in der gesamten App verwendet werden dürfen.",
             "title": "Modelle"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "Modelle aktualisieren",
             "errorToast": "Die Modelle konnten nicht abgerufen werden"
+          },
+          "fetch": {
+            "label": "Modelle abrufen"
           },
           "row": {
             "decisionTag": {

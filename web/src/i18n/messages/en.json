@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "Enter the provider's details to load its models.",
             "filteredDescription": "No models match the selected filters.",
-            "addDescription": "Add a model by name below."
+            "addDescription": "Add a model by name below.",
+            "fetchDescription": "No models yet. Fetch models to list them.",
+            "fetchOrAddDescription": "No models yet. Fetch models or add one by name below."
           },
-          "item": "models",
           "field": {
             "description": "Select models to allow for usage throughout the app.",
             "title": "Models"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "Refresh models",
             "errorToast": "Failed to fetch models"
+          },
+          "fetch": {
+            "label": "Fetch models"
           },
           "row": {
             "decisionTag": {

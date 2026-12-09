@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "输入提供商的信息以加载其模型。",
             "filteredDescription": "没有与所选筛选条件匹配的模型。",
-            "addDescription": "在下方按名称添加模型。"
+            "addDescription": "在下方按名称添加模型。",
+            "fetchDescription": "还没有模型。获取模型以列出它们。",
+            "fetchOrAddDescription": "还没有模型。获取模型，或在下方按名称添加一个。"
           },
-          "item": "模型",
           "field": {
             "description": "选择可在整个应用中使用的模型。",
             "title": "模型"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "刷新模型",
             "errorToast": "获取模型失败"
+          },
+          "fetch": {
+            "label": "获取模型"
           },
           "row": {
             "decisionTag": {

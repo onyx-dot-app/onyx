@@ -6435,9 +6435,10 @@
           "empty": {
             "description": "제공자 정보를 입력하면 해당 모델을 불러옵니다.",
             "filteredDescription": "선택한 필터와 일치하는 모델이 없습니다.",
-            "addDescription": "아래에서 이름으로 모델을 추가하세요."
+            "addDescription": "아래에서 이름으로 모델을 추가하세요.",
+            "fetchDescription": "아직 모델이 없습니다. 모델을 가져와 나열하세요.",
+            "fetchOrAddDescription": "아직 모델이 없습니다. 모델을 가져오거나 아래에서 이름으로 추가하세요."
           },
-          "item": "모델",
           "field": {
             "description": "앱 전체에서 사용할 수 있는 모델을 선택하세요.",
             "title": "모델"
@@ -6451,6 +6452,9 @@
           "refetch": {
             "label": "모델 새로고침",
             "errorToast": "모델을 가져오지 못했습니다"
+          },
+          "fetch": {
+            "label": "모델 가져오기"
           },
           "row": {
             "decisionTag": {
