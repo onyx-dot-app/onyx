@@ -106,8 +106,9 @@ User activity events record metadata: ids, the agent, the model, tool names, and
 They do not record what the user typed or what the answer said.
 To add the user's query text to `chat.message_send` and `search.query`,
 turn on **Include Query Text** (`audit_include_query_text`).
-Onyx adds the text only when the query history setting is **normal**.
-When query history is **anonymized** or **disabled**, events never include query text. Answer text is never recorded.
+Onyx adds the text only when **Query History Visibility** is **Show with User Info** (`normal`).
+When **Query History Visibility** is **Anonymized** (`anonymized`) or **Hidden** (`disabled`),
+events never include query text. Answer text is never recorded.
 
 <Tip>
   Run Onyx with `LOG_FORMAT=json` so that *all* log records, not only audit events, are machine-parseable,
