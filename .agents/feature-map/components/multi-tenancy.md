@@ -281,7 +281,11 @@ through and refuses every other method with `TRIAL_READ_ONLY` (403,
 (`ee/onyx/configs/multi_tenant_gating_config.py`: sign-in, health, Talk to
 sales, the admin document explorer). GET routes that write, the OAuth
 callbacks, are refused too (`READ_ONLY_REFUSED_READS`). The rule is by method,
-so a route added later is covered; reads do no lookup. At day 21 the control plane gates the tenant before the delete.
+so a route added later is covered; reads do no lookup. Nothing runs for the
+tenant in the background: the cloud beat fan-out skips `get_paused_tenants()`
+(gated or read-only) except for the cleanup entries with `skip_gated: False`,
+the Discord bot drops the tenant, and the Slack bot answers with a read-only
+notice. At day 21 the control plane gates the tenant before the delete.
 
 **Playground onboarding.** The workspace creator's answers live in one KV record
 per tenant (`onyx/server/features/playground_onboarding/`, key

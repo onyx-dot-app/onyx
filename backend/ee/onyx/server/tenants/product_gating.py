@@ -70,6 +70,15 @@ def get_gated_tenants() -> set[str]:
     return _tenant_set(GATED_TENANTS_KEY)
 
 
+def get_read_only_tenants() -> set[str]:
+    return _tenant_set(READ_ONLY_TENANTS_KEY)
+
+
+def get_paused_tenants() -> set[str]:
+    """Tenants nothing may run for in the background: gated or read-only."""
+    return get_gated_tenants() | get_read_only_tenants()
+
+
 def is_tenant_gated(tenant_id: str, read_replica: bool = True) -> bool:
     """Fast O(1) check if tenant is in gated set (multi-tenant only).
 

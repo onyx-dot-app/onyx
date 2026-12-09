@@ -1228,11 +1228,23 @@ def _extract_channel_from_request(req: SocketModeRequest) -> str | None:
     return None
 
 
-def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) -> bool:
-    """Check if the current tenant is gated (suspended or license expired).
+_GATED_NOTICE = (
+    "Your organization's subscription has expired. Please contact your Onyx "
+    "administrator to restore access."
+)
+_READ_ONLY_NOTICE = (
+    "Your organization's Onyx playground trial has ended, so the bot is paused. "
+    "Please contact your Onyx administrator."
+)
 
-    Multi-tenant: checks the gated tenants Redis set (populated by control plane).
-    Self-hosted: checks the cached license metadata for expiry.
+
+def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) -> bool:
+    """Check if the current tenant is gated (suspended or license expired), or
+    a playground tenant in the read-only week after its trial.
+
+    Multi-tenant: checks the gated and read-only tenant Redis sets (populated
+    by the control plane). Self-hosted: checks the cached license metadata for
+    expiry.
 
     Returns True if blocked.
     """
@@ -1256,6 +1268,15 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
             if metadata.status == ApplicationStatus.GATED_ACCESS:
                 is_gated = True
 
+    notice = _GATED_NOTICE
+    if not is_gated:
+        is_gated = fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.product_gating",
+            "is_tenant_read_only",
+            False,
+        )(get_current_tenant_id())
+        notice = _READ_ONLY_NOTICE
+
     if not is_gated:
         return False
 
@@ -1278,9 +1299,7 @@ def _check_tenant_gated(client: TenantSocketModeClient, req: SocketModeRequest) 
                 client=client.web_client,
                 channel=channel,
                 thread_ts=thread_ts,
-                text=(
-                    "Your organization's subscription has expired. Please contact your Onyx administrator to restore access."
-                ),
+                text=notice,
             )
     logger.info("Blocked Slack request for gated tenant %s", get_current_tenant_id())
     return True

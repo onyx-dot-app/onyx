@@ -76,6 +76,19 @@ class TestUpdateTenantGating:
         assert removed == {"gated_tenants", "read_only_tenants"} - added
 
 
+class TestPausedTenants:
+    @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")
+    def test_paused_is_gated_and_read_only(self, mock_get_redis: MagicMock) -> None:
+        from ee.onyx.server.tenants.product_gating import get_paused_tenants
+
+        members = {"gated_tenants": [b"t_gated"], "read_only_tenants": [b"t_ro"]}
+        mock_redis = MagicMock()
+        mock_redis.set_members.side_effect = lambda key, limit: members[key]  # noqa: ARG005
+        mock_get_redis.return_value = mock_redis
+
+        assert get_paused_tenants() == {"t_gated", "t_ro"}
+
+
 class TestIsTenantReadOnly:
     @pytest.mark.parametrize("member", [True, False])
     @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")

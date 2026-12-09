@@ -50,9 +50,11 @@ class DiscordCacheManager:
             new_api_keys: dict[str, str] = {}
 
             try:
+                # Gated tenants, and playground tenants in their read-only
+                # week, get no bot.
                 gated = fetch_ee_implementation_or_noop(
                     "onyx.server.tenants.product_gating",
-                    "get_gated_tenants",
+                    "get_paused_tenants",
                     set(),
                 )()
 
