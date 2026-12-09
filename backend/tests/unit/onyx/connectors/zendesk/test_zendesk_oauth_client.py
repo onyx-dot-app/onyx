@@ -1,7 +1,7 @@
 import json
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs
 
 import pytest
@@ -28,9 +28,15 @@ class FakeZendesk:
     """Answers the requests a real session prepares, auth applied, without
     a network. Each handler returns (status, JSON body)."""
 
-    def __init__(self, token: Handler, api: Handler) -> None:
+    def __init__(
+        self,
+        token: Handler,
+        api: Handler,
+        token_headers: dict[str, str] | None = None,
+    ) -> None:
         self._token = token
         self._api = api
+        self._token_headers = token_headers or {}
         self.token_requests: list[dict[str, list[str]]] = []
         self.api_authorizations: list[str | None] = []
 
@@ -47,6 +53,8 @@ class FakeZendesk:
         response = requests.Response()
         response.status_code = status
         response._content = json.dumps(payload).encode()
+        if url == TOKEN_URL:
+            response.headers.update(self._token_headers)
         response.request = request
         response.url = url
         return response
@@ -80,14 +88,16 @@ def _gateway(credentials: dict[str, Any]) -> ZendeskSourceOperations:
     )
 
 
-def _run(fake: FakeZendesk, action: Callable[[], Any]) -> Any:
+def _run(
+    fake: FakeZendesk, action: Callable[[], Any], sleep: MagicMock | None = None
+) -> Any:
     with (
         patch.object(
             requests.Session,
             "send",
             lambda _session, request, **_kwargs: fake.send(request),
         ),
-        patch("time.sleep"),
+        patch("time.sleep", sleep or MagicMock()),
     ):
         return action()
 
@@ -169,6 +179,23 @@ def test_a_token_endpoint_outage_is_retried() -> None:
 
     assert _run(fake, _gateway(OAUTH_CREDENTIALS).get_me).id == 7
     assert len(fake.token_requests) == 2
+
+
+def test_a_rate_limited_token_request_waits_as_zendesk_asks() -> None:
+    answers: list[tuple[int, Any]] = [
+        (429, {}),
+        (200, {"access_token": "token-1", "expires_in": 1800}),
+    ]
+    fake = FakeZendesk(
+        token=lambda _request: answers.pop(0),
+        api=_me,
+        token_headers={"Retry-After": "7"},
+    )
+    sleep = MagicMock()
+
+    assert _run(fake, _gateway(OAUTH_CREDENTIALS).get_me, sleep).id == 7
+    assert len(fake.token_requests) == 2
+    sleep.assert_any_call(7)
 
 
 def test_a_credential_without_a_method_uses_the_fields_it_holds() -> None:

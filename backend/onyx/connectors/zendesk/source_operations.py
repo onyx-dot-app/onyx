@@ -169,6 +169,10 @@ class ZendeskOAuthClientAuth(AuthBase):
                 },
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
+        if response.status_code == 429:
+            retry_after = parse_retry_after_seconds(response.headers.get("Retry-After"))
+            if retry_after is not None:
+                time.sleep(min(retry_after, _MAX_RETRY_AFTER_SLEEP_SECONDS))
         if response.status_code == 429 or response.status_code >= 500:
             # Raised as an HTTP error so the request's retry policy applies.
             response.raise_for_status()
