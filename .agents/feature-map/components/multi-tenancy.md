@@ -131,6 +131,17 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Control plane registration.** After the schema and the `user_tenant_mapping`
+row exist, `register_tenant_with_control_plane` calls `POST /tenants/create`
+(skipped in `DEV_MODE`). A tenant with a mapping and no control plane row runs
+with no billing, trial gating or decommission. So on any failure, signup calls
+`rollback_tenant_provisioning`. It drops the schema (a pool tenant is dropped,
+not put back), the mappings, any `available_tenant` row and the shard
+placement, so a retry provisions a new tenant. A control plane 409 (the email
+already owns a Cloud tenant) becomes `CONFLICT`; any other failure becomes
+`INTERNAL_ERROR`. Each failure logs at ERROR with the stable text in
+`CONTROL_PLANE_REGISTRATION_FAILED_LOG`, which alerts match.
+
 **Decommission (Cloud).** The control plane selects idle gated tenants and
 calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
 `tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
