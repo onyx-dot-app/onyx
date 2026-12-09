@@ -43,7 +43,6 @@ export default function DefaultModelRow<Nullable extends boolean = false>({
       title={title}
       description={description}
       error={error}
-      center
       withLabel
       fillInput
       disabled={locked}
