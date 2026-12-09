@@ -14357,7 +14357,7 @@
           "description": "这是企业版功能，在 Playground 中不可用。您自己的 Onyx 包含此功能。[联系销售]({salesUrl})"
         },
         "ownBudgets": {
-          "description": "playground 的上限由 Onyx 设定。在你自己的 Onyx 中，你可以在这里为工作区、组和成员设定预算。"
+          "description": "playground 的上限由 Onyx 设定。在你自己的 Onyx 中，你可以在这里为工作区、组和成员设定预算。[联系销售]({salesUrl})"
         },
         "ownKeys": {
           "description": "我们已配置自己的模型密钥，方便您试用这些功能。您自己的 Onyx 使用您的密钥运行。[联系销售]({salesUrl})"
