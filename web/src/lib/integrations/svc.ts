@@ -1,4 +1,4 @@
-import { fetchErrorDetail, fetchErrorFrom } from "@/lib/fetcher";
+import { fetchErrorWithDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   AdminIntegrationDetail,
@@ -48,9 +48,7 @@ async function request(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    const error = await fetchErrorFrom(res, `Request failed (${res.status})`);
-    error.message = fetchErrorDetail(error) ?? error.message;
-    throw error;
+    throw await fetchErrorWithDetail(res, `Request failed (${res.status})`);
   }
   return res;
 }

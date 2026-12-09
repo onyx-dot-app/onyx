@@ -1,9 +1,16 @@
 import { render, screen } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
+import { toast } from "@opal/layouts";
+import { FetchError } from "@/lib/fetcher";
 import {
   SalesPanelContext,
+  usePlaygroundRefusalToast,
   useSalesHandoff,
 } from "@/lib/playground-sales/hooks";
+
+jest.mock("@opal/layouts", () => ({
+  toast: { error: jest.fn() },
+}));
 
 let mockSettings: {
   is_playground?: boolean;
@@ -83,5 +90,61 @@ describe("sales handoff", () => {
   test("an admin gets no handoff outside the panel's provider", () => {
     render(<Probe />);
     expect(screen.getByTestId("handoff")).toHaveTextContent("none|");
+  });
+});
+
+describe("playground refusal toast", () => {
+  const refusal = new FetchError("x", 429, {
+    detail: "Your team has used the playground's 1 GB of file storage.",
+    policy: "playground",
+  });
+
+  function RefusalProbe({ error }: { error: unknown }) {
+    const showRefusal = usePlaygroundRefusalToast();
+    return (
+      <button onClick={() => showRefusal(error) || toast.error("own message")}>
+        fail
+      </button>
+    );
+  }
+
+  async function failWith(error: unknown) {
+    render(
+      <SalesPanelContext.Provider value={mockOpen}>
+        <RefusalProbe error={error} />
+      </SalesPanelContext.Provider>
+    );
+    await userEvent.click(screen.getByRole("button", { name: "fail" }));
+  }
+
+  beforeEach(() => {
+    jest.mocked(toast.error).mockClear();
+    mockOpen.mockClear();
+  });
+
+  test("an admin gets the sentence and an action that opens the panel", async () => {
+    await failWith(refusal);
+
+    const [text, options] = jest.mocked(toast.error).mock.calls[0]!;
+    expect(text).toBe(refusal.info?.detail);
+    options?.action?.onClick();
+    expect(mockOpen).toHaveBeenCalledWith("refusal-toast");
+  });
+
+  test("a member reads the way to their admin", async () => {
+    mockIsAdmin = false;
+    await failWith(refusal);
+
+    expect(toast.error).toHaveBeenCalledWith(
+      `${refusal.info?.detail} Contact your admin.`,
+      undefined
+    );
+  });
+
+  test("any other error is left to the caller", async () => {
+    await failWith(new FetchError("x", 500, { detail: "Boom." }));
+
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith("own message");
   });
 });

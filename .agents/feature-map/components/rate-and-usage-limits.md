@@ -33,7 +33,7 @@ limits are CE.
 - **A playground admin** sees the data caps, all but storage, before hitting
   them: the catalog,
   the connectors list and the add-connector form carry a "Playground limits"
-  notice with what is used of the 5 connectors and a "Talk to sales" link. At
+  notice with what is used of the 5 connectors and the way to sales. At
   the cap the notice turns to a warning and the create button is disabled; the
   server refuses a sixth either way, with a sentence that names the cap. The
   web connector's form shows the recursive crawl disabled, with the
@@ -54,9 +54,10 @@ limits are CE.
   in the trial, over all their chats and whichever way they send them. The 101st is refused: sent directly
   it is not saved; queued behind a running answer, it is saved and the
   refusal is its answer.
-  Anyone who hits a limit sees one sentence: what ran out, when it opens
-  again if it does, and "talk to sales". The chat banner adds that it is a
-  playground limit, that their own Onyx has none, and a "Talk to sales" link.
+  Anyone who hits a limit sees one sentence: what ran out, and when it opens
+  again if it does. The web adds the way to sales: Talk to sales for an
+  admin, "Contact your admin." for a member. The chat banner adds that it is
+  a playground limit and that their own Onyx has none.
   It shows no countdown and no count or amount: the only countdown on the
   playground is the trial's days left. A connector run stopped by the chunk
   cap shows the same sentence on its failed run.
@@ -554,7 +555,7 @@ rejected signup attempt still counts.
   token budgets, and the gateway also checks the managed-key cost cap.
 - **The refusal sentence is written on the server, and names no date.** Five
   surfaces show the same text, so one function writes it; the web adds only the
-  playground line and the sales link. The sentence says when the limit opens
+  playground line and the way to sales, which depends on who reads it. The sentence says when the limit opens
   again in words ("when the next trial week starts"), so nobody reads a UTC
   date. `reset_at` and `Retry-After` are still sent for API clients, and the
   cloud token-budget banner keeps its countdown; a playground refusal shows

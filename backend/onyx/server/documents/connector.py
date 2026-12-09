@@ -212,7 +212,7 @@ from onyx.server.documents.models import (
     StoredFileSize,
 )
 from onyx.server.federated.models import FederatedConnectorStatus
-from onyx.server.models import StatusResponse
+from onyx.server.models import LimitPolicyName, StatusResponse
 from onyx.server.security.store import get_security_settings
 from onyx.server.usage_limits import (
     check_connector_cap,
@@ -492,7 +492,8 @@ def _refuse_files_over(sizes: list[StoredFileSize], max_bytes: int) -> None:
                 f"This is a playground limit. {file.name} is "
                 f"{-(-file.size // _BYTES_PER_MB)} MB, and the playground takes "
                 f"files of up to {max_bytes // _BYTES_PER_MB} MB. Upload a "
-                "smaller file, or talk to sales to raise it.",
+                "smaller file.",
+                extra={"policy": LimitPolicyName.PLAYGROUND.value},
             )
 
 

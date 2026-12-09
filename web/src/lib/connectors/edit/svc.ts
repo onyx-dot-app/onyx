@@ -1,4 +1,8 @@
-import type { ErrorResponseBody } from "@/lib/fetcher";
+import {
+  fetchErrorWithDetail,
+  type ErrorResponseBody,
+  type FetchError,
+} from "@/lib/fetcher";
 import type { FileUploadResponse } from "@/lib/fileConnector";
 import type {
   ConnectorEditApplyRequest,
@@ -11,14 +15,15 @@ function editUrl(ccPairId: number, path: string): string {
   return `/api/manage/admin/cc-pair/${ccPairId}/edit/${path}`;
 }
 
+/** A failed response as a `FetchError` whose message is its error detail, or
+ * its status when it has none. */
+function editErrorFrom(response: Response): Promise<FetchError> {
+  return fetchErrorWithDetail(response, `${response.status}`);
+}
+
 /** The error detail of a failed response, or its status when it has none. */
 export async function errorDetailOf(response: Response): Promise<string> {
-  try {
-    const body: ErrorResponseBody = await response.json();
-    return body.detail ?? body.message ?? `${response.status}`;
-  } catch {
-    return `${response.status}`;
-  }
+  return (await editErrorFrom(response)).message;
 }
 
 /**
@@ -40,7 +45,7 @@ export async function stageEditFiles(
     method: "POST",
     body: formData,
   });
-  if (!response.ok) throw new Error(await errorDetailOf(response));
+  if (!response.ok) throw await editErrorFrom(response);
   return response.json();
 }
 

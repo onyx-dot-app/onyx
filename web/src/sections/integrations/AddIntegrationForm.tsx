@@ -80,6 +80,12 @@ import {
   signInPayload,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
+import {
+  usePlaygroundRefusalToast,
+  useSalesHandoff,
+} from "@/lib/playground-sales/hooks";
+import { salesHandoffParts } from "@/lib/playground-sales/utils";
+import SalesActionButton from "@/sections/playground-sales/SalesActionButton";
 
 export type AddIntegrationStart =
   | { kind: "mcp_server" }
@@ -175,6 +181,7 @@ export default function AddIntegrationForm({
   onClose,
 }: AddIntegrationFormProps) {
   const t = useTranslations("admin.integrations.add");
+  const showRefusal = usePlaygroundRefusalToast();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
@@ -184,6 +191,7 @@ export default function AddIntegrationForm({
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
+  const capHandoff = useSalesHandoff("caps-notice");
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   // A link can open a kind the menu greys out at its cap.
   const flowAtCap =
@@ -501,7 +509,8 @@ export default function AddIntegrationForm({
     } catch (error) {
       if (error instanceof FetchError)
         setLineErrors(error.info?.line_errors ?? []);
-      toast.error(error instanceof Error ? error.message : t("createFailed"));
+      if (!showRefusal(error))
+        toast.error(error instanceof Error ? error.message : t("createFailed"));
       setBusy(false);
     }
   }
@@ -850,13 +859,18 @@ export default function AddIntegrationForm({
     step !== "setup" && flow !== "preset"
       ? t(`modal.${flow}.description`)
       : undefined;
+  const atCap = salesHandoffParts(
+    capsT(flow === "mcp_server" ? "mcpServersTooltip" : "customApisTooltip"),
+    capHandoff
+  );
   const body = flowAtCap ? (
     <MessageCard
       variant="warning"
       title={capsT("title")}
-      description={capsT(
-        flow === "mcp_server" ? "mcpServersTooltip" : "customApisTooltip"
-      )}
+      description={atCap.text}
+      rightChildren={
+        atCap.action && <SalesActionButton action={atCap.action} />
+      }
     />
   ) : (
     <>

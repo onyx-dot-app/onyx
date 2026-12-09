@@ -138,6 +138,7 @@ def test_a_connector_file_over_the_limit_is_refused_before_anything_is_saved(
 
     assert raised.value.error_code == OnyxErrorCode.PAYLOAD_TOO_LARGE
     assert "large.txt" in raised.value.detail
+    assert raised.value.extra == {"policy": "playground"}
     mock_get_store.return_value.save_file.assert_not_called()
 
 

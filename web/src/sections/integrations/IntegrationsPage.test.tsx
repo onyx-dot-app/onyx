@@ -617,11 +617,8 @@ test("on the playground, shows the caps and disables an add option at its cap", 
       escaped(filled(capsCopy.customApis, { used: 1, limit: 5 }))
     )
   ).toBeInTheDocument();
-  // The markdown source, since react-markdown is stubbed above.
   expect(
-    screen.getByText(
-      /\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/
-    )
+    screen.getByText(escaped(capsCopy.integrationsFooter))
   ).toBeInTheDocument();
 
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
@@ -636,7 +633,7 @@ test("on the playground, shows the caps and disables an add option at its cap", 
 
   await user.hover(mcp);
   expect(
-    (await screen.findAllByText(capsCopy.mcpServersTooltip))[0]
+    (await screen.findAllByText(escaped(capsCopy.mcpServersTooltip)))[0]
   ).toBeInTheDocument();
 });
 
@@ -650,7 +647,7 @@ test("at the MCP cap, a link that opens the MCP form shows the cap instead", asy
   render(<IntegrationsPage />);
 
   expect(
-    await screen.findByText(capsCopy.mcpServersTooltip)
+    await screen.findByText(escaped(capsCopy.mcpServersTooltip))
   ).toBeInTheDocument();
   expect(mockProbe).not.toHaveBeenCalled();
 });

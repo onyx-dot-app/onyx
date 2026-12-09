@@ -8,7 +8,9 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import type { PlaygroundCaps } from "@/lib/playground/caps";
 import { markdown } from "@opal/utils";
 import type { RichStr } from "@opal/types";
-import { CONTACT_SALES_URL } from "@/lib/constants";
+import { useSalesHandoff } from "@/lib/playground-sales/hooks";
+import type { SalesAction } from "@/lib/playground-sales/types";
+import { salesHandoffParts, withSalesTail } from "@/lib/playground-sales/utils";
 import {
   PLAYGROUND_FEATURE_REASON,
   PlaygroundRestrictionReason,
@@ -37,13 +39,15 @@ export interface PlaygroundRestriction {
   reason: PlaygroundRestrictionReason | undefined;
   title: string;
   description: RichStr;
+  /** Opens the Talk to sales panel, for an admin. */
+  action: SalesAction | null;
   tooltip: string;
 }
 
 /**
  * Whether `featureKey` is restricted here, with the copy every restricted
  * surface shows: a short title, the one-line reason for that feature with the
- * sales link, and a tooltip for a disabled control.
+ * way to sales, and a tooltip for a disabled control.
  *
  *   const { restricted, description } = usePlaygroundRestriction(PlaygroundRestrictedFeature.SSO);
  *
@@ -55,6 +59,7 @@ export function usePlaygroundRestriction(
   const t = useTranslations("common.playground");
   const { playground_restrictions } = useSettings();
   const restrictions = usePlaygroundRestrictions();
+  const handoff = useSalesHandoff("restricted-feature");
   // The server always sends the list, so its absence means the core settings
   // have not arrived: still loading, or failed and retrying. The branding
   // request does not change this, unlike the settings hook's own flags.
@@ -65,31 +70,52 @@ export function usePlaygroundRestriction(
       ? PLAYGROUND_FEATURE_REASON[featureKey]
       : undefined;
   return useMemo(() => {
-    const args = { salesUrl: CONTACT_SALES_URL };
     // Literal keys, so the message ids stay statically checkable.
-    let description: string;
+    let reasonLine: string;
     switch (reason) {
       case PlaygroundRestrictionReason.OWN_KEYS:
-        description = t("restricted.ownKeys.description", args);
+        reasonLine = t("restricted.ownKeys.description");
         break;
       case PlaygroundRestrictionReason.SWITCHED_OFF:
-        description = t("restricted.switchedOff.description", args);
+        reasonLine = t("restricted.switchedOff.description");
         break;
       case PlaygroundRestrictionReason.OWN_BUDGETS:
-        description = t("restricted.ownBudgets.description", args);
+        reasonLine = t("restricted.ownBudgets.description");
         break;
       default:
-        description = t("restricted.enterprise.description", args);
+        reasonLine = t("restricted.enterprise.description");
     }
+    const { text, action } = salesHandoffParts(reasonLine, handoff);
     return {
       known,
       restricted,
       reason,
       title: t("restricted.title"),
-      description: markdown(description),
+      description: markdown(text),
+      action,
       tooltip: t("restricted.tooltip"),
     };
-  }, [known, restricted, reason, t]);
+  }, [known, restricted, reason, handoff, t]);
+}
+
+export interface PlaygroundCapTooltips {
+  connectors: string;
+  mcpServers: string;
+  customApis: string;
+}
+
+/** What a control disabled at a playground cap says, with the way to sales. */
+export function usePlaygroundCapTooltips(): PlaygroundCapTooltips {
+  const t = useTranslations("common.playground.caps");
+  const handoff = useSalesHandoff("caps-notice");
+  return useMemo(
+    () => ({
+      connectors: withSalesTail(t("connectorsTooltip"), handoff),
+      mcpServers: withSalesTail(t("mcpServersTooltip"), handoff),
+      customApis: withSalesTail(t("customApisTooltip"), handoff),
+    }),
+    [t, handoff]
+  );
 }
 
 /** The playground's caps for this tenant, of the kinds the user manages:

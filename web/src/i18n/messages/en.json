@@ -12320,7 +12320,7 @@
       },
       "rateLimitBanner": {
         "playground": {
-          "text": "This is a playground limit. Your own Onyx has none. <link>Talk to sales</link>."
+          "text": "This is a playground limit. Your own Onyx has none."
         },
         "defaultError": {
           "text": "You've reached your usage limit."
@@ -14505,30 +14505,30 @@
     },
     "playground": {
       "caps": {
-        "connectorsTooltip": "The playground's connector limit is reached. Remove one, or talk to sales.",
+        "connectorsTooltip": "The playground's connector limit is reached. Remove one to add another.",
         "title": "Playground Limits",
-        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit. [Talk to sales]({salesUrl})",
-        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one, or [talk to sales]({salesUrl}) to raise it.",
+        "connectors": "Connectors: {used} of {limit} connectors set up. Your own Onyx has no such limit.",
+        "connectorsReached": "Your team has reached the playground's limit of {limit} connectors. Remove one to add another.",
         "sitemapPages": "On the playground, a web connector's sitemap may list up to {limit} pages. Your own Onyx has no such limit.",
         "connectorFileSize": "On the playground, each uploaded file may be up to {limit} MB, and each file in a zip counts on its own. Your own Onyx has no such limit.",
         "mcpServers": "MCP servers: {used} of {limit} added.",
         "customApis": "Custom APIs (OpenAPI or GraphQL): {used} of {limit} added.",
-        "integrationsFooter": "When you reach a limit, remove one to add another. Your own Onyx has no such limits. [Talk to sales]({salesUrl})",
-        "mcpServersTooltip": "The playground's limit of MCP servers is reached. Remove one, or talk to sales.",
-        "customApisTooltip": "The playground's limit of custom APIs is reached. Remove one, or talk to sales."
+        "integrationsFooter": "When you reach a limit, remove one to add another. Your own Onyx has no such limits.",
+        "mcpServersTooltip": "The playground's limit of MCP servers is reached. Remove one to add another.",
+        "customApisTooltip": "The playground's limit of custom APIs is reached. Remove one to add another."
       },
       "restricted": {
         "enterprise": {
-          "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
+          "description": "This is an Enterprise feature. It is not available on the playground. Your own Onyx has it."
         },
         "ownBudgets": {
-          "description": "Onyx sets the playground's limits. On your own Onyx you set budgets for the workspace, groups and people here. [Talk to sales]({salesUrl})"
+          "description": "Onyx sets the playground's limits. On your own Onyx you set budgets for the workspace, groups and people here."
         },
         "ownKeys": {
-          "description": "We set up our own model keys so you can try the features. Your own Onyx runs on your keys. [Talk to sales]({salesUrl})"
+          "description": "We set up our own model keys so you can try the features. Your own Onyx runs on your keys."
         },
         "switchedOff": {
-          "description": "This feature is switched off on the playground. Your own Onyx has it. [Talk to sales]({salesUrl})"
+          "description": "This feature is switched off on the playground. Your own Onyx has it."
         },
         "title": "Playground Limit",
         "tooltip": "Not available on the playground. Your own Onyx has it."

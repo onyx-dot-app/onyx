@@ -2,7 +2,14 @@ import type { IconFunctionComponent } from "@opal/types";
 
 /** Where an admin opened the Talk to sales panel; sales reads it in the lead
  * email as "Opened from". */
-export const SALES_SOURCES = ["corner", "deep-link"] as const;
+export const SALES_SOURCES = [
+  "corner",
+  "deep-link",
+  "caps-notice",
+  "restricted-feature",
+  "chat-limit",
+  "refusal-toast",
+] as const;
 export type SalesSource = (typeof SALES_SOURCES)[number];
 
 export function isSalesSource(value: string): value is SalesSource {

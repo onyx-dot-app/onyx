@@ -16,6 +16,7 @@ import {
 } from "@/lib/connectors/edit/files";
 import { stageEditFiles } from "@/lib/connectors/edit/svc";
 import { CONNECTOR_FILES_PAGE_SIZE } from "@/lib/fileConnector";
+import { usePlaygroundRefusalToast } from "@/lib/playground-sales/hooks";
 
 export interface EditFileLocationsProps {
   ccPairId: number;
@@ -33,6 +34,7 @@ export default function EditFileLocations({
   onUploadingChange,
 }: EditFileLocationsProps) {
   const t = useTranslations("admin.connectorEdit.files");
+  const showRefusal = usePlaygroundRefusalToast();
   const [locations, , locationsHelpers] = useField<string[] | undefined>(
     "file_locations"
   );
@@ -91,6 +93,7 @@ export default function EditFileLocations({
       );
       void zipMetadataHelpers.setValue(staged.zip_metadata_file_id);
     } catch (error) {
+      if (showRefusal(error)) return;
       toast.error(
         t("uploadFailed.toast", {
           detail: error instanceof Error ? error.message : "",
