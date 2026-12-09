@@ -59,6 +59,10 @@ export interface PersonaOwnerGroup {
 export interface AgentActionSettings {
   default?: LinkValue;
   actions?: Record<string, LinkValue>;
+  /** Per action key: argument name to value template. The model does not see
+   * these arguments. A template is literal text with `{{header.Name}}`
+   * placeholders, filled from the chat request headers. */
+  argument_overrides?: Record<string, Record<string, string>>;
 }
 
 export interface AgentIntegrationInput {

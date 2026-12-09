@@ -24,6 +24,7 @@ import messages from "@/i18n/messages/en.json";
 
 const copy = messages.customize.integrationPage;
 const menuCopy = messages.integrations.menu;
+const stateCopy = messages.customize.catalog.state;
 const shareCopy = messages.integrations.share;
 const AUTHORIZATION_URL = "https://linear.app/oauth/authorize?state=attempt-1";
 const mockLoadPage = jest.fn();
@@ -76,7 +77,7 @@ afterEach(() => {
   mockGlobalHolder = false;
 });
 
-test("shows the status, Connect and the admin setting of each action", async () => {
+test("shows the status, Install and the admin setting of each action", async () => {
   open(makeMemberIntegration(), {
     "/api/action-policies/integration/1": {
       users_can_save_always_allow: false,
@@ -100,13 +101,15 @@ test("shows the status, Connect and the admin setting of each action", async () 
     },
   });
   expect(
-    await screen.findByRole("button", { name: "Connect Linear" })
+    await screen.findByRole("button", { name: "Install Linear" })
   ).toBeVisible();
-  expect(screen.getByText("Installed. Sign in to use it.")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Install Linear" })
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText("Not installed")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Not connected/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
 
+  await user().click(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
+  );
   expect(await screen.findByText("List issues")).toBeVisible();
   const pressed = (name: string) =>
     within(screen.getByRole("group", { name: `How ${name} runs` }))
@@ -120,11 +123,61 @@ test("shows the status, Connect and the admin setting of each action", async () 
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
-test("an integration the user cannot see shows the error state", async () => {
+test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
   window.history.replaceState(null, "", "/app/customize/integrations/9");
   mockFetch({ "/api/integrations": [makeMemberIntegration()] });
   render(<CustomizeIntegrationPage integrationId={9} />);
-  expect(await screen.findByText(copy.loadFailed)).toBeVisible();
+  expect(
+    await screen.findByText(
+      "This integration is not available to you, or it was removed."
+    )
+  ).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: messages.customize.tabs.integrations })
+  ).toHaveAttribute("href", "/app/customize/integrations");
+});
+
+test("the Actions tab shows only for an integration with actions", async () => {
+  open(makeMemberIntegration(), {
+    "/api/action-policies/integration/1": {
+      users_can_save_always_allow: false,
+      actions: [],
+    },
+  });
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.overview })
+  ).toBeVisible();
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("tab", { name: copy.tabs.actions })
+    ).not.toBeInTheDocument()
+  );
+});
+
+test("the Actions tab shows its error and Retry when the actions fail to load", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/1?tab=actions"
+  );
+  mockFetch({
+    "/api/integrations": [makeMemberIntegration()],
+    "/api/action-policies/integration/1": () =>
+      new Response("{}", { status: 500 }),
+  });
+  render(<CustomizeIntegrationPage integrationId={1} />);
+
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
+  ).toBeVisible();
+  expect(
+    await screen.findByText(messages.plugins.member.alwaysAllow.loadFailed)
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: messages.plugins.member.alwaysAllow.retry.label,
+    })
+  ).toBeVisible();
 });
 
 test("the member installs an integration", async () => {
@@ -156,7 +209,7 @@ test("a Required integration cannot be uninstalled; its menu offers Disconnect",
       access: makeAccess({ state: "on", installation_policy: "REQUIRED" }),
     })
   );
-  expect(await screen.findByText(copy.access.required)).toBeVisible();
+  expect(await screen.findByText(stateCopy.required)).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Uninstall Linear" })
   ).not.toBeInTheDocument();
@@ -168,6 +221,19 @@ test("a Required integration cannot be uninstalled; its menu offers Disconnect",
   expect(
     await screen.findByRole("menuitem", { name: menuCopy.disconnect })
   ).toBeVisible();
+});
+
+test("an integration that waits for setup is not Required yet", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "not_set_up", reason: null },
+      access: makeAccess({ installation_policy: "REQUIRED", can_manage: true }),
+    })
+  );
+  expect(
+    await screen.findByText(messages.customize.integrations.row.status.notSetUp)
+  ).toBeVisible();
+  expect(screen.queryByText(stateCopy.required)).not.toBeInTheDocument();
 });
 
 test("an integration with no access shows the reason and the owner", async () => {
@@ -197,6 +263,78 @@ test("an integration with no access shows the reason and the owner", async () =>
   ).not.toBeInTheDocument();
 });
 
+test("Overview shows the description beside the facts, as a skill page does", async () => {
+  open(
+    makeMemberIntegration({
+      description: "Tracks issues.",
+      access: makeAccess({
+        owner_email: "ana@example.com",
+        shared_with_everyone: false,
+      }),
+    })
+  );
+  const description = await screen.findByText("Tracks issues.");
+  expect(description).toBeVisible();
+  expect(screen.getByText(messages.customize.detail.description)).toBeVisible();
+  // The facts show at once, with no Advanced fold, and the header holds no
+  // second copy of the description.
+  expect(screen.getByText(copy.overview.type)).toBeVisible();
+  expect(screen.getByText(copy.overview.owner)).toBeVisible();
+  expect(screen.getByText("ana@example.com")).toBeVisible();
+  expect(screen.getAllByText("Tracks issues.")).toHaveLength(1);
+  expect(
+    screen.queryByRole("button", { name: "Advanced" })
+  ).not.toBeInTheDocument();
+});
+
+test("Overview shows the ready-made app's description when the integration has none", async () => {
+  open(makeMemberIntegration({ description: null, preset_id: "LINEAR" }));
+  expect(
+    await screen.findByText(
+      messages.customize.integrations.presetDescriptions.LINEAR
+    )
+  ).toBeVisible();
+});
+
+test("Overview of a custom integration with no description shows its kind and host", async () => {
+  open(makeMemberIntegration({ description: null }));
+  expect(await screen.findByText("MCP · mcp.linear.app")).toBeVisible();
+});
+
+test.each([
+  {
+    who: "You for the user's own integration of the organization",
+    access: { is_owner: true, shared_with_everyone: true },
+    owner: copy.overview.you,
+  },
+  {
+    who: "Organization for an integration of the organization",
+    access: { shared_with_everyone: true },
+    owner: copy.overview.organization,
+  },
+  {
+    who: "no owner when the server hides it",
+    access: {
+      state: "no_access",
+      owner_email: null,
+      shared_with_everyone: false,
+    },
+    owner: null,
+  },
+] as const)("Overview names as owner $who", async ({ access, owner }) => {
+  open(makeMemberIntegration({ access: makeAccess(access) }));
+  await screen.findByText(copy.overview.type);
+  if (owner === null) {
+    expect(screen.queryByText(copy.overview.owner)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(copy.overview.organization)
+    ).not.toBeInTheDocument();
+  } else {
+    expect(screen.getByText(copy.overview.owner)).toBeVisible();
+    expect(screen.getByText(owner)).toBeVisible();
+  }
+});
+
 test("Uninstall shows after the API key form connects", async () => {
   const integration = makeMemberIntegration({
     id: 2,
@@ -206,8 +344,15 @@ test("Uninstall shows after the API key form connects", async () => {
   });
   let state: MemberIntegration["status"]["state"] = "not_connected";
   open(integration, {
+    // The server reports the integration on once the user is signed in.
     "/api/integrations": () => [
-      { ...integration, status: { state, reason: null } },
+      {
+        ...integration,
+        status: { state, reason: null },
+        access: makeAccess({
+          state: state === "connected" ? "on" : "sign_in",
+        }),
+      },
     ],
     "PUT /api/integrations/2/enabled": integration,
     "PUT /api/integrations/2/connection": () => {
@@ -217,9 +362,8 @@ test("Uninstall shows after the API key form connects", async () => {
   });
   const u = user();
   const connect = await screen.findByRole("button", {
-    name: "Connect Reports API",
+    name: "Install Reports API",
   });
-  expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   await u.click(connect);
   const dialog = await screen.findByRole("dialog");
   await u.type(within(dialog).getByLabelText("API Token"), "secret-1");
@@ -278,10 +422,6 @@ test("a cancel after a list refresh still rolls back the install", async () => {
   await act(async () => {
     await refresh();
   });
-  // The list now says sign_in, and the attempt still reads as an install.
-  expect(
-    screen.getByRole("button", { name: "Install Reports API", hidden: true })
-  ).toBeInTheDocument();
   await u.keyboard("{Escape}");
 
   await waitFor(() => expect(enabled).toBe(false));
@@ -290,29 +430,10 @@ test("a cancel after a list refresh still rolls back the install", async () => {
   ).toHaveLength(2);
 });
 
-test("an integration that is on with no sign-in stays installed", async () => {
+test("a member who never signed in sees only Install", async () => {
   open(
     makeMemberIntegration({
       status: { state: "not_connected", reason: null },
-    })
-  );
-  expect(
-    await screen.findByRole("button", { name: "Connect Linear" })
-  ).toBeVisible();
-  expect(
-    screen.getByRole("button", { name: "Uninstall Linear" })
-  ).toBeVisible();
-  expect(screen.queryByText("Not installed")).not.toBeInTheDocument();
-});
-
-test("a member who did not install sees only Install", async () => {
-  open(
-    makeMemberIntegration({
-      access: makeAccess({
-        state: "turn_on",
-        user_choice: null,
-        user_enabled: false,
-      }),
     })
   );
   expect(
@@ -336,7 +457,7 @@ test("closing the sign-in of an installed integration leaves it installed", asyn
   );
   const u = user();
   await u.click(
-    await screen.findByRole("button", { name: "Reconnect Reports API" })
+    await screen.findByRole("button", { name: "Install Reports API" })
   );
   await screen.findByRole("dialog");
   await u.keyboard("{Escape}");
@@ -383,23 +504,110 @@ test.each(["connected", "needs_reconnect"] as const)(
   }
 );
 
-test("an expired sign-in stays installed, with its reason, Reconnect and Uninstall", async () => {
+test("an expired sign-in says so in the status line, with its reason on hover, and only Install", async () => {
   open(
     makeMemberIntegration({
       status: { state: "needs_reconnect", reason: "The token expired." },
     })
   );
-  expect(await screen.findByText("The token expired.")).toBeVisible();
-  expect(screen.getByText("Installed. Sign in to use it.")).toBeVisible();
+  const expired = await screen.findByText("Sign-in expired");
+  const line = expired.closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Sign-in expired · Install to sign in");
+  // The server's reason is a tooltip, not a line under the title.
+  expect(screen.queryByText("The token expired.")).not.toBeInTheDocument();
+  await user().hover(
+    within(line).getByRole("button", { name: "Why sign-in expired" })
+  );
   expect(
-    screen.getByRole("button", { name: "Reconnect Linear" })
+    (await screen.findAllByText("The token expired.")).length
+  ).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "Install Linear" })).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Uninstall Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("an expired organization sign-in keeps Uninstall and waits for an admin", async () => {
+  open(
+    makeMemberIntegration({
+      auth_mode: "shared",
+      status: { state: "needs_reconnect", reason: "The token expired." },
+    })
+  );
+  expect(
+    await screen.findByRole("button", { name: "Uninstall Linear" })
   ).toBeVisible();
+  expect(screen.getByText(/Waiting for an admin/)).toBeVisible();
+  expect(screen.queryByText(/Install to sign in/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Install Linear" })
+  ).not.toBeInTheDocument();
+});
+
+test("an expired organization sign-in the member has not turned on offers Install and waits for an admin", async () => {
+  open(
+    makeMemberIntegration({
+      auth_mode: "shared",
+      status: { state: "needs_reconnect", reason: "The token expired." },
+      access: makeAccess({ state: "turn_on" }),
+    })
+  );
+  expect(
+    await screen.findByRole("button", { name: "Install Linear" })
+  ).toBeVisible();
+  const line = screen.getByText("Sign-in expired").closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Sign-in expired · Waiting for an admin");
+  expect(screen.queryByText(/Install to sign in/)).not.toBeInTheDocument();
+});
+
+test("a Required integration that needs the user's sign-in keeps its badge and offers Sign in", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "not_connected", reason: null },
+      access: makeAccess({ state: "sign_in", installation_policy: "REQUIRED" }),
+    })
+  );
+  expect(await screen.findByText(stateCopy.required)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Sign in to Linear" })
+  ).toBeVisible();
+  const line = screen.getByText("Not signed in").closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Not signed in · Sign in to use it");
+  expect(
+    screen.queryByRole("button", { name: /^(Install|Uninstall) Linear$/ })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(messages.customize.integrations.row.status.off)
+  ).not.toBeInTheDocument();
+});
+
+test("an Onyx login without single sign-on warns, with the server's reason on hover, and keeps Uninstall", async () => {
+  const reason = "Sign in to Onyx with single sign-on to use Linear.";
+  open(
+    makeMemberIntegration({
+      auth_method: "onyx_login",
+      status: { state: "not_connected", reason },
+      access: makeAccess({ state: "sign_in" }),
+    })
+  );
+  const warning = await screen.findByText("Not signed in");
+  const line = warning.closest("p") as HTMLElement;
+  expect(line).toHaveTextContent(
+    "Not signed in · Sign in to Onyx with single sign-on"
+  );
+  expect(
+    screen.queryByText(messages.customize.integrations.row.status.forYou)
+  ).not.toBeInTheDocument();
+  await user().hover(
+    within(line).getByRole("button", { name: "Why not signed in" })
+  );
+  expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
   expect(
     screen.getByRole("button", { name: "Uninstall Linear" })
   ).toBeVisible();
 });
 
-test("a broken Onyx login asks the member to sign in again, not the admin", async () => {
+test("a broken Onyx login says to sign in to Onyx again, with its reason on hover, and keeps Uninstall", async () => {
   open(
     makeMemberIntegration({
       auth_method: "onyx_login",
@@ -409,26 +617,73 @@ test("a broken Onyx login asks the member to sign in again, not the admin", asyn
       },
     })
   );
+  const expired = await screen.findByText("Sign-in expired");
+  const line = expired.closest("p") as HTMLElement;
+  expect(line).toHaveTextContent("Sign-in expired · Sign in to Onyx again");
   expect(
-    await screen.findByText("Sign in to Onyx again to use Linear.")
-  ).toBeVisible();
+    screen.queryByText("Sign in to Onyx again to use Linear.")
+  ).not.toBeInTheDocument();
+  await user().hover(within(line).getByRole("button"));
+  expect(
+    (await screen.findAllByText("Sign in to Onyx again to use Linear.")).length
+  ).toBeGreaterThan(0);
   expect(
     screen.queryByText(messages.plugins.member.connection.askAdmin)
   ).not.toBeInTheDocument();
   expect(
+    screen.queryByRole("button", { name: "Install Linear" })
+  ).not.toBeInTheDocument();
+  expect(
     screen.getByRole("button", { name: "Uninstall Linear" })
   ).toBeVisible();
+  expect(screen.queryByText(/Waiting for an admin/)).not.toBeInTheDocument();
+});
+
+test("an expired sign-in's reason opens from the keyboard, from a named button", async () => {
+  open(
+    makeMemberIntegration({
+      status: { state: "needs_reconnect", reason: "The token expired." },
+    })
+  );
+  const line = (await screen.findByText(/Install to sign in/)).closest("p");
+  if (!line) throw new Error("No status line");
+  const trigger = within(line).getByRole("button", {
+    name: "Why sign-in expired",
+  });
+  act(() => trigger.focus());
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "The token expired."
+  );
+});
+
+test("the access mode shows once, in the Sign-in fact, with its tip", async () => {
+  open(
+    makeMemberIntegration({
+      status: connected,
+      access: makeAccess({ state: "on" }),
+    })
+  );
+  const line = (await screen.findByText(/Installed for you/)).closest("p");
+  if (!line) throw new Error("No status line");
+  expect(line).toHaveTextContent(/^Installed for you$/);
+  const triggers = screen.getAllByRole("button", { name: "Personal access" });
+  expect(triggers).toHaveLength(1);
+  act(() => triggers[0]?.focus());
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    messages.integrations.accessMode.individual.tooltip
+  );
 });
 
 test("OAuth continues in this tab when the browser blocks the new tab", async () => {
   jest.spyOn(window, "open").mockReturnValue(null);
   open(makeMemberIntegration(), {
+    "PUT /api/integrations/1/enabled": makeMemberIntegration(),
     "POST /api/integrations/1/oauth/start": {
       authorization_url: AUTHORIZATION_URL,
     },
   });
   await user().click(
-    await screen.findByRole("button", { name: "Connect Linear" })
+    await screen.findByRole("button", { name: "Install Linear" })
   );
   await waitFor(() =>
     expect(mockLoadPage).toHaveBeenCalledWith(AUTHORIZATION_URL)
@@ -463,6 +718,9 @@ test("each action offers Allow, Ask and Blocked", async () => {
         ],
       },
     }
+  );
+  await user().click(
+    await screen.findByRole("tab", { name: copy.tabs.actions })
   );
   const choice = await screen.findByRole("group", {
     name: "How Create issue runs",

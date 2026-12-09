@@ -778,6 +778,7 @@ class ToolRenderer:
                 else tool_arguments_for_display(call),
                 can_approve_for_chat=event.request.can_approve_for_chat,
                 app_name=event.request.app_name,
+                reason=event.request.reason,
             )
         else:
             obj = self.approval_resolved(

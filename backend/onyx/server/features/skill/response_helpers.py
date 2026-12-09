@@ -15,7 +15,11 @@ from onyx.db.models import Plugin, Skill, User
 from onyx.db.persona_sharing import (
     get_user_group_ids_for_user,
 )
-from onyx.db.plugin import get_versions_manifests, list_versions_skills
+from onyx.db.plugin import (
+    get_versions_hooks,
+    get_versions_manifests,
+    list_versions_skills,
+)
 from onyx.db.plugin_access import (
     PluginAccess,
     load_plugin_access,
@@ -197,7 +201,6 @@ def skill_response_for_user(
         enabled=state.enabled,
         can_toggle=state.can_toggle,
         required_for_user=state.required,
-        name_in_use=state.name_in_use,
         user_permission=user_permission,
         can_delete=user_permission in (SkillAccessLevel.OWNER, SkillAccessLevel.EDITOR)
         and may_delete_skill(
@@ -234,6 +237,7 @@ def plugin_version_details(
 ) -> dict[UUID, PluginDetail]:
     ids = set(version_ids)
     manifests = get_versions_manifests(ids, db_session)
+    hooks = get_versions_hooks(ids, db_session)
     return {
         version_id: PluginDetail(
             manifest=manifests.get(version_id),
@@ -246,6 +250,7 @@ def plugin_version_details(
                 for skill_row in skill_rows
             ],
             needs=needs.get(version_id, []),
+            hooks=hooks.get(version_id, []),
         )
         for version_id, skill_rows in list_versions_skills(ids, db_session).items()
     }

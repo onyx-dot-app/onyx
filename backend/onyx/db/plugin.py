@@ -70,6 +70,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
 from onyx.skills.models import (
     PluginFileEntry,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginVersionContent,
@@ -286,6 +287,14 @@ def _add_version_rows(
                 for need in content.needs
             ]
             if content.needs is not None
+            else None
+        ),
+        hooks=(
+            [
+                hook.model_dump(mode="json", exclude={"supported"})
+                for hook in content.hooks
+            ]
+            if content.hooks is not None
             else None
         ),
         created_by_user_id=created_by.id if created_by is not None else None,
@@ -663,6 +672,41 @@ def get_versions_manifests(
     }
 
 
+def get_published_version_ids(
+    plugin_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, UUID]:
+    """The published version of each plugin that has one."""
+    ids = sorted(set(plugin_ids))
+    if not ids:
+        return {}
+    return {
+        plugin_id: version_id
+        for plugin_id, version_id in db_session.execute(
+            select(Plugin.id, Plugin.published_version_id).where(
+                Plugin.id.in_(ids), Plugin.published_version_id.is_not(None)
+            )
+        ).tuples()
+        if version_id is not None
+    }
+
+
+def get_versions_hooks(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, list[PluginHook]]:
+    """The hook entries of each version that stored them."""
+    ids = sorted(set(version_ids))
+    if not ids:
+        return {}
+    return {
+        version_id: [PluginHook.model_validate(hook) for hook in hooks or []]
+        for version_id, hooks in db_session.execute(
+            select(PluginVersion.id, PluginVersion.hooks).where(
+                PluginVersion.id.in_(ids), PluginVersion.hooks.is_not(None)
+            )
+        ).tuples()
+    }
+
+
 class VersionSkill(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -878,6 +922,15 @@ def publish_plugin__no_commit(
     db_session.flush()
 
 
+def _has_hooks(version_ids: Iterable[UUID | None], db_session: Session) -> bool:
+    """Whether any of the versions has a hook that Onyx runs."""
+    hooks = get_versions_hooks(
+        (version_id for version_id in version_ids if version_id is not None),
+        db_session,
+    )
+    return any(hook.supported for version in hooks.values() for hook in version)
+
+
 def publish_or_request_review__no_commit(
     plugin: Plugin,
     version_id: UUID,
@@ -886,7 +939,8 @@ def publish_or_request_review__no_commit(
 ) -> None:
     """Publish a version of a locked plugin, or make it the pending request
     (replacing any older one) when the Publishing setting requires review for
-    ``actor``; OFF raises. The one place the setting applies. ``actor`` None
+    ``actor``, or when the version or the published one has hooks; OFF
+    raises. The one place the setting applies. ``actor`` None
     is a system or approved publish and always publishes. An organization-wide
     plugin manager always publishes. A publish clears the pending request."""
     refuse_if_synced(plugin)
@@ -901,7 +955,11 @@ def publish_or_request_review__no_commit(
                 "Publishing to the organization is turned off. Ask an admin to "
                 "publish this skill.",
             )
-        if policy == PluginPublishingPolicy.REQUIRES_REVIEW:
+        # A hook runs any file of its plugin in each user's sandbox, so a
+        # version of a plugin with hooks needs an admin's review.
+        if policy == PluginPublishingPolicy.REQUIRES_REVIEW or _has_hooks(
+            [version_id, plugin.published_version_id], db_session
+        ):
             plugin.pending_version_id = version_id
             db_session.flush()
             return

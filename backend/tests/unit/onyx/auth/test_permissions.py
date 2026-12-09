@@ -15,6 +15,7 @@ from onyx.auth.permissions import (
     IMPLIED_PERMISSIONS,
     NON_TOGGLEABLE_PERMISSIONS,
     get_effective_permissions,
+    has_explicit_permission,
     has_global_permission,
     has_permission,
     require_permission,
@@ -562,6 +563,27 @@ class TestHasPermissionAuthority:
 # ---------------------------------------------------------------------------
 # API-surface scope registration (pins the spec, not the impl)
 # ---------------------------------------------------------------------------
+
+
+class TestHasExplicitPermission:
+    """has_explicit_permission counts a grant of the permission itself, never
+    admin rights."""
+
+    def _user(self, perms: list[str]) -> MagicMock:
+        user = MagicMock()
+        user.effective_permissions = perms
+        return user
+
+    def test_true_when_granted(self) -> None:
+        user = self._user(["basic", "read:mcp_chat_files"])
+        assert has_explicit_permission(user, Permission.READ_MCP_CHAT_FILES)
+
+    @pytest.mark.parametrize("perms", [["admin"], ["basic"], []])
+    def test_false_without_the_grant_even_for_admin(self, perms: list[str]) -> None:
+        user = self._user(perms)
+        assert not has_explicit_permission(user, Permission.READ_MCP_CHAT_FILES)
+        if perms == ["admin"]:
+            assert has_global_permission(user, Permission.READ_MCP_CHAT_FILES)
 
 
 class TestApiSurfaceScopeRegistration:

@@ -16,7 +16,7 @@ import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { loginPath } from "@/lib/auth/paths";
 import { Logo } from "@/lib/app/components/Logo";
 import { LOGOUT_DISABLED } from "@/lib/constants";
-import { requiredSignIns } from "@/lib/integrations/connect";
+import { integrationInstallState } from "@/lib/customize/integrations";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import {
   isGateBypassed,
@@ -57,7 +57,12 @@ function GateForUser({ userId }: { userId: string }) {
     () =>
       data === undefined
         ? []
-        : requiredSignIns(data).map((integration) => integration.id),
+        : data
+            .filter(
+              (integration) =>
+                integrationInstallState(integration) === "requiredSignIn"
+            )
+            .map((integration) => integration.id),
     [data]
   );
   const bypassed = useRequiredGateBypass(

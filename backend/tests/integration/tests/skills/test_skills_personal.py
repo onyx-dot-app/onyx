@@ -262,7 +262,7 @@ def test_a_shared_skill_with_the_name_of_an_own_skill_turns_on_too(
         if skill.name == name
     ]
     assert len(matching) == 2
-    assert all(skill.enabled and skill.name_in_use is None for skill in matching)
+    assert all(skill.enabled for skill in matching)
     listed = client.get(
         f"{API_SERVER_URL}/plugins/chat-skills", headers=basic_user.headers
     )

@@ -23,7 +23,7 @@ chrome.runtime.onInstalled.addListener((details) => {
       { [CHROME_SPECIFIC_STORAGE_KEYS.ONBOARDING_COMPLETE]: false },
       (result) => {
         if (!result[CHROME_SPECIFIC_STORAGE_KEYS.ONBOARDING_COMPLETE]) {
-          chrome.tabs.create({ url: "src/pages/welcome.html" });
+          chrome.tabs.create({ url: "ui/pages/welcome.html" });
         }
       }
     );
@@ -177,16 +177,8 @@ async function sendActiveTabUrlToPanel() {
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (Object.values(BROWSER_MESSAGES).includes(request.action)) {
-    // A web page may only wake the socket, and only an Onyx page. The
-    // extension's own pages (the popup) may send all of them.
-    if (!(sender.url ?? "").startsWith(chrome.runtime.getURL(""))) {
-      if (request.action !== BROWSER_MESSAGES.WAKE) return false;
-      getOnyxDomain().then((domain) => {
-        if (new URL(sender.url ?? "about:blank").origin === new URL(domain).origin)
-          browserRelay.wake();
-      });
-      return false;
-    }
+    // Only the extension's own pages may send these, not content scripts.
+    if (!(sender.url ?? "").startsWith(chrome.runtime.getURL(""))) return false;
     return browserRelay.handleRuntimeMessage(request, sendResponse);
   }
   if (request.action === ACTIONS.GET_CURRENT_ONYX_DOMAIN) {
@@ -333,44 +325,57 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 setupSidePanel();
 
 // Chat browser control: one socket to Onyx, kept up by pings and an alarm.
-chrome.debugger.onEvent.addListener(handleDebuggerEvent);
-chrome.debugger.onDetach.addListener(browserRelay.onDebuggerDetach);
-chrome.tabs.onRemoved.addListener(browserRelay.onTabRemoved);
-chrome.tabs.onAttached.addListener(browserRelay.onTabAttached);
-chrome.tabs.onUpdated.addListener(browserRelay.onTabUpdated);
-// A side panel holds a port with its window ID. When its last port closes,
-// the panel is gone and its chat loses access.
-const sidePanelPorts = new Map();
-browserRelay.setSidePanelCheck((windowId) => [...sidePanelPorts.values()].includes(windowId));
-chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== SIDE_PANEL_PORT) return;
-  port.onMessage.addListener((message) => {
-    if (typeof message?.window_id !== "number") return;
-    const opened = ![...sidePanelPorts.values()].includes(message.window_id);
-    sidePanelPorts.set(port, message.window_id);
-    // The panel's first port: its tab joins an Onyx group
-    if (opened) void browserRelay.onSidePanelOpened(message.window_id);
+function startBrowserControl() {
+  chrome.debugger.onEvent.addListener(handleDebuggerEvent);
+  chrome.debugger.onDetach.addListener(browserRelay.onDebuggerDetach);
+  chrome.tabs.onRemoved.addListener(browserRelay.onTabRemoved);
+  chrome.tabs.onAttached.addListener(browserRelay.onTabAttached);
+  chrome.tabs.onUpdated.addListener(browserRelay.onTabUpdated);
+  // A side panel holds a port with its window ID. When its last port closes,
+  // the panel is gone and its chat loses access.
+  const sidePanelPorts = new Map();
+  browserRelay.setSidePanelCheck((windowId) =>
+    [...sidePanelPorts.values()].includes(windowId)
+  );
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name !== SIDE_PANEL_PORT) return;
+    port.onMessage.addListener((message) => {
+      if (typeof message?.window_id !== "number") return;
+      const opened = ![...sidePanelPorts.values()].includes(message.window_id);
+      sidePanelPorts.set(port, message.window_id);
+      // The panel's first port: its tab joins an Onyx group
+      if (opened) void browserRelay.onSidePanelOpened(message.window_id);
+    });
+    port.onDisconnect.addListener(() => {
+      const windowId = sidePanelPorts.get(port);
+      sidePanelPorts.delete(port);
+      if (
+        windowId !== undefined &&
+        ![...sidePanelPorts.values()].includes(windowId)
+      )
+        void browserRelay.onSidePanelClosed(windowId);
+    });
   });
-  port.onDisconnect.addListener(() => {
-    const windowId = sidePanelPorts.get(port);
-    sidePanelPorts.delete(port);
-    if (windowId !== undefined && ![...sidePanelPorts.values()].includes(windowId))
-      void browserRelay.onSidePanelClosed(windowId);
+  chrome.alarms.create(browserRelay.CONNECT_ALARM, { periodInMinutes: 1 });
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name !== browserRelay.CONNECT_ALARM) return;
+    void browserRelay.checkExpiry();
+    void browserRelay.connect();
   });
-});
-chrome.alarms.create(browserRelay.CONNECT_ALARM, { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name !== browserRelay.CONNECT_ALARM) return;
-  void browserRelay.checkExpiry();
+  chrome.storage.onChanged.addListener((changes, namespace) => {
+    if (
+      (namespace === "local" || namespace === "managed") &&
+      (CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN in changes ||
+        CHROME_SPECIFIC_STORAGE_KEYS.BROWSER_CONTROL_DISABLED in changes)
+    ) {
+      void browserRelay.endGrant(true).then(() => browserRelay.reconnect());
+    }
+  });
   void browserRelay.connect();
-});
-chrome.storage.onChanged.addListener((changes, namespace) => {
-  if (
-    (namespace === "local" || namespace === "managed") &&
-    (CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN in changes ||
-      CHROME_SPECIFIC_STORAGE_KEYS.BROWSER_CONTROL_DISABLED in changes)
-  ) {
-    void browserRelay.endGrant(true).then(() => browserRelay.reconnect());
-  }
-});
-void browserRelay.connect();
+}
+
+// After an update, Chrome withholds the new permissions until the user
+// approves them. The rest of the extension runs without browser control.
+if (chrome.debugger && chrome.tabGroups && chrome.alarms)
+  startBrowserControl();
+else void browserRelay.markUnavailable();

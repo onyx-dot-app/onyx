@@ -227,8 +227,9 @@ export function Table<TData>(props: DataTableProps<TData>) {
     getRowId,
     // From the column definition: a hidden qualifier still limits selection.
     enableRowSelection:
-      qualifierColDef?.kind === "qualifier"
-        ? (qualifierColDef.canSelect ?? true)
+      qualifierColDef?.kind === "qualifier" &&
+      qualifierColDef.selectDisabledReason
+        ? (row) => qualifierColDef.selectDisabledReason?.(row) == null
         : true,
     onSelectionChange,
     query,
@@ -587,8 +588,12 @@ export function Table<TData>(props: DataTableProps<TData>) {
                               background={qDef.background}
                               avatar={qDef.avatar}
                               selectable={showQualifierCheckbox}
-                              disabled={
-                                showQualifierCheckbox && !row.getCanSelect()
+                              disabledReason={
+                                showQualifierCheckbox
+                                  ? (qDef.getSelectDisabledReason?.(
+                                      row.original
+                                    ) ?? undefined)
+                                  : undefined
                               }
                               selected={
                                 showQualifierCheckbox && row.getIsSelected()

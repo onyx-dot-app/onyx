@@ -27,6 +27,7 @@ from onyx.agents.models import (
     RunFailureKind,
     RunState,
     RunStatus,
+    ToolExecutionRecord,
 )
 from onyx.chat.citation_processor import CitationMapping, DynamicCitationProcessor
 from onyx.chat.emitter import Emitter
@@ -142,7 +143,7 @@ def _collect_tool_history(
                     tool_ids[call.name],
                     message,
                     result,
-                    call,
+                    executed_call(call, execution),
                     snapshot,
                     step_index,
                     index,
@@ -163,6 +164,20 @@ def _collect_tool_history(
         tool_calls=records,
         all_search_docs=documents,
         citation_to_doc=citations.citation_to_doc,
+    )
+
+
+def executed_call(call: ToolCall, execution: ToolExecutionRecord | None) -> ToolCall:
+    """The call as it ran, for the user's display: with the arguments after a
+    plugin hook changed them. The model's history keeps ``call``."""
+    if execution is None or execution.executed_arguments is None:
+        return call
+    return call.model_copy(
+        update={
+            "arguments": execution.executed_arguments,
+            "raw_arguments": None,
+            "arguments_complete": True,
+        }
     )
 
 
@@ -650,7 +665,7 @@ def replay_response(
                 )
                 result = result.model_copy(update={"details": restored})
             renderer_of_call = tool_renderer(
-                call,
+                executed_call(call, execution),
                 tool_placement,
                 record.tool_id if record is not None else None,
                 execution.display_name if execution is not None else None,
@@ -687,11 +702,14 @@ def replay_response(
                             tool_name=approval.tool_name,
                             display_name=approval.display_name,
                             arguments=approval.arguments,
-                            can_approve_for_chat=not always_asks(
+                            # A hook's ask is for this call only.
+                            can_approve_for_chat=approval.reason is None
+                            and not always_asks(
                                 approval.integration_kind, approval.action_id
                             ),
                             agent_name=agent_name,
                             app_name=approval.app_name,
+                            reason=approval.reason,
                         ),
                     )
                 )

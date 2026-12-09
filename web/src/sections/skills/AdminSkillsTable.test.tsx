@@ -1,6 +1,13 @@
+import { useState, type ComponentProps } from "react";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
-import AdminSkillsTable from "@/sections/skills/AdminSkillsTable";
-import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import AdminSkillsTable, {
+  NO_ADMIN_SKILLS_FILTERS,
+} from "@/sections/skills/AdminSkillsTable";
+import {
+  ORGANIZATION_LIBRARY,
+  customFixture,
+  githubMarketplace,
+} from "@/lib/skills/__fixtures__/picker";
 import type { CustomSkill } from "@/lib/skills/types";
 
 let mockIsMobile = false;
@@ -12,6 +19,23 @@ jest.mock("@/hooks/useScreenSize", () => ({
 afterEach(() => {
   mockIsMobile = false;
 });
+
+/** The table with its filter selections kept as a page keeps them. */
+function FilteredTable(
+  props: Omit<
+    ComponentProps<typeof AdminSkillsTable>,
+    "filters" | "onFiltersChange"
+  >
+) {
+  const [filters, setFilters] = useState(NO_ADMIN_SKILLS_FILTERS);
+  return (
+    <AdminSkillsTable
+      {...props}
+      filters={filters}
+      onFiltersChange={setFilters}
+    />
+  );
+}
 
 const published = customFixture({
   id: "published",
@@ -44,19 +68,20 @@ const viewed = customFixture({
 
 function renderTable(skills: CustomSkill[]) {
   const onShare = jest.fn();
-  const onDelete = jest.fn();
   const onOpen = jest.fn();
   render(
-    <AdminSkillsTable
+    <FilteredTable
       skills={skills}
-      bulk={{ selectedIds: new Set(), select: jest.fn(), busy: false }}
+      searchText={(skill) => skill.name}
+      search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
+      enablement={{ isPending: () => false, enabledOf: () => true }}
+      noun="skill"
       onOpen={onOpen}
       onShare={onShare}
-      onDelete={onDelete}
-      search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
+      emptyState={() => null}
     />
   );
-  return { onShare, onDelete, onOpen };
+  return { onShare, onOpen };
 }
 
 test("shows the audience of each skill, with no groups, source column or switch", () => {
@@ -76,20 +101,10 @@ test("shows the audience of each skill, with no groups, source column or switch"
   expect(within(other).queryByText("Only the owner")).toBeNull();
 });
 
-test("the footer shows only the pages, and the bar counts the selection", () => {
-  render(
-    <AdminSkillsTable
-      skills={[published, viewed]}
-      bulk={{
-        selectedIds: new Set([published.id]),
-        select: jest.fn(),
-        busy: false,
-      }}
-      onOpen={jest.fn()}
-      onShare={jest.fn()}
-      onDelete={jest.fn()}
-      search={{ value: "", onChange: jest.fn(), placeholder: "Search skills" }}
-    />
+test("the footer shows only the pages, and the bar counts the selection", async () => {
+  renderTable([published, viewed]);
+  await setupUser().click(
+    screen.getByRole("checkbox", { name: "Select weekly-report" })
   );
   expect(
     screen.getByRole("searchbox", { name: "Search skills" })
@@ -101,9 +116,9 @@ test("the footer shows only the pages, and the bar counts the selection", () => 
   ).not.toBeInTheDocument();
 });
 
-test("Share and Uninstall call back for an editor, and a viewer gets no Share", async () => {
+test("Share calls back and Uninstall asks first for an editor, and a viewer gets no Share", async () => {
   const user = setupUser();
-  const { onShare, onDelete, onOpen } = renderTable([published, viewed]);
+  const { onShare, onOpen } = renderTable([published, viewed]);
 
   await user.click(
     screen.getByRole("button", { name: "More for weekly-report" })
@@ -115,7 +130,9 @@ test("Share and Uninstall call back for an editor, and a viewer gets no Share", 
     screen.getByRole("button", { name: "More for weekly-report" })
   );
   await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
-  expect(onDelete).toHaveBeenCalledWith(published);
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("weekly-report")).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(onOpen).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("button", { name: "More for sql-helper" }));
@@ -156,4 +173,160 @@ test("at phone width a row shows only the name and menu", () => {
     within(row).getByRole("button", { name: "More for weekly-report" })
   ).toBeInTheDocument();
   expect(within(row).queryByText("Groups: Sales: Available")).toBeNull();
+});
+
+test("the group filter offers the groups of the chosen source", async () => {
+  const user = setupUser();
+  const library = customFixture({
+    id: "library",
+    name: "library-skill",
+    marketplace: ORGANIZATION_LIBRARY,
+    group_summaries: [
+      {
+        group_id: 1,
+        group_name: "Sales",
+        permission: null,
+        installation_policy: null,
+      },
+    ],
+  });
+  const upload = customFixture({
+    id: "upload",
+    name: "upload-skill",
+    group_summaries: [
+      {
+        group_id: 2,
+        group_name: "Ops",
+        permission: null,
+        installation_policy: null,
+      },
+    ],
+  });
+  renderTable([library, upload]);
+
+  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(screen.getByRole("option", { name: "Users' uploads" }));
+  expect(
+    screen.queryByRole("row", { name: "Open library-skill" })
+  ).not.toBeInTheDocument();
+  await user.click(screen.getByRole("combobox", { name: "Filter by group" }));
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual(["All groups", "Ops"]);
+});
+
+test("the source filter lists the library, the uploads, then each marketplace by its shown title", async () => {
+  const user = setupUser();
+  const personal = customFixture({
+    id: "personal",
+    name: "personal-skill",
+    marketplace: githubMarketplace({ id: "m-personal", personal: true }),
+  });
+  const company = customFixture({
+    id: "company",
+    name: "company-skill",
+    marketplace: githubMarketplace(),
+  });
+  const library = customFixture({
+    id: "library",
+    name: "library-skill",
+    marketplace: ORGANIZATION_LIBRARY,
+  });
+  const upload = customFixture({ id: "upload", name: "upload-skill" });
+  renderTable([personal, upload, company, library]);
+
+  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent)
+  ).toEqual([
+    "All sources",
+    "Organization library",
+    "Users' uploads",
+    "acme/plugins",
+    "acme/plugins (personal)",
+  ]);
+  await user.click(
+    screen.getByRole("option", { name: "acme/plugins (personal)" })
+  );
+  expect(
+    screen.getByRole("row", { name: "Open personal-skill" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open company-skill" })
+  ).not.toBeInTheDocument();
+});
+
+test("a picked source that empties is dropped, and does not come back with its items", async () => {
+  const user = setupUser();
+  const company = customFixture({
+    id: "company",
+    name: "company-skill",
+    marketplace: githubMarketplace(),
+  });
+  const upload = customFixture({ id: "upload", name: "upload-skill" });
+  function Table({ skills }: { skills: CustomSkill[] }) {
+    return (
+      <FilteredTable
+        skills={skills}
+        searchText={(skill) => skill.name}
+        search={{ value: "", onChange: jest.fn(), placeholder: "Search" }}
+        enablement={{ isPending: () => false, enabledOf: () => true }}
+        noun="skill"
+        onOpen={jest.fn()}
+        onShare={jest.fn()}
+        emptyState={() => null}
+      />
+    );
+  }
+  const { rerender } = render(<Table skills={[company, upload]} />);
+  await user.click(screen.getByRole("combobox", { name: "Filter by source" }));
+  await user.click(screen.getByRole("option", { name: "acme/plugins" }));
+  expect(
+    screen.queryByRole("row", { name: "Open upload-skill" })
+  ).not.toBeInTheDocument();
+
+  rerender(<Table skills={[upload]} />);
+  rerender(<Table skills={[company, upload]} />);
+
+  expect(
+    screen.getByRole("row", { name: "Open upload-skill" })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("row", { name: "Open company-skill" })
+  ).toBeInTheDocument();
+});
+
+test("the search matches each word anywhere in a row's search text", async () => {
+  const user = setupUser();
+  function Searchable() {
+    const [query, setQuery] = useState("");
+    return (
+      <FilteredTable
+        skills={[published, viewed]}
+        searchText={(skill) => `${skill.name}\n${skill.owner?.email ?? ""}`}
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: "Search skills",
+        }}
+        enablement={{ isPending: () => false, enabledOf: () => true }}
+        noun="skill"
+        onOpen={jest.fn()}
+        onShare={jest.fn()}
+        emptyState={() => null}
+      />
+    );
+  }
+  render(<Searchable />);
+
+  await user.type(
+    screen.getByRole("searchbox", { name: "Search skills" }),
+    "report me@"
+  );
+  expect(
+    screen.getByRole("row", { name: "Open weekly-report" })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("row", { name: "Open sql-helper" })
+  ).not.toBeInTheDocument();
 });

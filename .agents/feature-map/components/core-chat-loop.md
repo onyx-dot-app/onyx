@@ -340,6 +340,15 @@ termination grace period is much shorter, so it ends running turns first
    (`LLMConfig.tool_family`). All tools in one step read the same
    `ChatFeature._tool_context`; citation and search state advance only in
    `ChatFeature._after_step`, after every call in the step finishes.
+   Plugin hooks (Claude Code hook spec) attach here too. Before a new root
+   starts a turn for a user message, `chat/plugin_hook_events.py:
+   run_turn_start_hooks` runs SessionStart (first turn only) and
+   UserPromptSubmit: a block fails the response with QUERY_REJECTED before
+   the model runs, and context joins `ChatFeature.additional_context`. A
+   resumed turn and the other models run neither. When the model ends its
+   turn, `ChatFeature._stop_hooks_continue` runs the root's Stop hooks; a
+   block continues the turn with `STOP_HOOK_INPUT` as an agent input, up to
+   the step limit. Restored roots and subagents have no `plugin_hooks`.
 6. `persist-once-per-model` **One final outcome per model.** A new way to end a
    response must resolve `ChatResponsePersistence.outcome` through `save`,
    `save_failure`, `report_save_failure`, `report_worker_failure` or

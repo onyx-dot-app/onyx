@@ -1,6 +1,5 @@
 "use client";
 
-import { SvgUploadCloud } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { usePanel } from "@/lib/customize/hooks";
 import { newSkillHref, skillsHref } from "@/lib/customize/paths";
@@ -33,7 +32,7 @@ export default function SkillCreatePages({
         onContinue={(draft) =>
           navigation.go(newSkillHref(stageSkillCreationDraft(draft), panel))
         }
-        page={{ trail: [skillsCrumb], icon: SvgUploadCloud }}
+        page={{ trail: [skillsCrumb] }}
       />
     );
 

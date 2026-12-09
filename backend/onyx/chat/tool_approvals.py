@@ -76,8 +76,13 @@ def open_tool_approval(
     belongs to: the call that waits, or the call whose tool made it."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         lock_session_grants__no_commit(db_session, chat_session_id)
-        can_approve_for_chat = not integration_action_always_asks(
-            db_session, scope.integration_id, scope.action_id
+        # A plugin hook that asks to confirm the call needs the user's
+        # decision on this call, not a grant for the chat.
+        can_approve_for_chat = (
+            details.ask_reason is None
+            and not integration_action_always_asks(
+                db_session, scope.integration_id, scope.action_id
+            )
         )
         if can_approve_for_chat and scope.action_id in get_session_granted_actions(
             db_session, chat_session_id, scope.integration_id
@@ -92,6 +97,9 @@ def open_tool_approval(
             ):
                 return None
             return _disabled_result(details.display_name or tool_name)
+        # The live card and the saved request show the same arguments: the
+        # call's after its tool prepared them, not the model's.
+        shown_arguments = arguments if details.payload is None else details.payload
         approval_id = create_approval_request__no_commit(
             db_session,
             chat_session_id=chat_session_id,
@@ -101,7 +109,8 @@ def open_tool_approval(
             tool_call_id=tool_call_id,
             tool_name=tool_name,
             display_name=details.display_name,
-            arguments=arguments if details.payload is None else details.payload,
+            arguments=shown_arguments,
+            reason=details.ask_reason,
         )
         integration = (
             get_integration_by_id(scope.integration_id, db_session)
@@ -112,12 +121,14 @@ def open_tool_approval(
         db_session.commit()
     return PendingToolInput(
         request_id=str(approval_id),
-        prompt=f"Allow {tool_name} to run?",
+        prompt=f"Allow {tool_name} to run?"
+        + (f" {details.ask_reason}" if details.ask_reason else ""),
         mode=InputMode.EXECUTE,
         display_name=details.display_name,
-        display_arguments=details.payload,
+        display_arguments=shown_arguments,
         app_name=app_name,
         can_approve_for_chat=can_approve_for_chat,
+        reason=details.ask_reason,
     )
 
 

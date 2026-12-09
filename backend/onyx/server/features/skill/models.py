@@ -22,10 +22,10 @@ from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
+    PluginHook,
     PluginManifest,
     SkillBundleFile,
     SkillName,
-    SkillNameInUse,
     UserPastWriteLimit,
 )
 
@@ -62,6 +62,7 @@ class PluginDetail(BaseModel):
     manifest: PluginManifest | None
     skills: list[PluginSkillSummary]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook] = Field(default_factory=list)
 
 
 class SkillMarketplace(BaseModel):
@@ -117,8 +118,6 @@ class SkillResponse(BaseModel):
     # False for a skill that an organization-wide manager sees only through
     # that permission. The member pages leave it out.
     member_visible: bool = True
-    # A skill of the plugin does not load: another skill keeps its name.
-    name_in_use: SkillNameInUse | None = None
     # The plugin version of a custom skill whose files this response shows.
     # Edits send it back as base_version_id. None for built-ins.
     current_version_id: UUID | None = None
@@ -161,7 +160,6 @@ class SkillResponse(BaseModel):
         enabled: bool,
         can_toggle: bool = True,
         required_for_user: bool = False,
-        name_in_use: SkillNameInUse | None = None,
         user_permission: SkillAccessLevel | None = None,
         can_delete: bool = False,
         include_share_details: bool = False,
@@ -201,7 +199,6 @@ class SkillResponse(BaseModel):
             default_installation_policy=access.marketplace_default_policy,
             can_delete=can_delete,
             required_for_user=required_for_user,
-            name_in_use=name_in_use,
             enabled=enabled,
             can_toggle=can_toggle,
             author_user_id=access.author_user_id,
@@ -369,6 +366,7 @@ class PluginUploadPreview(BaseModel):
     manifest: PluginManifest
     skills: list[PluginUploadSkill]
     needs: list[PluginNeedView]
+    hooks: list[PluginHook]
     warnings: list[str]
     target: PluginUploadTarget
     # The plugin is on for the user after a save.

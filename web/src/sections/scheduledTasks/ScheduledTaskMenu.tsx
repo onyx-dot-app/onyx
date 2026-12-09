@@ -22,7 +22,7 @@ import {
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { CustomizeRowActions } from "@/sections/customize/CustomizeList";
+import CustomizeRowActions from "@/sections/customize/CustomizeRowActions";
 
 /** Run once, Pause or Resume, and Delete with its confirmation. */
 export function useScheduledTaskActions(

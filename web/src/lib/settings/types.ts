@@ -22,6 +22,14 @@ export enum PluginPublishingPolicy {
   OFF = "OFF",
 }
 
+// Which plugins' hooks run, like Claude Code's allowManagedHooksOnly and
+// disableAllHooks.
+export enum PluginHooksPolicy {
+  ALL = "ALL",
+  ORG_INSTALLED = "ORG_INSTALLED",
+  OFF = "OFF",
+}
+
 export interface Settings {
   anonymous_user_enabled: boolean;
   invite_only_enabled: boolean;
@@ -86,6 +94,7 @@ export interface Settings {
   oauth_provider_enabled?: boolean;
 
   plugin_publishing?: PluginPublishingPolicy;
+  plugin_hooks?: PluginHooksPolicy;
   plugin_sharing?: boolean;
 
   ee_features_enabled?: boolean;

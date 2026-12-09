@@ -31,6 +31,19 @@ Features include:
     The extension source is in the `extensions/chrome` directory.
   </Step>
 
+  <Step title="Build the extension">
+    The extension's pages are built with [Bun](https://bun.sh). Run these commands from the repository root:
+
+    ```bash
+    (cd web && bun install)
+    cd extensions/chrome
+    bun install
+    bun run build
+    ```
+
+    The build writes the pages to `extensions/chrome/ui`.
+  </Step>
+
   <Step title="Enable Developer Mode">
     - Visit `chrome://extensions/` in your Chrome browser
     - In the upper right corner, click **Developer mode** to enable it
@@ -47,7 +60,7 @@ Features include:
   <Step title="Configure connection settings">
     - Open the extension's **Options**
     - Set the **Root Domain** to your self-hosted Onyx instance's URL (for example `https://onyx.yourcompany.com`)
-    - Optional: turn on **Use Onyx as new tab page** and **Use Onyx in Address Bar**
+    - Optional: turn on **Use Onyx as new tab page**. To search Onyx from the address bar, type `onyx` and a space, then your search
 
     <img className="rounded-image" src="/assets/deployment/extension_settings.webp" alt="Extension Settings Menu"/>
 

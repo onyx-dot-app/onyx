@@ -4,11 +4,17 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import InstallToggleButton from "@/sections/customize/InstallToggleButton";
 import { useSWRConfig } from "swr";
-import { Tooltip, type DropdownMenuItem } from "@opal/components";
+import { IconTooltip, Text, type DropdownMenuItem } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
+import { richNodes } from "@opal/utils";
 import { SvgOrganization, SvgShare, SvgUnplug } from "@opal/icons";
 import MoreMenu from "@/sections/customize/MoreMenu";
-import { integrationGroup } from "@/lib/customize/integrations";
+import { InstallControl } from "@/sections/customize/CustomizeList";
+import { isInstalled, type InstallState } from "@/lib/customize/catalog";
+import {
+  integrationInstallState,
+  integrationSignInProblem,
+} from "@/lib/customize/integrations";
 import { integrationHref } from "@/lib/customize/paths";
 import { connectAction } from "@/lib/integrations/connect";
 import {
@@ -21,7 +27,7 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import GenericConfirmModal from "@/sections/modals/GenericConfirmModal";
-import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { useIntegrationConnect } from "@/sections/plugins/IntegrationConnectButton";
 import ShareIntegrationModal from "@/sections/plugins/ShareIntegrationModal";
 
 /** Why the user cannot use an integration, or null when the user can. */
@@ -37,14 +43,6 @@ export function useIntegrationStateReason() {
   };
 }
 
-function canUninstall(integration: MemberIntegration): boolean {
-  const { state, installation_policy } = integration.access;
-  return (
-    installation_policy !== "REQUIRED" &&
-    (state === "on" || state === "sign_in")
-  );
-}
-
 function hasOwnConnection(integration: MemberIntegration): boolean {
   const { state } = integration.status;
   return (
@@ -53,7 +51,10 @@ function hasOwnConnection(integration: MemberIntegration): boolean {
   );
 }
 
-async function uninstall(integration: MemberIntegration): Promise<void> {
+/** Turns the integration off and deletes the user's own connection. */
+export async function uninstallIntegration(
+  integration: MemberIntegration
+): Promise<void> {
   await setIntegrationEnabled(integration.id, false);
   if (hasOwnConnection(integration)) await deleteUserConnection(integration.id);
 }
@@ -176,64 +177,118 @@ function IntegrationMenu({ integration }: IntegrationMenuProps) {
   );
 }
 
-interface InstallButtonProps {
+/** Install: turns the integration on and, when it needs a sign-in, signs in
+ * within the same click. Render `dialog`, and put `focusRef` around the
+ * button that calls `install`. */
+function useIntegrationInstall(
+  integration: MemberIntegration,
+  returnPath: string
+) {
+  const change = useIntegrationChange();
+  // In sign_in the integration is already installed and only reconnects. The
+  // attempt records whether it installed, since a refresh can change the
+  // state before a cancel.
+  const installedByAttempt = useRef(false);
+  const signIn = useIntegrationConnect(integration, {
+    returnPath,
+    onBeforeConnect: async () => {
+      installedByAttempt.current = integration.access.state === "turn_on";
+      if (installedByAttempt.current)
+        await setIntegrationEnabled(integration.id, true);
+    },
+    onConnectFailed: () =>
+      installedByAttempt.current
+        ? change.run(() => setIntegrationEnabled(integration.id, false))
+        : undefined,
+  });
+  if (connectAction(integration) !== null)
+    return {
+      install: signIn.connect,
+      busy: signIn.busy || change.busy,
+      focusRef: signIn.focusRef,
+      dialog: signIn.dialog,
+    };
+  return {
+    install: () =>
+      void change.run(() => setIntegrationEnabled(integration.id, true)),
+    busy: change.busy,
+    focusRef: signIn.focusRef,
+    dialog: null,
+  };
+}
+
+interface IntegrationControlProps {
   integration: MemberIntegration;
   returnPath: string;
 }
 
-function InstallButton({ integration, returnPath }: InstallButtonProps) {
+interface InstallButtonProps extends IntegrationControlProps {
+  /** Sign in to a Required integration, which is already on. */
+  signIn: boolean;
+}
+
+/** The Install or Sign in button of an integration's page. */
+function InstallButton({
+  integration,
+  returnPath,
+  signIn,
+}: InstallButtonProps) {
   const t = useTranslations("integrations.menu");
-  const change = useIntegrationChange();
-  const label = {
-    text: t("toggle.on"),
-    ariaLabel: t("toggle.onLabel", { name: integration.name }),
-  };
-
-  // In sign_in the integration is already installed and only connects. The
-  // attempt records whether it installed, since a refresh can change the
-  // state before a cancel. A ref holds it for the callbacks of the click
-  // that started the attempt; the state keeps the label for its length.
-  const installedByAttempt = useRef(false);
-  const [installing, setInstalling] = useState(false);
-  function setAttemptInstalls(installs: boolean) {
-    installedByAttempt.current = installs;
-    setInstalling(installs);
-  }
-  if (connectAction(integration) !== null)
-    return (
-      <IntegrationConnectButton
-        integration={integration}
-        returnPath={returnPath}
-        label={
-          installing || integration.access.state === "turn_on"
-            ? label
-            : undefined
-        }
-        size="lg"
-        prominence="primary"
-        onBeforeConnect={async () => {
-          setAttemptInstalls(integration.access.state === "turn_on");
-          if (installedByAttempt.current)
-            await setIntegrationEnabled(integration.id, true);
-        }}
-        onConnected={() => setAttemptInstalls(false)}
-        onConnectFailed={async () => {
-          if (!installedByAttempt.current) return;
-          await change.run(() => setIntegrationEnabled(integration.id, false));
-          setAttemptInstalls(false);
-        }}
-      />
-    );
-
+  const stateCopy = useTranslations("customize.catalog.state");
+  const { install, busy, focusRef, dialog } = useIntegrationInstall(
+    integration,
+    returnPath
+  );
   return (
-    <InstallToggleButton
-      installed={false}
-      disabled={change.busy}
-      ariaLabel={label.ariaLabel}
-      onClick={() =>
-        void change.run(() => setIntegrationEnabled(integration.id, true))
-      }
-    />
+    <>
+      <span ref={focusRef} className="contents">
+        <InstallToggleButton
+          installed={false}
+          disabled={busy}
+          label={signIn ? stateCopy("signIn") : undefined}
+          ariaLabel={
+            signIn
+              ? stateCopy("signInLabel", { name: integration.name })
+              : t("toggle.onLabel", { name: integration.name })
+          }
+          onClick={install}
+        />
+      </span>
+      {dialog}
+    </>
+  );
+}
+
+interface IntegrationCardControlProps extends IntegrationControlProps {
+  state: InstallState;
+}
+
+/** The control of an integration's catalog card. */
+export function IntegrationCardControl({
+  integration,
+  state,
+  returnPath,
+}: IntegrationCardControlProps) {
+  const change = useIntegrationChange();
+  const { install, busy, focusRef, dialog } = useIntegrationInstall(
+    integration,
+    returnPath
+  );
+  return (
+    <>
+      <span ref={focusRef} className="contents">
+        <InstallControl
+          state={state}
+          name={integration.name}
+          disabled={busy || change.busy}
+          onInstall={install}
+          onUninstall={() =>
+            void change.run(() => uninstallIntegration(integration))
+          }
+        />
+      </span>
+      {dialog}
+    </>
   );
 }
 
@@ -245,22 +300,27 @@ interface IntegrationActionsProps {
 export function IntegrationActions({ integration }: IntegrationActionsProps) {
   const t = useTranslations("integrations.menu");
   const change = useIntegrationChange();
-  const group = integrationGroup(integration);
+  const state = integrationInstallState(integration);
   return (
     <>
-      {(group === "available" ||
-        (group === "on" && connectAction(integration) !== null)) && (
+      {/* One action per state: Install, which also replaces an expired
+          sign-in the member can renew; Sign in for a Required one; or
+          Uninstall for an integration the member has. */}
+      {(state === "install" || state === "requiredSignIn") && (
         <InstallButton
           integration={integration}
           returnPath={integrationHref(integration.id)}
+          signIn={state === "requiredSignIn"}
         />
       )}
-      {group === "on" && canUninstall(integration) && (
+      {state === "installed" && (
         <InstallToggleButton
           installed
           disabled={change.busy}
           ariaLabel={t("toggle.offLabel", { name: integration.name })}
-          onClick={() => void change.run(() => uninstall(integration))}
+          onClick={() =>
+            void change.run(() => uninstallIntegration(integration))
+          }
         />
       )}
       <IntegrationMenu integration={integration} />
@@ -276,21 +336,14 @@ export function AccessMode({ integration }: AccessModeProps) {
   const t = useTranslations("integrations.accessMode");
   const mode = integration.auth_mode;
   if (mode === "none") return t("none");
-  return <DottedTip tip={t(`${mode}.tooltip`)}>{t(`${mode}.label`)}</DottedTip>;
-}
-
-interface DottedTipProps {
-  tip: string;
-  children: React.ReactNode;
-}
-
-function DottedTip({ tip, children }: DottedTipProps) {
   return (
-    <Tooltip tooltip={tip} side="top">
-      <span className="underline decoration-dotted underline-offset-2">
-        {children}
-      </span>
-    </Tooltip>
+    <>
+      {t(`${mode}.label`)}
+      <IconTooltip
+        tooltip={t(`${mode}.tooltip`)}
+        aria-label={t(`${mode}.label`)}
+      />
+    </>
   );
 }
 
@@ -300,25 +353,44 @@ interface IntegrationStatusProps {
 
 export function IntegrationStatus({ integration }: IntegrationStatusProps) {
   const t = useTranslations("customize.integrations.row");
-  const group = integrationGroup(integration);
-  const { access, auth_mode } = integration;
-  if (integration.status.state === "not_set_up") return t("status.notSetUp");
-  if (group !== "on") return t("status.off");
-  if (connectAction(integration) !== null) return t("status.signIn");
+  const state = integrationInstallState(integration);
+  const problem = integrationSignInProblem(integration);
+  const { access, status } = integration;
+  if (status.state === "not_set_up") return t("status.notSetUp");
+  // A sign-in that does not work says who fixes it: the member with the
+  // button that signs in, an Onyx sign-in for one that uses the Onyx login,
+  // else an admin. The server's detail is in the tooltip.
+  if (problem && state !== "unavailable")
+    return t.rich("status.signIn", {
+      problem,
+      fix:
+        connectAction(integration) !== null
+          ? state === "requiredSignIn"
+            ? "signIn"
+            : "install"
+          : integration.auth_method === "onyx_login"
+            ? problem === "expired"
+              ? "onyxAgain"
+              : "onyxSso"
+            : "admin",
+      warning: (chunks) => (
+        <>
+          <Text color="status-warning-05">{richNodes(chunks)}</Text>
+          {status.reason && (
+            <IconTooltip
+              tooltip={status.reason}
+              status="warning"
+              aria-label={t("status.why", { problem })}
+            />
+          )}
+        </>
+      ),
+    });
+  if (!isInstalled(state)) return t("status.off");
   const forYou = access.user_choice === true || !access.shared_with_everyone;
   return (
-    <>
-      <span className="text-status-success-05">
-        {forYou ? t("status.forYou") : t("status.forOrganization")}
-      </span>
-      {auth_mode !== "none" &&
-        t.rich(`using.${auth_mode}.label`, {
-          access: (chunks) => (
-            <DottedTip tip={t(`using.${auth_mode}.tooltip`)}>
-              {chunks}
-            </DottedTip>
-          ),
-        })}
-    </>
+    <Text color="status-success-05">
+      {forYou ? t("status.forYou") : t("status.forOrganization")}
+    </Text>
   );
 }

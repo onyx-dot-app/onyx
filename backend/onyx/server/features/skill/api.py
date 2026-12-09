@@ -713,6 +713,7 @@ def inspect_plugin_upload(
             for skill in plugin_bundle.skills
         ],
         needs=need_views(plugin_bundle.needs, integrations_for_needs(user, db_session)),
+        hooks=plugin_bundle.hooks,
         warnings=plugin_bundle.warnings,
         target=target,
         will_enable=(

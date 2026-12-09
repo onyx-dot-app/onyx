@@ -571,10 +571,11 @@ def test_a_waiting_direct_call_hands_off_and_another_process_resumes_it(
     )
 
     _hand_off(owned)
-    # The card shows the call's own arguments, so the request keeps no copy.
+    # The request keeps the arguments that the card shows: the call's, after
+    # its tool prepared them.
     progress = owned.run.snapshot().progress
     assert progress is not None
-    assert [request.display_arguments for request in progress.input_requests] == [None]
+    assert [request.display_arguments for request in progress.input_requests] == [{}]
 
     db_session.expire_all()
     response = db_session.get(ChatMessage, chat.response_id)
