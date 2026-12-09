@@ -305,11 +305,14 @@ func TestRegistry_leasesAreDurableAndDisjoint(t *testing.T) {
 	}
 }
 
+// freeBasePort returns a random base below the Linux ephemeral range
+// (32768-60999). The kernel gives ports in that range to client sockets and
+// ":0" listeners of other tests, which can take a test port at any time.
 func freeBasePort() int {
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
-		return 42000
+		return 22000
 	}
 	defer func() { _ = ln.Close() }()
-	return 30000 + ln.Addr().(*net.TCPAddr).Port%20000
+	return 20000 + ln.Addr().(*net.TCPAddr).Port%10000
 }
