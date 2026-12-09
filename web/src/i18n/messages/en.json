@@ -16483,7 +16483,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "This agent has no integrations.",
+        "empty": "This agent has no connected integrations.",
         "searchEmpty": "No integrations match your search.",
         "loading": "Loading integrations",
         "loadError": "Some integrations could not load. Try again.",

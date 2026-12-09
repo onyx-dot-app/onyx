@@ -16483,7 +16483,7 @@
     },
     "chat": {
       "popover": {
-        "empty": "Este agente no tiene integraciones.",
+        "empty": "Este agente no tiene integraciones conectadas.",
         "searchEmpty": "Ninguna integración coincide con tu búsqueda.",
         "loading": "Cargando integraciones",
         "loadError": "No se pudieron cargar algunas integraciones. Inténtalo de nuevo.",
