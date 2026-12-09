@@ -157,6 +157,14 @@ test("an owner sees Overview and Contents, and no Versions tab", async () => {
   ).not.toBeInTheDocument();
 });
 
+test("the header names the organization for a skill with no owner", async () => {
+  open(detail({ owner: null, user_permission: "VIEWER" }));
+
+  expect(
+    await screen.findByText(new RegExp(`^${copy.ownerOrganization} · v`))
+  ).toBeVisible();
+});
+
 test("the version picker shows each version's author, date and status", async () => {
   ownerRoutes({
     "/api/plugins/custom-1/versions": [

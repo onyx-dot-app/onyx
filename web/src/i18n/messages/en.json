@@ -17074,6 +17074,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published} is live for your organization}} · updated {updated}",
       "ownerYou": "by you",
       "ownerEmail": "by {email}",
+      "ownerOrganization": "by your organization",
       "share": "Share",
       "menu": "More",
       "edit": "Edit",

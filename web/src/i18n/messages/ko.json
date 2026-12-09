@@ -17074,6 +17074,7 @@
       "meta": "{owner} · v{version}{published, select, none {} other { · v{published}이(가) 조직에 게시됨}} · {updated} 업데이트",
       "ownerYou": "내가 만듦",
       "ownerEmail": "{email}님이 만듦",
+      "ownerOrganization": "조직에서 만듦",
       "share": "공유",
       "menu": "더 보기",
       "edit": "편집",
