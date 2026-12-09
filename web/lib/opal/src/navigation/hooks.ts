@@ -216,7 +216,14 @@ function navigate<T extends string>(
   const state = { [DEPTH_KEY]: depth };
   if (replace) window.history.replaceState(state, "", href);
   else window.history.pushState(state, "", href);
-  for (const listener of urlListeners) listener();
+  // A listener that throws must not stop the navigation after the URL changed.
+  for (const listener of urlListeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error(error);
+    }
+  }
   depthStamp = { href: window.location.href, depth };
   const queryOnly = target.pathname === herePathname;
   // Any router request can land after a later shallow switch, so a shallow

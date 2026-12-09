@@ -126,13 +126,6 @@ export interface KeptPageProps {
   children: ReactNode;
 }
 
-/**
- * A page that stays mounted while another page shows. Hidden, it keeps the
- * URL it last showed at, so it does not render for the other page's URL, and
- * showing it again at that URL is a style change, not a new render. Shown, it
- * has the URL at once after `go` (`useUrl`), so a click that changes only the
- * query renders in the same frame.
- */
 const KeptPageShownContext = createContext(true);
 
 /**
@@ -149,6 +142,13 @@ export function ShownOnly({ children }: { children: ReactNode }) {
   return useKeptPageShown() ? children : null;
 }
 
+/**
+ * A page that stays mounted while another page shows. Hidden, it keeps the
+ * URL it last showed at, so it does not render for the other page's URL, and
+ * showing it again at that URL is a style change, not a new render. Shown, it
+ * has the URL at once after `go` (`useUrl`), so a click that changes only the
+ * query renders in the same frame.
+ */
 export function KeptPage({ shown, children }: KeptPageProps) {
   const pathname = useUrlPathname();
   const query = useUrlQuery();

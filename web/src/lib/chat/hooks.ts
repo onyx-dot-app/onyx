@@ -1,6 +1,10 @@
 "use client";
 
-import { useNavigation, useSearchParams } from "@opal/navigation";
+import {
+  useKeptPageShown,
+  useNavigation,
+  useSearchParams,
+} from "@opal/navigation";
 import {
   type AnimationEvent,
   useCallback,
@@ -1215,8 +1219,10 @@ export function useOpenArtifactFromUrl(
     errorHandlingFetcher
   );
   const pinVersion = link?.version != null;
+  // A hidden page keeps its old query, which `go` would put on the shown page.
+  const shown = useKeptPageShown();
   useEffect(() => {
-    if (!artifactId || isValidating || !searchParams) return;
+    if (!shown || !artifactId || isValidating || !searchParams) return;
     // A cached response of an earlier visit can name an older version, or a
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
@@ -1231,6 +1237,7 @@ export function useOpenArtifactFromUrl(
     params.delete(SEARCH_PARAM_NAMES.ARTIFACT_VERSION);
     navigation.go(`?${params.toString()}`, { replace: true, scroll: false });
   }, [
+    shown,
     file,
     error,
     isValidating,
