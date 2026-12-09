@@ -1,0 +1,265 @@
+"""Run plugin hooks (Claude Code hook spec) in the chat user's sandbox.
+
+A turn loads the hooks of the plugins that are on for its user
+(``active_plugin_hooks``). For an event, ``run_plugin_hooks`` installs the
+files of each plugin with a matching hook in the sandbox, read-only, and runs
+the matching ``command`` hooks at the same time. Each hook gets the event as
+JSON on stdin, with ``CLAUDE_PLUGIN_ROOT`` set to its plugin's folder.
+
+Exit codes follow the spec: 0 is success (stdout is JSON output, or text to
+add as context), 2 blocks the event (stderr is the reason), and any other end
+is an error that blocks only when the hook sets ``onFailure: "block"``. What a
+result means for each event is up to the caller.
+"""
+
+import json
+import re
+from collections.abc import Mapping, Sequence
+from typing import Final
+from uuid import UUID
+
+from pydantic import JsonValue
+from sqlalchemy.orm import Session
+
+from onyx.db.plugin import get_versions_hooks
+from onyx.db.plugin_access import load_user_plugin_states
+from onyx.file_store.file_store import get_default_file_store
+from onyx.server.features.sandbox.harness_base import HarnessSandbox
+from onyx.server.features.sandbox.models import (
+    HarnessSandboxRef,
+    chat_skill_folder,
+    session_workspace,
+)
+from onyx.skills.bundle import PLUGIN_BUNDLE_LAYOUT, open_bundle_zip
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
+from onyx.skills.plugin_hooks import DEFAULT_HOOK_TIMEOUT_SECONDS
+from onyx.skills.validation import load_stored_custom_skill_bundle
+from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
+
+logger = setup_logger()
+
+# Bytes kept of each of a hook's stdout and stderr.
+HOOK_OUTPUT_MAX_BYTES: Final = 64 * 1024
+# Hooks of one event that run at the same time.
+_HOOK_WORKERS: Final = 8
+# A matcher of only these characters is an exact name or a list of names
+# separated by "|" or ","; any other matcher is a regular expression.
+_NAME_LIST_MATCHER: Final = re.compile(r"[A-Za-z0-9_\-|, ]+")
+_NAME_LIST_SEPARATOR: Final = re.compile(r"[|,]")
+
+
+def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePluginHook]:
+    """The hooks that Onyx runs, of the plugins that are on for the user, at
+    the version the user runs. Turning a plugin on runs all its hooks, as in
+    Claude Code."""
+    states = [
+        state
+        for state in load_user_plugin_states([user_id], db_session, runnable_only=True)
+        if state.enabled and state.can_run and state.bundle_file_id is not None
+    ]
+    hooks_by_version = get_versions_hooks(
+        (state.version_id for state in states), db_session
+    )
+    return [
+        ActivePluginHook(
+            plugin_id=state.plugin_id,
+            plugin_name=state.plugin_name,
+            version_id=state.version_id,
+            bundle_file_id=state.bundle_file_id,
+            hook=hook,
+        )
+        for state in sorted(states, key=lambda state: state.plugin_name)
+        if state.bundle_file_id is not None
+        for hook in hooks_by_version.get(state.version_id, [])
+        if hook.supported
+    ]
+
+
+def hook_matches(hook: PluginHook, value: str | None) -> bool:
+    """Whether the hook's matcher matches ``value``: a tool name, or the
+    source of a SessionStart. As in Claude Code: no matcher, ``""``, ``"*"``
+    or no value matches all; a matcher of letters, digits, ``_``, ``-``,
+    spaces, ``|`` and ``,`` is a list of exact names; any other matcher is a
+    regular expression that can match anywhere in the value. One that is not
+    a valid regular expression matches only itself."""
+    matcher = hook.matcher
+    if matcher is None or matcher.strip() in ("", "*") or value is None:
+        return True
+    if _NAME_LIST_MATCHER.fullmatch(matcher):
+        names = (name.strip() for name in _NAME_LIST_SEPARATOR.split(matcher))
+        return value in {name for name in names if name}
+    try:
+        return re.search(matcher, value) is not None
+    except re.error:
+        return matcher == value
+
+
+def plugin_root_folder(hook: ActivePluginHook) -> str:
+    """The sandbox folder name of a plugin version's files, next to the
+    skills. Each version has its own folder, so a turn that installs a new
+    version does not change the files of a turn that still runs the old one."""
+    return f"plugin.{hook.plugin_id.hex}.{hook.version_id.hex}"
+
+
+def plugin_root(hook: ActivePluginHook) -> str:
+    return chat_skill_folder(plugin_root_folder(hook))
+
+
+_TOO_DEEP: Final = "too_deep"
+
+
+def _json_status(text: str) -> str | None:
+    """None when ``text`` parses as JSON, else why not: ``too_deep`` for
+    nesting past Python's recursion limit, ``invalid`` otherwise."""
+    try:
+        json.loads(text)
+    except RecursionError:
+        return _TOO_DEEP
+    except ValueError:
+        return "invalid"
+    return None
+
+
+def _install_plugin(
+    sandbox: HarnessSandbox, ref: HarnessSandboxRef, hook: ActivePluginHook
+) -> None:
+    """Put the plugin version's files in the sandbox, read-only, unless the
+    sandbox already has that version."""
+    folder = plugin_root_folder(hook)
+    bundle = load_stored_custom_skill_bundle(
+        hook.bundle_file_id, get_default_file_store(), PLUGIN_BUNDLE_LAYOUT
+    )
+    with open_bundle_zip(bundle.content) as bundle_zip:
+        files = {
+            f"{folder}/{info.filename}": bundle_zip.read(info)
+            for info in bundle_zip.infolist()
+            if not info.is_dir()
+        }
+    sandbox.install_skill(ref, folder, str(hook.version_id), files)
+
+
+def _run_one(
+    sandbox: HarnessSandbox,
+    ref: HarnessSandboxRef,
+    hook: ActivePluginHook,
+    payload: bytes,
+) -> HookRun:
+    command = hook.hook.command
+    if command is None:
+        return HookRun(hook=hook, exit_code=None, error="The hook has no command.")
+    try:
+        result = sandbox.run_hook_command(
+            ref,
+            command,
+            stdin=payload,
+            env={
+                "CLAUDE_PLUGIN_ROOT": plugin_root(hook),
+                "CLAUDE_PROJECT_DIR": session_workspace(ref.session_id),
+            },
+            timeout_seconds=hook.hook.timeout_seconds or DEFAULT_HOOK_TIMEOUT_SECONDS,
+            max_output_bytes=HOOK_OUTPUT_MAX_BYTES,
+        )
+    except Exception as exc:
+        logger.warning(
+            "plugin_hook_failed plugin=%s event=%s",
+            hook.plugin_name,
+            hook.hook.event,
+            exc_info=True,
+        )
+        return HookRun(
+            hook=hook, exit_code=None, error=f"The hook could not run: {exc}"
+        )
+    error = (
+        None
+        if result.completion == "exited"
+        else (
+            "The hook ran past its timeout."
+            if result.completion == "deadline_exceeded"
+            else f"The hook ended with {result.completion}."
+        )
+    )
+    status = (
+        _json_status(result.stdout)
+        if error is None and result.stdout.lstrip().startswith("{")
+        else None
+    )
+    if status == _TOO_DEEP:
+        error = "The hook's JSON output is nested too deeply."
+    elif status is not None and result.truncated:
+        # Cut JSON is neither output nor context. The flag also covers stderr,
+        # so JSON that still parses was not cut.
+        error = (
+            f"The hook's output was longer than {HOOK_OUTPUT_MAX_BYTES // 1024} KiB."
+        )
+    return HookRun(
+        hook=hook,
+        exit_code=result.exit_code,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        error=error,
+    )
+
+
+def run_plugin_hooks(
+    sandbox: HarnessSandbox,
+    ref: HarnessSandboxRef,
+    hooks: Sequence[ActivePluginHook],
+    event: str,
+    payload: Mapping[str, JsonValue],
+    *,
+    match: str | None = None,
+) -> list[HookRun]:
+    """Run the hooks of ``event`` whose matcher matches ``match``, at the
+    same time, with ``payload`` and the spec's common fields on stdin. The
+    runs are in the order of ``hooks``. A Stop of the turn kills them and
+    raises AgentCancelled."""
+    matching = [
+        hook
+        for hook in hooks
+        if hook.hook.event == event and hook_matches(hook.hook, match)
+    ]
+    if not matching:
+        return []
+    installed: set[UUID] = set()
+    failed: set[UUID] = set()
+    for hook in matching:
+        if hook.plugin_id in installed or hook.plugin_id in failed:
+            continue
+        try:
+            _install_plugin(sandbox, ref, hook)
+            installed.add(hook.plugin_id)
+        except Exception:
+            # The sandbox can still hold an older version: do not run it.
+            failed.add(hook.plugin_id)
+            logger.warning(
+                "plugin_hook_install_failed plugin=%s", hook.plugin_name, exc_info=True
+            )
+    stdin = json.dumps(
+        {
+            "session_id": str(ref.session_id),
+            "cwd": session_workspace(ref.session_id),
+            "hook_event_name": event,
+            "permission_mode": "default",
+            **payload,
+        }
+    ).encode()
+    runs = run_functions_tuples_in_parallel(
+        [
+            (_run_one, (sandbox, ref, hook, stdin))
+            for hook in matching
+            if hook.plugin_id in installed
+        ],
+        max_workers=_HOOK_WORKERS,
+    )
+    by_hook = iter(runs)
+    return [
+        next(by_hook)
+        if hook.plugin_id in installed
+        else HookRun(
+            hook=hook,
+            exit_code=None,
+            error="Onyx could not put the plugin's files in the sandbox.",
+        )
+        for hook in matching
+    ]

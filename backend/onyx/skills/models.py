@@ -1,3 +1,4 @@
+import json
 import re
 from enum import Enum
 from typing import Annotated, Any, Final, Literal
@@ -236,6 +237,66 @@ class PluginHook(BaseModel):
     @property
     def supported(self) -> bool:
         return self.unsupported_reason is None
+
+
+# Exit code 2 blocks the event (spec).
+BLOCKING_EXIT_CODE: Final = 2
+
+
+class ActivePluginHook(BaseModel):
+    """A hook that runs for a user, with the plugin version it comes from."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plugin_id: UUID
+    plugin_name: str
+    version_id: UUID
+    bundle_file_id: str
+    hook: PluginHook
+
+
+class HookRun(BaseModel):
+    """The end of one hook run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    hook: ActivePluginHook
+    exit_code: int | None
+    stdout: str = ""
+    stderr: str = ""
+    # Why the hook did not finish: a timeout, a signal, or a sandbox error.
+    error: str | None = None
+
+    @property
+    def blocks(self) -> bool:
+        """Exit code 2, or an error of a hook with ``onFailure: "block"``."""
+        if self.exit_code == BLOCKING_EXIT_CODE:
+            return True
+        failed = self.error is not None or self.exit_code not in (0, None)
+        return failed and self.hook.hook.block_on_failure
+
+    @property
+    def block_reason(self) -> str:
+        reason = self.stderr.strip() or self.error or self.stdout.strip()
+        return reason or f"A hook of the {self.hook.plugin_name} plugin blocked this."
+
+    @property
+    def output(self) -> dict[str, JsonValue] | None:
+        """The JSON object on stdout of a hook that exited 0, else None."""
+        if self.exit_code != 0 or self.error is not None:
+            return None
+        try:
+            value = json.loads(self.stdout)
+        except (ValueError, RecursionError):
+            return None
+        return value if isinstance(value, dict) else None
+
+    @property
+    def context(self) -> str | None:
+        """The plain text on stdout of a hook that exited 0, else None."""
+        if self.exit_code != 0 or self.error is not None or self.output is not None:
+            return None
+        return self.stdout.strip() or None
 
 
 class PluginVersionContent(BaseModel):

@@ -972,8 +972,14 @@ the app from the same rule
     read by `skills/plugin_hooks.py:read_plugin_hooks` into
     `plugin_version.hooks`: every entry, with `unsupported_reason` for one
     Onyx does not run (an event outside `SUPPORTED_HOOK_EVENTS`, a type other
-    than `command`). It refuses a plugin with no skill, command, supported
-    hook or MCP server. A zip
+    than `command`). `skills/hook_runtime.py` runs them:
+    `active_plugin_hooks` takes the supported hooks of the plugins that are
+    on for the user, at the version the user runs (turning a plugin on runs
+    all its hooks, as in Claude Code), and `run_plugin_hooks` installs each
+    plugin's files read-only as the `plugin.<id>.<version>` skill folder
+    (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
+    `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,
+    command, supported hook or MCP server. A zip
     with only a SKILL.md stays a skill upload. A need stores the normalized
     URL (`utils/url.py:normalize_mcp_server_url`) and no integration id.
     Each viewer sees that URL, so a URL with a credential (user info, or a
