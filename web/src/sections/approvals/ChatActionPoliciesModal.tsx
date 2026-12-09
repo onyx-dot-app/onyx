@@ -233,14 +233,6 @@ function IntegrationCard({
       aria-expanded={open}
       expandedContent={
         <Section height="auto" alignItems="stretch" gap={1} padding={2}>
-          <InputTypeIn
-            variant="internal"
-            icon="search"
-            placeholder={t("search.placeholder")}
-            aria-label={t("search.placeholder")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
           {needle !== "" && matches.length === 0 && (
             <Text as="p" font="secondary-body" color="text-03">
               {t("search.empty")}
@@ -301,57 +293,77 @@ function IntegrationCard({
         </Section>
       }
     >
-      <ContentAction
-        icon={icon}
-        title={integration.name}
-        description={integration.description ?? undefined}
-        rightChildren={
-          // A click or a key on the control must not fold the card.
-          <div
-            role="presentation"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            <Section
-              flexDirection="row"
-              alignItems="center"
-              width="auto"
-              height="auto"
-              gap={1}
+      <Section height="auto" alignItems="stretch" gap={1}>
+        <ContentAction
+          icon={icon}
+          title={integration.name}
+          description={integration.description ?? undefined}
+          rightChildren={
+            // A click or a key on the control must not fold the card.
+            <div
+              role="presentation"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
             >
-              {anyPicked && (
-                <Button
+              <Section
+                flexDirection="row"
+                alignItems="center"
+                width="auto"
+                height="auto"
+                gap={1}
+              >
+                {anyPicked && (
+                  <Button
+                    size="sm"
+                    prominence="tertiary"
+                    icon={SvgRevert}
+                    tooltip={t("reset.labelAll")}
+                    aria-label={t("reset.ariaLabelAll", {
+                      name: integration.name,
+                    })}
+                    onClick={() => onPolicy(actions, null)}
+                  />
+                )}
+                <InputChoice
+                  label={t("choiceAll", { name: integration.name })}
                   size="sm"
-                  prominence="tertiary"
-                  icon={SvgRevert}
-                  tooltip={t("reset.labelAll")}
-                  aria-label={t("reset.ariaLabelAll", {
-                    name: integration.name,
-                  })}
-                  onClick={() => onPolicy(actions, null)}
+                  value={overall}
+                  options={policyOptions.map((option) => ({
+                    ...option,
+                    disabled: !actions.some((view) =>
+                      view.choices.includes(option.value)
+                    ),
+                  }))}
+                  onValueChange={(policy) =>
+                    onPolicy(
+                      actions.filter((view) => view.choices.includes(policy)),
+                      policy
+                    )
+                  }
                 />
-              )}
-              <InputChoice
-                label={t("choiceAll", { name: integration.name })}
-                size="sm"
-                value={overall}
-                options={policyOptions.map((option) => ({
-                  ...option,
-                  disabled: !actions.some((view) =>
-                    view.choices.includes(option.value)
-                  ),
-                }))}
-                onValueChange={(policy) =>
-                  onPolicy(
-                    actions.filter((view) => view.choices.includes(policy)),
-                    policy
-                  )
-                }
-              />
-            </Section>
-          </div>
-        }
-      />
+              </Section>
+            </div>
+          }
+        />
+        {/* A click or a key in the field must not fold the card. */}
+        <div
+          role="presentation"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <InputTypeIn
+            variant="internal"
+            icon="search"
+            placeholder={t("search.placeholder")}
+            aria-label={t("search.placeholder")}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOpen(true);
+            }}
+          />
+        </div>
+      </Section>
     </SelectCard>
   );
 }
