@@ -371,25 +371,55 @@ def _seek_sequence(
     search_start = max(len(lines) - len(pattern), start) if eof else start
     for normalize in _SEEK_PASSES:
         budget.spend(len(lines) - search_start)
-        wanted = [normalize(line) for line in pattern]
-        fallback = [0] * len(wanted)
-        matched = 0
-        for index in range(1, len(wanted)):
-            while matched and wanted[index] != wanted[matched]:
-                matched = fallback[matched - 1]
-            if wanted[index] == wanted[matched]:
-                matched += 1
-            fallback[index] = matched
-        matched = 0
-        for index in range(search_start, len(lines)):
-            line = normalize(lines[index])
-            while matched and line != wanted[matched]:
-                matched = fallback[matched - 1]
-            if line == wanted[matched]:
-                matched += 1
-                if matched == len(wanted):
-                    return index - len(wanted) + 1
+        found = next(_pattern_starts(lines, pattern, search_start, normalize), None)
+        if found is not None:
+            return found
     return None
+
+
+def _matches_elsewhere(
+    lines: list[str], pattern: list[str], start: int, found: int, budget: SeekBudget
+) -> bool:
+    """Whether a pass of `_seek_sequence` also finds `pattern` at an index
+    >= `start` other than `found`."""
+    for normalize in _SEEK_PASSES:
+        budget.spend(len(lines) - start)
+        if any(
+            index != found
+            for index in _pattern_starts(lines, pattern, start, normalize)
+        ):
+            return True
+    return False
+
+
+def _pattern_starts(
+    lines: list[str],
+    pattern: list[str],
+    start: int,
+    normalize: Callable[[str], str],
+) -> Iterator[int]:
+    """Each index >= `start` where the non-empty `pattern` occurs in `lines`
+    under `normalize`, overlaps included. A Knuth-Morris-Pratt scan: linear in
+    the lines it reads, whatever repeats."""
+    wanted = [normalize(line) for line in pattern]
+    fallback = [0] * len(wanted)
+    matched = 0
+    for index in range(1, len(wanted)):
+        while matched and wanted[index] != wanted[matched]:
+            matched = fallback[matched - 1]
+        if wanted[index] == wanted[matched]:
+            matched += 1
+        fallback[index] = matched
+    matched = 0
+    for index in range(start, len(lines)):
+        line = normalize(lines[index])
+        while matched and line != wanted[matched]:
+            matched = fallback[matched - 1]
+        if line == wanted[matched]:
+            matched += 1
+            if matched == len(wanted):
+                yield index - len(wanted) + 1
+                matched = fallback[matched - 1]
 
 
 def _compute_replacements(
@@ -413,14 +443,14 @@ def _compute_replacements(
             if (
                 unique
                 and not chunk.old_lines
-                and _seek_sequence(
+                and not chunk.is_end_of_file
+                and _matches_elsewhere(
                     original_lines,
                     [chunk.change_context],
-                    context_index + 1,
-                    False,
+                    line_index,
+                    context_index,
                     budget,
                 )
-                is not None
             ):
                 raise PatchError(
                     f"Context '{chunk.change_context}' matches more than one "
@@ -459,9 +489,9 @@ def _compute_replacements(
             )
         if (
             unique
+            and pattern
             and not chunk.is_end_of_file
-            and _seek_sequence(original_lines, pattern, found + 1, False, budget)
-            is not None
+            and _matches_elsewhere(original_lines, pattern, line_index, found, budget)
         ):
             raise PatchError(
                 f"Expected lines match more than one place in {path}; add context "

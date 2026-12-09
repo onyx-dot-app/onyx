@@ -715,6 +715,11 @@ _TWO_SECTIONS = "# A\nsame\n# B\nsame\n"
             "# A\nsame\n# B\nnew\n",
             id="the_end_of_the_file",
         ),
+        pytest.param(
+            "@@ same\n+new\n*** End of File",
+            "# A\nsame\n# B\nsame\nnew\n",
+            id="an_addition_at_the_end_whatever_its_heading",
+        ),
     ],
 )
 def test_a_unique_update_applies_a_hunk_that_picks_one_place(
@@ -724,31 +729,56 @@ def test_a_unique_update_applies_a_hunk_that_picks_one_place(
     assert apply_update(_TWO_SECTIONS, patch, unique=True) == expected
 
 
+_LINES_MESSAGE = (
+    "Expected lines match more than one place in f.txt; add context lines or an "
+    "@@ heading:\nsame"
+)
+_HEADING_MESSAGE = (
+    "Context 'same' matches more than one place in f.txt; add context lines to the hunk"
+)
+
+
 @pytest.mark.parametrize(
-    "body, first_match, message",
+    "original, body, first_match, message",
     [
         pytest.param(
+            _TWO_SECTIONS,
             "@@\n-same\n+new",
             "# A\nnew\n# B\nsame\n",
-            "Expected lines match more than one place in f.txt; add context "
-            "lines or an @@ heading:\nsame",
+            _LINES_MESSAGE,
             id="lines",
         ),
         pytest.param(
+            _TWO_SECTIONS,
             "@@ same\n+new",
             "# A\nsame\nnew\n# B\nsame\n",
-            "Context 'same' matches more than one place in f.txt; add context "
-            "lines to the hunk",
+            _HEADING_MESSAGE,
             id="the_heading_of_an_addition",
+        ),
+        # The exact pass picks the second line; a lenient pass matches the
+        # first line too.
+        pytest.param(
+            "same \nsame\n",
+            "@@\n-same\n+new",
+            "same \nnew\n",
+            _LINES_MESSAGE,
+            id="lines_that_a_lenient_pass_matches_earlier",
+        ),
+        pytest.param(
+            "same \nsame\n",
+            "@@ same\n+new",
+            "same \nsame\nnew\n",
+            _HEADING_MESSAGE,
+            id="a_heading_that_a_lenient_pass_matches_earlier",
         ),
     ],
 )
 def test_a_unique_update_refuses_a_hunk_that_matches_more_than_one_place(
-    body: str, first_match: str, message: str
+    original: str, body: str, first_match: str, message: str
 ) -> None:
     """Without `unique`, the hunk changes the first match, as Codex does."""
     patch = wrap_patch(f"*** Update File: f.txt\n{body}")
-    assert apply_update(_TWO_SECTIONS, patch) == first_match
+    assert apply_update(original, patch) == first_match
     with pytest.raises(PatchError) as exc_info:
-        apply_update(_TWO_SECTIONS, patch, unique=True)
+        apply_update(original, patch, unique=True)
     assert str(exc_info.value) == message
