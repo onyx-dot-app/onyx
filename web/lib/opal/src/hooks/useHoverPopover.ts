@@ -27,7 +27,10 @@ export default function useHoverPopover(disabled = false) {
       timer.current = setTimeout(
         () => {
           timer.current = null;
-          setMode((current) => (next ? (current ?? "hover") : null));
+          setMode((current) => {
+            if (current === "explicit") return current;
+            return next ? "hover" : null;
+          });
         },
         next ? 100 : 250
       );

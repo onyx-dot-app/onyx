@@ -1,5 +1,5 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
 import ChatIntegrationsPopover from "@/sections/plugins/ChatIntegrationsPopover";
 import messages from "@/i18n/messages/en.json";
 import type { AgentChatIntegrations } from "@/lib/integrations/hooks";
@@ -135,26 +135,41 @@ test("says when the agent has no connected integrations", async () => {
 });
 
 test("hover preserves Actions search focus until explicit activation", async () => {
-  const u = user();
-  render(
-    <>
-      <input aria-label="Search actions" />
-      <ChatIntegrationsPopover
-        agentId={8}
-        toolConfiguration={handle()}
-        catalog={catalog}
-        onBrowse={jest.fn()}
-      />
-    </>
-  );
-  const actionsSearch = screen.getByRole("textbox", { name: "Search actions" });
-  const trigger = screen.getByRole("button", { name: copy.trigger.label });
-  await u.click(actionsSearch);
-  await u.hover(trigger);
-  const integrationSearch = await screen.findByRole("searchbox", {
-    name: copy.search.placeholder,
-  });
-  expect(actionsSearch).toHaveFocus();
-  await u.click(trigger);
-  expect(integrationSearch).toHaveFocus();
+  jest.useFakeTimers();
+  try {
+    const u = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+      advanceTimers: jest.advanceTimersByTime,
+    });
+    render(
+      <>
+        <input aria-label="Search actions" />
+        <ChatIntegrationsPopover
+          agentId={8}
+          toolConfiguration={handle()}
+          catalog={catalog}
+          onBrowse={jest.fn()}
+        />
+      </>
+    );
+    const actionsSearch = screen.getByRole("textbox", {
+      name: "Search actions",
+    });
+    const trigger = screen.getByRole("button", { name: copy.trigger.label });
+    await u.click(actionsSearch);
+    await u.hover(trigger);
+    const integrationSearch = await screen.findByRole("searchbox", {
+      name: copy.search.placeholder,
+    });
+    expect(actionsSearch).toHaveFocus();
+    await u.click(trigger);
+    expect(integrationSearch).toHaveFocus();
+
+    await u.hover(actionsSearch);
+    act(() => jest.advanceTimersByTime(250));
+    expect(integrationSearch).toBeVisible();
+    expect(integrationSearch).toHaveFocus();
+  } finally {
+    jest.useRealTimers();
+  }
 });
