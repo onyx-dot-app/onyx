@@ -956,6 +956,7 @@ class OnyxCeleryTask:
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
+    SYNC_DUE_MARKETPLACES = "sync_due_marketplaces"
 
     # Scheduled tasks (Craft)
     SCHEDULED_TASKS_DISPATCH_DUE = "scheduled_tasks_dispatch_due"

@@ -16389,7 +16389,9 @@
           "author": "作者",
           "homepage": "主页",
           "license": "许可证",
-          "notUsed": "Onyx 不使用的部分"
+          "notUsed": "Onyx 不使用的部分",
+          "localServers": "本地 MCP 服务器（{count}）",
+          "skippedHooks": "Onyx 跳过的钩子（{count}）"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
@@ -16690,7 +16692,8 @@
           "personal": "你已添加此市场。",
           "company": "你的组织已经在使用此市场。"
         },
-        "advanced": "高级"
+        "advanced": "高级",
+        "official": "使用 Anthropic 官方市场"
       },
       "sync": {
         "now": "立即同步",
@@ -16971,7 +16974,8 @@
       "available": {
         "none": "你已安装所有可用的技能。"
       },
-      "adminSettings": "管理你组织的技能"
+      "adminSettings": "管理你组织的技能",
+      "partlySupported": "部分支持"
     },
     "integrations": {
       "title": "集成",

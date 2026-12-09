@@ -63,6 +63,7 @@ import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
+import { pluginUnsupported } from "@/lib/plugins/support";
 import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
@@ -96,6 +97,18 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const manifest = plugin?.manifest ?? null;
   const author = manifest?.author?.name ?? manifest?.author?.email ?? null;
   const link = manifest?.homepage ?? manifest?.repository ?? null;
+  const unsupported = plugin ? pluginUnsupported(plugin) : null;
+  const notUsed = unsupported
+    ? [
+        ...unsupported.parts.map((part) => unusedCopy(part)),
+        ...(unsupported.localServers > 0
+          ? [t("localServers", { count: unsupported.localServers })]
+          : []),
+        ...(unsupported.skippedHooks > 0
+          ? [t("skippedHooks", { count: unsupported.skippedHooks })]
+          : []),
+      ]
+    : [];
   return (
     <DetailOverview
       facts={[
@@ -122,13 +135,10 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
           oneLine: true,
         },
         !!manifest?.license && { label: t("license"), value: manifest.license },
-        !!manifest &&
-          manifest.unused_parts.length > 0 && {
-            label: t("notUsed"),
-            value: manifest.unused_parts
-              .map((part) => unusedCopy(part))
-              .join(", "),
-          },
+        notUsed.length > 0 && {
+          label: t("notUsed"),
+          value: notUsed.join(", "),
+        },
       ]}
     />
   );

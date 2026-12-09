@@ -288,3 +288,18 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
     )
   ).toBeInTheDocument();
 });
+
+test("the official marketplace button fills in Anthropic's marketplace", async () => {
+  const user = setupUser();
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+
+  await user.click(
+    screen.getByRole("button", { name: "Use Anthropic's official marketplace" })
+  );
+
+  expect(screen.getByLabelText("Repository")).toHaveValue(
+    "anthropics/claude-plugins-official"
+  );
+});

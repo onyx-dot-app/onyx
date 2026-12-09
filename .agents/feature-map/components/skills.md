@@ -1193,8 +1193,12 @@ the app from the same rule
     a chain moves on. `plan_marketplace_sync` takes that
     `MarketplaceEntryResult` as it is and keeps its plugin; a kept ready entry
     whose plugin is gone needs a bundle that the run did not store.
-    `request_marketplace_sync` (add, Sync now, login replacement) queues a
-    `full` run, which makes every entry eligible for the read within
+    The beat entry `sync-due-marketplaces` (hourly,
+    `enqueue_due_marketplace_syncs`) queues a run that is not `full` for each
+    GitHub marketplace whose last sync is older than
+    `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
+    has no worker for it. `request_marketplace_sync` (add, Sync now, login
+    replacement) queues a `full` run, which makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the
     same commit. `db/marketplace.py:apply_marketplace_sync__no_commit` then
     compares again under the marketplace row lock and writes all in one

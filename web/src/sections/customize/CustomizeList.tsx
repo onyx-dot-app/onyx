@@ -21,6 +21,7 @@ import {
   Text,
   TextButton,
   type DropdownMenuItem,
+  Tag,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
 import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
@@ -201,6 +202,8 @@ interface CatalogItemProps {
   /** The + button of an item the user can install; it opens the page when
    * the item cannot install in one click. */
   add?: { label: string; disabled?: boolean; onClick?: () => void };
+  /** A short status after the title, such as "Partly supported". */
+  badge?: string | RichStr;
 }
 
 /** One catalog or installed item: its icon, name, summary and, for an item
@@ -212,6 +215,7 @@ function CatalogItem({
   label,
   onOpen,
   add,
+  badge,
 }: CatalogItemProps) {
   return (
     <SelectCard
@@ -234,15 +238,24 @@ function CatalogItem({
           height="auto"
           className="min-w-0 flex-1"
         >
-          <Text
-            as="p"
-            font="main-ui-action"
-            color="text-05"
-            maxLines={1}
-            overflowTooltip
+          <Section
+            flexDirection="row"
+            alignItems="center"
+            justifyContent="start"
+            height="auto"
+            gap={0.5}
           >
-            {title}
-          </Text>
+            <Text
+              as="p"
+              font="main-ui-action"
+              color="text-05"
+              maxLines={1}
+              overflowTooltip
+            >
+              {title}
+            </Text>
+            {badge && <Tag title={badge} />}
+          </Section>
           {typeof description === "string" ? (
             <Text
               as="p"

@@ -16389,7 +16389,9 @@
           "author": "المؤلف",
           "homepage": "الصفحة الرئيسية",
           "license": "الترخيص",
-          "notUsed": "غير مستخدم في Onyx"
+          "notUsed": "غير مستخدم في Onyx",
+          "localServers": "خوادم MCP المحلية ({count})",
+          "skippedHooks": "خطافات يتخطاها Onyx ({count})"
         },
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
@@ -16690,7 +16692,8 @@
           "personal": "لقد أضفت هذا السوق بالفعل.",
           "company": "مؤسستك تحصل على هذا السوق بالفعل."
         },
-        "advanced": "متقدم"
+        "advanced": "متقدم",
+        "official": "استخدام السوق الرسمي من Anthropic"
       },
       "sync": {
         "now": "مزامنة الآن",
@@ -16971,7 +16974,8 @@
       "available": {
         "none": "لقد ثبّت كل المهارات التي يمكنك استخدامها."
       },
-      "adminSettings": "إدارة المهارات لمؤسستك"
+      "adminSettings": "إدارة المهارات لمؤسستك",
+      "partlySupported": "مدعوم جزئيًا"
     },
     "integrations": {
       "title": "عمليات التكامل",
