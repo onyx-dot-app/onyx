@@ -77,6 +77,8 @@ export default function AdminSkillsPage() {
           id,
           name: entry.name,
           description: entry.description,
+          // The row is one skill, not the whole plugin with its siblings.
+          plugin: null,
         });
       }
     }

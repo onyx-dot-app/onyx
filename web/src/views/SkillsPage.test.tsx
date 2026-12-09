@@ -237,6 +237,40 @@ describe("admin SkillsPage", () => {
     );
   });
 
+  it("matches a plugin's skill by its plugin, not by its sibling skills", async () => {
+    skillsData.customs = [
+      {
+        ...customSkill("kit-id", "agent-teams"),
+        kind: "plugin",
+        plugin: {
+          manifest: null,
+          needs: [],
+          hooks: [],
+          skills: [
+            { path: "skills/plan", name: "plan", description: "Plan work." },
+            {
+              path: "skills/review",
+              name: "review",
+              description: "Review code.",
+            },
+          ],
+        },
+      },
+    ];
+    render(<SkillsPage />);
+    const user = setupUser();
+    const search = screen.getByPlaceholderText("Search skills...");
+
+    await user.type(search, "review");
+    expect(screen.getByRole("row", { name: "Open review" })).toBeVisible();
+    expect(screen.queryByRole("row", { name: "Open plan" })).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, "agent-teams");
+    expect(screen.getByRole("row", { name: "Open review" })).toBeVisible();
+    expect(screen.getByRole("row", { name: "Open plan" })).toBeVisible();
+  });
+
   it("says why a plugin's skill or a skill the user cannot edit cannot be selected", async () => {
     skillsData.customs = [
       {
