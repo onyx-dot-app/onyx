@@ -94,9 +94,6 @@ jobs:
 
       - name: Run Database Tests
         working-directory: ./backend
-        env:
-          # Only Postgres runs here. Migrations that write files use the Postgres file store.
-          FILE_STORE_BACKEND: postgres
         run: >-
           pytest
           --ignore=tests/integration/tests/migrations/test_alembic_main.py

@@ -237,9 +237,9 @@ run, so the memory tool can still change memories, and uses
 memories when it is false, and the memory tool refuses `view`.
 `enable_memory_tool` is the write switch.
 
-**Prompt shortcuts are gone.** Revision `e0516b0901fc` made each user's saved
-prompt a personal skill ([[skills]]) and dropped the public seeded ones, the
-`inputprompt` tables and `user_preferences.shortcut_enabled`.
+**Prompt shortcuts are gone.** Skills ([[skills]]) replace them. Revision
+`e0516b0901fc` dropped the `inputprompt` tables, with every saved prompt, and
+`user_preferences.shortcut_enabled`.
 
 **The workspace `Settings` store.** One `Settings` record per tenant lives in
 the key-value store, so a new field needs no migration.
