@@ -1724,3 +1724,12 @@ describe("`@` skill mentions", () => {
     });
   });
 });
+
+// A locked composer's tooltip opens on focus, which the user did not ask for.
+test("a locked composer takes no focus on mount or from the page", () => {
+  const inputBarRef = createRef<AppInputBarHandle>();
+  render(<Composer inputBarRef={inputBarRef} disabled />);
+  expect(screen.getByRole("textbox")).not.toHaveFocus();
+  act(() => inputBarRef.current?.focus());
+  expect(screen.getByRole("textbox")).not.toHaveFocus();
+});
