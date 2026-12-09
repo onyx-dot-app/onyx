@@ -154,13 +154,6 @@ jest.mock("@/lib/integrations/hooks", () => ({
     error: undefined,
     refresh: jest.fn(),
   }),
-  useAgentIntegrationPreferences: () => ({
-    loaded: true,
-    error: undefined,
-    disabledIntegrationIds: () => [],
-    setIntegrationsDisabled: jest.fn(),
-    retry: jest.fn(),
-  }),
 }));
 jest.mock("@/lib/agents/hooks", () => ({ useActiveAgent: () => undefined }));
 const mockProjectsContext: {

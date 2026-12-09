@@ -16486,9 +16486,6 @@
         "browse": {
           "label": "통합 둘러보기"
         },
-        "toggle": {
-          "label": "이 에이전트에서 {name} 사용"
-        },
         "search": {
           "placeholder": "통합 검색"
         }
@@ -16849,9 +16846,6 @@
       "turned_off": {
         "label": "꺼짐",
         "reason": "관리자가 껐습니다."
-      },
-      "switch": {
-        "required": "관리자가 이 통합을 필수로 설정했습니다. 끌 수 없습니다."
       }
     },
     "menu": {

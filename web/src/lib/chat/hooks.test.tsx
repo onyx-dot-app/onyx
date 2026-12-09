@@ -547,7 +547,6 @@ describe("useSendChatMessageFromURL", () => {
     preferredAction: null,
     disabledToolIds: [],
     isIntegrationEnabled: () => true,
-    setIntegrationEnabled: jest.fn(),
     allowed: null,
     ready: true,
     optionsLoaded: true,

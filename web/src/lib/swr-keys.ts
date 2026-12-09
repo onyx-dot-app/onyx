@@ -288,7 +288,6 @@ export const SWR_KEYS = {
     `/api/integrations/${integrationId}/access`,
   integrationActionPolicies: (integrationId: number) =>
     `/api/action-policies/integration/${integrationId}`,
-  assistantPreferences: "/api/user/assistant/preferences",
 
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",

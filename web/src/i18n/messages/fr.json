@@ -16486,9 +16486,6 @@
         "browse": {
           "label": "Parcourir les intégrations"
         },
-        "toggle": {
-          "label": "Utiliser {name} avec cet agent"
-        },
         "search": {
           "placeholder": "Rechercher des intégrations"
         }
@@ -16849,9 +16846,6 @@
       "turned_off": {
         "label": "Désactivée",
         "reason": "Désactivée par un administrateur."
-      },
-      "switch": {
-        "required": "Votre administrateur a rendu cette intégration obligatoire. Vous ne pouvez pas la désactiver."
       }
     },
     "menu": {
