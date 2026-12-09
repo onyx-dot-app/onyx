@@ -16052,11 +16052,11 @@
           "title": "Organization",
           "description": "Published. Everyone in the organization can use this skill.",
           "reviewDescription": "Everyone in the organization can use this skill after an admin approves it.",
-          "draftDescription": "Everyone in the organization can use this skill after you save."
+          "draftDescription": "Everyone in the organization can use this skill after you publish it."
         },
         "publishWarning": {
           "title": "Publishing cannot be undone",
-          "description": "After you save, everyone in the organization can use this skill. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+          "description": "After you publish this skill, everyone in the organization can use it. You cannot make it private again. Only an organization-wide skill manager can delete it.",
           "reviewDescription": "The skill stays private until an admin approves the request. After approval, you cannot make it private again."
         },
         "reviewRequestedToast": {
@@ -16088,10 +16088,10 @@
           "published": {
             "description": "Published. Everyone in the organization can use this plugin.",
             "reviewDescription": "Everyone in the organization can use this plugin after an admin approves it.",
-            "draftDescription": "Everyone in the organization can use this plugin after you save."
+            "draftDescription": "Everyone in the organization can use this plugin after you publish it."
           },
           "publishWarning": {
-            "description": "After you save, everyone in the organization can use this plugin. You cannot make it private again. Only an organization-wide skill manager can delete it.",
+            "description": "After you publish this plugin, everyone in the organization can use it. You cannot make it private again. Only an organization-wide skill manager can delete it.",
             "reviewDescription": "The plugin stays private until an admin approves the request. After approval, you cannot make it private again."
           },
           "publishOff": {

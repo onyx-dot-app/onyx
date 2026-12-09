@@ -16052,11 +16052,11 @@
           "title": "Organização",
           "description": "Publicada. Todos na organização podem usar esta habilidade.",
           "reviewDescription": "Todos na organização podem usar esta habilidade depois que um administrador a aprovar.",
-          "draftDescription": "Todos na organização podem usar esta habilidade depois que você salvar."
+          "draftDescription": "Todos na organização podem usar esta habilidade depois que você a publicar."
         },
         "publishWarning": {
           "title": "A publicação não pode ser desfeita",
-          "description": "Depois de salvar, todos na organização podem usar esta habilidade. Não é possível torná-la privada novamente. Somente um gerenciador de skills de toda a organização pode excluí-la.",
+          "description": "Depois que você a publicar, todos na organização podem usar esta habilidade. Não é possível torná-la privada novamente. Somente um gerenciador de skills de toda a organização pode excluí-la.",
           "reviewDescription": "A habilidade fica privada até um administrador aprovar a solicitação. Depois da aprovação, não é possível torná-la privada novamente."
         },
         "reviewRequestedToast": {
@@ -16088,10 +16088,10 @@
           "published": {
             "description": "Publicado. Todos na organização podem usar este plugin.",
             "reviewDescription": "Todos na organização podem usar este plugin depois que um administrador o aprovar.",
-            "draftDescription": "Todos na organização podem usar este plugin depois que você salvar."
+            "draftDescription": "Todos na organização podem usar este plugin depois que você o publicar."
           },
           "publishWarning": {
-            "description": "Depois de salvar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
+            "description": "Depois que você o publicar, todos na organização podem usar este plugin. Não é possível torná-lo privado novamente. Somente um gerenciador de skills de toda a organização pode excluí-lo.",
             "reviewDescription": "O plugin permanece privado até que um administrador aprove a solicitação. Após a aprovação, não é possível torná-lo privado novamente."
           },
           "publishOff": {

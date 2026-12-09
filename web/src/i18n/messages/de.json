@@ -16052,11 +16052,11 @@
           "title": "Organisation",
           "description": "Veröffentlicht. Jeder in der Organisation kann diesen Skill verwenden.",
           "reviewDescription": "Alle in der Organisation können diesen Skill nutzen, sobald ein Admin ihn genehmigt.",
-          "draftDescription": "Nach dem Speichern können alle in der Organisation diesen Skill verwenden."
+          "draftDescription": "Nach der Veröffentlichung können alle in der Organisation diesen Skill verwenden."
         },
         "publishWarning": {
           "title": "Die Veröffentlichung kann nicht rückgängig gemacht werden",
-          "description": "Nach dem Speichern kann jeder in der Organisation diesen Skill verwenden. Sie können ihn danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
+          "description": "Nach der Veröffentlichung kann jeder in der Organisation diesen Skill verwenden. Sie können ihn danach nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann ihn löschen.",
           "reviewDescription": "Der Skill bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie ihn nicht wieder privat machen."
         },
         "reviewRequestedToast": {
@@ -16088,10 +16088,10 @@
           "published": {
             "description": "Veröffentlicht. Alle in der Organisation können dieses Plugin verwenden.",
             "reviewDescription": "Alle in der Organisation können dieses Plugin nutzen, sobald ein Admin es genehmigt.",
-            "draftDescription": "Nach dem Speichern können alle in der Organisation dieses Plugin verwenden."
+            "draftDescription": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden."
           },
           "publishWarning": {
-            "description": "Nach dem Speichern können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
+            "description": "Nach der Veröffentlichung können alle in der Organisation dieses Plugin verwenden. Sie können es nicht wieder privat machen. Nur ein organisationsweiter Skill-Manager kann es löschen.",
             "reviewDescription": "Das Plugin bleibt privat, bis ein Admin die Anfrage genehmigt. Nach der Genehmigung können Sie es nicht wieder privat machen."
           },
           "publishOff": {

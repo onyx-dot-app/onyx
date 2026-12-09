@@ -618,7 +618,7 @@ describe("ShareSkillModal", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Everyone in the organization can use this skill after you save."
+        "Everyone in the organization can use this skill after you publish it."
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/^Published\./)).not.toBeInTheDocument();

@@ -16052,11 +16052,11 @@
           "title": "Organización",
           "description": "Publicada. Todos en la organización pueden usar esta habilidad.",
           "reviewDescription": "Todos en la organización pueden usar esta habilidad cuando un administrador la apruebe.",
-          "draftDescription": "Todos en la organización pueden usar esta habilidad después de guardar."
+          "draftDescription": "Todos en la organización pueden usar esta habilidad después de publicarla."
         },
         "publishWarning": {
           "title": "La publicación no se puede deshacer",
-          "description": "Después de guardar, todos en la organización pueden usar esta habilidad. No podrás volver a hacerla privada. Solo un administrador de skills de toda la organización puede eliminarla.",
+          "description": "Después de publicarla, todos en la organización pueden usar esta habilidad. No podrás volver a hacerla privada. Solo un administrador de skills de toda la organización puede eliminarla.",
           "reviewDescription": "La habilidad sigue privada hasta que un administrador apruebe la solicitud. Después de la aprobación, no podrás volver a hacerla privada."
         },
         "reviewRequestedToast": {
@@ -16088,10 +16088,10 @@
           "published": {
             "description": "Publicado. Todos en la organización pueden usar este plugin.",
             "reviewDescription": "Todos en la organización pueden usar este plugin cuando un administrador lo apruebe.",
-            "draftDescription": "Todos en la organización pueden usar este plugin después de guardar."
+            "draftDescription": "Todos en la organización pueden usar este plugin después de publicarlo."
           },
           "publishWarning": {
-            "description": "Después de guardar, todos en la organización pueden usar este plugin. No puedes volver a hacerlo privado. Solo un administrador de skills de toda la organización puede eliminarlo.",
+            "description": "Después de publicarlo, todos en la organización pueden usar este plugin. No puedes volver a hacerlo privado. Solo un administrador de skills de toda la organización puede eliminarlo.",
             "reviewDescription": "El plugin sigue siendo privado hasta que un administrador apruebe la solicitud. Después de la aprobación, no puedes volver a hacerlo privado."
           },
           "publishOff": {
